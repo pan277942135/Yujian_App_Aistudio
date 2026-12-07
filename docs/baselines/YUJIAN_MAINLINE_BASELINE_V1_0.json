@@ -1,0 +1,139 @@
+{
+  "schema": "YUJIAN_MAINLINE_BASELINE_REPORT_V1",
+  "task_id": "YUJIAN_MAINLINE_BASELINE_CONSOLIDATION_V1",
+  "recorded_at_utc": "2026-11-30T08:11:52Z",
+  "repository": "pan277942135/Yujian_App",
+  "outcome": "BASELINE_CODE_AND_EXACT_HEAD_CI_PASS_EXTERNAL_GITHUB_FINALIZATION_BLOCKED",
+  "ready_for_device_test": true,
+  "overall_task_complete": false,
+  "source_lock": {
+    "main_before": "21295d95c3213acbe0da1de8557dfdab6ad20ce7",
+    "control_plane_commit": "ef6adfdc854a0715c745d916a9b763966bfe85c9",
+    "code_snapshot_commit": "cea24b53556fb1c83a65fda8b6da671a75dc68ad",
+    "code_snapshot_parent": "ef6adfdc854a0715c745d916a9b763966bfe85c9",
+    "pr_number": 346,
+    "pr_source_branch": "fix/26kf-path-boundary-and-fish-gate-v1",
+    "pr_source_head_at_lock_and_recheck": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+    "pr_base_branch": "fix/det-fish-v03-main-runtime-closure",
+    "pr_base_sha": "6ec43662ef76c6ffee8530148098649496ab7fb1",
+    "source_git_commits_since_common_ancestor": 205,
+    "github_pr_commit_count_displayed": 201,
+    "commit_count_discrepancy": "Git object graph is authoritative; the PR page displays four fewer commits.",
+    "source_tree_tracked_path_count": 2621,
+    "source_paths_missing_from_snapshot": 0,
+    "candidate_index_non_inventory_path_count": 2625,
+    "file_inventory_paths_match_index": true,
+    "file_inventory_hash_or_mode_mismatches": 0,
+    "unmerged_index_entries": 0,
+    "source_worktrees_preserved": true
+  },
+  "baseline_integrity": {
+    "snapshot_commit_files_changed": 501,
+    "snapshot_commit_insertions": 67202,
+    "snapshot_commit_deletions": 9000,
+    "module_count": 8,
+    "module_dependency_graph_acyclic": true,
+    "resource_manifest_files": 328,
+    "resource_manifest_total_bytes": 139168486,
+    "frozen_contract_package_validation": "PASS",
+    "frozen_contract_checksum_validation": "PASS",
+    "control_plane_admission_local": "PASS",
+    "canonical_control_plane_regression_tests": {
+      "passed": 27,
+      "failed": 0
+    },
+    "main_promotion_tests": {
+      "passed": 8,
+      "failed": 0
+    },
+    "work_state_provenance_tests": {
+      "passed": 11,
+      "failed": 0
+    },
+    "failure_gate_tests": {
+      "passed": 8,
+      "failed": 0
+    },
+    "model_bootstrap_at_exact_code_sha": "PASS",
+    "classifier_real_tflite_tensor_binding_gate": "PASS",
+    "bootstrap_unit_tests": {
+      "passed": 3,
+      "failed": 0
+    }
+  },
+  "github_actions": {
+    "control_plane_admission": {
+      "run_id": "46375094200",
+      "url": "https://github.com/pan277942135/Yujian_App/actions/runs/46375094200",
+      "conclusion": "SUCCESS"
+    },
+    "android_ci": {
+      "run_id": "46375094171",
+      "run_number": 4265,
+      "url": "https://github.com/pan277942135/Yujian_App/actions/runs/46375094171",
+      "head_sha": "cea24b53556fb1c83a65fda8b6da671a75dc68ad",
+      "conclusion": "SUCCESS",
+      "verified_steps": [
+        "all source modules unit tests",
+        "camera runtime harness contract tests",
+        "debug APK assemble",
+        "Android runtime test APK compile",
+        "packaged classifier tensor binding",
+        "packaged model/resource validations",
+        "APK model trace export",
+        "Android lint",
+        "Release Kotlin compile",
+        "debug APK artifact upload",
+        "full-surface APK artifact upload"
+      ],
+      "api36_business_smoke": "NOT_RUN_ON_MAIN_BY_WORKFLOW_CONDITION",
+      "physical_device_runtime": "NOT_RUN"
+    }
+  },
+  "debug_apk_artifact": {
+    "artifact_name": "YuJian-debug-cea24b53556fb1c83a65fda8b6da671a75dc68ad-MODEL_CROP_M1_v0.2",
+    "artifact_id": "15357455158",
+    "source_sha": "cea24b53556fb1c83a65fda8b6da671a75dc68ad",
+    "github_ui_reported_artifact_size": "187 MB",
+    "artifact_archive_sha256": "2fdb75090366b4e78bedf0ead40d02d5124ee48390aba82e8dc9bb93e6c752aa",
+    "artifact_page": "https://github.com/pan277942135/Yujian_App/actions/runs/46375094171#artifacts",
+    "artifact_uploaded": true,
+    "apk_file_sha256": null,
+    "apk_file_bytes": null,
+    "apk_file_readback": "BLOCKED_AUTHENTICATED_GITHUB_ACTIONS_ARTIFACT_READ_REQUIRED",
+    "note": "The SHA256 shown here is GitHub’s digest for the uploaded artifact archive, not the APK file itself. The inner APK SHA256 and byte size were not read and are not claimed."
+  },
+  "baseline_tag": {
+    "name": "yujian-mainline-baseline-2026-11-30",
+    "annotated_tag_object_sha": "c58402309d405f27751b168eefacb5b47daf7bc2",
+    "peeled_commit_sha": "cea24b53556fb1c83a65fda8b6da671a75dc68ad",
+    "remote_verified": true,
+    "tag_tree_url": "https://github.com/pan277942135/Yujian_App/tree/yujian-mainline-baseline-2026-11-30"
+  },
+  "pr_346": {
+    "status": "DRAFT_OPEN",
+    "source_head_unchanged": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+    "comment_posted": false,
+    "closed": false,
+    "finalization": "BLOCKED_AUTHENTICATED_GITHUB_API_ACCESS_UNAVAILABLE",
+    "page_url": "https://github.com/pan277942135/Yujian_App/pull/346"
+  },
+  "known_open_gap": {
+    "count": 1,
+    "contract": "recognition_result_v1:runtime",
+    "stale_reference": "app/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt",
+    "current_module_location": "recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt",
+    "structural_errors": 0,
+    "changed": false
+  },
+  "runtime_scope": {
+    "api36_business_runtime": "NOT_RUN",
+    "huawei_cms_al20_device_acceptance": "NOT_RUN",
+    "mask_fish_path_result_and_five_cycle_acceptance": "NOT_RUN"
+  },
+  "access_blockers": [
+    "GitHub Actions artifact download returned HTTP 404 in the unauthenticated session; GH_TOKEN is invalid and gh has no stored login. api.github.com requests are denied by this environment proxy.",
+    "GitHub PR page reports canClose=false in the signed-out session. No PR comment was posted and PR #346 was not closed."
+  ],
+  "next_action": "Reconnect authenticated GitHub Actions read and pull-request write access. Download the exact artifact, verify the APK’s inner SHA256/size, then comment on and close PR #346 without changing its source branch."
+}

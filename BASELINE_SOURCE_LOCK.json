@@ -1,0 +1,5193 @@
+{
+  "task_id": "YUJIAN_MAINLINE_BASELINE_CONSOLIDATION_V1",
+  "captured_at_utc": "2026-11-30T07:13:47Z",
+  "repository": "pan277942135/Yujian_App",
+  "remote": "origin",
+  "source_lock": {
+    "main_sha": "21295d95c3213acbe0da1de8557dfdab6ad20ce7",
+    "pr_346_source_branch": "fix/26kf-path-boundary-and-fish-gate-v1",
+    "pr_346_source_sha": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+    "pr_346_base_branch": "fix/det-fish-v03-main-runtime-closure",
+    "pr_346_base_sha": "6ec43662ef76c6ffee8530148098649496ab7fb1",
+    "common_ancestor_sha": "03db3692669847084d7e48fc3128f85cbf832af9",
+    "local_root_checkout_sha": "03db3692669847084d7e48fc3128f85cbf832af9",
+    "main_worktree_branch": "main",
+    "main_worktree_sha": "21295d95c3213acbe0da1de8557dfdab6ad20ce7"
+  },
+  "commit_divergence": {
+    "main_unique_commit_count": 6,
+    "source_unique_commit_count": 205,
+    "pr_page_or_contract_claimed_source_unique_commit_count": 201,
+    "count_discrepancy": 4,
+    "main_unique_commits": [
+      {
+        "sha": "5d8ef191d4cf5babbf2214d2156685047c21ea4b",
+        "parents": [
+          "03db3692669847084d7e48fc3128f85cbf832af9"
+        ],
+        "subject": "docs(goal): establish YuJian master goal contract, frozen source index, and device evidence ledger"
+      },
+      {
+        "sha": "bc89484ca79fe20c63c9c6e65b284f1ec3ac1863",
+        "parents": [
+          "03db3692669847084d7e48fc3128f85cbf832af9",
+          "5d8ef191d4cf5babbf2214d2156685047c21ea4b"
+        ],
+        "subject": "Merge PR #347: YuJian Master Goal Contract V1.0"
+      },
+      {
+        "sha": "8d7d3d02cc41cf2da308b5f4e258aa47512b5581",
+        "parents": [
+          "bc89484ca79fe20c63c9c6e65b284f1ec3ac1863"
+        ],
+        "subject": "docs(control-plane): add progressive Codex execution standard V1"
+      },
+      {
+        "sha": "8ae84165ba8e3fd700722ed18044cab88091eda2",
+        "parents": [
+          "8d7d3d02cc41cf2da308b5f4e258aa47512b5581"
+        ],
+        "subject": "docs(control-plane): require progressive execution standard at Work bootstrap"
+      },
+      {
+        "sha": "6c737ee973e23b98983a17c2168c0fa3caea0bba",
+        "parents": [
+          "8ae84165ba8e3fd700722ed18044cab88091eda2"
+        ],
+        "subject": "docs(control-plane): index progressive execution standard in evidence and recovery layers"
+      },
+      {
+        "sha": "21295d95c3213acbe0da1de8557dfdab6ad20ce7",
+        "parents": [
+          "bc89484ca79fe20c63c9c6e65b284f1ec3ac1863",
+          "6c737ee973e23b98983a17c2168c0fa3caea0bba"
+        ],
+        "subject": "Adopt Codex Progressive Development & Acceptance Standard V1.0"
+      }
+    ],
+    "source_unique_commits": [
+      {
+        "sha": "ffec8a2f6a2e1763ce7353413d33da9b46f03eaa",
+        "parents": [
+          "03db3692669847084d7e48fc3128f85cbf832af9"
+        ],
+        "subject": "fix: bind recognition runtime to committed v0.3 and v0.2 models"
+      },
+      {
+        "sha": "f7f75808ef0372400b38f92f280237144ae360b4",
+        "parents": [
+          "ffec8a2f6a2e1763ce7353413d33da9b46f03eaa"
+        ],
+        "subject": "fix: keep diagnostic logcat capture compatible with API 24"
+      },
+      {
+        "sha": "8fd0ad1877cd25e7aa7e185d0ceee0556a5291a2",
+        "parents": [
+          "f7f75808ef0372400b38f92f280237144ae360b4"
+        ],
+        "subject": "fix: complete schema two dtype contract and persist recognition failure diagnostics"
+      },
+      {
+        "sha": "6ec43662ef76c6ffee8530148098649496ab7fb1",
+        "parents": [
+          "8fd0ad1877cd25e7aa7e185d0ceee0556a5291a2"
+        ],
+        "subject": "fix: retain terminal result and export per-stage diagnostic evidence"
+      },
+      {
+        "sha": "f56df2d3c175bb276a57e8d939727835686f0ac4",
+        "parents": [
+          "6ec43662ef76c6ffee8530148098649496ab7fb1"
+        ],
+        "subject": "fix: keep arrival on photo boundary and gate fish visuals on P star"
+      },
+      {
+        "sha": "ccd2e04226487286854b462993aadd08f6d5d393",
+        "parents": [
+          "f56df2d3c175bb276a57e8d939727835686f0ac4"
+        ],
+        "subject": "fix: handle coincident photo arrival as perimeter travel"
+      },
+      {
+        "sha": "eb3420a915eb25556589a829e93513af6c493c6e",
+        "parents": [
+          "ccd2e04226487286854b462993aadd08f6d5d393"
+        ],
+        "subject": "diagnostics: preserve exact SlimSAM mask and alpha histogram in evidence"
+      },
+      {
+        "sha": "d82e1af7a6a7603a67f0d1bfdcd170a98c1a3a86",
+        "parents": [
+          "eb3420a915eb25556589a829e93513af6c493c6e"
+        ],
+        "subject": "diagnostics: request PixelCopy on debug production frames"
+      },
+      {
+        "sha": "04dcbc4e5f81771de4084263628a43cb9fcdce98",
+        "parents": [
+          "d82e1af7a6a7603a67f0d1bfdcd170a98c1a3a86"
+        ],
+        "subject": "fix: derive mask version from verified PNG identity across consumers"
+      },
+      {
+        "sha": "4bc8fa1a14cc0479600ef1690e137de4fa018962",
+        "parents": [
+          "04dcbc4e5f81771de4084263628a43cb9fcdce98"
+        ],
+        "subject": "fix: align contour alpha cut with SlimSAM quality gate"
+      },
+      {
+        "sha": "41df9c97668e79b161c75809e5bf105a32e4f012",
+        "parents": [
+          "4bc8fa1a14cc0479600ef1690e137de4fa018962"
+        ],
+        "subject": "diagnostics: reject stale attempt mask artifacts"
+      },
+      {
+        "sha": "07c4cce4292f3280a1ca42c7ae726d644f69a6b9",
+        "parents": [
+          "41df9c97668e79b161c75809e5bf105a32e4f012"
+        ],
+        "subject": "docs: track 26KF V1 findings and pending evidence in V2 audit"
+      },
+      {
+        "sha": "423f5c751228d646e04dc72dfd46cc18b52b834f",
+        "parents": [
+          "07c4cce4292f3280a1ca42c7ae726d644f69a6b9"
+        ],
+        "subject": "fix: use injected evidence recorder in Mask callback"
+      },
+      {
+        "sha": "061f4ce75c0882b33d6220b8962b0709ed72b9ee",
+        "parents": [
+          "423f5c751228d646e04dc72dfd46cc18b52b834f"
+        ],
+        "subject": "fix(recognition): defer Mask terminal state until pixel acceptance and log real identity checks"
+      },
+      {
+        "sha": "c0150a73b05b7d239c45dd25d3818f310dd3466b",
+        "parents": [
+          "061f4ce75c0882b33d6220b8962b0709ed72b9ee"
+        ],
+        "subject": "fix(recognition): single Mask acceptance, bounded evidence export, and Result diagnostics"
+      },
+      {
+        "sha": "37f17b42de9c690eb1c42a6a139ae0635799b2c1",
+        "parents": [
+          "c0150a73b05b7d239c45dd25d3818f310dd3466b"
+        ],
+        "subject": "fix(recognition): allow outside-photo orb anchor for real P-star path"
+      },
+      {
+        "sha": "35fb04dbf7a0aa67c20979a6bf84419bdf8498ea",
+        "parents": [
+          "37f17b42de9c690eb1c42a6a139ae0635799b2c1"
+        ],
+        "subject": "fix(recognition): defer P* fallback and stabilize result evidence ownership"
+      },
+      {
+        "sha": "73f7c1363db0c182c31e72a04ae8679eec1833e6",
+        "parents": [
+          "35fb04dbf7a0aa67c20979a6bf84419bdf8498ea"
+        ],
+        "subject": "fix(evidence): retry stage keyframe after stale PixelCopy identity"
+      },
+      {
+        "sha": "262d0ddc1aff20ace4512eb1b7e4abc2822a7498",
+        "parents": [
+          "73f7c1363db0c182c31e72a04ae8679eec1833e6"
+        ],
+        "subject": "Fix 26KF recognition flow and result handoff"
+      },
+      {
+        "sha": "681946a24652164cb659603a935c821b299f4e7c",
+        "parents": [
+          "262d0ddc1aff20ace4512eb1b7e4abc2822a7498"
+        ],
+        "subject": "Run 26KF trace matrix validation in Android CI"
+      },
+      {
+        "sha": "a758ad7b17a4148180b8e94ef8c58c54192429c7",
+        "parents": [
+          "681946a24652164cb659603a935c821b299f4e7c"
+        ],
+        "subject": "Check 26KF evidence capture ownership in CI"
+      },
+      {
+        "sha": "c7bd93e6771b9b1793612605b937ae95484a7d7f",
+        "parents": [
+          "a758ad7b17a4148180b8e94ef8c58c54192429c7"
+        ],
+        "subject": "Increase Kotlin daemon heap for CI compilation"
+      },
+      {
+        "sha": "222f45f70ebe1e55b79391f17fbab55b8a173ba6",
+        "parents": [
+          "c7bd93e6771b9b1793612605b937ae95484a7d7f"
+        ],
+        "subject": "Compile Kotlin in the Gradle heap for Android CI"
+      },
+      {
+        "sha": "3720b628cba6634348fc75eb39ebbc767c5e7643",
+        "parents": [
+          "222f45f70ebe1e55b79391f17fbab55b8a173ba6"
+        ],
+        "subject": "Extend Android CI budget for Kotlin compilation"
+      },
+      {
+        "sha": "6e5ee73896bd888564470b23797b260268d0eaf2",
+        "parents": [
+          "3720b628cba6634348fc75eb39ebbc767c5e7643"
+        ],
+        "subject": "Give Kotlin compilation sufficient CI heap"
+      },
+      {
+        "sha": "cfd9ee14d3fa5b89079d32801598fc5458533c07",
+        "parents": [
+          "6e5ee73896bd888564470b23797b260268d0eaf2"
+        ],
+        "subject": "Raise Kotlin CI heap for full compile"
+      },
+      {
+        "sha": "f894841963dfebd9c51f763e48560232d50365ee",
+        "parents": [
+          "cfd9ee14d3fa5b89079d32801598fc5458533c07"
+        ],
+        "subject": "Simplify result handoff key flow for Kotlin FIR"
+      },
+      {
+        "sha": "51323371814f61c9de6d446708b92b5c6c16149a",
+        "parents": [
+          "f894841963dfebd9c51f763e48560232d50365ee"
+        ],
+        "subject": "Avoid Kotlin FIR crash in result milestone effects"
+      },
+      {
+        "sha": "1770e57ac1dba61eefe5aed27a83f1d5360968a8",
+        "parents": [
+          "51323371814f61c9de6d446708b92b5c6c16149a"
+        ],
+        "subject": "Increase in-process Kotlin heap after CI exhaustion"
+      },
+      {
+        "sha": "ffc7729fe24d152586389e50df1949a6ee8e5545",
+        "parents": [
+          "1770e57ac1dba61eefe5aed27a83f1d5360968a8"
+        ],
+        "subject": "Split result handoff milestone effects for CI memory"
+      },
+      {
+        "sha": "ab907dffe53c0869d61c73865a150ba5cb2168b6",
+        "parents": [
+          "ffc7729fe24d152586389e50df1949a6ee8e5545"
+        ],
+        "subject": "Integrate tested Crystal Orb GPU renderer and owner gate"
+      },
+      {
+        "sha": "bd790c4eb1ad2dc881f5dd123d35259c734cf9e8",
+        "parents": [
+          "ab907dffe53c0869d61c73865a150ba5cb2168b6"
+        ],
+        "subject": "Split recognition runtime and Orb renderer modules"
+      },
+      {
+        "sha": "be3e08b2327fb9ad9d0af60a0bd214a3a524b50e",
+        "parents": [
+          "bd790c4eb1ad2dc881f5dd123d35259c734cf9e8"
+        ],
+        "subject": "Fix Orb profile generator module path"
+      },
+      {
+        "sha": "421a751c7ea4c132d86e9b86cfec2872c309acad",
+        "parents": [
+          "be3e08b2327fb9ad9d0af60a0bd214a3a524b50e"
+        ],
+        "subject": "Restore UTF-8 Orb profile generator source"
+      },
+      {
+        "sha": "c7b5c2a948eb6ca57703adae1f3ae3f6fb6f2655",
+        "parents": [
+          "421a751c7ea4c132d86e9b86cfec2872c309acad"
+        ],
+        "subject": "Update Orb verification paths for renderer module"
+      },
+      {
+        "sha": "d5a8681bb22f246467a27a3cc5ec65fb08b3faa0",
+        "parents": [
+          "c7b5c2a948eb6ca57703adae1f3ae3f6fb6f2655"
+        ],
+        "subject": "Prepare Gradle daemon diagnostic output paths"
+      },
+      {
+        "sha": "dfdc6db3e625b07b95e32d424108c51d5644d69f",
+        "parents": [
+          "d5a8681bb22f246467a27a3cc5ec65fb08b3faa0"
+        ],
+        "subject": "Import Result render contracts in runtime controller"
+      },
+      {
+        "sha": "49b5f941838b5c9ef7640b3249973d279b7879b4",
+        "parents": [
+          "dfdc6db3e625b07b95e32d424108c51d5644d69f"
+        ],
+        "subject": "Reduce Android Kotlin compile peak with UI module boundaries"
+      },
+      {
+        "sha": "b8e699eb3ffb4968040ba14aa7745873f253c53c",
+        "parents": [
+          "49b5f941838b5c9ef7640b3249973d279b7879b4"
+        ],
+        "subject": "Fetch resource source history for module boundary verification"
+      },
+      {
+        "sha": "ed342f7ae7a54628de906ae5d52e347e98bb0b39",
+        "parents": [
+          "b8e699eb3ffb4968040ba14aa7745873f253c53c"
+        ],
+        "subject": "Run Android CI for workflow-only changes"
+      },
+      {
+        "sha": "cf8fb0657a411cfbb70fb344da782ab92b0dbc6a",
+        "parents": [
+          "ed342f7ae7a54628de906ae5d52e347e98bb0b39"
+        ],
+        "subject": "Make module boundary checks independent of shallow history"
+      },
+      {
+        "sha": "1084609f3316c2e077a4476a479ec79d7b6c0c97",
+        "parents": [
+          "cf8fb0657a411cfbb70fb344da782ab92b0dbc6a"
+        ],
+        "subject": "Use AGP built-in Kotlin support in application core"
+      },
+      {
+        "sha": "21d23a643a9c6566b85dfab8b2f0a1923f1bf56c",
+        "parents": [
+          "1084609f3316c2e077a4476a479ec79d7b6c0c97"
+        ],
+        "subject": "Move reveal path geometry into recognition runtime"
+      },
+      {
+        "sha": "bb4d57ea622e34d256f76eee071b2bd79a669707",
+        "parents": [
+          "21d23a643a9c6566b85dfab8b2f0a1923f1bf56c"
+        ],
+        "subject": "Share fish box validity in domain path geometry"
+      },
+      {
+        "sha": "2b7e5cf9823379f53a1da25ae36c04bb45e002f6",
+        "parents": [
+          "bb4d57ea622e34d256f76eee071b2bd79a669707"
+        ],
+        "subject": "Run model snapshot asset contract in app test source set"
+      },
+      {
+        "sha": "b0b2795e545dca0823215233851f4a6c7433f806",
+        "parents": [
+          "2b7e5cf9823379f53a1da25ae36c04bb45e002f6"
+        ],
+        "subject": "Update renderer source-contract tests for recognition UI module"
+      },
+      {
+        "sha": "5cda7f7165863287aa061e7d92f551b8c627c474",
+        "parents": [
+          "b0b2795e545dca0823215233851f4a6c7433f806"
+        ],
+        "subject": "Fix malformed recognition RETURN fallback branch"
+      },
+      {
+        "sha": "984273860cc1823ba6c05fb0884522fa282fc13a",
+        "parents": [
+          "5cda7f7165863287aa061e7d92f551b8c627c474"
+        ],
+        "subject": "Add shared DisplayRect validity contract for recognition UI"
+      },
+      {
+        "sha": "f2ae372f18cde8ed50253348185c727a12041469",
+        "parents": [
+          "984273860cc1823ba6c05fb0884522fa282fc13a"
+        ],
+        "subject": "Pass render receipts through recognition photo boundary"
+      },
+      {
+        "sha": "bdc802064877fd8e034b1cef194fe5d04e582b5f",
+        "parents": [
+          "f2ae372f18cde8ed50253348185c727a12041469"
+        ],
+        "subject": "Fix recognition UI module cross-boundary references"
+      },
+      {
+        "sha": "090b849c9891b0dbac3ab0189b5a18aa4c48372f",
+        "parents": [
+          "bdc802064877fd8e034b1cef194fe5d04e582b5f"
+        ],
+        "subject": "Align recognition UI module ownership"
+      },
+      {
+        "sha": "a5d84667a5fbaaca524623a11dd0a9caec3a2ef6",
+        "parents": [
+          "090b849c9891b0dbac3ab0189b5a18aa4c48372f"
+        ],
+        "subject": "Enforce continuous release-to-perimeter route"
+      },
+      {
+        "sha": "09fb58c311ddb9dab2aa60412d515413baa0c856",
+        "parents": [
+          "a5d84667a5fbaaca524623a11dd0a9caec3a2ef6"
+        ],
+        "subject": "Keep LakeGlass asset verification in app tests"
+      },
+      {
+        "sha": "51c0038bcc3e2a6ef9a500dc78ffa1e0740f74f3",
+        "parents": [
+          "09fb58c311ddb9dab2aa60412d515413baa0c856"
+        ],
+        "subject": "Isolate Android source-module test compilation"
+      },
+      {
+        "sha": "1fcf60900fb895145855e0ba871863967b65c342",
+        "parents": [
+          "51c0038bcc3e2a6ef9a500dc78ffa1e0740f74f3"
+        ],
+        "subject": "Split Result screen composition and optical layer"
+      },
+      {
+        "sha": "f35b640b29ecfb9bbb148cfb16434c1bf7b5af26",
+        "parents": [
+          "1fcf60900fb895145855e0ba871863967b65c342"
+        ],
+        "subject": "refactor(android): isolate result compose components"
+      },
+      {
+        "sha": "eadc13a4c4bc7044b50f93eaa5d595e146802fed",
+        "parents": [
+          "f35b640b29ecfb9bbb148cfb16434c1bf7b5af26"
+        ],
+        "subject": "fix(android): expose result glyph renderer across modules"
+      },
+      {
+        "sha": "d44fd4029511407d90dc7f7f7eaf0bc87b2f2a1e",
+        "parents": [
+          "eadc13a4c4bc7044b50f93eaa5d595e146802fed"
+        ],
+        "subject": "refactor(android): isolate result UI compile unit"
+      },
+      {
+        "sha": "12d648cffea9a89ae40d172c744241c14b888d12",
+        "parents": [
+          "d44fd4029511407d90dc7f7f7eaf0bc87b2f2a1e"
+        ],
+        "subject": "refactor(result): isolate composed result page content"
+      },
+      {
+        "sha": "2c80bfda9290dde4641457e443c31e3112f7f4ca",
+        "parents": [
+          "12d648cffea9a89ae40d172c744241c14b888d12"
+        ],
+        "subject": "refactor(result): isolate reveal scene coordinator"
+      },
+      {
+        "sha": "8301c6b13c3868a31a0dd2ef656c9aebc10ca803",
+        "parents": [
+          "2c80bfda9290dde4641457e443c31e3112f7f4ca"
+        ],
+        "subject": "fix(result): preserve scene coordinator contract"
+      },
+      {
+        "sha": "648ad41fec46858d650cc67339f786074d743f66",
+        "parents": [
+          "8301c6b13c3868a31a0dd2ef656c9aebc10ca803"
+        ],
+        "subject": "fix result screen nullable edit field compilation"
+      },
+      {
+        "sha": "b41729fda61e1536e24ee1c7fa5c5619a737407f",
+        "parents": [
+          "648ad41fec46858d650cc67339f786074d743f66"
+        ],
+        "subject": "fix result UI Compose state wiring"
+      },
+      {
+        "sha": "8c586908296709fdf9ba417518cb987cf51d7885",
+        "parents": [
+          "b41729fda61e1536e24ee1c7fa5c5619a737407f"
+        ],
+        "subject": "move result discard policy into application core"
+      },
+      {
+        "sha": "7fa7f97e6728fbecc85544f33d85cb50eee753b8",
+        "parents": [
+          "8c586908296709fdf9ba417518cb987cf51d7885"
+        ],
+        "subject": "fix Android module API visibility boundaries"
+      },
+      {
+        "sha": "1cb579106155028841b354e31a9e944a63f03acb",
+        "parents": [
+          "7fa7f97e6728fbecc85544f33d85cb50eee753b8"
+        ],
+        "subject": "keep internal UI contracts tested within owner module"
+      },
+      {
+        "sha": "920e7f34e664cdaf986d420d4c90dee5d03f3cdb",
+        "parents": [
+          "1cb579106155028841b354e31a9e944a63f03acb"
+        ],
+        "subject": "keep LakeGlass implementation tests with owner module"
+      },
+      {
+        "sha": "2b9da6a45f66055542dd5aaec3890d0da16c7ab4",
+        "parents": [
+          "920e7f34e664cdaf986d420d4c90dee5d03f3cdb"
+        ],
+        "subject": "expose model validation contract and guard same-package APIs"
+      },
+      {
+        "sha": "aa821f730a777163a703afa4ce46b14bb5a661df",
+        "parents": [
+          "2b9da6a45f66055542dd5aaec3890d0da16c7ab4"
+        ],
+        "subject": "place same-package visibility guard in consumer scan"
+      },
+      {
+        "sha": "3f1ccc72ced02ed8c172eda3020f1430552a8714",
+        "parents": [
+          "aa821f730a777163a703afa4ce46b14bb5a661df"
+        ],
+        "subject": "respect explicit imports in module visibility guard"
+      },
+      {
+        "sha": "c605f9d26ef180884a1ae2e8dfbef6b3b584a1ef",
+        "parents": [
+          "3f1ccc72ced02ed8c172eda3020f1430552a8714"
+        ],
+        "subject": "keep contour internals tested in recognition UI"
+      },
+      {
+        "sha": "da8fca7263a5f88b28ace72ff0bff0465b7047cb",
+        "parents": [
+          "c605f9d26ef180884a1ae2e8dfbef6b3b584a1ef"
+        ],
+        "subject": "test: keep fish photo runtime coverage with recognition UI"
+      },
+      {
+        "sha": "0019d2902bb601473280592804173073715735c0",
+        "parents": [
+          "da8fca7263a5f88b28ace72ff0bff0465b7047cb"
+        ],
+        "subject": "test: align Android runtime tests with owning modules"
+      },
+      {
+        "sha": "d0e4cf39f395309934065e9ec733356e80ea2012",
+        "parents": [
+          "0019d2902bb601473280592804173073715735c0"
+        ],
+        "subject": "test: use recognition UI BuildConfig in orb runtime harness"
+      },
+      {
+        "sha": "1e4de304e918d415f3f317a2a13174a6c117566e",
+        "parents": [
+          "d0e4cf39f395309934065e9ec733356e80ea2012"
+        ],
+        "subject": "test: fix resource and prediction references in app AndroidTest"
+      },
+      {
+        "sha": "d0bb159b879e9284cb96ec537f12ca3284aa158c",
+        "parents": [
+          "1e4de304e918d415f3f317a2a13174a6c117566e"
+        ],
+        "subject": "Fix Stage045 composite and add AUTO gate and evidence export diagnostics"
+      },
+      {
+        "sha": "0eb8064a8044219488c3d90c811347ae0232790d",
+        "parents": [
+          "d0bb159b879e9284cb96ec537f12ca3284aa158c"
+        ],
+        "subject": "Fix Stage 10-13.5 reveal handoff and evidence capture"
+      },
+      {
+        "sha": "48fb5abb327b40754d9116d10b2edd9afab54b09",
+        "parents": [
+          "0eb8064a8044219488c3d90c811347ae0232790d"
+        ],
+        "subject": "Finalize bounded evidence snapshot verification"
+      },
+      {
+        "sha": "3eb481c1f2ca4053fc58f87729f923fb70ef7f50",
+        "parents": [
+          "48fb5abb327b40754d9116d10b2edd9afab54b09"
+        ],
+        "subject": "Fix Stage 10-13.5 evidence test fixtures"
+      },
+      {
+        "sha": "d499a615bcaffe5ea37f8f1ff4e028af08af9e84",
+        "parents": [
+          "3eb481c1f2ca4053fc58f87729f923fb70ef7f50"
+        ],
+        "subject": "fix: close recognition result cross-layer handoff"
+      },
+      {
+        "sha": "9b6deff6c7c1ab7345d79ff26837e473a615a1aa",
+        "parents": [
+          "d499a615bcaffe5ea37f8f1ff4e028af08af9e84"
+        ],
+        "subject": "docs: checkpoint PR346 runtime validation [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "f0d8e1471627e15b6101cdf7168aa8b0e7427faf",
+        "parents": [
+          "9b6deff6c7c1ab7345d79ff26837e473a615a1aa"
+        ],
+        "subject": "ci: preflight API36 KVM before smoke [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "9717a5e666efd5c650404b3943ee309ae5625148",
+        "parents": [
+          "f0d8e1471627e15b6101cdf7168aa8b0e7427faf"
+        ],
+        "subject": "ci: validate API36 AUTO on KVM-ready exact head [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "0acb593e258e1a752df0778807684fd442f40def",
+        "parents": [
+          "9717a5e666efd5c650404b3943ee309ae5625148"
+        ],
+        "subject": "ci: ensure API36 AUTO runs after fallback skip [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "a3b7abb0aa884c5a2667ad6cd5a1fd68d5dda39d",
+        "parents": [
+          "0acb593e258e1a752df0778807684fd442f40def"
+        ],
+        "subject": "state: checkpoint API36 false-pass audit"
+      },
+      {
+        "sha": "dfcd04b020a3e8efd32f09180850846eb5476e5d",
+        "parents": [
+          "a3b7abb0aa884c5a2667ad6cd5a1fd68d5dda39d"
+        ],
+        "subject": "ci: fail closed API36 AUTO evidence"
+      },
+      {
+        "sha": "7d4882a9432ec247948cb32ecd26618541a86f64",
+        "parents": [
+          "dfcd04b020a3e8efd32f09180850846eb5476e5d"
+        ],
+        "subject": "state: checkpoint API36 fail-closed implementation"
+      },
+      {
+        "sha": "8ee2a8970b588ab891b1cf171706a65c8c61b6af",
+        "parents": [
+          "7d4882a9432ec247948cb32ecd26618541a86f64"
+        ],
+        "subject": "state: trigger exact-head API36 smoke [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "1423f1a7753bb3dca216133a48b1eaca68aad57d",
+        "parents": [
+          "8ee2a8970b588ab891b1cf171706a65c8c61b6af"
+        ],
+        "subject": "fix(ci): check the Android AVD heap setting"
+      },
+      {
+        "sha": "9e4a852a571d7a0bbacaad4845951ea7933e0c64",
+        "parents": [
+          "1423f1a7753bb3dca216133a48b1eaca68aad57d"
+        ],
+        "subject": "state: trigger exact-head API36 rerun [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "0ad7dbb5379504a3e6b3908e66fc5b74a76bdf20",
+        "parents": [
+          "9e4a852a571d7a0bbacaad4845951ea7933e0c64"
+        ],
+        "subject": "fix(ci): diagnose API36 AVD memory config"
+      },
+      {
+        "sha": "7e9168d78613f3507d5a550650d0f5fc03bc5b6a",
+        "parents": [
+          "0ad7dbb5379504a3e6b3908e66fc5b74a76bdf20"
+        ],
+        "subject": "state: trigger exact-head API36 diagnostics [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "7d9a546ac4c8f6d1bd2a8027eac8e294702b0637",
+        "parents": [
+          "7e9168d78613f3507d5a550650d0f5fc03bc5b6a"
+        ],
+        "subject": "fix(ci): inspect active API36 AVD config"
+      },
+      {
+        "sha": "7c497d65efee1c4c67c619e165c9d8d610f056f3",
+        "parents": [
+          "7d9a546ac4c8f6d1bd2a8027eac8e294702b0637"
+        ],
+        "subject": "state: rerun API36 smoke with active AVD path fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "bf40710da2592b7945b332deef373422517b6d30",
+        "parents": [
+          "7c497d65efee1c4c67c619e165c9d8d610f056f3"
+        ],
+        "subject": "fix(ci): enforce API36 AVD memory settings before boot"
+      },
+      {
+        "sha": "07c0892ef94b3c312bf1e5cf4a26f5d136a3138f",
+        "parents": [
+          "bf40710da2592b7945b332deef373422517b6d30"
+        ],
+        "subject": "state: enforce API36 RAM and heap before boot [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "00e43d38bf8d7694f28fef308c9ad72442e98298",
+        "parents": [
+          "07c0892ef94b3c312bf1e5cf4a26f5d136a3138f"
+        ],
+        "subject": "fix(ci): configure API36 AVD before emulator runner"
+      },
+      {
+        "sha": "8301b4868f00476ed6f6ff2bc30e8286273d269c",
+        "parents": [
+          "00e43d38bf8d7694f28fef308c9ad72442e98298"
+        ],
+        "subject": "state: rerun API36 with visible AVD setup [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "a9f597a4f3b5f2911e8962d2b138ace503fdbe4b",
+        "parents": [
+          "8301b4868f00476ed6f6ff2bc30e8286273d269c"
+        ],
+        "subject": "fix(ci): report API36 smoke failure details [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "b21c416b28bb3e7f1310c23ffd5520a3a97680fa",
+        "parents": [
+          "a9f597a4f3b5f2911e8962d2b138ace503fdbe4b"
+        ],
+        "subject": "state: record API36 runner outcome and summary fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "6ad3eb6264abdb29f43924210422765ce7a7803a",
+        "parents": [
+          "b21c416b28bb3e7f1310c23ffd5520a3a97680fa"
+        ],
+        "subject": "state: record API36 Admission pass [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "7119089573515c4f5e0699b72d057cec592eee3b",
+        "parents": [
+          "6ad3eb6264abdb29f43924210422765ce7a7803a"
+        ],
+        "subject": "fix(ci): finalize API36 smoke fail closed"
+      },
+      {
+        "sha": "da65a4f0689e726574ae5eacaffc470a17c6b70a",
+        "parents": [
+          "7119089573515c4f5e0699b72d057cec592eee3b"
+        ],
+        "subject": "state: checkpoint API36 finalizer hardening [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "9325be29a5c907b73fa264e7532a51384037e645",
+        "parents": [
+          "da65a4f0689e726574ae5eacaffc470a17c6b70a"
+        ],
+        "subject": "Add app-scoped SlimSAM preload and evidence [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "06e357b93107539892898bf1c11ef4a0d078db01",
+        "parents": [
+          "9325be29a5c907b73fa264e7532a51384037e645"
+        ],
+        "subject": "state: checkpoint V5 baseline for admission"
+      },
+      {
+        "sha": "e6035c51383544553535b99abd4d8cca29197ccb",
+        "parents": [
+          "06e357b93107539892898bf1c11ef4a0d078db01"
+        ],
+        "subject": "state: record V5 admission pass"
+      },
+      {
+        "sha": "6102640437041159abc519b00249b7aedff0bb03",
+        "parents": [
+          "e6035c51383544553535b99abd4d8cca29197ccb"
+        ],
+        "subject": "fix: close recognition reveal handoff and runtime paths [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "67f17f0eb6a80233438cb8b00111a55d6767a6d8",
+        "parents": [
+          "6102640437041159abc519b00249b7aedff0bb03"
+        ],
+        "subject": "state: record V5 exact-source validation and APK provenance"
+      },
+      {
+        "sha": "26f1b63bc6946fdda681de500873a1e09bfe2a5f",
+        "parents": [
+          "67f17f0eb6a80233438cb8b00111a55d6767a6d8"
+        ],
+        "subject": "fix: retain pending fish paths and instrument SlimSAM failures"
+      },
+      {
+        "sha": "a04232a79a19e6dca422f6a77423ae8ee9604c8f",
+        "parents": [
+          "26f1b63bc6946fdda681de500873a1e09bfe2a5f"
+        ],
+        "subject": "state: record V5 regression status [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "0acfa98afe96bb04768c8304b81cd5e1456b63d9",
+        "parents": [
+          "a04232a79a19e6dca422f6a77423ae8ee9604c8f"
+        ],
+        "subject": "[recognition-result-api36-smoke] Capture optional memory diagnostics without aborting instrumentation"
+      },
+      {
+        "sha": "f4d912c55c8625a069886c9b1cbc68d47f73440b",
+        "parents": [
+          "0acfa98afe96bb04768c8304b81cd5e1456b63d9"
+        ],
+        "subject": "docs(contracts): freeze YuJian AI V2 six core contracts v1"
+      },
+      {
+        "sha": "124fca26623c9a91e49bfd8ce0ef95b4bce5511e",
+        "parents": [
+          "f4d912c55c8625a069886c9b1cbc68d47f73440b"
+        ],
+        "subject": "docs(contracts): add per-contract registry hashes"
+      },
+      {
+        "sha": "3e6f71494e6cee25e130de314e52b5760b9ee877",
+        "parents": [
+          "124fca26623c9a91e49bfd8ce0ef95b4bce5511e"
+        ],
+        "subject": "docs(contracts): clarify exact-head commit chain"
+      },
+      {
+        "sha": "f2f754fcc43a9a02796794d3195b73b6ea88f080",
+        "parents": [
+          "3e6f71494e6cee25e130de314e52b5760b9ee877"
+        ],
+        "subject": "docs(contracts): finalize freeze report commit chain"
+      },
+      {
+        "sha": "babd6b3ad31ee02f70d74738a27d7f14cc6b5e10",
+        "parents": [
+          "f2f754fcc43a9a02796794d3195b73b6ea88f080"
+        ],
+        "subject": "docs(contracts): mark repository freeze complete"
+      },
+      {
+        "sha": "19dfde5eed1fa0f9fff64c25f561c8c509428c06",
+        "parents": [
+          "babd6b3ad31ee02f70d74738a27d7f14cc6b5e10"
+        ],
+        "subject": "state: reconcile PR346 P0 remediation baseline"
+      },
+      {
+        "sha": "316de1b705fb54ee7d6e2114259ec1f87773aedf",
+        "parents": [
+          "19dfde5eed1fa0f9fff64c25f561c8c509428c06"
+        ],
+        "subject": "fix(recognition): close P0 identity and timeline gates"
+      },
+      {
+        "sha": "ad7e735948edb81839c1f769e00e0d458d0ed411",
+        "parents": [
+          "316de1b705fb54ee7d6e2114259ec1f87773aedf"
+        ],
+        "subject": "docs(work): checkpoint PR346 production closure intake"
+      },
+      {
+        "sha": "fe2c1a0477cc5c73b70f6ae00adfe73284497459",
+        "parents": [
+          "ad7e735948edb81839c1f769e00e0d458d0ed411"
+        ],
+        "subject": "docs(work): record PR346 admission pass for 316de1b"
+      },
+      {
+        "sha": "13cfe7e8b181ffef18c11c1e1ce47478a60e9085",
+        "parents": [
+          "fe2c1a0477cc5c73b70f6ae00adfe73284497459"
+        ],
+        "subject": "docs(work): record 316de1b baseline regression results"
+      },
+      {
+        "sha": "23aae59ca70b12ace504ccb5920e24820b43f8a9",
+        "parents": [
+          "316de1b705fb54ee7d6e2114259ec1f87773aedf"
+        ],
+        "subject": "chore(state): reconcile P0-2 admission baseline"
+      },
+      {
+        "sha": "57ccf1b30dfad4ec4fe049dd972a60f5cbfc64c5",
+        "parents": [
+          "23aae59ca70b12ace504ccb5920e24820b43f8a9"
+        ],
+        "subject": "fix(slim-sam): integrate native lifecycle and memory safeguards"
+      },
+      {
+        "sha": "5b1f28c2b0b47c078833b0559d861465e8931448",
+        "parents": [
+          "13cfe7e8b181ffef18c11c1e1ce47478a60e9085"
+        ],
+        "subject": "fix(recognition): close P0 production control and identity gaps"
+      },
+      {
+        "sha": "cafc289c27d7b7fc80d8bbc76183e799f5d28ae9",
+        "parents": [
+          "5b1f28c2b0b47c078833b0559d861465e8931448",
+          "57ccf1b30dfad4ec4fe049dd972a60f5cbfc64c5"
+        ],
+        "subject": "merge: preserve remote P0-2 native lifecycle safeguards"
+      },
+      {
+        "sha": "4c328ab5e7c6d555c9575ebeffa2c815e6618baf",
+        "parents": [
+          "cafc289c27d7b7fc80d8bbc76183e799f5d28ae9"
+        ],
+        "subject": "test(android): verify PATH_BOUND shared transaction receipt"
+      },
+      {
+        "sha": "52aca20a49be6ab0f01d0b635988209cd5d55da0",
+        "parents": [
+          "4c328ab5e7c6d555c9575ebeffa2c815e6618baf"
+        ],
+        "subject": "docs: checkpoint exact-head validation evidence"
+      },
+      {
+        "sha": "189f6d85b02fdcbd41f431fdb58020a42f589dc3",
+        "parents": [
+          "52aca20a49be6ab0f01d0b635988209cd5d55da0"
+        ],
+        "subject": "feat(ci): add GitHub delivery recovery guard"
+      },
+      {
+        "sha": "e30d33bfeda90d77f462d1a3512eb1ac8b6f5b67",
+        "parents": [
+          "189f6d85b02fdcbd41f431fdb58020a42f589dc3"
+        ],
+        "subject": "chore(state): checkpoint delivery guard [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "37af697cae5dd88d25f00f50bffb1f45805d9076",
+        "parents": [
+          "e30d33bfeda90d77f462d1a3512eb1ac8b6f5b67"
+        ],
+        "subject": "chore(state): record verified delivery guard push [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "2362e097befb38136ed4d48975ad19e94276e836",
+        "parents": [
+          "37af697cae5dd88d25f00f50bffb1f45805d9076"
+        ],
+        "subject": "fix(ci): continue research when hosted CI is unavailable [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "4da469384e1ef814488b75d979eff8ca3ac1df79",
+        "parents": [
+          "2362e097befb38136ed4d48975ad19e94276e836"
+        ],
+        "subject": "chore(state): checkpoint CI unavailable continuation fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "cc2cde46725b4296f39cb489784ce42311dca05c",
+        "parents": [
+          "4da469384e1ef814488b75d979eff8ca3ac1df79"
+        ],
+        "subject": "chore(state): record verified CDDG continuation push [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "cf746e152e027e945494ddceee9f94ce63c7d8d3",
+        "parents": [
+          "cc2cde46725b4296f39cb489784ce42311dca05c"
+        ],
+        "subject": "fix(classifier): bind frozen TFLite runtime tensor names"
+      },
+      {
+        "sha": "2d8bacef09f79d20dde7e2a8587c1caab00432fa",
+        "parents": [
+          "cf746e152e027e945494ddceee9f94ce63c7d8d3"
+        ],
+        "subject": "docs(state): checkpoint classifier binding verification"
+      },
+      {
+        "sha": "3cc0a443253ff357b429fb0e3620f2954e3ef8f2",
+        "parents": [
+          "2d8bacef09f79d20dde7e2a8587c1caab00432fa"
+        ],
+        "subject": "fix(classifier): validate tensor receipts and API36 smoke [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "af5fac3c86cb3ac2e03894f52fd8031d3010611d",
+        "parents": [
+          "3cc0a443253ff357b429fb0e3620f2954e3ef8f2"
+        ],
+        "subject": "docs(goal): record V2.3 source baseline and pending API36 gates"
+      },
+      {
+        "sha": "a1c9c4aeac27e621cd7de4efc4956ff49bfb70fb",
+        "parents": [
+          "af5fac3c86cb3ac2e03894f52fd8031d3010611d"
+        ],
+        "subject": "chore(state): checkpoint Master Goal V2.3 [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "db86f445e466b61349e615ffb90c3280b6d82ab1",
+        "parents": [
+          "a1c9c4aeac27e621cd7de4efc4956ff49bfb70fb"
+        ],
+        "subject": "fix(runtime): normalize API36 fixtures and scope LMK events [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "86065bcf78e0d24863a2b7ff7ef85b5dfe742738",
+        "parents": [
+          "db86f445e466b61349e615ffb90c3280b6d82ab1"
+        ],
+        "subject": "chore(state): checkpoint P0 V2 EXIF parser [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "719b9de3549797742393a49835309d9c8f013e58",
+        "parents": [
+          "86065bcf78e0d24863a2b7ff7ef85b5dfe742738"
+        ],
+        "subject": "fix(runtime): trace classifier and require hosted production AUTO smoke [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "eb2db5e2a88661c7b86c6af6670a026d6bc6d19a",
+        "parents": [
+          "719b9de3549797742393a49835309d9c8f013e58"
+        ],
+        "subject": "chore(state): checkpoint P0 V2 classifier AUTO [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "044e266c5e452348425ec1dea1d016db69239e4b",
+        "parents": [
+          "eb2db5e2a88661c7b86c6af6670a026d6bc6d19a"
+        ],
+        "subject": "fix(ci): classify API36 failures by case and retain EXIF semantics"
+      },
+      {
+        "sha": "d1e72403d6bf0be1d356d1e182ba5d247423dfb7",
+        "parents": [
+          "044e266c5e452348425ec1dea1d016db69239e4b"
+        ],
+        "subject": "chore(state): checkpoint P0 V2 API36 verdict categories [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "5db2ba710037c45951defe687075bd5b38f5a800",
+        "parents": [
+          "d1e72403d6bf0be1d356d1e182ba5d247423dfb7"
+        ],
+        "subject": "fix(recognition): close API36 Run4225 asset and SlimSAM runtime defects"
+      },
+      {
+        "sha": "ea803384b029caa9ea6818f8d197cf61f72aab35",
+        "parents": [
+          "5db2ba710037c45951defe687075bd5b38f5a800"
+        ],
+        "subject": "chore(state): checkpoint P0 V3 Run4225 repair [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "162318f2b7f483a4622ff0da77e52b2c8a849057",
+        "parents": [
+          "ea803384b029caa9ea6818f8d197cf61f72aab35"
+        ],
+        "subject": "ci(release): publish exact-head APK and evidence only after API36 PASS"
+      },
+      {
+        "sha": "9c3641b974ce51938254c4bbecf1b12a8030f685",
+        "parents": [
+          "162318f2b7f483a4622ff0da77e52b2c8a849057"
+        ],
+        "subject": "chore(state): checkpoint API36 PASS-gated delivery [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "3df38dc15e0e36ae70db0276d5251dc46cd39784",
+        "parents": [
+          "9c3641b974ce51938254c4bbecf1b12a8030f685"
+        ],
+        "subject": "fix(ci): discover API36 emulator and retain resource failure reason"
+      },
+      {
+        "sha": "fc6cd91e79609baa7f6f984d1e3a74a706096351",
+        "parents": [
+          "3df38dc15e0e36ae70db0276d5251dc46cd39784"
+        ],
+        "subject": "chore(state): checkpoint API36 resource fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "ca67fdf96eea3ad128add3d957efefdfc1149809",
+        "parents": [
+          "fc6cd91e79609baa7f6f984d1e3a74a706096351"
+        ],
+        "subject": "fix(ci): expose API36 startup failure and preserve first reason"
+      },
+      {
+        "sha": "2501ec1e1c08a609b5f2f71f56025de4227658c2",
+        "parents": [
+          "ca67fdf96eea3ad128add3d957efefdfc1149809"
+        ],
+        "subject": "chore(state): checkpoint visible API36 failure [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "5775f08ff9774b418201be517a487ce8863dc45b",
+        "parents": [
+          "2501ec1e1c08a609b5f2f71f56025de4227658c2"
+        ],
+        "subject": "fix(ci): enforce four emulator cores and 512M guest heap"
+      },
+      {
+        "sha": "12f276e7f4ac8d09423a76120773e0b1f8f21798",
+        "parents": [
+          "5775f08ff9774b418201be517a487ce8863dc45b"
+        ],
+        "subject": "chore(state): checkpoint actual AVD resources [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "66a8d4a99ccb76734efb58a05aefb21bc7ffbb54",
+        "parents": [
+          "12f276e7f4ac8d09423a76120773e0b1f8f21798"
+        ],
+        "subject": "fix(ci): pass frozen AVD resources through emulator runner inputs"
+      },
+      {
+        "sha": "6b4e8122316bf5db7c096458fae7c497efbcd0b7",
+        "parents": [
+          "66a8d4a99ccb76734efb58a05aefb21bc7ffbb54"
+        ],
+        "subject": "chore(state): checkpoint AVD action inputs [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "7fcddc1e09e6b7f45e99bf3b518d30a24768a96a",
+        "parents": [
+          "6b4e8122316bf5db7c096458fae7c497efbcd0b7"
+        ],
+        "subject": "fix(ci): set Dalvik heap at API36 emulator boot"
+      },
+      {
+        "sha": "bc908a69dce5d83adde989d714d045ab2803ae00",
+        "parents": [
+          "7fcddc1e09e6b7f45e99bf3b518d30a24768a96a"
+        ],
+        "subject": "chore(state): checkpoint API36 guest heap [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "6d2b844808e2ba422b190cbf96d3a871686b8f24",
+        "parents": [
+          "bc908a69dce5d83adde989d714d045ab2803ae00"
+        ],
+        "subject": "fix(ci): distinguish AVD VM heap from Dalvik runtime property"
+      },
+      {
+        "sha": "7db0c3f424d5a16cab62fbac42038ecd293d4430",
+        "parents": [
+          "6d2b844808e2ba422b190cbf96d3a871686b8f24"
+        ],
+        "subject": "chore(state): checkpoint AVD VM heap semantics [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "567197c2b20a8aa705619048dd11e90ce4d082f5",
+        "parents": [
+          "7db0c3f424d5a16cab62fbac42038ecd293d4430"
+        ],
+        "subject": "chore(state): sync control plane and record API36 run 4233"
+      },
+      {
+        "sha": "6b61c50ce3d02f033635c54738d0ff868ef06599",
+        "parents": [
+          "567197c2b20a8aa705619048dd11e90ce4d082f5"
+        ],
+        "subject": "fix(ci): expose API36 A/B/C failure diagnostics"
+      },
+      {
+        "sha": "9e600f981aab2737b60d3d1eada85ecc0acb79c0",
+        "parents": [
+          "6b61c50ce3d02f033635c54738d0ff868ef06599"
+        ],
+        "subject": "chore(state): checkpoint API36 diagnostics exact head"
+      },
+      {
+        "sha": "20405b160cb2ed5c589f1485b4b54b316dbee15a",
+        "parents": [
+          "9e600f981aab2737b60d3d1eada85ecc0acb79c0"
+        ],
+        "subject": "chore(state): trigger exact-head API36 diagnostics [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "d335f2270a8a751e40c365f9febc66c9db0be3fb",
+        "parents": [
+          "20405b160cb2ed5c589f1485b4b54b316dbee15a"
+        ],
+        "subject": "chore(ci): recover Run 4236 API36 evidence [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "11af2ae32b4aca776f7d8b9387edbce1e456ba12",
+        "parents": [
+          "d335f2270a8a751e40c365f9febc66c9db0be3fb"
+        ],
+        "subject": "chore(ci): checkpoint Run 4236 evidence recovery [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "7f83ef433e9c9ce867dd187433cc3dc37f6473aa",
+        "parents": [
+          "11af2ae32b4aca776f7d8b9387edbce1e456ba12"
+        ],
+        "subject": "chore(ci): expose sanitized Run 4236 runtime diagnostics [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "7a26e33b6e52f31bd73b20f1755adeb3e80cd58b",
+        "parents": [
+          "7f83ef433e9c9ce867dd187433cc3dc37f6473aa"
+        ],
+        "subject": "chore(ci): checkpoint Run 4236 diagnostic recovery [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "5f00d3775d8d95fb94c9d2c7a2bc8c8738756466",
+        "parents": [
+          "7a26e33b6e52f31bd73b20f1755adeb3e80cd58b"
+        ],
+        "subject": "chore(ci): publish Run 4236 diagnostics as annotations [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "2021de9b520bff43fc26f12f2e0868dc12295bf3",
+        "parents": [
+          "5f00d3775d8d95fb94c9d2c7a2bc8c8738756466"
+        ],
+        "subject": "chore(ci): checkpoint Run 4236 annotation recovery [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "d37da0be693fcd1992ccac88f9839f4081f8c99f",
+        "parents": [
+          "2021de9b520bff43fc26f12f2e0868dc12295bf3"
+        ],
+        "subject": "chore(ci): expose compact Run 4236 runtime root-cause evidence [api36-evidence-recovery] [api36-kvm-preflight-only]"
+      },
+      {
+        "sha": "63dd7c0ebb0b1a6f1dd3ff1492272b898a8a4e64",
+        "parents": [
+          "d37da0be693fcd1992ccac88f9839f4081f8c99f"
+        ],
+        "subject": "chore(state): checkpoint Run 4236 diagnostic recovery [api36-evidence-recovery]"
+      },
+      {
+        "sha": "f4df7b0deb7e534b37b207ce51350085f5faf9fc",
+        "parents": [
+          "63dd7c0ebb0b1a6f1dd3ff1492272b898a8a4e64"
+        ],
+        "subject": "fix(recognition): tighten terminal failure and photo identity checks"
+      },
+      {
+        "sha": "16464298cd7ab90737f6b636b2377a8c53a66794",
+        "parents": [
+          "f4df7b0deb7e534b37b207ce51350085f5faf9fc"
+        ],
+        "subject": "perf(recognition): trial shared model thread budget [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "530e680a615215f7c1749c4375849529a657265d",
+        "parents": [
+          "16464298cd7ab90737f6b636b2377a8c53a66794"
+        ],
+        "subject": "docs(state): checkpoint Fish-Mask performance baseline Work"
+      },
+      {
+        "sha": "7d03aa7ed9805091383a269ea12f4b1f450647cb",
+        "parents": [
+          "530e680a615215f7c1749c4375849529a657265d"
+        ],
+        "subject": "test(perf): add API36 Fish-Mask baseline [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "f0e6d1cae1bc4a0efcbe71c155eb0399ebd00333",
+        "parents": [
+          "7d03aa7ed9805091383a269ea12f4b1f450647cb"
+        ],
+        "subject": "fix(ci): keep API36 evidence pull failures diagnosable"
+      },
+      {
+        "sha": "aaadff95e633144d89df14c3da1f2f029b0d5040",
+        "parents": [
+          "f0e6d1cae1bc4a0efcbe71c155eb0399ebd00333"
+        ],
+        "subject": "test(ci): persist API36 evidence pull status [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "0509308bb11018ea53e4cf9713526ca7476ac252",
+        "parents": [
+          "aaadff95e633144d89df14c3da1f2f029b0d5040"
+        ],
+        "subject": "test(api36): reuse production pipeline in fish mask baseline [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "770a995a5406a367419c302239f3a37736ab0598",
+        "parents": [
+          "0509308bb11018ea53e4cf9713526ca7476ac252"
+        ],
+        "subject": "perf(recognition): trial encoder CPU arena release [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "0997fbe617dc7963852729a65591eb1d68545fb9",
+        "parents": [
+          "770a995a5406a367419c302239f3a37736ab0598"
+        ],
+        "subject": "test(api36): recognize Google Photo Picker alias [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "46bf3c9c28155a1deb0d30e6ce7e2f0055cc4ab5",
+        "parents": [
+          "0997fbe617dc7963852729a65591eb1d68545fb9"
+        ],
+        "subject": "perf(recognition): precompute SlimSAM RGB normalization [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "33a935e6c24354b61098c1500956f941635e518d",
+        "parents": [
+          "46bf3c9c28155a1deb0d30e6ce7e2f0055cc4ab5"
+        ],
+        "subject": "test(e2e): add bounded API36 single-photo diagnostics [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "d108434ecd3e6b8e2dcebacb5a2dcd14682db5db",
+        "parents": [
+          "33a935e6c24354b61098c1500956f941635e518d"
+        ],
+        "subject": "ci(api36): repair evidence ZIP checksum packaging [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "64470a8e51af27d340083401baaf8c540e963687",
+        "parents": [
+          "d108434ecd3e6b8e2dcebacb5a2dcd14682db5db"
+        ],
+        "subject": "fix(slimsam): bound native runs and restore mask pipeline"
+      },
+      {
+        "sha": "4c3b37943c05a840e7c756de3478dc36d290c817",
+        "parents": [
+          "64470a8e51af27d340083401baaf8c540e963687"
+        ],
+        "subject": "fix(slimsam): port reference mask runtime and poison closure [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "c5a228f506cf0f0de85c83774de4444d89e74e7f",
+        "parents": [
+          "4c3b37943c05a840e7c756de3478dc36d290c817"
+        ],
+        "subject": "fix(runtime): defer SlimSAM synthetic encoder startup [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "18a13eeb3b779538fcbb6f2026c0ed2e9e3ed798",
+        "parents": [
+          "c5a228f506cf0f0de85c83774de4444d89e74e7f"
+        ],
+        "subject": "fix(ci): retain APK in API36 failure evidence [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "8653a972e7a45dcf6dad6f28b9beda13bd54f0f5",
+        "parents": [
+          "18a13eeb3b779538fcbb6f2026c0ed2e9e3ed798"
+        ],
+        "subject": "fix(ci): regenerate API36 effective AVD profile [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "fba3f1620874578d3ec014d968319100d417b6cb",
+        "parents": [
+          "8653a972e7a45dcf6dad6f28b9beda13bd54f0f5"
+        ],
+        "subject": "chore(state): checkpoint V3.4 source lock"
+      },
+      {
+        "sha": "03f3261d984a30d721e143d4138f27de0140cbb1",
+        "parents": [
+          "fba3f1620874578d3ec014d968319100d417b6cb"
+        ],
+        "subject": "fix(ci): enforce API36 normalized heap evidence"
+      },
+      {
+        "sha": "09b2416080131c0c51c29d99aa4dd2708c578591",
+        "parents": [
+          "03f3261d984a30d721e143d4138f27de0140cbb1"
+        ],
+        "subject": "chore(state): checkpoint V3.4 targeted checks [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "f1870889293e07546a2e2c223232d3b7367f3ac7",
+        "parents": [
+          "09b2416080131c0c51c29d99aa4dd2708c578591"
+        ],
+        "subject": "fix(ci): preserve API36 requested resource evidence"
+      },
+      {
+        "sha": "c790877b037419fc1d0aeb95e8c046da7fdf91bc",
+        "parents": [
+          "f1870889293e07546a2e2c223232d3b7367f3ac7"
+        ],
+        "subject": "chore(state): record API36 resource evidence fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "bac96a42af8e12ddd30948ebc25f9807d46c2ec7",
+        "parents": [
+          "c790877b037419fc1d0aeb95e8c046da7fdf91bc"
+        ],
+        "subject": "fix(ci): prevent duplicate API36 AVD config entries"
+      },
+      {
+        "sha": "6ad443c8c5494ef72988a2ca961c406af76658a9",
+        "parents": [
+          "bac96a42af8e12ddd30948ebc25f9807d46c2ec7"
+        ],
+        "subject": "chore(state): checkpoint normalized API36 AVD config [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "3eca8c3d28bb0c95919b4c417e07c5c3a423176a",
+        "parents": [
+          "6ad443c8c5494ef72988a2ca961c406af76658a9"
+        ],
+        "subject": "fix(ci): normalize identical API36 AVD profile duplicates"
+      },
+      {
+        "sha": "075e4c35f8a50d4bcbfb5d66cec90879ff7093a0",
+        "parents": [
+          "3eca8c3d28bb0c95919b4c417e07c5c3a423176a"
+        ],
+        "subject": "docs(state): checkpoint API36 smoke [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "3616382fe718360a794fcfdd668259c983116fa9",
+        "parents": [
+          "075e4c35f8a50d4bcbfb5d66cec90879ff7093a0"
+        ],
+        "subject": "fix(recognition): sequence photo gates and diagnose API36 preflight [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "01fafbbad911cefdf5d72aaa3bd93faaa6697ccd",
+        "parents": [
+          "3616382fe718360a794fcfdd668259c983116fa9"
+        ],
+        "subject": "chore(state): checkpoint photo gate fix [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "c6689a7cbee802d94ce30656e8e20ed8a1c7a4eb",
+        "parents": [
+          "01fafbbad911cefdf5d72aaa3bd93faaa6697ccd"
+        ],
+        "subject": "chore(state): retain exhausted gate stop [recognition-result-api36-smoke]"
+      },
+      {
+        "sha": "657385883204784021528fd62c8b863441d7b9c4",
+        "parents": [
+          "c6689a7cbee802d94ce30656e8e20ed8a1c7a4eb"
+        ],
+        "subject": "chore(state): record API36 run 4261 failure"
+      },
+      {
+        "sha": "d992040190d15f9ef340f7756ac1543208b1f851",
+        "parents": [
+          "657385883204784021528fd62c8b863441d7b9c4"
+        ],
+        "subject": "fix(recognition): restore geometry-gated stage progress"
+      },
+      {
+        "sha": "2b80b683d290551d980de05e6081de9f38226ad3",
+        "parents": [
+          "d992040190d15f9ef340f7756ac1543208b1f851"
+        ],
+        "subject": "fix(gates): snapshot nullable geometry receipt value"
+      },
+      {
+        "sha": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+        "parents": [
+          "2b80b683d290551d980de05e6081de9f38226ad3"
+        ],
+        "subject": "docs(p0): record V1.2 evidence [recognition-result-api36-smoke]"
+      }
+    ]
+  },
+  "file_diff": {
+    "common_ancestor_to_pr_source_change_entry_count": 505,
+    "entries": [
+      {
+        "status": "M",
+        "path": ".github/workflows/android.yml"
+      },
+      {
+        "status": "A",
+        "path": ".github/workflows/api36-evidence-recovery.yml"
+      },
+      {
+        "status": "M",
+        "path": "AGENTS.md"
+      },
+      {
+        "status": "M",
+        "path": "CONTROL_PLANE_REGISTRY.yaml"
+      },
+      {
+        "status": "A",
+        "path": "PROJECT_MASTER_STATE.yaml"
+      },
+      {
+        "status": "A",
+        "path": "WORK_EXECUTION_STATE.json"
+      },
+      {
+        "status": "M",
+        "path": "app/build.gradle.kts"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/REFERENCE.json"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/fish-fixtures-manifest.json"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/fish_crop.jpg"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_catfish.jpg"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_fish.jpg"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_snakehead.jpg"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/CapturePresentationAssetRuntimeTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/java/com/yujian/ai/ClassifierRealTfliteTensorBindingTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/RecognitionImageStoreTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/RecognitionOpticalFidelityRuntimeTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/RecognitionResultHandoffProductionNavigationTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/RecognitionRevealProductionRuntimeTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/media/RecognitionExifOrientationTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/androidTest/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameRevealRuntimeTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "app/src/main/assets/slimsam/preprocessor_config.json"
+      },
+      {
+        "status": "A",
+        "path": "app/src/main/assets/slimsam/slimsam_model_manifest.json"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/MainActivity.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/YujianApp.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/YujianApplication.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ai/RecognitionModelWatchdog.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ai/subject/FishSubjectModelManager.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ai/subject/FishSubjectPreviewEngine.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/media/RecognitionImageStore.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/ui/home/RecentFishCard.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/ui/identify/RecognitionFirstCaptureGuideReferenceSpace.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractor.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceArchiveVerifier.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidencePolicies.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealSessionStore.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/ui/screens/RecognitionDiscardPolicy.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/main/java/com/yujian/ai/ui/screens/RemoteCatchDetailScreen.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneFrame.kt"
+      },
+      {
+        "status": "A",
+        "path": "app/src/test/java/com/yujian/ai/ai/ModelSnapshotDtypeContractTest.kt"
+      },
+      {
+        "status": "M",
+        "path": "app/src/test/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassRuntimeContractTest.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/test/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractorTest.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/test/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorderTest.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntimeTest.kt"
+      },
+      {
+        "status": "D",
+        "path": "app/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/build.gradle.kts"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/androidTest/java/com/yujian/ai/FishDetectorDecodeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/androidTest/java/com/yujian/ai/catches/GuestCatchRepositoryRuntimeTest.kt"
+      },
+      {
+        "status": "R078",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/FishDetectionQualityGate.kt"
+      },
+      {
+        "status": "R069",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/FishDetectorEngine.kt"
+      },
+      {
+        "status": "R053",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/FishRecognitionEngine.kt"
+      },
+      {
+        "status": "R051",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/FishRecognitionPipeline.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/InferenceDebug.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/InferenceTrace.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/ModelSnapshotDtypeContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionAttemptDeadline.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionAttemptDiagnostics.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionDiscardPolicy.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionModelExecutionReceipt.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionModelThreadPolicy.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionModelWatchdog.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionNativeMemoryProfile.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionNativeRunDeadlineGuard.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionRuntimeContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionStateMachine.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionTfliteNativeRunLifecycle.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectModelManager.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectPreviewEngine.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectQualityGate.kt"
+      },
+      {
+        "status": "R071",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectResult.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamContourGeometry.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamImagePreprocessor.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamMaskPostProcessor.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamMaskQualityGate.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamMemoryTelemetry.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamNativeRunLifecycle.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamPromptMapper.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeCoordinator.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamTensorContract.kt"
+      },
+      {
+        "status": "R099",
+        "path": "application-core/src/main/java/com/yujian/ai/auth/AuthRepository.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/catches/CatchLocalOverlayStore.kt"
+      },
+      {
+        "status": "R099",
+        "path": "application-core/src/main/java/com/yujian/ai/catches/CatchRepository.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/catches/CatchSaveMetadata.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/catches/GuestCatchRepository.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/contracts/ClassifierContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/contracts/CropContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/contracts/DetectionContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/contracts/FeedbackContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/contracts/InferenceRecord.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/diagnostics/StartupCrashReport.kt"
+      },
+      {
+        "status": "R099",
+        "path": "application-core/src/main/java/com/yujian/ai/diagnostics/StartupCrashReporter.kt"
+      },
+      {
+        "status": "R099",
+        "path": "application-core/src/main/java/com/yujian/ai/feedback/FeedbackRepository.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/inference/InferenceRecorder.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/knowledge/FishKnowledgeModels.kt"
+      },
+      {
+        "status": "R099",
+        "path": "application-core/src/main/java/com/yujian/ai/knowledge/FishKnowledgeRepository.kt"
+      },
+      {
+        "status": "R081",
+        "path": "application-core/src/main/java/com/yujian/ai/model/Models.kt"
+      },
+      {
+        "status": "R096",
+        "path": "application-core/src/main/java/com/yujian/ai/network/DebugHttpTrust.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/network/HttpBaseUrl.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/presentation/PresentationSanitizer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/privacy/AccountPrivacyCapabilities.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/privacy/PrivacyPromptFrequency.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/main/java/com/yujian/ai/session/UserSessionManager.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/FishDetectorOrientationTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionAttemptDeadlineTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionModelExecutionReceiptTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionModelThreadPolicyTest.kt"
+      },
+      {
+        "status": "R062",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionModelWatchdogTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionNativeMemoryProfileTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionNativeRunDeadlineGuardTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionRuntimeContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionStateMachineTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionTfliteNativeRunLifecycleTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamContourGeometryReferencePortTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamImagePreprocessorTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamMaskPostProcessorTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamMemoryTelemetryTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamNativePoisonClosureTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamNativeRunLifecycleTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamPromptMapperTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamRuntimeCoordinatorTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamSessionReadinessTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamTensorContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/catches/CatchSaveMetadataParserTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/catches/CatchStoryContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/catches/GuestCatchIdempotencyTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/catches/GuestCatchMigrationContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/diagnostics/StartupCrashReportTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/network/HttpBaseUrlTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/presentation/PresentationSanitizerTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "application-core/src/test/java/com/yujian/ai/privacy/PrivacyPromptFrequencyTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/26kf_reference_mapping.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/26kf_runtime_capture_status.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/26kf_visual_roi.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/FIXTURE_HUAWEI_EAC685C9_V1.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/SLIMSAM_PERFORMANCE_AFTER.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/SLIMSAM_PERFORMANCE_BASELINE.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/evidence_source_hashes.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/frozen_visual_tokens.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/reference_asset_manifest.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/reference_conflicts.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/reference_missing_assets.json"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/reports/FIXTURE_HUAWEI_EAC685C9_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "artifacts/26kf_visual_reference_v1/source_asset_hash_verification.json"
+      },
+      {
+        "status": "M",
+        "path": "build.gradle.kts"
+      },
+      {
+        "status": "M",
+        "path": "design/system/components/ai_orb_core/manifest.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/01_CROSS_CONTRACT_REVIEW.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/02_RECOGNITION_RUNTIME_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/03_RECOGNITION_RESULT_SNAPSHOT_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/04_REVEAL_TIMELINE_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/05_ORB_TO_GLYPH_RENDERING_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/06_RESULT_HANDOFF_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/07_RUNTIME_EVIDENCE_CONTRACT_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/08_CODEX_CONTRACT_FREEZE_WORK_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/09_CROSS_CONTRACT_ACCEPTANCE_MATRIX.csv"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/10_CONTRACT_REGISTRY.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/11_CHANGELOG.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/12_NON_MODEL_GATE_DEADLINE_POLICY_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/CONTRACT_FREEZE_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/CONTRACT_MANIFEST.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/CONTRACT_SOURCE_INVENTORY.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/README.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/SHA256SUMS"
+      },
+      {
+        "status": "A",
+        "path": "docs/contracts/yujian-ai-v2/validate_contract_package.py"
+      },
+      {
+        "status": "A",
+        "path": "docs/engineering/FISH_MASK_GOLD_CONTOUR_REFERENCE_PORT_A1BD9A8.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/00_MASTER_GOAL.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/01_FROZEN_PRODUCT_AND_VISUAL_CONTRACT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/02_ARCHITECTURE_AND_TECHNICAL_CONTRACTS.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/03_HISTORICAL_ISSUE_LEDGER.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/04_REAL_DEVICE_EVIDENCE_ANALYSIS.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/05_ROOT_CAUSE_HYPOTHESIS_REGISTER.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/06_ACCEPTANCE_AND_METRICS.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/07_ITERATION_HISTORY.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/08_SOURCE_PROVENANCE_AND_AUTHORITY.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/09_AUTONOMOUS_EXECUTION_PROTOCOL.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/GOAL_STATUS.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/README.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/operations/GITHUB_CONTINUOUS_DELIVERY_GUARD_V1.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/qa/model-runtime/DETFISH_V03_MAIN_RUNTIME_CLOSURE.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/26kf/26KF_RUNTIME_TRACE_MATRIX_V2.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/26kf/PR346_REAL_MASK_6CC5FAA0_FINDINGS.md"
+      },
+      {
+        "status": "A",
+        "path": "\"docs/visual/v3/26kf/YuJian_26KF_\\347\\234\\237\\346\\234\\272\\351\\200\\220\\345\\270\\247\\345\\257\\271\\347\\205\\247\\345\\256\\241\\350\\256\\241_V2.xlsx\""
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3A_GATE_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3A_RENDER_OWNER_AUDIT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3A_RENDER_RESULT_SCHEMA.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3BC_IMPLEMENTATION_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3BC_PARAMETER_SNAPSHOT.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/visual/v3/stage3/V3_STAGE3BC_VISUAL_QA.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/APK_DELIVERY_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/FISH_PATH_GATE_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/FIVE_ROUND_REGRESSION_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/FULL_COMPARISON_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/HOSTED_RUNTIME_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/NATIVE_MEMORY_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/PERFORMANCE_AB_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/PRODUCTION_FUSION_REPORT.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/ROOT_CAUSE_MATRIX.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/SOURCE_LOCK.md"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/benchmark/FULL_COMPARISON_MATRIX.csv"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/evidence/model_manifest.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/evidence/model_sha256.json"
+      },
+      {
+        "status": "A",
+        "path": "docs/work-p0-v1.2/final-report.md"
+      },
+      {
+        "status": "M",
+        "path": "gradle.properties"
+      },
+      {
+        "status": "A",
+        "path": "harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md"
+      },
+      {
+        "status": "M",
+        "path": "harness/build-log.md"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/build.gradle.kts"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/main/java/com/yujian/ai/ai/NormalizedFishBox.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/main/java/com/yujian/ai/ai/RecognitionPhase.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/main/java/com/yujian/ai/ai/subject/SubjectStatus.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-domain/src/main/java/com/yujian/ai/ui/identify/RecognitionImageTransform.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/main/kotlin/com/yujian/ai/recognition/domain/PhotoIdentity.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/main/kotlin/com/yujian/ai/recognition/domain/RecognitionResultSnapshot.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/test/java/com/yujian/ai/ai/NormalizedFishBoxValidityTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/test/java/com/yujian/ai/ui/identify/DisplayRectAreaTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/test/kotlin/com/yujian/ai/recognition/domain/PhotoIdentityTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-domain/src/test/kotlin/com/yujian/ai/recognition/domain/RecognitionSnapshotCommitterTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-components/build.gradle.kts"
+      },
+      {
+        "status": "R087",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionIssueScreen.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionLocationPicker.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultHandoffMilestoneEffects.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultRevealCoordinator.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreenContent.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionSpeciesSelectorScreen.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-ui/build.gradle.kts"
+      },
+      {
+        "status": "A",
+        "path": "recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-result-ui/src/test/java/com/yujian/ai/ui/recognition/result/RecognitionResultContractsTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/build.gradle.kts"
+      },
+      {
+        "status": "R062",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntimeContracts.kt"
+      },
+      {
+        "status": "R076",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealDecisionGate.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPathGeometry.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlinePolicy.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlineTracker.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionPathBindingCommitCoordinator.kt"
+      },
+      {
+        "status": "R058",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneAnimationController.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneFrame.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneGateRequirements.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionTaskFilamentState.kt"
+      },
+      {
+        "status": "R073",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightEnergy.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightFrame.kt"
+      },
+      {
+        "status": "R084",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightGeometryVersion.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightHost.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightMaterialProfile.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightPathGeometryFactory.kt"
+      },
+      {
+        "status": "R062",
+        "path": "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/WaterLightPathLedger.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionFrameIdentityTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionFramePresentationContractTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/GateSnapshotTest.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightEnergyTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightFrameTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightGeometryVersionTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightHostBindingTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightMaterialProfileTest.kt"
+      },
+      {
+        "status": "R078",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/WaterLightPathLedgerTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionEnergyPathRenderReceiptTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlinePolicyTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlineTrackerTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionOrbReturnPathDrawCoverageTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionPathBindingCommitCoordinatorTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionPhotoGateOrderTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionTaskFilamentStateTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/build.gradle.kts"
+      },
+      {
+        "status": "R098",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/OrbRenderIsolationRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/RecognitionFishContourRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/RecognitionOpticalSegmentRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/components/FishPhotoRendererRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/components/HomeEvidenceBitmapTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassAgslRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassStaticRuntimeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/MultiContourRevealTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/SpeciesNameRevealTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceWebpDecodeTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/adaptive/AdaptiveLayoutContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/AssetImage.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/Common.kt"
+      },
+      {
+        "status": "R098",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/EvidenceBitmap.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/FishIllustration.kt"
+      },
+      {
+        "status": "R096",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/FishPhotoRenderer.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/RemoteImage.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/background/YuJianMorningLakeBackground.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/color/YuJianColors.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/CaptureButtonOptics.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianFishRow.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianGlassCard.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianHeroCard.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianIconAction.kt"
+      },
+      {
+        "status": "R098",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianPrimaryButton.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianTextAction.kt"
+      },
+      {
+        "status": "R096",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianTopBar.kt"
+      },
+      {
+        "status": "R095",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbMotion.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/glass/MistGlass.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/haptic/YuJianHaptic.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/AmbientController.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassAgslProgram.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassAssetRepository.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassBackgroundHost.kt"
+      },
+      {
+        "status": "R096",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassRenderPolicy.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassSceneManifest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassViewportTransform.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/motion/YuJianMotion.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/radius/YuJianRadius.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/spacing/YuJianSpacing.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/typography/YuJianTypography.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/fishguide/FishGuidePresentation.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/home/CaptureNavigationTransition.kt"
+      },
+      {
+        "status": "R087",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/home/CaptureVisualTokens.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/identify/IdentifyState.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/identify/RecognitionCameraCaptureContract.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/identify/RecognitionSourcePhoto.kt"
+      },
+      {
+        "status": "R088",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/identify/RecognitionUiState.kt"
+      },
+      {
+        "status": "R091",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/imagery/FishPhotoCropPlanner.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/OrbStage02VisualEvidenceExport.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/ProcessingPresentationTiming.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/ProcessingWaterOrb.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionAmbientField.kt"
+      },
+      {
+        "status": "R098",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionDiagnosticExport.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionEffect01Motion.kt"
+      },
+      {
+        "status": "R081",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionFishFocus.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractor.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionMotionPolicy.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionPerimeterOpticalProfileV1.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionPerimeterShaderMath.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionPerimeterShaderOverlay.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionPhotoFlowGeometry.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionProcessingVisualTokens.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionStatusOverlay.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionStepDiagnosticControls.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionVisualStateController.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionAndroidFramePresentation.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceArchiveVerifier.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceContactSheet.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceEventSink.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceModels.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidencePolicies.kt"
+      },
+      {
+        "status": "R067",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceZipExporter.kt"
+      },
+      {
+        "status": "R094",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionPixelCopyCapture.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceStore.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionHeroAmbientBackdrop.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionLocationSearch.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionResultGeometry.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionSpeciesSelectorState.kt"
+      },
+      {
+        "status": "R080",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionMaskIntegrity.kt"
+      },
+      {
+        "status": "R095",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionNearestContourContactPoint.kt"
+      },
+      {
+        "status": "R054",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultHandoffConsumer.kt"
+      },
+      {
+        "status": "R088",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultProductionEvidenceWriter.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntime.kt"
+      },
+      {
+        "status": "R097",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealController.kt"
+      },
+      {
+        "status": "R063",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealGeometry.kt"
+      },
+      {
+        "status": "R082",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealHandoff.kt"
+      },
+      {
+        "status": "R077",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealOpticalRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPlaybackLedger.kt"
+      },
+      {
+        "status": "R055",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPolicy.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealSessionStore.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionSpeciesIdentity.kt"
+      },
+      {
+        "status": "R095",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/ResultStableReadiness.kt"
+      },
+      {
+        "status": "R099",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameReveal.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/screens/BgContentSurface.kt"
+      },
+      {
+        "status": "R085",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionSubjectAttemptRunner.kt"
+      },
+      {
+        "status": "R078",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/theme/Color.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/theme/Theme.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/java/com/yujian/ai/ui/waterlight/mask/WaterLightMaskAdapter.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/res/drawable-nodpi/ai_orb_camera_activated_v1.webp"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/res/drawable-nodpi/capture_button_main_v1.png"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/res/drawable-nodpi/processing_water_core_v1.webp"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/main/res/drawable/image_error_v12.xml"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/adaptive/AdaptiveLayoutContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/designsystem/YuJianDesignTokensTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/designsystem/components/aiorb/OrbRenderVisibilityContractTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassRenderPolicyContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/fishguide/FishGuidePresentationTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/home/CaptureButtonMotionTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/identify/RecognitionCameraCaptureContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/identify/RecognitionFeedbackSemanticsTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/identify/RecognitionImageTransformTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/identify/RecognitionUiStateTest.kt"
+      },
+      {
+        "status": "R089",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/imagery/FishPhotoCropPlannerTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProcessingLakePresentationTest.kt"
+      },
+      {
+        "status": "R091",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProductionAutoFixesP0Test.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionAmbientFieldTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionEffect01MotionTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionEffect02AndContourTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionFishFocusTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionMaskBitmapOwnershipTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractorTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionMotionPolicyTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionPerimeterShaderMathTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionPhotoFlowGeometryTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionProcessingVisualTokensTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionStage10FailureFixtureTest.kt"
+      },
+      {
+        "status": "R077",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceIndependentValidatorTest.kt"
+      },
+      {
+        "status": "R050",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceZipExporterTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionPixelCopyCaptureTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorderTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/result/RecognitionProcessingMediaPlanTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionEac685c9FixtureTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionFishPathSnapshotBindingTest.kt"
+      },
+      {
+        "status": "R070",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionMaskIntegrityTest.kt"
+      },
+      {
+        "status": "R081",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionNearestContourContactPointTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntimeTest.kt"
+      },
+      {
+        "status": "R084",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealDecisionGateTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPhotoGeometryTest.kt"
+      },
+      {
+        "status": "R094",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPolicyTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "recognition-ui/src/test/java/com/yujian/ai/ui/screens/RecognitionFailurePresentationTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/resources/evidence/original_mask_fixture.png"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/resources/evidence/representative_checkpoint_1080x2400_q92.webp"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/resources/recognition/FIXTURE_HUAWEI_EAC685C9_V1.json"
+      },
+      {
+        "status": "A",
+        "path": "recognition-ui/src/test/resources/recognition/stage10_failure_5344335d6a51.json"
+      },
+      {
+        "status": "A",
+        "path": "scripts/android_runtime/capture_orb_to_glyph_video.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/android_runtime/generate_orb_runtime_profile.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/android_runtime/test_verify_orb_to_glyph_video.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/android_runtime/tests/test_26kf_runtime_trace_matrix_v2.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/android_runtime/verify_orb_runtime_asset.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/android_runtime/verify_orb_to_glyph_video.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/android_runtime/verify_orb_wake_breath_release_assets_v1_1.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/android_runtime/verify_orb_wake_breath_release_v1_1.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/bootstrap_android_recognition_assets.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/api36_instrumentation_case.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/api36_memory_analysis.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/check_api36_emulator_resources.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/check_api36_kvm.sh"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/finalize_recognition_result_api36_smoke.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/package_api36_evidence.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/prepare_api36_emulator_avd.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/run_android_module_unit_tests.sh"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/run_recognition_result_api36_smoke.sh"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_api36_instrumentation_case.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_api36_memory_analysis.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_check_api36_emulator_resources.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_package_api36_evidence.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_prepare_api36_emulator_avd.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_recognition_result_api36_smoke_runner.sh"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_validate_recognition_result_api36_smoke.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_validate_slimsam_preload_evidence.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/tests/test_verify_api36_resource_contract.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/validate_recognition_result_api36_smoke.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/validate_slimsam_preload_evidence.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/verify_android_module_boundaries.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/verify_api36_resource_contract.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/ci/with-gradle-memory-diagnostics.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/design/build_nh01_cloud_bundle.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/export_apk_model_trace.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/production_model_contract.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/test_bootstrap_android_recognition_assets.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/test_production_model_contract.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify_capture_presentation_assets.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/verify_classifier_tensor_binding.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify_nh01_gemini_native_source.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify_production_detector.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify_shared_component_parity.py"
+      },
+      {
+        "status": "M",
+        "path": "scripts/verify_swos_static_visual_v1_1.py"
+      },
+      {
+        "status": "A",
+        "path": "scripts/visual/compare_26kf_evidence.py"
+      },
+      {
+        "status": "M",
+        "path": "settings.gradle.kts"
+      },
+      {
+        "status": "A",
+        "path": "tools/work_execution_v2/delivery_guard.py"
+      },
+      {
+        "status": "A",
+        "path": "tools/work_execution_v2/test_delivery_guard.py"
+      },
+      {
+        "status": "A",
+        "path": "waterlight-renderer/build.gradle.kts"
+      },
+      {
+        "status": "A",
+        "path": "waterlight-renderer/src/androidTest/java/com/yujian/ai/ui/waterlight/renderer/OrbCrystalRenderResultAndroidTest.kt"
+      },
+      {
+        "status": "R084",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/recognition/Stage045EnergyStreamGlOverlay.kt"
+      },
+      {
+        "status": "R099",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbCausticsAdapter.kt"
+      },
+      {
+        "status": "A",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbCrystalRenderResult.kt"
+      },
+      {
+        "status": "R072",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbCrystalWakeGlOverlay.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbDropletRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbFilamentPathMathV1.kt"
+      },
+      {
+        "status": "R099",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbFilamentRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbFluidOpticalProfileV1.kt"
+      },
+      {
+        "status": "R099",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbFluidRefractionProgramV1.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbGrassMotionProfileV11.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbGrassSharedCurrentV12.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbGrassWarpProgramV11.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbGrassWarpProgramV12.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbResidentSystemsV1.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbRuntimeProfileModels.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbRuntimeProfileV1.kt"
+      },
+      {
+        "status": "R097",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbStage02MaxVisualProfile.kt"
+      },
+      {
+        "status": "R099",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbStage02RenderTrace.kt"
+      },
+      {
+        "status": "R098",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/OrbWakeBreathReleaseV11.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterCausticsField.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterCausticsRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterDropletRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterGrassRenderer.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterLightEnergyPathRenderer.kt"
+      },
+      {
+        "status": "R061",
+        "path": "waterlight-renderer/src/main/java/com/yujian/ai/ui/waterlight/renderer/WaterLightGlSupport.kt"
+      },
+      {
+        "status": "A",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/recognition/Stage045CompositeContractTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbFilamentRendererSamplingTest.kt"
+      },
+      {
+        "status": "R090",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbFluidOpticalIntegrationV1Test.kt"
+      },
+      {
+        "status": "R084",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbGrassFrozenAssetsV11Test.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbResidentSystemsV1Test.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbRuntimeProfileV1Test.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbStage02MaxVisualProfileTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbStage02RenderTraceRetentionTest.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/OrbWakeBreathReleaseV11Test.kt"
+      },
+      {
+        "status": "R100",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/WaterCausticsFieldTest.kt"
+      },
+      {
+        "status": "A",
+        "path": "waterlight-renderer/src/test/java/com/yujian/ai/ui/waterlight/renderer/OrbCrystalRenderResultTest.kt"
+      }
+    ]
+  },
+  "worktrees_at_source_lock": [
+    {
+      "path": "/workspace/Yujian_App",
+      "head": "03db3692669847084d7e48fc3128f85cbf832af9",
+      "branch": "refs/heads/work",
+      "detached": false,
+      "status_count": 58,
+      "status_entries": [
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/aggregate_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/generate_orb_runtime_profile.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/result.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/validate_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_runtime_asset.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_assets_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_recognition_result_handoff.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/assemble_swos_static_visual_pack.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/audit_normal_home_real_media_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_authority_inventory.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/capture_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_login_candidate_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_android_runtime.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_structured_preview.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_v4_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_workspace_visual_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/extract_normal_home_brand_title.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/measure_normal_home_frozen_roi_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/record_nh01_browser_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/render_swos_static_private_frames.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_responsive_layout_contract_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_android_implementation_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_nh01_cloud_viewer.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_android_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_page_contract_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_recognition_result_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_shared_foundation_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_system_v3_phase1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/__init__.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/nh01_responsive_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/schema_only_draft.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_runtime_package.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_workspace_visual_screenshot_normalization.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design_asset_pipeline/__pycache__/validate_empty_home_v2_design.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/tests/__pycache__/test_swos_phase0_contracts.cpython-312.pyc"
+        }
+      ]
+    },
+    {
+      "path": "/tmp/Yujian_App_P0_V1_2",
+      "head": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+      "branch": null,
+      "detached": true,
+      "status_count": 5,
+      "status_entries": [
+        {
+          "code": " M",
+          "path": "docs/work-p0-v1.2/APK_DELIVERY_REPORT.md"
+        },
+        {
+          "code": " M",
+          "path": "docs/work-p0-v1.2/FIVE_ROUND_REGRESSION_REPORT.md"
+        },
+        {
+          "code": " M",
+          "path": "docs/work-p0-v1.2/HOSTED_RUNTIME_REPORT.md"
+        },
+        {
+          "code": " M",
+          "path": "docs/work-p0-v1.2/SOURCE_LOCK.md"
+        },
+        {
+          "code": " M",
+          "path": "docs/work-p0-v1.2/final-report.md"
+        }
+      ]
+    },
+    {
+      "path": "/tmp/Yujian_App_PR346_V33_fix",
+      "head": "8653a972e7a45dcf6dad6f28b9beda13bd54f0f5",
+      "branch": "refs/heads/codex/yujian-v33-avd-fix",
+      "detached": false,
+      "status_count": 1,
+      "status_entries": [
+        {
+          "code": " M",
+          "path": "WORK_EXECUTION_STATE.json"
+        }
+      ]
+    },
+    {
+      "path": "/tmp/Yujian_App_PR346_V34",
+      "head": "075e4c35f8a50d4bcbfb5d66cec90879ff7093a0",
+      "branch": "refs/heads/codex/yujian-p0-v34",
+      "detached": false,
+      "status_count": 0,
+      "status_entries": []
+    },
+    {
+      "path": "/tmp/Yujian_App_PR346_V3_1",
+      "head": "70ed39237dbfaf968949649f6b2fbc7efbf85e35",
+      "branch": null,
+      "detached": true,
+      "status_count": 26,
+      "status_entries": [
+        {
+          "code": " A",
+          "path": "app/src/androidTest/assets/fish-mask-reference/fish-fixtures-manifest.json"
+        },
+        {
+          "code": " A",
+          "path": "app/src/androidTest/assets/fish-mask-reference/fish_crop.jpg"
+        },
+        {
+          "code": " A",
+          "path": "app/src/androidTest/assets/fish-mask-reference/preset_catfish.jpg"
+        },
+        {
+          "code": " A",
+          "path": "app/src/androidTest/assets/fish-mask-reference/preset_fish.jpg"
+        },
+        {
+          "code": " A",
+          "path": "app/src/androidTest/assets/fish-mask-reference/preset_snakehead.jpg"
+        },
+        {
+          "code": " A",
+          "path": "app/src/main/assets/slimsam/preprocessor_config.json"
+        },
+        {
+          "code": " A",
+          "path": "app/src/main/assets/slimsam/slimsam_model_manifest.json"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectPreviewEngine.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/FishSubjectResult.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamContourGeometry.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamImagePreprocessor.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamMaskPostProcessor.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamMaskQualityGate.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamNativeRunLifecycle.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamPromptMapper.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamImagePreprocessorTest.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamMaskPostProcessorTest.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamNativeRunLifecycleTest.kt"
+        },
+        {
+          "code": " A",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamPromptMapperTest.kt"
+        },
+        {
+          "code": " M",
+          "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractor.kt"
+        },
+        {
+          "code": " M",
+          "path": "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealPolicy.kt"
+        },
+        {
+          "code": " M",
+          "path": "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionSubjectAttemptRunner.kt"
+        },
+        {
+          "code": " M",
+          "path": "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt"
+        },
+        {
+          "code": " M",
+          "path": "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractorTest.kt"
+        }
+      ]
+    },
+    {
+      "path": "/tmp/Yujian_App_PR346_latest",
+      "head": "cae0645c7a08373674686f2a2a6dd005f91329f9",
+      "branch": "refs/heads/codex/yujian-p0-v31-production",
+      "detached": false,
+      "status_count": 81,
+      "status_entries": [
+        {
+          "code": " M",
+          "path": ".github/workflows/android.yml"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/aggregate_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/generate_orb_runtime_profile.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/result.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/test_verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/validate_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_runtime_asset.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_assets_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_recognition_result_handoff.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_26kf_runtime_trace_matrix_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/api36_instrumentation_case.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/api36_memory_analysis.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/check_api36_emulator_resources.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/finalize_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/package_api36_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/verify_android_module_boundaries.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/prepare_api36_emulator_avd.py"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_api36_instrumentation_case.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_api36_memory_analysis.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_check_api36_emulator_resources.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_package_api36_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/test_prepare_api36_emulator_avd.py"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/assemble_swos_static_visual_pack.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/audit_normal_home_real_media_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_authority_inventory.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/capture_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_login_candidate_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_android_runtime.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_structured_preview.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_v4_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_workspace_visual_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/extract_normal_home_brand_title.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/measure_normal_home_frozen_roi_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/record_nh01_browser_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/render_swos_static_private_frames.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_responsive_layout_contract_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_android_implementation_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_nh01_cloud_viewer.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_android_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_page_contract_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_recognition_result_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_shared_foundation_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_system_v3_phase1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/__init__.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/nh01_responsive_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/schema_only_draft.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_runtime_package.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_workspace_visual_screenshot_normalization.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design_asset_pipeline/__pycache__/validate_empty_home_v2_design.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/tests/__pycache__/test_swos_phase0_contracts.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/visual/__pycache__/compare_26kf_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/failure_gate.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/work_control.cpython-312.pyc"
+        }
+      ]
+    },
+    {
+      "path": "/tmp/Yujian_Mainline_Baseline",
+      "head": "21295d95c3213acbe0da1de8557dfdab6ad20ce7",
+      "branch": null,
+      "detached": true,
+      "status_count": 0,
+      "status_entries": []
+    },
+    {
+      "path": "/tmp/Yujian_Mainline_Work",
+      "head": "21295d95c3213acbe0da1de8557dfdab6ad20ce7",
+      "branch": "refs/heads/main",
+      "detached": false,
+      "status_count": 49,
+      "status_entries": [
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/__pycache__/aggregate_nh01_adaptive_matrix.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/__pycache__/nh01_emulator_outcome.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/__pycache__/result.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/__pycache__/validate_nh01_gemini_evidence.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_adaptive_matrix.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_emulator_outcome.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_gemini_evidence.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/assemble_swos_static_visual_pack.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/audit_normal_home_real_media_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/build_nh01_authority_inventory.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/build_nh01_cloud_bundle.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/capture_nh01_device_metadata.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/compare_login_candidate_visual.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/compare_nh01_android_runtime.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/compare_nh01_structured_preview.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/compare_nh01_workspace_visual_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/extract_normal_home_brand_title.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/measure_normal_home_frozen_roi_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/package_nh01_gemini_runtime_evidence.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/package_nh01_runtime_evidence.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/page_freeze_runner.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/record_nh01_browser_evidence.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/render_swos_static_private_frames.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/validate_nh01_cloud_bundle.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/validate_nh01_responsive_layout_contract_v2.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/validate_page_resource_binding.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/validate_page_responsive_contract.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/validate_responsive_page_freeze_checklist.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_android_implementation_contract_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_nh01_cloud_viewer.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_normal_home_android_contract_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_normal_home_contract_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_normal_home_visual_contract_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_page_contract_v3.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_recognition_result_visual_contract_v1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_shared_foundation_v3.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/__pycache__/verify_system_v3_phase1.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/page_contract_adapters/__pycache__/__init__.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/page_contract_adapters/__pycache__/nh01_responsive_v2.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/page_contract_adapters/__pycache__/schema_only_draft.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_nh01_device_metadata.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_nh01_runtime_package.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_nh01_workspace_visual_screenshot_normalization.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_page_freeze_runner.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_page_resource_binding.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_page_responsive_contract.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design/tests/__pycache__/test_responsive_page_freeze_checklist.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/design_asset_pipeline/__pycache__/validate_empty_home_v2_design.cpython-313.pyc"
+        },
+        {
+          "code": " D",
+          "path": "scripts/tests/__pycache__/test_swos_phase0_contracts.cpython-313.pyc"
+        }
+      ]
+    },
+    {
+      "path": "/workspace/Yujian_App_AuditP0Branch",
+      "head": "b0c30c17769d7f816fbf003578626456ea2726ce",
+      "branch": "refs/heads/audit/p0-conformance-babd6b3",
+      "detached": false,
+      "status_count": 0,
+      "status_entries": []
+    },
+    {
+      "path": "/workspace/Yujian_App_FullEngineeringArchive",
+      "head": "31d3de41ca105306f3646e3048037dbcdcd85112",
+      "branch": "refs/heads/archive/yujian-p0-full-engineering-316de1b",
+      "detached": false,
+      "status_count": 0,
+      "status_entries": []
+    },
+    {
+      "path": "/workspace/Yujian_App_PR346",
+      "head": "63dd7c0ebb0b1a6f1dd3ff1492272b898a8a4e64",
+      "branch": "refs/heads/fix/26kf-path-boundary-and-fish-gate-v1",
+      "detached": false,
+      "status_count": 93,
+      "status_entries": [
+        {
+          "code": " M",
+          "path": "app/src/androidTest/java/com/yujian/ai/RecognitionResultHandoffProductionNavigationTest.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/FishDetectorEngine.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/FishRecognitionEngine.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt"
+        },
+        {
+          "code": " M",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/subject/SlimSamNativeRunLifecycleTest.kt"
+        },
+        {
+          "code": "??",
+          "path": "application-core/src/main/java/com/yujian/ai/ai/RecognitionModelThreadPolicy.kt"
+        },
+        {
+          "code": "??",
+          "path": "application-core/src/test/java/com/yujian/ai/ai/RecognitionModelThreadPolicyTest.kt"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/00_FINAL_REMEDIATION_REPORT.md"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/01_17_ISSUE_CLOSURE_MATRIX.csv"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/02_GATE_DEADLINE_POLICY_REPORT.md"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/03_PRODUCTION_CALL_GRAPH.md"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/04_TEST_RESULTS.md"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/05_NATIVE_RUNTIME_STATUS.md"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/06_APK_MANIFEST.json"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/07_SHA256SUMS"
+        },
+        {
+          "code": "??",
+          "path": "audit-archives/YUJIAN_P0_17_ISSUES_REMEDIATION_V1/08_UNRESOLVED_ITEMS.md"
+        },
+        {
+          "code": "??",
+          "path": "evidence/runtime/recognition-result-api36/emulator-resources.txt"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/aggregate_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/generate_orb_runtime_profile.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/result.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/test_verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/validate_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_runtime_asset.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_assets_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_recognition_result_handoff.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_26kf_runtime_trace_matrix_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/api36_instrumentation_case.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/api36_memory_analysis.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/check_api36_emulator_resources.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/finalize_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/verify_android_module_boundaries.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_api36_instrumentation_case.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_api36_memory_analysis.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_check_api36_emulator_resources.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/assemble_swos_static_visual_pack.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/audit_normal_home_real_media_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_authority_inventory.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/capture_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_login_candidate_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_android_runtime.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_structured_preview.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_v4_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_workspace_visual_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/extract_normal_home_brand_title.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/measure_normal_home_frozen_roi_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/record_nh01_browser_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/render_swos_static_private_frames.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_responsive_layout_contract_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_android_implementation_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_nh01_cloud_viewer.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_android_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_page_contract_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_recognition_result_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_shared_foundation_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_system_v3_phase1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/__init__.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/nh01_responsive_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/schema_only_draft.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_runtime_package.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_workspace_visual_screenshot_normalization.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design_asset_pipeline/__pycache__/validate_empty_home_v2_design.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/tests/__pycache__/test_swos_phase0_contracts.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/visual/__pycache__/compare_26kf_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/failure_gate.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/work_control.cpython-312.pyc"
+        }
+      ]
+    },
+    {
+      "path": "/workspace/Yujian_classifier_fix",
+      "head": "2d8bacef09f79d20dde7e2a8587c1caab00432fa",
+      "branch": "refs/heads/fix/classifier-tensor-contract-v1",
+      "detached": false,
+      "status_count": 70,
+      "status_entries": [
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/aggregate_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/generate_orb_runtime_profile.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/result.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/test_verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/validate_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_runtime_asset.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_to_glyph_video.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_assets_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_orb_wake_breath_release_v1_1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/__pycache__/verify_recognition_result_handoff.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_26kf_runtime_trace_matrix_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_adaptive_matrix.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_emulator_outcome.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_gemini_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/android_runtime/tests/__pycache__/test_nh01_matrix_classification.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/finalize_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/__pycache__/verify_android_module_boundaries.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_recognition_result_api36_smoke.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/ci/tests/__pycache__/test_validate_slimsam_preload_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/assemble_swos_static_visual_pack.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/audit_normal_home_real_media_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_authority_inventory.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/build_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/capture_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_login_candidate_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_android_runtime.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_structured_preview.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_v4_visual.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/compare_nh01_workspace_visual_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/extract_normal_home_brand_title.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/measure_normal_home_frozen_roi_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/package_nh01_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/record_nh01_browser_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/render_swos_static_private_frames.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_cloud_bundle.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_nh01_responsive_layout_contract_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/validate_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_android_implementation_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_nh01_cloud_viewer.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_android_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_normal_home_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_page_contract_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_recognition_result_visual_contract_v1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_shared_foundation_v3.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/__pycache__/verify_system_v3_phase1.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/__init__.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/nh01_responsive_v2.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/page_contract_adapters/__pycache__/schema_only_draft.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_device_metadata.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_gemini_runtime_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_runtime_package.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_nh01_workspace_visual_screenshot_normalization.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_freeze_runner.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_resource_binding.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_page_responsive_contract.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design/tests/__pycache__/test_responsive_page_freeze_checklist.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/design_asset_pipeline/__pycache__/validate_empty_home_v2_design.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/tests/__pycache__/test_swos_phase0_contracts.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "scripts/visual/__pycache__/compare_26kf_evidence.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/failure_gate.cpython-312.pyc"
+        },
+        {
+          "code": "??",
+          "path": "tools/work_execution_v2/__pycache__/work_control.cpython-312.pyc"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "PR #346 source branch remains unchanged and read-only for this migration.",
+    "The Main-only working tree was clean before this lock; all other worktrees and their pre-existing modifications/untracked files are recorded and preserved.",
+    "Remote Main and PR source refs were explicitly fetched immediately before capture.",
+    "GitHub PR UI count of 201 differs from Git graph count of 205 source-unique commits; the Git graph is the recorded source of truth."
+  ],
+  "source_state_files": {
+    "PROJECT_MASTER_STATE.yaml": {
+      "sha256": "a555fed5fa17f977691d912b2f27ce27f98dd92dfef74cd5d0612f996549f485",
+      "bytes": 21902
+    },
+    "WORK_EXECUTION_STATE.json": {
+      "sha256": "bbac5e734cda28d10080413bc397cf44d55e7564ae46476e63635e60f556bc6c",
+      "bytes": 97696
+    }
+  },
+  "pr_source_tree_file_count": 2621,
+  "migration_policy": {
+    "static_control_plane_commit": "ef6adfdc854a0715c745d916a9b763966bfe85c9",
+    "snapshot_commit_message": "baseline(yujian): consolidate recognition runtime on main",
+    "source_history_strategy": "one squash snapshot; source branch and all existing worktrees remain preserved",
+    "pr_source_state_history": "original Project/Work state remains intact on the read-only PR source branch; Main state is a transformed current pointer with the full execution_v2 ledger preserved"
+  }
+}

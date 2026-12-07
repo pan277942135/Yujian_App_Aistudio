@@ -1,0 +1,48 @@
+{
+  "album_tap": {
+    "semantic": "platform_light_click"
+  },
+  "camera_tap": {
+    "duration_hint_ms": 20,
+    "semantic": "light_impact"
+  },
+  "idle": "none",
+  "page_enter": "none",
+  "automatic_bobber_nibble": {
+    "enabled": true,
+    "trigger": "periodic_bobber_motion_event_start",
+    "event_cycle_duration_ms": 36000,
+    "event_start_offsets_ms": [
+      1500,
+      6800,
+      13600,
+      22400,
+      28200
+    ],
+    "max_triggers_per_cycle": 5,
+    "waveform": {
+      "timings_ms": [
+        0,
+        14,
+        45,
+        18
+      ],
+      "amplitudes": [
+        0,
+        90,
+        0,
+        130
+      ],
+      "fallback_one_shot_ms": 20,
+      "fallback_semantic": "clock_tick"
+    },
+    "requires_motion_enabled": true,
+    "requires_lifecycle_resumed": true,
+    "respects_system_haptic_feedback_setting": true,
+    "reduced_motion": "disabled",
+    "dedupe": "one_per_motion_event_id",
+    "initial_render": "never_haptic",
+    "max_start_latency_ms": 120
+  },
+  "contract_revision": "EMPTY_HOME_HAPTIC_V1_3_MOTION_EVENT_START_GUARD"
+}

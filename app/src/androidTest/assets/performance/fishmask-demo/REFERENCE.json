@@ -1,0 +1,7 @@
+{
+  "repository": "18694061757-ctrl/Fish-Mask-Gold-Contour-Lab-Demo",
+  "commit": "a1bd9a8ce710dc9d397c6f30a67fc43ab20dfc83",
+  "fixture_manifest": "fish-fixtures-manifest.json",
+  "use": "API36 performance baseline and four-photo regression inputs",
+  "production_outputs": false
+}

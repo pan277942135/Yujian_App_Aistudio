@@ -1,0 +1,18 @@
+{
+  "repository": "pan277942135/Yujian_App",
+  "branch": "main",
+  "initial_local_head": "365b282388b9794bbd2ef1369b0ba7151286c2bf",
+  "initial_origin_main": "365b282388b9794bbd2ef1369b0ba7151286c2bf",
+  "initial_parent": "12bd86de0663b8c7519cdc98acca4890bdf90012",
+  "product_source_commit": "44bfec941a08003fa005b45457c442172a08112f",
+  "product_source_parent": "12bd86de0663b8c7519cdc98acca4890bdf90012",
+  "worktree_clean_before_product_edits": true,
+  "pr_346_head": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+  "pr_state": "not queried from GitHub API; refs/pull/346/head read-only",
+  "main_only": "true",
+  "control_plane_admission": "PASS",
+  "api36_emulator_available": false,
+  "adb_devices": [],
+  "physical_device_available": false,
+  "github_actions_api": "BLOCKED: configured GH_TOKEN invalid; api.github.com CONNECT returned 403"
+}

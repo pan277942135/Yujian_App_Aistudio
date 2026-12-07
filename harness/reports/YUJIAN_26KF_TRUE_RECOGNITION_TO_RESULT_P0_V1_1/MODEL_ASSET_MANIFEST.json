@@ -1,0 +1,53 @@
+{
+  "workId": "YUJIAN_26KF_TRUE_RECOGNITION_TO_RESULT_END_TO_END_CLOSURE_P0_V1_1",
+  "status": "CODE_CLOSURE_PASS_APK_READY_FOR_DEVICE_TEST",
+  "verifiedAtUtc": "2026-12-03T01:51:56Z",
+  "apkPath": "app/build/outputs/apk/debug/app-debug.apk",
+  "apkSizeBytes": 172673294,
+  "apkSha256": "5b5df35002b93cf61ea5021a257d7c99edc52437ea9c65e3a0f468f297c1102a",
+  "allFrozenModelsMatched": true,
+  "models": [
+    {
+      "logicalName": "fish_classifier.tflite",
+      "role": "CLASSIFIER_TFLITE",
+      "apkEntry": "assets/fish_classifier.tflite",
+      "mirrorApkEntry": "assets/models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite",
+      "expectedSha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18",
+      "actualSha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18",
+      "sizeBytes": 6244908,
+      "zipCompressionMethod": 0,
+      "verifiedMatch": true
+    },
+    {
+      "logicalName": "det_fish_yolox_tiny_v1.onnx",
+      "role": "DETECTOR_ONNX",
+      "apkEntry": "assets/fish_detector_yolox_nano_v0_1.onnx",
+      "mirrorApkEntry": "assets/models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx",
+      "expectedSha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1",
+      "actualSha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1",
+      "sizeBytes": 3753998,
+      "zipCompressionMethod": 8,
+      "verifiedMatch": true
+    },
+    {
+      "logicalName": "slimsam_vision_encoder_qint8.onnx",
+      "role": "SLIMSAM_VISION_ENCODER_ONNX",
+      "apkEntry": "assets/slimsam/vision_encoder_quantized.onnx",
+      "expectedSha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "actualSha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "sizeBytes": 8882165,
+      "zipCompressionMethod": 8,
+      "verifiedMatch": true
+    },
+    {
+      "logicalName": "slimsam_mask_decoder_qint8.onnx",
+      "role": "SLIMSAM_MASK_DECODER_ONNX",
+      "apkEntry": "assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx",
+      "expectedSha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "actualSha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "sizeBytes": 4903810,
+      "zipCompressionMethod": 8,
+      "verifiedMatch": true
+    }
+  ]
+}

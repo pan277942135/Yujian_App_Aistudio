@@ -1,0 +1,2752 @@
+package com.yujian.ai.ui.waterlight.core
+
+import com.yujian.ai.ai.RecognitionPhase
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultStableRenderContract
+import com.yujian.ai.ui.recognition.reveal.RECOGNITION_RESULT_HANDOFF_EVENT_CONSUMER
+import com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage
+import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
+import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionGate
+import java.security.MessageDigest
+
+enum class EnergyEventRejectionReason {
+    EVENT_CONTRACT_INVALID,
+    EVENT_STAGE_MISMATCH,
+    EVENT_SEQUENCE_MISMATCH,
+    EVENT_TIMESTAMP_MISMATCH,
+    EVENT_GEOMETRY_MISMATCH,
+    EVENT_PATH_PENDING,
+    EVENT_PATH_INVALID,
+    EVENT_MASK_IDENTITY_MISMATCH,
+    EVENT_PSTAR_BIND_MISMATCH,
+    EVENT_DUPLICATE,
+    EVENT_NOT_AT_STAGE_COMPLETION,
+    EVENT_IDENTITY_MISMATCH,
+    EVENT_INVALID,
+    EVENT_RETURN_RENDER_RECEIPT_MISSING,
+    EVENT_RETURN_RENDER_RECEIPT_MISMATCH,
+}
+
+data class EnergyEventAcceptanceResult(
+    val accepted: Boolean,
+    val rejectionReason: EnergyEventRejectionReason? = null,
+)
+
+data class EnergyEventRejectionDiagnostic(
+    val event: EnergyEvent,
+    val reason: EnergyEventRejectionReason,
+    val stageProgress: Float,
+    val modelGates: RecognitionSceneModelGates,
+)
+
+enum class RecognitionMaskTerminalState {
+    PENDING,
+    RUNNING,
+    READY_TRUSTED,
+    READY_UNTRUSTED,
+    FAILED,
+    TIMED_OUT,
+    CANCELLED,
+}
+
+data class RecognitionFishStabilitySnapshot(
+    val startedAtMs: Long?,
+    val completedAtMs: Long?,
+    val resetCount: Int,
+    val signature: String?,
+    val requiredDurationMs: Long,
+) {
+    val stable: Boolean get() = startedAtMs != null && completedAtMs != null
+}
+
+/**
+ * The single owner of scene stage, stage-local time, playback controls and model/geometry gates.
+ * Screens and renderers only sample frames from this controller; none of them infer a production
+ * stage from an absolute elapsed timestamp.
+ */
+class RecognitionSceneAnimationController(
+    private val minVisibleMs: Map<RecognitionSceneStage, Long> = DEFAULT_MIN_VISIBLE_MS,
+    private val monotonicClockMs: (() -> Long)? = null,
+) {
+    var mode: ScenePlaybackMode = ScenePlaybackMode.AUTO
+        private set
+    var paused: Boolean = false
+        private set
+    var currentStage: RecognitionSceneStage = RecognitionSceneStage.PHOTO_STABLE
+        private set
+    var previewCompleted: Boolean = false
+        private set
+
+    private var identity: RecognitionSceneIdentity? = null
+    private var photoFirstFrameCommitted = false
+    private var photoFirstFrameReceiptAccepted = false
+    private var firstFrameCommittedTimestampMs: Long? = null
+    private var sceneStartedAtMs = UNSET
+    private var sceneElapsedBeforePauseMs = 0L
+    private var sceneClockStartedAtMs: Long? = null
+    private var stageStartedAtMs = UNSET
+    private var stageElapsedBeforePauseMs = 0L
+    private var previewStartedAtMs: Long? = null
+    private var previewElapsedBeforePauseMs = 0L
+    private var diagnosticAuto = false
+    private var autoElapsedBeforePauseMs = 0L
+    private var autoStartedAtMs: Long? = null
+    private var resultGeometryVersions: Set<Long> = emptySet()
+    private var eventSequence = 0L
+    private var lastAcceptedEventSequence = 0L
+    private var lastAcceptedEventTimestampMs = 0L
+    private val acceptedEnergyEvents = mutableSetOf<String>()
+    private val acceptedEnergyEventTrace = mutableListOf<EnergyEvent>()
+    private val pendingEnergyPathRenderReceipts = linkedMapOf<String, Pair<EnergyEvent, RecognitionEnergyPathRenderReceipt>>()
+    private val completedEnergyPathRenderEventIds = mutableSetOf<String>()
+    private val acceptedResultHandoffEvents = mutableListOf<RecognitionResultHandoffEvent>()
+    private val completedResultHandoffSubstages = mutableSetOf<ResultHandoffSubstage>()
+    private var lastResultHandoffEventSequence = 0L
+    private var lastResultHandoffTimestampMs = 0L
+    private val stageTimeline = mutableListOf<RecognitionSceneStageTraceEntry>()
+    private var stageGateWaitStartedAtMs: Long? = null
+    private var stageGateWaitReason: String? = null
+    private var stageEventObserver: ((RecognitionSceneStageEvent) -> Unit)? = null
+    private var gateProducerObserver: ((RecognitionGateProducerEvent) -> Boolean)? = null
+    private var stageAdvanceAuthorizer: ((RecognitionSceneStage, Long) -> Boolean)? = null
+    private var stageAdvanceBlockReasonProvider: ((RecognitionSceneStage, Long) -> String?)? = null
+    private var lastObservedGeometryVersion = 0L
+    var resultSceneStable: Boolean = false
+        private set
+    private var resultSceneOwnerTransferReceiptId: String? = null
+
+    /** Immutable readout for integration evidence; only controller-accepted events are exposed. */
+    fun acceptedEnergyEventsSnapshot(): List<EnergyEvent> = acceptedEnergyEventTrace.toList()
+    fun acceptedResultHandoffEventsSnapshot(): List<RecognitionResultHandoffEvent> = acceptedResultHandoffEvents.toList()
+    fun completedResultHandoffSubstagesSnapshot(): Set<ResultHandoffSubstage> = completedResultHandoffSubstages.toSet()
+    fun stageTimelineSnapshot(): List<RecognitionSceneStageTraceEntry> = stageTimeline.toList()
+    fun setStageEventObserver(observer: ((RecognitionSceneStageEvent) -> Unit)?) {
+        stageEventObserver = observer
+    }
+    fun setGateProducerObserver(observer: ((RecognitionGateProducerEvent) -> Boolean)?) {
+        gateProducerObserver = observer
+    }
+    fun setStageAdvanceAuthorizer(authorizer: ((RecognitionSceneStage, Long) -> Boolean)?) {
+        stageAdvanceAuthorizer = authorizer
+    }
+    fun setStageAdvanceBlockReasonProvider(provider: ((RecognitionSceneStage, Long) -> String?)?) {
+        stageAdvanceBlockReasonProvider = provider
+    }
+
+    private var lastGateFailureCode: String? = null
+
+    fun isFailed(): Boolean = failed
+    fun lastGateFailureCode(): String? = lastGateFailureCode
+
+    /** A blocking Gate failure terminates the current production attempt; it never advances it. */
+    fun onGateFailure(gateId: RecognitionGateId?, failureCode: String, nowMs: Long): Boolean {
+        if (failureCode.isBlank() || failed) return false
+        val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
+        if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
+        failed = true
+        lastGateFailureCode = failureCode
+        emitStageEvent(
+            action = RecognitionSceneStageEventAction.BLOCKED,
+            stage = currentStage,
+            nowMs = nowMs,
+            progress = stageProgress(nowMs),
+            waitingReason = failureCode,
+        )
+        return true
+    }
+    fun firstFrameCommittedTimestampMs(): Long? = firstFrameCommittedTimestampMs
+    fun resultGeometryVersionsSnapshot(): Set<Long> = resultGeometryVersions.toSet()
+    fun resultGeometryIsReady(): Boolean = resultGeometryState == SceneGeometryState.READY
+    fun sceneComplete(): Boolean = RecognitionSceneCompletionContract.isComplete(
+        opticalResidueComplete = residueSettleComplete,
+        completedResultHandoffEvents = completedResultHandoffSubstages,
+        resultSceneStable = resultSceneStable,
+    )
+
+    private var detectorReady = false
+    private var classifierReady = false
+    private var slimSamTerminal = false
+    private var slimSamFailed = false
+    private var maskTerminalState: RecognitionMaskTerminalState = RecognitionMaskTerminalState.PENDING
+    private var maskTerminalCommitted = false
+    private var maskTrusted = false
+    private var contourValid = false
+    private var contourClosed = false
+    private var orbAnchorReady = false
+    private var releasePathReady = false
+    private var perimeterArrivalPresented = false
+    private var perimeterArrivalPathReady = false
+    private var perimeterArrivalPathId: String? = null
+    private var perimeterArrivalGeometryVersion: Long? = null
+    private var perimeterArrivalPathGeometry: WaterLightPathGeometry? = null
+    private var photoTransformReady = false
+    private var activePhotoGeometryVersion: Long? = null
+    private var activePhotoViewportIdentity: String? = null
+    private var cachedPhotoGeometry: CachedPhotoGeometry? = null
+    private var cachedOrbAnchor: CachedOrbAnchor? = null
+    private var acceptedPhotoGeometryContentHash: String? = null
+    private var acceptedOrbAnchorContentHash: String? = null
+    private var acceptedResultHostGeometryContentHash: String? = null
+    private var cachedResultHostGeometryMeasuredAtMs: Long? = null
+    private var activeMaskSha256: String? = null
+    private var activeMaskVersion: Long? = null
+    private var activeMaskGeometryVersion: Long? = null
+    private var activeMaskContactPointNormalizedSource: WaterLightPathPoint? = null
+    private var activeFishContactPathId: String? = null
+    private var fishContactPathId: String? = null
+    private var fishPathSnapshot: RecognitionSnapshot? = null
+    private var preparedFishPathSnapshot: RecognitionSnapshot? = null
+    private var orbOnlyReturnPathSnapshot: RecognitionOrbOnlyReturnPathSnapshot? = null
+    private var revealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH
+    private var fishContactPathReady = false
+    private var fishPathBindingStatus = RecognitionFishPathBindingStatus.WAITING_FOR_PHOTO_GEOMETRY
+    private val contourRenderReceipts = mutableMapOf<RecognitionSceneStage, RecognitionContourRenderReceipt>()
+    private var lastContourDrawPassSequence = 0L
+    private var fishGoldComplete = false
+    private var fishStabilityStartedAtMs: Long? = null
+    private var fishStabilityCompletedAtMs: Long? = null
+    private var fishStabilityResetCount: Int = 0
+    private var fishStabilitySignature: String? = null
+    private var orbReturnComplete = false
+    private var orbReturnRenderReceipt: RecognitionOrbReturnRenderReceipt? = null
+    private var orbToGlyphComplete = false
+    private var orbCoreDissolveReceipt: RecognitionOrbCoreDissolveReceipt? = null
+    private var glyphRevealComplete = false
+    private var glyphReadiness = RecognitionGlyphReadiness()
+    private var residueSettleComplete = false
+    private var resultGeometryState = SceneGeometryState.PENDING
+    private var residueRenderReceipt: RecognitionResidueRenderReceipt? = null
+    private var failed = false
+    private var gateProducerReceiptSequence = 0L
+    private val completedEnergyRenderGates = mutableSetOf<RecognitionGateId>()
+    private var acceptedRevealDecisionGate: RecognitionRevealDecisionState? = null
+    private var acceptedMaskContactPathReceiptId: String? = null
+    private var acceptedGlyphPathReceiptKey: String? = null
+
+    fun maskTerminalState(): RecognitionMaskTerminalState = maskTerminalState
+
+    fun fishStabilitySnapshot(): RecognitionFishStabilitySnapshot = RecognitionFishStabilitySnapshot(
+        startedAtMs = fishStabilityStartedAtMs,
+        completedAtMs = fishStabilityCompletedAtMs,
+        resetCount = fishStabilityResetCount,
+        signature = fishStabilitySignature,
+        requiredDurationMs = minimum(RecognitionSceneStage.FISH_GOLD_PEAK),
+    )
+
+    fun onMaskRunning(currentIdentity: RecognitionSceneIdentity? = null): Boolean {
+        if (!isCurrent(currentIdentity) || maskTerminalCommitted) return false
+        if (maskTerminalState == RecognitionMaskTerminalState.PENDING) {
+            maskTerminalState = RecognitionMaskTerminalState.RUNNING
+        }
+        return true
+    }
+
+    private data class CachedPhotoGeometry(
+        val identity: RecognitionSceneIdentity,
+        val geometryVersion: Long,
+        val measuredAtUptimeMs: Long,
+        val sourceEventId: String,
+        val viewportIdentity: String,
+    )
+
+    private data class CachedOrbAnchor(
+        val identity: RecognitionSceneIdentity,
+        val geometryVersion: Long,
+        val centerX: Float,
+        val centerY: Float,
+        val radiusPx: Float,
+        val viewportIdentity: String,
+        val measuredAtUptimeMs: Long,
+        val sourceEventId: String,
+        val contentHash: String,
+    )
+
+    var lastRejectedEnergyEvent: EnergyEventRejectionDiagnostic? = null
+        private set
+
+    val modelGates: RecognitionSceneModelGates
+        get() = RecognitionSceneModelGates(
+            detector = when {
+                detectorReady -> SceneResourceState.READY
+                failed -> SceneResourceState.FAILED
+                else -> SceneResourceState.WAITING
+            },
+            classifier = if (classifierReady) SceneResourceState.READY else if (failed) SceneResourceState.FAILED else SceneResourceState.WAITING,
+            slimSam = when {
+                maskTrusted -> SceneMaskState.TRUSTED
+                slimSamFailed -> SceneMaskState.FAILED
+                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                else -> SceneMaskState.PENDING
+            },
+            mask = when {
+                maskTrusted -> SceneMaskState.TRUSTED
+                slimSamFailed -> SceneMaskState.FAILED
+                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                detectorReady -> SceneMaskState.PENDING
+                else -> SceneMaskState.NONE
+            },
+            geometry = resultGeometryState,
+            runState = when {
+                failed -> SceneRunState.FAILED
+                sceneComplete() -> SceneRunState.COMPLETE
+                paused -> SceneRunState.PAUSED
+                !photoFirstFrameCommitted -> SceneRunState.WAITING
+                mode == ScenePlaybackMode.AUTO && waitingReason() != null -> SceneRunState.WAITING
+                else -> SceneRunState.RUNNING
+            },
+            waitingReason = waitingReason(),
+        )
+
+    /** Begin a fresh PhotoSession timeline. Normal application sessions always use event-gated AUTO. */
+    fun beginNewSession(
+        identity: RecognitionSceneIdentity,
+        @Suppress("UNUSED_PARAMETER") debugBuild: Boolean,
+        nowMs: Long,
+    ) {
+        this.identity = identity
+        resetClockState(nowMs)
+        photoFirstFrameCommitted = false
+        photoFirstFrameReceiptAccepted = false
+        firstFrameCommittedTimestampMs = null
+        sceneStartedAtMs = UNSET
+        sceneElapsedBeforePauseMs = 0L
+        sceneClockStartedAtMs = null
+        stageStartedAtMs = UNSET
+        mode = ScenePlaybackMode.AUTO
+        currentStage = RecognitionSceneStage.PHOTO_STABLE
+        paused = false
+        previewCompleted = false
+        diagnosticAuto = false
+    }
+
+    /** Compatibility reset for deterministic unit fixtures; production uses beginNewSession. */
+    fun reset(nowMs: Long) {
+        identity = null
+        resetClockState(nowMs)
+        photoFirstFrameCommitted = true
+        photoFirstFrameReceiptAccepted = false
+        firstFrameCommittedTimestampMs = nowMs
+        sceneStartedAtMs = nowMs
+        sceneClockStartedAtMs = nowMs.takeIf { !paused }
+        stageStartedAtMs = nowMs
+        mode = ScenePlaybackMode.AUTO
+    }
+
+    fun cancelSession() {
+        identity = null
+        resetClockState(0L)
+        photoFirstFrameCommitted = false
+        photoFirstFrameReceiptAccepted = false
+        firstFrameCommittedTimestampMs = null
+        sceneStartedAtMs = UNSET
+        stageStartedAtMs = UNSET
+        mode = ScenePlaybackMode.AUTO
+    }
+
+    /** Starts the scene clock after Android commits the current source-photo frame to its surface. */
+    fun markPhotoFirstFrameCommitted(
+        currentIdentity: RecognitionSceneIdentity,
+        nowMs: Long,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || photoFirstFrameCommitted) return false
+        recordClockObservation(nowMs)
+        photoFirstFrameCommitted = true
+        firstFrameCommittedTimestampMs = nowMs
+        sceneStartedAtMs = nowMs
+        stageStartedAtMs = nowMs
+        stageGateWaitStartedAtMs = null
+        stageGateWaitReason = null
+        previewStartedAtMs = nowMs.takeIf { mode == ScenePlaybackMode.MANUAL && !paused }
+        if (!paused) sceneClockStartedAtMs = nowMs
+        bumpEventSequence()
+        emitStageEvent(
+            action = RecognitionSceneStageEventAction.ENTERED,
+            stage = RecognitionSceneStage.PHOTO_STABLE,
+            nowMs = nowMs,
+            progress = 0f,
+            waitingReason = null,
+        )
+        photoFirstFrameReceiptAccepted = emitGateProducerReceipt(
+            RecognitionGateId.PHOTO_FIRST_FRAME,
+            sourceEvent = "PHOTO_FRAME_COMMITTED",
+            stage = RecognitionSceneStage.PHOTO_STABLE,
+            kfId = "KF02",
+            contentHash = currentIdentity.photoSha256,
+            nowMs = currentReceiptTimestampMs(nowMs),
+            measuredAtMonotonicMs = nowMs.coerceAtLeast(0L),
+        )
+        return true
+    }
+
+    /** True only after the production Gate tracker accepts the real frame-commit receipt. */
+    fun photoFirstFrameReceiptAccepted(): Boolean = photoFirstFrameReceiptAccepted
+
+    /** Compatibility alias for older deterministic fixtures; production calls the commit API. */
+    @Deprecated("Use markPhotoFirstFrameCommitted; draw submission is not physical presentation")
+    fun markPhotoFirstFramePresented(
+        currentIdentity: RecognitionSceneIdentity,
+        nowMs: Long,
+    ): Boolean = markPhotoFirstFrameCommitted(currentIdentity, nowMs)
+
+    /** Prepare 01/13 without starting its local 3s until the real photo frame arrives. */
+    fun prepareInitialStepPreview() {
+        mode = ScenePlaybackMode.MANUAL
+        currentStage = RecognitionSceneStage.PHOTO_STABLE
+        paused = false
+        previewCompleted = false
+        previewStartedAtMs = null
+        previewElapsedBeforePauseMs = 0L
+        diagnosticAuto = false
+        autoStartedAtMs = null
+        autoElapsedBeforePauseMs = 0L
+        resultGeometryVersions = emptySet()
+        sceneClockStartedAtMs = null
+        bumpEventSequence()
+    }
+
+    fun startPreparedStepPreview(nowMs: Long) {
+        if (mode != ScenePlaybackMode.MANUAL || paused || previewCompleted || previewStartedAtMs != null) return
+        if (!photoFirstFrameCommitted) return
+        previewStartedAtMs = nowMs
+        if (sceneStartedAtMs == UNSET) sceneStartedAtMs = nowMs
+        if (stageStartedAtMs == UNSET) stageStartedAtMs = nowMs
+    }
+
+    fun onPipelinePhase(
+        phase: RecognitionPhase,
+        nowMs: Long,
+        hasRealFishFocus: Boolean = false,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        recordClockObservation(nowMs)
+        when (phase) {
+            RecognitionPhase.DETECTING -> detectorReady = detectorReady || hasRealFishFocus
+            RecognitionPhase.OUTLINE,
+            RecognitionPhase.CLASSIFYING -> detectorReady = detectorReady || hasRealFishFocus
+            RecognitionPhase.RESULT -> {
+                classifierReady = true
+                detectorReady = detectorReady || hasRealFishFocus
+            }
+            RecognitionPhase.FAILURE -> failed = true
+            RecognitionPhase.CAPTURED -> Unit
+        }
+        if (stageStartedAtMs == UNSET && photoFirstFrameCommitted) stageStartedAtMs = nowMs
+    }
+
+    fun onDetectorTargetAvailable(ready: Boolean, currentIdentity: RecognitionSceneIdentity? = null) {
+        if (isCurrent(currentIdentity)) detectorReady = ready
+    }
+
+    fun onPhotoTransformAvailable(
+        ready: Boolean,
+        currentIdentity: RecognitionSceneIdentity? = null,
+        geometryVersion: Long? = null,
+        measuredAtUptimeMs: Long = lastNowMs,
+        submittedAtUptimeMs: Long = lastNowMs,
+        viewportIdentity: String? = null,
+        sourceEventId: String? = null,
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        // Geometry versions use the positive fingerprint namespace; zero is unmeasured.
+        val acceptedVersion = geometryVersion?.takeIf { it > 0L }
+        val nextReady = ready && (geometryVersion == null || acceptedVersion != null)
+        if (!nextReady) {
+            photoTransformReady = false
+            cachedPhotoGeometry = null
+            cachedOrbAnchor = null
+            acceptedPhotoGeometryContentHash = null
+            acceptedOrbAnchorContentHash = null
+            activePhotoViewportIdentity = null
+            orbOnlyReturnPathSnapshot = null
+            perimeterArrivalPathReady = false
+            perimeterArrivalPathId = null
+            perimeterArrivalPathGeometry = null
+            perimeterArrivalGeometryVersion = null
+            perimeterArrivalPresented = false
+            if (activePhotoGeometryVersion != null) {
+                activePhotoGeometryVersion = null
+                invalidateMaskContactPath()
+            }
+            return
+        }
+        val normalizedViewportIdentity = viewportIdentity?.takeIf(String::isNotBlank)
+            ?: activePhotoViewportIdentity?.takeIf { acceptedVersion != null && acceptedVersion == activePhotoGeometryVersion }
+        val geometryChanged = activePhotoGeometryVersion != acceptedVersion ||
+            activePhotoViewportIdentity != normalizedViewportIdentity
+        if (geometryChanged) {
+            val priorAnchor = cachedOrbAnchor
+            activePhotoGeometryVersion = acceptedVersion
+            activePhotoViewportIdentity = normalizedViewportIdentity
+            acceptedPhotoGeometryContentHash = null
+            acceptedOrbAnchorContentHash = null
+            cachedOrbAnchor = priorAnchor?.takeIf {
+                it.geometryVersion == acceptedVersion &&
+                    (normalizedViewportIdentity == null || it.viewportIdentity == normalizedViewportIdentity)
+            }
+            orbAnchorReady = false
+            orbOnlyReturnPathSnapshot = null
+            perimeterArrivalPathReady = false
+            perimeterArrivalPathId = null
+            perimeterArrivalPathGeometry = null
+            perimeterArrivalGeometryVersion = null
+            perimeterArrivalPresented = false
+            invalidateMaskContactPath()
+            resetFishStabilityWindow(currentReceiptTimestampMs(submittedAtUptimeMs))
+        }
+        photoTransformReady = true
+        recordClockObservation(submittedAtUptimeMs)
+        val active = identity ?: return
+        val geometryMeasurement = CachedPhotoGeometry(
+            identity = active,
+            geometryVersion = acceptedVersion ?: 0L,
+            measuredAtUptimeMs = measuredAtUptimeMs.coerceAtLeast(0L),
+            sourceEventId = sourceEventId?.takeIf(String::isNotBlank)
+                ?: "PHOTO_TRANSFORM_MEASURED:${acceptedVersion ?: 0L}",
+            viewportIdentity = normalizedViewportIdentity.orEmpty(),
+        )
+        cachedPhotoGeometry = geometryMeasurement
+        // Layout may arrive before Android commits the first photo frame. Keep the measurement,
+        // but never ARM or submit its receipt until PHOTO_FIRST_FRAME has been accepted.
+        submitCachedProcessingGeometryReceipt(submittedAtUptimeMs)
+        submitCachedOrbAnchorReceipt(submittedAtUptimeMs)
+    }
+
+    /** Re-validate and submit cached Processing geometry after PROCESSING_GEOMETRY is armed. */
+    fun resubmitCachedProcessingGeometryIfReady(nowUptimeMs: Long = currentReceiptTimestampMs()): Boolean {
+        recordClockObservation(nowUptimeMs)
+        return submitCachedProcessingGeometryReceipt(nowUptimeMs)
+    }
+
+    /** Re-validate and submit cached Orb anchor after ORB_WAKE arms ORB_ANCHOR. */
+    fun resubmitCachedOrbAnchorIfReady(nowUptimeMs: Long = currentReceiptTimestampMs()): Boolean {
+        recordClockObservation(nowUptimeMs)
+        return submitCachedOrbAnchorReceipt(nowUptimeMs)
+    }
+
+    private fun submitCachedProcessingGeometryReceipt(nowUptimeMs: Long): Boolean {
+        if (!photoFirstFrameReceiptAccepted || !photoTransformReady) return false
+        val active = identity ?: return false
+        val geometryMeasurement = cachedPhotoGeometry ?: return false
+        val acceptedVersion = geometryMeasurement.geometryVersion.takeIf { it > 0L } ?: return false
+        val normalizedViewportIdentity = geometryMeasurement.viewportIdentity.takeIf(String::isNotBlank) ?: return false
+        if (geometryMeasurement.identity != active ||
+            acceptedVersion != activePhotoGeometryVersion ||
+            normalizedViewportIdentity != activePhotoViewportIdentity
+        ) return false
+        val geometryHash = sha256(
+            "${active.sessionId}|${active.attemptId}|${active.imageId}|${active.photoSha256.orEmpty()}|" +
+                "$acceptedVersion|$normalizedViewportIdentity",
+        )
+        if (acceptedPhotoGeometryContentHash == geometryHash) return true
+        val accepted = emitGateProducerReceipt(
+            RecognitionGateId.PROCESSING_GEOMETRY,
+            sourceEvent = "${geometryMeasurement.sourceEventId}:MEASURED_AT:${geometryMeasurement.measuredAtUptimeMs}",
+            stage = currentStage,
+            kfId = "KF02",
+            geometryVersion = acceptedVersion,
+            contentHash = geometryHash,
+            viewportIdentity = normalizedViewportIdentity,
+            nowMs = currentReceiptTimestampMs(nowUptimeMs),
+            measuredAtMonotonicMs = geometryMeasurement.measuredAtUptimeMs,
+        )
+        if (accepted) acceptedPhotoGeometryContentHash = geometryHash
+        return accepted
+    }
+
+    fun onOrbAnchorAvailable(
+        ready: Boolean,
+        currentIdentity: RecognitionSceneIdentity? = null,
+        geometryVersion: Long? = activePhotoGeometryVersion,
+        centerX: Float = Float.NaN,
+        centerY: Float = Float.NaN,
+        radiusPx: Float = Float.NaN,
+        viewportIdentity: String? = null,
+        measuredAtUptimeMs: Long = lastNowMs,
+        submittedAtUptimeMs: Long = lastNowMs,
+        sourceEventId: String? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity)) return false
+        if (!ready) {
+            cachedOrbAnchor = null
+            orbAnchorReady = false
+            return false
+        }
+        // Legacy deterministic fixtures have no production Gate observer. The real App always
+        // installs one and therefore must provide a complete, geometry-bound measurement.
+        if (gateProducerObserver == null) {
+            orbAnchorReady = true
+            return true
+        }
+        val active = identity ?: return false
+        val normalizedViewport = viewportIdentity?.takeIf(String::isNotBlank) ?: return false
+        if (geometryVersion == null || geometryVersion <= 0L ||
+            (activePhotoGeometryVersion != null && geometryVersion != activePhotoGeometryVersion) ||
+            (activePhotoViewportIdentity != null && activePhotoViewportIdentity != normalizedViewport) ||
+            !centerX.isFinite() || !centerY.isFinite() || !radiusPx.isFinite() || radiusPx <= 0f
+        ) {
+            cachedOrbAnchor = null
+            orbAnchorReady = false
+            return false
+        }
+        val measuredAt = measuredAtUptimeMs.coerceAtLeast(0L)
+        val origin = sourceEventId?.takeIf(String::isNotBlank)
+            ?: "ORB_ANCHOR_LAYOUT_MEASURED:${active.attemptId}:$geometryVersion:$measuredAt"
+        val contentHash = sha256(
+            "${active.sessionId}|${active.attemptId}|${active.imageId}|${active.photoSha256.orEmpty()}|" +
+                "$geometryVersion|${centerX.toRawBits()}|${centerY.toRawBits()}|${radiusPx.toRawBits()}|" +
+                normalizedViewport,
+        )
+        cachedOrbAnchor = CachedOrbAnchor(
+            identity = active,
+            geometryVersion = geometryVersion,
+            centerX = centerX,
+            centerY = centerY,
+            radiusPx = radiusPx,
+            viewportIdentity = normalizedViewport,
+            measuredAtUptimeMs = measuredAt,
+            sourceEventId = origin,
+            contentHash = contentHash,
+        )
+        return submitCachedOrbAnchorReceipt(submittedAtUptimeMs)
+    }
+
+    private fun submitCachedOrbAnchorReceipt(nowUptimeMs: Long): Boolean {
+        if (currentStage != RecognitionSceneStage.ORB_WAKE || !photoTransformReady) return false
+        if (gateProducerObserver == null) return orbAnchorReady
+        val active = identity ?: return false
+        val geometry = cachedPhotoGeometry ?: return false
+        val anchor = cachedOrbAnchor ?: return false
+        if (geometry.identity != active || anchor.identity != active ||
+            geometry.geometryVersion <= 0L || geometry.geometryVersion != activePhotoGeometryVersion ||
+            anchor.geometryVersion != geometry.geometryVersion ||
+            geometry.viewportIdentity.isBlank() || anchor.viewportIdentity != geometry.viewportIdentity ||
+            geometry.viewportIdentity != activePhotoViewportIdentity ||
+            !anchor.centerX.isFinite() || !anchor.centerY.isFinite() ||
+            !anchor.radiusPx.isFinite() || anchor.radiusPx <= 0f
+        ) {
+            orbAnchorReady = false
+            return false
+        }
+        if (acceptedOrbAnchorContentHash == anchor.contentHash) {
+            orbAnchorReady = true
+            return true
+        }
+        val accepted = emitGateProducerReceipt(
+            RecognitionGateId.ORB_ANCHOR,
+            sourceEvent = "${anchor.sourceEventId}:MEASURED_AT:${anchor.measuredAtUptimeMs}",
+            stage = RecognitionSceneStage.ORB_WAKE,
+            kfId = "KF03",
+            geometryVersion = anchor.geometryVersion,
+            contentHash = anchor.contentHash,
+            viewportIdentity = anchor.viewportIdentity,
+            nowMs = currentReceiptTimestampMs(nowUptimeMs),
+            measuredAtMonotonicMs = anchor.measuredAtUptimeMs,
+        )
+        if (accepted) acceptedOrbAnchorContentHash = anchor.contentHash
+        orbAnchorReady = accepted
+        return accepted
+    }
+
+    fun onReleasePathAvailable(ready: Boolean, currentIdentity: RecognitionSceneIdentity? = null) {
+        if (isCurrent(currentIdentity)) {
+            releasePathReady = ready
+        }
+    }
+
+    fun onPerimeterArrivalPresented(ready: Boolean, currentIdentity: RecognitionSceneIdentity? = null) {
+        if (isCurrent(currentIdentity)) {
+            perimeterArrivalPresented = ready
+        }
+    }
+
+    private fun matchesEnergyPathRoute(expected: EnergyEvent, actual: EnergyEvent): Boolean =
+        expected.sessionId == actual.sessionId &&
+            expected.attemptId == actual.attemptId &&
+            expected.imageId == actual.imageId &&
+            expected.photoSha256 == actual.photoSha256 &&
+            expected.photoContentVersion == actual.photoContentVersion &&
+            expected.stage == actual.stage &&
+            expected.feedback == actual.feedback &&
+            expected.pathId == actual.pathId &&
+            expected.geometryVersion == actual.geometryVersion &&
+            expected.pathGeometry == actual.pathGeometry &&
+            expected.pathSegments == actual.pathSegments
+
+    /** Accept only a full-path frame that passed the GLES draw and EGL swap for this Attempt. */
+    fun onEnergyPathRenderComplete(
+        event: EnergyEvent,
+        receipt: RecognitionEnergyPathRenderReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity)) return false
+        val active = identity ?: return false
+        if (currentStage != event.stage ||
+            !RecognitionEnergyPathRenderContract.isComplete(active, event, receipt)
+        ) return false
+        val gateId = when (event.feedback) {
+            EnergyFeedback.RELEASE -> RecognitionGateId.RELEASE_RENDER
+            EnergyFeedback.ARRIVE -> RecognitionGateId.PERIMETER_ARRIVAL_RENDER
+            else -> return false
+        }
+        if (gateId in completedEnergyRenderGates || event.eventId in completedEnergyPathRenderEventIds) return true
+        if (event.eventId in acceptedEnergyEvents ||
+            acceptedEnergyEventTrace.any { matchesEnergyPathRoute(it, event) }
+        ) return commitEnergyPathRenderReceipt(event, receipt)
+        if (event.eventSequence != eventSequence) return false
+        val previous = pendingEnergyPathRenderReceipts[event.eventId]
+        if (previous != null && receipt.frameSequence <= previous.second.frameSequence) return false
+        pendingEnergyPathRenderReceipts[event.eventId] = event to receipt
+        return true
+    }
+
+    private fun commitEnergyPathRenderReceipt(
+        event: EnergyEvent,
+        receipt: RecognitionEnergyPathRenderReceipt,
+    ): Boolean {
+        val gateId = when (event.feedback) {
+            EnergyFeedback.RELEASE -> RecognitionGateId.RELEASE_RENDER
+            EnergyFeedback.ARRIVE -> RecognitionGateId.PERIMETER_ARRIVAL_RENDER
+            else -> return false
+        }
+        if (gateId in completedEnergyRenderGates || event.eventId in completedEnergyPathRenderEventIds) return true
+        if (acceptedEnergyEventTrace.none { matchesEnergyPathRoute(it, event) } ||
+            !RecognitionEnergyPathRenderContract.isComplete(identity ?: return false, event, receipt)
+        ) return false
+        val accepted = emitGateProducerReceipt(
+            gateId,
+            sourceEvent = "${event.eventId}:EGL_SWAP:${receipt.frameSequence}",
+            stage = event.stage,
+            kfId = if (gateId == RecognitionGateId.RELEASE_RENDER) "KF04" else "KF09",
+            geometryVersion = receipt.geometryVersion,
+            contentHash = receipt.pathContentSha256,
+            nowMs = currentReceiptTimestampMs(receipt.observedAtUptimeMs),
+            measuredAtMonotonicMs = receipt.observedAtUptimeMs,
+        )
+        if (accepted) {
+            completedEnergyPathRenderEventIds += event.eventId
+            completedEnergyRenderGates += gateId
+        }
+        return accepted
+    }
+
+    fun onPerimeterArrivalPathAvailable(
+        pathId: String?,
+        pathGeometry: WaterLightPathGeometry?,
+        geometryVersion: Long,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || !photoTransformReady || geometryVersion <= 0L ||
+            geometryVersion != activePhotoGeometryVersion || pathId.isNullOrBlank() ||
+            pathGeometry?.isValid() != true
+        ) return false
+        val existing = perimeterArrivalPathId
+        if (existing != null && (existing != pathId || perimeterArrivalGeometryVersion != geometryVersion ||
+                perimeterArrivalPathGeometry != pathGeometry)
+        ) return false
+        perimeterArrivalPathReady = true
+        perimeterArrivalPathId = pathId
+        perimeterArrivalGeometryVersion = geometryVersion
+        perimeterArrivalPathGeometry = pathGeometry
+        return true
+    }
+
+    fun onMaskTerminal(
+        trusted: Boolean,
+        contourValid: Boolean,
+        contourClosed: Boolean,
+        failedTerminal: Boolean = false,
+        currentIdentity: RecognitionSceneIdentity? = null,
+        terminalState: RecognitionMaskTerminalState? = null,
+        nowMs: Long? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity)) return false
+        val hasValidMaskIdentity = trusted && !failedTerminal && activeMaskSha256 != null && activeMaskVersion != null
+        val targetState = terminalState ?: when {
+            failedTerminal -> RecognitionMaskTerminalState.FAILED
+            hasValidMaskIdentity -> RecognitionMaskTerminalState.READY_TRUSTED
+            else -> RecognitionMaskTerminalState.READY_UNTRUSTED
+        }
+        if (targetState in setOf(RecognitionMaskTerminalState.PENDING, RecognitionMaskTerminalState.RUNNING)) {
+            return false
+        }
+        if (maskTerminalCommitted) {
+            return maskTerminalState == targetState
+        }
+        maskTerminalCommitted = true
+        maskTerminalState = targetState
+        slimSamTerminal = true
+        slimSamFailed = targetState in setOf(
+            RecognitionMaskTerminalState.FAILED,
+            RecognitionMaskTerminalState.TIMED_OUT,
+            RecognitionMaskTerminalState.CANCELLED,
+        )
+        if (targetState != RecognitionMaskTerminalState.READY_TRUSTED) {
+            activeMaskSha256 = null
+            activeMaskVersion = null
+            invalidateMaskContactPath()
+        }
+        // A terminal callback cannot promote an anonymous bitmap to a trusted Mask.
+        // updateModelJoin supplies the exact SHA/version pair before trust is granted.
+        maskTrusted = targetState == RecognitionMaskTerminalState.READY_TRUSTED &&
+            activeMaskSha256 != null && activeMaskVersion != null
+        this.contourValid = maskTrusted && contourValid
+        this.contourClosed = maskTrusted && contourClosed
+        if (!maskTrusted || slimSamFailed) emitGateProducerReceipt(
+            RecognitionGateId.MASK_CONTOUR_PSTAR,
+            sourceEvent = when (targetState) {
+                RecognitionMaskTerminalState.FAILED -> "MASK_FAILED_TERMINAL"
+                RecognitionMaskTerminalState.TIMED_OUT -> "MASK_TIMED_OUT_TERMINAL"
+                RecognitionMaskTerminalState.CANCELLED -> "MASK_CANCELLED_TERMINAL"
+                else -> "MASK_UNTRUSTED_TERMINAL"
+            },
+            stage = currentStage,
+            kfId = "KF10",
+            contentHash = activeMaskSha256,
+            nowMs = currentReceiptTimestampMs(nowMs),
+            resultStatus = "DEGRADED_ACCEPTED",
+        )
+        return true
+    }
+
+    fun onRevealDecisionReady(currentIdentity: RecognitionSceneIdentity? = null) {
+        if (!isCurrent(currentIdentity)) return
+        // Compatibility for deterministic controller fixtures. Production supplies the
+        // explicit decision through onRevealDecision after validating the real P* path.
+        revealDecisionState = if (maskTrusted && contourValid && contourClosed) {
+            RecognitionRevealDecisionState.FISH_FOCUS_READY
+        } else {
+            RecognitionRevealDecisionState.ORB_ONLY_READY
+        }
+        revealDecisionReady = true
+    }
+
+    fun currentRevealDecision(): RecognitionRevealDecisionState = revealDecisionState
+
+    fun onRevealDecision(
+        decision: RecognitionRevealDecisionState,
+        nowMs: Long = currentReceiptTimestampMs(),
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        recordClockObservation(nowMs)
+        revealDecisionState = decision
+        revealDecisionReady = RecognitionRevealDecisionGate.isReady(decision)
+        if (revealDecisionReady && acceptedRevealDecisionGate != decision) {
+            val accepted = emitGateProducerReceipt(
+                RecognitionGateId.REVEAL_DECISION,
+                sourceEvent = "REVEAL_BRANCH_${decision.name}",
+                stage = currentStage,
+                kfId = "KF09",
+                contentHash = identity?.photoSha256,
+                nowMs = currentReceiptTimestampMs(nowMs),
+            )
+            if (accepted) acceptedRevealDecisionGate = decision
+        }
+        if (decision == RecognitionRevealDecisionState.ORB_ONLY_READY &&
+            currentStage in setOf(
+                RecognitionSceneStage.CONTOUR_A,
+                RecognitionSceneStage.CONTOUR_B,
+                RecognitionSceneStage.CONTOUR_C,
+                RecognitionSceneStage.FISH_GOLD_PEAK,
+            )
+        ) {
+            // Terminate an invalidated contour route visibly without recording false stage exits.
+            emitStageEvent(
+                action = RecognitionSceneStageEventAction.BLOCKED,
+                stage = currentStage,
+                nowMs = nowMs,
+                progress = stageProgress(nowMs),
+                waitingReason = "FULL_REVEAL_PATH_INVALIDATED_OR_DOWNGRADED",
+            )
+            currentStage = RecognitionSceneStage.ORB_RETURN
+            stageStartedAtMs = nowMs
+            stageElapsedBeforePauseMs = 0L
+            stageGateWaitStartedAtMs = null
+            stageGateWaitReason = null
+            bumpEventSequence()
+            emitStageEvent(
+                action = RecognitionSceneStageEventAction.ENTERED,
+                stage = RecognitionSceneStage.ORB_RETURN,
+                nowMs = nowMs,
+                progress = 0f,
+                waitingReason = null,
+            )
+        }
+    }
+
+    fun onFishPathBindingStatus(
+        status: RecognitionFishPathBindingStatus,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ) {
+        if (isCurrent(currentIdentity)) fishPathBindingStatus = status
+    }
+
+    private var revealDecisionReady = false
+
+    fun onFishGoldRenderComplete(
+        receipt: RecognitionFishGoldRenderReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.FISH_GOLD_PEAK) return false
+        val activeIdentity = identity ?: return false
+        val maskSha256 = activeMaskSha256 ?: return false
+        val maskVersion = activeMaskVersion ?: return false
+        val geometryVersion = activeMaskGeometryVersion ?: return false
+        val pathId = activeFishContactPathId ?: return false
+        if (!RecognitionFishGoldRenderContract.isComplete(
+                identity = activeIdentity,
+                maskSha256 = maskSha256,
+                maskVersion = maskVersion,
+                geometryVersion = geometryVersion,
+                fishPathId = pathId,
+                receipt = receipt,
+            )
+        ) return false
+        fishGoldComplete = true
+        emitGateProducerReceipt(
+            RecognitionGateId.FISH_GOLD_RENDER,
+            sourceEvent = "FISH_GOLD_RENDER_RECEIPT:${receipt.drawPassSequence}",
+            stage = receipt.stage,
+            kfId = "KF13",
+            geometryVersion = receipt.geometryVersion,
+            contentHash = receipt.maskSha256,
+            nowMs = currentReceiptTimestampMs(),
+        )
+        return true
+    }
+
+    fun onContourRenderComplete(
+        receipt: RecognitionContourRenderReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || currentStage != receipt.stage ||
+            receipt.identity != identity || !RecognitionContourRenderContract.isComplete(receipt)
+        ) return false
+        val activeMaskSha = activeMaskSha256 ?: return false
+        val activeMaskVersion = activeMaskVersion ?: return false
+        val activeGeometryVersion = activeMaskGeometryVersion ?: return false
+        val activePathId = activeFishContactPathId ?: return false
+        if (!maskTrusted || !contourValid || !contourClosed || receipt.maskSha256 != activeMaskSha ||
+            receipt.maskVersion != activeMaskVersion || receipt.geometryVersion != activeGeometryVersion ||
+            receipt.fishPathId != activePathId || receipt.drawPassSequence <= lastContourDrawPassSequence
+        ) return false
+        contourRenderReceipts[receipt.stage] = receipt
+        lastContourDrawPassSequence = receipt.drawPassSequence
+        bumpEventSequence()
+        emitGateProducerReceipt(
+            RecognitionGateId.CONTOUR_RENDER,
+            sourceEvent = "CONTOUR_RENDER_RECEIPT:${receipt.drawPassSequence}",
+            stage = receipt.stage,
+            kfId = when (receipt.stage) {
+                RecognitionSceneStage.CONTOUR_A -> "KF10"
+                RecognitionSceneStage.CONTOUR_B -> "KF11"
+                RecognitionSceneStage.CONTOUR_C -> "KF12"
+                else -> null
+            },
+            geometryVersion = receipt.geometryVersion,
+            contentHash = receipt.maskSha256,
+            nowMs = currentReceiptTimestampMs(),
+        )
+        return true
+    }
+
+    fun onGlyphAvailable(ready: Boolean, currentIdentity: RecognitionSceneIdentity? = null) {
+        if (isCurrent(currentIdentity)) {
+            glyphReadiness = if (ready) glyphReadiness.copy(speciesResultReady = true) else RecognitionGlyphReadiness()
+            val active = identity
+            glyphAvailable = active != null && RecognitionGlyphReadinessContract.isPathReady(
+                active, glyphReadiness.descriptor?.speciesKey.orEmpty(),
+                glyphReadiness.descriptor?.speciesName.orEmpty(), glyphReadiness,
+            )
+        }
+    }
+
+    fun onGlyphPathReady(readiness: RecognitionGlyphReadiness, currentIdentity: RecognitionSceneIdentity? = null) {
+        if (!isCurrent(currentIdentity)) return
+        val descriptor = readiness.descriptor
+        val valid = descriptor != null &&
+            RecognitionGlyphReadinessContract.isPathReady(descriptor.identity, descriptor.speciesKey, descriptor.speciesName, readiness) &&
+            descriptor.identity == identity
+        val glyphKey = descriptor?.let { "${it.speciesKey}:${it.speciesName}" }
+        if (valid && glyphAvailable && glyphReadiness.descriptor == descriptor && acceptedGlyphPathReceiptKey == glyphKey) {
+            return
+        }
+        glyphReadiness = if (valid) readiness.copy(
+            glyphRevealRendered = false,
+            nameStable = false,
+            renderReceipt = null,
+        ) else RecognitionGlyphReadiness(speciesResultReady = readiness.speciesResultReady)
+        glyphAvailable = valid
+        glyphRevealComplete = false
+        if (valid) {
+            val accepted = emitGateProducerReceipt(
+                RecognitionGateId.GLYPH_PATH,
+                sourceEvent = "GLYPH_PATH_READY:${descriptor?.speciesKey.orEmpty()}",
+                stage = currentStage,
+                kfId = "KF15",
+                contentHash = descriptor?.speciesKey,
+                nowMs = currentReceiptTimestampMs(),
+            )
+            if (accepted) acceptedGlyphPathReceiptKey = glyphKey
+        }
+    }
+
+    fun onGlyphRevealRendered(readiness: RecognitionGlyphReadiness, currentIdentity: RecognitionSceneIdentity? = null): Boolean {
+        if (!isCurrent(currentIdentity)) return false
+        if (currentStage != RecognitionSceneStage.SPECIES_NAME_REVEAL) return false
+        val descriptor = glyphReadiness.descriptor ?: return false
+        if (readiness.descriptor != descriptor ||
+            !RecognitionGlyphReadinessContract.isRendered(
+                descriptor.identity, descriptor.speciesKey, descriptor.speciesName, readiness,
+            )
+        ) return false
+        glyphReadiness = readiness.copy(nameStable = false)
+        glyphAvailable = true
+        glyphRevealComplete = true
+        bumpEventSequence()
+        return true
+    }
+
+    private var glyphAvailable = false
+
+    fun onOrbCoreDissolveRendered(receipt: RecognitionOrbCoreDissolveReceipt): Boolean {
+        val active = identity ?: return false
+        if (!isCurrent(receipt.identity) || currentStage != RecognitionSceneStage.ORB_TO_NAME ||
+            !RecognitionOrbCoreDissolveContract.isComplete(active, receipt)
+        ) return false
+        orbCoreDissolveReceipt = receipt
+        orbToGlyphComplete = true
+        bumpEventSequence()
+        emitGateProducerReceipt(
+            RecognitionGateId.ORB_TO_GLYPH_RENDER,
+            sourceEvent = "ORB_CORE_DISSOLVE_RENDERED:${receipt.drawPassSequence}",
+            stage = currentStage,
+            kfId = "KF15",
+            geometryVersion = lastObservedGeometryVersion.takeIf { it > 0L },
+            contentHash = receipt.identity.photoSha256,
+            nowMs = currentReceiptTimestampMs(),
+        )
+        return true
+    }
+
+    fun orbCoreDissolveReceiptSnapshot(): RecognitionOrbCoreDissolveReceipt? = orbCoreDissolveReceipt
+
+    fun onSceneTransitionComplete(
+        stage: RecognitionSceneStage,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        when (stage) {
+            RecognitionSceneStage.ORB_TO_NAME -> Unit
+            RecognitionSceneStage.SPECIES_NAME_REVEAL -> Unit
+            RecognitionSceneStage.RESIDUE_SETTLE -> Unit
+            else -> Unit
+        }
+    }
+
+    fun onResidueRenderComplete(
+        receipt: RecognitionResidueRenderReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.RESIDUE_SETTLE ||
+            receipt.identity != identity || !RecognitionResidueRenderContract.isComplete(receipt)
+        ) return false
+        val existing = residueRenderReceipt
+        if (existing != null && receipt.drawPassSequence <= existing.drawPassSequence) return false
+        residueRenderReceipt = receipt
+        residueSettleComplete = true
+        bumpEventSequence()
+        emitGateProducerReceipt(
+            RecognitionGateId.RESIDUE_SETTLE_RENDER,
+            sourceEvent = "RESIDUE_RENDER_RECEIPT:${receipt.drawPassSequence}",
+            stage = receipt.stage,
+            kfId = "KF24",
+            contentHash = receipt.identity.photoSha256,
+            nowMs = currentReceiptTimestampMs(),
+        )
+        return true
+    }
+
+    /** Non-mutating preflight used by the Attempt-level SessionStore/Controller transaction. */
+    fun canAcceptResultHandoffEvent(event: RecognitionResultHandoffEvent): String? {
+        val active = identity ?: return "SCENE_IDENTITY_MISSING"
+        if (event.identity != active) return "STALE_OR_MISMATCHED_ATTEMPT"
+        if (!RecognitionResultHandoffContract.isNextEventSequence(event.eventSequence, lastResultHandoffEventSequence)) {
+            return "EVENT_SEQUENCE_NOT_CONTIGUOUS"
+        }
+        if (!RecognitionResultHandoffContract.hasStrictlyLaterTimestamp(event.monotonicTimestampMs, lastResultHandoffTimestampMs) ||
+            event.geometryVersion <= 0L ||
+            event.geometryVersion !in resultGeometryVersions || resultGeometryState != SceneGeometryState.READY
+        ) return "RESULT_GEOMETRY_NOT_CURRENT"
+        if (event.stage != currentStage || event.renderStatus != "READY" || event.progress < .999f ||
+            !event.progress.isFinite() || event.eventProducer.isBlank() ||
+            event.eventConsumer != RECOGNITION_RESULT_HANDOFF_EVENT_CONSUMER ||
+            event.source.isBlank() || event.target.isBlank() || event.feedback.isBlank() || event.resultIdentity.isBlank()
+        ) return "EVENT_NOT_COMPLETE_OR_STAGE_MISMATCH"
+        if (event.identity.photoSha256.isNullOrBlank() || event.identity.photoContentVersion < 0L) {
+            return "PHOTO_IDENTITY_INVALID"
+        }
+        val originalPath = fishPathSnapshot
+        if (originalPath != null && (event.pathId != originalPath.returnPathId ||
+                event.maskSha256 != originalPath.maskSha256 || event.maskVersion != originalPath.maskVersion ||
+                event.pathGeometryVersion != originalPath.geometryVersion ||
+                event.pStarNormalizedSource != originalPath.pStarNormalizedSource ||
+                event.pathSegments != originalPath.returnPathSegments)
+        ) return "PROCESSING_PATH_IDENTITY_MISMATCH"
+        if (originalPath == null && (event.pathId != null || event.maskSha256 != null || event.maskVersion != null ||
+                event.pathGeometryVersion != null || event.pStarNormalizedSource != null || event.pathSegments.isNotEmpty())
+        ) {
+            return "UNTRUSTED_PATH_MUST_NOT_BE_PROMOTED"
+        }
+        if (!RecognitionResultHandoffContract.isNext(event.substage, completedResultHandoffSubstages)) {
+            return "RESULT_SUBSTAGE_OUT_OF_ORDER"
+        }
+        val descriptor = glyphReadiness.descriptor
+            ?: return "GLYPH_PATH_NOT_READY"
+        val expectedReadiness = glyphReadiness.copy(
+            nameStable = event.substage == ResultHandoffSubstage.NAME_STABLE || glyphReadiness.nameStable,
+        )
+        if (event.glyphReadiness != expectedReadiness ||
+            event.resultIdentity != descriptor.speciesKey ||
+            !RecognitionGlyphReadinessContract.isRendered(
+                active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
+            )
+        ) return "GLYPH_PATH_OR_RENDER_IDENTITY_MISMATCH"
+        if (event.substage == ResultHandoffSubstage.NAME_STABLE &&
+            !RecognitionGlyphReadinessContract.isNameStableClaim(
+                active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
+            )
+        ) return "GLYPH_NOT_RENDERED"
+        if (event.substage != ResultHandoffSubstage.NAME_STABLE && !glyphReadiness.nameStable) {
+            return "NAME_STABLE_NOT_ACCEPTED"
+        }
+        val prerequisites = when (event.substage) {
+            ResultHandoffSubstage.NAME_STABLE -> currentStage == RecognitionSceneStage.SPECIES_NAME_REVEAL &&
+                event.stage == RecognitionSceneStage.SPECIES_NAME_REVEAL && event.progress >= .999f &&
+                glyphAvailable && glyphRevealComplete
+            ResultHandoffSubstage.PHOTO_SETTLE -> currentStage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                event.stage == RecognitionSceneStage.RESIDUE_SETTLE && event.progress >= .999f
+            ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> photoFirstFrameCommitted &&
+                currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                ResultHandoffSubstage.PHOTO_SETTLE in completedResultHandoffSubstages
+            ResultHandoffSubstage.RESULT_INFO_ARRIVAL ->
+                currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                    ResultHandoffSubstage.RESULT_SCENE_HANDOFF in completedResultHandoffSubstages &&
+                    RecognitionResultInfoRenderContract.isComplete(
+                        active, event.resultIdentity, event.geometryVersion, event.resultInfoRenderReceipt,
+                    )
+            ResultHandoffSubstage.RESULT_SCENE_STABLE -> {
+                val settleAccepted = acceptedEnergyEventTrace.any {
+                    it.feedback == EnergyFeedback.SETTLE && it.stage == RecognitionSceneStage.RESIDUE_SETTLE
+                }
+                currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                    event.progress >= .999f && residueSettleComplete && settleAccepted &&
+                    RecognitionResultStableRenderContract.isComplete(
+                        active, event.resultIdentity, event.geometryVersion, event.resultStableRenderReceipt,
+                    ) &&
+                    completedResultHandoffSubstages.containsAll(
+                        ResultHandoffSubstage.entries.dropLast(1).toSet(),
+                    )
+            }
+        }
+        if (!prerequisites) return "SUBSTAGE_PREREQUISITES_MISSING"
+        return null
+    }
+
+    /** Commit Result ownership only after this Controller accepted the exact handoff ACK event. */
+    fun transferResultSceneOwnership(receipt: RecognitionSceneOwnerTransferReceipt): Boolean {
+        if (!receipt.isValid()) return false
+        val active = identity ?: return false
+        if (receipt.recognitionSessionId != active.sessionId || receipt.attemptId != active.attemptId ||
+            receipt.photoId != active.imageId || receipt.photoIdentityHash != active.photoSha256 ||
+            acceptedResultHandoffEvents.none {
+                it.substage == ResultHandoffSubstage.RESULT_SCENE_HANDOFF &&
+                    it.eventSequence == receipt.handoffAckEventSequence && it.identity == active
+            }
+        ) return false
+        val existing = resultSceneOwnerTransferReceiptId
+        if (existing != null) return existing == receipt.receiptId
+        resultSceneOwnerTransferReceiptId = receipt.receiptId
+        bumpEventSequence()
+        return true
+    }
+
+    fun abortResultSceneOwnershipTransfer(receipt: RecognitionSceneOwnerTransferReceipt): Boolean {
+        if (resultSceneOwnerTransferReceiptId != receipt.receiptId) return false
+        resultSceneOwnerTransferReceiptId = null
+        return true
+    }
+
+    fun resultSceneOwnerTransferReceiptId(): String? = resultSceneOwnerTransferReceiptId
+
+    /** Result milestones are accepted only against this Attempt's measured geometry and path. */
+    fun acceptResultHandoffEvent(event: RecognitionResultHandoffEvent): RecognitionResultHandoffReceipt {
+        val rejection = canAcceptResultHandoffEvent(event)
+        if (rejection != null) return RecognitionResultHandoffReceipt(false, rejection, resultSceneStable)
+        val expectedReadiness = glyphReadiness.copy(
+            nameStable = event.substage == ResultHandoffSubstage.NAME_STABLE || glyphReadiness.nameStable,
+        )
+        completedResultHandoffSubstages += event.substage
+        if (event.substage == ResultHandoffSubstage.NAME_STABLE) glyphReadiness = expectedReadiness
+        acceptedResultHandoffEvents += event
+        lastResultHandoffEventSequence = event.eventSequence
+        lastResultHandoffTimestampMs = event.monotonicTimestampMs
+        if (event.substage == ResultHandoffSubstage.RESULT_SCENE_STABLE) {
+            resultSceneStable = true
+            bumpEventSequence()
+            closeCurrentStage(event.monotonicTimestampMs, eventSequence)
+        }
+        val gateId = when (event.substage) {
+            ResultHandoffSubstage.NAME_STABLE -> RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
+            ResultHandoffSubstage.PHOTO_SETTLE -> RecognitionGateId.PHOTO_SETTLE
+            ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> RecognitionGateId.HANDOFF_ACK
+            ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> RecognitionGateId.RESULT_INFO_ARRIVAL
+            ResultHandoffSubstage.RESULT_SCENE_STABLE -> RecognitionGateId.RESULT_SCENE_STABLE
+        }
+        emitGateProducerReceipt(
+            gateId,
+            sourceEvent = "RESULT_HANDOFF:${event.substage.name}:${event.eventSequence}",
+            stage = event.stage,
+            kfId = when (event.substage) {
+                ResultHandoffSubstage.NAME_STABLE -> "KF18"
+                ResultHandoffSubstage.PHOTO_SETTLE -> "KF21"
+                ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> "KF22"
+                ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> "KF23"
+                ResultHandoffSubstage.RESULT_SCENE_STABLE -> "KF24"
+            },
+            geometryVersion = event.geometryVersion,
+            contentHash = event.resultIdentity,
+            snapshotId = null,
+            nowMs = currentReceiptTimestampMs(event.monotonicTimestampMs),
+            measuredAtMonotonicMs = event.monotonicTimestampMs.coerceAtLeast(0L),
+        )
+        return RecognitionResultHandoffReceipt(true, resultSceneStable = resultSceneStable)
+    }
+
+    /** Compensation hook used when SessionStore rejects an event after Controller accepted it. */
+    fun rollbackResultHandoffEvent(event: RecognitionResultHandoffEvent): Boolean {
+        val last = acceptedResultHandoffEvents.lastOrNull() ?: return false
+        if (last != event) return false
+        acceptedResultHandoffEvents.removeAt(acceptedResultHandoffEvents.lastIndex)
+        completedResultHandoffSubstages.remove(event.substage)
+        if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
+            glyphReadiness = glyphReadiness.copy(nameStable = false)
+        }
+        if (event.substage == ResultHandoffSubstage.RESULT_SCENE_STABLE) {
+            resultSceneStable = false
+            if (stageTimeline.lastOrNull()?.stage == RecognitionSceneStage.RESIDUE_SETTLE) {
+                stageTimeline.removeAt(stageTimeline.lastIndex)
+            }
+        }
+        val previous = acceptedResultHandoffEvents.lastOrNull()
+        lastResultHandoffEventSequence = previous?.eventSequence ?: 0L
+        lastResultHandoffTimestampMs = previous?.monotonicTimestampMs ?: 0L
+        return true
+    }
+
+    /** Update asynchronous Result geometry without changing recognition playback or its SceneClock. */
+    fun setResultGeometryState(
+        state: SceneGeometryState,
+        nowMs: Long,
+        currentIdentity: RecognitionSceneIdentity? = null,
+        geometryVersions: Set<Long> = emptySet(),
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        recordClockObservation(nowMs)
+        val acceptedVersions = geometryVersions.takeIf { state == SceneGeometryState.READY }.orEmpty()
+        val versionChanged = state == SceneGeometryState.READY && resultGeometryVersions != acceptedVersions
+        if (state == resultGeometryState && !versionChanged) return
+        // Result geometry is asynchronous presentation data. It cannot freeze or extend the
+        // recognition SceneClock, nor invalidate a Processing-path RETURN receipt.
+        resultGeometryVersions = acceptedVersions
+        resultGeometryState = state
+        if (state != SceneGeometryState.READY || acceptedVersions.isEmpty()) {
+            acceptedResultHostGeometryContentHash = null
+            cachedResultHostGeometryMeasuredAtMs = null
+            return
+        }
+        cachedResultHostGeometryMeasuredAtMs = nowMs.coerceAtLeast(0L)
+        submitCachedResultHostGeometryReceipt(nowMs)
+    }
+
+    /** Replay already-measured Result host geometry once RESULT_HOST_GEOMETRY Gate is armed. */
+    fun resubmitResultHostGeometryIfReady(nowMs: Long = currentReceiptTimestampMs()): Boolean {
+        recordClockObservation(nowMs)
+        return submitCachedResultHostGeometryReceipt(nowMs)
+    }
+
+    private fun submitCachedResultHostGeometryReceipt(nowMs: Long): Boolean {
+        if (resultGeometryState != SceneGeometryState.READY || resultGeometryVersions.isEmpty()) return false
+        val contentHash = resultGeometryVersions.sorted().joinToString(",")
+        if (acceptedResultHostGeometryContentHash == contentHash) return true
+        val measuredAt = cachedResultHostGeometryMeasuredAtMs ?: nowMs.coerceAtLeast(0L)
+        val accepted = emitGateProducerReceipt(
+            RecognitionGateId.RESULT_HOST_GEOMETRY,
+            sourceEvent = "RESULT_HOST_GEOMETRY_READY:$contentHash",
+            stage = currentStage,
+            kfId = "KF18",
+            geometryVersion = resultGeometryVersions.maxOrNull(),
+            contentHash = contentHash,
+            nowMs = currentReceiptTimestampMs(nowMs),
+            measuredAtMonotonicMs = measuredAt,
+        )
+        if (accepted) acceptedResultHostGeometryContentHash = contentHash
+        return accepted
+    }
+
+    /** Accept one current, non-duplicate event and use it to unlock the next semantic state. */
+    fun recordEnergyEvent(
+        frame: RecognitionSceneFrame,
+        event: EnergyEvent,
+    ): Boolean = recordEnergyEventWithReason(frame, event).accepted
+
+    fun recordEnergyEventWithReason(
+        frame: RecognitionSceneFrame,
+        event: EnergyEvent,
+    ): EnergyEventAcceptanceResult {
+        fun reject(reason: EnergyEventRejectionReason): EnergyEventAcceptanceResult {
+            pendingEnergyPathRenderReceipts.remove(event.eventId)
+            lastRejectedEnergyEvent = EnergyEventRejectionDiagnostic(event, reason, frame.stageProgress, modelGates)
+            return EnergyEventAcceptanceResult(false, reason)
+        }
+        val active = identity
+        if (!frame.isIdentityValid || (active != null && frame.identity != active)) {
+            return reject(EnergyEventRejectionReason.EVENT_IDENTITY_MISMATCH)
+        }
+        if (!event.hasValidContract()) return reject(EnergyEventRejectionReason.EVENT_CONTRACT_INVALID)
+        val eventKey = event.eventId
+        if (eventKey in acceptedEnergyEvents) return reject(EnergyEventRejectionReason.EVENT_DUPLICATE)
+        if (event.feedback == EnergyFeedback.RELEASE && event.stage == RecognitionSceneStage.ORB_RELEASE && releasePathReady) {
+            return reject(EnergyEventRejectionReason.EVENT_DUPLICATE)
+        }
+        if (event.feedback == EnergyFeedback.ARRIVE && event.stage == RecognitionSceneStage.PERIMETER_ARRIVAL && perimeterArrivalPresented) {
+            return reject(EnergyEventRejectionReason.EVENT_DUPLICATE)
+        }
+        if (event.stage != frame.stage || currentStage != frame.stage) {
+            return reject(EnergyEventRejectionReason.EVENT_STAGE_MISMATCH)
+        }
+        if (frame.stageProgress < .999f) return reject(EnergyEventRejectionReason.EVENT_NOT_AT_STAGE_COMPLETION)
+        if (event.eventSequence != frame.eventSequence || event.eventSequence != eventSequence ||
+            event.eventSequence <= lastAcceptedEventSequence
+        ) return reject(EnergyEventRejectionReason.EVENT_SEQUENCE_MISMATCH)
+        if (event.sessionId != frame.identity.sessionId || event.attemptId != frame.identity.attemptId ||
+            event.imageId != frame.identity.imageId || event.photoSha256 != frame.identity.photoSha256 ||
+            event.photoContentVersion != frame.identity.photoContentVersion
+        ) return reject(EnergyEventRejectionReason.EVENT_IDENTITY_MISMATCH)
+        if (event.monotonicTimestampMs < 0L || event.monotonicTimestampMs > frame.monotonicTimestampMs ||
+            event.monotonicTimestampMs != frame.monotonicTimestampMs ||
+            event.referenceMs != frame.opticalReferenceElapsedMs ||
+            event.monotonicTimestampMs < lastAcceptedEventTimestampMs
+        ) return reject(EnergyEventRejectionReason.EVENT_TIMESTAMP_MISMATCH)
+        if (event.geometryVersion != frame.geometryVersion) {
+            return reject(EnergyEventRejectionReason.EVENT_GEOMETRY_MISMATCH)
+        }
+        if (event.pathId.isNullOrBlank() || event.renderStatus in setOf("PENDING", "PATH_PENDING")) {
+            return reject(EnergyEventRejectionReason.EVENT_PATH_PENDING)
+        }
+        if (event.sourceHost != event.source.name || event.targetHost != event.target.name ||
+            event.renderStatus != "READY" || !event.hasRenderablePath()
+        ) return reject(EnergyEventRejectionReason.EVENT_PATH_INVALID)
+        if (!event.level.isFinite() || event.level <= 0f || event.level > 1f) {
+            return reject(EnergyEventRejectionReason.EVENT_INVALID)
+        }
+        if (event.feedback == EnergyFeedback.ARRIVE && event.stage == RecognitionSceneStage.PERIMETER_ARRIVAL) {
+            if (!perimeterArrivalPathReady || perimeterArrivalPathId == null) {
+                return reject(EnergyEventRejectionReason.EVENT_PATH_PENDING)
+            }
+            if (event.pathId != perimeterArrivalPathId ||
+                event.geometryVersion != perimeterArrivalGeometryVersion ||
+                event.pathGeometry != perimeterArrivalPathGeometry
+            ) return reject(EnergyEventRejectionReason.EVENT_PATH_INVALID)
+        }
+        if (event.feedback == EnergyFeedback.ABSORB && event.stage in setOf(
+                RecognitionSceneStage.PATH_TO_FISH,
+                RecognitionSceneStage.CONTOUR_A,
+                RecognitionSceneStage.CONTOUR_B,
+                RecognitionSceneStage.CONTOUR_C,
+            )
+        ) {
+            if (revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
+                !maskTrusted || event.pathId != activeFishContactPathId ||
+                activeMaskGeometryVersion != frame.geometryVersion
+            ) return reject(EnergyEventRejectionReason.EVENT_MASK_IDENTITY_MISMATCH)
+            if (activeMaskContactPointNormalizedSource == null ||
+                (event.pathMaskSha256 != null && event.pathMaskSha256 != activeMaskSha256) ||
+                (event.pathMaskVersion != null && event.pathMaskVersion != activeMaskVersion) ||
+                (event.pathContactPointNormalizedSource != null &&
+                    event.pathContactPointNormalizedSource != activeMaskContactPointNormalizedSource)
+            ) return reject(EnergyEventRejectionReason.EVENT_PSTAR_BIND_MISMATCH)
+            val acceptedPathId = fishContactPathId
+            if (acceptedPathId != null && acceptedPathId != event.pathId) {
+                return reject(EnergyEventRejectionReason.EVENT_MASK_IDENTITY_MISMATCH)
+            }
+        }
+        if (event.feedback == EnergyFeedback.RETURN && event.source == EnergyAnchor.FISH_CONTOUR) {
+            val snapshot = fishPathSnapshot
+                ?: return reject(EnergyEventRejectionReason.EVENT_PSTAR_BIND_MISMATCH)
+            if (event.pathId != fishContactPathId || event.pathId != snapshot.returnPathId ||
+                event.pathSegments != snapshot.returnPathSegments ||
+                event.pathMaskSha256 != snapshot.maskSha256 ||
+                event.pathMaskVersion != snapshot.maskVersion ||
+                event.pathGeometryVersion != snapshot.geometryVersion ||
+                event.pathContactPointNormalizedSource != snapshot.pStarNormalizedSource
+            ) return reject(EnergyEventRejectionReason.EVENT_PSTAR_BIND_MISMATCH)
+        }
+        if (event.feedback == EnergyFeedback.RETURN && event.source == EnergyAnchor.PHOTO_PERIMETER &&
+            revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY
+        ) {
+            val route = orbOnlyReturnPathSnapshot
+                ?: return reject(EnergyEventRejectionReason.EVENT_PATH_PENDING)
+            if (event.pathId != route.pathId || event.pathGeometryVersion != route.geometryVersion ||
+                event.pathMaskSha256 != null || event.pathMaskVersion != null ||
+                event.pathContactPointNormalizedSource != null || event.pathSegments.isNotEmpty() ||
+                event.pathGeometry?.isValid() != true
+            ) return reject(EnergyEventRejectionReason.EVENT_PATH_INVALID)
+        }
+        if (event.feedback == EnergyFeedback.RETURN) {
+            val receipt = orbReturnRenderReceipt
+                ?: return reject(EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISSING)
+            if (receipt.identity != frame.identity || receipt.stage != event.stage ||
+                receipt.pathId != event.pathId || receipt.resultGeometryVersion != event.geometryVersion ||
+                receipt.pathGeometry != event.pathGeometry || receipt.pathSegments != event.pathSegments ||
+                receipt.maskSha256 != event.pathMaskSha256 || receipt.maskVersion != event.pathMaskVersion ||
+                receipt.pathGeometryVersion != event.pathGeometryVersion || receipt.renderedProgress < .999f ||
+                receipt.renderedSegmentCount != (if (
+                    revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+                    fishPathSnapshot != null
+                ) 3 else 1)
+            ) return reject(EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISMATCH)
+        }
+        if (!acceptedEnergyEvents.add(eventKey)) return reject(EnergyEventRejectionReason.EVENT_DUPLICATE)
+        if (event.feedback == EnergyFeedback.ABSORB && event.stage in setOf(
+                RecognitionSceneStage.PATH_TO_FISH,
+                RecognitionSceneStage.CONTOUR_A,
+                RecognitionSceneStage.CONTOUR_B,
+                RecognitionSceneStage.CONTOUR_C,
+            )
+        ) {
+            fishContactPathId = event.pathId
+            fishContactPathReady = true
+        }
+        acceptedEnergyEventTrace += event
+        lastAcceptedEventSequence = event.eventSequence
+        lastAcceptedEventTimestampMs = event.monotonicTimestampMs
+        when (event.feedback) {
+            EnergyFeedback.RELEASE -> {
+                releasePathReady = event.stage == RecognitionSceneStage.ORB_RELEASE &&
+                    event.source == EnergyAnchor.ORB_RIBBON && event.target == EnergyAnchor.PHOTO_PERIMETER
+            }
+            EnergyFeedback.ARRIVE -> perimeterArrivalPresented = event.stage == RecognitionSceneStage.PERIMETER_ARRIVAL &&
+                event.source == EnergyAnchor.PHOTO_PERIMETER && event.target == EnergyAnchor.PHOTO_PATH
+            EnergyFeedback.ABSORB -> if (maskTrusted && event.source == EnergyAnchor.PHOTO_PATH &&
+                event.target == EnergyAnchor.FISH_CONTOUR
+            ) contourValid = true
+            EnergyFeedback.RETURN -> orbReturnComplete = event.stage == RecognitionSceneStage.ORB_RETURN &&
+                event.target == EnergyAnchor.ORB_CORE && event.source in setOf(EnergyAnchor.FISH_CONTOUR, EnergyAnchor.PHOTO_PERIMETER)
+            EnergyFeedback.TRANSLATE -> Unit
+            EnergyFeedback.REVEAL -> Unit
+            EnergyFeedback.SETTLE -> Unit // Optical completion requires a Canvas render receipt.
+        }
+        bumpEventSequence()
+        val pendingRender = pendingEnergyPathRenderReceipts.remove(event.eventId)
+            ?: pendingEnergyPathRenderReceipts.entries.firstOrNull { matchesEnergyPathRoute(it.value.first, event) }?.let { entry ->
+                pendingEnergyPathRenderReceipts.remove(entry.key)
+            }
+        if (pendingRender != null && matchesEnergyPathRoute(pendingRender.first, event)) {
+            commitEnergyPathRenderReceipt(pendingRender.first, pendingRender.second)
+        }
+        return EnergyEventAcceptanceResult(true)
+    }
+
+    fun updateModelJoin(
+        detectorReady: Boolean,
+        classifierReady: Boolean,
+        slimSamTerminal: Boolean,
+        maskTrusted: Boolean,
+        contourValid: Boolean,
+        contourClosed: Boolean,
+        slimSamFailed: Boolean = false,
+        currentIdentity: RecognitionSceneIdentity? = null,
+        maskSha256: String = "",
+        maskVersion: Long = -1L,
+    ) {
+        if (!isCurrent(currentIdentity)) return
+        this.detectorReady = detectorReady
+        this.classifierReady = classifierReady
+        if (detectorReady && !maskTerminalCommitted && maskTerminalState == RecognitionMaskTerminalState.PENDING) {
+            maskTerminalState = RecognitionMaskTerminalState.RUNNING
+        }
+        val suppliedMaskSha = maskSha256.trim()
+        val nextMaskSha = suppliedMaskSha.takeIf {
+            maskTrusted && slimSamTerminal && maskVersion >= 0L &&
+                it.matches(Regex("(?i)^[a-f0-9]{64}$"))
+        }?.lowercase()
+        val nextMaskVersion = nextMaskSha?.let { maskVersion }
+        val proposedMaskState = when {
+            !slimSamTerminal -> if (detectorReady) RecognitionMaskTerminalState.RUNNING else RecognitionMaskTerminalState.PENDING
+            slimSamFailed -> RecognitionMaskTerminalState.FAILED
+            maskTrusted && nextMaskSha != null && nextMaskVersion != null -> RecognitionMaskTerminalState.READY_TRUSTED
+            else -> RecognitionMaskTerminalState.READY_UNTRUSTED
+        }
+        if (maskTerminalCommitted && proposedMaskState != maskTerminalState) {
+            // Once an authoritative Mask terminal commit has occurred for this Attempt, a
+            // conflicting asynchronous join update cannot overwrite the committed terminal state.
+            return
+        }
+        this.slimSamTerminal = slimSamTerminal
+        this.slimSamFailed = slimSamFailed && slimSamTerminal
+        if (!maskTerminalCommitted) {
+            maskTerminalState = proposedMaskState
+        }
+        if (nextMaskSha != activeMaskSha256 || nextMaskVersion != activeMaskVersion) {
+            activeMaskSha256 = nextMaskSha
+            activeMaskVersion = nextMaskVersion
+            invalidateMaskContactPath()
+            resetFishStabilityWindow(currentReceiptTimestampMs())
+        }
+        this.maskTrusted = maskTrusted && slimSamTerminal && nextMaskSha != null && nextMaskVersion != null
+        this.contourValid = this.maskTrusted && contourValid
+        this.contourClosed = this.maskTrusted && contourClosed
+    }
+
+    /**
+     * Bind the rendered Stage-05 P* route to the exact trusted Mask and current photo-transform
+     * fingerprint. The path ID must be the deterministic ID emitted by WaterLightPathLedger.
+     */
+    fun onFishContactPathAvailable(
+        pathId: String?,
+        maskSha256: String,
+        maskVersion: Long,
+        geometryVersion: Long,
+        contactPointNormalizedSource: WaterLightPathPoint,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity)) return false
+        if (revealDecisionState in setOf(
+                RecognitionRevealDecisionState.ORB_ONLY_READY,
+                RecognitionRevealDecisionState.STATIC_RESULT,
+                RecognitionRevealDecisionState.RECOGNITION_FAILED,
+                RecognitionRevealDecisionState.CANCELLED,
+            )
+        ) return false
+        val activeIdentity = identity ?: return false
+        val suppliedMaskSha = maskSha256.trim()
+        val normalizedMaskSha = suppliedMaskSha.takeIf {
+            it.matches(Regex("(?i)^[a-f0-9]{64}$"))
+        }?.lowercase() ?: return false
+        if (!maskTrusted || activeMaskSha256 != normalizedMaskSha || activeMaskVersion != maskVersion ||
+            maskVersion < 0L || geometryVersion <= 0L || !photoTransformReady ||
+            activePhotoGeometryVersion != geometryVersion ||
+            !contactPointNormalizedSource.isValid() ||
+            contactPointNormalizedSource.x !in 0f..1f ||
+            contactPointNormalizedSource.y !in 0f..1f
+        ) return false
+        val expectedPathId = "waterlight:${activeIdentity.sessionId}:${activeIdentity.attemptId}:${activeIdentity.imageId}:" +
+            "${activeIdentity.photoContentVersion}:$geometryVersion:mask:${suppliedMaskSha.take(16)}:$maskVersion:" +
+            "${String.format(java.util.Locale.US, "%.6f", contactPointNormalizedSource.x)}:" +
+            String.format(java.util.Locale.US, "%.6f", contactPointNormalizedSource.y)
+        if (pathId.isNullOrBlank() || pathId != expectedPathId) return false
+        val existingPathId = activeFishContactPathId
+        val existingPoint = activeMaskContactPointNormalizedSource
+        if ((existingPathId != null && existingPathId != pathId) ||
+            (existingPoint != null && existingPoint != contactPointNormalizedSource)
+        ) return false
+        activeMaskGeometryVersion = geometryVersion
+        activeMaskContactPointNormalizedSource = contactPointNormalizedSource
+        activeFishContactPathId = pathId
+        if (acceptedMaskContactPathReceiptId != pathId) {
+            val accepted = emitGateProducerReceipt(
+                RecognitionGateId.MASK_CONTOUR_PSTAR,
+                sourceEvent = "PSTAR_PATH_VALIDATED:$pathId",
+                stage = currentStage,
+                kfId = "KF10",
+                geometryVersion = geometryVersion,
+                contentHash = normalizedMaskSha,
+                nowMs = currentReceiptTimestampMs(),
+            )
+            if (accepted) acceptedMaskContactPathReceiptId = pathId
+        }
+        return true
+    }
+
+    /** Validate the Controller endpoint without publishing a downstream-visible binding. */
+    fun prepareFishPathSnapshot(
+        snapshot: RecognitionSnapshot,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || !snapshot.isValid()) return false
+        val active = identity ?: return false
+        if (snapshot.sessionId != active.sessionId ||
+            snapshot.attemptId != active.attemptId || snapshot.imageId != active.imageId ||
+            snapshot.photoSha256 != active.photoSha256 || snapshot.photoContentVersion != active.photoContentVersion ||
+            !maskTrusted || snapshot.maskSha256 != activeMaskSha256 || snapshot.maskVersion != activeMaskVersion ||
+            snapshot.geometryVersion != activeMaskGeometryVersion ||
+            snapshot.pStarNormalizedSource != activeMaskContactPointNormalizedSource ||
+            snapshot.fishPathId != activeFishContactPathId || snapshot.fishPathId != fishContactPathId ||
+            snapshot.returnPathId != fishContactPathId
+        ) return false
+        val current = fishPathSnapshot
+        if (current != null && current != snapshot) return false
+        val prepared = preparedFishPathSnapshot
+        if (prepared != null && prepared != snapshot) return false
+        preparedFishPathSnapshot = snapshot
+        return true
+    }
+
+    /** Controller commits only the exact immutable snapshot named by the shared coordinator receipt. */
+    fun commitFishPathBinding(
+        receipt: RecognitionPathBindingCommitReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!receipt.isValid() || !isCurrent(currentIdentity)) return false
+        val active = identity ?: return false
+        val candidate = preparedFishPathSnapshot ?: fishPathSnapshot ?: return false
+        val expectedHash = candidate.calculateContentSha256()
+        val pathIdentity = receipt.identity
+        if (pathIdentity.recognitionSessionId != active.sessionId || pathIdentity.attemptId != active.attemptId ||
+            pathIdentity.photoId != active.imageId || pathIdentity.photoIdentityHash != active.photoSha256 ||
+            pathIdentity.pathSnapshotContentHash != expectedHash || pathIdentity.fishPathId != candidate.fishPathId ||
+            pathIdentity.maskSha256 != candidate.maskSha256 || pathIdentity.maskVersion != candidate.maskVersion ||
+            pathIdentity.geometryVersion != candidate.geometryVersion
+        ) return false
+        if (fishPathSnapshot != null && fishPathSnapshot != candidate) return false
+        fishPathSnapshot = candidate
+        preparedFishPathSnapshot = null
+        bumpEventSequence()
+        return true
+    }
+
+    /** Compensation is valid only before the caller publishes the shared commit receipt. */
+    fun abortFishPathBinding(receipt: RecognitionPathBindingCommitReceipt): Boolean {
+        val current = identity ?: return false
+        if (receipt.identity.attemptId != current.attemptId ||
+            receipt.identity.recognitionSessionId != current.sessionId
+        ) return false
+        val candidate = preparedFishPathSnapshot ?: fishPathSnapshot ?: return false
+        if (candidate.calculateContentSha256() != receipt.identity.pathSnapshotContentHash) return false
+        preparedFishPathSnapshot = null
+        if (fishPathSnapshot == candidate) fishPathSnapshot = null
+        return true
+    }
+
+    /** Clears only provisional prepared state when coordinator prepare fails before commit. */
+    fun clearPreparedFishPathSnapshot() {
+        preparedFishPathSnapshot = null
+    }
+
+    /** Compatibility path for controller-only fixtures; production uses the shared coordinator. */
+    fun onFishPathSnapshot(
+        snapshot: RecognitionSnapshot,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!prepareFishPathSnapshot(snapshot, currentIdentity)) return false
+        val active = identity ?: return false
+        val receipt = RecognitionPathBindingCommitReceipt(
+            receiptId = "controller-fixture:${active.attemptId}:${snapshot.calculateContentSha256()}",
+            identity = RecognitionPathBindingIdentity(
+                recognitionSessionId = snapshot.sessionId,
+                attemptId = snapshot.attemptId,
+                photoId = snapshot.imageId,
+                photoIdentityHash = snapshot.photoSha256,
+                pathSnapshotContentHash = snapshot.calculateContentSha256(),
+                fishPathId = snapshot.fishPathId,
+                maskSha256 = snapshot.maskSha256,
+                maskVersion = snapshot.maskVersion,
+                geometryVersion = snapshot.geometryVersion,
+            ),
+            committedAtUptimeMs = snapshot.creationTimestampMonotonicMs,
+        )
+        return commitFishPathBinding(receipt, currentIdentity)
+    }
+
+    /** Stores only the real Processing ledger route used by the ORB_ONLY_READY branch. */
+    fun onOrbOnlyReturnPathAvailable(
+        snapshot: RecognitionOrbOnlyReturnPathSnapshot,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || !snapshot.isValid()) return false
+        val active = identity ?: return false
+        if (snapshot.sessionId != active.sessionId || snapshot.attemptId != active.attemptId ||
+            snapshot.imageId != active.imageId || snapshot.photoSha256 != active.photoSha256 ||
+            snapshot.photoContentVersion != active.photoContentVersion
+        ) return false
+        val current = orbOnlyReturnPathSnapshot
+        if (current != null && current != snapshot) return false
+        orbOnlyReturnPathSnapshot = snapshot
+        return true
+    }
+
+    /** Accepts only a Canvas receipt for the current Result-host RETURN route. */
+    fun onOrbReturnRenderComplete(
+        receipt: RecognitionOrbReturnRenderReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.ORB_RETURN) return false
+        val active = identity ?: return false
+        if (!RecognitionOrbReturnRenderContract.isComplete(
+                identity = active,
+                snapshot = fishPathSnapshot.takeIf {
+                    revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY
+                },
+                resultGeometryVersion = receipt.resultGeometryVersion,
+                receipt = receipt,
+                orbOnlySnapshot = orbOnlyReturnPathSnapshot.takeIf {
+                    revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY
+                },
+            )
+        ) return false
+        val previous = orbReturnRenderReceipt
+        if (previous != null && receipt.drawPassSequence <= previous.drawPassSequence) return false
+        orbReturnRenderReceipt = receipt
+        bumpEventSequence()
+        emitGateProducerReceipt(
+            RecognitionGateId.RETURN_RENDER,
+            sourceEvent = "ORB_RETURN_RENDER_RECEIPT:${receipt.drawPassSequence}",
+            stage = receipt.stage,
+            kfId = "KF14",
+            geometryVersion = receipt.resultGeometryVersion,
+            contentHash = receipt.pathId,
+            snapshotId = fishPathSnapshot?.fishPathId,
+            snapshotContentHash = fishPathSnapshot?.calculateContentSha256(),
+            nowMs = currentReceiptTimestampMs(),
+        )
+        return true
+    }
+
+    fun orbReturnRenderReceiptReady(): Boolean = orbReturnRenderReceipt != null
+
+    fun orbReturnComplete(): Boolean = orbReturnComplete
+
+    /** Samples and advances at most one event-gated stage. MANUAL never advances here. */
+    fun currentSceneStage(
+        nowMs: Long,
+        @Suppress("UNUSED_PARAMETER") trustedMask: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") subjectTerminal: Boolean = false,
+        successfulRevealAllowed: Boolean = true,
+    ): RecognitionSceneStage {
+        recordClockObservation(nowMs)
+        if (mode == ScenePlaybackMode.MANUAL) {
+            updatePreviewCompletion(nowMs)
+            return currentStage
+        }
+        if (!photoFirstFrameCommitted || paused || failed) return currentStage
+        if (currentStage == RecognitionSceneStage.FISH_GOLD_PEAK) {
+            updateFishStabilityWindow(nowMs)
+        }
+        val elapsed = stageElapsedMs(nowMs)
+        val progress = stageProgress(nowMs)
+        val required = if (diagnosticAuto) maxOf(DIAGNOSTIC_STEP_DURATION_MS, minimum(currentStage)) else minimum(currentStage)
+        if (elapsed < required) return currentStage
+        if (!canAdvance(currentStage, successfulRevealAllowed)) {
+            val nextWaitReason = waitingReason() ?: modelGates.waitingReason ?: "WAITING_FOR_STAGE_EVENT_OR_MODEL_GATE"
+            if (stageGateWaitStartedAtMs == null || stageGateWaitReason != nextWaitReason) {
+                stageGateWaitStartedAtMs = nowMs
+                stageGateWaitReason = nextWaitReason
+                emitStageEvent(
+                    action = RecognitionSceneStageEventAction.BLOCKED,
+                    stage = currentStage,
+                    nowMs = nowMs,
+                    progress = progress,
+                    waitingReason = nextWaitReason,
+                )
+            }
+            return currentStage
+        }
+        if (!isStageAdvanceAuthorized(currentStage, nowMs)) {
+            val nextWaitReason = stageAdvanceBlockReasonProvider?.invoke(currentStage, nowMs)
+                ?.takeIf(String::isNotBlank)
+                ?: "WAITING_FOR_STAGE_ADVANCE_AUTHORIZATION"
+            if (stageGateWaitStartedAtMs == null || stageGateWaitReason != nextWaitReason) {
+                stageGateWaitStartedAtMs = nowMs
+                stageGateWaitReason = nextWaitReason
+                emitStageEvent(
+                    action = RecognitionSceneStageEventAction.BLOCKED,
+                    stage = currentStage,
+                    nowMs = nowMs,
+                    progress = progress,
+                    waitingReason = nextWaitReason,
+                )
+            }
+            return currentStage
+        }
+        val next = next(currentStage, successfulRevealAllowed)
+        if (next == currentStage) return currentStage
+        val previousStage = currentStage
+        bumpEventSequence()
+        closeStage(
+            stage = previousStage,
+            endedAtMs = nowMs,
+            sequence = eventSequence,
+        )
+        currentStage = next
+        stageStartedAtMs = nowMs
+        stageGateWaitStartedAtMs = null
+        stageGateWaitReason = null
+        lastObservedGeometryVersion = 0L
+        stageElapsedBeforePauseMs = 0L
+        autoElapsedBeforePauseMs = 0L
+        autoStartedAtMs = nowMs.takeIf { diagnosticAuto }
+        previewCompleted = false
+        if (next == RecognitionSceneStage.FISH_GOLD_PEAK) {
+            fishStabilityStartedAtMs = nowMs
+            fishStabilityCompletedAtMs = null
+            fishStabilitySignature = computeFishStabilitySignature()
+            if (minimum(RecognitionSceneStage.FISH_GOLD_PEAK) <= 0L && fishStabilitySignature != null) {
+                fishStabilityCompletedAtMs = nowMs
+            }
+        }
+        emitStageEvent(
+            action = RecognitionSceneStageEventAction.ENTERED,
+            stage = next,
+            nowMs = nowMs,
+            progress = 0f,
+            waitingReason = null,
+        )
+        if (next == RecognitionSceneStage.ORB_WAKE) submitCachedOrbAnchorReceipt(nowMs)
+        return currentStage
+    }
+
+    fun presentedStage(): RecognitionSceneStage = currentStage
+
+    fun presentedPhase(): RecognitionPhase = if (failed) RecognitionPhase.FAILURE else currentStage.toRecognitionPhase()
+
+    fun phaseElapsedMs(nowMs: Long): Long = stageElapsedMs(nowMs)
+
+    fun stageElapsedMs(nowMs: Long): Long {
+        if (mode == ScenePlaybackMode.MANUAL) return previewElapsedMsWithoutUpdate(nowMs)
+        if (diagnosticAuto) return autoStageElapsedMs(nowMs)
+        if (paused) return stageElapsedBeforePauseMs
+        return if (stageStartedAtMs == UNSET) 0L else (nowMs - stageStartedAtMs).coerceAtLeast(0L)
+    }
+
+    fun stageProgress(nowMs: Long): Float {
+        val duration = if (mode == ScenePlaybackMode.MANUAL || diagnosticAuto) DIAGNOSTIC_STEP_DURATION_MS else minimum(currentStage)
+        if (duration <= 0L) return if (currentStage == RecognitionSceneStage.PHOTO_STABLE) 1f else 0f
+        return (stageElapsedMs(nowMs).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun opticalReferenceElapsedMs(
+        nowMs: Long,
+        @Suppress("UNUSED_PARAMETER") trustedMask: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") subjectTerminal: Boolean = false,
+    ): Long = sceneElapsedMs(nowMs)
+
+    fun currentFrame(
+        currentIdentity: RecognitionSceneIdentity,
+        nowMs: Long,
+        geometryVersion: Long,
+        reducedMotion: Boolean = false,
+        energyEvent: EnergyEvent? = null,
+    ): RecognitionSceneFrame {
+        recordClockObservation(nowMs)
+        val elapsed = stageElapsedMs(nowMs)
+        val progress = stageProgress(nowMs)
+        val reference = opticalReferenceElapsedMs(nowMs)
+        val sceneElapsed = sceneElapsedMs(nowMs)
+        val gates = modelGates
+        lastObservedGeometryVersion = geometryVersion
+        val resultSubstage = acceptedResultHandoffEvents.lastOrNull()?.substage
+        return RecognitionSceneCoordinator.frameForStage(
+            identity = currentIdentity,
+            sceneElapsedMs = sceneElapsed,
+            opticalReferenceElapsedMs = reference,
+            geometryVersion = geometryVersion,
+            stage = currentStage,
+            stageElapsedMs = elapsed,
+            stageProgress = progress,
+            playbackMode = mode,
+            paused = paused,
+            reducedMotion = reducedMotion,
+            modelGates = gates,
+            eventSequence = eventSequence,
+            monotonicTimestampMs = nowMs.coerceAtLeast(0L),
+            energyEvent = energyEvent,
+            stageEventComplete = stageEventComplete(currentStage, nowMs),
+            resultHandoffSubstage = resultSubstage,
+            resultInfoArrivalProgress = if (ResultHandoffSubstage.RESULT_INFO_ARRIVAL in completedResultHandoffSubstages || resultSceneStable) 1f else 0f,
+            resultSceneStable = resultSceneStable,
+            taskEnergyMerged = orbReturnComplete,
+            orbToGlyphAccepted = orbToGlyphComplete,
+        )
+    }
+
+    /** Compatibility accessor projects the selected reveal stage into its stage-local time domain. */
+    fun revealElapsedMs(nowMs: Long): Long = if (currentStage.ordinal >= RecognitionSceneStage.ORB_RETURN.ordinal) {
+        (minimum(currentStage) * stageProgress(nowMs)).toLong()
+    } else 0L
+
+    fun fishPathSnapshotReady(): Boolean = fishPathSnapshot != null
+
+    /** Result can mount at Stage 10; Result geometry, Glyph, RETURN render and event gates complete there. */
+    fun resultVisualReady(nowMs: Long): Boolean = !failed && photoFirstFrameCommitted &&
+        currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && slimSamTerminal &&
+        revealDecisionReady && orbAnchorReady &&
+        (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
+            (contourValid && fishPathSnapshot != null)) &&
+        stageElapsedMs(nowMs) >= 0L
+
+    /** Read-only AUTO gate evidence. Conditions mirror canAdvance; no receipt or state is synthesized. */
+    fun gateSnapshot(nowMs: Long, successfulRevealAllowed: Boolean = true): Map<String, Any?> {
+        val missing = mutableListOf<String>()
+        fun requireGate(name: String, ready: Boolean) { if (!ready) missing += name }
+        when (currentStage) {
+            RecognitionSceneStage.PHOTO_STABLE -> {
+                requireGate("photoFirstFrameCommitted", photoFirstFrameCommitted)
+                requireGate("photoTransformReady", photoTransformReady)
+            }
+            RecognitionSceneStage.ORB_WAKE -> {
+                requireGate("photoTransformReady", photoTransformReady)
+                requireGate("orbAnchorReady", orbAnchorReady)
+            }
+            RecognitionSceneStage.ORB_RELEASE -> {
+                requireGate("releasePathReady", releasePathReady); requireGate("orbAnchorReady", orbAnchorReady)
+                requireGate("photoTransformReady", photoTransformReady)
+            }
+            RecognitionSceneStage.PERIMETER_ARRIVAL -> {
+                requireGate("detectorReady", detectorReady); requireGate("photoTransformReady", photoTransformReady)
+                requireGate("perimeterArrivalPathReady", perimeterArrivalPathReady)
+                requireGate("perimeterArrivalPresented", perimeterArrivalPresented)
+            }
+            RecognitionSceneStage.PATH_TO_FISH -> {
+                requireGate("detectorReady", detectorReady); requireGate("photoTransformReady", photoTransformReady)
+                requireGate("classifierReady", classifierReady); requireGate("slimSamTerminal", slimSamTerminal)
+                requireGate("revealDecisionReady", revealDecisionReady)
+                requireGate("revealDecisionState", revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
+                    revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY)
+                if (revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY) {
+                    requireGate("maskTrusted", maskTrusted); requireGate("fishContactPathReady", fishContactPathReady)
+                }
+            }
+            RecognitionSceneStage.CONTOUR_A, RecognitionSceneStage.CONTOUR_B, RecognitionSceneStage.CONTOUR_C -> {
+                requireGate("fishFocusDecision", revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY)
+                requireGate("maskTrusted", maskTrusted); requireGate("fishContactPathReady", fishContactPathReady)
+                requireGate("contourValid", contourValid); requireGate("contourClosed", contourClosed)
+            }
+            RecognitionSceneStage.FISH_GOLD_PEAK -> {
+                requireGate("fishFocusDecision", revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY)
+                requireGate("maskTrusted", maskTrusted); requireGate("fishContactPathReady", fishContactPathReady)
+                requireGate("contourValid", contourValid); requireGate("contourClosed", contourClosed)
+                requireGate("fishGoldComplete", fishGoldComplete); requireGate("classifierReady", classifierReady)
+                requireGate("revealDecisionReady", revealDecisionReady)
+            }
+            RecognitionSceneStage.ORB_RETURN, RecognitionSceneStage.ORB_TO_NAME,
+            RecognitionSceneStage.SPECIES_NAME_REVEAL, RecognitionSceneStage.RESIDUE_SETTLE -> {
+                requireGate("successfulRevealAllowed", successfulRevealAllowed)
+                requireGate("revealDecisionState", revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY ||
+                    revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY)
+                when (currentStage) {
+                    RecognitionSceneStage.ORB_RETURN -> {
+                        requireGate("fishPathSnapshotReady", !maskTrusted ||
+                            revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY || fishPathSnapshot != null)
+                        requireGate("orbReturnRenderReceiptReady", orbReturnRenderReceipt != null)
+                        requireGate("orbReturnComplete", orbReturnComplete); requireGate("orbAnchorReady", orbAnchorReady)
+                    }
+                    RecognitionSceneStage.ORB_TO_NAME -> {
+                        requireGate("orbToGlyphComplete", orbToGlyphComplete); requireGate("glyphAvailable", glyphAvailable)
+                    }
+                    RecognitionSceneStage.SPECIES_NAME_REVEAL -> {
+                        requireGate("glyphRevealComplete", glyphRevealComplete); requireGate("glyphAvailable", glyphAvailable)
+                        requireGate("nameStable", ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages)
+                    }
+                    else -> requireGate("residueSettleComplete", residueSettleComplete)
+                }
+            }
+        }
+        return linkedMapOf(
+            "stage" to currentStage.name, "stageElapsedMs" to stageElapsedMs(nowMs),
+            "sceneElapsedMs" to sceneElapsedMs(nowMs), "minVisibleMs" to minimum(currentStage),
+            "modelTerminal" to (classifierReady && slimSamTerminal), "classifierReady" to classifierReady,
+            "slimSamTerminal" to slimSamTerminal, "revealDecisionReady" to revealDecisionReady,
+            "revealDecisionState" to revealDecisionState.name, "maskTrusted" to maskTrusted,
+            "contourValid" to contourValid, "contourClosed" to contourClosed,
+            "photoGeometryVersion" to activePhotoGeometryVersion, "maskGeometryVersion" to activeMaskGeometryVersion,
+            "maskSha256" to activeMaskSha256, "maskVersion" to activeMaskVersion,
+            "fishContactPathReady" to fishContactPathReady, "fishPathSnapshotReady" to (fishPathSnapshot != null),
+            "fishPathId" to activeFishContactPathId, "fishGoldComplete" to fishGoldComplete,
+            "fishStabilityStartedAtMs" to fishStabilityStartedAtMs,
+            "fishStabilityCompletedAtMs" to fishStabilityCompletedAtMs,
+            "fishStabilityResetCount" to fishStabilityResetCount,
+            "fishStabilityStable" to (fishStabilityCompletedAtMs != null),
+            "maskTerminalState" to maskTerminalState.name,
+            "orbReturnComplete" to orbReturnComplete, "orbAnchorReady" to orbAnchorReady,
+            "glyphAvailable" to glyphAvailable, "orbToGlyphComplete" to orbToGlyphComplete,
+            "glyphRevealComplete" to glyphRevealComplete, "residueSettleComplete" to residueSettleComplete,
+            "resultGeometryState" to resultGeometryState.name, "eventSequence" to eventSequence,
+            "lastAcceptedEventSequence" to lastAcceptedEventSequence,
+            "lastRejectedEvent" to lastRejectedEnergyEvent?.reason?.name,
+            "stageAdvanceBlockReason" to stageAdvanceBlockReasonProvider?.invoke(currentStage, nowMs),
+            "failed" to failed,
+            "unmetConditions" to missing.toList(),
+        )
+    }
+
+    fun sample(authoritativeReferenceMs: Long, nowMs: Long): Long {
+        @Suppress("UNUSED_VARIABLE") val compatibilityReference = authoritativeReferenceMs.coerceAtLeast(0L)
+        if (mode == ScenePlaybackMode.MANUAL) {
+            updatePreviewCompletion(nowMs)
+            return sceneElapsedMs(nowMs)
+        }
+        return opticalReferenceElapsedMs(nowMs)
+    }
+
+    fun prepareInitialStepPreviewForPhoto(identity: RecognitionSceneIdentity, debugBuild: Boolean, nowMs: Long) =
+        beginNewSession(identity, debugBuild, nowMs)
+
+    fun beginStepPreview(
+        stage: RecognitionSceneStage,
+        nowMs: Long,
+        startImmediately: Boolean = true,
+    ) {
+        if (stage.ordinal > currentStage.ordinal && stageAdvanceAuthorizer != null) {
+            if (stage.ordinal != currentStage.ordinal + 1 ||
+                !canAdvance(currentStage, successfulRevealAllowed = true) ||
+                !isStageAdvanceAuthorized(currentStage, nowMs)
+            ) return
+        }
+        mode = ScenePlaybackMode.MANUAL
+        currentStage = stage
+        paused = !startImmediately
+        previewCompleted = false
+        previewElapsedBeforePauseMs = 0L
+        previewStartedAtMs = nowMs.takeIf { startImmediately && photoFirstFrameCommitted }
+        if (startImmediately && photoFirstFrameCommitted) startSceneClock(nowMs)
+        diagnosticAuto = false
+        autoStartedAtMs = null
+        autoElapsedBeforePauseMs = 0L
+        if (photoFirstFrameCommitted && stageStartedAtMs == UNSET) stageStartedAtMs = nowMs
+        bumpEventSequence()
+    }
+
+    fun advanceToNextStage(nowMs: Long): RecognitionSceneStage? {
+        if (mode != ScenePlaybackMode.MANUAL || !photoFirstFrameCommitted ||
+            currentStage == RecognitionSceneStage.entries.last()
+        ) return null
+        if (stageAdvanceAuthorizer != null &&
+            (!canAdvance(currentStage, successfulRevealAllowed = true) ||
+                !isStageAdvanceAuthorized(currentStage, nowMs))
+        ) return null
+        val next = RecognitionSceneStage.entries[currentStage.ordinal + 1]
+        beginStepPreview(next, nowMs)
+        return next
+    }
+
+    fun returnToPreviousStage(nowMs: Long): RecognitionSceneStage? {
+        if (mode != ScenePlaybackMode.MANUAL || !photoFirstFrameCommitted ||
+            currentStage == RecognitionSceneStage.entries.first()
+        ) return null
+        val previous = RecognitionSceneStage.entries[currentStage.ordinal - 1]
+        beginStepPreview(previous, nowMs)
+        return previous
+    }
+
+    fun restartCurrentStage(nowMs: Long) = beginStepPreview(currentStage, nowMs)
+
+    fun previewElapsedMs(nowMs: Long): Long {
+        updatePreviewCompletion(nowMs)
+        return previewElapsedMsWithoutUpdate(nowMs)
+    }
+
+    fun previewProgress(nowMs: Long): Float =
+        (previewElapsedMs(nowMs).toFloat() / DIAGNOSTIC_STEP_DURATION_MS).coerceIn(0f, 1f)
+
+    fun previewRemainingMs(nowMs: Long): Long =
+        (DIAGNOSTIC_STEP_DURATION_MS - previewElapsedMs(nowMs)).coerceAtLeast(0L)
+
+    fun seek(stage: RecognitionSceneStage, nowMs: Long) = beginStepPreview(stage, nowMs)
+
+    fun step(delta: Int, @Suppress("UNUSED_PARAMETER") currentStage: RecognitionSceneStage, nowMs: Long) {
+        val nextIndex = (this.currentStage.ordinal + delta).coerceIn(0, RecognitionSceneStage.entries.lastIndex)
+        beginStepPreview(RecognitionSceneStage.entries[nextIndex], nowMs)
+    }
+
+    fun pause(@Suppress("UNUSED_PARAMETER") authoritativeReferenceMs: Long, nowMs: Long) {
+        if (paused) return
+        if (mode == ScenePlaybackMode.MANUAL) {
+            previewElapsedBeforePauseMs = previewElapsedMsWithoutUpdate(nowMs)
+            previewStartedAtMs = null
+            previewCompleted = previewElapsedBeforePauseMs >= DIAGNOSTIC_STEP_DURATION_MS
+        } else if (diagnosticAuto) {
+            autoElapsedBeforePauseMs = autoStageElapsedMs(nowMs).coerceAtMost(DIAGNOSTIC_STEP_DURATION_MS)
+            autoStartedAtMs = null
+        } else {
+            stageElapsedBeforePauseMs = stageElapsedMs(nowMs)
+            stageStartedAtMs = UNSET
+        }
+        paused = true
+        stopSceneClock(nowMs)
+    }
+
+    fun resume(@Suppress("UNUSED_PARAMETER") authoritativeReferenceMs: Long, nowMs: Long) {
+        if (!paused || previewCompleted) return
+        if (mode == ScenePlaybackMode.MANUAL) previewStartedAtMs = nowMs
+        else if (diagnosticAuto) autoStartedAtMs = nowMs
+        else stageStartedAtMs = nowMs - stageElapsedBeforePauseMs
+        paused = false
+        startSceneClock(nowMs)
+    }
+
+    fun playAuto(authoritativeReferenceMs: Long, nowMs: Long) = playProductionTimeline(authoritativeReferenceMs, nowMs)
+
+    /** Switch to production pace while retaining the selected stage and its current visual progress. */
+    fun playProductionTimeline(@Suppress("UNUSED_PARAMETER") authoritativeReferenceMs: Long, nowMs: Long) {
+        val progress = stageProgress(nowMs)
+        val elapsed = (minimum(currentStage) * progress).toLong()
+        mode = ScenePlaybackMode.AUTO
+        diagnosticAuto = false
+        paused = false
+        previewCompleted = false
+        previewStartedAtMs = null
+        previewElapsedBeforePauseMs = 0L
+        stageElapsedBeforePauseMs = elapsed
+        stageStartedAtMs = if (photoFirstFrameCommitted) nowMs - elapsed else UNSET
+        if (photoFirstFrameCommitted) startSceneClock(nowMs)
+        autoStartedAtMs = null
+        autoElapsedBeforePauseMs = 0L
+    }
+
+    /** Debug AUTO uses the same stage and event gates with a 3s minimum per stage. */
+    fun playDiagnosticAuto(@Suppress("UNUSED_PARAMETER") authoritativeReferenceMs: Long, nowMs: Long) {
+        val elapsed = previewElapsedMsWithoutUpdate(nowMs)
+        mode = ScenePlaybackMode.AUTO
+        diagnosticAuto = true
+        paused = false
+        previewCompleted = false
+        previewStartedAtMs = null
+        previewElapsedBeforePauseMs = 0L
+        autoElapsedBeforePauseMs = elapsed
+        autoStartedAtMs = nowMs.takeIf { photoFirstFrameCommitted }
+        if (photoFirstFrameCommitted) startSceneClock(nowMs)
+    }
+
+    fun switchToStepDiagnostic(@Suppress("UNUSED_PARAMETER") authoritativeReferenceMs: Long, nowMs: Long) {
+        val progress = stageProgress(nowMs)
+        beginStepPreview(currentStage, nowMs, startImmediately = photoFirstFrameCommitted)
+        previewElapsedBeforePauseMs = (progress * DIAGNOSTIC_STEP_DURATION_MS).toLong()
+    }
+
+    /** Compatibility no-op; Result geometry never controls the recognition SceneClock. */
+    @Deprecated("Result geometry must not control SceneClock")
+    fun holdCurrentPreviewAtStart() {
+    }
+
+    fun canControl(): Boolean = photoFirstFrameCommitted
+
+    fun sceneElapsedMs(nowMs: Long): Long {
+        val startedAt = sceneClockStartedAtMs ?: return sceneElapsedBeforePauseMs.coerceAtLeast(0L)
+        return (sceneElapsedBeforePauseMs + (nowMs - startedAt).coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    private fun canAdvance(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): Boolean = when (stage) {
+        RecognitionSceneStage.PHOTO_STABLE -> photoFirstFrameCommitted && photoTransformReady
+        RecognitionSceneStage.ORB_WAKE -> photoTransformReady && orbAnchorReady
+        RecognitionSceneStage.ORB_RELEASE -> releasePathReady && orbAnchorReady && photoTransformReady
+        RecognitionSceneStage.PERIMETER_ARRIVAL -> detectorReady && photoTransformReady &&
+            perimeterArrivalPathReady && perimeterArrivalPresented
+        RecognitionSceneStage.PATH_TO_FISH -> detectorReady && photoTransformReady && classifierReady &&
+            slimSamTerminal && revealDecisionReady && when (revealDecisionState) {
+                RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted && fishContactPathReady
+                RecognitionRevealDecisionState.ORB_ONLY_READY -> true
+                else -> false
+            }
+        RecognitionSceneStage.CONTOUR_A -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+        RecognitionSceneStage.CONTOUR_B -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+        RecognitionSceneStage.CONTOUR_C -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+        RecognitionSceneStage.FISH_GOLD_PEAK -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+            maskTrusted && fishContactPathReady && contourValid && contourClosed &&
+            fishGoldComplete && classifierReady && revealDecisionReady &&
+            (mode == ScenePlaybackMode.MANUAL || fishStabilityCompletedAtMs != null)
+        RecognitionSceneStage.ORB_RETURN -> successfulRevealAllowed &&
+            revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
+            (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY || fishPathSnapshot != null) &&
+            orbReturnRenderReceipt != null && orbReturnComplete && orbAnchorReady
+        RecognitionSceneStage.ORB_TO_NAME -> successfulRevealAllowed &&
+            revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
+            orbToGlyphComplete
+        RecognitionSceneStage.SPECIES_NAME_REVEAL -> successfulRevealAllowed &&
+            revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
+            glyphRevealComplete && glyphAvailable &&
+            ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages
+        RecognitionSceneStage.RESIDUE_SETTLE -> successfulRevealAllowed &&
+            revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
+            residueSettleComplete
+    }
+
+    /** One predicate owns both AUTO transition authorization and the emitted stage-complete flag. */
+    private fun stageEventComplete(stage: RecognitionSceneStage, nowMs: Long): Boolean =
+        canAdvance(stage, successfulRevealAllowed = true) && isStageAdvanceAuthorized(stage, nowMs)
+
+    private fun isStageAdvanceAuthorized(stage: RecognitionSceneStage, nowMs: Long): Boolean =
+        stageAdvanceAuthorizer?.invoke(stage, nowMs) != false
+
+    private fun hasContourReceipt(stage: RecognitionSceneStage): Boolean =
+        contourRenderReceipts[stage]?.let(RecognitionContourRenderContract::isComplete) == true
+
+    private fun next(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): RecognitionSceneStage = when (stage) {
+        RecognitionSceneStage.PHOTO_STABLE -> RecognitionSceneStage.ORB_WAKE
+        RecognitionSceneStage.ORB_WAKE -> RecognitionSceneStage.ORB_RELEASE
+        RecognitionSceneStage.ORB_RELEASE -> RecognitionSceneStage.PERIMETER_ARRIVAL
+        RecognitionSceneStage.PERIMETER_ARRIVAL -> RecognitionSceneStage.PATH_TO_FISH
+        RecognitionSceneStage.PATH_TO_FISH -> if (revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY) {
+            RecognitionSceneStage.ORB_RETURN
+        } else RecognitionSceneStage.CONTOUR_A
+        RecognitionSceneStage.CONTOUR_A -> RecognitionSceneStage.CONTOUR_B
+        RecognitionSceneStage.CONTOUR_B -> RecognitionSceneStage.CONTOUR_C
+        RecognitionSceneStage.CONTOUR_C -> if (successfulRevealAllowed) RecognitionSceneStage.FISH_GOLD_PEAK else RecognitionSceneStage.ORB_RETURN
+        RecognitionSceneStage.FISH_GOLD_PEAK -> RecognitionSceneStage.ORB_RETURN
+        RecognitionSceneStage.ORB_RETURN -> RecognitionSceneStage.ORB_TO_NAME
+        RecognitionSceneStage.ORB_TO_NAME -> RecognitionSceneStage.SPECIES_NAME_REVEAL
+        RecognitionSceneStage.SPECIES_NAME_REVEAL -> RecognitionSceneStage.RESIDUE_SETTLE
+        RecognitionSceneStage.RESIDUE_SETTLE -> RecognitionSceneStage.RESIDUE_SETTLE
+    }
+
+    private fun minimum(stage: RecognitionSceneStage): Long = minVisibleMs[stage] ?: DEFAULT_MIN_VISIBLE_MS[stage] ?: 0L
+
+    private fun waitingReason(): String? {
+        if (failed) return "MODEL_OR_ATTEMPT_FAILED"
+        if (!photoFirstFrameCommitted) return "WAITING_FOR_PHOTO_FIRST_FRAME"
+        if (mode == ScenePlaybackMode.MANUAL) return when (currentStage) {
+            RecognitionSceneStage.PHOTO_STABLE -> null
+            RecognitionSceneStage.ORB_WAKE -> if (!orbAnchorReady) "WAITING_FOR_ORB_ANCHOR" else null
+            RecognitionSceneStage.ORB_RELEASE -> when {
+                !orbAnchorReady -> "WAITING_FOR_ORB_ANCHOR"
+                !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
+                !releasePathReady -> "WAITING_FOR_RENDERED_RELEASE_EVENT"
+                else -> null
+            }
+            RecognitionSceneStage.PERIMETER_ARRIVAL -> when {
+                !detectorReady -> "WAITING_FOR_DETECTOR_TARGET"
+                !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
+                !perimeterArrivalPathReady -> "WAITING_FOR_PERIMETER_ARRIVAL_PATH"
+                !perimeterArrivalPresented -> "WAITING_FOR_PERIMETER_ARRIVAL_EVENT"
+                else -> null
+            }
+            RecognitionSceneStage.PATH_TO_FISH -> when {
+                !detectorReady -> "WAITING_FOR_DETECTOR_TARGET"
+                !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
+                !classifierReady -> "WAITING_FOR_CLASSIFIER"
+                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> fishPathBindingStatus.name
+                revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT -> "WAITING_FOR_STATIC_RESULT_NAVIGATION"
+                !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
+                revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY && !fishContactPathReady ->
+                    "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
+                else -> null
+            }
+            RecognitionSceneStage.CONTOUR_A,
+            RecognitionSceneStage.CONTOUR_B,
+            RecognitionSceneStage.CONTOUR_C,
+            RecognitionSceneStage.FISH_GOLD_PEAK -> when {
+                !classifierReady -> "WAITING_FOR_CLASSIFIER"
+                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                !maskTrusted -> "WAITING_FOR_TRUSTED_MASK"
+                !fishContactPathReady -> "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
+                !contourValid -> "WAITING_FOR_REAL_MASK_CONTOUR"
+                !contourClosed -> "CONTOUR_NOT_CLOSED"
+                !activeMaskGeometryVersion.let { it != null && it == activePhotoGeometryVersion } -> "MASK_GEOMETRY_INVALID"
+                currentStage == RecognitionSceneStage.FISH_GOLD_PEAK && !fishGoldComplete -> "WAITING_FOR_FISH_GOLD_EVENT"
+                else -> null
+            }
+            RecognitionSceneStage.ORB_RETURN -> when {
+                !classifierReady || !slimSamTerminal -> "WAITING_FOR_MODEL_JOIN"
+                !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
+                !orbAnchorReady -> "WAITING_FOR_ORB_ANCHOR"
+                maskTrusted && !contourValid -> "WAITING_FOR_TRUSTED_CONTOUR"
+                !orbReturnComplete -> "WAITING_FOR_RETURN_ENERGY_EVENT"
+                else -> null
+            }
+            RecognitionSceneStage.ORB_TO_NAME -> when {
+                !orbReturnComplete -> "WAITING_FOR_ORB_ENERGY_RECEIVE_EVENT"
+                !orbToGlyphComplete -> "WAITING_FOR_ORB_TO_GLYPH_COMPLETION"
+                else -> null
+            }
+            RecognitionSceneStage.SPECIES_NAME_REVEAL -> when {
+                !glyphAvailable -> "WAITING_FOR_REAL_CLASSIFIER_GLYPH"
+                !glyphRevealComplete -> "WAITING_FOR_GLYPH_REVEAL_COMPLETION"
+                else -> null
+            }
+            RecognitionSceneStage.RESIDUE_SETTLE -> when {
+                !glyphAvailable -> "WAITING_FOR_REAL_CLASSIFIER_GLYPH"
+                !residueSettleComplete -> "WAITING_FOR_RESIDUE_SETTLE_COMPLETION"
+                else -> null
+            }
+        }
+        if (stageElapsedBeforePauseMs >= minimum(currentStage) || stageElapsedMs(lastNowMs) >= minimum(currentStage)) {
+            if (!canAdvance(currentStage, successfulRevealAllowed = classifierReady && revealDecisionReady)) {
+                return when (currentStage) {
+                    RecognitionSceneStage.PHOTO_STABLE -> if (!photoTransformReady) {
+                        "WAITING_FOR_PROCESSING_GEOMETRY"
+                    } else "WAITING_FOR_PHOTO_FIRST_FRAME_AND_GEOMETRY_GATES"
+                    RecognitionSceneStage.ORB_WAKE -> when {
+                        !photoTransformReady -> "WAITING_FOR_PROCESSING_GEOMETRY"
+                        !orbAnchorReady -> "WAITING_FOR_ORB_ANCHOR"
+                        else -> "WAITING_FOR_GEOMETRY_AND_ORB_ANCHOR_GATES"
+                    }
+                    RecognitionSceneStage.ORB_RELEASE -> when {
+                        !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
+                        !releasePathReady -> "WAITING_FOR_RENDERED_RELEASE_EVENT"
+                        else -> "WAITING_FOR_RELEASE_PATH_AND_PERIMETER_ARRIVAL"
+                    }
+                    RecognitionSceneStage.PERIMETER_ARRIVAL -> when {
+                        !detectorReady -> "WAITING_FOR_DETECTOR_TARGET"
+                        !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
+                        !perimeterArrivalPathReady -> "WAITING_FOR_PERIMETER_ARRIVAL_PATH"
+                        else -> "WAITING_FOR_PERIMETER_ARRIVAL_EVENT"
+                    }
+                    RecognitionSceneStage.PATH_TO_FISH -> when {
+                        !classifierReady -> "WAITING_FOR_CLASSIFIER"
+                        !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                        revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> "WAITING_FOR_PSTAR_PATH"
+                        revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT ->
+                            "WAITING_FOR_STATIC_RESULT_NAVIGATION"
+                        !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
+                        revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY && !fishContactPathReady ->
+                            "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
+                        else -> null
+                    }
+                    RecognitionSceneStage.CONTOUR_A,
+                    RecognitionSceneStage.CONTOUR_B,
+                    RecognitionSceneStage.CONTOUR_C,
+                    RecognitionSceneStage.FISH_GOLD_PEAK -> when {
+                        !maskTrusted -> "WAITING_FOR_TRUSTED_MASK"
+                        !contourValid -> "WAITING_FOR_REAL_MASK_CONTOUR"
+                        !contourClosed -> "CONTOUR_NOT_CLOSED"
+                        !fishContactPathReady -> "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
+                        else -> "MASK_GEOMETRY_INVALID"
+                    }
+                    RecognitionSceneStage.ORB_RETURN -> "WAITING_FOR_RETURN_RENDER_RECEIPT_OR_COMPLETION"
+                    RecognitionSceneStage.ORB_TO_NAME -> "WAITING_FOR_ORB_TO_GLYPH_COMPLETION"
+                    RecognitionSceneStage.SPECIES_NAME_REVEAL -> "WAITING_FOR_GLYPH_REVEAL_COMPLETION"
+                    RecognitionSceneStage.RESIDUE_SETTLE -> "WAITING_FOR_RESIDUE_SETTLE_COMPLETION"
+                }
+            }
+        }
+        return null
+    }
+
+    private var lastNowMs: Long = 0L
+
+    private fun recordClockObservation(nowMs: Long) {
+        if (nowMs >= 0L) lastNowMs = maxOf(lastNowMs, nowMs)
+    }
+
+    private fun currentReceiptTimestampMs(explicitNowMs: Long? = null): Long {
+        val live = monotonicClockMs?.invoke()?.coerceAtLeast(0L)
+        return when {
+            live != null && explicitNowMs != null -> maxOf(live, explicitNowMs.coerceAtLeast(0L))
+            live != null -> maxOf(live, lastNowMs.coerceAtLeast(0L))
+            explicitNowMs != null -> explicitNowMs.coerceAtLeast(0L)
+            else -> lastNowMs.coerceAtLeast(0L)
+        }
+    }
+
+    private fun computeFishStabilitySignature(): String? {
+        val active = identity ?: return null
+        val maskSha = activeMaskSha256 ?: return null
+        val maskVer = activeMaskVersion ?: return null
+        val geomVer = activeMaskGeometryVersion ?: return null
+        val pathId = activeFishContactPathId ?: return null
+        if (!maskTrusted || !contourValid || !contourClosed || activePhotoGeometryVersion != geomVer) return null
+        return "${active.attemptId}|$maskSha|$maskVer|$geomVer|$pathId"
+    }
+
+    private fun resetFishStabilityWindow(nowMs: Long) {
+        if (currentStage != RecognitionSceneStage.FISH_GOLD_PEAK) return
+        fishStabilityStartedAtMs = nowMs
+        fishStabilityCompletedAtMs = null
+        fishStabilitySignature = computeFishStabilitySignature()
+        fishStabilityResetCount += 1
+    }
+
+    private fun updateFishStabilityWindow(nowMs: Long) {
+        val currentSig = computeFishStabilitySignature()
+        if (currentSig == null) {
+            if (fishStabilityStartedAtMs != null || fishStabilityCompletedAtMs != null) {
+                fishStabilityResetCount += 1
+            }
+            fishStabilityStartedAtMs = null
+            fishStabilityCompletedAtMs = null
+            fishStabilitySignature = null
+            return
+        }
+        if (fishStabilityStartedAtMs == null || fishStabilitySignature != currentSig) {
+            if (fishStabilityStartedAtMs != null && fishStabilitySignature != currentSig) {
+                fishStabilityResetCount += 1
+            }
+            fishStabilityStartedAtMs = nowMs
+            fishStabilityCompletedAtMs = null
+            fishStabilitySignature = currentSig
+        }
+        val started = fishStabilityStartedAtMs ?: return
+        val required = minimum(RecognitionSceneStage.FISH_GOLD_PEAK)
+        if ((nowMs - started) >= required) {
+            if (fishStabilityCompletedAtMs == null) {
+                fishStabilityCompletedAtMs = nowMs
+            }
+        } else {
+            fishStabilityCompletedAtMs = null
+        }
+    }
+
+    /** Public trigger for geometry/identity stability drift during Stage 09 FISH_GOLD_PEAK. */
+    fun notifyFishStabilityDrift(nowMs: Long, currentIdentity: RecognitionSceneIdentity? = null): Boolean {
+        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.FISH_GOLD_PEAK) return false
+        recordClockObservation(nowMs)
+        resetFishStabilityWindow(nowMs)
+        return true
+    }
+
+    private fun matchesActiveMaskPathId(pathId: String?, geometryVersion: Long): Boolean =
+        !pathId.isNullOrBlank() &&
+            pathId == activeFishContactPathId &&
+            activeMaskGeometryVersion == geometryVersion &&
+            activePhotoGeometryVersion == geometryVersion &&
+            activeMaskContactPointNormalizedSource != null
+
+    private fun invalidateMaskContactPath() {
+        val routeWasActive = revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
+            currentStage in setOf(
+                RecognitionSceneStage.CONTOUR_A,
+                RecognitionSceneStage.CONTOUR_B,
+                RecognitionSceneStage.CONTOUR_C,
+                RecognitionSceneStage.FISH_GOLD_PEAK,
+            )
+        activeMaskGeometryVersion = null
+        activeMaskContactPointNormalizedSource = null
+        activeFishContactPathId = null
+        acceptedMaskContactPathReceiptId = null
+        acceptedGlyphPathReceiptKey = null
+        fishContactPathId = null
+        fishPathSnapshot = null
+        preparedFishPathSnapshot = null
+        fishContactPathReady = false
+        fishPathBindingStatus = RecognitionFishPathBindingStatus.WAITING_FOR_PHOTO_GEOMETRY
+        contourRenderReceipts.clear()
+        lastContourDrawPassSequence = 0L
+        fishGoldComplete = false
+        orbReturnComplete = false
+        orbReturnRenderReceipt = null
+        orbToGlyphComplete = false
+        orbCoreDissolveReceipt = null
+        glyphRevealComplete = false
+        glyphReadiness = RecognitionGlyphReadiness()
+        glyphAvailable = false
+        residueSettleComplete = false
+        residueRenderReceipt = null
+        if (routeWasActive) onRevealDecision(RecognitionRevealDecisionState.ORB_ONLY_READY, currentReceiptTimestampMs(), identity)
+    }
+
+    private fun isCurrent(candidate: RecognitionSceneIdentity?): Boolean =
+        if (identity == null) candidate == null else candidate == identity
+
+    private fun resetClockState(nowMs: Long) {
+        currentStage = RecognitionSceneStage.PHOTO_STABLE
+        paused = false
+        previewCompleted = false
+        previewStartedAtMs = null
+        sceneElapsedBeforePauseMs = 0L
+        sceneClockStartedAtMs = null
+        previewElapsedBeforePauseMs = 0L
+        diagnosticAuto = false
+        autoElapsedBeforePauseMs = 0L
+        autoStartedAtMs = null
+        resultGeometryVersions = emptySet()
+        stageStartedAtMs = nowMs
+        sceneStartedAtMs = nowMs
+        stageElapsedBeforePauseMs = 0L
+        eventSequence = 1L
+        lastAcceptedEventSequence = 0L
+        lastAcceptedEventTimestampMs = 0L
+        acceptedEnergyEvents.clear()
+        acceptedEnergyEventTrace.clear()
+        pendingEnergyPathRenderReceipts.clear()
+        completedEnergyPathRenderEventIds.clear()
+        completedEnergyRenderGates.clear()
+        gateProducerReceiptSequence = 0L
+        acceptedRevealDecisionGate = null
+        acceptedMaskContactPathReceiptId = null
+        acceptedGlyphPathReceiptKey = null
+        acceptedResultHandoffEvents.clear()
+        completedResultHandoffSubstages.clear()
+        lastResultHandoffEventSequence = 0L
+        lastResultHandoffTimestampMs = 0L
+        stageTimeline.clear()
+        stageGateWaitStartedAtMs = null
+        stageGateWaitReason = null
+        photoFirstFrameReceiptAccepted = false
+        lastObservedGeometryVersion = 0L
+        resultSceneStable = false
+        resultSceneOwnerTransferReceiptId = null
+        detectorReady = false
+        classifierReady = false
+        slimSamTerminal = false
+        slimSamFailed = false
+        maskTerminalState = RecognitionMaskTerminalState.PENDING
+        maskTerminalCommitted = false
+        maskTrusted = false
+        contourValid = false
+        contourClosed = false
+        orbAnchorReady = false
+        releasePathReady = false
+        perimeterArrivalPresented = false
+        perimeterArrivalPathReady = false
+        perimeterArrivalPathId = null
+        perimeterArrivalPathGeometry = null
+        perimeterArrivalGeometryVersion = null
+        photoTransformReady = false
+        activePhotoGeometryVersion = null
+        activePhotoViewportIdentity = null
+        cachedPhotoGeometry = null
+        acceptedPhotoGeometryContentHash = null
+        acceptedOrbAnchorContentHash = null
+        acceptedResultHostGeometryContentHash = null
+        cachedResultHostGeometryMeasuredAtMs = null
+        cachedOrbAnchor = null
+        activeMaskSha256 = null
+        activeMaskVersion = null
+        activeMaskGeometryVersion = null
+        activeMaskContactPointNormalizedSource = null
+        activeFishContactPathId = null
+        fishContactPathId = null
+        fishPathSnapshot = null
+        preparedFishPathSnapshot = null
+        orbOnlyReturnPathSnapshot = null
+        revealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH
+        contourRenderReceipts.clear()
+        lastContourDrawPassSequence = 0L
+        revealDecisionReady = false
+        lastRejectedEnergyEvent = null
+        fishContactPathReady = false
+        fishGoldComplete = false
+        fishStabilityStartedAtMs = null
+        fishStabilityCompletedAtMs = null
+        fishStabilityResetCount = 0
+        fishStabilitySignature = null
+        orbReturnComplete = false
+        orbReturnRenderReceipt = null
+        orbToGlyphComplete = false
+        orbCoreDissolveReceipt = null
+        glyphRevealComplete = false
+        residueSettleComplete = false
+        glyphAvailable = false
+        revealDecisionReady = false
+        resultGeometryState = SceneGeometryState.PENDING
+        residueRenderReceipt = null
+        failed = false
+        lastGateFailureCode = null
+        lastNowMs = nowMs
+    }
+
+    private fun bumpEventSequence() {
+        eventSequence += 1L
+    }
+
+    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { byte -> "%02x".format(byte) }
+
+    private fun emitGateProducerReceipt(
+        gateId: RecognitionGateId,
+        sourceEvent: String,
+        stage: RecognitionSceneStage,
+        kfId: String? = null,
+        geometryVersion: Long? = null,
+        contentHash: String? = null,
+        viewportIdentity: String? = null,
+        snapshotId: String? = null,
+        snapshotContentHash: String? = null,
+        nowMs: Long = currentReceiptTimestampMs(),
+        resultStatus: String = "ACCEPTED",
+        measuredAtMonotonicMs: Long? = null,
+    ): Boolean {
+        val active = identity ?: return false
+        val observer = gateProducerObserver ?: return false
+        val spec = RecognitionGateDeadlinePolicyV1.spec(gateId)
+        val receiptSeq = ++gateProducerReceiptSequence
+        return observer(
+            RecognitionGateProducerEvent(
+                gateId = gateId,
+                producerId = spec.producerId,
+                producerVersion = spec.producerVersion,
+                recognitionSessionId = active.sessionId,
+                attemptId = active.attemptId,
+                photoId = active.imageId,
+                photoIdentityHash = active.photoSha256.orEmpty(),
+                snapshotId = snapshotId,
+                snapshotContentHash = snapshotContentHash,
+                sourceEventId = "${active.attemptId}:${gateId.name}:$receiptSeq:$sourceEvent",
+                stageId = stage.name,
+                kfId = kfId,
+                geometryVersion = geometryVersion,
+                contentHash = contentHash,
+                viewportIdentity = viewportIdentity,
+                monotonicTimestampMs = nowMs.coerceAtLeast(0L),
+                resultStatus = resultStatus,
+                measuredAtMonotonicMs = measuredAtMonotonicMs,
+            ),
+        )
+    }
+
+    private fun closeCurrentStage(endedAtMs: Long, sequence: Long) {
+        closeStage(currentStage, endedAtMs, sequence)
+    }
+
+    private fun closeStage(stage: RecognitionSceneStage, endedAtMs: Long, sequence: Long) {
+        if (stageTimeline.lastOrNull()?.stage == stage) return
+        val activeIdentity = identity ?: return
+        val start = stageStartedAtMs.takeIf { it != UNSET } ?: endedAtMs
+        val duration = (endedAtMs - start).coerceAtLeast(0L)
+        val gateWait = stageGateWaitStartedAtMs?.let { (endedAtMs - it).coerceAtLeast(0L) }
+            ?.coerceAtMost(duration) ?: 0L
+        stageTimeline += RecognitionSceneStageTraceEntry(
+            stage = stage,
+            stageOrdinal = stage.ordinal,
+            stageStartTimestampMs = start,
+            stageEndTimestampMs = endedAtMs,
+            stageDurationMs = duration,
+            requiredDurationMs = minimum(stage),
+            gateWaitDurationMs = gateWait,
+            gateWaitReason = stageGateWaitReason,
+            localProgress = 1f,
+            sessionId = activeIdentity.sessionId,
+            attemptId = activeIdentity.attemptId,
+            eventSequence = sequence,
+        )
+        emitStageEvent(
+            action = RecognitionSceneStageEventAction.EXITED,
+            stage = stage,
+            nowMs = endedAtMs,
+            elapsedMs = duration,
+            progress = 1f,
+            waitingReason = null,
+            sequence = sequence,
+        )
+    }
+
+    private fun emitStageEvent(
+        action: RecognitionSceneStageEventAction,
+        stage: RecognitionSceneStage,
+        nowMs: Long,
+        progress: Float,
+        waitingReason: String?,
+        elapsedMs: Long = if (stage == currentStage) stageElapsedMs(nowMs) else 0L,
+        sequence: Long = eventSequence,
+    ) {
+        val activeIdentity = identity ?: return
+        stageEventObserver?.invoke(
+            RecognitionSceneStageEvent(
+                action = action,
+                stage = stage,
+                sceneElapsedMs = sceneElapsedMs(nowMs),
+                stageElapsedMs = elapsedMs.coerceAtLeast(0L),
+                stageProgress = progress.coerceIn(0f, 1f),
+                geometryVersion = lastObservedGeometryVersion,
+                playbackMode = mode,
+                modelGates = modelGates,
+                waitingReason = waitingReason,
+                eventSequence = sequence,
+                sessionId = activeIdentity.sessionId,
+                attemptId = activeIdentity.attemptId,
+            ),
+        )
+    }
+
+    private fun stopSceneClock(nowMs: Long) {
+        sceneElapsedBeforePauseMs = sceneElapsedMs(nowMs)
+        sceneClockStartedAtMs = null
+    }
+
+    private fun startSceneClock(nowMs: Long) {
+        if (photoFirstFrameCommitted && sceneClockStartedAtMs == null && !paused) {
+            sceneClockStartedAtMs = nowMs
+        }
+    }
+
+    private fun updatePreviewCompletion(nowMs: Long) {
+        lastNowMs = nowMs
+        if (mode != ScenePlaybackMode.MANUAL || paused || previewCompleted || previewStartedAtMs == null) return
+        if (previewElapsedMsWithoutUpdate(nowMs) >= DIAGNOSTIC_STEP_DURATION_MS) {
+            previewElapsedBeforePauseMs = DIAGNOSTIC_STEP_DURATION_MS
+            previewStartedAtMs = null
+            paused = true
+            previewCompleted = true
+            stopSceneClock(nowMs)
+        }
+    }
+
+    private fun autoStageElapsedMs(nowMs: Long): Long {
+        lastNowMs = nowMs
+        if (paused) return autoElapsedBeforePauseMs
+        val startedAt = autoStartedAtMs ?: return autoElapsedBeforePauseMs
+        return (autoElapsedBeforePauseMs + (nowMs - startedAt).coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    private fun previewElapsedMsWithoutUpdate(nowMs: Long): Long {
+        lastNowMs = nowMs
+        if (mode != ScenePlaybackMode.MANUAL || paused || previewCompleted) {
+            return previewElapsedBeforePauseMs.coerceIn(0L, DIAGNOSTIC_STEP_DURATION_MS)
+        }
+        val startedAt = previewStartedAtMs ?: return previewElapsedBeforePauseMs.coerceIn(0L, DIAGNOSTIC_STEP_DURATION_MS)
+        return (previewElapsedBeforePauseMs + (nowMs - startedAt).coerceAtLeast(0L)).coerceIn(0L, DIAGNOSTIC_STEP_DURATION_MS)
+    }
+
+    private fun RecognitionSceneStage.toRecognitionPhase(): RecognitionPhase = when (this) {
+        RecognitionSceneStage.PHOTO_STABLE -> RecognitionPhase.CAPTURED
+        RecognitionSceneStage.ORB_WAKE,
+        RecognitionSceneStage.ORB_RELEASE,
+        RecognitionSceneStage.PERIMETER_ARRIVAL,
+        RecognitionSceneStage.PATH_TO_FISH -> RecognitionPhase.DETECTING
+        RecognitionSceneStage.CONTOUR_A,
+        RecognitionSceneStage.CONTOUR_B,
+        RecognitionSceneStage.CONTOUR_C -> RecognitionPhase.OUTLINE
+        RecognitionSceneStage.FISH_GOLD_PEAK,
+        RecognitionSceneStage.ORB_RETURN -> RecognitionPhase.CLASSIFYING
+        RecognitionSceneStage.ORB_TO_NAME,
+        RecognitionSceneStage.SPECIES_NAME_REVEAL,
+        RecognitionSceneStage.RESIDUE_SETTLE -> RecognitionPhase.RESULT
+    }
+
+    companion object {
+        const val PHOTO_STABLE_MIN_MS = 0L
+        const val ORB_WAKE_MIN_MS = 350L
+        const val ORB_RELEASE_MIN_MS = 600L
+        const val PERIMETER_ARRIVAL_MIN_MS = 125L
+        const val PATH_TO_FISH_MIN_MS = 125L
+        const val CONTOUR_STAGE_MIN_MS = 450L
+        const val GOLD_PEAK_HOLD_MS = 1_000L
+        const val ORB_RETURN_MIN_MS = 350L
+        const val ORB_TO_NAME_MIN_MS = 850L
+        const val NAME_REVEAL_MIN_MS = 800L
+        const val RESIDUE_SETTLE_MIN_MS = 450L
+        private const val UNSET = Long.MIN_VALUE
+
+        val DEFAULT_MIN_VISIBLE_MS = mapOf(
+            RecognitionSceneStage.PHOTO_STABLE to PHOTO_STABLE_MIN_MS,
+            RecognitionSceneStage.ORB_WAKE to ORB_WAKE_MIN_MS,
+            RecognitionSceneStage.ORB_RELEASE to ORB_RELEASE_MIN_MS,
+            RecognitionSceneStage.PERIMETER_ARRIVAL to PERIMETER_ARRIVAL_MIN_MS,
+            RecognitionSceneStage.PATH_TO_FISH to PATH_TO_FISH_MIN_MS,
+            RecognitionSceneStage.CONTOUR_A to CONTOUR_STAGE_MIN_MS,
+            RecognitionSceneStage.CONTOUR_B to CONTOUR_STAGE_MIN_MS,
+            RecognitionSceneStage.CONTOUR_C to CONTOUR_STAGE_MIN_MS,
+            RecognitionSceneStage.FISH_GOLD_PEAK to GOLD_PEAK_HOLD_MS,
+            RecognitionSceneStage.ORB_RETURN to ORB_RETURN_MIN_MS,
+            RecognitionSceneStage.ORB_TO_NAME to ORB_TO_NAME_MIN_MS,
+            RecognitionSceneStage.SPECIES_NAME_REVEAL to NAME_REVEAL_MIN_MS,
+            RecognitionSceneStage.RESIDUE_SETTLE to RESIDUE_SETTLE_MIN_MS,
+        )
+    }
+}
+
+private fun EnergyEvent.hasRenderablePath(): Boolean =
+    (pathGeometry?.isValid() == true || pathSegments.any(WaterLightPathGeometry::isValid)) && level.isFinite() && level >= 0f

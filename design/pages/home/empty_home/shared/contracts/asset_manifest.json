@@ -1,0 +1,212 @@
+{
+  "assets": [
+    {
+      "alpha": false,
+      "asset_id": "home_empty_v2_scene_base_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 1920,
+      "master_format": "png_rgb",
+      "path": "design/pages/home/empty_home/shared/assets/background/scene_base_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_static",
+      "sha256": "48956004ca9fad9573156f90f3423efd33e9e2dfe1e1260985fd4caa43b01a22",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 1080
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_rod_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 206,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/fishing/rod_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "d79a848c396168343148e9ce690a2934ce11d56332d05b5677c71c9131adb00c",
+      "source": "Empty_Home_Frozen_Visual_V2_2",
+      "version": "2.2",
+      "width": 340
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_line_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 250,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/fishing/line_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "3979a8b8aad8962f59be722b71665ff7b3428c1019c97e39319047b2bb420ca2",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 170
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_bobber_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 78,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/fishing/bobber_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "2878f57c5e2ec9fab34230f985bb2ae3474270b2444a6d5621dba0679ea976ae",
+      "source": "Empty_Home_Frozen_Visual_V2_2",
+      "version": "2.2",
+      "width": 24
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_ripple_master_mask",
+      "coordinate_space": "reference_1080x1920",
+      "height": 82,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/fishing/ripple_master_mask.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "252fedfe3952559c8908686cb09c4f6812745b17200355f253c43915794b381d",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 238
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_cloud_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 180,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/atmosphere/cloud_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "73fd9b549c5d81ccdddca813e2491436e49f48db317d4584c5399893890bb4b3",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 620
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_sun_beam_master_mask",
+      "coordinate_space": "reference_1080x1920",
+      "height": 520,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/atmosphere/sun_beam_master_mask.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "9a200b932b88959024891ed3fbeb536a51ec98186f462b7eb0762ade3ed2d337",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 340
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_particle_master_mask",
+      "coordinate_space": "reference_1080x1920",
+      "height": 28,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/atmosphere/particle_master_mask.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "c5d7cd1946cb5553db95283ba6a2ece7676b570abe986f8dcafde546fc2b6c52",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 28
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_capture_button_base",
+      "coordinate_space": "reference_1080x1920",
+      "height": 208,
+      "master_format": "png_rgba",
+      "path": "design/system/components/primary_capture_button/assets/capture_button_base.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "2d15c1bfa187aecb0d7c572235f9e28476a39f341c9df468012066efc9bec69d",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.1",
+      "width": 208
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_capture_button_gold_rim",
+      "coordinate_space": "reference_1080x1920",
+      "height": 208,
+      "master_format": "png_rgba",
+      "path": "design/system/components/primary_capture_button/assets/capture_button_gold_rim.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 208
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_capture_button_breath_glow",
+      "coordinate_space": "reference_1080x1920",
+      "height": 208,
+      "master_format": "png_rgba",
+      "path": "design/system/components/primary_capture_button/assets/capture_button_breath_glow.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e",
+      "source": "Empty_Home_Final_Design_V2",
+      "version": "2.0",
+      "width": 208
+    },
+    {
+      "asset_id": "home_empty_v2_hero",
+      "role": "runtime_static",
+      "source": "Empty_Home_Final_Design_V2",
+      "path": "design/pages/home/empty_home/shared/assets/hero/empty_home_hero_v2_2.png",
+      "master_format": "png_rgba",
+      "width": 625,
+      "height": 311,
+      "alpha": true,
+      "sha256": "36b7ad90c6b685d286ba54ef92659f58bfb5e28b29824848c6cfded06ecf4cf5",
+      "coordinate_space": "hero_local",
+      "version": "2.2",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "alpha": true,
+      "asset_id": "home_empty_v2_bobber_reflection_master",
+      "coordinate_space": "reference_1080x1920",
+      "height": 52,
+      "master_format": "png_rgba",
+      "path": "design/pages/home/empty_home/shared/assets/fishing/bobber_reflection_master.png",
+      "platforms": [
+        "android"
+      ],
+      "role": "runtime_dynamic",
+      "sha256": "e9cd8132e08149c57f0af85d86a1c15b42bbb325ef3a9789b5b6a5cf40ae0b05",
+      "source": "Empty_Home_Frozen_Visual_V2_2",
+      "version": "2.2",
+      "width": 12
+    }
+  ]
+}

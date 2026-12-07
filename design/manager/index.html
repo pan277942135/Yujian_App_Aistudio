@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="design-manager-build" content="__DESIGN_MANAGER_BUILD__">
+  <title>渔见设计管理</title>
+  <script>
+    (() => {
+      const failures = [];
+      const isManagerAsset = target => target instanceof Element &&
+        (target.matches('script[data-resource-id],link[data-resource-id]'));
+      const display = async failure => {
+        let result = 'HTTP 状态未知';
+        try {
+          const response = await fetch(failure.url, { cache: 'no-store' });
+          result = `HTTP ${response.status} · ${response.headers.get('content-type') || 'Content-Type 未提供'}`;
+        } catch (error) {
+          result = `${error.name || 'NetworkError'} · ${error.message || '资源请求失败'}`;
+        }
+        const report = document.getElementById('design-manager-bootstrap-error');
+        if (!report) return;
+        report.hidden = false;
+        report.replaceChildren();
+        const heading = document.createElement('strong');
+        heading.textContent = 'Design Manager 资源加载失败';
+        const details = document.createElement('p');
+        details.textContent = `${failure.id} · ${result}`;
+        const url = document.createElement('code');
+        url.textContent = failure.url;
+        const reason = document.createElement('p');
+        reason.textContent = failure.reason;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = '重新加载页面';
+        retry.addEventListener('click', () => location.reload());
+        report.append(heading, details, url, reason, retry);
+      };
+      window.addEventListener('error', event => {
+        const target = event.target;
+        if (isManagerAsset(target)) {
+          const failure = { id: target.dataset.resourceId, url: target.href || target.src, reason: '浏览器报告外部脚本或样式资源加载失败。' };
+          failures.push(failure);
+          if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => display(failure), { once: true });
+          else display(failure);
+        }
+      }, true);
+      window.addEventListener('DOMContentLoaded', () => failures.forEach(display), { once: true });
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=__DESIGN_MANAGER_BUILD__" data-resource-id="manager-css">
+  <link rel="stylesheet" href="./nh01_structured_workspace.css?v=__DESIGN_MANAGER_BUILD__" data-resource-id="nh01-workspace-css">
+  <link rel="stylesheet" href="./empty_home_v22_workspace.css?v=__DESIGN_MANAGER_BUILD__" data-resource-id="empty-home-v22-workspace-css">
+  <link rel="stylesheet" href="./login_v21_candidate_renderer.css?v=__DESIGN_MANAGER_BUILD__" data-resource-id="login-candidate-css">
+</head>
+<body>
+  <section id="design-manager-bootstrap-error" class="dm-bootstrap-error" role="alert" aria-live="assertive" hidden></section>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">渔见</div>
+        <div>
+          <h1>设计管理</h1>
+          <p>公共设计系统 + 页面模块</p>
+          <div class="build-stamp">Deploy <code>__DESIGN_MANAGER_BUILD_SHORT__</code></div>
+        </div>
+      </div>
+
+      <div class="filters">
+        <input id="searchInput" type="search" placeholder="搜索设计系统或页面…" aria-label="搜索">
+        <select id="statusFilter" aria-label="按状态筛选">
+          <option value="">全部状态</option>
+        </select>
+      </div>
+
+      <div id="summary" class="summary"></div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">
+          <span>产品 PRD</span>
+          <span class="nav-count">AUDIT_DRAFT</span>
+        </div>
+        <a class="module-item" href="../system_v3/00_Product_Master_Flow/index.html" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开产品 PRD 总览（审计草稿）">
+          <div class="module-name"><span>00 · 产品 PRD 总览</span><span class="status-badge">AUDIT_DRAFT</span></div>
+          <div class="module-path">design/system_v3/00_Product_Master_Flow</div>
+        </a>
+        <a class="module-item" href="../system_v3/00_Product_Master_Flow/index.html#recognition-main-journey" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开拍照识鱼主链路交付契约与验收入口">
+          <div class="module-name"><span>拍照识鱼主链路 · V1</span><span class="status-badge">CONTRACT · J01–J20</span></div>
+          <div class="module-path">Capture → Processing → Result → verified FishRecord</div>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title"><span>Shared Foundation V3.1</span><span class="nav-count">V3.1 AUDIT / FREEZE</span></div>
+        <a class="module-item" href="../system_v3/01_Shared_Foundation_V3_1/index.html" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Shared Foundation V3.1 审计与冻结入口">
+          <div class="module-name"><span>01 · Shared Foundation V3.1</span><span class="status-badge">READY · 7/7</span></div>
+          <div class="module-path">design/system_v3/01_Shared_Foundation_V3_1 · V3.1 Audit / Freeze</div>
+        </a>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-section-title"><span>Page Contract V3.1</span><span class="nav-count">PHASE 3-A</span></div>
+        <a class="module-item" href="../system_v3/08_Page_Contracts/index.html" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Page Contract V3.1 Phase 3-A 注册表">
+          <div class="module-name"><span>08 · Page Contract V3.1</span><span class="status-badge">0/3 FROZEN · REVIEW</span></div>
+          <div class="module-path">Shared Foundation → Page Contract → State / Data / Engineering / Acceptance</div>
+        </a>
+        <div class="module-path"><strong>Recognition</strong></div>
+        <a class="module-item" href="../system_v3/08_Page_Contracts/recognition/capture/Recognition_Capture_Page_Contract_V3_1.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Recognition Capture Page Contract">
+          <div class="module-name"><span>01 · Capture</span><span class="status-badge">REVIEW</span></div>
+          <div class="module-path">Camera visual authority / component mapping pending</div>
+        </a>
+        <a class="module-item" href="../system_v3/08_Page_Contracts/recognition/processing/Recognition_Processing_Page_Contract_V3_1.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Recognition Processing Page Contract V3.1 main baseline">
+          <div class="module-name"><span>02 · Processing V3.1 · main baseline</span><span class="status-badge">FROZEN BASELINE</span></div>
+          <div class="module-path">Retained source on main until the Phase 0 control-plane proposal is adopted</div>
+        </a>
+        <a class="module-item" href="../system_v3/08_Page_Contracts/recognition/processing/Recognition_Processing_Page_Contract_V3_2.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Recognition Processing Page Contract V3.2 Phase 0 proposal">
+          <div class="module-name"><span>02 · Processing V3.2 · SWOS proposal</span><span class="status-badge">PROPOSED</span></div>
+          <div class="module-path">2800ms minimum visual rhythm · V3.2 state, engineering and acceptance contracts</div>
+        </a>
+        <a class="module-item" href="../system_v3/08_Page_Contracts/recognition/result/Recognition_Result_Page_Contract_V3_1.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Recognition Result Page Contract">
+          <div class="module-name"><span>03 · Result</span><span class="status-badge">REVIEW</span></div>
+          <div class="module-path">C-009 / C-011 / C-008 remain open</div>
+        </a>
+        <div class="module-path"><strong>Home</strong> · Page Contract NOT_STARTED</div>
+        <a class="module-item" href="../system_v3/10_Page_Visual_Acceptance_Contracts/Normal_Home/index.html" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Normal Home Visual Acceptance V1">
+          <div class="module-name"><span>Normal Home · Visual Acceptance V1</span><span class="status-badge">VISUAL READY · RUNTIME NOT_RUN</span></div>
+          <div class="module-path">NH01–NH07 coverage · frozen previews · state / pixel / anchor / responsive / motion / accessibility / runtime gate</div>
+        </a>
+        <a class="module-item" href="./nh01_acceptance/" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 NH01 云端高保真验收中心">
+          <div class="module-name"><span>NH01 · Cloud Acceptance Center</span><span class="status-badge">STRUCTURE · RUNTIME REVIEW</span></div>
+          <div class="module-path">Frozen → Structured → Android Runtime → Visual Compare · exact-SHA evidence</div>
+        </a>
+        <a class="module-item" href="../system_v3/09_Android_Implementation_Contracts/Normal_Home/Normal_Home_Android_Contract_V1.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Normal Home Android Implementation Contract V1">
+          <div class="module-name"><span>Normal Home Android Contract V1</span><span class="status-badge">READY_FOR_IMPLEMENTATION</span></div>
+          <div class="module-path">Android implementation authority · V1 · runtime NOT_RUN</div>
+        </a>
+        <a class="module-item" href="../system_v3/09_Android_Implementation_Contracts/Normal_Home/Normal_Home_Android_Component_Mapping_V1.json" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Normal Home Component Mapping">
+          <div class="module-name"><span>Component Mapping</span><span class="status-badge">V1</span></div>
+          <div class="module-path">Design component → Android owner · NH01–NH07</div>
+        </a>
+        <a class="module-item" href="../system_v3/09_Android_Implementation_Contracts/Normal_Home/Normal_Home_State_Binding_V1.json" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Normal Home State Binding">
+          <div class="module-name"><span>State Binding</span><span class="status-badge">V1</span></div>
+          <div class="module-path">Empty / data / catch / avatar state mapping</div>
+        </a>
+        <a class="module-item" href="../system_v3/09_Android_Implementation_Contracts/Normal_Home/Normal_Home_Runtime_Gate_V1.md" style="display:block;width:100%;text-align:left;text-decoration:none;color:inherit" aria-label="打开 Normal Home Runtime Gate">
+          <div class="module-name"><span>Runtime Gate</span><span class="status-badge">NOT_RUN</span></div>
+          <div class="module-path">Profiles · evidence inputs · verdict rules</div>
+        </a>
+        <div class="module-path"><strong>Fish Record</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>My Catches</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>Record Date</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>Fish Guide</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>Habitat</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>Account</strong> · NOT_STARTED</div>
+        <div class="module-path"><strong>Share</strong> · NOT_STARTED</div>
+      </div>
+
+      <div class="nav-divider"></div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">
+          <span>公共设计系统</span>
+          <span id="sharedCount" class="nav-count"></span>
+        </div>
+        <nav id="sharedList" class="module-list" aria-label="公共设计系统"></nav>
+      </div>
+
+      <div class="nav-divider"></div>
+
+      <div class="nav-section">
+        <div class="nav-section-title">
+          <span>页面模块</span>
+          <span id="pageCount" class="nav-count"></span>
+        </div>
+        <nav id="pageList" class="module-list" aria-label="页面模块"></nav>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div>
+          <div id="pageEyebrow" class="eyebrow">渔见 · 设计权威管理</div>
+          <h2 id="pageTitle">设计管理</h2>
+        </div>
+        <div id="pageStatus"></div>
+      </header>
+
+      <section id="emptyState" class="empty-state">
+        <h3>选择公共设计系统或页面模块</h3>
+        <p>公共元素先冻结，页面通过引用形成统一的产品视觉语言。</p>
+      </section>
+
+      <section id="sharedDetail" class="detail hidden">
+        <div id="sharedOverviewHero" class="hero-grid">
+          <article class="panel overview-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">公共设计系统</div>
+                <h3 id="sharedName"></h3>
+              </div>
+              <div id="sharedStatus"></div>
+            </div>
+            <div id="sharedMeta" class="meta-grid"></div>
+            <div id="sharedNote" class="note hidden"></div>
+          </article>
+
+          <article class="panel preview-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">设计预览</div>
+                <h3>公共元素参考</h3>
+              </div>
+            </div>
+            <div id="sharedPreview" class="visual-preview"></div>
+          </article>
+        </div>
+
+        <article id="sharedDirectVariantPanel" class="panel hidden">
+          <div class="panel-head">
+            <div>
+              <div id="sharedDirectVariantEyebrow" class="eyebrow">组件子菜单</div>
+              <h3 id="sharedDirectVariantTitle">组件子项</h3>
+            </div>
+            <div id="sharedDirectVariantStatus"></div>
+          </div>
+
+          <div id="sharedDirectVariantSummary" class="note hidden"></div>
+
+          <div id="sharedDirectVariantVisualWrap" class="hidden">
+            <div class="subheading">Frozen Visual Authority</div>
+            <div id="sharedDirectVariantVisual" class="direct-variant-visual-grid"></div>
+          </div>
+
+          <div class="authority-usage-grid">
+            <div>
+              <div class="subheading">结构 / 使用规则</div>
+              <div id="sharedDirectVariantRules" class="direct-variant-rules"></div>
+            </div>
+            <div>
+              <div class="subheading">使用页面</div>
+              <div id="sharedDirectVariantUsage" class="usage-list"></div>
+            </div>
+          </div>
+
+          <div class="subheading direct-variant-authority-heading">Authority</div>
+          <div id="sharedDirectVariantAuthority" class="authority-list"></div>
+        </article>
+
+        <article id="backgroundVariantPanel" class="panel hidden">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">背景类型工作区</div>
+              <h3 id="backgroundVariantTitle">背景类型</h3>
+            </div>
+            <div id="backgroundVariantStatus"></div>
+          </div>
+
+          <div class="background-workspace">
+            <div>
+              <div class="subheading">独立预览</div>
+              <div id="backgroundVariantPreview" class="background-large-preview"></div>
+            </div>
+            <div>
+              <div class="subheading">参数合同</div>
+              <div id="backgroundParameterGrid" class="parameter-grid"></div>
+            </div>
+          </div>
+
+          <div class="background-detail-grid">
+            <div>
+              <div class="subheading">使用页面 / 场景</div>
+              <div id="backgroundUsageMap" class="usage-list"></div>
+            </div>
+            <div>
+              <div class="subheading">本类型权威来源</div>
+              <div id="backgroundVariantAuthority" class="authority-list"></div>
+            </div>
+          </div>
+        </article>
+
+        <article id="sharedVariantPanel" class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">系统变体</div>
+              <h3>5 种背景类型</h3>
+            </div>
+          </div>
+          <div id="variantGrid" class="variant-grid"></div>
+        </article>
+
+        <article id="sharedAuthorityPanel" class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">权威与使用范围</div>
+              <h3>权威来源 / 引用页面</h3>
+            </div>
+          </div>
+          <div class="authority-usage-grid">
+            <div>
+              <div class="subheading">权威来源</div>
+              <div id="sharedAuthorities" class="authority-list"></div>
+            </div>
+            <div>
+              <div class="subheading">正在引用的页面</div>
+              <div id="sharedUsage" class="usage-list"></div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section id="pageDetail" class="detail hidden">
+        <div id="pageOverviewHero" class="hero-grid">
+          <article class="panel overview-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">页面设计权威</div>
+                <h3 id="moduleName"></h3>
+              </div>
+              <div id="overallBadge"></div>
+            </div>
+            <div id="moduleMeta" class="meta-grid"></div>
+            <div id="moduleNote" class="note hidden"></div>
+          </article>
+
+          <article class="panel preview-panel">
+            <div class="panel-head">
+              <div>
+                <div class="eyebrow">视觉预览</div>
+                <h3>当前视觉权威</h3>
+              </div>
+            </div>
+            <div id="visualPreview" class="visual-preview"></div>
+          </article>
+        </div>
+
+        <article id="hifiViewPanel" class="panel hidden">
+          <div class="panel-head">
+            <div>
+              <div id="hifiViewEyebrow" class="eyebrow">高保真子页面</div>
+              <h3 id="hifiViewTitle">高保真设计稿</h3>
+            </div>
+            <div id="hifiViewStatus"></div>
+          </div>
+          <div id="hifiViewSummary" class="note hidden"></div>
+          <div id="hifiViewCanvas" class="hifi-view-canvas"></div>
+          <div id="hifiViewContractDetails" class="hidden"></div>
+          <div class="hifi-meta-grid">
+            <div>
+              <div class="subheading">覆盖场景</div>
+              <div id="hifiViewScenarios" class="hifi-scenario-chips"></div>
+            </div>
+            <div>
+              <div class="subheading">设计 Authority</div>
+              <div id="hifiViewAuthorities" class="authority-list"></div>
+              <div id="hifiViewSource" class="hifi-source-note hidden"></div>
+            </div>
+          </div>
+        </article>
+
+        <article id="scenarioPanel" class="panel hidden">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">场景子页面</div>
+              <h3 id="scenarioTitle">场景</h3>
+            </div>
+            <div id="scenarioStatus"></div>
+          </div>
+          <div id="scenarioSummary" class="note hidden"></div>
+          <div class="scenario-workspace">
+            <div>
+              <div class="subheading">场景预览</div>
+              <div id="scenarioPreview" class="scenario-preview"></div>
+            </div>
+            <div>
+              <div class="subheading">冻结规则</div>
+              <div id="scenarioRules" class="scenario-rules"></div>
+              <div class="subheading scenario-authority-heading">Authority</div>
+              <div id="scenarioAuthorities" class="authority-list"></div>
+            </div>
+          </div>
+        </article>
+
+        <article id="designSectionsPanel" class="panel hidden page-overview-only">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">页面设计规范</div>
+              <h3>细化设计 Authority</h3>
+            </div>
+          </div>
+          <div id="designSectionsGrid" class="design-sections-grid"></div>
+        </article>
+
+        <article id="freezeReviewPanel" class="panel hidden page-overview-only">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">设计冻结检查</div>
+              <h3 id="freezeReviewTitle">冻结检查</h3>
+            </div>
+            <div id="freezeReviewState"></div>
+          </div>
+          <div id="freezeReviewNote" class="note hidden"></div>
+          <div id="freezeChecklist" class="freeze-checklist"></div>
+        </article>
+
+        <article id="sharedRefsPanel" class="panel page-overview-only">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">公共设计引用</div>
+              <h3>本页面使用的公共元素</h3>
+            </div>
+          </div>
+          <div id="sharedRefGrid" class="shared-ref-grid"></div>
+        </article>
+
+        <article id="modalitiesPanel" class="panel page-overview-only">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">页面设计维度</div>
+              <h3>设计完整度</h3>
+            </div>
+          </div>
+          <div id="modalityGrid" class="modality-grid"></div>
+        </article>
+
+        <article id="versionsPanel" class="panel page-overview-only">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">版本历史</div>
+              <h3>页面版本与冻结关系</h3>
+            </div>
+          </div>
+          <div id="versionTimeline" class="version-timeline"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script src="./swos_static_visual.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="swos-static-js"></script>
+  <script src="./swos_optical_v1_2.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="swos-optical-js"></script>
+  <script src="./first_use_guide_workspace.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="first-use-guide-js"></script>
+  <script src="./nh01_structured_workspace.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="nh01-workspace-js"></script>
+  <script src="./page_workspace_adapters.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="page-workspace-adapters-js"></script>
+  <script src="./empty_home_v22_workspace.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="empty-home-v22-workspace-js"></script>
+  <script src="./login_structured_workspace.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="login-workspace-js"></script>
+  <script src="./login_v21_candidate_renderer.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="login-renderer-js"></script>
+  <script src="./app.js?v=__DESIGN_MANAGER_BUILD__" data-resource-id="manager-app-js"></script>
+</body>
+</html>

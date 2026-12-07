@@ -1,0 +1,32 @@
+# Generated recognition release assets (kept tracked in workspace so streaming emulator/sync retains them).
+# See app/src/main/assets/MODEL_ASSET_README.md
+app/src/androidTest/assets/detector/golden_cases.json
+app/src/androidTest/assets/detector/golden/
+
+# Local Gradle and QA outputs.
+.gradle/
+.gradle-local/
+.gradle-user/
+.android-user/
+.kotlin/
+build/
+app/build/
+scripts/__pycache__/
+__pycache__/
+*.pyc
+
+# Local machine state that must never be published.
+local.properties
+.idea/
+.aistudio/
+.env
+.env.*
+!.env.example
+
+# Signing material.
+*.jks
+*.keystore
+
+# OS noise.
+.DS_Store
+Thumbs.db

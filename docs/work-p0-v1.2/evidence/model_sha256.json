@@ -1,0 +1,61 @@
+{
+  "fish_mask_commit": "d838a8a716c221ca01a76fcd7d44d101c7d4b893",
+  "yujian_commit": "2b80b683d290551d980de05e6081de9f38226ad3",
+  "assets": [
+    {
+      "asset_id": "slimsam_encoder",
+      "format": "onnx",
+      "fish_mask_path": "app/src/main/assets/models/slimsam/onnx/vision_encoder_quantized.onnx",
+      "yujian_path": "app/src/main/assets/slimsam/vision_encoder_quantized.onnx",
+      "fish_mask_bytes": 8882165,
+      "yujian_bytes": 8882165,
+      "fish_mask_sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "yujian_sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "byte_identical": true
+    },
+    {
+      "asset_id": "slimsam_decoder",
+      "format": "onnx",
+      "fish_mask_path": "app/src/main/assets/models/slimsam/onnx/prompt_encoder_mask_decoder_quantized.onnx",
+      "yujian_path": "app/src/main/assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx",
+      "fish_mask_bytes": 4903810,
+      "yujian_bytes": 4903810,
+      "fish_mask_sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "yujian_sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "byte_identical": true
+    },
+    {
+      "asset_id": "slimsam_preprocessor_config",
+      "format": "json",
+      "fish_mask_path": "app/src/main/assets/models/slimsam/preprocessor_config.json",
+      "yujian_path": "app/src/main/assets/slimsam/preprocessor_config.json",
+      "fish_mask_bytes": 466,
+      "yujian_bytes": 466,
+      "fish_mask_sha256": "225545a743c654e3c495ec6f545a0eaba57c8ba3fbbd8483b3cb1c0fc58db517",
+      "yujian_sha256": "225545a743c654e3c495ec6f545a0eaba57c8ba3fbbd8483b3cb1c0fc58db517",
+      "byte_identical": true
+    },
+    {
+      "asset_id": "fish_detector",
+      "format": "onnx",
+      "fish_mask_path": "app/src/main/assets/models/fish_detector_yolox_nano_v0_1.onnx",
+      "yujian_path": "app/src/main/assets/fish_detector_yolox_nano_v0_1.onnx",
+      "fish_mask_bytes": 3753998,
+      "yujian_bytes": 3753998,
+      "fish_mask_sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1",
+      "yujian_sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1",
+      "byte_identical": true
+    },
+    {
+      "asset_id": "fish_classifier",
+      "format": "tflite",
+      "fish_mask_path": "app/src/main/assets/models/fish_classifier_v0_2.tflite",
+      "yujian_path": "app/src/main/assets/fish_classifier.tflite",
+      "fish_mask_bytes": 6244908,
+      "yujian_bytes": 6244908,
+      "fish_mask_sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18",
+      "yujian_sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18",
+      "byte_identical": true
+    }
+  ]
+}

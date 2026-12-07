@@ -1,0 +1,1748 @@
+{
+  "manifest_version": "1.0",
+  "task_id": "YUJIAN_MAINLINE_BASELINE_CONSOLIDATION_V1",
+  "pr_source_sha": "38097b5c5a72beb4fe5d3f9a5a24e6d970e63336",
+  "file_count": 328,
+  "total_bytes": 139168486,
+  "protected_directory_counts": {
+    "artifacts/26kf_visual_reference_v1": 13,
+    "docs/contracts/yujian-ai-v2": 18,
+    "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT": 12,
+    "docs/visual/v3": 9,
+    "docs/work-p0-v1.2": 14
+  },
+  "duplicate_content_groups": {
+    "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef": [
+      "app/src/androidTest/assets/recognition_real_catch_fixture.jpg",
+      "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg"
+    ],
+    "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e": [
+      "app/src/main/assets/class_map.json",
+      "app/src/main/assets/class_map.json.txt"
+    ],
+    "91482359627ba909ab9ba42a434d8d7f48090e1339eaef1da9f247aa9f0ccd28": [
+      "app/src/main/assets/detector_metadata.json",
+      "app/src/main/assets/detector_metadata.json.txt"
+    ],
+    "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e": [
+      "app/src/main/assets/empty_home_runtime_v2/camera/camera_breath_glow.png",
+      "app/src/main/assets/normal_home_runtime_v1/camera/camera_breath_glow.png"
+    ],
+    "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d": [
+      "app/src/main/assets/empty_home_runtime_v2/camera/camera_gold_rim_mask.png",
+      "app/src/main/assets/normal_home_runtime_v1/camera/camera_gold_rim_mask.png"
+    ],
+    "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18": [
+      "app/src/main/assets/fish_classifier.tflite",
+      "app/src/main/assets/models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite",
+      "models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite"
+    ],
+    "4f5ed860106dd213eef02081f92a8d53ef52cc4f8d63b34a2c67575b613bd01d": [
+      "app/src/main/assets/fish_classifier_v0_2.metadata.json",
+      "app/src/main/assets/fish_classifier_v0_2.metadata.json.txt"
+    ],
+    "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1": [
+      "app/src/main/assets/fish_detector_yolox_nano_v0_1.onnx",
+      "app/src/main/assets/models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx",
+      "models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx"
+    ],
+    "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b": [
+      "app/src/main/assets/home_normal/avatar/avatar_placeholder.png",
+      "app/src/main/assets/home_normal_v1_2/assets/avatar/guest_avatar.png",
+      "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png"
+    ],
+    "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4": [
+      "app/src/main/assets/home_normal/fish_card/fish_card_gradient.png",
+      "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_gradient.png",
+      "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_gradient.png"
+    ],
+    "e36e56e7c2df6d49c5d9ad6059cf443ccb4d6b3314f1cbae61a8be990f4f6ac4": [
+      "app/src/main/assets/home_normal/fish_card/fish_card_mask.png",
+      "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_mask.png"
+    ],
+    "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58": [
+      "app/src/main/assets/home_normal/fish_card/fish_card_outline.png",
+      "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_outline.png",
+      "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_outline.png"
+    ],
+    "343354a55357af5a2b1dce709e520087eb51a6dbb2ec91b0ff29dfb78772b33e": [
+      "app/src/main/assets/home_normal/fish_card/fish_card_shadow.png",
+      "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_shadow.png",
+      "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_shadow.png"
+    ],
+    "28865372b0e6b2dbc424efff50729f97baac49743a951a031815b1c11110e392": [
+      "app/src/main/assets/identify/icons/length.svg",
+      "app/src/main/assets/identify/icons/location.svg"
+    ],
+    "d061cc0d7206bb26d772cf836d5565ccc0e9505baa9c5c101ff40f6b07fa0b06": [
+      "app/src/main/assets/identify/icons/warning.svg",
+      "app/src/main/assets/identify/icons/weight.svg"
+    ],
+    "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327": [
+      "app/src/main/assets/normal_home_runtime_v1/camera/camera_button_base.png",
+      "recognition-ui/src/main/res/drawable-nodpi/capture_button_main_v1.png"
+    ],
+    "c5183e2a3f2bdf0ef3d613060ea1cff6c3bd6b5d4d334920d4ab850f97b031cc": [
+      "app/src/main/assets/recognition_pipeline_v1.json",
+      "app/src/main/assets/recognition_pipeline_v1.json.txt"
+    ],
+    "8121d2acbae8afa4c7623dc7cb6f7cac7d6477c5455baf9dc88becc6258b0b7c": [
+      "app/src/main/res/drawable/login_chevron_v12.xml",
+      "app/src/main/res/drawable/login_chevron_v13.xml"
+    ],
+    "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb": [
+      "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"
+    ],
+    "ada31da9e23f4520f3753e71ca23799a107431473daa3774b6cecac26847260c": [
+      "app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml",
+      "app/src/main/res/mipmap-anydpi-v33/ic_launcher_round.xml"
+    ],
+    "f9616c11a6755fa6df2e1629c3310a7ca30fe5db1f134be9811661db3bce9115": [
+      "artifacts/26kf_visual_reference_v1/FIXTURE_HUAWEI_EAC685C9_V1.json",
+      "recognition-ui/src/test/resources/recognition/FIXTURE_HUAWEI_EAC685C9_V1.json"
+    ]
+  },
+  "entries": [
+    {
+      "path": "app/src/androidTest/assets/detector_case_b_night_flash.jpg",
+      "bytes": 151870,
+      "sha256": "a7ed3bb0410c191364f6d853b4078aebdc2f3b9baa4da34b7b3f6e8e0e93a56b"
+    },
+    {
+      "path": "app/src/androidTest/assets/fixtures/fish_knowledge_detail_asset_edge_cases.json",
+      "bytes": 1197,
+      "sha256": "206105c31c351a2b333af03d15b39d5bf01c8e77c221868fdfbdf1e16deba811"
+    },
+    {
+      "path": "app/src/androidTest/assets/fixtures/fish_knowledge_detail_legacy_api.json",
+      "bytes": 507,
+      "sha256": "901a7064fa7a18b4f3c58fe37513a55d866ba52f3f2557b62dde051a8b171350"
+    },
+    {
+      "path": "app/src/androidTest/assets/fixtures/fish_knowledge_detail_v13_active_assets.json",
+      "bytes": 1653,
+      "sha256": "f10e618feb1e9d51ca0797f0cbabb6efbfdc1236d374d49418e4c2c409c7baa7"
+    },
+    {
+      "path": "app/src/androidTest/assets/fixtures/fish_knowledge_detail_v14_versioned_active.json",
+      "bytes": 1315,
+      "sha256": "753b806ff647da1f9ae5500b0b8fffa1f0b016ff7a2b929be10f166bcbbfe152"
+    },
+    {
+      "path": "app/src/androidTest/assets/fixtures/fish_species_cover_hero_states.json",
+      "bytes": 864,
+      "sha256": "f875850ec5c95555e566a9d52fd9840e4d8cadc8f488db4e189d4dfa9dbbf436"
+    },
+    {
+      "path": "app/src/androidTest/assets/golden_yellow_catfish_224.jpg",
+      "bytes": 6598,
+      "sha256": "df7edde6123bedddc1ca637232e3c4cc9cb42bc522b898e46e863eac0274ec62"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/REFERENCE.json",
+      "bytes": 283,
+      "sha256": "7b17d8f9ec01adb1f30b3f9d0ee0d6d3e1dbd412a45a802cf258393a89679b83"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/fish-fixtures-manifest.json",
+      "bytes": 1685,
+      "sha256": "ddb0334108cd4ef08778d447f8563380c7be42bede6883d6b555902f665b84b4"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/fish_crop.jpg",
+      "bytes": 53643,
+      "sha256": "fb4470a4ec1e330c312adc7c13220b75e80a1891ce612dc424df553ad635cf6a"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_catfish.jpg",
+      "bytes": 469651,
+      "sha256": "386bb6ac75cade6043c7b2a3cb965d779c7ca96efe703db9d1120a097d8ed763"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_fish.jpg",
+      "bytes": 341162,
+      "sha256": "4f0bda4d423239352ccc6f453ec7c02349203929e9ffde15cb547c6572bb7933"
+    },
+    {
+      "path": "app/src/androidTest/assets/performance/fishmask-demo/preset_snakehead.jpg",
+      "bytes": 1463553,
+      "sha256": "b24ab3a0841ed437369b5c893d1e08dab7d05fa3ca1f56333367a60ff99d2269"
+    },
+    {
+      "path": "app/src/androidTest/assets/qa/recognition/v1/test_users.json",
+      "bytes": 4229,
+      "sha256": "161dd937a71ea935b7409665de833581b036567bf68ee677679f8620a07b5e69"
+    },
+    {
+      "path": "app/src/androidTest/assets/recognition_real_catch_fixture.jpg",
+      "bytes": 292222,
+      "sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef"
+    },
+    {
+      "path": "app/src/main/assets/.gitkeep",
+      "bytes": 144,
+      "sha256": "6d03f4f28ac39061f522b6a9a0ba50ff1272ff11b57f962a73cbd83897625985"
+    },
+    {
+      "path": "app/src/main/assets/MODEL_ASSET_README.md",
+      "bytes": 1227,
+      "sha256": "af4d333a395af5894dc379bec7a9509e58435f308936d2f63d3a6d178b60b7a1"
+    },
+    {
+      "path": "app/src/main/assets/MODEL_CROP_M1_v0.2_bundle.zip",
+      "bytes": 17397727,
+      "sha256": "265362402b61cdbd2cec9d673ed6acbaa17e8eb9537185a513519f733e9df9ef"
+    },
+    {
+      "path": "app/src/main/assets/class_map.json",
+      "bytes": 2705,
+      "sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e"
+    },
+    {
+      "path": "app/src/main/assets/class_map.json.txt",
+      "bytes": 2705,
+      "sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e"
+    },
+    {
+      "path": "app/src/main/assets/det-fish-v03.zip",
+      "bytes": 10525017,
+      "sha256": "4a3dd5a55f254e6a813d7f029e23b8fe00caf7c616422be51510b70a3ba495ca"
+    },
+    {
+      "path": "app/src/main/assets/detector_metadata.json",
+      "bytes": 3255235,
+      "sha256": "91482359627ba909ab9ba42a434d8d7f48090e1339eaef1da9f247aa9f0ccd28"
+    },
+    {
+      "path": "app/src/main/assets/detector_metadata.json.txt",
+      "bytes": 3255235,
+      "sha256": "91482359627ba909ab9ba42a434d8d7f48090e1339eaef1da9f247aa9f0ccd28"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/camera/camera_breath_glow.png",
+      "bytes": 19907,
+      "sha256": "87a71488a4eb2292cc50a8bce0ca0b835a1612fd426ad35a297f677c6c906b07"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/camera/camera_button_base.png",
+      "bytes": 93196,
+      "sha256": "62bcab213a103acdea7dbf08bbcd0186825a10b59faae840ea0bbb955a1b4869"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/camera/camera_gold_rim_mask.png",
+      "bytes": 9112,
+      "sha256": "723f47afae9623794f1fc712681e461b9a5abcb350b1e389583b4436487fd50f"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/bobber_motion.json",
+      "bytes": 676,
+      "sha256": "9ed51f95283aac35dc54d7e8dae1582162767ebd7d45a1304c91a0f67ff4650a"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/camera_breath_motion.json",
+      "bytes": 363,
+      "sha256": "04d0360b8145e474ae678df156da85de986037c61269b313d8feac14b68fbbbd"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/camera_gold_rim_motion.json",
+      "bytes": 407,
+      "sha256": "19a8843939b12c93c0d1d5a5c1e4b2b63728392ef57c87ecb851a9b4389f0c7b"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/camera_transform.json",
+      "bytes": 494,
+      "sha256": "bf22aa53f62acd885428aacc7f00116be07f656532111e118967d0e120d0e5ae"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/cloud_motion.json",
+      "bytes": 368,
+      "sha256": "ea3b7b51d08e53c3e16eb831240320be8b468376c0c339ef2a29e6faeab86abe"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/layer_transform.json",
+      "bytes": 17242,
+      "sha256": "19965dfe3be2dfb0807de897bb682c651003f8250a070dd04be6142ba891625d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/ripple_motion.json",
+      "bytes": 470,
+      "sha256": "409e4e7e5fd3a84e9117f364146cc56242153c07a05c732686229cf84f6d330d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/runtime_manifest.json",
+      "bytes": 2372,
+      "sha256": "fef25b9e0935b852987f836dab6a951de65c0ddab3f3469c9020bfd995e543df"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/sun_glow_motion.json",
+      "bytes": 421,
+      "sha256": "abdc99c4a9dcb72a25f901f06f6a4455810b41532eacaf17ab4a3a7322de88aa"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/sun_particle_beam_motion.json",
+      "bytes": 718,
+      "sha256": "6101dcd2e6077864c26d1c40679412f7f5b3dccb0dffc910892a64e6685cee20"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/config/timeline_config.json",
+      "bytes": 793,
+      "sha256": "159b280813618af73bd6ac5d9ae86caba261efa52e63db461d247b0d692f1258"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/bobber.png",
+      "bytes": 1751,
+      "sha256": "b0c765e8a0fa2175e5960984b1fd9af34487849972a5d336fba658a9d2545939"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/cloud_layer.png",
+      "bytes": 427564,
+      "sha256": "35152930ba2f737d01d7cb2a5deb98c54d04e5eb3d186cf72731da12a090bcd0"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/ripple_mask.png",
+      "bytes": 10514,
+      "sha256": "ef18b58a923bac64549e988fb92c05444505db1abb3bc1127f769a30a8971bf4"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/sun_beam_mask.png",
+      "bytes": 26659,
+      "sha256": "6d93fd99799ce0c371bea2575d3b572df0c0a1b090753a635ab041c0b750f0f5"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/sun_glow.png",
+      "bytes": 157502,
+      "sha256": "fff3bdb832959abde7ba2c91dc6024a97902fd9ecdc3ca5aafa01baf8cda2324"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/dynamic/sun_particle_mask.png",
+      "bytes": 3256,
+      "sha256": "4ea7a162612ea1f4ad683c3cf18bca6d4955f39e2ad19f1bac7eaa01f13433eb"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v1/static_scene_cache.png",
+      "bytes": 2523702,
+      "sha256": "e66489293a919f7077ca969c36a923e105663a3408227fe043121b73d720d16b"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/camera/camera_breath_glow.png",
+      "bytes": 18906,
+      "sha256": "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/camera/camera_button_base.png",
+      "bytes": 39099,
+      "sha256": "2d15c1bfa187aecb0d7c572235f9e28476a39f341c9df468012066efc9bec69d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/camera/camera_gold_rim_mask.png",
+      "bytes": 2491,
+      "sha256": "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/anchor_contract.json",
+      "bytes": 4100,
+      "sha256": "c74cea419cfb7e7c3df995a47a49ae2abd34a6f51dc98ab4278dedbe07b5be9f"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/authority_manifest.json",
+      "bytes": 1734,
+      "sha256": "796961d61ef89a101fff0af9ad3e43b1dffb97df12ab69dfbed74f535b4c03df"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/haptic_contract.json",
+      "bytes": 1072,
+      "sha256": "073e38c13fa50847bb87e0a53721cda611dd00a008288eddd55a8b4315454e7d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/hero_asset_contract.json",
+      "bytes": 2143,
+      "sha256": "06cb7d55d073300fac3c24c426ce27f40b20cd82d3ead3a8e4f791c9cdf79a89"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/layer_contract.json",
+      "bytes": 2243,
+      "sha256": "9de69000f07b631636d27e1df547e2082a3d6cf9c5957492b589c7a5c68e85f8"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/motion_contract.json",
+      "bytes": 3309,
+      "sha256": "1d8c54988de601326c676fab52baa54c6579671bb1611e9f103261db2120090c"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/responsive_mapping_contract.json",
+      "bytes": 6700,
+      "sha256": "9a46e9efd3a11c4ea4c5acaf70f6bba501e50aba8a2fa8057f614f58eb6e1552"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/runtime_manifest.json",
+      "bytes": 3625,
+      "sha256": "9a7a112ead74feb008f082a2ed760a2bef42580eb88c241e85dfc6907e7646d8"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/config/w5_runtime_candidate_geometry.json",
+      "bytes": 2137,
+      "sha256": "ad91e92a256b5933f6f0739f838a81742349c278fb162e33b561eee75bd0a0a0"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/bobber.png",
+      "bytes": 4057,
+      "sha256": "2878f57c5e2ec9fab34230f985bb2ae3474270b2444a6d5621dba0679ea976ae"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/bobber_reflection.png",
+      "bytes": 1574,
+      "sha256": "e9cd8132e08149c57f0af85d86a1c15b42bbb325ef3a9789b5b6a5cf40ae0b05"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/cloud.png",
+      "bytes": 22240,
+      "sha256": "73fd9b549c5d81ccdddca813e2491436e49f48db317d4584c5399893890bb4b3"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/line.png",
+      "bytes": 56660,
+      "sha256": "3979a8b8aad8962f59be722b71665ff7b3428c1019c97e39319047b2bb420ca2"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/particle_mask.png",
+      "bytes": 584,
+      "sha256": "c5d7cd1946cb5553db95283ba6a2ece7676b570abe986f8dcafde546fc2b6c52"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/ripple_mask.png",
+      "bytes": 12729,
+      "sha256": "252fedfe3952559c8908686cb09c4f6812745b17200355f253c43915794b381d"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/rod.png",
+      "bytes": 102721,
+      "sha256": "d79a848c396168343148e9ce690a2934ce11d56332d05b5677c71c9131adb00c"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/dynamic/sun_beam_mask.png",
+      "bytes": 22975,
+      "sha256": "9a200b932b88959024891ed3fbeb536a51ec98186f462b7eb0762ade3ed2d337"
+    },
+    {
+      "path": "app/src/main/assets/empty_home_runtime_v2/static/scene_base.webp",
+      "bytes": 389662,
+      "sha256": "bea927920ec277f97bee88a52786bfd930ad7d276e34b5b0ee7645560f8c8fd5"
+    },
+    {
+      "path": "app/src/main/assets/fish_classifier.tflite",
+      "bytes": 6244908,
+      "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
+    },
+    {
+      "path": "app/src/main/assets/fish_classifier_v0_2.metadata.json",
+      "bytes": 909,
+      "sha256": "4f5ed860106dd213eef02081f92a8d53ef52cc4f8d63b34a2c67575b613bd01d"
+    },
+    {
+      "path": "app/src/main/assets/fish_classifier_v0_2.metadata.json.txt",
+      "bytes": 909,
+      "sha256": "4f5ed860106dd213eef02081f92a8d53ef52cc4f8d63b34a2c67575b613bd01d"
+    },
+    {
+      "path": "app/src/main/assets/fish_detector_yolox_nano_v0_1.onnx",
+      "bytes": 3753998,
+      "sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/background/home_empty_bg_no_bobber.webp",
+      "bytes": 300550,
+      "sha256": "b49ebaaa55b018532e8dc47d83b20c4ce2073135d8c0bef7e3d13f4d2a24ec22"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/bobber/bobber_real_v13.png",
+      "bytes": 6477,
+      "sha256": "835bb311b46ace5135e9b073968f13e92e4ba3813192bd84beb068dc353bea05"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/bobber/bobber_reflection_v13.png",
+      "bytes": 6487,
+      "sha256": "b752cc4264f293b60f8eb851a3c39e6596f8c65fe88fe253fa3ec670712fd300"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/bobber/bobber_water_shadow_v13.png",
+      "bytes": 8199,
+      "sha256": "93c86942dbc164b2ca4ebf7e8809d2fb1cfc588ab609190fd104cc9e2796458e"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/camera/camera_icon.svg",
+      "bytes": 369,
+      "sha256": "b0ff14e76d1469bf3c6e0083547ed00dfb7d242e8c295fb49c1e7bfec4fe526d"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/camera/camera_inner.png",
+      "bytes": 385799,
+      "sha256": "9ee54386f43a63e7c409d6ebef1ffc6e3aecc4e1707286f45c1afebd035f9570"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/camera/camera_outer.png",
+      "bytes": 786445,
+      "sha256": "367637c68ee2fe61edf236ba75f6e2619db581ef0a86a503b537af7e204b38ed"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/icons/album_icon.svg",
+      "bytes": 397,
+      "sha256": "814ca0632ca6755f4412998a2af422b1d42ffeaf7557b0df2054253621791eba"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/icons/login_chevron.svg",
+      "bytes": 214,
+      "sha256": "8c3445a0385e526c1ddb0819cdaaec87bc5659bbbe8dbcf7f81040e1d3f182cc"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/icons/profile_fallback.svg",
+      "bytes": 397,
+      "sha256": "80d22c59d31d58dfe6c02d0c8401b4672e0424962f2cb65175cae5dff533eacd"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/overlays/cta_scrim.png",
+      "bytes": 3627,
+      "sha256": "f0e9ce715563b4abe12945180b0600836ca30b69068ab2714202dfce46e0ccd5"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/ripple/ripple_inner_v13.png",
+      "bytes": 2548,
+      "sha256": "06167bb164a62b9df1083889690293c5b85d31ac20f25dfd672cc5e393d7d43b"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/assets/ripple/ripple_outer_v13.png",
+      "bytes": 5887,
+      "sha256": "e95432e0696baa4d7dcd424a96c0492db72cbda6ea6c5274450cea642d8894cc"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/accessibility.json",
+      "bytes": 439,
+      "sha256": "164800cae4a3a0d936f5a46f26a8968236ef0b37bc6c00b3b58883f150c38b39"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/asset_cleanup.json",
+      "bytes": 489,
+      "sha256": "c512f03a4b23ce824b6a0a04bb73eb5b37de7dca925d52151499d880e036ee23"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/bobber_geometry.json",
+      "bytes": 1208,
+      "sha256": "d7f2040d3ccc47a246d65ac41e42a9f79c003276ffe52135c8969ee7dd87656f"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/bobber_motion.json",
+      "bytes": 749,
+      "sha256": "99145cf11d6702fca828b92a97f880c087c39fc4d5c250a53bfce2b31f98bb18"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/bobber_motion_v13.json",
+      "bytes": 1076,
+      "sha256": "fdf1146b0ccbfebfaeec8f7030e39c9cd098e5e60e6f67020fdc3bbb55d1b8c9"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/camera_breath.json",
+      "bytes": 403,
+      "sha256": "f02cfdbefcdc440d8f61cf46667cd7e301ab93557da8bccd91b242ebf20bcb05"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/camera_geometry.json",
+      "bytes": 461,
+      "sha256": "464d8b5d4f811b15f7fd71428b8203b4c0bc254f20724a49ea8ef7518ecaa905"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/camera_press.json",
+      "bytes": 412,
+      "sha256": "66e75bc8e92bf7e316e4dbe0f0dfa36cc283a84b061f42c3387a6983357160c3"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/empty_home_layout.json",
+      "bytes": 1311,
+      "sha256": "156420c780fe2bc4fdd9b38947a54c54583f8f9b471d8a678f5418c5dff799d2"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/empty_home_motion_v1_1.json",
+      "bytes": 896,
+      "sha256": "6a628d5a40c362734ddc12e287ffa76d0c288fcc96a8f24ec50a16958817ecb4"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/focal_points.json",
+      "bytes": 448,
+      "sha256": "3af80e62f8941b21e10f20af8f4f34713c92c8530984771e35a516bfda08db7a"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/interaction_guard.json",
+      "bytes": 206,
+      "sha256": "53b561e6c3a66c5379632375405c4311fed3e917c2a2f67bb72362095c21b04e"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/performance.json",
+      "bytes": 280,
+      "sha256": "3dce09a5dd9cffa7ea047b2d2824962b90f93085d26d573edb918a692e66f108"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/ripple_geometry.json",
+      "bytes": 576,
+      "sha256": "5b6c2ea5be8ba90599bd356c9d234921cb551f3c921a42f9420fcd8777eac787"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/ripple_motion.json",
+      "bytes": 312,
+      "sha256": "2d498db7044637780f203452041e157470b2018b19d80d7b2b91d0566c73386f"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/safe_area_guide.json",
+      "bytes": 207,
+      "sha256": "a3359cbca05cb113092a3b0aa85cd6bf62e1b51e537c8ef92bc0bbecdf93ba8f"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/screen_adapt.json",
+      "bytes": 482,
+      "sha256": "3ba3c4fc4534f3370850104334061a7e0820237a029bdae1aa4fedc24d8784c9"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/system_bar_policy.json",
+      "bytes": 260,
+      "sha256": "e662d4fb90eb40666a287d64e8e846320530148401eb52c46e4c5352e0d3352c"
+    },
+    {
+      "path": "app/src/main/assets/home_empty_v1_3/config/visual_acceptance.json",
+      "bytes": 625,
+      "sha256": "69b8a6d5bf38539d84a949ad15b1702824499b8853277c9fef94968f0d1581bd"
+    },
+    {
+      "path": "app/src/main/assets/home_motion/fish_card/fish_card_idle.json",
+      "bytes": 200,
+      "sha256": "b7389ad008fe7072cd3afef515a763cbd695ae773f61309a851428d29afb7b03"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/animation/water_glint_hint.json",
+      "bytes": 387,
+      "sha256": "5e2b9055b5770c48a57166a2cad4b6709e8d480e336dd874baee814571d71595"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/avatar/avatar_placeholder.png",
+      "bytes": 2250,
+      "sha256": "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_card/fish_card_gradient.png",
+      "bytes": 8105,
+      "sha256": "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_card/fish_card_mask.png",
+      "bytes": 6758,
+      "sha256": "e36e56e7c2df6d49c5d9ad6059cf443ccb4d6b3314f1cbae61a8be990f4f6ac4"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_card/fish_card_outline.png",
+      "bytes": 6783,
+      "sha256": "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_card/fish_card_shadow.png",
+      "bytes": 12376,
+      "sha256": "343354a55357af5a2b1dce709e520087eb51a6dbb2ec91b0ff29dfb78772b33e"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
+      "bytes": 292222,
+      "sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_record/sample_recent_catch_card_crop.jpg",
+      "bytes": 202775,
+      "sha256": "ed6c946b456c3f98cac7c132a2661b813073e5702b294e1d66fa34c041b09838"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/preview/home_normal_final_reference.png",
+      "bytes": 786446,
+      "sha256": "ca38a928d1238517f35aa2b39b445d0899da7668b8fcdd90aca297840718052c"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/spec/home_normal_layout.json",
+      "bytes": 2091,
+      "sha256": "247708ac564f328d3eb1a0d400cb03ae910e5db46530102f38f758cad93172d0"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/spec/home_normal_state.md",
+      "bytes": 265,
+      "sha256": "bbecd8d2b3638e20c8e35b091e3d60acf0c5a675137d791cbbd4357ddbb5d268"
+    },
+    {
+      "path": "app/src/main/assets/home_normal/spec/image_display_rule.md",
+      "bytes": 616,
+      "sha256": "36c2af3425bc32434b78d019213ea3d8b709e5b777a5240c33285809ec0f20d7"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/README_FRONTEND.md",
+      "bytes": 400,
+      "sha256": "1f3210aa4d57a65bb8bb41f0c4b0664dbdb46da11bb5a3e8e268f5dfb8b0b5d8"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/avatar/guest_avatar.png",
+      "bytes": 2250,
+      "sha256": "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_gradient.png",
+      "bytes": 8105,
+      "sha256": "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_mask.png",
+      "bytes": 6758,
+      "sha256": "e36e56e7c2df6d49c5d9ad6059cf443ccb4d6b3314f1cbae61a8be990f4f6ac4"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_outline.png",
+      "bytes": 6783,
+      "sha256": "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/fish_card/fish_card_shadow.png",
+      "bytes": 12376,
+      "sha256": "343354a55357af5a2b1dce709e520087eb51a6dbb2ec91b0ff29dfb78772b33e"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/icons/all_chevron.svg",
+      "bytes": 189,
+      "sha256": "829d2ef949cc48d910f354f233272f6a4946541e372d543c3988d183bd210dd0"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/icons/image_error.svg",
+      "bytes": 329,
+      "sha256": "65993d2ef92b6374d552cefe6ea6bfa4982bf210afaaa9b78bac3cf0761a1df8"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/assets/icons/profile_login.svg",
+      "bytes": 259,
+      "sha256": "3a8f311af1608593e13978f5b403473579293e18833a96cacb4cbad423663689"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/config/display_rules.json",
+      "bytes": 436,
+      "sha256": "b9e609e222e81935b318606ead30f3d57c9573c45679568e88d12d9b3fa0ab1f"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/config/fish_card_idle.json",
+      "bytes": 277,
+      "sha256": "05f58b89c2ae3a80215e35b1c96367d3740c9b6b81d6df1911e5c40768f5e63e"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/config/normal_home_layout.json",
+      "bytes": 825,
+      "sha256": "28ecca0372811127e67a886eca26d7f49b839704d86aab4e613f76c55314e443"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/config/photo_fit_policy.json",
+      "bytes": 418,
+      "sha256": "fb15c439c356f03f4bb2970d8f71f802c71dd770d1a3308247b379e4f5e6b2a5"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/config/recent_card_style.json",
+      "bytes": 403,
+      "sha256": "a703fe0616873729f1045e566088e2af3c9e73adbfcd76041797ed2ed000255d"
+    },
+    {
+      "path": "app/src/main/assets/home_normal_v1_2/manifest.json",
+      "bytes": 439,
+      "sha256": "449178579b78be43a7d12e61fc0e720a4e9207f38a6b3255571b53b3898415ef"
+    },
+    {
+      "path": "app/src/main/assets/identify/README.md",
+      "bytes": 36,
+      "sha256": "13c8f9c1b4809e138a6be55087df5a492faaf3e0e9939980e06e922533aaa728"
+    },
+    {
+      "path": "app/src/main/assets/identify/animation/identify_timeline.json",
+      "bytes": 882,
+      "sha256": "0bebf46032e3702e7b363f09e15a06cd2e0b747748fc33728139e2d496ef23c7"
+    },
+    {
+      "path": "app/src/main/assets/identify/contracts/identify_result_schema.json",
+      "bytes": 243,
+      "sha256": "bda35e1e30db63945a251583613ef37a17921b57d6341a0f53d179b10533ece4"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/camera.svg",
+      "bytes": 226,
+      "sha256": "fdc9d8ca41e83c2ce8dcaa2ff4c0460b101b5b33f942e7d2ec9b74309b034e12"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/length.svg",
+      "bytes": 226,
+      "sha256": "28865372b0e6b2dbc424efff50729f97baac49743a951a031815b1c11110e392"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/location.svg",
+      "bytes": 226,
+      "sha256": "28865372b0e6b2dbc424efff50729f97baac49743a951a031815b1c11110e392"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/question.svg",
+      "bytes": 226,
+      "sha256": "f29111e037cafd255b83cecbea884f6ff16379a7bbfdc8732ea1ef70ff62bf69"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/retry.svg",
+      "bytes": 226,
+      "sha256": "d5deb5ff93e09272249513fef7f983a7e454dba5d82dc8c5b2c87ca455dc5285"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/success.svg",
+      "bytes": 226,
+      "sha256": "233831c2fd119c4c489972c243397f00c00d5ed9adf6e30ab234f5142eb945e1"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/warning.svg",
+      "bytes": 226,
+      "sha256": "d061cc0d7206bb26d772cf836d5565ccc0e9505baa9c5c101ff40f6b07fa0b06"
+    },
+    {
+      "path": "app/src/main/assets/identify/icons/weight.svg",
+      "bytes": 226,
+      "sha256": "d061cc0d7206bb26d772cf836d5565ccc0e9505baa9c5c101ff40f6b07fa0b06"
+    },
+    {
+      "path": "app/src/main/assets/identify/legacy_v1_1/animation/identify_timeline.json",
+      "bytes": 277,
+      "sha256": "21bca563c704513313935671244ce915bf9df8dc5f8652ca84384397f575314f"
+    },
+    {
+      "path": "app/src/main/assets/identify/legacy_v1_1/state_machine/identify_state_machine.json",
+      "bytes": 565,
+      "sha256": "317198446c8c00f9925e5e5fcf6f8699659e44cdd0ff641d0d6374cdb3af5627"
+    },
+    {
+      "path": "app/src/main/assets/identify/result_card/result_card_preview.png",
+      "bytes": 9633,
+      "sha256": "fa49978c0e23568499e49a5504776cd9b17d7a9400ebdfa648571ce39ba9c0cd"
+    },
+    {
+      "path": "app/src/main/assets/identify/result_card/result_card_spec.json",
+      "bytes": 234,
+      "sha256": "4f546727d6638d906b004a8506687e699bf9c2b20b92dd1f9e207b4d505d311f"
+    },
+    {
+      "path": "app/src/main/assets/identify/state_machine/identify_state_machine.json",
+      "bytes": 1016,
+      "sha256": "7755c9e6b3724bfbc7aa0b17ffca7d99791a971f54a4db6c2f416f86ed756756"
+    },
+    {
+      "path": "app/src/main/assets/identify/ui_preview/full_flow_preview.png",
+      "bytes": 8828,
+      "sha256": "f11011d203204b09ec118fba154d0dccae79e4db4e5311292e1648a665c0ec54"
+    },
+    {
+      "path": "app/src/main/assets/lake_glass_v2/assets/android_runtime/api24_static/lake_glass_master_fallback.png",
+      "bytes": 2464571,
+      "sha256": "d0bd07ba379491e8b93468c616468fc60d59a2dfebc11061cf4d14e9788c6e12"
+    },
+    {
+      "path": "app/src/main/assets/lake_glass_v2/assets/android_runtime/api24_static/lake_glass_static_layered_v3.png",
+      "bytes": 2464578,
+      "sha256": "23a493146f7fbb06469e56ae18b2ed8d58b610d981169c8987319481c0df5368"
+    },
+    {
+      "path": "app/src/main/assets/lake_glass_v2/assets/android_runtime/layer_manifest_v1.json",
+      "bytes": 19558,
+      "sha256": "bf5c80eb149e67ed564859a7558688bcff279ba6961a93f8c684e140cb8e0a82"
+    },
+    {
+      "path": "app/src/main/assets/lake_glass_v2/assets/android_runtime/runtime_optical_masks_v1.png",
+      "bytes": 43264,
+      "sha256": "2eae796055e1417f6dc9b81ae49e4167c68796d87b976ea1f02cceca421d26b0"
+    },
+    {
+      "path": "app/src/main/assets/lake_glass_v2/shaders/lake_glass_v2.agsl",
+      "bytes": 8900,
+      "sha256": "df656c4852172a07ce060ea957fd047bcebdd7065b8cf72e35bb7f1e2191d1d9"
+    },
+    {
+      "path": "app/src/main/assets/metrics.json.txt",
+      "bytes": 15186,
+      "sha256": "bcebb2bf8825b2ce5e4f7825921089a041860598b8a5a269b83697090e926e7c"
+    },
+    {
+      "path": "app/src/main/assets/model.json.txt",
+      "bytes": 834,
+      "sha256": "f782aa8e0670309c9b98edfba2ee4f5744a77ab6bbfdcde997260f802d53be19"
+    },
+    {
+      "path": "app/src/main/assets/model_release_contract.json",
+      "bytes": 1403,
+      "sha256": "ce9b73e23fc48f18512227767c2311b6d1eecb1fb24c9450ff5fc78b2f2a24f9"
+    },
+    {
+      "path": "app/src/main/assets/models_DET_FISH_v0.3_best_ckpt.pth",
+      "bytes": 7581047,
+      "sha256": "3e2b4d835de65bf408f565f5104c9993d3c558527690782e75a4415e3c67ca89"
+    },
+    {
+      "path": "app/src/main/assets/models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx",
+      "bytes": 3753998,
+      "sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
+    },
+    {
+      "path": "app/src/main/assets/models_MODEL_CROP_M1_v0.2_confusion_matrix.csv",
+      "bytes": 753,
+      "sha256": "10925128a8e6a11537b58a59f3fba95c2109ad87458b40305115ed75327a8456"
+    },
+    {
+      "path": "app/src/main/assets/models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite",
+      "bytes": 6244908,
+      "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
+    },
+    {
+      "path": "app/src/main/assets/models_MODEL_CROP_M1_v0.2_model_state_dict.pt",
+      "bytes": 6267553,
+      "sha256": "c267569b188673d3228f5510de30c666a0ed673231afd29025bb8f2dea5c9f03"
+    },
+    {
+      "path": "app/src/main/assets/models_MODEL_CROP_M1_v0.2_model_torchscript.pt",
+      "bytes": 6546069,
+      "sha256": "61319bfee5848ca7d0894d1b22feebe2ac0804a516352a43c26c4ad175204ef1"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png",
+      "bytes": 2250,
+      "sha256": "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/camera/camera_breath_glow.png",
+      "bytes": 18906,
+      "sha256": "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/camera/camera_button_base.png",
+      "bytes": 58154,
+      "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/camera/camera_gold_rim_mask.png",
+      "bytes": 2491,
+      "sha256": "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/config/runtime_manifest.json",
+      "bytes": 2196,
+      "sha256": "2a118088b45a48f4d43d73adb973aea14163b13387b1f67210a56a29157ef017"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_gradient.png",
+      "bytes": 8105,
+      "sha256": "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_outline.png",
+      "bytes": 6783,
+      "sha256": "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/fish_card/fish_card_shadow.png",
+      "bytes": 12376,
+      "sha256": "343354a55357af5a2b1dce709e520087eb51a6dbb2ec91b0ff29dfb78772b33e"
+    },
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/static/scene_base.png",
+      "bytes": 2255291,
+      "sha256": "5fba741088ea186e898cd3bee5777e35978436f427492e6e6122528ef6aa91d7"
+    },
+    {
+      "path": "app/src/main/assets/orb_fluid_v1/orb_fluid_refraction_v1.agsl",
+      "bytes": 9742,
+      "sha256": "909395f21c7be87b4d73c62a2406c4b34eeb3d2fd2b7a3b2ba8060f3d1421011"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/ORB_GRASS_DERIVED_MASK_PATH_V1_1.json",
+      "bytes": 13316,
+      "sha256": "f16a55c960b39f499fa8e3283fbe56dc3d53b0671f65e7f183caf7ecafbd313b"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/ORB_GRASS_DERIVED_PATHS_V1_1.svg",
+      "bytes": 2172,
+      "sha256": "f0cfadf977b10fa122f61bfbc55a8d0368dd859dd94173468d5a9dae36178440"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/SHA256SUMS.txt",
+      "bytes": 806,
+      "sha256": "4131e4c64ef803d06dc4370016a806baa2992949a731f2f88c03f6b480100a78"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_back_b1_mask_v1_1.png",
+      "bytes": 35656,
+      "sha256": "d172b189061cf0e7811d249719202b180ad18ee0c48caca591f5477dac143c43"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_back_b2_mask_v1_1.png",
+      "bytes": 34938,
+      "sha256": "3f03448815d2a34c777ca27ae3732f958286b54ca606280b9c8c0f78f55a4d22"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_back_combined_mask_v1_1.png",
+      "bytes": 54899,
+      "sha256": "38921cbe9ee5de3b3d0964366af05a334ce1beb13fd035cc4fe13629a3560142"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_front_combined_mask_v1_1.png",
+      "bytes": 61061,
+      "sha256": "1c46d4a1f6c045c17dc1f48e3c5889a22a4fb581e216874963904094b6d8551d"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_front_f1_mask_v1_1.png",
+      "bytes": 52502,
+      "sha256": "52b9885939a1fbb02717c3832e74acbeb02949732022b9145e97423c028515d0"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_front_f2_mask_v1_1.png",
+      "bytes": 33440,
+      "sha256": "9a6708996207d3b855d17a8d0010b1572133142c3d7951f8b0687786c31a5fee"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_runtime_mapping_v1_1.json",
+      "bytes": 2019,
+      "sha256": "2a03923b858e46ab77ddc93191bb0422555b2fdcf2c75729fb29fe44ae638613"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_1/orb_grass_warp_v1_1.agsl",
+      "bytes": 6097,
+      "sha256": "3db808e2eafda27d097fb132b7e2b497647ef26c8d5810a45786cfd8293ba1b9"
+    },
+    {
+      "path": "app/src/main/assets/orb_r01b_v1_2/orb_grass_warp_v1_2.agsl",
+      "bytes": 6961,
+      "sha256": "6eeff9a05928023c8388a21c7de7c7a9e8ed4453d879338dd4fec1d4c1b78689"
+    },
+    {
+      "path": "app/src/main/assets/preprocess_contract_v1.json",
+      "bytes": 317,
+      "sha256": "8c29aef708d7dfb5b51642210781fd2723778ea76f284d7e6a40581cefdbc750"
+    },
+    {
+      "path": "app/src/main/assets/publish_manifest.json.txt",
+      "bytes": 973,
+      "sha256": "ae2cee1587a5b8391ce484188969505117fae972e760310eddbd72ff10e4a5f4"
+    },
+    {
+      "path": "app/src/main/assets/recognition_pipeline_v1.json",
+      "bytes": 733,
+      "sha256": "c5183e2a3f2bdf0ef3d613060ea1cff6c3bd6b5d4d334920d4ab850f97b031cc"
+    },
+    {
+      "path": "app/src/main/assets/recognition_pipeline_v1.json.txt",
+      "bytes": 733,
+      "sha256": "c5183e2a3f2bdf0ef3d613060ea1cff6c3bd6b5d4d334920d4ab850f97b031cc"
+    },
+    {
+      "path": "app/src/main/assets/slimsam/preprocessor_config.json",
+      "bytes": 466,
+      "sha256": "225545a743c654e3c495ec6f545a0eaba57c8ba3fbbd8483b3cb1c0fc58db517"
+    },
+    {
+      "path": "app/src/main/assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx",
+      "bytes": 4903810,
+      "sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2"
+    },
+    {
+      "path": "app/src/main/assets/slimsam/slimsam_model_manifest.json",
+      "bytes": 2607,
+      "sha256": "ac9fa8e21255cde04c700fc3138be8368dbabf717a6cfb4907024388649afbe8"
+    },
+    {
+      "path": "app/src/main/assets/slimsam/vision_encoder_quantized.onnx",
+      "bytes": 8882165,
+      "sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971"
+    },
+    {
+      "path": "app/src/main/assets/tensor_contract.json",
+      "bytes": 345,
+      "sha256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b"
+    },
+    {
+      "path": "app/src/main/assets/test_catches/test_fish_01_catfish.jpg",
+      "bytes": 256199,
+      "sha256": "a01d70680eadfceac1b9a53ecf6a30ceb01b538bea76972dcad15780cfc6662f"
+    },
+    {
+      "path": "app/src/main/assets/test_catches/test_fish_02_yellow_catfish.jpg",
+      "bytes": 368907,
+      "sha256": "9a761a78be05a6635b5b545657aae59fef948ff12c67f7574cb4310d4d41c70e"
+    },
+    {
+      "path": "app/src/main/assets/test_catches/test_fish_03_mandarin_fish.jpg",
+      "bytes": 110608,
+      "sha256": "ad0c22956cc11288972e0b3d958508f0dd0cb3f3ec44f335af27e258f211b154"
+    },
+    {
+      "path": "app/src/main/assets/test_catches/test_fish_04_mandarin_perch.jpg",
+      "bytes": 173288,
+      "sha256": "88987b1d31db0f76e8680b4ded1b3ecebbcc3962dab521b9f7b1e4dae6718a7e"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/avatar_default.webp",
+      "bytes": 4484,
+      "sha256": "52a75ef62a652aae9d451078ce711c5601980a5fa81ab00a55c698a7f93c2a50"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/brand_title_primary.png",
+      "bytes": 11763,
+      "sha256": "2dd41f5138e88e3bd48178dd26a15dfbb29c434536e4e3cc887fe2db13bdfddc"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/camera_mint_background_v2.webp",
+      "bytes": 94316,
+      "sha256": "e93425a96e1c9bf63934d1c73bf9f4f4d9c07d12a301e4151954630046c140c6"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/empty_home_title.png",
+      "bytes": 604028,
+      "sha256": "3684629fece15efaa6a851e87a64251505e74618f751f23f9e45cb0bcf8441fc"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/empty_home_title_v2.png",
+      "bytes": 111271,
+      "sha256": "36b7ad90c6b685d286ba54ef92659f58bfb5e28b29824848c6cfded06ecf4cf5"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_bg_p01.jpg",
+      "bytes": 124618,
+      "sha256": "544bbf91245ea0bc1a47fd5744effcd25b93f70748de926af1dd41c01e6498cf"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_bg_p02.jpg",
+      "bytes": 116538,
+      "sha256": "75c61cd08ed4a7bf9fd522cdbaff564928a00198ccd96f54d65aa9ef00d8d823"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_horizontal_correct_hero.png",
+      "bytes": 2160330,
+      "sha256": "ac8098537f5a2b33fc989479650604483b32fbb161663e944aef8bb20dc98b8e"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_horizontal_excessive_occlusion.png",
+      "bytes": 1974238,
+      "sha256": "3d2d84ec2b2979d75ed62517f4899785b7c2641b96b3f9188b7fafd320d9bacc"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_horizontal_fish_head_out.png",
+      "bytes": 2278993,
+      "sha256": "c0491f107e19da5753b6b94f9dd980ca9dc290b5e3c710e0e9e805f3a3dcddda"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_horizontal_fish_too_small.png",
+      "bytes": 1734238,
+      "sha256": "0233634df7918b5dc9b1f1fc9a9db1c37addf28efa07c849cb5710c65a2e3a0d"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_vertical_correct_hero.png",
+      "bytes": 2251219,
+      "sha256": "c2d1b3426de3466a8e38885674797bb289db50f3b2e7b30913beab82de64c292"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_vertical_excessive_occlusion.png",
+      "bytes": 1875691,
+      "sha256": "d5efedc6ed1659135d25ac2205c0fc3505b0bd4100039060f51036454af0d2c3"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_vertical_fish_head_out.png",
+      "bytes": 2043188,
+      "sha256": "ac202c85d6d2379e168521bc42994c5af82a6216f21700b71a5d07cf2dbc8b31"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/first_use_guide_vertical_fish_too_small.png",
+      "bytes": 2123855,
+      "sha256": "4cb42997eb7b01ff480c0fb36db3075c1698203277755f034b0731646829730f"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/fish_reflection.webp",
+      "bytes": 60364,
+      "sha256": "4fc08d3b6692937d73f23ca1cb3586da457fb3ac91a458dd86abca0f93b9c87d"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/home_morning_bg.webp",
+      "bytes": 150392,
+      "sha256": "409c4f0582ad3fcc1d6a796b306d220a18150fe9448ae60e28487124caa64079"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/ic_launcher_background.png",
+      "bytes": 954829,
+      "sha256": "c504978c833ae3d28e4e696ae8ac56731e88ae1247b2fdd9727c96ade4252f4a"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/ic_launcher_foreground.png",
+      "bytes": 156430,
+      "sha256": "438e7229f9d85b13fc091aea02f77dea18f9920b34e60ee7aa45dd95fd42b390"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/ic_launcher_monochrome.png",
+      "bytes": 36102,
+      "sha256": "4121eda1e0c132a34441897d954b560dbbdd1d715596caf0eed26fa630c9ccc3"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/mountain_fog_layer.webp",
+      "bytes": 11914,
+      "sha256": "018a3a8a6d4d2187457a1eaf3240b8e68b81aa6896727d8979ba71ceacabfdb8"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
+      "bytes": 4101,
+      "sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/normal_home_camera_primary_v1.png",
+      "bytes": 53887,
+      "sha256": "fb6417e372d08328ac8559d004d1c6f5b03fc17551646be46031df641660e8f2"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/normal_home_default_avatar_v2.png",
+      "bytes": 1215362,
+      "sha256": "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/processing_mint_background_v1.webp",
+      "bytes": 20370,
+      "sha256": "3fa3afca777631380a42573eabd1ff21087a6c7c342211040f6cd183700a648f"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/water_surface_overlay.webp",
+      "bytes": 74116,
+      "sha256": "826e119f9e10ad61c9df32a50ba760048cd4704cb2d70012e32259344878ae55"
+    },
+    {
+      "path": "app/src/main/res/drawable/album_icon_v12.xml",
+      "bytes": 987,
+      "sha256": "08ee91395d99e411565fb65f2409911eeadde55aa106f2a95ca643cbbc4b6513"
+    },
+    {
+      "path": "app/src/main/res/drawable/album_icon_v13.xml",
+      "bytes": 987,
+      "sha256": "d61ca249ce5c977e284f038e2318de00efb66c03719949395153ef709d4af864"
+    },
+    {
+      "path": "app/src/main/res/drawable/all_chevron_v12.xml",
+      "bytes": 494,
+      "sha256": "22b62268fbdbc5f9d2835c4dd8eba6e8b0dace321fe2ecdfbb4ba1a60128d7a6"
+    },
+    {
+      "path": "app/src/main/res/drawable/camera_icon.xml",
+      "bytes": 550,
+      "sha256": "3e16cd7fcc138401ca769e4d16aa06e3c2c30ed0be5442fa88545ca46cd87089"
+    },
+    {
+      "path": "app/src/main/res/drawable/camera_icon_v12.xml",
+      "bytes": 825,
+      "sha256": "f11900dffc48c9ec35f216f00b0e823a4b66f3f8f6c5195a86344758e7749dc7"
+    },
+    {
+      "path": "app/src/main/res/drawable/camera_icon_v13.xml",
+      "bytes": 825,
+      "sha256": "a9df1170d57b808738660aecaf25b6ce5861d284d8d86fa7cdbfc3141f6cee10"
+    },
+    {
+      "path": "app/src/main/res/drawable/camera_outer_ring.xml",
+      "bytes": 514,
+      "sha256": "7999d0a7f493fb73e055409cab6e6d8ca12808c2d53abcf18dc26b52c0c1e6ad"
+    },
+    {
+      "path": "app/src/main/res/drawable/fish_card_frame.xml",
+      "bytes": 686,
+      "sha256": "eb54284a889174fed2f1359e8aff841428d2f30edf8c2ee1951f29e77420cb5e"
+    },
+    {
+      "path": "app/src/main/res/drawable/login_chevron_v12.xml",
+      "bytes": 454,
+      "sha256": "8121d2acbae8afa4c7623dc7cb6f7cac7d6477c5455baf9dc88becc6258b0b7c"
+    },
+    {
+      "path": "app/src/main/res/drawable/login_chevron_v13.xml",
+      "bytes": 454,
+      "sha256": "8121d2acbae8afa4c7623dc7cb6f7cac7d6477c5455baf9dc88becc6258b0b7c"
+    },
+    {
+      "path": "app/src/main/res/drawable/profile_button_glass.xml",
+      "bytes": 478,
+      "sha256": "820bb1cd08c118cf91edae74d200f87583d2eab78570ec2f6dde41f7f7308ab4"
+    },
+    {
+      "path": "app/src/main/res/drawable/profile_fallback_v13.xml",
+      "bytes": 831,
+      "sha256": "bf61e9490105a839a51d4c1a9c9a98c7cae889100a75e24e21b3663330c476e4"
+    },
+    {
+      "path": "app/src/main/res/drawable/profile_login_v12.xml",
+      "bytes": 692,
+      "sha256": "e533245de7b1b6627b3dfec750694af6cd82e21e15adf5ce81375a8d523b9eeb"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "bytes": 273,
+      "sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "bytes": 273,
+      "sha256": "1c832bf194d8eecd439a92bcced0df144c9f566b934b3d7865e983d8ee8dbdeb"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml",
+      "bytes": 344,
+      "sha256": "ada31da9e23f4520f3753e71ca23799a107431473daa3774b6cecac26847260c"
+    },
+    {
+      "path": "app/src/main/res/mipmap-anydpi-v33/ic_launcher_round.xml",
+      "bytes": 344,
+      "sha256": "ada31da9e23f4520f3753e71ca23799a107431473daa3774b6cecac26847260c"
+    },
+    {
+      "path": "app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 8154,
+      "sha256": "dc5f7a5d867a6dcec626106ba9123f125dd37f5a805524f6f9e3fc158db33d69"
+    },
+    {
+      "path": "app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "bytes": 8245,
+      "sha256": "91055b31a44a8104950d6a790b3b39548e77def9392acaa5c0ff10f9170fd7bd"
+    },
+    {
+      "path": "app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 4189,
+      "sha256": "d0d2f9d083ede83eebe4b604354826e527e11d98b86cafb6bd0a65c32d34df2e"
+    },
+    {
+      "path": "app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "bytes": 4253,
+      "sha256": "e95d60d4a62a25bea0b943209d1cc257dfa30853ddb3f9087512ffe69949f4ec"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 13104,
+      "sha256": "60577dd508433b3524d5c15e2ab327e5b66653ae4fbbf9921145654691c86321"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "bytes": 13217,
+      "sha256": "d931c72444d9e2d1dbb2ef39d310d5e0f61e310f7087924b0484baa661499d11"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 26367,
+      "sha256": "f824d582aaf0d85e1eb7d10cc0f5d77d5995d6eb60bc16f70f03eb890a81342f"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "bytes": 26545,
+      "sha256": "b9b8c2c8847c9b3e2b37ebc631b7a5b24972c47c2a01de19157449013903963f"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 43642,
+      "sha256": "d38bc7709ee6c8a2496cb33441b7d68f1d7200ef5afa141bbfe8b1d4287307fb"
+    },
+    {
+      "path": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "bytes": 43910,
+      "sha256": "d550faa5e15353d179ef9ed04b89b9dec4a731f05bcdaa1a611d0dce69d2c62a"
+    },
+    {
+      "path": "app/src/main/res/raw/lake_morning.mp3",
+      "bytes": 433884,
+      "sha256": "ba7d5c4cce7cd0c1bc9719819138f6f378d56409d7022132ee2219bf0d4a8bda"
+    },
+    {
+      "path": "app/src/main/res/values/strings.xml",
+      "bytes": 72,
+      "sha256": "39174eb4b73a68069ba9c56a2f33a38f25c96216ff0647a8aff98e61204933ae"
+    },
+    {
+      "path": "app/src/main/res/values/themes.xml",
+      "bytes": 631,
+      "sha256": "70cba9b6600e3c15c57535da1376b27f910154049b6759f3cd6b96bc33e80d31"
+    },
+    {
+      "path": "app/src/main/res/xml/file_paths.xml",
+      "bytes": 233,
+      "sha256": "bde9583252d5b763ba419418c3908c427db0eda8e674875056183156ee07d1f3"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/26kf_reference_mapping.json",
+      "bytes": 33309,
+      "sha256": "39a3a4b65893dd87eb2c248d643026ac70e8286d8da1e8d181067c455b5f820e"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/26kf_runtime_capture_status.json",
+      "bytes": 14960,
+      "sha256": "a83b491706057cdd825be3419cf5b6081d1b280bf3bf233638033dfb4d8321df"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/26kf_visual_roi.json",
+      "bytes": 7634,
+      "sha256": "dc7f26c6bf0e25171d81bc17f58c6e03b2c88b1f0fe3825f6d675756458a04a8"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/FIXTURE_HUAWEI_EAC685C9_V1.json",
+      "bytes": 18770,
+      "sha256": "f9616c11a6755fa6df2e1629c3310a7ca30fe5db1f134be9811661db3bce9115"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/SLIMSAM_PERFORMANCE_AFTER.json",
+      "bytes": 1816,
+      "sha256": "09f35edc8243338e8d3b20667a63c5cb754181fcf80e9144f081bbb3204e4ad1"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/SLIMSAM_PERFORMANCE_BASELINE.json",
+      "bytes": 3289,
+      "sha256": "ab07931e9b634993e978d0b3ba00d65906601347ae3008f99c37fb1843beb57d"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/evidence_source_hashes.json",
+      "bytes": 4598,
+      "sha256": "98aa0ae537b986a709e569a4766cd7bcaebcbb5ceb71630dfaf5eb690242f337"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/frozen_visual_tokens.json",
+      "bytes": 77682,
+      "sha256": "b6589d80bd50f2f6ff21df1a480dcf8f8d9ba5daae6becbe9458a861ec9659e5"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/reference_asset_manifest.json",
+      "bytes": 28093,
+      "sha256": "6814fd48eeee57d7ae1b965f1b6184d73224f90cfb7e8d2e0305c91957c9c6bd"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/reference_conflicts.json",
+      "bytes": 1798,
+      "sha256": "c4b38a5071eddb38f506a2e21c39a9d0a8f2e01d48098d629d05a087119c54bc"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/reference_missing_assets.json",
+      "bytes": 1289,
+      "sha256": "04fe70f9c4efd552f4e82a080de4efa15e1a464e5f7d10834583ccc74cb5c84a"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/reports/FIXTURE_HUAWEI_EAC685C9_V1.md",
+      "bytes": 3686,
+      "sha256": "07e26f9e4679880d1720755a2c241ee9b772f287ff83537d1e44b158e2971acc"
+    },
+    {
+      "path": "artifacts/26kf_visual_reference_v1/source_asset_hash_verification.json",
+      "bytes": 20478,
+      "sha256": "9e94e1eec443dc8177f8783e4323103bfd40b94ac578e75c42bf9a138ad369df"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/01_CROSS_CONTRACT_REVIEW.md",
+      "bytes": 10714,
+      "sha256": "cd1aa5936b1a2b1ef29036b4967066ef96a7bb240b9a96c6392d78ffc98bdf45"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/02_RECOGNITION_RUNTIME_CONTRACT_V1.md",
+      "bytes": 8579,
+      "sha256": "a6b27578a9a6c96b0ba4dd6595eea5faa11602611b55d46d4117d3c5bc97a80e"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/03_RECOGNITION_RESULT_SNAPSHOT_CONTRACT_V1.md",
+      "bytes": 6640,
+      "sha256": "125ed4f09ef278a45de41f44ddcddd32a235a3d15f0bfb6dfd2fa944a7f83442"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/04_REVEAL_TIMELINE_CONTRACT_V1.md",
+      "bytes": 7358,
+      "sha256": "960d90154cd6d1b159582203836cad44fabe19c5ff23559bf6be575683920a87"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/05_ORB_TO_GLYPH_RENDERING_CONTRACT_V1.md",
+      "bytes": 6526,
+      "sha256": "84e2a65289b9850423fb3e75edf73266c47f7db0e21ead7aaa3479324467cb50"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/06_RESULT_HANDOFF_CONTRACT_V1.md",
+      "bytes": 6193,
+      "sha256": "c1f89229b0f523492f2b8446286d3ea84d73aca39d11ce2627617c4f328e9b42"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/07_RUNTIME_EVIDENCE_CONTRACT_V1.md",
+      "bytes": 8625,
+      "sha256": "38fbe6b619e270bba9c7b730c1d306446aa8997fb1061fb2c49b06979700025c"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/08_CODEX_CONTRACT_FREEZE_WORK_V1.md",
+      "bytes": 8612,
+      "sha256": "84108b33fe4ed560bad8ea09d6ef5e7988769e40601d96e12c67c949b1cff342"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/09_CROSS_CONTRACT_ACCEPTANCE_MATRIX.csv",
+      "bytes": 2789,
+      "sha256": "c729f0c4a0c88b3f45286c554570db21d639eee9708c55a591ae581c09a517b4"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/10_CONTRACT_REGISTRY.json",
+      "bytes": 4025,
+      "sha256": "9f7615784a875f24d0b1c82065daa68300c1c49fd10223c8599b5b6408eaa3a1"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/11_CHANGELOG.md",
+      "bytes": 2364,
+      "sha256": "5d21d8c2976ef1a24c091fd6d3dea5372c8a81dc471e3bb652c609620e860b33"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/12_NON_MODEL_GATE_DEADLINE_POLICY_V1.md",
+      "bytes": 9437,
+      "sha256": "49b3bf8de8244a169d7779647cd24c08063d3427d62de95f5d139fe932b08d93"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/CONTRACT_FREEZE_REPORT.md",
+      "bytes": 4391,
+      "sha256": "4c9deb9567ae6d152c3297930ca5d5d3e850e2fff74e3fdaca6652e0c32895c0"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/CONTRACT_MANIFEST.json",
+      "bytes": 4119,
+      "sha256": "c90fbd10675b57d28d18121a32ee3996b569c13961a180a96a9b8c5698a1b5c9"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/CONTRACT_SOURCE_INVENTORY.md",
+      "bytes": 7869,
+      "sha256": "eddfcf578646f546786df62edbeb88328eb3d4d6e8450a3577e67a635b466e87"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/README.md",
+      "bytes": 4713,
+      "sha256": "ad4334186d38f8723391e0190d061428b912ad04e11bb2c895e18d8e6476454f"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/SHA256SUMS",
+      "bytes": 1652,
+      "sha256": "1313c2238f175330e4595abf1aeb850df86009f52a3446aabf598fae1d8d03dd"
+    },
+    {
+      "path": "docs/contracts/yujian-ai-v2/validate_contract_package.py",
+      "bytes": 12046,
+      "sha256": "6ff532dd16a7555acf2dcbacaf614fdf671995dda5fd4af25e8406391429b1a6"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/00_MASTER_GOAL.md",
+      "bytes": 3595,
+      "sha256": "b55de81d7008fcabcce385fb1942b59160b0c2762c631c1d47cd3bed8d711369"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/01_FROZEN_PRODUCT_AND_VISUAL_CONTRACT.md",
+      "bytes": 5333,
+      "sha256": "a25d1aecdc72af0089279964cae66e88ec361b6b965f0dd8a75ac6be53ab7ee1"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/02_ARCHITECTURE_AND_TECHNICAL_CONTRACTS.md",
+      "bytes": 4536,
+      "sha256": "5aa52c676739c2e3f77635174fed0eaeb5f7daca9ddaaacc72a81176a947880e"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/03_HISTORICAL_ISSUE_LEDGER.md",
+      "bytes": 5138,
+      "sha256": "f5b8d5378cb0bb4a2011e52f7fc128111634e3189c734c930ecad136e097b451"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/04_REAL_DEVICE_EVIDENCE_ANALYSIS.md",
+      "bytes": 4344,
+      "sha256": "eedd4175c6a694a232119226a6b6acc3b1ed701b20f34fce5cba27268758b011"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/05_ROOT_CAUSE_HYPOTHESIS_REGISTER.md",
+      "bytes": 5090,
+      "sha256": "011dee0c94bef56c7116b5208514a0653ab25b33395f7a13458bc2ca070852ce"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/06_ACCEPTANCE_AND_METRICS.md",
+      "bytes": 5207,
+      "sha256": "70b810b340ef9a115e8afcbdffed2f13ebf09eec1ca0ccfa01872586058e6c98"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/07_ITERATION_HISTORY.md",
+      "bytes": 11434,
+      "sha256": "81a21ae31199428489eead5aa1b5ea2fc857bcdf1a5422cbf78237cd74490c1f"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/08_SOURCE_PROVENANCE_AND_AUTHORITY.md",
+      "bytes": 4631,
+      "sha256": "1dd0a14687a89d665863146f8553bc34fa67f5133bfe8f43d05207aab94e97c3"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/09_AUTONOMOUS_EXECUTION_PROTOCOL.md",
+      "bytes": 4120,
+      "sha256": "cf4a5626471e0805b27b23bf74b143579502e2876d12d82c4285efaa24550cd4"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/GOAL_STATUS.json",
+      "bytes": 7394,
+      "sha256": "8ceb2cb017b483a9fc68d52b72bb2ac696e6e55cc573b0ecc6bbcfe61fb21b31"
+    },
+    {
+      "path": "docs/goals/YUJIAN_MASTER_GOAL_CONTRACT/README.md",
+      "bytes": 2596,
+      "sha256": "4a75f94e1d6cd4216abf679214b24e83cb15c7612d3e8991a67f883f19047bba"
+    },
+    {
+      "path": "docs/visual/v3/26kf/26KF_RUNTIME_TRACE_MATRIX_V2.json",
+      "bytes": 30737,
+      "sha256": "267c8da7c773f0605d3aed694e71942db38510294812dffd3b1a64863321ba3f"
+    },
+    {
+      "path": "docs/visual/v3/26kf/PR346_REAL_MASK_6CC5FAA0_FINDINGS.md",
+      "bytes": 1886,
+      "sha256": "3b0f56b963378e739fd392eff9abeab394436255af219d33a3e5b333b63ca5f4"
+    },
+    {
+      "path": "docs/visual/v3/26kf/YuJian_26KF_真机逐帧对照审计_V2.xlsx",
+      "bytes": 34488,
+      "sha256": "47528a00d5937fdd8d819eee4a1362425b14adbc015822d8bb7bf0621094ba63"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3A_GATE_REPORT.md",
+      "bytes": 4147,
+      "sha256": "b5605a435b70833b5aa85a0d4edf6c6f0dec18594409f5ad5c20e32231a2bc38"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3A_RENDER_OWNER_AUDIT.md",
+      "bytes": 3009,
+      "sha256": "8a373ed6e006465df55b96cf25e19f37d57d84b42b9bbe8d1cecaaa11e7da4d2"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3A_RENDER_RESULT_SCHEMA.md",
+      "bytes": 3018,
+      "sha256": "51046f18e70941a502dde09543ed9ccf472476e75e9feac85248d464214650a7"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3BC_IMPLEMENTATION_REPORT.md",
+      "bytes": 2740,
+      "sha256": "c5f2be905cd9b9fcd686cb7575f518c4996dfbc648c6d4e68dff26e184798589"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3BC_PARAMETER_SNAPSHOT.json",
+      "bytes": 570,
+      "sha256": "bd129bc62e7641a6abeed7821ce0541ff09d372e6ed787ef9a411f6cfb370ce5"
+    },
+    {
+      "path": "docs/visual/v3/stage3/V3_STAGE3BC_VISUAL_QA.md",
+      "bytes": 977,
+      "sha256": "f0b57cbdce43124e530f810399ed5d2fe84f350bfc6098a8c2db589c071ecd6c"
+    },
+    {
+      "path": "docs/work-p0-v1.2/APK_DELIVERY_REPORT.md",
+      "bytes": 1353,
+      "sha256": "e564c67d445b4cf81be43a615c849c5cdb2207a6da73c2055a0d966c0e479be9"
+    },
+    {
+      "path": "docs/work-p0-v1.2/FISH_PATH_GATE_REPORT.md",
+      "bytes": 996,
+      "sha256": "712efe742f5df803d1872df5e731a909eacdc7c31247eed1019f69c4f2f843be"
+    },
+    {
+      "path": "docs/work-p0-v1.2/FIVE_ROUND_REGRESSION_REPORT.md",
+      "bytes": 1172,
+      "sha256": "48cb6ec59ca84d001b15fb7d72f62ba48b717e0f166528cf5266f4d723ba0517"
+    },
+    {
+      "path": "docs/work-p0-v1.2/FULL_COMPARISON_REPORT.md",
+      "bytes": 2527,
+      "sha256": "191445ae1965ddc2f056e87433f17dac4e3cf1c8f2d253b6125e3e812ecfc864"
+    },
+    {
+      "path": "docs/work-p0-v1.2/HOSTED_RUNTIME_REPORT.md",
+      "bytes": 1473,
+      "sha256": "2a2be79cc5ebe5248d7c927381ea624d0be7de8cff2a61cfbc9a41f4bdbd3c51"
+    },
+    {
+      "path": "docs/work-p0-v1.2/NATIVE_MEMORY_REPORT.md",
+      "bytes": 2235,
+      "sha256": "83141c44eabb9b8347dfc051c281fbf3a6d4c1f76092c2de658751224d85fec4"
+    },
+    {
+      "path": "docs/work-p0-v1.2/PERFORMANCE_AB_REPORT.md",
+      "bytes": 2469,
+      "sha256": "8ce48afa43370cd8914a390a6ffd7a4530603b9c9d7d56901f77ba31b2f1fae9"
+    },
+    {
+      "path": "docs/work-p0-v1.2/PRODUCTION_FUSION_REPORT.md",
+      "bytes": 1377,
+      "sha256": "922de5ee82891e43ed6e382601176fb53df7dde11acce10351827f38d40c66e3"
+    },
+    {
+      "path": "docs/work-p0-v1.2/ROOT_CAUSE_MATRIX.md",
+      "bytes": 3062,
+      "sha256": "47f9d5e1668f526d1f2829a3fe258b082b6e2ad8ff8146229dc72b3e84eb08fc"
+    },
+    {
+      "path": "docs/work-p0-v1.2/SOURCE_LOCK.md",
+      "bytes": 2526,
+      "sha256": "ee48d347c8be73e4a7fcd70eaeb00707c54a59e74ea56ec4376a34a228e0ec37"
+    },
+    {
+      "path": "docs/work-p0-v1.2/benchmark/FULL_COMPARISON_MATRIX.csv",
+      "bytes": 8475,
+      "sha256": "b5746b42f505408b3df45a36d10a9aebff0c61f17e832dc80b8c085a4f7f1c1a"
+    },
+    {
+      "path": "docs/work-p0-v1.2/evidence/model_manifest.json",
+      "bytes": 2769,
+      "sha256": "4625a7865d684b3d9ee172088c8d276e3c7a1f35f930d3cdf498fa17a0140e12"
+    },
+    {
+      "path": "docs/work-p0-v1.2/evidence/model_sha256.json",
+      "bytes": 2784,
+      "sha256": "2965b5117121780f116e1ab04f3ba23569c7dd6fdb6fd8064a1fb41a9a9f2f4a"
+    },
+    {
+      "path": "docs/work-p0-v1.2/final-report.md",
+      "bytes": 6855,
+      "sha256": "caecc0a8004cb95d45e57d0cba0ade2fee73a06c499b3ea69e2a5470650e13b2"
+    },
+    {
+      "path": "models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx",
+      "bytes": 3753998,
+      "sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
+    },
+    {
+      "path": "models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite",
+      "bytes": 6244908,
+      "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
+    },
+    {
+      "path": "recognition-ui/src/main/res/drawable-nodpi/ai_orb_camera_activated_v1.webp",
+      "bytes": 24064,
+      "sha256": "f8114d5d6d1b2211ce3527e849b07ed9434d8d102f88b247bac28aa2eaea870a"
+    },
+    {
+      "path": "recognition-ui/src/main/res/drawable-nodpi/capture_button_main_v1.png",
+      "bytes": 58154,
+      "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
+    },
+    {
+      "path": "recognition-ui/src/main/res/drawable-nodpi/processing_water_core_v1.webp",
+      "bytes": 27632,
+      "sha256": "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09"
+    },
+    {
+      "path": "recognition-ui/src/main/res/drawable/image_error_v12.xml",
+      "bytes": 939,
+      "sha256": "fb86a7df2aef5c48e31289e9b30f5a5bfe254feddd66fb50423834f174ff0fd6"
+    },
+    {
+      "path": "recognition-ui/src/test/resources/evidence/original_mask_fixture.png",
+      "bytes": 301,
+      "sha256": "fc835e0018a3213aa24a4ff09072155849e27292132d9f95a4f87077ab91176a"
+    },
+    {
+      "path": "recognition-ui/src/test/resources/evidence/representative_checkpoint_1080x2400_q92.webp",
+      "bytes": 708872,
+      "sha256": "6041826e13e611a00ff519208b4cbf72c089b03277b40520f427dc45e19d8221"
+    },
+    {
+      "path": "recognition-ui/src/test/resources/recognition/FIXTURE_HUAWEI_EAC685C9_V1.json",
+      "bytes": 18770,
+      "sha256": "f9616c11a6755fa6df2e1629c3310a7ca30fe5db1f134be9811661db3bce9115"
+    },
+    {
+      "path": "recognition-ui/src/test/resources/recognition/stage10_failure_5344335d6a51.json",
+      "bytes": 2025,
+      "sha256": "c9639178d56e719cf5006f8620a5051ffc9d2d7fbac0212c47e5f64610cd6e77"
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+flowchart TD
+    %% Work P0 V1.1 — Frozen Non-Model Gate & Business Stage Dependency Graph
+    %% Source of truth: RecognitionGateDeadlinePolicyV1 + RecognitionSceneGateRequirements
+
+    subgraph ModelPipeline["Model & Photo Pipeline (ModelClock, shared 60,000ms Attempt Deadline)"]
+        PHOTO["Photo Normalize\n(RecognitionImageStore)\nPhotoIdentity"]
+        DET["Detector ONNX\n(det_fish_yolox_tiny_v1)"]
+        CLS["Classifier TFLite\n(fish_classifier.tflite)"]
+        ENC["SlimSAM Vision Encoder\n(slimsam_vision_encoder_qint8)"]
+        DEC["SlimSAM Mask Decoder\n(slimsam_mask_decoder_qint8)"]
+        MASK_TERM["Unified Mask Terminal State\nPENDING -> RUNNING -> READY_TRUSTED | READY_UNTRUSTED | FAILED | TIMED_OUT | CANCELLED"]
+        PHOTO --> DET
+        DET -->|"valid fish bbox"| CLS
+        DET -->|"valid fish bbox (parallel)"| ENC
+        ENC -->|"photo embedding + prompt + decoder READY"| DEC
+        DEC --> MASK_TERM
+    end
+
+    subgraph GateDAG["Frozen Non-Model Gate DAG (RecognitionGateDeadlinePolicyV1, max 10,000ms cumulative wait)"]
+        G_PFF["PHOTO_FIRST_FRAME\n3000ms / 2 retries\nKF02"]
+        G_PG["PROCESSING_GEOMETRY\n2000ms / 1 retry\nKF02"]
+        G_OA["ORB_ANCHOR\n1500ms / 1 retry\nKF03"]
+        G_RR["RELEASE_RENDER\n1500ms / 2 retries\nKF04"]
+        G_PAR["PERIMETER_ARRIVAL_RENDER\n1500ms / 2 retries\nKF06-07"]
+
+        G_RD["REVEAL_DECISION\n1000ms / 0 retries\nKF09"]
+        G_MCP["MASK_CONTOUR_PSTAR\n2000ms / 0 retries\nKF08-09"]
+        G_PB["PATH_BOUND\n2000ms / 1 retry\nDual-End Commit"]
+        G_OORP["ORB_ONLY_RETURN_PATH\n1500ms / 1 retry\nOPTIONAL"]
+
+        G_CR["CONTOUR_RENDER\n1500ms / 2 retries\nKF10-12"]
+        G_FGR["FISH_GOLD_RENDER\n1500ms / 2 retries\nKF13 + 1000ms Stability"]
+        G_RETR["RETURN_RENDER\n2000ms / 2 retries\nKF14"]
+
+        G_GP["GLYPH_PATH\n2500ms / 1 retry\nReal Font Path"]
+        G_OTG["ORB_TO_GLYPH_RENDER\n2000ms / 2 retries\nKF15-17"]
+        G_GRNS["GLYPH_REVEAL_NAME_STABLE\n2000ms / 2 retries\nKF18-20 (13.1)"]
+
+        G_RHG["RESULT_HOST_GEOMETRY\n3000ms / 2 retries\nAsync Host Layout"]
+        G_PS["PHOTO_SETTLE\n2000ms / 1 retry\nKF21 (13.2)"]
+        G_HA["HANDOFF_ACK\n1000ms / 0 retries\nKF22 (13.3)\nArmed at 13.2->13.3"]
+        G_SOT["SCENE_OWNER_TRANSFER\n1000ms / 0 retries\nKF22 Atomic Owner Move"]
+        G_RIA["RESULT_INFO_ARRIVAL\n1500ms / 1 retry\nKF23 (13.4)"]
+        G_RSS["RESULT_SCENE_STABLE\n2000ms / 1 retry\nKF24 (13.5)"]
+        G_RSR["RESIDUE_SETTLE_RENDER\n1500ms / 2 retries\nKF24 Canvas Receipt"]
+        G_PC["PIXELCOPY_CAPTURE\n1500ms / 0 retries\nOBSERVATIONAL ONLY"]
+
+        G_PFF --> G_PG
+        G_PG --> G_OA
+        G_OA --> G_RR
+        G_RR --> G_PAR
+
+        G_RD --> G_PB
+        G_MCP --> G_PB
+        G_RD --> G_OORP
+        G_MCP --> G_CR
+        G_PB --> G_FGR
+
+        G_PB -.->|"anyOf (FULL_REVEAL)"| G_RETR
+        G_OORP -.->|"anyOf (ORB_ONLY)"| G_RETR
+
+        G_RETR --> G_OTG
+        G_GP --> G_OTG
+        G_OTG --> G_GRNS
+
+        G_HA --> G_SOT
+        G_SOT --> G_RIA
+        G_RIA --> G_RSS
+    end
+
+    CLS --> G_RD
+    CLS --> G_GP
+    MASK_TERM --> G_MCP
+    MASK_TERM --> G_RD
+    G_PAR -.->|"Stage 05 join"| G_PB
+    G_FGR -.->|"1000ms stability complete -> Stage 10"| G_RETR
+    G_RHG -.->|"Result host ready"| G_PS
+    G_PS -.->|"13.2 complete -> arm HANDOFF_ACK"| G_HA
+    G_RSR -.->|"Required for 13.5"| G_RSS

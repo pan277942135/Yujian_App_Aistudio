@@ -1,0 +1,82 @@
+{
+  "asset_revision": "HOME_EMPTY_ASSETS_V2.2_FISHING",
+  "asset_root": "empty_home_runtime_v2",
+  "camera": [
+    "camera/camera_button_base.png",
+    "camera/camera_gold_rim_mask.png",
+    "camera/camera_breath_glow.png"
+  ],
+  "design_version": "Empty_Home_Final_Design_V2",
+  "dynamic": [
+    "dynamic/cloud.png",
+    "dynamic/sun_beam_mask.png",
+    "dynamic/particle_mask.png",
+    "dynamic/rod.png",
+    "dynamic/line.png",
+    "dynamic/bobber.png",
+    "dynamic/bobber_reflection.png",
+    "dynamic/ripple_mask.png"
+  ],
+  "excludes": [
+    "frozen_source",
+    "validation",
+    "proof",
+    "preview",
+    "mp4",
+    "gif"
+  ],
+  "reference_canvas": [
+    1080,
+    1920
+  ],
+  "sha256": {
+    "camera/camera_breath_glow.png": "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e",
+    "camera/camera_button_base.png": "2d15c1bfa187aecb0d7c572235f9e28476a39f341c9df468012066efc9bec69d",
+    "camera/camera_gold_rim_mask.png": "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d",
+    "dynamic/bobber.png": "2878f57c5e2ec9fab34230f985bb2ae3474270b2444a6d5621dba0679ea976ae",
+    "dynamic/cloud.png": "73fd9b549c5d81ccdddca813e2491436e49f48db317d4584c5399893890bb4b3",
+    "dynamic/line.png": "3979a8b8aad8962f59be722b71665ff7b3428c1019c97e39319047b2bb420ca2",
+    "dynamic/particle_mask.png": "c5d7cd1946cb5553db95283ba6a2ece7676b570abe986f8dcafde546fc2b6c52",
+    "dynamic/ripple_mask.png": "252fedfe3952559c8908686cb09c4f6812745b17200355f253c43915794b381d",
+    "dynamic/rod.png": "d79a848c396168343148e9ce690a2934ce11d56332d05b5677c71c9131adb00c",
+    "dynamic/sun_beam_mask.png": "9a200b932b88959024891ed3fbeb536a51ec98186f462b7eb0762ade3ed2d337",
+    "static/scene_base.webp": "bea927920ec277f97bee88a52786bfd930ad7d276e34b5b0ee7645560f8c8fd5",
+    "dynamic/bobber_reflection.png": "e9cd8132e08149c57f0af85d86a1c15b42bbb325ef3a9789b5b6a5cf40ae0b05"
+  },
+  "static": [
+    "static/scene_base.webp"
+  ],
+  "visual_revision": "V2.2",
+  "approved_visual_sha256": "3071481ed7e58106381cdd5321267792491c21fd1a357e4362db1dad8e08e7ec",
+  "authority_manifest": "shared/contracts/authority_manifest.json",
+  "contract_sha256": {
+    "authority_manifest.json": "796961d61ef89a101fff0af9ad3e43b1dffb97df12ab69dfbed74f535b4c03df",
+    "anchor_contract.json": "c74cea419cfb7e7c3df995a47a49ae2abd34a6f51dc98ab4278dedbe07b5be9f",
+    "responsive_mapping_contract.json": "9a46e9efd3a11c4ea4c5acaf70f6bba501e50aba8a2fa8057f614f58eb6e1552",
+    "layer_contract.json": "9de69000f07b631636d27e1df547e2082a3d6cf9c5957492b589c7a5c68e85f8",
+    "motion_contract.json": "1d8c54988de601326c676fab52baa54c6579671bb1611e9f103261db2120090c",
+    "haptic_contract.json": "073e38c13fa50847bb87e0a53721cda611dd00a008288eddd55a8b4315454e7d",
+    "hero_asset_contract.json": "06cb7d55d073300fac3c24c426ce27f40b20cd82d3ead3a8e4f791c9cdf79a89",
+    "w5_runtime_candidate_geometry.json": "ad91e92a256b5933f6f0739f838a81742349c278fb162e33b561eee75bd0a0a0"
+  },
+  "current_contracts": [
+    "authority_manifest.json",
+    "anchor_contract.json",
+    "responsive_mapping_contract.json",
+    "layer_contract.json",
+    "motion_contract.json",
+    "haptic_contract.json",
+    "hero_asset_contract.json",
+    "w5_runtime_candidate_geometry.json"
+  ],
+  "hero_resource": {
+    "design_path": "design/pages/home/empty_home/shared/assets/hero/empty_home_hero_v2_2.png",
+    "runtime_resource_path": "app/src/main/res/drawable-nodpi/empty_home_title_v2.png",
+    "dimensions_px": [
+      625,
+      311
+    ],
+    "sha256": "36b7ad90c6b685d286ba54ef92659f58bfb5e28b29824848c6cfded06ecf4cf5",
+    "render_content_scale": "FIT"
+  }
+}
