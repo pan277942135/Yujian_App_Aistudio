@@ -176,8 +176,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val activityContext = LocalContext.current
     val context = LocalContext.current.applicationContext
     val revealSessionStore: RecognitionRevealSessionStore = viewModel()
+    val gateIdentityProviderRef = remember(revealSessionStore) {
+        java.util.concurrent.atomic.AtomicReference<((RecognitionGateId) -> RecognitionGateIdentity?)?>(null)
+    }
     val diagnosticPlaybackController = remember(revealSessionStore) {
-        SceneMotionCoordinator(monotonicClockMs = { SystemClock.uptimeMillis() })
+        SceneMotionCoordinator(
+            monotonicClockMs = { SystemClock.uptimeMillis() },
+            gateIdentityProvider = { gateId -> gateIdentityProviderRef.get()?.invoke(gateId) },
+        )
     }
     val pathBindingCommitCoordinator = remember(revealSessionStore) { RecognitionPathBindingCommitCoordinator() }
     var diagnosticReturnRevision by remember(revealSessionStore) { mutableIntStateOf(0) }
@@ -286,6 +292,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             },
         )
     }
+    // Producer receipts must quote the same pinned identity the Gate control plane armed with.
+    gateIdentityProviderRef.set { gateId -> gateIdentity(gateId) }
     fun armRecognitionGate(gateId: RecognitionGateId, blocksAutoPlayback: Boolean = true): Boolean {
         val tracker = gateDeadlineTracker ?: return false
         val identity = gateIdentity(gateId) ?: return false

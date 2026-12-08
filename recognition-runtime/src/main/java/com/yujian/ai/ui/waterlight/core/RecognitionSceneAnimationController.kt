@@ -74,6 +74,12 @@ data class RecognitionFishStabilitySnapshot(
 class RecognitionSceneAnimationController(
     private val minVisibleMs: Map<RecognitionSceneStage, Long> = DEFAULT_MIN_VISIBLE_MS,
     private val monotonicClockMs: (() -> Long)? = null,
+    /**
+     * Same identity source the Gate control plane pins when it arms a Gate. Producer receipts quote
+     * these fields verbatim, so a Gate armed with a committed Result snapshot identity can still be
+     * satisfied by this controller. Null keeps the previous behavior (no snapshot dimension).
+     */
+    private val gateIdentityProvider: ((RecognitionGateId) -> RecognitionGateIdentity?)? = null,
 ) {
     var mode: ScenePlaybackMode = ScenePlaybackMode.AUTO
         private set
@@ -225,6 +231,8 @@ class RecognitionSceneAnimationController(
     private var residueRenderReceipt: RecognitionResidueRenderReceipt? = null
     private var failed = false
     private var gateProducerReceiptSequence = 0L
+    /** Gate-pinned snapshot identity; first use wins so the Gate arm and its receipts stay comparable. */
+    private val pinnedGateIdentities = mutableMapOf<RecognitionGateId, RecognitionGateIdentity>()
     private val completedEnergyRenderGates = mutableSetOf<RecognitionGateId>()
     private var acceptedRevealDecisionGate: RecognitionRevealDecisionState? = null
     private var acceptedMaskContactPathReceiptId: String? = null
@@ -312,6 +320,7 @@ class RecognitionSceneAnimationController(
     ) {
         this.identity = identity
         resetClockState(nowMs)
+        clearPinnedGateIdentities()
         photoFirstFrameCommitted = false
         photoFirstFrameReceiptAccepted = false
         firstFrameCommittedTimestampMs = null
@@ -330,6 +339,7 @@ class RecognitionSceneAnimationController(
     fun reset(nowMs: Long) {
         identity = null
         resetClockState(nowMs)
+        clearPinnedGateIdentities()
         photoFirstFrameCommitted = true
         photoFirstFrameReceiptAccepted = false
         firstFrameCommittedTimestampMs = nowMs
@@ -342,6 +352,7 @@ class RecognitionSceneAnimationController(
     fun cancelSession() {
         identity = null
         resetClockState(0L)
+        clearPinnedGateIdentities()
         photoFirstFrameCommitted = false
         photoFirstFrameReceiptAccepted = false
         firstFrameCommittedTimestampMs = null
@@ -2571,6 +2582,7 @@ class RecognitionSceneAnimationController(
     ): Boolean {
         val active = identity ?: return false
         val observer = gateProducerObserver ?: return false
+        val gateIdentity = pinGateIdentity(gateId)
         val spec = RecognitionGateDeadlinePolicyV1.spec(gateId)
         val receiptSeq = ++gateProducerReceiptSequence
         return observer(
@@ -2582,19 +2594,33 @@ class RecognitionSceneAnimationController(
                 attemptId = active.attemptId,
                 photoId = active.imageId,
                 photoIdentityHash = active.photoSha256.orEmpty(),
-                snapshotId = snapshotId,
-                snapshotContentHash = snapshotContentHash,
+                snapshotId = snapshotId ?: gateIdentity?.snapshotId,
+                snapshotContentHash = snapshotContentHash ?: gateIdentity?.snapshotContentHash,
                 sourceEventId = "${active.attemptId}:${gateId.name}:$receiptSeq:$sourceEvent",
                 stageId = stage.name,
                 kfId = kfId,
                 geometryVersion = geometryVersion,
                 contentHash = contentHash,
-                viewportIdentity = viewportIdentity,
+                viewportIdentity = viewportIdentity ?: gateIdentity?.viewportIdentity,
                 monotonicTimestampMs = nowMs.coerceAtLeast(0L),
                 resultStatus = resultStatus,
                 measuredAtMonotonicMs = measuredAtMonotonicMs,
             ),
         )
+    }
+
+    /**
+     * Reads the Gate-pinned identity once per gate. The provider is the same source the control
+     * plane used to arm the Gate; later snapshot replacement must not move an armed Gate's identity.
+     */
+    private fun pinGateIdentity(gateId: RecognitionGateId): RecognitionGateIdentity? {
+        val provided = gateIdentityProvider?.invoke(gateId)
+        if (provided != null) pinnedGateIdentities.putIfAbsent(gateId, provided)
+        return pinnedGateIdentities[gateId] ?: provided
+    }
+
+    private fun clearPinnedGateIdentities() {
+        pinnedGateIdentities.clear()
     }
 
     private fun closeCurrentStage(endedAtMs: Long, sequence: Long) {

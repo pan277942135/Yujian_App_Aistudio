@@ -492,6 +492,9 @@ fun RecognitionResultOpticalLayer(
                     diagnosticPlaybackController?.onResidueRenderComplete(receipt, resultSceneIdentity) ?: true
                 } else false
             },
+            onOrbReturnReceiptPrecheck = { payload ->
+                recognitionEvidenceRecorder?.recordGateDiagnostic("ORB_RETURN_RECEIPT_PRECHECK", payload)
+            },
         )
         if (diagnosticUiAvailable) {
             val playback = requireNotNull(diagnosticPlaybackController)

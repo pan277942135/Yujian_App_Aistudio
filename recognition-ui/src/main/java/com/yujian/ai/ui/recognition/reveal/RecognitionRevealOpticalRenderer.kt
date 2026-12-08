@@ -69,6 +69,8 @@ fun RecognitionRevealOpticalOverlay(
     onOrbCoreDissolveRendered: ((RecognitionOrbCoreDissolveReceipt) -> Boolean)? = null,
     onOrbReturnRenderComplete: ((RecognitionOrbReturnRenderReceipt) -> Boolean)? = null,
     onResidueRenderComplete: ((RecognitionResidueRenderReceipt) -> Boolean)? = null,
+    /** Read-only diagnostics: emitted once when the ORB_RETURN receipt gate is reached but blocked. */
+    onOrbReturnReceiptPrecheck: ((Map<String, Any?>) -> Unit)? = null,
 ) {
     val frame = frameState.value
     val sourceBitmap = bitmap ?: return
@@ -256,6 +258,9 @@ fun RecognitionRevealOpticalOverlay(
         handoff.key, sceneIdentity, waterLightFrame?.geometryVersion, activeReturnSegments,
     ) { Handler(Looper.getMainLooper()) }
     val latestOnOrbReturnRenderComplete = androidx.compose.runtime.rememberUpdatedState(onOrbReturnRenderComplete)
+    val orbReturnPrecheckReported = remember(
+        handoff.key, sceneIdentity, waterLightFrame?.geometryVersion, activeReturnSegments,
+    ) { AtomicBoolean(false) }
     androidx.compose.runtime.DisposableEffect(residueReceiptHandler, handoff.key, sceneIdentity) {
         onDispose { residueReceiptHandler.removeCallbacksAndMessages(null) }
     }
@@ -574,15 +579,36 @@ fun RecognitionRevealOpticalOverlay(
                     returnPathCoverage?.fullyCoveredSegmentCount() ?: 0
                 else -> 0
             }
-            if (frame.stage == RecognitionSceneStage.ORB_RETURN &&
+            val expectedSegmentCount = if (trustedReturnPath != null) 3 else 1
+            val receiptConditionsMet = frame.stage == RecognitionSceneStage.ORB_RETURN &&
                 frame.stageProgress >= .999f && frame.transferProgress >= .999f &&
                 returnPathCanvasSubmitted && orbReturnMeasure?.length?.let { it > 1f } == true &&
-                renderedReturnSegmentCount == (if (trustedReturnPath != null) 3 else 1) &&
+                renderedReturnSegmentCount == expectedSegmentCount &&
                 terminalReturnEvent != null && sceneIdentity != null &&
-                !orbReturnReceiptAccepted.get() && orbReturnReceiptInFlight.compareAndSet(false, true)
+                !orbReturnReceiptAccepted.get()
+            if (frame.stage == RecognitionSceneStage.ORB_RETURN && frame.stageProgress >= .999f &&
+                !receiptConditionsMet && orbReturnPrecheckReported.compareAndSet(false, true)
+            ) {
+                onOrbReturnReceiptPrecheck?.invoke(
+                    mapOf(
+                        "stageProgress" to frame.stageProgress,
+                        "transferProgress" to frame.transferProgress,
+                        "canvasSubmitted" to returnPathCanvasSubmitted,
+                        "measureLength" to (orbReturnMeasure?.length ?: -1f),
+                        "renderedSegments" to renderedReturnSegmentCount,
+                        "expectedSegments" to expectedSegmentCount,
+                        "hasTerminalEvent" to (terminalReturnEvent != null),
+                        "hasSceneIdentity" to (sceneIdentity != null),
+                        "eventGeometryVersion" to terminalReturnEvent?.geometryVersion,
+                        "frameGeometryVersion" to waterLightFrame?.geometryVersion,
+                        "eventLevel" to terminalReturnEvent?.level,
+                    ),
+                )
+            }
+            if (receiptConditionsMet && orbReturnReceiptInFlight.compareAndSet(false, true)
             ) {
                 val receipt = RecognitionOrbReturnRenderReceipt(
-                    identity = sceneIdentity,
+                    identity = requireNotNull(sceneIdentity),
                     stage = frame.stage,
                     pathId = requireNotNull(terminalReturnEvent.pathId),
                     maskSha256 = terminalReturnEvent.pathMaskSha256,
