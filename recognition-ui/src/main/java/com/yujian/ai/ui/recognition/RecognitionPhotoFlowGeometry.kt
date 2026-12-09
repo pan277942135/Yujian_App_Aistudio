@@ -12,7 +12,10 @@ data class RecognitionPhotoFlowPlan(
     val statusPanelTopPx: Float,
     val statusCenterXPx: Float,
     val orbCenterYPx: Float,
+    /** Final Orb core diameter in px — the single source shared by render, energy anchor and evidence. */
     val orbCoreSizePx: Float,
+    /** Transparent outer halo added around the core; shared by geometry and AIOrbCore container. */
+    val orbOuterPaddingPx: Float,
     val landscape: Boolean,
 )
 
@@ -35,8 +38,12 @@ fun planRecognitionPhotoFlow(
     require(sourceWidth > 0 && sourceHeight > 0)
     require(viewportWidthPx > 0f && viewportHeightPx > 0f && density > 0f)
 
-    val compact = viewportHeightPx / density < 600f || viewportWidthPx / density < 360f
+    val heightDp = viewportHeightPx / density
+    val widthDp = viewportWidthPx / density
+    val compact = heightDp < 600f || widthDp < 360f
     val landscape = viewportWidthPx > viewportHeightPx
+    // Large phones get the biggest Orb; compact phones still get a dominant hero Orb.
+    val largeScreen = !compact && (widthDp >= 400f || heightDp >= 840f)
     val margin = (if (compact) 12f else 16f) * density
     val contentLeft = maxOf(safeLeftPx, margin)
     val contentRight = minOf(viewportWidthPx - safeRightPx, viewportWidthPx - margin)
@@ -47,18 +54,37 @@ fun planRecognitionPhotoFlow(
     val navHeight = (if (compact) 44f else 48f) * density
     val navGap = (if (compact) 12f else 16f) * density
     val panelGap = (if (compact) 20f else 28f) * density
-    val orbCore = (if (compact) 68f else 80f) * density
-    val orbOuter = orbCore + 28f * density
-    val statusHeight = 24f * density * fontScale.coerceIn(1f, 2f)
+    // P0 V1.0 — three responsive Orb tiers (core diameter). Large phones: 120dp,
+    // regular phones: 112dp, compact phones: 96dp. This is the single size source.
+    val targetOrbCore = (if (compact) 96f else if (largeScreen) 120f else 112f) * density
+    val orbOuterPaddingPx = 28f * density
+    // Status area now hosts one main line + a three-stage progress row (bar + labels).
+    val effectiveFontScale = fontScale.coerceIn(1f, 2f)
+    val statusHeight = (12f + 36f * effectiveFontScale) * density
     val statusGap = 12f * density
     val bottomGap = (if (compact) 16f else 24f) * density
     val targetTop = contentTop + navHeight + navGap
     val photoWidth = if (landscape) (contentWidth * .62f - 12f * density).coerceAtLeast(1f) else contentWidth
+    val targetOuterPx = targetOrbCore + orbOuterPaddingPx
+    val minPhotoHeight = (if (compact) 88f else 104f) * density
+    // Clamp the Orb only when real space is insufficient — shrink the photo first,
+    // never let the Orb collide with the status text or the bottom safe area.
+    val orbOuter = if (landscape) {
+        val sideRegion = (contentWidth * .38f - 16f * density).coerceAtLeast(1f)
+        minOf(targetOuterPx, sideRegion)
+    } else {
+        val verticalBudget = (contentBottom - targetTop - panelGap - statusHeight - statusGap - bottomGap)
+            .coerceAtLeast(1f)
+        val maxOuterForPhoto = verticalBudget - minPhotoHeight
+        minOf(targetOuterPx, maxOf(maxOuterForPhoto, orbOuterPaddingPx + 64f * density))
+    }
+    val orbCore = (orbOuter - orbOuterPaddingPx).coerceAtLeast(64f * density)
     val maxTargetHeight = if (landscape) {
         minOf(contentHeight * .72f, contentBottom - targetTop - 12f * density).coerceAtLeast(1f)
     } else {
         minOf(contentHeight * (if (compact) .50f else .56f),
-            contentBottom - targetTop - panelGap - statusHeight - statusGap - orbOuter - bottomGap).coerceAtLeast(1f)
+            contentBottom - targetTop - panelGap - statusHeight - statusGap - orbCore - orbOuterPaddingPx - bottomGap)
+            .coerceAtLeast(1f)
     }
     val fitted = calculateRecognitionImageTransform(
         containerWidth = photoWidth,
@@ -120,6 +146,7 @@ fun planRecognitionPhotoFlow(
         statusCenterXPx = statusCenterX,
         orbCenterYPx = orbCenterY,
         orbCoreSizePx = orbCore,
+        orbOuterPaddingPx = orbOuterPaddingPx,
         landscape = landscape,
     )
 }

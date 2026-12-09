@@ -30,6 +30,83 @@ class RecognitionProcessingVisualTokensTest {
         )
     }
 
+    // P0 V1.0 — frozen three-stage user progress, driven only by real business signals.
+    @Test
+    fun threeStageStateFollowsFrozenCopyAndStageOrder() {
+        assertEquals(
+            "图片识别中...",
+            recognitionThreeStageState(false, RecognitionPhase.CAPTURED, false, false).label,
+        )
+        assertEquals(
+            "图片识别中...",
+            recognitionThreeStageState(false, RecognitionPhase.DETECTING, false, false).label,
+        )
+        assertEquals(
+            "鱼体定位中...",
+            recognitionThreeStageState(false, RecognitionPhase.DETECTING, true, false).label,
+        )
+        assertEquals(
+            "鱼体定位中...",
+            recognitionThreeStageState(false, RecognitionPhase.OUTLINE, true, false).label,
+        )
+        // Reaching OUTLINE without an explicit box snapshot must never regress to IMAGE.
+        assertEquals(
+            "鱼体定位中...",
+            recognitionThreeStageState(false, RecognitionPhase.OUTLINE, false, false).label,
+        )
+        assertEquals(
+            "鱼类确认中...",
+            recognitionThreeStageState(false, RecognitionPhase.CLASSIFYING, true, false).label,
+        )
+        assertEquals(
+            "鱼类确认中...",
+            recognitionThreeStageState(false, RecognitionPhase.RESULT, true, false).label,
+        )
+        assertEquals(
+            "鱼类确认中...",
+            recognitionThreeStageState(false, RecognitionPhase.RESULT, true, true).label,
+        )
+        assertEquals(
+            "识别未完成",
+            recognitionThreeStageState(true, RecognitionPhase.OUTLINE, true, false).label,
+        )
+    }
+
+    @Test
+    fun threeStageCompletedCountsNeverRegressOrFabricate() {
+        assertEquals(0, recognitionThreeStageState(false, RecognitionPhase.CAPTURED, false, false).naturalCompletedStages)
+        assertEquals(0, recognitionThreeStageState(false, RecognitionPhase.DETECTING, false, false).naturalCompletedStages)
+        assertEquals(1, recognitionThreeStageState(false, RecognitionPhase.DETECTING, true, false).naturalCompletedStages)
+        assertEquals(1, recognitionThreeStageState(false, RecognitionPhase.OUTLINE, true, false).naturalCompletedStages)
+        assertEquals(1, recognitionThreeStageState(false, RecognitionPhase.OUTLINE, false, false).naturalCompletedStages)
+        assertEquals(2, recognitionThreeStageState(false, RecognitionPhase.CLASSIFYING, true, false).naturalCompletedStages)
+        assertEquals(2, recognitionThreeStageState(false, RecognitionPhase.RESULT, true, false).naturalCompletedStages)
+        assertEquals(3, recognitionThreeStageState(false, RecognitionPhase.RESULT, true, true).naturalCompletedStages)
+        val failed = recognitionThreeStageState(true, RecognitionPhase.CLASSIFYING, true, false)
+        assertEquals(0, failed.naturalCompletedStages)
+        org.junit.Assert.assertTrue(failed.failed)
+        assertEquals(listOf("图片识别", "鱼体定位", "鱼类确认"), RecognitionUserProgressCopy.STAGE_LABELS)
+    }
+
+    @Test
+    fun threeStageProgressNeverRegressesThroughRealPipeline() {
+        val pipeline = listOf(
+            recognitionThreeStageState(false, RecognitionPhase.CAPTURED, false, false),
+            recognitionThreeStageState(false, RecognitionPhase.DETECTING, false, false),
+            recognitionThreeStageState(false, RecognitionPhase.DETECTING, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.OUTLINE, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.CLASSIFYING, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.RESULT, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.RESULT, true, true),
+        )
+        for (i in 1 until pipeline.size) {
+            org.junit.Assert.assertTrue("stage count regressed at $i",
+                pipeline[i].naturalCompletedStages >= pipeline[i - 1].naturalCompletedStages)
+        }
+        assertEquals(listOf("图片识别中...", "图片识别中...", "鱼体定位中...", "鱼体定位中...",
+            "鱼类确认中...", "鱼类确认中...", "鱼类确认中..."), pipeline.map { it.label })
+    }
+
     @Test
     fun energyRingUsesSharedClockAndBecomesSteadyForReduceMotion() {
         assertEquals(-90f, recognitionEnergyRingStartAngle(0L, false), .001f)

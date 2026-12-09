@@ -90,6 +90,73 @@ class RecognitionPhotoFlowGeometryTest {
     }
 
     @Test
+    fun orbCoreUsesResponsiveTiersAcrossScreenProfiles() {
+        data class Profile(val width: Float, val height: Float, val density: Float, val expectedCoreDp: Float)
+        val profiles = listOf(
+            // compact phone -> 96dp
+            Profile(680f, 1180f, 2f, 96f),
+            // regular phone -> 112dp
+            Profile(1080f, 1920f, 3f, 112f),
+            // large phone -> 120dp
+            Profile(1200f, 2700f, 3f, 120f),
+        )
+        profiles.forEach { profile ->
+            val plan = planRecognitionPhotoFlow(
+                sourceWidth = 1200,
+                sourceHeight = 1800,
+                viewportWidthPx = profile.width,
+                viewportHeightPx = profile.height,
+                density = profile.density,
+                safeLeftPx = 0f,
+                safeTopPx = 72f,
+                safeRightPx = 0f,
+                safeBottomPx = 72f,
+                cameraSource = false,
+            )
+            assertEquals("unexpected Orb core for $profile", profile.expectedCoreDp * profile.density,
+                plan.orbCoreSizePx, 1f)
+            assertEquals(28f * profile.density, plan.orbOuterPaddingPx, 1f)
+        }
+    }
+
+    @Test
+    fun portraitOrbStaysInsideSafeAreaBelowStatusWithoutOverlappingPhoto() {
+        data class Profile(val width: Float, val height: Float, val density: Float, val fontScale: Float,
+                           val safeTop: Float, val safeBottom: Float)
+        val profiles = listOf(
+            Profile(680f, 1180f, 2f, 1f, 40f, 48f),
+            Profile(1080f, 1920f, 3f, 1f, 72f, 72f),
+            Profile(1200f, 2700f, 3f, 1.3f, 72f, 72f),
+            Profile(1080f, 2340f, 3f, 1.5f, 72f, 72f),
+        )
+        profiles.forEach { profile ->
+            val plan = planRecognitionPhotoFlow(
+                sourceWidth = 1200,
+                sourceHeight = 1800,
+                viewportWidthPx = profile.width,
+                viewportHeightPx = profile.height,
+                density = profile.density,
+                safeLeftPx = 0f,
+                safeTopPx = profile.safeTop,
+                safeRightPx = 0f,
+                safeBottomPx = profile.safeBottom,
+                cameraSource = false,
+                fontScale = profile.fontScale,
+            )
+            val outer = plan.orbCoreSizePx + plan.orbOuterPaddingPx
+            val statusHeightPx = (12f + 36f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
+            assertTrue("orb below status: $profile",
+                plan.orbCenterYPx - outer * .5f >= plan.statusPanelTopPx + statusHeightPx - 1f)
+            assertTrue("orb above bottom safe area: $profile",
+                plan.orbCenterYPx + outer * .5f <= profile.height - profile.safeBottom + 1f)
+            assertTrue("photo above status: $profile",
+                plan.targetPhotoRect.bottom <= plan.statusPanelTopPx + 1f)
+            assertTrue("orb core is dominant: $profile",
+                plan.orbCoreSizePx >= 96f * profile.density - 1f)
+        }
+    }
+
+    @Test
     fun diagnosticReservationKeepsOrbAboveControlsAcrossScreenProfiles() {
         data class Profile(val width: Float, val height: Float, val density: Float, val fontScale: Float,
                            val safeTop: Float, val safeBottom: Float)
@@ -115,11 +182,12 @@ class RecognitionPhotoFlowGeometryTest {
                 diagnosticReservePx = reserved,
                 fontScale = profile.fontScale,
             )
-            val orbOuterDiameter = plan.orbCoreSizePx + 28f * profile.density
+            val orbOuterDiameter = plan.orbCoreSizePx + plan.orbOuterPaddingPx
+            val statusHeightPx = (12f + 36f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
             assertTrue("orb overlaps diagnostic controls: $profile",
                 plan.orbCenterYPx + orbOuterDiameter * .5f <= profile.height - profile.safeBottom - reserved + 1f)
             assertTrue("orb overlaps status text: $profile",
-                plan.orbCenterYPx - orbOuterDiameter * .5f >= plan.statusPanelTopPx + 24f * profile.fontScale - 1f)
+                plan.orbCenterYPx - orbOuterDiameter * .5f >= plan.statusPanelTopPx + statusHeightPx - 1f)
 
             val normalPlan = planRecognitionPhotoFlow(
                 sourceWidth = 1200, sourceHeight = 1800,

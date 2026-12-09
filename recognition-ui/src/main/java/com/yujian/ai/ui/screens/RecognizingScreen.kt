@@ -190,6 +190,8 @@ import com.yujian.ai.ui.recognition.recognitionMaskAcceptanceOpen
 import com.yujian.ai.ui.recognition.rememberRecognitionMotionPolicy
 import com.yujian.ai.ui.recognition.RecognitionPhotoFlowPlan
 import com.yujian.ai.ui.recognition.planRecognitionPhotoFlow
+import com.yujian.ai.ui.recognition.recognitionThreeStageState
+import com.yujian.ai.ui.recognition.RecognitionThreeStageProgress
 import com.yujian.ai.ui.recognition.interpolateRecognitionPhotoTransform
 import com.yujian.ai.ui.recognition.RecognitionStepDiagnosticControls
 import com.yujian.ai.ui.recognition.OrbStage02VisualEvidenceExport
@@ -1793,22 +1795,17 @@ fun RecognitionProcessingScene(
         diagnosticSceneFrame.stageProgress >= 1f -> "已完成"
         else -> "进行中"
     }
-    val normalProgressLabel = when {
-        realPhase == RecognitionPhase.FAILURE || (finishedResult != null && finishedResult?.ready != true) -> "识别未完成"
-        controllerVisualFailed && finishedResult?.ready == true -> "鱼种已识别，正在打开结果页"
-        controllerVisualFailed -> "正在识别鱼种"
-        finishedResult?.ready == true && subjectResult.status == SubjectStatus.FAILED -> "鱼种已识别 · 轮廓暂不可用，继续展示结果"
-        finishedResult?.ready == true && revealDecision == RecognitionRevealDecisionState.WAITING_SLIMSAM ->
-            "鱼种已识别 · 正在确认真实鱼体轮廓"
-        finishedResult?.ready == true -> "识别结果已就绪，正在呈现水光揭晓"
-        realPhase >= RecognitionPhase.OUTLINE && !trustedSubjectMask && assessment?.primary?.box != null -> "鱼体已定位 · BBOX_ONLY"
-        realPhase == RecognitionPhase.CLASSIFYING && !trustedSubjectMask -> "正在识别鱼种 · BBOX_ONLY"
-        realPhase == RecognitionPhase.CLASSIFYING -> "正在识别鱼种"
-        realPhase == RecognitionPhase.OUTLINE && trustedSubjectMask -> "正在解析鱼体轮廓"
-        realPhase == RecognitionPhase.OUTLINE -> "鱼体已定位，轮廓待确认"
-        realPhase == RecognitionPhase.DETECTING -> "正在寻找鱼体"
-        else -> "正在理解照片"
-    }
+    // P0 V1.0 — the only user-facing progress signal. Driven strictly by the real
+    // recognition pipeline (`realPhase`, detector target and result readiness), never by
+    // visual animation stages, model gates or diagnostic playback progress.
+    val threeStageProgress = recognitionThreeStageState(
+        failed = realPhase == RecognitionPhase.FAILURE ||
+            pipelineError != null ||
+            (finishedResult != null && finishedResult?.ready != true),
+        realPhase = realPhase,
+        hasDetectorTarget = assessment?.primary?.box != null || trustedSubjectMask,
+        finishedReady = finishedResult?.ready == true,
+    )
     val successfulRevealAllowed = finishedResult?.let { result ->
         result.ready && resolveRecognitionUiState(result) == RecognitionUiState.RESULT_HIGH
     } == true
@@ -2601,7 +2598,7 @@ fun RecognitionProcessingScene(
             val initialCorePx = capture?.shutterSizePx?.takeIf { it.isFinite() && it > 0f } ?: plan.orbCoreSizePx
             val currentCorePx = initialCorePx + (plan.orbCoreSizePx - initialCorePx) * eased
             val core = with(density) { currentCorePx.toDp() }
-            val outerPx = currentCorePx + with(density) { 28.dp.toPx() }
+            val outerPx = currentCorePx + plan.orbOuterPaddingPx
             val orbCenter = Offset(
                 fromX + (plan.statusCenterXPx - fromX) * eased,
                 fromY + (plan.orbCenterYPx - fromY) * eased,
@@ -2619,7 +2616,6 @@ fun RecognitionProcessingScene(
                 if (debugOrbEvidenceCoreSizePx != currentCorePx) debugOrbEvidenceCoreSizePx = currentCorePx
             }
             val statusWidth = if (plan.landscape) maxWidth * .34f else maxWidth
-            val progressLabel = if (BuildConfig.DEBUG && displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) "正在理解照片" else normalProgressLabel
             val orbHost = remember(waterLightEngine, sceneIdentity) {
                 WaterLightHostBinding(
                     WaterLightHost.ORB, WaterLightMaterialProfile.ORB_LEGACY, waterLightEngine, sceneIdentity,
@@ -2782,11 +2778,21 @@ fun RecognitionProcessingScene(
                 },
                 modifier = Modifier.offset { IntOffset(orbX.roundToInt(), orbY.roundToInt()) },
             )
-            Text(progressLabel, color = Color(0xFF123F48), fontSize = if (maxHeight < 600.dp) 14.sp else 16.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.offset { IntOffset((plan.statusCenterXPx - with(density) { statusWidth.toPx() } / 2f).roundToInt(),
-                    plan.statusPanelTopPx.roundToInt()) }.size(width = statusWidth, height = (24f * density.fontScale).dp))
-
+            // P0 V1.0 — the only user-visible progress UI: one status line + three real stages.
+            RecognitionThreeStageProgress(
+                label = threeStageProgress.label,
+                completedStages = threeStageProgress.naturalCompletedStages,
+                failed = threeStageProgress.failed,
+                reduceMotion = motionPolicy.reduceMotion,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (plan.statusCenterXPx - with(density) { statusWidth.toPx() } / 2f).roundToInt(),
+                            plan.statusPanelTopPx.roundToInt(),
+                        )
+                    }
+                    .width(statusWidth),
+            )
         }
         if (diagnosticUiAvailable) {
             val currentStage = diagnosticSceneFrame.stage
@@ -3059,50 +3065,18 @@ fun RecognitionProcessingScene(
                     }
                 } else null,
             )
-        }
-
-        if (BuildConfig.DEBUG) {
-            val debugStage = diagnosticSceneFrame.stage
-            val debugWaiting = diagnosticSceneFrame.modelGates.waitingReason ?: "NONE"
-            val debugClassifier = diagnosticSceneFrame.modelGates.classifier.name
-            val debugSlimSam = diagnosticSceneFrame.modelGates.slimSam.name
-            val debugMaskTrust = if (trustedSubjectMask) "TRUSTED" else "UNTRUSTED"
-            val debugRejectedEvent = controller.lastRejectedEnergyEvent?.let {
-                "${it.event.feedback}/${it.reason.name}"
-            } ?: "NONE"
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = safeInsets.calculateBottomPadding() + 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (BuildConfig.DEBUG && !diagnosticUiAvailable) {
-                    val gateSnap = controller.gateSnapshot(visualNowMs)
-                    val blockReason = gateSnap["stageAdvanceBlockReason"] as? String
-                    val isFailed = gateSnap["failed"] == true
-                    val gateSummary = buildString {
-                        append(debugStage.name).append(" · Gate: ").append(gateSnap["unmetConditions"])
-                        if (!blockReason.isNullOrBlank()) append(" · ").append(blockReason)
-                        if (isFailed) append(" · FAILED")
-                    }
-                    Text(
-                        gateSummary,
-                        color = Color(0xFF31545A), fontSize = 10.sp,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (diagnosticUiAvailable) Text(
-                    "${debugStage.ordinal + 1}/13 ${debugStage.name} · wait=$debugWaiting · " +
-                        "Classifier=$debugClassifier SlimSAM=$debugSlimSam Mask=$debugMaskTrust · " +
-                        "Reveal=$revealDecision · reject=$debugRejectedEvent",
-                    color = Color(0xFF31545A),
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (recognitionEvidenceRecorder != null) {
+            // P0 V1.0 — Evidence ZIP export stays in the developer diagnostics entry.
+            // The whole entry is gated by diagnosticUiAvailable (false for normal users,
+            // including the Debug APK normal experience). Engineering capability is preserved.
+            if (recognitionEvidenceRecorder != null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = safeInsets.calculateBottomPadding() + 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     TextButton(
                         enabled = evidenceExportStatus != "EXPORTING" && evidenceExportStatus != "SAVING",
                         modifier = Modifier
@@ -3134,7 +3108,7 @@ fun RecognitionProcessingScene(
                                     evidenceExportStatus = "FAILED · 导出失败 · ${failure.message ?: failure::class.simpleName}"
                                     Log.e(
                                         LOG_TAG,
-                                        "PROCESSING_EVIDENCE_EXPORT_FAILED stage=${debugStage.name} " +
+                                        "PROCESSING_EVIDENCE_EXPORT_FAILED stage=${currentStage.name} " +
                                             "session=${sceneIdentity.sessionId} attempt=${sceneIdentity.attemptId}",
                                         failure,
                                     )
@@ -3521,15 +3495,7 @@ private fun RecognitionPhoto(
                 contourPhotoSpace = true,
             )
         }
-        if (BuildConfig.DEBUG) Text(
-            text = layerMode.name,
-            color = Color.White,
-            modifier = Modifier.align(Alignment.TopEnd).background(Color(0xAA10252A))
-                .clickable {
-                    selectedLayerMode = RecognitionLayerMode.entries[(selectedLayerMode.ordinal + 1) % RecognitionLayerMode.entries.size]
-                    Log.i(LOG_TAG, "COMPOSITOR_MODE=$selectedLayerMode")
-                }.padding(8.dp),
-        )
+        // P0 V1.0 — no user-visible compositor/layer debug label in the recognition page.
     }
 }
 
