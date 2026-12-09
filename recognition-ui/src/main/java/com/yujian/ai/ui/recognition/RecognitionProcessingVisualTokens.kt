@@ -1,27 +1,9 @@
 package com.yujian.ai.ui.recognition
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,12 +68,21 @@ internal fun recognitionStatusCopy(visualPhase: RecognitionPhase): RecognitionSt
 // ---------------------------------------------------------------------------
 
 internal object RecognitionUserProgressCopy {
+    // Single user-facing status line for the whole recognition flow.
+    const val RECOGNIZING = "鱼类识别中..."
+    const val FAILURE = "识别未完成"
+
+    // Internal stage copy retained for the pure state-mapping function below and its tests.
+    // These are NOT rendered to users any more.
     const val IMAGE = "图片识别中..."
     const val BODY = "鱼体定位中..."
     const val SPECIES = "鱼类确认中..."
-    const val FAILURE = "识别未完成"
     val STAGE_LABELS = listOf("图片识别", "鱼体定位", "鱼类确认")
 }
+
+/** The one status line shown to users: fixed while recognizing, honest on real failure. */
+internal fun recognitionUserProgressLabel(failed: Boolean): String =
+    if (failed) RecognitionUserProgressCopy.FAILURE else RecognitionUserProgressCopy.RECOGNIZING
 
 /**
  * Pure state mapping from the real production pipeline into the three frozen user-facing stages.
@@ -128,81 +119,23 @@ internal fun recognitionThreeStageState(
     else -> RecognitionThreeStageState(RecognitionUserProgressCopy.IMAGE, 0, false)
 }
 
-private enum class StageVisualState { DONE, ACTIVE, PENDING }
-
+/**
+ * Single, calm status line shown to the user during recognition.
+ * No stage labels, no sub-progress segments — the three small states are intentionally hidden.
+ */
 @Composable
-internal fun RecognitionThreeStageProgress(
-    label: String,
-    completedStages: Int,
+internal fun RecognitionUserProgressStatus(
     failed: Boolean,
-    reduceMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val breathAlpha by rememberInfiniteTransition(label = "three-stage-breath").animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = RecognitionProcessingVisualTokens.stageBreathCycleMs,
-                easing = FastOutSlowInEasing,
-            ),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "three-stage-alpha",
-    )
-    Column(
+    Text(
+        text = recognitionUserProgressLabel(failed),
+        color = if (failed) RecognitionProcessingVisualTokens.stageFailureText
+        else RecognitionProcessingVisualTokens.stagePrimaryText,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = label,
-            color = if (failed) RecognitionProcessingVisualTokens.stageFailureText
-            else RecognitionProcessingVisualTokens.stagePrimaryText,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RecognitionUserProgressCopy.STAGE_LABELS.forEachIndexed { index, name ->
-                val state = when {
-                    index < completedStages -> StageVisualState.DONE
-                    index == completedStages && !failed -> StageVisualState.ACTIVE
-                    else -> StageVisualState.PENDING
-                }
-                val breath = state == StageVisualState.ACTIVE && !reduceMotion
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .width(RecognitionProcessingVisualTokens.stageBarWidth)
-                            .height(RecognitionProcessingVisualTokens.stageBarHeight)
-                            .clip(RoundedCornerShape(RecognitionProcessingVisualTokens.stageBarHeight))
-                            .background(
-                                when (state) {
-                                    StageVisualState.DONE -> RecognitionProcessingVisualTokens.stageDone
-                                    StageVisualState.ACTIVE -> RecognitionProcessingVisualTokens.stageActive
-                                    StageVisualState.PENDING -> RecognitionProcessingVisualTokens.stagePending
-                                },
-                            )
-                            .alpha(if (breath) breathAlpha else 1f),
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = name,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        color = when (state) {
-                            StageVisualState.DONE -> RecognitionProcessingVisualTokens.stageDoneLabel
-                            StageVisualState.ACTIVE -> RecognitionProcessingVisualTokens.stageActiveLabel
-                            StageVisualState.PENDING -> RecognitionProcessingVisualTokens.stagePendingLabel
-                        },
-                    )
-                }
-            }
-        }
-    }
+    )
 }

@@ -107,6 +107,26 @@ class RecognitionProcessingVisualTokensTest {
             "鱼类确认中...", "鱼类确认中...", "鱼类确认中..."), pipeline.map { it.label })
     }
 
+    // Single visible status line — the three small stages are no longer rendered to users.
+    @Test
+    fun userVisibleStatusIsSingleRecognizingLabelWithHonestFailure() {
+        assertEquals("鱼类识别中...", RecognitionUserProgressCopy.RECOGNIZING)
+        assertEquals("识别未完成", RecognitionUserProgressCopy.FAILURE)
+        // Fixed while recognizing, regardless of the real pipeline stage.
+        assertEquals("鱼类识别中...", recognitionUserProgressLabel(false))
+        assertEquals("识别未完成", recognitionUserProgressLabel(true))
+        // Every non-failed real phase maps to the same single user-facing line.
+        listOf(
+            recognitionThreeStageState(false, RecognitionPhase.CAPTURED, false, false),
+            recognitionThreeStageState(false, RecognitionPhase.DETECTING, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.OUTLINE, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.CLASSIFYING, true, false),
+            recognitionThreeStageState(false, RecognitionPhase.RESULT, true, true),
+        ).forEach { state ->
+            assertEquals("鱼类识别中...", recognitionUserProgressLabel(state.failed))
+        }
+    }
+
     @Test
     fun energyRingUsesSharedClockAndBecomesSteadyForReduceMotion() {
         assertEquals(-90f, recognitionEnergyRingStartAngle(0L, false), .001f)

@@ -191,7 +191,7 @@ import com.yujian.ai.ui.recognition.rememberRecognitionMotionPolicy
 import com.yujian.ai.ui.recognition.RecognitionPhotoFlowPlan
 import com.yujian.ai.ui.recognition.planRecognitionPhotoFlow
 import com.yujian.ai.ui.recognition.recognitionThreeStageState
-import com.yujian.ai.ui.recognition.RecognitionThreeStageProgress
+import com.yujian.ai.ui.recognition.RecognitionUserProgressStatus
 import com.yujian.ai.ui.recognition.interpolateRecognitionPhotoTransform
 import com.yujian.ai.ui.recognition.RecognitionStepDiagnosticControls
 import com.yujian.ai.ui.recognition.OrbStage02VisualEvidenceExport
@@ -2778,12 +2778,10 @@ fun RecognitionProcessingScene(
                 },
                 modifier = Modifier.offset { IntOffset(orbX.roundToInt(), orbY.roundToInt()) },
             )
-            // P0 V1.0 — the only user-visible progress UI: one status line + three real stages.
-            RecognitionThreeStageProgress(
-                label = threeStageProgress.label,
-                completedStages = threeStageProgress.naturalCompletedStages,
+            // Single clean status line: fixed "鱼类识别中..." during recognition, honest on real failure.
+            // The three small stage labels/segments are intentionally not rendered.
+            RecognitionUserProgressStatus(
                 failed = threeStageProgress.failed,
-                reduceMotion = motionPolicy.reduceMotion,
                 modifier = Modifier
                     .offset {
                         IntOffset(

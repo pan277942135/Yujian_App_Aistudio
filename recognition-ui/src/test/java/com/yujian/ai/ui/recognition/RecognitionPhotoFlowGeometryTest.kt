@@ -144,7 +144,7 @@ class RecognitionPhotoFlowGeometryTest {
                 fontScale = profile.fontScale,
             )
             val outer = plan.orbCoreSizePx + plan.orbOuterPaddingPx
-            val statusHeightPx = (12f + 36f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
+            val statusHeightPx = (10f + 26f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
             assertTrue("orb below status: $profile",
                 plan.orbCenterYPx - outer * .5f >= plan.statusPanelTopPx + statusHeightPx - 1f)
             assertTrue("orb above bottom safe area: $profile",
@@ -183,7 +183,7 @@ class RecognitionPhotoFlowGeometryTest {
                 fontScale = profile.fontScale,
             )
             val orbOuterDiameter = plan.orbCoreSizePx + plan.orbOuterPaddingPx
-            val statusHeightPx = (12f + 36f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
+            val statusHeightPx = (10f + 26f * profile.fontScale.coerceIn(1f, 2f)) * profile.density
             assertTrue("orb overlaps diagnostic controls: $profile",
                 plan.orbCenterYPx + orbOuterDiameter * .5f <= profile.height - profile.safeBottom - reserved + 1f)
             assertTrue("orb overlaps status text: $profile",

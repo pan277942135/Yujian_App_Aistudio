@@ -58,9 +58,9 @@ fun planRecognitionPhotoFlow(
     // regular phones: 112dp, compact phones: 96dp. This is the single size source.
     val targetOrbCore = (if (compact) 96f else if (largeScreen) 120f else 112f) * density
     val orbOuterPaddingPx = 28f * density
-    // Status area now hosts one main line + a three-stage progress row (bar + labels).
+    // Status area hosts a single status line only — the three small stage labels are hidden.
     val effectiveFontScale = fontScale.coerceIn(1f, 2f)
-    val statusHeight = (12f + 36f * effectiveFontScale) * density
+    val statusHeight = (10f + 26f * effectiveFontScale) * density
     val statusGap = 12f * density
     val bottomGap = (if (compact) 16f else 24f) * density
     val targetTop = contentTop + navHeight + navGap
