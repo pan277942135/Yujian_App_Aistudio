@@ -9,26 +9,28 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "PHASE1_FAILURE_REPRODUCTION",
-  "status": "RUNNING",
-  "source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
-  "checkpoint_updated_at": "2026-12-10T15:55:57Z",
-  "next_action": "Build executable F01-F04 reproduction evidence against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe; do not change production behavior until the reproduction outcomes are recorded.",
+  "stage": "R2_4_HOST_VALIDATION_COMPLETE_DEVICE_QA_PENDING",
+  "status": "BLOCKED",
+  "source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
+  "checkpoint_updated_at": "2026-12-10T17:10:32Z",
+  "next_action": "User: install the exact-source Debug APK (SHA-256 69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae) on HUAWEI CMS-AL20 / Android 16, run the production checks in harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md, and return the original Result Evidence ZIP plus observations.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
   "blockers": [
     "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
     "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
-    "HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE"
+    "HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE",
+    "HUAWEI_CMS_AL20_ACCEPTANCE_PENDING",
+    "R2_4_SOFTWARE_ACCEPTANCE_GATES_PENDING"
   ],
   "current_work": {
     "id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "phase": "P8",
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-    "exact_head": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
-    "status": "RUNNING",
-    "stage": "PHASE1_FAILURE_REPRODUCTION"
+    "exact_head": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
+    "status": "BLOCKED",
+    "stage": "R2_4_HOST_VALIDATION_COMPLETE_DEVICE_QA_PENDING"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -207,10 +209,93 @@
         "free_disk_gib_approx": 55
       },
       "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
-      "phase1": "NOT_STARTED",
+      "phase1": "PASS_L2_SOURCE_REPRODUCTION_ONLY",
       "product_changes_before_phase1_reproduction": false,
       "phase0_status": "PASS",
-      "phase1_status": "RUNNING"
+      "phase1_status": "PASS_L2_SOURCE_REPRODUCTION_ONLY",
+      "status": "PARTIAL_DEVICE_AND_SOFTWARE_ACCEPTANCE_PENDING",
+      "phase1_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md",
+      "phase1_reproductions": {
+        "F01_direct_result_terminal": {
+          "old_source_tests": "1 failed / 1 test",
+          "evidence": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/red/F01_direct_scene_terminal.xml"
+        },
+        "F01_direct_form_policy": {
+          "old_source_tests": "1 failed / 1 test",
+          "evidence": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/red/F01_direct_form_policy.xml"
+        },
+        "F02_result_timing_export": {
+          "old_source_tests": "1 failed / 1 test",
+          "evidence": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/red/F02_result_export_zip.xml"
+        },
+        "F03_native_admission": "Production gate component reproduced legacy fail-fast behavior; no ORT Session.run or device BUSY was observed.",
+        "F04_performance_memory": "NOT_MEASURED; historical values remain investigation references."
+      },
+      "product_changes_allowed": true,
+      "product_source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
+      "software_acceptance_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md",
+      "software_acceptance_status": "HOST_TESTS_AND_BUILD_PASS; FULL_PRODUCTION_UI_SAVE_READBACK_AND_LIVE_RUNTIME_NOT_VERIFIED",
+      "software_closure_pass": false,
+      "admission_result": "PENDING_CURRENT_STATE_CHECKPOINT",
+      "debug_apk_sha256": "69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae",
+      "debug_apk_bytes": 172199112,
+      "android_test_apk_sha256": "20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55",
+      "unit_tests": {
+        "passed": 787,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lint": {
+        "warnings": 40,
+        "errors": 0
+      },
+      "physical_device_qa": "WAITING_FOR_USER_HUAWEI_CMS_AL20",
+      "device_qa_runbook": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md",
+      "next_action": "User: perform exact-APK Huawei device QA and return original runtime Evidence ZIP; Work will independently inspect it and resume all unresolved software closure gates."
+    },
+    "exact_source_software_build": {
+      "source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
+      "report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md",
+      "gradle_version": "9.3.1",
+      "jdk": "OpenJDK 21.0.13",
+      "android_sdk_platform": "35",
+      "android_build_tools": "35.0.0",
+      "adb_version": "37.0.3-16887417",
+      "python_yaml": "PyYAML 6.0.3",
+      "ndk_cmake_required": false,
+      "kvm_device_available": false,
+      "gradle_actions_executed": 317,
+      "unit_tests": {
+        "status": "PASS",
+        "tests": 787,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lint": {
+        "status": "PASS",
+        "warnings": 40,
+        "errors": 0
+      },
+      "debug_apk": {
+        "path": "app/build/outputs/apk/debug/app-debug.apk",
+        "sha256": "69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae",
+        "bytes": 172199112,
+        "source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
+        "signature": "APK Signature Scheme v2 verified"
+      },
+      "android_test_apk": {
+        "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "sha256": "20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55",
+        "bytes": 4664093,
+        "compile_status": "PASS",
+        "execution_status": "NOT_RUN_NO_DEVICE"
+      },
+      "encoder_model_sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971",
+      "decoder_model_sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2",
+      "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+      "physical_device": "NOT_RUN_USER_SIDE_REQUIRED"
     }
   }
 }
