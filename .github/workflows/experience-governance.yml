@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "design/**"
+      - "design/manager/**"
+      - "design/qa/NH01_ADAPTIVE_VISUAL_BALANCE_V2.md"
       - "scripts/design_manager.py"
       - "scripts/verify_design_manager_navigation.py"
       - "scripts/verify_design_manager_hifi_release.py"
@@ -18,11 +19,11 @@ on:
       - "scripts/verify_first_use_camera_guide_assets.py"
       - "scripts/measure_first_use_camera_guide_geometry.py"
       - ".github/workflows/design-manager-pages.yml"
-      - ".github/workflows/experience-governance.yml"
   pull_request:
     branches: [main]
     paths:
-      - "design/**"
+      - "design/manager/**"
+      - "design/qa/NH01_ADAPTIVE_VISUAL_BALANCE_V2.md"
       - "scripts/design_manager.py"
       - "scripts/verify_design_manager_navigation.py"
       - "scripts/verify_design_manager_hifi_release.py"
@@ -36,7 +37,6 @@ on:
       - "scripts/verify_first_use_camera_guide_assets.py"
       - "scripts/measure_first_use_camera_guide_geometry.py"
       - ".github/workflows/design-manager-pages.yml"
-      - ".github/workflows/experience-governance.yml"
   workflow_dispatch:
 
 permissions:

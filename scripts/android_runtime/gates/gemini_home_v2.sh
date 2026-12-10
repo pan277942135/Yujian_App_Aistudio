@@ -1,0 +1,406 @@
+#!/usr/bin/env bash
+
+gate_test_classes() {
+  printf '%s\n' 'com.yujian.ai.ui.home.GeminiNormalHomeResponsiveTest'
+}
+
+gate_instrumentation_timeout_seconds() {
+  printf '%s\n' '900'
+}
+
+gate_before_instrumentation() {
+  "$YUJIAN_ADB_BIN" logcat -c >/dev/null 2>&1 || true
+}
+
+gemini_v2_pull_compose_evidence() {
+  local target="$1" log="$2"
+  local external="/sdcard/Android/data/$YUJIAN_APP_PACKAGE/files/nh01-gemini-v3"
+  local subdir
+  mkdir -p "$target" "$(dirname "$log")"
+  : > "$log"
+  # Remove the old whole-root pull shape so stale nested files cannot satisfy validation.
+  rm -rf "$target/nh01-gemini-v3" "$target/compose-simulation" "$target/avatar"
+  for subdir in compose-simulation avatar; do
+    printf 'remote=%s/%s\nlocal_parent=%s\n' "$external" "$subdir" "$target" >> "$log"
+    if ! "$YUJIAN_ADB_BIN" pull "$external/$subdir" "$target" >> "$log" 2>&1; then
+      printf 'pull_failed=%s\n' "$subdir" >> "$log"
+      return 1
+    fi
+    if [[ ! -d "$target/$subdir" ]]; then
+      printf 'expected_directory_missing=%s/%s\n' "$target" "$subdir" >> "$log"
+      return 1
+    fi
+  done
+}
+
+gate_after_instrumentation() {
+  local output="$YUJIAN_EVIDENCE_DIR/compose-simulation"
+  local log="$YUJIAN_EVIDENCE_DIR/android-device/compose_evidence_pull_after_instrumentation.log"
+  mkdir -p "$output" "$YUJIAN_EVIDENCE_DIR/android-device"
+  gemini_v2_pull_compose_evidence "$output" "$log"
+}
+
+gemini_v2_run_seed() {
+  local method="$1"
+  local log="$YUJIAN_EVIDENCE_DIR/seed_${method}.log"
+  timeout 240s "$YUJIAN_ADB_BIN" shell am instrument -w -r \
+    -e class "com.yujian.ai.HomeVisualEvidenceSeedTest#$method" \
+    "$YUJIAN_INSTRUMENTATION_TARGET" > "$log" 2>&1
+  local rc=$?
+  if (( rc != 0 )) || grep -Eiq 'FAILURES!!!|INSTRUMENTATION_FAILED|Assertion(Error|FailedError)|Process (crashed|has died)|Process .* (crashed|has died)|shortMsg=Process crashed' "$log"; then
+    cat "$log" >&2
+    return 1
+  fi
+  grep -Eq 'INSTRUMENTATION_CODE:[[:space:]]*0|OK \([0-9]+ test' "$log"
+}
+
+gemini_v2_wait_for_app() {
+  local expected_size="$1"
+  local attempt resumed pid screenshot wm_size physical_size override_size logical_size
+  screenshot="$YUJIAN_EVIDENCE_DIR/android-device/readiness_"$expected_size".png"
+  wm_size="$("$YUJIAN_ADB_BIN" shell wm size 2>&1 | tr -d '\r' || true)"
+  physical_size="$(sed -n 's/^Physical size: //p' <<< "$wm_size" | head -n 1)"
+  override_size="$(sed -n 's/^Override size: //p' <<< "$wm_size" | head -n 1)"
+  logical_size="$physical_size"
+  if [[ -n "$override_size" ]]; then logical_size="$override_size"; fi
+  if [[ "$logical_size" != "$expected_size" || -z "$physical_size" ]]; then
+    printf 'expected_logical_size=%s\nreported_wm_size=%s\n' "$expected_size" "$wm_size" >&2
+    return 1
+  fi
+  for attempt in $(seq 1 30); do
+    resumed="$("$YUJIAN_ADB_BIN" shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|ResumedActivity' | head -n 1 || true)"
+    pid="$("$YUJIAN_ADB_BIN" shell pidof "$YUJIAN_APP_PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$resumed" == *"$YUJIAN_APP_PACKAGE/com.yujian.ai.MainActivity"* && "$pid" =~ [0-9] ]]; then
+      local render_attempt
+      for render_attempt in $(seq 1 20); do
+        "$YUJIAN_ADB_BIN" exec-out screencap -p > "$screenshot" || return 1
+        if python3 - "$screenshot" "$physical_size" <<'PY'
+from PIL import Image, ImageStat
+import sys
+path, expected = sys.argv[1], tuple(int(part) for part in sys.argv[2].split("x"))
+image = Image.open(path).convert("RGB")
+if image.size != expected:
+    raise SystemExit(1)
+stat = ImageStat.Stat(image)
+if sum(stat.stddev) / 3.0 < 18 or sum(stat.mean) / 3.0 < 12:
+    raise SystemExit(1)
+PY
+        then
+          return 0
+        fi
+        sleep 1
+      done
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+gemini_v2_verify_display_profile() {
+  local expected_size="$1" output="$2" wm_size physical_size override_size logical_size attempt screenshot
+  screenshot="$output/display_profile_"$expected_size".png"
+  local profile_log="$output/display_profile_"$expected_size".log"
+  wm_size="$("$YUJIAN_ADB_BIN" shell wm size 2>&1 | tr -d '\r' || true)"
+  physical_size="$(sed -n 's/^Physical size: //p' <<< "$wm_size" | head -n 1)"
+  override_size="$(sed -n 's/^Override size: //p' <<< "$wm_size" | head -n 1)"
+  logical_size="$physical_size"
+  if [[ -n "$override_size" ]]; then logical_size="$override_size"; fi
+  {
+    printf 'expected_logical_size=%s\n' "$expected_size"
+    printf 'physical_size=%s\n' "$physical_size"
+    if [[ -n "$override_size" ]]; then
+      printf 'override_size=%s\n' "$override_size"
+    else
+      printf 'override_size=NONE\n'
+    fi
+    printf 'logical_size=%s\n' "$logical_size"
+    printf 'reported_wm_size=%s\n' "$wm_size"
+  } > "$profile_log"
+  if [[ -z "$physical_size" || "$logical_size" != "$expected_size" ]]; then
+    echo "logical_display_size_mismatch=true" >> "$profile_log"
+    return 1
+  fi
+  for attempt in $(seq 1 5); do
+    if "$YUJIAN_ADB_BIN" exec-out screencap -p > "$screenshot" 2>> "$profile_log" && \
+       python3 - "$screenshot" "$physical_size" >> "$profile_log" 2>&1 <<'PY'
+from PIL import Image
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+with Image.open(path) as image:
+    actual = f"{image.width}x{image.height}"
+expected_physical = sys.argv[2]
+print(f"screencap_size={actual}")
+print(f"expected_physical_size={expected_physical}")
+if actual != expected_physical:
+    print("screencap_physical_size_mismatch=true")
+    raise SystemExit(1)
+PY
+    then
+      return 0
+    fi
+    echo "screencap_attempt=$attempt did not match physical size" >> "$profile_log"
+    sleep 1
+  done
+  return 1
+}
+
+gemini_v2_capture_hierarchy() {
+  local profile="$1"
+  local directory="$YUJIAN_EVIDENCE_DIR/android-device"
+  local device_xml="/sdcard/nh01_gemini_${profile}_window.xml"
+  local dump_log="$directory/${profile}_uiautomator_dump.log"
+  local xml="$directory/${profile}_window.xml"
+  local json="$directory/${profile}_bounds.json"
+  local status="NOT_RUN"
+  if timeout 45s "$YUJIAN_ADB_BIN" shell uiautomator dump --compressed "$device_xml" > "$dump_log" 2>&1 && \
+     "$YUJIAN_ADB_BIN" pull "$device_xml" "$xml" >> "$dump_log" 2>&1 && [[ -s "$xml" ]]; then
+    if python3 - "$xml" "$json" <<'PY'
+import json, sys, xml.etree.ElementTree as ET
+source, output = sys.argv[1:]
+root = ET.parse(source).getroot()
+nodes = []
+for node in root.iter("node"):
+    bounds = node.attrib.get("bounds", "")
+    if not bounds:
+        continue
+    nodes.append({
+        "text": node.attrib.get("text", ""),
+        "content_description": node.attrib.get("content-desc", ""),
+        "resource_id": node.attrib.get("resource-id", ""),
+        "class": node.attrib.get("class", ""),
+        "clickable": node.attrib.get("clickable") == "true",
+        "bounds_px": bounds,
+    })
+with open(output, "w", encoding="utf-8") as handle:
+    json.dump({"source": "ANDROID_UIAUTOMATOR", "status": "CAPTURED", "nodes": nodes}, handle, ensure_ascii=False, indent=2)
+PY
+    then
+      status="CAPTURED"
+    fi
+  fi
+  if [[ "$status" != "CAPTURED" ]]; then
+    python3 - "$json" "$dump_log" <<'PY'
+import json, sys
+json.dump({"source": "ANDROID_UIAUTOMATOR", "status": "NOT_RUN", "reason": "API28 hierarchy dump unavailable or timed out", "log": sys.argv[2]}, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  fi
+  printf '%s\n' "$status"
+}
+
+gemini_v2_assert_reference_home() {
+  local profile="$1"
+  local source="$YUJIAN_EVIDENCE_DIR/android-device/${profile}_bounds.json"
+  python3 - "$source" <<'PY'
+import json, pathlib, sys
+payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+if payload.get("status") != "CAPTURED":
+    raise SystemExit("Gemini Home hierarchy bounds are unavailable")
+texts = [str(node.get("text", "")) for node in payload.get("nodes", [])]
+required_exact = {"3", "1", "草鱼"}
+missing = sorted(value for value in required_exact if value not in texts)
+required_fragments = ("最近鱼获", "42.6 cm", "1.28 kg", "浙江 · 千岛湖", "记录下一条鱼")
+missing.extend(value for value in required_fragments if not any(value in text for text in texts))
+if missing:
+    raise SystemExit("Reference business state is not present in the running Gemini page: " + ", ".join(missing))
+payload["business_fixture"] = {
+    "species_count": 3,
+    "catch_count": 3,
+    "record_days": 1,
+    "species_name": "草鱼",
+    "length_cm": 42.6,
+    "weight_kg": 1.28,
+    "location": "浙江 · 千岛湖",
+    "photo_source": "home_normal/fish_record/sample_recent_catch.jpg",
+    "verification": "PASS_ANDROID_UIAUTOMATOR_TEXT",
+}
+pathlib.Path(sys.argv[1]).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+}
+
+gemini_v2_wait_for_reference_home() {
+  local profile="$1" status attempt
+  local wait_log="$YUJIAN_EVIDENCE_DIR/android-device/${profile}_reference_home_wait.log"
+  for attempt in $(seq 1 12); do
+    status="$(gemini_v2_capture_hierarchy "$profile")"
+    if [[ "$status" == "CAPTURED" ]] && gemini_v2_assert_reference_home "$profile" >> "$wait_log" 2>&1; then
+      printf '%s\n' "$status"
+      return 0
+    fi
+    sleep 1
+  done
+  cat "$wait_log" >&2 2>/dev/null || true
+  return 1
+}
+
+gemini_v2_write_device_profile() {
+  local profile="$1" size="$2" screenshot="$3" hierarchy_status="$4" display_override="$5"
+  python3 - "$YUJIAN_EVIDENCE_DIR/android-device" "$profile" "$size" "$screenshot" \
+    "$hierarchy_status" "$display_override" "$BUILD_SHA" "$YUJIAN_APP_APK" "$YUJIAN_ADB_BIN" <<'PY'
+import hashlib, json, pathlib, subprocess, sys
+from PIL import Image
+directory, profile, requested_size, screenshot_path, hierarchy_status, display_override, source_sha, apk_path, adb = sys.argv[1:]
+def shell(*args):
+    return subprocess.check_output([adb, "shell", *args], text=True, timeout=20).strip().replace("\r", "")
+screen = pathlib.Path(screenshot_path)
+with Image.open(screen) as image:
+    dimensions = list(image.size)
+payload = {
+    "profile_id": profile,
+    "execution_mode": "ANDROID_DEVICE_RUNTIME",
+    "status": "CAPTURED",
+    "api_level": int(shell("getprop", "ro.build.version.sdk")),
+    "device_model": shell("getprop", "ro.product.model"),
+    "build_fingerprint": shell("getprop", "ro.build.fingerprint"),
+    "requested_resolution_px": [int(part) for part in requested_size.split("x")],
+    "reported_wm_size": shell("wm", "size"),
+    "density_dpi": int(shell("wm", "density").split(":")[-1].strip()),
+    "font_scale": float(shell("settings", "get", "system", "font_scale")),
+    "display_size_override": display_override == "true",
+    "source_commit": source_sha,
+    "apk_sha256": hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest(),
+    "screenshot": {
+        "path": screen.name,
+        "sha256": hashlib.sha256(screen.read_bytes()).hexdigest(),
+        "dimensions_px": dimensions,
+        "capture": "adb exec-out screencap -p",
+    },
+    "node_bounds": {
+        "source": "Android UIAutomator hierarchy",
+        "status": hierarchy_status,
+        "path": f"{profile}_bounds.json",
+    },
+    "interactions": {
+        "guest_avatar_login": "PASS_IN_COMPOSE_CALLBACK_TEST; physical-route verification is separately reported",
+        "camera_identify": "PASS_IN_COMPOSE_CALLBACK_TEST",
+        "catch_record": "PASS_IN_COMPOSE_CALLBACK_TEST",
+        "vertical_scroll": "PASS_IN_COMPOSE_CONSTRAINT_TEST",
+        "horizontal_carousel": "PASS_IN_COMPOSE_CONSTRAINT_TEST",
+    },
+}
+pathlib.Path(directory, f"{profile}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(json.dumps(payload, ensure_ascii=False))
+PY
+}
+
+gate_collect_evidence() {
+  local output="$YUJIAN_EVIDENCE_DIR/android-device"
+  local app_package="$YUJIAN_APP_PACKAGE"
+  mkdir -p "$output"
+  "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null
+  "$YUJIAN_ADB_BIN" shell wm density 480 >/dev/null
+  "$YUJIAN_ADB_BIN" shell wm size 1080x1920 >/dev/null
+  # Animation scales are disabled once by android-emulator-runner before this gate.
+  gemini_v2_run_seed seedGeminiReferenceGuestHome || {
+    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_GUEST_SEED_FAILED"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+
+  "$YUJIAN_ADB_BIN" shell am force-stop "$app_package"
+  home_launch_started_epoch="$(date +%s)"
+  "$YUJIAN_ADB_BIN" shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 >/dev/null
+  gemini_v2_wait_for_app 1080x1920 || {
+    runtime_set_failure "EVIDENCE" "GEMINI_HOME_API28_DID_NOT_RENDER_1080X1920"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  home_launch_seconds="$(( $(date +%s) - home_launch_started_epoch ))"
+  printf 'home_launch_1080x1920_seconds=%s\n' "$home_launch_seconds" | tee -a "$YUJIAN_EVIDENCE_DIR/infra/runtime_timings.log"
+  local bounds_1920
+  bounds_1920="$(gemini_v2_wait_for_reference_home api28_1080x1920)" || {
+    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_HOME_DATA_OR_ROUTE_NOT_VERIFIED_1080X1920"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  "$YUJIAN_ADB_BIN" exec-out screencap -p > "$output/gemini_home_1080x1920.png" || return "$EXIT_FAIL_EVIDENCE"
+  gemini_v2_write_device_profile \
+    api28_1080x1920 \
+    1080x1920 \
+    "$output/gemini_home_1080x1920.png" \
+    "$bounds_1920" false || return "$EXIT_FAIL_EVIDENCE"
+
+  "$YUJIAN_ADB_BIN" shell wm size 1080x2340 > "$output/1080x2340_wm_size.log" 2>&1 || return "$EXIT_BLOCKED_INFRA"
+  if ! gemini_v2_verify_display_profile 1080x2340 "$output"; then
+    runtime_set_failure "EMULATOR_PROFILE" "API28_DISPLAY_PROFILE_UNAVAILABLE_EXPECTED_1080X2340"
+    return "$EXIT_BLOCKED_INFRA"
+  fi
+  "$YUJIAN_ADB_BIN" shell am force-stop "$app_package"
+  "$YUJIAN_ADB_BIN" shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 >/dev/null
+  gemini_v2_wait_for_app 1080x2340 || {
+    runtime_set_failure "EVIDENCE" "GEMINI_HOME_API28_DID_NOT_RENDER_1080X2340"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  local bounds_2340
+  bounds_2340="$(gemini_v2_wait_for_reference_home api28_1080x2340)" || {
+    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_HOME_DATA_OR_ROUTE_NOT_VERIFIED_1080X2340"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  "$YUJIAN_ADB_BIN" exec-out screencap -p > "$output/gemini_home_1080x2340.png" || return "$EXIT_FAIL_EVIDENCE"
+  gemini_v2_write_device_profile \
+    api28_1080x2340 \
+    1080x2340 \
+    "$output/gemini_home_1080x2340.png" \
+    "$bounds_2340" true || return "$EXIT_FAIL_EVIDENCE"
+
+  "$YUJIAN_ADB_BIN" shell wm size 720x1280 > "$output/720x1280_wm_size.log" 2>&1 || return "$EXIT_BLOCKED_INFRA"
+  "$YUJIAN_ADB_BIN" shell wm density 320 > "$output/720x1280_wm_density.log" 2>&1 || return "$EXIT_BLOCKED_INFRA"
+  if ! gemini_v2_verify_display_profile 720x1280 "$output"; then
+    runtime_set_failure "EMULATOR_PROFILE" "API28_DISPLAY_PROFILE_UNAVAILABLE_EXPECTED_720X1280"
+    return "$EXIT_BLOCKED_INFRA"
+  fi
+  "$YUJIAN_ADB_BIN" shell am force-stop "$app_package"
+  "$YUJIAN_ADB_BIN" shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 >/dev/null
+  gemini_v2_wait_for_app 720x1280 || {
+    runtime_set_failure "EVIDENCE" "GEMINI_HOME_API28_DID_NOT_RENDER_720X1280"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  local bounds_720
+  bounds_720="$(gemini_v2_wait_for_reference_home api28_720x1280)" || {
+    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_HOME_DATA_OR_ROUTE_NOT_VERIFIED_720X1280"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
+  "$YUJIAN_ADB_BIN" exec-out screencap -p > "$output/gemini_home_720x1280.png" || return "$EXIT_FAIL_EVIDENCE"
+  gemini_v2_write_device_profile \
+    api28_720x1280 \
+    720x1280 \
+    "$output/gemini_home_720x1280.png" \
+    "$bounds_720" true || return "$EXIT_FAIL_EVIDENCE"
+
+  "$YUJIAN_ADB_BIN" shell wm size 1080x1920 >/dev/null 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell wm density 480 >/dev/null 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null || true
+
+  local compose_root="$YUJIAN_EVIDENCE_DIR/compose-simulation"
+  if ! gemini_v2_pull_compose_evidence "$compose_root" "$output/compose_evidence_pull.log"; then
+    runtime_set_failure "EVIDENCE" "GEMINI_COMPOSE_PROFILE_EVIDENCE_NOT_RETRIEVED"
+    return "$EXIT_FAIL_EVIDENCE"
+  fi
+  if ! python3 "$SCRIPT_DIR/android_runtime/validate_nh01_gemini_evidence.py" "$compose_root" \
+      > "$output/gemini_required_reports_validation.log" 2>&1; then
+    cat "$output/gemini_required_reports_validation.log" >&2
+    runtime_set_failure "EVIDENCE" "GEMINI_REQUIRED_REPORT_VALIDATION_FAILED"
+    return "$EXIT_FAIL_EVIDENCE"
+  fi
+  local report="$YUJIAN_EVIDENCE_DIR/Gemini_NH01_Responsive_Runtime_Report_V3.json"
+  python3 - "$report" "$BUILD_SHA" "$bounds_1920" "$bounds_2340" "$bounds_720" <<'PY'
+import json, pathlib, sys
+output, source_sha, bounds_1920, bounds_2340, bounds_720 = sys.argv[1:]
+payload = {
+    "schema": "NH01_GEMINI_RESPONSIVE_RUNTIME_REPORT_V3",
+    "source_commit": source_sha,
+    "physical_device_profiles": [
+        {"profile": "API28_1080x1920", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "bounds_status": bounds_1920},
+        {"profile": "API28_1080x2340", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "display_size_override": True, "bounds_status": bounds_2340},
+        {"profile": "API28_720x1280", "execution_mode": "ANDROID_EMULATOR_DISPLAY_OVERRIDE", "status": "CAPTURED", "display_size_override": True, "density_dpi": 320, "bounds_status": bounds_720},
+    ],
+    "compose_constraint_simulation": {"report": "compose-simulation/compose-simulation/gemini_responsive_compose_report.json", "status": "PASS", "profiles": 15},
+    "avatar_transitions": {"report": "compose-simulation/avatar/gemini_avatar_transition_report.json", "status": "PASS"},
+    "finite_carousel": {"report": "compose-simulation/compose-simulation/carousel/gemini_catch_carousel_count_report.json", "status": "PASS", "cases": [0, 1, 2, 3, 10]},
+    "reference_business_fixture": {"species_count": 3, "catch_count": 3, "record_days": 1, "species_name": "草鱼", "length_cm": 42.6, "weight_kg": 1.28, "location": "浙江 · 千岛湖", "fish_photo_source": "home_normal/fish_record/sample_recent_catch.jpg"},
+    "physical_screenshot_business_state_verified_by": "Android UIAutomator hierarchy text on all three captures",
+    "frozen_pixel_parity": "NOT_CLAIMED_INTENTIONAL_GEMINI_V3_LAYOUT",
+    "visual_review": "PENDING_SEPARATE_REVIEW",
+}
+pathlib.Path(output).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+
+  runtime_set_failure "" ""
+  return "$EXIT_PASS"
+}

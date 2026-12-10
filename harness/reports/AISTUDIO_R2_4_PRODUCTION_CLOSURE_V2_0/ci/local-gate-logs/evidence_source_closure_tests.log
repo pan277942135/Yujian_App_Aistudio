@@ -1,0 +1,11 @@
+test_guide_component_only_never_promotes_pass (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_guide_component_only_never_promotes_pass) ... ok
+test_guide_production_evidence_has_reachable_pass (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_guide_production_evidence_has_reachable_pass) ... ok
+test_guide_unapproved_source_fails_closed (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_guide_unapproved_source_fails_closed) ... ok
+test_home_full_source_backed_matrix_has_reachable_pass (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_home_full_source_backed_matrix_has_reachable_pass) ... ok
+test_home_missing_sources_and_matrix_remain_blocked (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_home_missing_sources_and_matrix_remain_blocked) ... ok
+test_home_tampered_home_screenshot_fails_closed (test_runtime_evidence_source_closure.ConditionalVerdictTests.test_home_tampered_home_screenshot_fails_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.924s
+
+OK

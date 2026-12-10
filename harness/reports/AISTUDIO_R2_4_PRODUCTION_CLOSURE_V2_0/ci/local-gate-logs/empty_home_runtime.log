@@ -1,0 +1,14 @@
+{
+  "gate": "EMPTY_HOME_RUNTIME_V2",
+  "errors": [],
+  "status": "PASS",
+  "design_version": "Empty_Home_Final_Design_V2",
+  "visual_revision": "V2.2",
+  "reference_canvas": [
+    1080,
+    1920
+  ],
+  "asset_count": 13,
+  "runtime_file_count": 21,
+  "asset_production": "PASS"
+}

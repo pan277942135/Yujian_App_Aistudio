@@ -1,0 +1,6 @@
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.148s
+
+OK
+DETECTOR_MAIN_ASSETS_PASS onnx_sha256=98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1; bundle_archive=NOT_REQUIRED

@@ -15,8 +15,8 @@ from production_model_contract import ModelContractError, build_local_model_snap
 
 
 class MainAssetBootstrapTest(unittest.TestCase):
-    def test_real_main_bundle_is_v03_and_never_downloads_legacy_release(self):
-        bootstrap.install_detector_bundle(bootstrap.MAIN_ASSETS / bootstrap.DETECTOR_BUNDLE)
+    def test_main_detector_files_are_v03_without_requiring_a_bundle_archive(self):
+        bootstrap.verify_committed_detector_assets(bootstrap.MAIN_ASSETS)
         self.assertEqual(bootstrap.sha256(bootstrap.MAIN_ASSETS / "fish_detector_yolox_nano_v0_1.onnx"),
                          bootstrap.DETECTOR_ONNX_SHA256)
         self.assertFalse(hasattr(bootstrap, "DETECTOR_BUNDLE_ASSET_ID"))

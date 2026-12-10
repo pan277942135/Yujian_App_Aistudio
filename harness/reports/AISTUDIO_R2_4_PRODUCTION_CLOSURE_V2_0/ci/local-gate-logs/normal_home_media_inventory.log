@@ -1,0 +1,79 @@
+NORMAL_HOME_REAL_MEDIA_INVENTORY_BEGIN
+{
+  "unique_jpeg_sha": 4,
+  "records": [
+    {
+      "path": "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
+      "bytes": 292222,
+      "sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef",
+      "dimensions_px": [
+        1152,
+        1536
+      ],
+      "aspect": 0.75,
+      "provenance": "NOT_VERIFIED",
+      "exact_duplicate_paths": [
+        "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
+        "app/src/androidTest/assets/recognition_real_catch_fixture.jpg"
+      ]
+    },
+    {
+      "path": "app/src/main/assets/home_normal/fish_record/sample_recent_catch_card_crop.jpg",
+      "bytes": 202775,
+      "sha256": "ed6c946b456c3f98cac7c132a2661b813073e5702b294e1d66fa34c041b09838",
+      "dimensions_px": [
+        900,
+        1125
+      ],
+      "aspect": 0.8,
+      "provenance": "NOT_VERIFIED",
+      "exact_duplicate_paths": [
+        "app/src/main/assets/home_normal/fish_record/sample_recent_catch_card_crop.jpg"
+      ]
+    },
+    {
+      "path": "app/src/androidTest/assets/recognition_real_catch_fixture.jpg",
+      "bytes": 292222,
+      "sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef",
+      "dimensions_px": [
+        1152,
+        1536
+      ],
+      "aspect": 0.75,
+      "provenance": "NOT_VERIFIED",
+      "exact_duplicate_paths": [
+        "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
+        "app/src/androidTest/assets/recognition_real_catch_fixture.jpg"
+      ]
+    },
+    {
+      "path": "app/src/androidTest/assets/detector_case_b_night_flash.jpg",
+      "bytes": 151870,
+      "sha256": "a7ed3bb0410c191364f6d853b4078aebdc2f3b9baa4da34b7b3f6e8e0e93a56b",
+      "dimensions_px": [
+        1152,
+        1536
+      ],
+      "aspect": 0.75,
+      "provenance": "NOT_VERIFIED",
+      "exact_duplicate_paths": [
+        "app/src/androidTest/assets/detector_case_b_night_flash.jpg"
+      ]
+    },
+    {
+      "path": "app/src/androidTest/assets/golden_yellow_catfish_224.jpg",
+      "bytes": 6598,
+      "sha256": "df7edde6123bedddc1ca637232e3c4cc9cb42bc522b898e46e863eac0274ec62",
+      "dimensions_px": [
+        224,
+        224
+      ],
+      "aspect": 1.0,
+      "provenance": "NOT_VERIFIED",
+      "exact_duplicate_paths": [
+        "app/src/androidTest/assets/golden_yellow_catfish_224.jpg"
+      ]
+    }
+  ]
+}
+NORMAL_HOME_REAL_MEDIA_INVENTORY_END

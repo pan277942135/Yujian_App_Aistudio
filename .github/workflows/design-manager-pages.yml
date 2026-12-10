@@ -7,7 +7,7 @@ on:
       - ops/pages-recovery-nh01-preview-20261021
       - design/nh01-responsive-authority-consolidation-v1
     paths:
-      - "design/**"
+      - "design/manager/**"
       - "previews/**"
       - "release/design_manager/**"
       - "scripts/verify_design_manager_navigation.py"
@@ -30,12 +30,10 @@ on:
       - "scripts/design/tests/test_responsive_page_freeze_checklist.py"
       - "scripts/design/compare_nh01_workspace_visual_v1.py"
       - "tests/nh01_structured_workspace.test.cjs"
-      - ".github/workflows/experience-governance.yml"
-      - ".github/workflows/design-manager-pages.yml"
   pull_request:
     branches: [main, design/swos-phase0-audit-optical-contract-v1]
     paths:
-      - "design/**"
+      - "design/manager/**"
       - "previews/**"
       - "scripts/design/**"
       - "scripts/verify_nh01_pr_preview_live.mjs"
@@ -51,7 +49,6 @@ on:
       - "tests/nh01_structured_workspace.test.cjs"
       - "scripts/verify_first_use_camera_guide_assets.py"
       - "scripts/measure_first_use_camera_guide_geometry.py"
-      - ".github/workflows/design-manager-pages.yml"
   workflow_dispatch:
 
 permissions:

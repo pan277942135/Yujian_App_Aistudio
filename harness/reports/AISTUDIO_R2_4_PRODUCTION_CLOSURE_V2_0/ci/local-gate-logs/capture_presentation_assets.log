@@ -1,0 +1,8 @@
+HOME_IDLE_RESOURCE_IDENTITY=PASS
+DECODE_PASS capture_button_main_v1.png PNG 208x208 alpha=True
+CANONICAL_CAPTURE_BYTE_IDENTITY=PASS sha256=501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327
+DECODE_PASS ai_orb_camera_activated_v1.webp WEBP 384x384 alpha=True
+DECODE_PASS camera_mint_background_v2.webp WEBP 720x1279 alpha=False
+DECODE_PASS processing_water_core_v1.webp WEBP 384x384 alpha=True
+DECODE_PASS processing_mint_background_v1.webp WEBP 720x1279 alpha=False
+CAPTURE_PRESENTATION_RASTER_DECODE=PASS

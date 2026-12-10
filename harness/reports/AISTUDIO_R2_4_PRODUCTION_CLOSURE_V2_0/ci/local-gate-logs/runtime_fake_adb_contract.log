@@ -1,0 +1,11 @@
+PASS fake-adb scenario=offline classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=boot-timeout classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=low-disk classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=invalid-artifact classification=FAIL_ARTIFACT exit=20
+PASS fake-adb scenario=test-failure classification=FAIL_TEST exit=30
+PASS fake-adb scenario=camera-application-error classification=FAIL_TEST exit=30
+PASS fake-adb scenario=process-crash classification=FAIL_TEST exit=30
+PASS fake-adb scenario=evidence-missing classification=FAIL_EVIDENCE exit=40
+PASS fake-adb scenario=pass classification=PASS exit=0
+PASS recognition-result-handoff classifies an absent physical device as BLOCKED_DEVICE
+PASS NH01 runtime installs one APK pair and runs only M04/M07/M10 ADAPTIVE_V2

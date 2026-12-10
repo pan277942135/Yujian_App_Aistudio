@@ -45,6 +45,38 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def verify_committed_detector_assets(assets: Path) -> None:
+    """Validate Aistudio's individual Main-committed detector files.
+
+    Some source snapshots retain the v0.3 ZIP alongside the extracted files.
+    Aistudio Main commits the ONNX, metadata, and pipeline contract directly,
+    so the ZIP is an optional consistency input rather than a build dependency.
+    The full tensor, quality-gate, and contract validation still runs through
+    verify_production_detector.py below.
+    """
+    model = assets / "fish_detector_yolox_nano_v0_1.onnx"
+    metadata = assets / "detector_metadata.json"
+    pipeline = assets / "recognition_pipeline_v1.json"
+    for label, path in (("ONNX", model), ("metadata", metadata), ("pipeline contract", pipeline)):
+        if not path.is_file() or path.stat().st_size == 0:
+            raise BootstrapError(f"detector Main assets: missing or empty {label}: {path}")
+    actual = sha256(model)
+    if actual != DETECTOR_ONNX_SHA256:
+        raise BootstrapError(f"detector Main assets: frozen ONNX SHA mismatch: {actual}")
+    try:
+        detector_metadata = json.loads(metadata.read_text(encoding="utf-8"))
+        detector_contract = json.loads(pipeline.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise BootstrapError(f"detector Main assets: invalid JSON contract: {error}") from error
+    if detector_metadata.get("onnx_sha256") != actual:
+        raise BootstrapError("detector Main assets: metadata does not bind the committed ONNX SHA")
+    if detector_metadata.get("model_version") != "DET_FISH_v0.3" or detector_metadata.get("dataset_version") != "DET_DS_v0.3":
+        raise BootstrapError("detector Main assets: model/dataset version mismatch")
+    if detector_contract.get("contract_version") != "RECOGNITION_PIPELINE_v1":
+        raise BootstrapError("detector Main assets: pipeline contract version mismatch")
+    print(f"DETECTOR_MAIN_ASSETS_PASS onnx_sha256={actual}; bundle_archive=NOT_REQUIRED")
+
+
 def _member_candidates(archive: zipfile.ZipFile, basename: str) -> list[str]:
     return [name for name in archive.namelist() if name == basename or name.endswith(f"/{basename}")]
 
@@ -108,7 +140,11 @@ def bootstrap(root: Path = ROOT) -> None:
     original_main_assets = MAIN_ASSETS
     try:
         MAIN_ASSETS = root / "app" / "src" / "main" / "assets"
-        install_detector_bundle(MAIN_ASSETS / DETECTOR_BUNDLE)
+        detector_bundle = MAIN_ASSETS / DETECTOR_BUNDLE
+        if detector_bundle.is_file():
+            install_detector_bundle(detector_bundle)
+        else:
+            verify_committed_detector_assets(MAIN_ASSETS)
         # The committed classifier files are the deterministic source. The verifier
         # writes only a build-scoped provenance snapshot after validating all bytes.
         from production_model_contract import build_local_model_snapshot

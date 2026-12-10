@@ -1,0 +1,2 @@
+PASS: Normal Home runtime assets are independent and source wiring is closed
+BRAND_TITLE_ASSET_CHECK = PASS

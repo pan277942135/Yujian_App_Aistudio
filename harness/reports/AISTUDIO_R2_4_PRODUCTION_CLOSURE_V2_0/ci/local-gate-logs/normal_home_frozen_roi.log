@@ -1,0 +1,143 @@
+NORMAL_HOME_FROZEN_SHA256 6ab9d3348b4a9a7e77ddca3a06235b4991798a309bd3512cc6fb9ea7aeb1d377 dimensions=1080x1920 RGBchannels 3
+REGION CTA bbox=(400, 1492, 680, 1571)
+  nearwhite_165: y=1527..1558, maxRow=118, nonemptyRows=32
+  nearwhite_190: y=1527..1558, maxRow=104, nonemptyRows=32
+  nearwhite_210: y=1527..1558, maxRow=81, nonemptyRows=32
+  nearwhite_225: y=1528..1557, maxRow=53, nonemptyRows=30
+  nearwhite_240: y=1530..1557, maxRow=29, nonemptyRows=23
+  ROW y=1527 white>=215:3 gold:0 maxRGBsum:695
+  ROW y=1532 white>=215:15 gold:0 maxRGBsum:741
+  ROW y=1537 white>=215:36 gold:0 maxRGBsum:735
+  ROW y=1542 white>=215:55 gold:0 maxRGBsum:739
+  ROW y=1547 white>=215:41 gold:0 maxRGBsum:751
+  ROW y=1552 white>=215:17 gold:0 maxRGBsum:742
+  ROW y=1557 white>=215:16 gold:0 maxRGBsum:752
+  ASCII: white mask overview (x increases right, y down):
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ......#.+++..###..+++++.........+...............
+    ..........+.....................+.#...+.#.......
+    ......+...+......................#...+.+.#......
+    ........+++...+.......+..#####.#...#...+.#......
+    ..............+.+..............++#++.....#......
+    .......+.....++#................+#+.............
+    ......+.+.+.#.+.#..............#.#.#.+++++......
+    ................................................
+    ................................................
+    ................................................
+REGION CAMERA bbox=(400, 1550, 680, 1820)
+  nearwhite_165: y=1550..1786, maxRow=166, nonemptyRows=207
+  nearwhite_190: y=1550..1786, maxRow=153, nonemptyRows=197
+  nearwhite_210: y=1550..1773, maxRow=152, nonemptyRows=193
+  nearwhite_225: y=1550..1773, maxRow=121, nonemptyRows=192
+  nearwhite_240: y=1552..1773, maxRow=60, nonemptyRows=189
+  ROW y=1550 white>=215:31 gold:0 maxRGBsum:739
+  ROW y=1555 white>=215:21 gold:0 maxRGBsum:751
+  ROW y=1590 white>=215:20 gold:0 maxRGBsum:715
+  ROW y=1595 white>=215:19 gold:28 maxRGBsum:757
+  ROW y=1600 white>=215:12 gold:13 maxRGBsum:762
+  ROW y=1605 white>=215:9 gold:10 maxRGBsum:756
+  ROW y=1610 white>=215:44 gold:8 maxRGBsum:754
+  ROW y=1615 white>=215:81 gold:6 maxRGBsum:759
+  ROW y=1620 white>=215:100 gold:7 maxRGBsum:758
+  ROW y=1625 white>=215:115 gold:12 maxRGBsum:761
+  ROW y=1630 white>=215:125 gold:17 maxRGBsum:762
+  ROW y=1635 white>=215:133 gold:18 maxRGBsum:760
+  ROW y=1640 white>=215:139 gold:19 maxRGBsum:759
+  ROW y=1645 white>=215:143 gold:19 maxRGBsum:761
+  ROW y=1650 white>=215:148 gold:19 maxRGBsum:759
+  ROW y=1655 white>=215:123 gold:8 maxRGBsum:754
+  ROW y=1660 white>=215:120 gold:8 maxRGBsum:749
+  ROW y=1665 white>=215:115 gold:8 maxRGBsum:745
+  ROW y=1670 white>=215:99 gold:8 maxRGBsum:737
+  ROW y=1675 white>=215:121 gold:8 maxRGBsum:740
+  ROW y=1680 white>=215:108 gold:8 maxRGBsum:729
+  ROW y=1685 white>=215:106 gold:8 maxRGBsum:739
+  ROW y=1690 white>=215:113 gold:9 maxRGBsum:736
+  ROW y=1695 white>=215:117 gold:9 maxRGBsum:744
+  ROW y=1700 white>=215:108 gold:8 maxRGBsum:738
+  ROW y=1705 white>=215:100 gold:9 maxRGBsum:747
+  ROW y=1710 white>=215:127 gold:8 maxRGBsum:752
+  ROW y=1715 white>=215:139 gold:8 maxRGBsum:744
+  ROW y=1720 white>=215:77 gold:8 maxRGBsum:746
+  ROW y=1725 white>=215:149 gold:9 maxRGBsum:749
+  ROW y=1730 white>=215:145 gold:9 maxRGBsum:749
+  ROW y=1735 white>=215:140 gold:9 maxRGBsum:753
+  ROW y=1740 white>=215:130 gold:9 maxRGBsum:754
+  ROW y=1745 white>=215:123 gold:10 maxRGBsum:756
+  ROW y=1750 white>=215:116 gold:9 maxRGBsum:755
+  ROW y=1755 white>=215:106 gold:10 maxRGBsum:756
+  ROW y=1760 white>=215:93 gold:10 maxRGBsum:758
+  ROW y=1765 white>=215:75 gold:10 maxRGBsum:756
+  ROW y=1770 white>=215:49 gold:12 maxRGBsum:751
+  ROW y=1775 white>=215:0 gold:13 maxRGBsum:667
+  ROW y=1780 white>=215:0 gold:17 maxRGBsum:684
+  ROW y=1785 white>=215:0 gold:24 maxRGBsum:662
+  ASCII: white mask overview (x increases right, y down):
+    ........+++...#..................#...+..........
+    ................................................
+    ................................................
+    ...............++............+.#................
+    ............#...++###########+#+++.#............
+    ..........#..+###################++++#..........
+    ........+..#############+++++++#####++..........
+    ..........#########++.+##+.+++++#####+..........
+    ..........#######.#++#...++++..+######..........
+    .........######++.#++.++++.++..+######..........
+    ..........#####++.++++...++++..######+..........
+    ..........+#######............######+...........
+    ............########+++++#########+#............
+    ..............##################++..+...........
+    ..................###########+...+..............
+    ............................+...................
+    ................................................
+    ................................................
+CAMERA_EDGE_SCAN x=430..650, y=1560..1810
+  gold delta=12 rows= (1593, 1789) core-white rows= (1590, 1773)
+  gold delta=18 rows= (1593, 1789) core-white rows= (1590, 1773)
+  gold delta=25 rows= (1593, 1789) core-white rows= (1590, 1773)
+CAMERA_EDGE_PROBE per row y=1575..1610 and y=1770..1800
+  y=1575 gold=0 white=0
+  y=1577 gold=0 white=0
+  y=1579 gold=0 white=0
+  y=1581 gold=0 white=0
+  y=1583 gold=0 white=0
+  y=1585 gold=0 white=0
+  y=1587 gold=0 white=0
+  y=1589 gold=0 white=0
+  y=1591 gold=0 white=36
+  y=1593 gold=20 white=25
+  y=1595 gold=24 white=19
+  y=1597 gold=15 white=16
+  y=1599 gold=12 white=14
+  y=1601 gold=11 white=12
+  y=1603 gold=9 white=12
+  y=1605 gold=9 white=11
+  y=1607 gold=8 white=27
+  y=1609 gold=6 white=41
+  y=1770 gold=12 white=51
+  y=1772 gold=12 white=35
+  y=1774 gold=13 white=0
+  y=1776 gold=13 white=0
+  y=1778 gold=12 white=0
+  y=1780 gold=13 white=0
+  y=1782 gold=16 white=0
+  y=1784 gold=21 white=0
+  y=1786 gold=26 white=0
+  y=1788 gold=30 white=0
+  y=1790 gold=0 white=0
+  y=1792 gold=0 white=0
+  y=1794 gold=0 white=0
+  y=1796 gold=0 white=0
+  y=1798 gold=0 white=0
+  y=1800 gold=0 white=0
+FULL_MASK_CANDIDATE CTA bboxInclusive=(433,1527,646,1558) pixels=934
+FULL_MASK_CANDIDATE CAMERA_CORE bboxInclusive=(450,1590,628,1773) pixels=19670
+FULL_MASK_CANDIDATE CAMERA_GOLD bboxInclusive=(439,1593,638,1789) pixels=2123
+NOTE: masks are reproducible threshold candidates. Flattened raster alone cannot establish invisible touch rectangle.

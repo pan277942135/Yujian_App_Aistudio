@@ -1,0 +1,9 @@
+test_every_checkpoint_has_a_non_fabricated_event_or_ui_receipt (test_26kf_runtime_trace_matrix_v2.RuntimeTraceMatrixV2Test.test_every_checkpoint_has_a_non_fabricated_event_or_ui_receipt) ... ok
+test_exact_frozen_26_checkpoints_and_required_trace_fields (test_26kf_runtime_trace_matrix_v2.RuntimeTraceMatrixV2Test.test_exact_frozen_26_checkpoints_and_required_trace_fields) ... ok
+test_name_stability_is_accepted_at_stage12_and_save_is_not_a_fake_success_event (test_26kf_runtime_trace_matrix_v2.RuntimeTraceMatrixV2Test.test_name_stability_is_accepted_at_stage12_and_save_is_not_a_fake_success_event) ... ok
+test_visual_checkpoints_do_not_create_a_second_stage_machine (test_26kf_runtime_trace_matrix_v2.RuntimeTraceMatrixV2Test.test_visual_checkpoints_do_not_create_a_second_stage_machine) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK

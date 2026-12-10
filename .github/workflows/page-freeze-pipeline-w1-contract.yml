@@ -25,13 +25,14 @@ on:
       - "design/registry/experience_registry_v1.json"
       - "harness/FEATURE_MATRIX.yaml"
       - "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-      - "scripts/design/**"
+      - "scripts/design/validate_page_responsive_contract.py"
+      - "scripts/design/validate_page_resource_binding.py"
+      - "scripts/design/tests/test_page_responsive_contract.py"
       - "scripts/validate_control_plane_admission.py"
       - "scripts/validate_control_plane_registry.py"
       - "scripts/validate_feature_matrix.py"
       - "scripts/validate_phase_task_state_machine.py"
       - "scripts/validate_unified_contract.py"
-      - ".github/workflows/page-freeze-pipeline-w1-contract.yml"
   workflow_dispatch:
 
 permissions:

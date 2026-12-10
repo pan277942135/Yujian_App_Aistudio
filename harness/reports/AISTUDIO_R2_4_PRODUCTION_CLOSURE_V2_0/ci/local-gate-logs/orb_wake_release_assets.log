@@ -1,0 +1,52 @@
+PASS: frozen asset SHA matches: ORB_GRASS_DERIVED_MASK_PATH_V1_1.json
+PASS: frozen asset SHA matches: ORB_GRASS_DERIVED_PATHS_V1_1.svg
+PASS: frozen asset SHA matches: orb_grass_back_b1_mask_v1_1.png
+PASS: frozen asset SHA matches: orb_grass_back_b2_mask_v1_1.png
+PASS: frozen asset SHA matches: orb_grass_front_f1_mask_v1_1.png
+PASS: frozen asset SHA matches: orb_grass_front_f2_mask_v1_1.png
+PASS: frozen asset SHA matches: orb_grass_back_combined_mask_v1_1.png
+PASS: frozen asset SHA matches: orb_grass_front_combined_mask_v1_1.png
+PASS: source master identity and dimensions remain pinned
+PASS: four single-leaf and two combined masks are declared
+PASS: complete grayscale mask: orb_grass_back_b1_mask_v1_1.png
+PASS: complete grayscale mask: orb_grass_back_b2_mask_v1_1.png
+PASS: complete grayscale mask: orb_grass_front_f1_mask_v1_1.png
+PASS: complete grayscale mask: orb_grass_front_f2_mask_v1_1.png
+PASS: complete grayscale mask: orb_grass_back_combined_mask_v1_1.png
+PASS: complete grayscale mask: orb_grass_front_combined_mask_v1_1.png
+PASS: BACK_B1 root/tip/control UV coordinates are valid
+PASS: BACK_B1 Bezier endpoints map to root and leaf tip
+PASS: BACK_B1 frozen period/phase/amplitude/mask parameters match
+PASS: BACK_B1 runtime Bezier profile is declared
+PASS: BACK_B1 runtime root/control/tip coordinates match frozen JSON
+PASS: BACK_B2 root/tip/control UV coordinates are valid
+PASS: BACK_B2 Bezier endpoints map to root and leaf tip
+PASS: BACK_B2 frozen period/phase/amplitude/mask parameters match
+PASS: BACK_B2 runtime Bezier profile is declared
+PASS: BACK_B2 runtime root/control/tip coordinates match frozen JSON
+PASS: FRONT_F1 root/tip/control UV coordinates are valid
+PASS: FRONT_F1 Bezier endpoints map to root and leaf tip
+PASS: FRONT_F1 frozen period/phase/amplitude/mask parameters match
+PASS: FRONT_F1 runtime Bezier profile is declared
+PASS: FRONT_F1 runtime root/control/tip coordinates match frozen JSON
+PASS: FRONT_F2 root/tip/control UV coordinates are valid
+PASS: FRONT_F2 Bezier endpoints map to root and leaf tip
+PASS: FRONT_F2 frozen period/phase/amplitude/mask parameters match
+PASS: FRONT_F2 runtime Bezier profile is declared
+PASS: FRONT_F2 runtime root/control/tip coordinates match frozen JSON
+PASS: source-wide UV maps to the full 384x384 Core without crop
+PASS: six mask source-alpha boundary check is recorded at zero pixels
+PASS: Runtime WebP full-square alpha is aligned to the frozen master
+PASS: immutable Android Core WebP remains 384x384 with pinned SHA
+PASS: one Core texture is sampled; there is no duplicate grass overlay
+PASS: Debug and Release use the same candidate renderer
+PASS: local normal bending clamps the single original Core sample to its source bounds
+PASS: resident R06 motion is independent of task release/return; task routes retain their own ledger and renderer
+PASS: frozen R06 parameter: R06_ALPHA_GAIN = 1.28f
+PASS: frozen R06 parameter: R06_ALPHA_CAP = .82f
+PASS: frozen R06 parameter: R06_MOVING_HIGHLIGHT_GAIN = 1.15f
+PASS: frozen R06 parameter: R06_RELEASE_HEAD_BRIGHTNESS_GAIN = 1.18f
+PASS: frozen R06 parameter: R06_MAX_EXTENSION_DP = 14f
+PASS: frozen 350/690/950/260 ms R06 timing maps to semantic stage progress
+PASS: frozen 450 ms filament transition remains intact
+RESULT: P0-2 frozen asset CI checks passed

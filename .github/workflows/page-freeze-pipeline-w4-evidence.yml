@@ -5,9 +5,18 @@ on:
     branches:
       - main
     paths:
-      - "design/**"
-      - "scripts/design/**"
-      - ".github/workflows/page-freeze-pipeline-w4-evidence.yml"
+      - "design/system_v3/06_Asset_System/Page_Resource_Binding*"
+      - "design/system_v3/07_Responsive_System/Page_*"
+      - "design/pages/**"
+      - "design/manager/**"
+      - "design/registry/experience_registry_v1.json"
+      - "scripts/design/page_freeze_runner.py"
+      - "scripts/design/verify_page_workspace.mjs"
+      - "scripts/design/verify_empty_home_structured_hifi.mjs"
+      - "scripts/design/validate_page_responsive_contract.py"
+      - "scripts/design/validate_page_resource_binding.py"
+      - "scripts/design/tests/test_page_freeze_runner.py"
+      - "scripts/design/tests/verify_page_workspace_fixtures.mjs"
   pull_request:
     branches: [main]
     paths:

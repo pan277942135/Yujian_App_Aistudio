@@ -1,0 +1,61 @@
+PASS Engineering file exists: README.md
+PASS Engineering file exists: Layout_Responsive_Contract_V1.md
+PASS Engineering file exists: State_Interaction_Contract_V1.md
+PASS Engineering file exists: Motion_Feedback_Contract_V1.md
+PASS Engineering file exists: Visual_Runtime_Acceptance_V1.md
+PASS Engineering file exists: Archive_And_Supersession_V1.md
+PASS Engineering file exists: normal_home_acceptance_matrix_v1.json
+PASS Engineering file exists: normal_home_visual_pixel_targets_v1.json
+PASS Engineering file exists: hero_real_photo_fixture_register_v1.json
+PASS Engineering file exists: Visual_Anchor_Asset_Resolution_V1.md
+PASS Engineering file exists: Short_Window_Adaptive_Freeze_V1.md
+PASS Engineering file exists: Hero_Real_Photo_EvidenceFit_Contract_V1.md
+PASS Engineering file exists: Quantitative_Visual_Acceptance_Contract_V1.md
+PASS authority index points to active entry
+PASS engineering status ACTIVE
+PASS design freeze not equivalent to runtime PASS
+PASS authority priority contiguous and unique
+PASS authority precedence includes engineering entry
+PASS NH authority exists NH01: design/pages/home/normal_home/visual/NH01_LAKE_LIGHT_VISUAL_AUTHORITY_V2.json
+PASS NH authority exists NH02: design/pages/home/normal_home/02_first_catch/frozen/NH02_First_Catch_Home_V1_Frozen.png
+PASS NH authority exists NH03: design/pages/home/normal_home/03_page_states/README.md
+PASS NH authority exists NH04: design/pages/home/normal_home/04_component_content_states/README.md
+PASS NH authority exists NH05: design/pages/home/normal_home/05_responsive_interaction/README.md
+PASS NH authority exists NH06: design/pages/home/normal_home/06_background_authority/README.md
+PASS NH authority exists NH07: design/pages/home/normal_home/07_avatar_states/README.md
+PASS 46 unique required G/V/S/M/F acceptance cases
+PASS acceptance status taxonomy exact
+PASS all matrix cases have runnable method/assertion/coverage and valid status
+PASS no unsupported PASS or fabricated evidence in baseline checklist
+PASS current Gemini authority and acceptance paths exist
+PASS current Gemini typed authority correctly registered without claimed PASS
+PASS 24 exact V2/V3 native execution profiles
+PASS independent 8/12/18/20 ±2dp title-to-card targets
+PASS 20 current-route gates separate from historical 46, without fabricated PASS
+PASS measured pixel targets bound to Frozen SHA
+PASS measured CTA glyph bbox verified
+PASS measured camera core bbox verified
+PASS measured camera gold bbox verified
+PASS Home approved V2 signed-in avatar and distinct Guest resource identity
+PASS background runtime bitmap remains byte-equivalent with no extra processing
+PASS 8 independent evidence slots identified
+PASS candidate photos never misreported as verified independent sources
+PASS photo candidate hash F03: app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg
+PASS photo candidate hash F08: app/src/androidTest/assets/detector_case_b_night_flash.jpg
+PASS machine matrix and status Frozen source SHA agree
+PASS PNG dimensions design/system/core_visual_v1/reference/normal_home_v1.png = (1080, 1920)
+PASS PNG SHA256 design/system/core_visual_v1/reference/normal_home_v1.png
+PASS PNG dimensions design/system/backgrounds/morning_lake_v1/assets/Morning_Lake_Master_V1.png = (941, 1672)
+PASS PNG SHA256 design/system/backgrounds/morning_lake_v1/assets/Morning_Lake_Master_V1.png
+PASS A1/A2 approved policy retained
+PASS single Y origin and safe compact fallback recorded
+PASS verified frozen source CTA Camera optical ROI evidence documented
+PASS numeric geometry and glyph tolerance contract registered
+PASS short-screen certified profile, pinned dock and reachable viewport frozen
+PASS motion, capture evidence, and no-audio policy recorded
+PASS legacy document marked historical: 05_responsive_interaction/Normal_Home_Layout_Geometry_Contract_V2_DRAFT.md
+PASS legacy document marked historical: 05_responsive_interaction/Normal_Home_V2_Responsive_Examples.md
+PASS legacy document marked historical: 05_responsive_interaction/Normal_Home_V2_Authority_Conflict_Matrix.md
+PASS legacy document marked historical: RUNTIME_CLOSURE_V1.md
+PASS legacy document marked historical: DESIGN_PACKAGE_CLOSURE_V1.md
+NORMAL_HOME_SPEC_GATE passed=60 failed=0

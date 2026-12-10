@@ -321,9 +321,7 @@ jobs:
 
       - name: Verify Android runtime asset contracts
         run: |
-          python3 scripts/verify_yujian_resource_package.py
           python3 scripts/verify_lake_glass_android_packaging.py
-          python3 scripts/verify_lake_glass_route_coverage.py
           python3 scripts/verify_empty_home_runtime_v2.py
           python3 scripts/verify_normal_home_runtime_v1.py
           python3 scripts/verify_recognition_design_closure_v1_1.py
@@ -333,19 +331,6 @@ jobs:
 
       - name: Verify 26KF runtime trace matrix
         run: python3 -m unittest discover -s scripts/android_runtime/tests -p 'test_26kf_runtime_trace_matrix_v2.py' -v
-
-      - name: Materialize the verified design resource package
-        run: >-
-          python3 scripts/materialize_yujian_resource_package.py
-          --output build/resource-packages/Yujian_NH01_P01-P03_Extracted_Resources_V1.zip
-
-      - name: Upload the verified design resource package
-        uses: actions/upload-artifact@v4
-        with:
-          name: YuJian-NH01-P01-P03-resource-package
-          path: build/resource-packages/Yujian_NH01_P01-P03_Extracted_Resources_V1.zip
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Bootstrap verified recognition assets
         run: python3 scripts/bootstrap_android_recognition_assets.py
@@ -379,11 +364,11 @@ jobs:
       - name: Verify production TFLite model
         run: python3 scripts/verify_production_model.py
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4

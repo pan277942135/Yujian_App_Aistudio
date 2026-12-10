@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "design_closure": "Recognition V1.1",
+  "frozen_references": 8,
+  "ambient_paths": 7,
+  "timing_ms": {
+    "CAPTURED": 350,
+    "DETECTING": 600,
+    "OUTLINE": 600,
+    "CLASSIFYING": 1250,
+    "nominal_total": 2800,
+    "resolve_fade": 200,
+    "runtime_total_min": 2500,
+    "runtime_total_max": 3500,
+    "fish_focus_stable_min": 1000
+  },
+  "evidence_files": 12
+}
