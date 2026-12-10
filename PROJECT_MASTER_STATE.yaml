@@ -95,8 +95,8 @@ recognition_main_journey:
 runtime_gates:
   exact_head:
     sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
-    admission: PENDING_CURRENT_STATE_CHECKPOINT
-    admission_checkpoint_sha: PENDING_CURRENT_STATE_CHECKPOINT
+    admission: PASS
+    admission_checkpoint_sha: e63a1902037ebfa2e3342d7d7cbe53571fdd9445
     unit_tests: PASS_787_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: BUILT_AND_IDENTITY_VERIFIED
@@ -145,7 +145,7 @@ current_work:
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   exact_head: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
   status: BLOCKED
-  stage: R2_4_HOST_BUILD_AND_TEST_GATES_PASS_DEVICE_RUNTIME_PENDING
+  stage: R2_4_HOST_GATES_AND_ADMISSION_PASS_DEVICE_RUNTIME_PENDING
   product_source_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
@@ -257,8 +257,9 @@ r2_4_goal:
   phase0_status: PASS
   phase1_status: PASS_L2_SOURCE_REPRODUCTION_ONLY
   phase1_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md
-  admission_checkpoint_sha: PENDING_CURRENT_STATE_CHECKPOINT
-  admission_result: PENDING_CURRENT_STATE_CHECKPOINT
+  admission_checkpoint_sha: e63a1902037ebfa2e3342d7d7cbe53571fdd9445
+  admission_result: CONTROL_PLANE_ADMISSION=PASS
+  admission_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/C16_CONTROL_PLANE_ADMISSION_REPORT.md
   product_changes_allowed: true
   product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
   product_source_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e

@@ -9,10 +9,10 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "R2_4_HOST_BUILD_AND_TEST_GATES_PASS_DEVICE_RUNTIME_PENDING",
+  "stage": "R2_4_HOST_GATES_AND_ADMISSION_PASS_DEVICE_RUNTIME_PENDING",
   "status": "BLOCKED",
   "source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
-  "checkpoint_updated_at": "2026-12-10T18:59:43Z",
+  "checkpoint_updated_at": "2026-12-10T19:04:09Z",
   "next_action": "User: install the exact-source Debug APK (SHA-256 90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c) on HUAWEI CMS-AL20 / Android 16, run the production checks in harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md, and return the original Result Evidence ZIP plus observations. The Codex environment draft also awaits user publication.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
@@ -30,7 +30,7 @@
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "exact_head": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
     "status": "BLOCKED",
-    "stage": "R2_4_HOST_BUILD_AND_TEST_GATES_PASS_DEVICE_RUNTIME_PENDING"
+    "stage": "R2_4_HOST_GATES_AND_ADMISSION_PASS_DEVICE_RUNTIME_PENDING"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -219,7 +219,7 @@
       "software_acceptance_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md",
       "software_acceptance_status": "HOST_TESTS_LINT_ANDROID_APK_AND_ANDROIDTEST_COMPILE_PASS; FULL_PRODUCTION_RUNTIME_AND_DEVICE_ACCEPTANCE_NOT_VERIFIED",
       "software_closure_pass": false,
-      "admission_result": "PENDING_CURRENT_STATE_CHECKPOINT",
+      "admission_result": "CONTROL_PLANE_ADMISSION=PASS",
       "debug_apk_sha256": "90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c",
       "debug_apk_bytes": 172199048,
       "android_test_apk_sha256": "c4124dff0bb9c9b284343c3b5afe003260870e34bfb4cfc09d8c4f0a4bc01bcc",
@@ -253,13 +253,29 @@
         }
       },
       "r2_4_admission": {
-        "status": "PENDING_CURRENT_STATE_CHECKPOINT",
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
         "entrypoint": "python scripts/validate_control_plane_admission.py",
-        "target_source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
-        "checkpoint_sha": null,
-        "components": {}
+        "checkpoint_sha": "e63a1902037ebfa2e3342d7d7cbe53571fdd9445",
+        "work_source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
+        "components": {
+          "registry": "PASS: 6 layers, 42 static files, 7 design roots",
+          "feature_matrix": "PASS: 15 features, 20 journeys, 22 routes, 0 gaps",
+          "phase_task_state_machine": "PASS: 10 phases, 90 tasks",
+          "unified_contract": "PASS: 90 task bindings, 49 gates, 0 structural errors, 0 gaps",
+          "project_master_state": "PASS",
+          "work_execution_state": "PASS: status BLOCKED correctly reflects pending runtime/device acceptance",
+          "source_sha_provenance": "PASS: product source fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e exists in Aistudio history, is an ancestor of checkpoint e63a1902037ebfa2e3342d7d7cbe53571fdd9445, and does not self-reference",
+          "control_plane_revision_provenance": "PASS: revision 72a5a08df80a308f0cc8b9da0c33679e8c0d3601 is an ancestor; no canonical static control-plane files changed after it"
+        },
+        "github_exact_head_run": {
+          "run_id": 48623302732,
+          "head_sha": "e63a1902037ebfa2e3342d7d7cbe53571fdd9445",
+          "status": "PASS"
+        }
       },
-      "android_test_apk_bytes": 4664057
+      "android_test_apk_bytes": 4664057,
+      "admission_checkpoint_sha": "e63a1902037ebfa2e3342d7d7cbe53571fdd9445",
+      "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/C16_CONTROL_PLANE_ADMISSION_REPORT.md"
     },
     "exact_source_software_build": {
       "source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
