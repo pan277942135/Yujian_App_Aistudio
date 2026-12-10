@@ -30,6 +30,35 @@ class AttemptScopedSlimSamTimingStoreTest {
         assertEquals("attempt-b", store.snapshot().single().recognitionAttemptId)
     }
 
+    @Test
+    fun retainsSessionInitializationSeparatelyFromAttemptAndReplacesItOnGenerationChange() {
+        val store = AttemptScopedSlimSamTimingStore()
+        val sessionInit = SlimSamRuntimeEvent(
+            stageName = "VISION_SESSION_CREATE",
+            eventName = "VISION_SESSION_CREATE_END",
+            startUptimeNs = 1L,
+            endUptimeNs = 2L,
+            durationMs = 0.001,
+            threadName = "runtime-init",
+            result = "READY",
+            sessionGeneration = 3L,
+            modelSha256 = "model-sha",
+        )
+        assertTrue(store.record(sessionInit))
+
+        val active = RecognitionEvidenceIdentity("session", "attempt", "photo", "a".repeat(64))
+        store.beginAttempt(active)
+        val inference = event(active, "VISION_ENCODER", "VISION_ENCODER_TOTAL", 3L)
+        assertTrue(store.record(inference))
+        assertEquals(listOf(sessionInit, inference), store.snapshot())
+
+        val staleGeneration = sessionInit.copy(sessionGeneration = 2L, startUptimeNs = 4L)
+        assertFalse("older Session generations cannot displace current lifecycle evidence", store.record(staleGeneration))
+        val replacement = sessionInit.copy(sessionGeneration = 4L, startUptimeNs = 5L)
+        assertTrue(store.record(replacement))
+        assertEquals(listOf(inference, replacement), store.snapshot())
+    }
+
     private fun event(
         identity: RecognitionEvidenceIdentity,
         stage: String,

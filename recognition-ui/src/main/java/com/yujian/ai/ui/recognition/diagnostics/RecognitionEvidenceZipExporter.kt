@@ -138,7 +138,14 @@ object RecognitionEvidenceZipExporter {
                     recorderSnapshot = { recorder.snapshotSlimSamTimingEvents() },
                     provider = slimSamTimingProvider,
                     degradedReasons = degradedReasons,
+                    activeIdentity = snapshot.identity,
                 )
+                if (isResultAttemptTimingMissing(stage, snapshot.identity, resolvedTimingEvents)) {
+                    // Keep the diagnostic export available, but never let a successful Result
+                    // package look complete when its own Attempt has no producer timing rows.
+                    degradedReasons += "SLIMSAM_TIMING_EMPTY"
+                    degradedReasons += "RESULT_ATTEMPT_TIMING_MISSING"
+                }
                 val timingLines = resolvedTimingEvents.map(::slimSamTimingJson).joinToString("\n")
                 File(logsFolder, "slimsam_timing.jsonl").writeText(timingLines, Charsets.UTF_8)
 
@@ -625,8 +632,40 @@ object RecognitionEvidenceZipExporter {
         recorderSnapshot: () -> List<SlimSamRuntimeEvent>,
         provider: (() -> List<SlimSamRuntimeEvent>)?,
         degradedReasons: MutableList<String>,
+        activeIdentity: RecognitionEvidenceIdentity? = null,
     ): List<SlimSamRuntimeEvent> {
         val fromArgument = argument.filterNot { it.eventName.isBlank() }
+        if (activeIdentity != null) {
+            val fromRecorder = runCatching { recorderSnapshot() }.getOrDefault(emptyList())
+                .filterNot { it.eventName.isBlank() }
+            val fromProvider = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
+                .filterNot { it.eventName.isBlank() }
+            val candidates = (fromArgument + fromRecorder + fromProvider).distinctBy(::slimSamTimingEventKey)
+            val attemptRows = candidates.filter { it.matchesAttempt(activeIdentity) }
+            val runtimeSessionRows = candidates.filter(::isUnscopedRuntimeSessionEvent)
+            val generation = attemptRows.mapNotNull { it.sessionGeneration }.maxOrNull()
+                ?: runtimeSessionRows.mapNotNull { it.sessionGeneration }.maxOrNull()
+            val accepted = (attemptRows + runtimeSessionRows.filter { it.sessionGeneration == generation })
+                .distinctBy(::slimSamTimingEventKey)
+                .sortedBy { it.startUptimeNs }
+            // A runtime journal may retain prior Attempts and Session generations. Filtering
+            // those rows is the normal identity boundary; it does not make the active Attempt's
+            // complete evidence degraded. Report a dropped row only when it claims Attempt scope
+            // without carrying a complete identity; complete prior Attempt rows are expected
+            // journal history and are safely excluded by the exact match above.
+            if (candidates.any { it.hasAttemptIdentity() && !it.hasCompleteAttemptIdentity() }) {
+                degradedReasons += "SLIMSAM_TIMING_CROSS_ATTEMPT_DROPPED"
+            }
+            when {
+                fromArgument.any { it.matchesAttempt(activeIdentity) } -> Unit
+                fromRecorder.any { it.matchesAttempt(activeIdentity) } ->
+                    degradedReasons += "SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"
+                fromProvider.any { it.matchesAttempt(activeIdentity) } ->
+                    degradedReasons += "SLIMSAM_TIMING_SOURCE:LIVE_PROVIDER"
+                accepted.isEmpty() -> degradedReasons += "SLIMSAM_TIMING_EMPTY"
+            }
+            return accepted
+        }
         if (fromArgument.isNotEmpty()) return fromArgument
         val fromRecorder = runCatching { recorderSnapshot() }.getOrDefault(emptyList()).filterNot { it.eventName.isBlank() }
         if (fromRecorder.isNotEmpty()) {
@@ -647,6 +686,8 @@ object RecognitionEvidenceZipExporter {
         val json = JSONObject()
             .put("schemaVersion", 1)
             .put("eventType", "SLIMSAM_STAGE_TIMING")
+            .put("eventScope", if (event.recognitionAttemptId.isBlank()) "RUNTIME_SESSION" else "ATTEMPT")
+            .put("sessionGeneration", event.sessionGeneration ?: JSONObject.NULL)
             .put("eventName", event.eventName)
             .put("stageName", event.stageName)
             .put("startUptimeNs", event.startUptimeNs)
@@ -670,6 +711,62 @@ object RecognitionEvidenceZipExporter {
             .put("rootCause", event.rootCause ?: JSONObject.NULL)
         return json.toString()
     }
+
+    internal fun isResultAttemptTimingMissing(
+        stage: String,
+        identity: RecognitionEvidenceIdentity?,
+        events: List<SlimSamRuntimeEvent>,
+    ): Boolean {
+        if (!stage.equals("RESULT", ignoreCase = true)) return false
+        if (identity == null) return true
+        val attemptEvents = events.filter { it.matchesAttempt(identity) }
+        val encoderReady = attemptEvents.any {
+            (it.stageName == "VISION_ENCODER" && it.eventName == "VISION_ENCODER_END" && it.result == "PASS") ||
+                (it.stageName == "EMBEDDING_CACHE" && it.eventName == "EMBEDDING_CACHE_HIT" && it.result == "HIT")
+        }
+        val decoderReady = attemptEvents.any {
+            it.stageName == "MASK_DECODER" && it.eventName == "MASK_DECODER_END" && it.result == "PASS"
+        }
+        val maskReady = attemptEvents.any {
+            it.stageName == "SLIMSAM_RESULT" && it.eventName == "SLIMSAM_RESULT_READY" && it.result == "READY"
+        }
+        val trustedMaskReady = attemptEvents.any {
+            it.stageName == "TRUSTED_MASK" && it.eventName == "TRUSTED_MASK_READY" && it.result == "READY"
+        }
+        val uiAcceptedMask = attemptEvents.any {
+            it.stageName == "SLIMSAM_UI_RESULT" && it.eventName == "SLIMSAM_UI_RESULT_READY" && it.result == "READY"
+        }
+        return !(encoderReady && decoderReady && maskReady && trustedMaskReady && uiAcceptedMask)
+    }
+
+    private fun SlimSamRuntimeEvent.matchesAttempt(identity: RecognitionEvidenceIdentity): Boolean =
+        recognitionSessionId == identity.sessionId && recognitionAttemptId == identity.attemptId &&
+            imageId == identity.imageId && photoSha256 == identity.photoSha256
+
+    private fun SlimSamRuntimeEvent.hasAttemptIdentity(): Boolean =
+        recognitionSessionId.isNotBlank() || recognitionAttemptId.isNotBlank() ||
+            imageId.isNotBlank() || photoSha256.isNotBlank()
+
+    private fun SlimSamRuntimeEvent.hasCompleteAttemptIdentity(): Boolean =
+        recognitionSessionId.isNotBlank() && recognitionAttemptId.isNotBlank() &&
+            imageId.isNotBlank() && photoSha256.isNotBlank()
+
+    private fun isUnscopedRuntimeSessionEvent(event: SlimSamRuntimeEvent): Boolean =
+        event.recognitionSessionId.isBlank() && event.recognitionAttemptId.isBlank() &&
+            event.imageId.isBlank() && event.photoSha256.isBlank() &&
+            event.sessionGeneration != null && event.stageName in RUNTIME_SESSION_STAGE_NAMES
+
+    private fun slimSamTimingEventKey(event: SlimSamRuntimeEvent): String = listOf(
+        event.recognitionSessionId, event.recognitionAttemptId, event.imageId, event.photoSha256,
+        event.stageName, event.eventName, event.startUptimeNs, event.endUptimeNs,
+    ).joinToString("|")
+
+    private val RUNTIME_SESSION_STAGE_NAMES = setOf(
+        "ORT_INITIALIZATION",
+        "VISION_SESSION_CREATE",
+        "DECODER_SESSION_CREATE",
+        "DECODER_REAL_SMOKE_CHECK",
+    )
 
     internal fun writeEvidenceAvailability(
         logs: File,

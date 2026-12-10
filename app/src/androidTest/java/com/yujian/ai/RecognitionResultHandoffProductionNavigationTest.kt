@@ -19,7 +19,9 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.yujian.ai.catches.GuestCatchRepository
 import com.yujian.ai.media.RecognitionImageStore
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
 import org.json.JSONArray
@@ -39,6 +41,7 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 
 /** Drives the installed production app from Home through the system picker and Result route. */
 @RunWith(AndroidJUnit4::class)
@@ -53,6 +56,12 @@ class RecognitionResultHandoffProductionNavigationTest {
         val photoContentVersion: Long,
         val width: Int,
         val height: Int,
+    )
+
+    private data class DirectResultEvidenceRows(
+        val navigation: JSONObject,
+        val form: JSONObject,
+        val eventLog: File,
     )
 
     private var seededPhotoUri: Uri? = null
@@ -172,6 +181,10 @@ class RecognitionResultHandoffProductionNavigationTest {
         }
         flowPhotoSha256 = expectedPhotoIdentity.canonicalPixelSha256
         flowPhotoSourceBytesSha256 = expectedPhotoIdentity.sourceBytesSha256
+        val previousDirectAttemptIds = directEvidenceRows(targetContext)
+            .filter { it.second.optString("photoSha256") == expectedPhotoIdentity.canonicalPixelSha256 }
+            .mapNotNull { it.second.optString("attemptId").takeIf(String::isNotBlank) }
+            .toSet()
         checkpoint("PHOTO_IDENTITY_PRECOMPUTED", "PASS", mapOf(
             "photoSha256" to expectedPhotoIdentity.canonicalPixelSha256,
             "sourceBytesSha256" to expectedPhotoIdentity.sourceBytesSha256,
@@ -246,6 +259,20 @@ class RecognitionResultHandoffProductionNavigationTest {
             ))
             selectNewestPhoto(device, displayName, resumedPicker.packageName)
             checkpoint("PHOTO_SELECTION_TAPPED", "STARTED", mapOf("displayName" to displayName))
+            if (requirePhysicalHuawei) {
+                verifyDirectProductionResult(
+                    device = device,
+                    targetContext = targetContext,
+                    evidenceDir = evidenceDir,
+                    expectedPhotoIdentity = expectedPhotoIdentity,
+                    previousAttemptIds = previousDirectAttemptIds,
+                    photoUri = photoUri,
+                    pickerIntent = pickerIntent,
+                    resolvedPickerComponent = resolvedPickerComponent,
+                    resumedPicker = resumedPicker,
+                )
+                return
+            }
             val qualificationFile = File(
                 targetContext.cacheDir,
                 "recognition-runtime-result-handoff/qualification_report.json",
@@ -508,6 +535,337 @@ class RecognitionResultHandoffProductionNavigationTest {
             closeActivityScenarioBounded(scenario, device, targetContext, evidenceDir)
         }
     }
+
+    /** DIRECT_RESULT_MODE_V1 has its own terminal and evidence contract; Glyph qualification is legacy-only. */
+    private fun verifyDirectProductionResult(
+        device: UiDevice,
+        targetContext: android.content.Context,
+        evidenceDir: File,
+        expectedPhotoIdentity: ExpectedPhotoIdentity,
+        previousAttemptIds: Set<String>,
+        photoUri: Uri,
+        pickerIntent: android.content.Intent,
+        resolvedPickerComponent: ComponentName,
+        resumedPicker: ComponentName,
+    ) {
+        assertEquals(36, Build.VERSION.SDK_INT)
+        assertEquals("HUAWEI", Build.MANUFACTURER.uppercase())
+        assertEquals("CMS-AL20", Build.MODEL)
+
+        val resultVisible = {
+            device.findObject(By.text("识别结果")) != null &&
+                device.findObject(By.textContains("黄骨鱼")) != null
+        }
+        var directEvidence: DirectResultEvidenceRows? = null
+        val stateObserved = waitFor(device, PRODUCTION_WAIT_MS) {
+            directEvidence = directResultEvidenceRows(
+                targetContext,
+                expectedPhotoIdentity.canonicalPixelSha256,
+                previousAttemptIds,
+            )
+            directEvidence != null || resultVisible() ||
+                device.findObject(By.textContains("轮廓暂不可用")) != null
+        }
+        persistRuntimeEvidence(targetContext, evidenceDir, "DIRECT_RESULT_WAIT")
+        assertTrue("DIRECT result or its delivery evidence was not observed; state=${latestRuntimeState(targetContext)}", stateObserved)
+        assertTrue("The production path fell back instead of delivering the trusted Mask Result",
+            device.findObject(By.textContains("轮廓暂不可用")) == null)
+        assertTrue("DIRECT Result did not show its title and classifier species", waitFor(device, 10_000L, resultVisible))
+        val rows = requireNotNull(directEvidence ?: directResultEvidenceRows(
+            targetContext,
+            expectedPhotoIdentity.canonicalPixelSha256,
+            previousAttemptIds,
+        )) { "DIRECT Result did not write its navigation and form-draw receipts" }
+        val navigation = rows.navigation
+        val form = rows.form
+        val identityFields = listOf("sessionId", "attemptId", "imageId", "photoSha256", "snapshotId", "snapshotContentHash", "resultIdentity")
+        identityFields.forEach { field ->
+            assertTrue("DIRECT evidence omitted $field", navigation.optString(field).isNotBlank())
+            assertEquals("DIRECT navigation/form evidence identity mismatch for $field", navigation.optString(field), form.optString(field))
+        }
+        assertEquals(expectedPhotoIdentity.canonicalPixelSha256, navigation.getString("photoSha256"))
+        assertEquals("RESULT_ROUTE_ATTACHED_AND_SNAPSHOT_VALIDATED", navigation.getString("source"))
+        assertTrue("DIRECT Result form was not drawn", form.getBoolean("contentDrawn"))
+        assertTrue("DIRECT Result form was not visible", form.getBoolean("formVisible"))
+        assertTrue("DIRECT Result form was not interactive", form.getBoolean("formInteractive"))
+        assertTrue(form.getInt("layoutWidthPx") > 0)
+        assertTrue(form.getInt("layoutHeightPx") > 0)
+        assertTrue(form.getLong("drawPassSequence") > 0L)
+        assertEquals("COMPLETED", form.getString("directResultTerminal"))
+        flowSessionId = navigation.getString("sessionId")
+        flowAttemptId = navigation.getString("attemptId")
+        checkpoint("DIRECT_RESULT_TERMINAL_AND_FORM_INTERACTIVE", "PASS", mapOf(
+            "sessionId" to flowSessionId,
+            "attemptId" to flowAttemptId,
+            "snapshotId" to navigation.getString("snapshotId"),
+            "photoSha256" to navigation.getString("photoSha256"),
+            "resultIdentity" to navigation.getString("resultIdentity"),
+            "formVisible" to form.getBoolean("formVisible"),
+            "formInteractive" to form.getBoolean("formInteractive"),
+            "drawPassSequence" to form.getLong("drawPassSequence"),
+        ))
+
+        val resultScreenshot = File(evidenceDir, "result_page.png")
+        assertTrue("Unable to capture the actual DIRECT Result screen", device.takeScreenshot(resultScreenshot))
+        assertTrue(resultScreenshot.length() > 0L)
+        rows.eventLog.copyTo(File(evidenceDir, "direct_result/recognition_events_before_save.jsonl").apply {
+            parentFile?.mkdirs()
+        }, overwrite = true)
+
+        // Exercise the Result page's real export control, then inspect the ZIP written by the production exporter.
+        val exportButton = scrollToText(device, "导出本次识鱼诊断包")
+            ?: throw AssertionError("DIRECT Result did not expose its Evidence export action")
+        checkpoint("RESULT_EVIDENCE_EXPORT_TAPPED", "STARTED", mapOf("text" to "导出本次识鱼诊断包"))
+        exportButton.click()
+        val expectedAttemptHash = flowAttemptId!!.sha256()
+        var resultArchive: File? = null
+        assertTrue("Result page export did not produce a ZIP for this Attempt", waitFor(device, 60_000L) {
+            resultArchive = findResultArchive(targetContext, expectedAttemptHash)
+            resultArchive != null
+        })
+        val archive = requireNotNull(resultArchive)
+        val timingSummary = inspectResultArchive(
+            archive = archive,
+            sourceSha = BuildConfig.SOURCE_REVISION,
+            sessionId = flowSessionId!!,
+            attemptId = flowAttemptId!!,
+            photoSha256 = expectedPhotoIdentity.canonicalPixelSha256,
+        )
+        checkpoint("RESULT_TIMING_ZIP_VERIFIED", "PASS", mapOf(
+            "archiveName" to archive.name,
+            "archiveBytes" to archive.length(),
+            "archiveSha256" to archive.readBytes().sha256(),
+            "attemptTimingCount" to timingSummary.getInt("attemptTimingCount"),
+            "evidenceIntegrityStatus" to timingSummary.getString("evidenceIntegrityStatus"),
+        ))
+        if (device.currentPackageName != targetContext.packageName) {
+            device.pressBack()
+            assertTrue("Share chooser did not return to the Result page", waitFor(device, 10_000L, resultVisible))
+        }
+
+        // Edit a real Result field and the recognized species, save through the user action, then read the row back.
+        val speciesEdit = scrollToText(device, "修改鱼种")
+            ?: throw AssertionError("DIRECT Result did not expose species editing")
+        speciesEdit.click()
+        assertTrue("Species selector did not open from DIRECT Result", waitFor(device, 10_000L) {
+            device.findObject(By.text("选择鱼种")) != null
+        })
+        val search = device.findObject(By.clazz("android.widget.EditText"))
+            ?: throw AssertionError("Species selector search field was not accessible")
+        search.click()
+        search.setText("鲤鱼")
+        var speciesOption: UiObject2? = null
+        assertTrue("Species search did not return 鲤鱼", waitFor(device, 10_000L) {
+            speciesOption = device.findObjects(By.text("鲤鱼")).lastOrNull { it.className != "android.widget.EditText" }
+            speciesOption != null
+        })
+        requireNotNull(speciesOption).click()
+        assertTrue("Edited species was not applied to the Result", waitFor(device, 10_000L) {
+            device.findObject(By.textContains("修改鱼种")) != null && device.findObject(By.text("鲤鱼")) != null
+        })
+
+        val storyText = "R2.4 Result save and readback verification"
+        scrollToText(device, "写下这次鱼获的故事")
+        val storyEditor = device.findObject(By.clazz("android.widget.EditText"))
+            ?: throw AssertionError("Result story editor was not accessible")
+        storyEditor.click()
+        storyEditor.setText(storyText)
+        device.pressBack() // Dismiss the keyboard while keeping the Result route active.
+        assertTrue("Result story text was not retained", waitFor(device, 5_000L) {
+            device.findObject(By.textContains(storyText)) != null
+        })
+
+        val repository = GuestCatchRepository(targetContext)
+        val priorRecordIds = repository.listCatchesDirect().map { it.id }.toSet()
+        val saveButton = scrollToText(device, "保存本次鱼获")
+            ?: throw AssertionError("DIRECT Result save action was not reachable")
+        saveButton.click()
+        var savedRecord: com.yujian.ai.catches.RemoteCatch? = null
+        assertTrue("Saved fish record did not read back from the guest archive", waitFor(device, 20_000L) {
+            savedRecord = repository.listCatchesDirect().firstOrNull { record ->
+                record.id !in priorRecordIds && record.speciesName == "鲤鱼" && record.story == storyText
+            }
+            savedRecord != null
+        })
+        val record = requireNotNull(savedRecord)
+        assertTrue("Read-back fish photo was not persisted", File(record.imageUrl).let { it.isFile && it.length() > 0L })
+        assertEquals("鲤鱼", record.speciesName)
+        assertEquals(storyText, record.story)
+        checkpoint("RESULT_SAVE_AND_PERSISTED_READBACK", "PASS", mapOf(
+            "recordIdHash" to record.id.sha256(),
+            "speciesName" to record.speciesName,
+            "story" to record.story,
+            "imageBytes" to File(record.imageUrl).length(),
+        ))
+
+        val savedEvent = waitForDirectSaveEvent(rows.eventLog, flowSessionId!!, flowAttemptId!!)
+        assertTrue("Attempt evidence did not record the accepted save transaction", savedEvent)
+        rows.eventLog.copyTo(File(evidenceDir, "direct_result/recognition_events_after_save.jsonl").apply {
+            parentFile?.mkdirs()
+        }, overwrite = true)
+        JSONObject().apply {
+            put("status", "PASS")
+            put("test", "DirectResultProductionNavigationSaveAndTimingExport")
+            put("sourceCommitSha", BuildConfig.SOURCE_REVISION)
+            put("device", JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("apiLevel", Build.VERSION.SDK_INT))
+            put("sourceFixture", FIXTURE)
+            put("sourceFixtureSha256", FIXTURE_SHA256)
+            put("photoUriScheme", photoUri.scheme)
+            put("pickerAction", pickerIntent.action)
+            put("resolvedPickerComponent", resolvedPickerComponent.flattenToString())
+            put("resumedPickerComponent", resumedPicker.flattenToString())
+            put("selectedPhotoSha256", navigation.getString("photoSha256"))
+            put("sessionId", flowSessionId)
+            put("attemptId", flowAttemptId)
+            put("snapshotId", navigation.getString("snapshotId"))
+            put("directResultNavigation", navigation)
+            put("directResultFormDraw", form)
+            put("resultScreenshotSha256", resultScreenshot.readBytes().sha256())
+            put("timingExport", timingSummary)
+            put("timingZipName", archive.name)
+            put("timingZipBytes", archive.length())
+            put("timingZipSha256", archive.readBytes().sha256())
+            put("saveReadback", JSONObject().put("recordIdHash", record.id.sha256())
+                .put("speciesName", record.speciesName).put("story", record.story)
+                .put("photoBytes", File(record.imageUrl).length()))
+            put("saveEventRecorded", savedEvent)
+        }.write(File(evidenceDir, "direct_result_production_e2e_report.json"))
+    }
+
+    private fun directEvidenceRows(context: android.content.Context): List<Pair<File, JSONObject>> {
+        val root = File(context.noBackupFilesDir, "recognition_evidence")
+        return root.listFiles()?.filter(File::isDirectory).orEmpty().flatMap { sessionDir ->
+            sessionDir.listFiles()?.filter(File::isDirectory).orEmpty().mapNotNull { attemptDir ->
+                File(attemptDir, "logs/recognition_events.jsonl").takeIf(File::isFile)
+            }
+        }.flatMap { log ->
+            runCatching { log.readLines() }.getOrDefault(emptyList()).mapNotNull { line ->
+                runCatching { JSONObject(line) }.getOrNull()?.let { log to it }
+            }
+        }
+    }
+
+    private fun directResultEvidenceRows(
+        context: android.content.Context,
+        photoSha256: String,
+        previousAttemptIds: Set<String>,
+    ): DirectResultEvidenceRows? {
+        val rows = directEvidenceRows(context).filter { (_, event) ->
+            event.optString("photoSha256") == photoSha256 && event.optString("attemptId") !in previousAttemptIds
+        }
+        val navigation = rows.lastOrNull { it.second.optString("eventType") == "DIRECT_RESULT_NAVIGATION_ACCEPTED" }
+            ?: return null
+        val attemptId = navigation.second.optString("attemptId")
+        val form = rows.lastOrNull {
+            it.second.optString("eventType") == "DIRECT_RESULT_FORM_DRAWN_INTERACTIVE" &&
+                it.second.optString("attemptId") == attemptId
+        } ?: return null
+        return DirectResultEvidenceRows(navigation.second, form.second, navigation.first)
+    }
+
+    private fun scrollToText(device: UiDevice, text: String, maxSwipes: Int = 10): UiObject2? {
+        repeat(maxSwipes) {
+            device.findObject(By.textContains(text))?.let { candidate ->
+                val bounds = candidate.visibleBounds
+                if (bounds.width() > 0 && bounds.height() > 0 &&
+                    bounds.top >= 0 && bounds.bottom <= device.displayHeight
+                ) return candidate
+            }
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 4, 8)
+        }
+        return device.findObject(By.textContains(text))?.takeIf { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width() > 0 && bounds.height() > 0 && bounds.top >= 0 && bounds.bottom <= device.displayHeight
+        }
+    }
+
+    private fun findResultArchive(context: android.content.Context, attemptHash: String): File? {
+        val directory = File(context.cacheDir, "diagnostics")
+        return directory.listFiles { file -> file.isFile && file.extension.equals("zip", ignoreCase = true) }
+            .orEmpty().sortedByDescending(File::lastModified).firstNotNullOfOrNull { archive ->
+                runCatching {
+                    ZipFile(archive).use { zip ->
+                        val entry = zip.getEntry("manifest.json") ?: return@use null
+                        val manifest = JSONObject(zip.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) })
+                        archive.takeIf { manifest.optString("attemptIdHash") == attemptHash }
+                    }
+                }.getOrNull()
+            }
+    }
+
+    private fun inspectResultArchive(
+        archive: File,
+        sourceSha: String,
+        sessionId: String,
+        attemptId: String,
+        photoSha256: String,
+    ): JSONObject = ZipFile(archive).use { zip ->
+        val manifest = JSONObject(zip.getInputStream(requireNotNull(zip.getEntry("manifest.json"))).use {
+            it.readBytes().toString(Charsets.UTF_8)
+        })
+        assertEquals(sourceSha, manifest.getString("sourceSha"))
+        assertEquals(sessionId.sha256(), manifest.getString("sessionIdHash"))
+        assertEquals(attemptId.sha256(), manifest.getString("attemptIdHash"))
+        assertEquals(photoSha256, manifest.getString("photoSha256"))
+        val timingEntry = requireNotNull(zip.getEntry("logs/slimsam_timing.jsonl")) {
+            "Result ZIP is missing logs/slimsam_timing.jsonl"
+        }
+        val timingRows = zip.getInputStream(timingEntry).bufferedReader().readLines().filter(String::isNotBlank)
+            .map(::JSONObject)
+        assertTrue("Result ZIP has no current Attempt SlimSAM timings", timingRows.any {
+            it.optString("recognitionAttemptId") == attemptId
+        })
+        val attemptRows = timingRows.filter { it.optString("recognitionAttemptId") == attemptId }
+        assertTrue(attemptRows.all {
+            it.optString("recognitionSessionId") == sessionId &&
+                it.optString("imageId").isNotBlank() && it.optString("photoSha256") == photoSha256
+        })
+        assertTrue(attemptRows.any {
+            (it.optString("stageName") == "VISION_ENCODER" && it.optString("eventName") == "VISION_ENCODER_END" && it.optString("result") == "PASS") ||
+                (it.optString("stageName") == "EMBEDDING_CACHE" && it.optString("eventName") == "EMBEDDING_CACHE_HIT" && it.optString("result") == "HIT")
+        })
+        listOf(
+            Triple("MASK_DECODER", "MASK_DECODER_END", "PASS"),
+            Triple("SLIMSAM_RESULT", "SLIMSAM_RESULT_READY", "READY"),
+            Triple("TRUSTED_MASK", "TRUSTED_MASK_READY", "READY"),
+            Triple("SLIMSAM_UI_RESULT", "SLIMSAM_UI_RESULT_READY", "READY"),
+        ).forEach { (stage, event, result) ->
+            assertTrue("Result ZIP is missing $stage/$event", attemptRows.any {
+                it.optString("stageName") == stage && it.optString("eventName") == event && it.optString("result") == result
+            })
+        }
+        val reportNames = listOf(
+            "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
+            "cache_analysis.json", "before_after_comparison.json", "acceptance_targets.json",
+        )
+        val reportStatuses = JSONObject()
+        reportNames.forEach { name ->
+            val report = JSONObject(zip.getInputStream(requireNotNull(zip.getEntry("performance/$name")) {
+                "Result ZIP is missing performance/$name"
+            }).use { it.readBytes().toString(Charsets.UTF_8) })
+            reportStatuses.put(name, report.optString("status"))
+        }
+        assertTrue("Encoder/decoder report was not recalculated from the Attempt rows",
+            reportStatuses.getString("encoder_decoder_analysis.json") in setOf("COMPLETE", "PARTIAL"))
+        JSONObject().put("entry", "logs/slimsam_timing.jsonl")
+            .put("attemptTimingCount", attemptRows.size)
+            .put("allTimingRowCount", timingRows.size)
+            .put("sha256", archive.readBytes().sha256())
+            .put("bytes", archive.length())
+            .put("evidenceIntegrityStatus", manifest.optString("evidenceIntegrityStatus"))
+            .put("performanceReportStatuses", reportStatuses)
+    }
+
+    private fun waitForDirectSaveEvent(eventLog: File, sessionId: String, attemptId: String): Boolean =
+        waitFor(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()), 10_000L) {
+            runCatching { eventLog.readLines().map(::JSONObject) }.getOrDefault(emptyList()).any { event ->
+                event.optString("eventType") == "SAVE_RESULT_ACCEPTED" &&
+                    event.optString("sessionIdHash") == sessionId.sha256() &&
+                    event.optString("attemptIdHash") == attemptId.sha256() &&
+                    event.optBoolean("recordIdentityAccepted")
+            }
+        }
 
     private fun persistRuntimeEvidence(target: android.content.Context, root: File, checkpointLabel: String) {
         val appEvidence = File(target.cacheDir, "recognition-runtime-result-handoff")
@@ -936,6 +1294,8 @@ class RecognitionResultHandoffProductionNavigationTest {
 
     private fun ByteArray.sha256(): String = MessageDigest.getInstance("SHA-256")
         .digest(this).joinToString("") { "%02x".format(it) }
+
+    private fun String.sha256(): String = toByteArray(Charsets.UTF_8).sha256()
 
     private companion object {
         const val GOOGLE_PHOTO_PICKER_PACKAGE = "com.google.android.photopicker"

@@ -11,6 +11,7 @@ import java.util.zip.ZipOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,8 +22,11 @@ class RecognitionEvidenceZipExporterTest {
             "session-r24", "attempt-r24", "photo-r24", "a".repeat(64),
         )
         val producerRows = listOf(
-            slimSamEvent("VISION_ENCODER", "VISION_ENCODER_TOTAL", identity),
-            slimSamEvent("MASK_DECODER", "MASK_DECODER_TOTAL", identity),
+            slimSamEvent("VISION_ENCODER", "VISION_ENCODER_END", identity).copy(result = "PASS"),
+            slimSamEvent("MASK_DECODER", "MASK_DECODER_END", identity).copy(result = "PASS"),
+            slimSamEvent("SLIMSAM_RESULT", "SLIMSAM_RESULT_READY", identity).copy(result = "READY"),
+            slimSamEvent("TRUSTED_MASK", "TRUSTED_MASK_READY", identity).copy(result = "READY"),
+            slimSamEvent("SLIMSAM_UI_RESULT", "SLIMSAM_UI_RESULT_READY", identity).copy(result = "READY"),
         )
         val store = AttemptScopedSlimSamTimingStore().apply {
             beginAttempt(identity)
@@ -34,9 +38,11 @@ class RecognitionEvidenceZipExporterTest {
             recorderSnapshot = store::snapshot,
             provider = null,
             degradedReasons = degraded,
+            activeIdentity = identity,
         )
         assertEquals(producerRows, rowsResolvedByResultRoute)
         assertTrue(degraded.contains("SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"))
+        assertFalse(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, rowsResolvedByResultRoute))
 
         val root = java.nio.file.Files.createTempDirectory("r24-result-timing-zip").toFile()
         try {
@@ -61,7 +67,7 @@ class RecognitionEvidenceZipExporterTest {
             ZipFile(archive).use { zip ->
                 val archivedRows = zip.getInputStream(zip.getEntry("logs/slimsam_timing.jsonl"))
                     .bufferedReader().readLines().filter(String::isNotBlank)
-                assertEquals(2, archivedRows.size)
+                assertEquals(5, archivedRows.size)
                 assertTrue(archivedRows.all { JSONObject(it).optString("recognitionAttemptId") == identity.attemptId })
                 val report = JSONObject(zip.getInputStream(zip.getEntry("performance/encoder_decoder_analysis.json"))
                     .use { it.readBytes().toString(Charsets.UTF_8) })
@@ -70,6 +76,99 @@ class RecognitionEvidenceZipExporterTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun exactAttemptResolutionKeepsCurrentSessionInitAndRejectsStaleAttemptRows() {
+        val identity = RecognitionEvidenceIdentity("session-r24", "attempt-r24", "photo-r24", "a".repeat(64))
+        val sessionInit = slimSamEvent(
+            "VISION_SESSION_CREATE",
+            "VISION_SESSION_CREATE_END",
+            RecognitionEvidenceIdentity("", "", "", ""),
+        ).copy(
+            sessionGeneration = 3L,
+            modelSha256 = "vision-model-sha",
+        )
+        val current = slimSamEvent("VISION_ENCODER", "VISION_ENCODER_TOTAL", identity).copy(sessionGeneration = 3L)
+        val stale = slimSamEvent(
+            "MASK_DECODER", "MASK_DECODER_TOTAL", identity.copy(attemptId = "older-attempt"),
+        ).copy(sessionGeneration = 3L)
+        val olderSession = sessionInit.copy(sessionGeneration = 2L, startUptimeNs = 0L)
+        val degraded = mutableListOf<String>()
+
+        val resolved = RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = listOf(stale),
+            recorderSnapshot = { listOf(sessionInit, current, olderSession) },
+            provider = null,
+            degradedReasons = degraded,
+            activeIdentity = identity,
+        )
+
+        assertEquals(setOf(sessionInit, current), resolved.toSet())
+        assertFalse("A complete prior Attempt is normal journal history", degraded.contains("SLIMSAM_TIMING_CROSS_ATTEMPT_DROPPED"))
+        assertTrue(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, resolved))
+        val successfulAttempt = resolved + listOf(
+            slimSamEvent("VISION_ENCODER", "VISION_ENCODER_END", identity).copy(sessionGeneration = 3L, result = "PASS"),
+            slimSamEvent("MASK_DECODER", "MASK_DECODER_END", identity).copy(sessionGeneration = 3L, result = "PASS"),
+            slimSamEvent("SLIMSAM_RESULT", "SLIMSAM_RESULT_READY", identity).copy(sessionGeneration = 3L, result = "READY"),
+            slimSamEvent("TRUSTED_MASK", "TRUSTED_MASK_READY", identity).copy(sessionGeneration = 3L, result = "READY"),
+            slimSamEvent("SLIMSAM_UI_RESULT", "SLIMSAM_UI_RESULT_READY", identity).copy(sessionGeneration = 3L, result = "READY"),
+        )
+        assertFalse(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, successfulAttempt))
+        val cachedAttempt = successfulAttempt.filterNot {
+            it.stageName == "VISION_ENCODER" && it.eventName == "VISION_ENCODER_END"
+        } + slimSamEvent("EMBEDDING_CACHE", "EMBEDDING_CACHE_HIT", identity)
+            .copy(sessionGeneration = 3L, result = "HIT")
+        assertFalse("A real embedding-cache hit is valid Encoder-path evidence",
+            RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, cachedAttempt))
+        assertTrue(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, listOf(sessionInit)))
+        assertFalse(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RECOGNITION_ISSUE", identity, emptyList()))
+
+        val sessionJson = JSONObject(RecognitionEvidenceZipExporter.slimSamTimingJson(sessionInit))
+        assertEquals("RUNTIME_SESSION", sessionJson.getString("eventScope"))
+        assertEquals(3L, sessionJson.getLong("sessionGeneration"))
+        val attemptJson = JSONObject(RecognitionEvidenceZipExporter.slimSamTimingJson(current))
+        assertEquals("ATTEMPT", attemptJson.getString("eventScope"))
+
+        val partialIdentityDegraded = mutableListOf<String>()
+        RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = listOf(current.copy(imageId = "")),
+            recorderSnapshot = { emptyList() },
+            provider = null,
+            degradedReasons = partialIdentityDegraded,
+            activeIdentity = identity,
+        )
+        assertTrue(partialIdentityDegraded.contains("SLIMSAM_TIMING_CROSS_ATTEMPT_DROPPED"))
+    }
+
+    @Test
+    fun completeCurrentAttemptIgnoresPriorJournalRowsWithoutDegradingItsEvidence() {
+        val identity = RecognitionEvidenceIdentity("session-r24", "attempt-current", "photo-r24", "a".repeat(64))
+        val previousIdentity = identity.copy(attemptId = "attempt-previous")
+        val currentRows = listOf(
+            slimSamEvent("VISION_ENCODER", "VISION_ENCODER_END", identity).copy(result = "PASS", sessionGeneration = 4L),
+            slimSamEvent("MASK_DECODER", "MASK_DECODER_END", identity).copy(result = "PASS", sessionGeneration = 4L),
+            slimSamEvent("SLIMSAM_RESULT", "SLIMSAM_RESULT_READY", identity).copy(result = "READY", sessionGeneration = 4L),
+            slimSamEvent("TRUSTED_MASK", "TRUSTED_MASK_READY", identity).copy(result = "READY", sessionGeneration = 4L),
+            slimSamEvent("SLIMSAM_UI_RESULT", "SLIMSAM_UI_RESULT_READY", identity).copy(result = "READY", sessionGeneration = 4L),
+        )
+        val priorAttempt = slimSamEvent("VISION_ENCODER", "VISION_ENCODER_END", previousIdentity)
+        val priorSession = slimSamEvent(
+            "VISION_SESSION_CREATE", "VISION_SESSION_CREATE_END", RecognitionEvidenceIdentity("", "", "", ""),
+        ).copy(sessionGeneration = 3L)
+        val degraded = mutableListOf<String>()
+
+        val resolved = RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = currentRows + priorAttempt + priorSession,
+            recorderSnapshot = { emptyList() },
+            provider = null,
+            degradedReasons = degraded,
+            activeIdentity = identity,
+        )
+
+        assertEquals(currentRows.toSet(), resolved.toSet())
+        assertTrue(degraded.isEmpty())
+        assertFalse(RecognitionEvidenceZipExporter.isResultAttemptTimingMissing("RESULT", identity, resolved))
     }
 
     @Test

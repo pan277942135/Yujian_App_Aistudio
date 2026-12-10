@@ -103,6 +103,8 @@ data class SlimSamRuntimeEvent(
     val androidJavaHeapMaxBytes: Long? = null,
     val ortArenaReservedBytes: Long? = null,
     val memorySampleUptimeNs: Long? = null,
+    /** ORT Session generation that produced the event. */
+    val sessionGeneration: Long? = null,
     val stageName: String,
     val eventName: String,
     val startUptimeNs: Long,
@@ -763,6 +765,7 @@ class SlimSamRuntimeManager(
             recognitionAttemptId = identity?.attemptId.orEmpty(),
             imageId = identity?.imageId.orEmpty(),
             photoSha256 = identity?.photoSha256.orEmpty(),
+            sessionGeneration = runtimeGeneration.get(),
             stageName = stage,
             eventName = event,
             startUptimeNs = startNs,
@@ -787,6 +790,7 @@ class SlimSamRuntimeManager(
         tensorMetadata: String? = null,
     ) = recordEvent(
         SlimSamRuntimeEvent(
+            sessionGeneration = runtimeGeneration.get(),
             stageName = stage,
             eventName = event,
             startUptimeNs = startNs,
@@ -803,7 +807,7 @@ class SlimSamRuntimeManager(
     )
 
     private fun SlimSamRuntimeEvent.toLogLine(): String = buildString {
-        append("event=$eventName stage=$stageName model=$modelVersion")
+        append("event=$eventName stage=$stageName model=$modelVersion sessionGeneration=${sessionGeneration ?: "unknown"}")
         append(" modelSha256=$modelSha256 ortVersion=$ortVersion runOptionsId=$runOptionsId")
         append(" recognitionSessionId=$recognitionSessionId recognitionAttemptId=$recognitionAttemptId")
         append(" imageId=$imageId photoSha256=$photoSha256")

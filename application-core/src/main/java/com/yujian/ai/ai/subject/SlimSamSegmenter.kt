@@ -498,7 +498,7 @@ class SlimSamSegmenter(
         }
 
     @Synchronized
-    private fun getVisionSession(): OrtSession {
+    private fun getVisionSession(identity: RecognitionModelIdentity? = null): OrtSession {
         check(nativeSessionGate.snapshot().acceptingRuns) { "SlimSAM Native Sessions are not accepting work" }
         visionSession?.let { Log.i(TAG, "SLIMSAM_MODEL_REUSE model=vision"); return it }
         val started = SystemClock.elapsedRealtimeNanos()
@@ -517,7 +517,7 @@ class SlimSamSegmenter(
             visionSession = created
             verifiedVisionModelBytes = null
             val ended = SystemClock.elapsedRealtimeNanos()
-            recordTiming(null, "VISION_SESSION_CREATE", "VISION_SESSION_CREATE_END", started, ended, "READY")
+            recordTiming(identity, "VISION_SESSION_CREATE", "VISION_SESSION_CREATE_END", started, ended, "READY")
             Log.i(TAG, "SLIMSAM_MODEL_LOAD_END model=vision bytes=${bytes.size} duration_ms=${(ended - started) / 1_000_000}")
             created
         } catch (error: Throwable) {
@@ -527,7 +527,7 @@ class SlimSamSegmenter(
     }
 
     @Synchronized
-    private fun getDecoderSession(): OrtSession {
+    private fun getDecoderSession(identity: RecognitionModelIdentity? = null): OrtSession {
         check(nativeSessionGate.snapshot().acceptingRuns) { "SlimSAM Native Sessions are not accepting work" }
         decoderSession?.let { Log.i(TAG, "SLIMSAM_MODEL_REUSE model=decoder"); return it }
         val started = SystemClock.elapsedRealtimeNanos()
@@ -546,7 +546,7 @@ class SlimSamSegmenter(
             decoderSession = created
             verifiedDecoderModelBytes = null
             val ended = SystemClock.elapsedRealtimeNanos()
-            recordTiming(null, "DECODER_SESSION_CREATE", "DECODER_SESSION_CREATE_END", started, ended, "READY")
+            recordTiming(identity, "DECODER_SESSION_CREATE", "DECODER_SESSION_CREATE_END", started, ended, "READY")
             Log.i(TAG, "SLIMSAM_MODEL_LOAD_END model=decoder bytes=${bytes.size} duration_ms=${(ended - started) / 1_000_000}")
             created
         } catch (error: Throwable) {
@@ -1017,7 +1017,7 @@ class SlimSamSegmenter(
         recordTiming(identity, "PHOTO_PREPROCESS", "PHOTO_PREPROCESS_END", preprocessingStartedNs, preprocessingEndedNs, "PASS")
 
         requireNativeSessionAdmission("VISION_ENCODER_ADMISSION")
-        val session = getVisionSession()
+        val session = getVisionSession(identity)
         val shape = longArrayOf(1, 3, 1024, 1024)
 
         val embeddingElements = 1 * 256 * 64 * 64
@@ -1348,7 +1348,7 @@ class SlimSamSegmenter(
         operationJob.ensureActive()
         requireNativeSessionAdmission("MASK_DECODER_ADMISSION")
         val decoderStartedAtNs = SystemClock.elapsedRealtimeNanos()
-        val decoder = getDecoderSession()
+        val decoder = getDecoderSession(identity)
         val numPoints = points.size
 
         val pointsBuffer = ByteBuffer.allocateDirect(1 * 1 * numPoints * 2 * 4)
@@ -1657,7 +1657,8 @@ class SlimSamSegmenter(
         },
         sampleMemory: Boolean = true,
     ) {
-        val activeNativeRuns = nativeSessionGate.snapshot().activeRunCount
+        val nativeSnapshot = nativeSessionGate.snapshot()
+        val activeNativeRuns = nativeSnapshot.activeRunCount
         val memory = if (sampleMemory) SlimSamMemorySnapshot.capture() else null
         val memorySampleUptimeNs = memory?.let { SystemClock.elapsedRealtimeNanos() }
         eventSink(
@@ -1688,6 +1689,7 @@ class SlimSamSegmenter(
                 androidJavaHeapUsedBytes = memory?.javaHeapUsedBytes,
                 androidJavaHeapMaxBytes = memory?.javaHeapMaxBytes,
                 memorySampleUptimeNs = memorySampleUptimeNs,
+                sessionGeneration = nativeSnapshot.sessionGeneration,
                 stageName = stage,
                 eventName = event,
                 startUptimeNs = startedAtNs,
