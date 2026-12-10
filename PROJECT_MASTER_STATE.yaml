@@ -95,8 +95,8 @@ recognition_main_journey:
 runtime_gates:
   exact_head:
     sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
-    admission: PENDING_CURRENT_STATE_CHECKPOINT
-    admission_checkpoint_sha: 0180c4c57f2dd87d51483f3f2a1686300b4d0031
+    admission: PASS
+    admission_checkpoint_sha: 92e0ae4c78849874a960cab2abfbc358262a3e92
     unit_tests: PASS_787_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: BUILT_AND_IDENTITY_VERIFIED
@@ -104,7 +104,7 @@ runtime_gates:
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
     acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
-    control_plane_tests: CONTROL_PLANE_ADMISSION_PENDING_CURRENT_STATE_CHECKPOINT
+    control_plane_tests: PASS_REGISTRY_FEATURE_MATRIX_PHASE_TASK_UNIFIED_PROJECT_MASTER_WORK_SOURCE_PROVENANCE_CONTROL_PLANE_REVISION_PROVENANCE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
@@ -252,8 +252,8 @@ r2_4_goal:
   phase0_status: PASS
   phase1_status: PASS_L2_SOURCE_REPRODUCTION_ONLY
   phase1_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md
-  admission_checkpoint_sha: 0180c4c57f2dd87d51483f3f2a1686300b4d0031
-  admission_result: PENDING_CURRENT_STATE_CHECKPOINT
+  admission_checkpoint_sha: 92e0ae4c78849874a960cab2abfbc358262a3e92
+  admission_result: CONTROL_PLANE_ADMISSION=PASS
   product_changes_allowed: true
   product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
   product_source_sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1

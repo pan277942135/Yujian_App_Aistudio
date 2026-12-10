@@ -71,3 +71,10 @@ The latest saved Cloud configuration is still a draft. Its publication state rem
 ## Next device acceptance action
 
 Use [DEVICE_QA_RUNBOOK.md](DEVICE_QA_RUNBOOK.md) with the exact Debug APK above on HUAWEI CMS-AL20 / Android 16. The runbook records the expected product checks and the evidence to return. It does not claim any device result.
+
+## Control Plane Admission
+
+- Unique entrypoint: `python scripts/validate_control_plane_admission.py`.
+- Result on state checkpoint `92e0ae4c78849874a960cab2abfbc358262a3e92`: `CONTROL_PLANE_ADMISSION=PASS`.
+- Work source remains exact product commit `b21a97f718ead46c38c58ca2a316ad34a5d3acc1`; all eight admission components passed.
+- The state checkpoint itself is not used as `source_sha`.

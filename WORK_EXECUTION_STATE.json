@@ -12,7 +12,7 @@
   "stage": "R2_4_HOST_VALIDATION_COMPLETE_DEVICE_QA_PENDING",
   "status": "BLOCKED",
   "source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
-  "checkpoint_updated_at": "2026-12-10T17:10:32Z",
+  "checkpoint_updated_at": "2026-12-10T17:13:43Z",
   "next_action": "User: install the exact-source Debug APK (SHA-256 69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae) on HUAWEI CMS-AL20 / Android 16, run the production checks in harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md, and return the original Result Evidence ZIP plus observations.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
@@ -162,8 +162,8 @@
       "r2_4_admission": {
         "status": "CONTROL_PLANE_ADMISSION=PASS",
         "entrypoint": "python scripts/validate_control_plane_admission.py",
-        "checkpoint_sha": "0180c4c57f2dd87d51483f3f2a1686300b4d0031",
-        "work_source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
+        "checkpoint_sha": "92e0ae4c78849874a960cab2abfbc358262a3e92",
+        "work_source_sha": "b21a97f718ead46c38c58ca2a316ad34a5d3acc1",
         "components": {
           "registry": "PASS: 6 layers, 42 static files, 7 design roots",
           "feature_matrix": "PASS: 15 features, 20 journeys, 22 routes, 0 gaps",
@@ -171,8 +171,8 @@
           "unified_contract": "PASS: 90 bindings, 49 gates, 0 errors, 0 gaps",
           "project_master_state": "PASS",
           "work_execution_state": "PASS",
-          "source_sha_provenance": "PASS: source SHA is a real ancestor commit; state checkpoint does not self-reference",
-          "control_plane_revision_provenance": "PASS: revision is actual static commit and no canonical static changes follow it"
+          "source_sha_provenance": "PASS: product source b21a97f718ead46c38c58ca2a316ad34a5d3acc1 is an ancestor; checkpoint 92e0ae4c78849874a960cab2abfbc358262a3e92 does not self-reference",
+          "control_plane_revision_provenance": "PASS: revision 72a5a08df80a308f0cc8b9da0c33679e8c0d3601 is real and no canonical static files changed after it"
         }
       },
       "historical_failure_source": {
@@ -236,7 +236,7 @@
       "software_acceptance_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md",
       "software_acceptance_status": "HOST_TESTS_AND_BUILD_PASS; FULL_PRODUCTION_UI_SAVE_READBACK_AND_LIVE_RUNTIME_NOT_VERIFIED",
       "software_closure_pass": false,
-      "admission_result": "PENDING_CURRENT_STATE_CHECKPOINT",
+      "admission_result": "CONTROL_PLANE_ADMISSION=PASS",
       "debug_apk_sha256": "69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae",
       "debug_apk_bytes": 172199112,
       "android_test_apk_sha256": "20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55",
