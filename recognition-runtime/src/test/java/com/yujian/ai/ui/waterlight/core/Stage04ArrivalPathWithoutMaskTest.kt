@@ -709,6 +709,51 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertEquals(resultGeometryVersion, receipt.resultGeometryVersion)
     }
 
+    @Test fun directResultModeHoldsAtOrbReturnAndSkipsGlyphRevealStages() {
+        val fixture = stage04ReadyFixture()
+        // DIRECT_RESULT_MODE_V1: pause only the orb-disassembly / particle-glyph transition.
+        fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
+        fixture.controller.updateModelJoin(
+            detectorReady = true,
+            classifierReady = true,
+            slimSamTerminal = true,
+            maskTrusted = false,
+            contourValid = false,
+            contourClosed = false,
+            currentIdentity = fixture.identity,
+        )
+        fixture.controller.onRevealDecision(
+            RecognitionRevealDecisionState.ORB_ONLY_READY,
+            nowMs = 2_075L,
+            currentIdentity = fixture.identity,
+        )
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_200L))
+
+        val pathFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
+        val route = requireNotNull(fixture.ledger.exportOrbOnlyReturnPathSnapshot(pathFrame))
+        assertTrue(fixture.controller.onOrbOnlyReturnPathAvailable(route, fixture.identity))
+        val resultGeometryVersion = fixture.geometryVersion + 100L
+        fixture.controller.setResultGeometryState(
+            SceneGeometryState.READY,
+            nowMs = 2_200L,
+            currentIdentity = fixture.identity,
+            geometryVersions = setOf(resultGeometryVersion),
+        )
+
+        // Even well past the ORB_RETURN visible floor and with a committed receipt, DIRECT mode
+        // must hold at ORB_RETURN (the stage resultVisualReady / production handoff key off).
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+        val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
+        assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
+        assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
+        // Contract helpers report the skipped stages explicitly; never fake a COMPLETE/PASS.
+        assertTrue(RecognitionResultDeliveryContract.isSkippedByDirectResultMode(
+            RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1, RecognitionSceneStage.ORB_TO_NAME))
+        assertFalse(RecognitionResultDeliveryContract.isSkippedByDirectResultMode(
+            RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL, RecognitionSceneStage.ORB_TO_NAME))
+    }
+
     private data class Fixture(
         val controller: RecognitionSceneAnimationController,
         val identity: RecognitionSceneIdentity,

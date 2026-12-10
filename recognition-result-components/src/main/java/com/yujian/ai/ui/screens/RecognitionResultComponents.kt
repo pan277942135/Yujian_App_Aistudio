@@ -588,8 +588,22 @@ fun RecognitionResultOpticalLayer(
     }
 }
 
+/**
+ * Independent Result display mode.
+ *
+ * DIRECT_STATIC_RESULT shows the real classifier species name as ordinary Compose Text from the
+ * first composition. It does NOT reuse [com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility.STATIC_RESULT],
+ * which carries low-confidence/manual-confirm business semantics. DIRECT mode never waits for a
+ * Glyph path, glyph render receipt, or resultFirstPresentedAtMs and never calls SpeciesNameReveal.draw.
+ */
+enum class RecognitionResultDisplayMode {
+    FULL_REVEAL,
+    DIRECT_STATIC_RESULT,
+}
+
 data class RecognitionResultDecisionContentModel(
     val uiState: RecognitionUiState,
+    val resultDisplayMode: RecognitionResultDisplayMode = RecognitionResultDisplayMode.FULL_REVEAL,
     val geometry: com.yujian.ai.ui.recognition.result.RecognitionResultGeometry,
     val adaptiveProfile: com.yujian.ai.ui.adaptive.AdaptiveLayoutProfile,
     val candidateFontScale: Float,
@@ -682,6 +696,7 @@ fun RecognitionResultDecisionContent(
                             sideMargin = sideMargin,
                             widthDp = geometry.heroWidthDp,
                             enabled = !saveBusy && resultInteractionsEnabled,
+                            resultDisplayMode = resultDisplayMode,
                             revealFrameState = revealFrameState,
                             holdNameUntilHandoff = shouldHoldSpeciesNameUntilHandoff(
                                 revealAlreadyPlayed = revealAlreadyPlayed,
@@ -1050,6 +1065,7 @@ private fun SpeciesIdentityRow(
     widthDp: Int,
     scientificName: String? = null,
     enabled: Boolean = true,
+    resultDisplayMode: RecognitionResultDisplayMode = RecognitionResultDisplayMode.FULL_REVEAL,
     revealFrameState: State<RecognitionRevealFrame>? = null,
     holdNameUntilHandoff: Boolean = false,
     onTitleBounds: ((RecognitionRevealWindowRect) -> Unit)? = null,
@@ -1064,8 +1080,16 @@ private fun SpeciesIdentityRow(
     onChange: () -> Unit,
 ) {
     val compactTitle = widthDp <= 359
+    val isDirectStatic = resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
     val revealFrame = revealFrameState?.value
-    val revealTitleMode = revealFrame?.titleMode ?: RecognitionRevealTitleMode.VISIBLE
+    // DIRECT_STATIC_RESULT renders the real classifier name as ordinary text from first composition.
+    // It never enters the particle-glyph reveal path and never waits for a glyph render receipt.
+    val revealTitleMode = if (isDirectStatic) {
+        RecognitionRevealTitleMode.VISIBLE
+    } else {
+        revealFrame?.titleMode ?: RecognitionRevealTitleMode.VISIBLE
+    }
+    val effectiveHoldNameUntilHandoff = if (isDirectStatic) false else holdNameUntilHandoff
     val revealFormationProgress = revealFrame?.titleFormationProgress ?: 1f
     val revealProgress = revealFrame?.titleRevealProgress ?: 1f
     val speciesDisplayName = resultSpeciesDisplayName(speciesName)
@@ -1097,7 +1121,7 @@ private fun SpeciesIdentityRow(
     ) {
         onDispose { glyphReceiptHandler.removeCallbacksAndMessages(null) }
     }
-    val showScientificName = !holdNameUntilHandoff && (revealFrame == null ||
+    val showScientificName = !effectiveHoldNameUntilHandoff && (revealFrame == null ||
         revealFrame.isComplete || revealTitleMode == RecognitionRevealTitleMode.VISIBLE ||
         revealTitleMode == RecognitionRevealTitleMode.STATIC)
     val visibleTitleAlpha = if (showScientificName) 1f else 0f
@@ -1119,8 +1143,9 @@ private fun SpeciesIdentityRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .drawWithContent {
-                        if (holdNameUntilHandoff) return@drawWithContent
-                        val settled = revealTitleMode == RecognitionRevealTitleMode.STATIC ||
+                        if (effectiveHoldNameUntilHandoff) return@drawWithContent
+                        val settled = isDirectStatic ||
+                            revealTitleMode == RecognitionRevealTitleMode.STATIC ||
                             revealTitleMode == RecognitionRevealTitleMode.VISIBLE
                         if (settled) drawContent() else speciesGlyphPath?.let { glyph ->
                             val drawResult = glyphReveal.draw(

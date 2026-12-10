@@ -90,6 +90,19 @@ class RecognitionSceneAnimationController(
     var previewCompleted: Boolean = false
         private set
 
+    /**
+     * DIRECT_RESULT_MODE_V1 holds the scene at ORB_RETURN so the Result handoff (already keyed off
+     * ORB_RETURN by both the production controller and resultVisualReady) fires without entering
+     * the orb-disassembly / particle-glyph reveal stages. Defaults to LEGACY to preserve the
+     * historical 13-stage contract and AI-Orb-Demo integration.
+     */
+    var resultDeliveryMode: RecognitionResultDeliveryMode = RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL
+        private set
+
+    fun setResultDeliveryMode(mode: RecognitionResultDeliveryMode) {
+        resultDeliveryMode = mode
+    }
+
     private var identity: RecognitionSceneIdentity? = null
     private var photoFirstFrameCommitted = false
     private var photoFirstFrameReceiptAccepted = false
@@ -2292,7 +2305,16 @@ class RecognitionSceneAnimationController(
         RecognitionSceneStage.CONTOUR_B -> RecognitionSceneStage.CONTOUR_C
         RecognitionSceneStage.CONTOUR_C -> if (successfulRevealAllowed) RecognitionSceneStage.FISH_GOLD_PEAK else RecognitionSceneStage.ORB_RETURN
         RecognitionSceneStage.FISH_GOLD_PEAK -> RecognitionSceneStage.ORB_RETURN
-        RecognitionSceneStage.ORB_RETURN -> RecognitionSceneStage.ORB_TO_NAME
+        RecognitionSceneStage.ORB_RETURN ->
+            if (resultDeliveryMode == RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1) {
+                // Hold at ORB_RETURN: the production handoff and resultVisualReady both key off this
+                // stage. Skips only orb-disassembly / particle-glyph reveal; all underwater visuals
+                // through FISH_GOLD_PEAK plus the ORB_RETURN residue already played. next == current
+                // is handled by currentSceneStage as "stay on this stage".
+                RecognitionSceneStage.ORB_RETURN
+            } else {
+                RecognitionSceneStage.ORB_TO_NAME
+            }
         RecognitionSceneStage.ORB_TO_NAME -> RecognitionSceneStage.SPECIES_NAME_REVEAL
         RecognitionSceneStage.SPECIES_NAME_REVEAL -> RecognitionSceneStage.RESIDUE_SETTLE
         RecognitionSceneStage.RESIDUE_SETTLE -> RecognitionSceneStage.RESIDUE_SETTLE

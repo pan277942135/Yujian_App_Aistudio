@@ -184,7 +184,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         SceneMotionCoordinator(
             monotonicClockMs = { SystemClock.uptimeMillis() },
             gateIdentityProvider = { gateId -> gateIdentityProviderRef.get()?.invoke(gateId) },
-        )
+        ).also { controller ->
+            // DIRECT_RESULT_MODE_V1: pause only the orb-disassembly / particle-glyph reveal
+            // transition; the Result page shows the real classifier name directly. Diagnostic step
+            // playback keeps the LEGACY 13-stage chain so engineers can still inspect every stage.
+            controller.setResultDeliveryMode(
+                if (productionAutoPlayback) {
+                    com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1
+                } else {
+                    com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL
+                },
+            )
+        }
     }
     val pathBindingCommitCoordinator = remember(revealSessionStore) { RecognitionPathBindingCommitCoordinator() }
     var diagnosticReturnRevision by remember(revealSessionStore) { mutableIntStateOf(0) }
@@ -209,13 +220,21 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val recognitionPipeline = remember { FishRecognitionPipeline(context) }
     val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
     val fastSubjectSegmenter = remember(context) { FastFishSubjectSegmenter(context.cacheDir) }
-    val subjectAttemptRunner = remember(scope, subjectPreviewEngine, fastSubjectSegmenter) {
-        RecognitionSubjectAttemptRunner(scope, subjectPreviewEngine, fastSubjectSegmenter)
+    val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
+    val subjectAttemptRunner = remember(scope, subjectPreviewEngine, fastSubjectSegmenter, recognitionEvidenceRecorder) {
+        // Production: fastPathEnabled defaults false -> FAST_PATH_DISABLED_NON_MODEL is recorded and
+        // SlimSAM stays authoritative. EXPERIMENTAL_PREVIEW can opt in via the constructor flag.
+        RecognitionSubjectAttemptRunner(
+            scope = scope,
+            engine = subjectPreviewEngine,
+            fastSegmenter = fastSubjectSegmenter,
+            fastPathEnabled = false,
+            evidenceSink = { type, payload -> recognitionEvidenceRecorder.recordGateDiagnostic(type, payload) },
+        )
     }
     val subjectModelManager = remember(slimSamRuntime) { FishSubjectModelManager(slimSamRuntime) }
     val feedbackRepository = remember { FeedbackRepository(context) }
     val inferenceRecorder = remember { InferenceRecorder(context) }
-    val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
     val fishKnowledgeRepository = remember { FishKnowledgeRepository() }
     var session by remember { mutableStateOf(sessionManager.current()) }
     var authLoading by remember { mutableStateOf(false) }
@@ -1753,6 +1772,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                         RecognizingScreen(
                             image = selectedImage,
+                            slimSamTimingEvents = { slimSamRuntime.snapshotEvents() },
                             onBack = {
                                 if (activeRecognitionAttemptId == attemptId) {
                                     startCapture(preserveSession = true)
@@ -2253,6 +2273,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 context = activityContext,
                                                 recorder = recognitionEvidenceRecorder,
                                                 stage = "RECOGNITION_ISSUE",
+                                                slimSamTimingEvents = slimSamRuntime.snapshotEvents(),
                                             )
                                             RecognitionEvidenceZipExporter.share(activityContext, exported)
                                         }.onFailure {
@@ -2330,6 +2351,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                     } else {
                         RecognitionResultScreen(
+                            directStaticResult = productionAutoPlayback,
                             image = resultSnapshot.image,
                             prediction = resultSnapshot.prediction,
                             productionResult = resultSnapshot.productionResult,

@@ -15,6 +15,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.screens.shouldHoldSpeciesNameUntilHandoff
+import com.yujian.ai.ui.screens.RecognitionResultDisplayMode
 import com.yujian.ai.ui.screens.RecognitionSaveDestination
 import com.yujian.ai.ui.screens.lowPendingSaveDestination
 import kotlin.math.roundToInt
@@ -366,5 +367,15 @@ class RecognitionResultContractsTest {
             assertTrue(shouldHoldSpeciesNameUntilHandoff(revealAlreadyPlayed = false, revealHandoff = waitingHandoff))
             assertFalse(shouldHoldSpeciesNameUntilHandoff(revealAlreadyPlayed = true, revealHandoff = waitingHandoff))
         }
+    }
+
+    @Test
+    fun directStaticResultIsAnIndependentDisplayModeNotBusinessStaticResult() {
+        val modes = RecognitionResultDisplayMode.entries
+        assertEquals(2, modes.size)
+        assertTrue(modes.contains(RecognitionResultDisplayMode.DIRECT_STATIC_RESULT))
+        assertTrue(modes.contains(RecognitionResultDisplayMode.FULL_REVEAL))
+        assertFalse(RecognitionResultDisplayMode.DIRECT_STATIC_RESULT == RecognitionResultDisplayMode.FULL_REVEAL)
+        assertFalse(shouldHoldSpeciesNameUntilHandoff(revealAlreadyPlayed = true, revealHandoff = null))
     }
 }

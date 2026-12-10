@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -67,6 +68,8 @@ object RecognitionEvidenceZipExporter {
         recorder: RecognitionSessionEvidenceRecorder,
         flushTimeoutMs: Long = RecognitionSessionEvidenceRecorder.DEFAULT_FLUSH_TIMEOUT_MS,
         stage: String = "UNKNOWN",
+        /** Full SlimSAM runtime timing events; exported as logs/slimsam_timing.jsonl for perf root-cause. */
+        slimSamTimingEvents: List<SlimSamRuntimeEvent> = emptyList(),
     ): RecognitionEvidenceZipExportResult = withContext(Dispatchers.IO) {
         check(BuildConfig.DEBUG) { "Evidence ZIP export is available only in Debug/QA builds" }
         val startedAt = SystemClock.elapsedRealtime()
@@ -113,6 +116,16 @@ object RecognitionEvidenceZipExporter {
                 tailAlignedUtf8Bytes(rawOrbTrace, MAX_ORB_TRACE_BYTES)
             }
             File(logsFolder, "orb_render_trace.jsonl").writeBytes(orbTraceBytes)
+
+            // Full SlimSAM stage timings (prewarm / cache / mutex / encoder / decoder / postprocess /
+            // PNG / SHA / contour / trust / pstar). Each row carries identity, model SHA, thread and
+            // HIT/MISS so per-stage root cause is auditable instead of a single opaque total.
+            runCatching {
+                val timingLines = slimSamTimingEvents.map(::slimSamTimingJson).joinToString("\n")
+                File(logsFolder, "slimsam_timing.jsonl").writeText(timingLines, Charsets.UTF_8)
+            }.onFailure { failure ->
+                degradedReasons += "SLIMSAM_TIMING_EXPORT_FAILED:${failure.javaClass.simpleName}"
+            }
 
             val logcatOutcome = captureLogcat(Process.myPid(), File(logsFolder, "logcat.txt"))
             logcatOutcome.degradedReason?.let { degradedReasons += it }
@@ -545,10 +558,39 @@ object RecognitionEvidenceZipExporter {
         return if (failures.isEmpty()) "COMPLETE" else "EVIDENCE_INCOMPLETE"
     }
 
+    private fun slimSamTimingJson(event: SlimSamRuntimeEvent): String {
+        val json = JSONObject()
+            .put("schemaVersion", 1)
+            .put("eventType", "SLIMSAM_STAGE_TIMING")
+            .put("eventName", event.eventName)
+            .put("stageName", event.stageName)
+            .put("startUptimeNs", event.startUptimeNs)
+            .put("endUptimeNs", event.endUptimeNs)
+            .put("durationMs", event.durationMs)
+            .put("result", event.result)
+            .put("errorCode", event.errorCode)
+            .put("threadName", event.threadName)
+            .put("recognitionSessionId", event.recognitionSessionId)
+            .put("recognitionAttemptId", event.recognitionAttemptId)
+            .put("imageId", event.imageId)
+            .put("photoSha256", event.photoSha256)
+            .put("modelSha256", event.modelSha256 ?: JSONObject.NULL)
+            .put("modelVersion", event.modelVersion)
+            .put("runOptionsId", event.runOptionsId ?: JSONObject.NULL)
+            .put("activeNativeRunCount", event.activeNativeRunCount ?: JSONObject.NULL)
+            .put("nodeName", event.nodeName ?: JSONObject.NULL)
+            .put("executionBoundary", event.executionBoundary ?: JSONObject.NULL)
+            .put("tensorMetadata", event.tensorMetadata ?: JSONObject.NULL)
+            .put("errorMessage", event.errorMessage ?: JSONObject.NULL)
+            .put("rootCause", event.rootCause ?: JSONObject.NULL)
+        return json.toString()
+    }
+
     internal fun writeEvidenceAvailability(logs: File, reports: File): List<String> {
         val expected = buildList {
             listOf(
                 "recognition_events.jsonl", "orb_render_trace.jsonl", "model_inference.jsonl", "mask_runtime.jsonl",
+                "slimsam_timing.jsonl",
                 "waterlight_paths.jsonl", "result_handoff.jsonl", "stage_timeline.jsonl", "logcat.txt",
             ).forEach { add("logs/$it" to File(logs, it)) }
             listOf(

@@ -39,9 +39,21 @@ import kotlinx.coroutines.Dispatchers
 class RecognitionSubjectAttemptRunner(
     private val scope: CoroutineScope,
     private val engine: FishSubjectPreviewEngine,
-    /** P2 primary path. When it is rejected by the existing trust gate, SlimSAM remains authoritative. */
+    /**
+     * EXPERIMENTAL_PREVIEW only. The shipped bbox-guided superellipse is NOT a trained FishSeg-Lite
+     * model, so it is disabled in production by default; SlimSAM remains authoritative.
+     */
     private val fastSegmenter: FastFishSubjectSegmenter? = null,
+    private val fastPathEnabled: Boolean = false,
+    /** Structured Evidence sink; routes fast-path diagnostics into the JSONL record. */
+    private val evidenceSink: ((type: String, payload: Map<String, Any?>) -> Unit)? = null,
 ) {
+    private fun fastEvidence(type: String, vararg pairs: Pair<String, Any?>) {
+        val payload = linkedMapOf<String, Any?>("source" to "FISHSEG_FAST")
+        payload.putAll(pairs)
+        evidenceSink?.invoke(type, payload)
+    }
+
     private var identity: String? = null
     private var pending: Deferred<FishSubjectResult>? = null
 
@@ -79,21 +91,48 @@ class RecognitionSubjectAttemptRunner(
             var result: FishSubjectResult
             var geometry: RecognitionSubjectGeometrySnapshot? = null
 
-            val fastResult = if (fastSegmenter != null && !deadline.isExpired(SystemClock.uptimeMillis())) {
+            val fastPathUsable = fastPathEnabled && fastSegmenter != null
+            if (!fastPathUsable) {
+                // Production default: the superellipse is a non-model preview, never a trusted Mask.
+                fastEvidence(
+                    "FAST_PATH_DISABLED_NON_MODEL",
+                    "sessionId" to sessionId,
+                    "attemptId" to attemptId,
+                    "reason" to if (fastSegmenter == null) "SEGMENTER_ABSENT" else "NOT_ENABLED_IN_PRODUCTION",
+                )
+            }
+            val fastResult = if (fastPathUsable && !deadline.isExpired(SystemClock.uptimeMillis())) {
+                fastEvidence("FISHSEG_FAST_STARTED", "sessionId" to sessionId, "attemptId" to attemptId)
                 val fastBudgetMs = minOf(FAST_PATH_TIMEOUT_MS, deadline.remainingMs(SystemClock.uptimeMillis()))
                 if (fastBudgetMs > 0L) try {
-                    withTimeout(fastBudgetMs) {
+                    val generated = withTimeout(fastBudgetMs) {
                         RecognitionModelWatchdog.execute(modelName = "FISHSEG_FAST", identity = modelIdentity) {
                             fastSegmenter.generate(selected, box, sessionId, attemptId, confidence)
                         }
                     }
+                    fastEvidence(
+                        "FISHSEG_FAST_COMPLETED",
+                        "sessionId" to sessionId, "attemptId" to attemptId,
+                        "status" to generated.status.name,
+                        "processingMs" to generated.processingMs,
+                        "errorCode" to generated.errorCode,
+                    )
+                    generated
                 } catch (timeout: TimeoutCancellationException) {
+                    fastEvidence("FISHSEG_FAST_TIMEOUT", "sessionId" to sessionId, "attemptId" to attemptId,
+                        "reason" to "EXECUTION_TIMEOUT", "budgetMs" to fastBudgetMs)
                     Log.w("RecognitionSubjectRunner", "FISHSEG_FAST_TIMEOUT session=$sessionId attempt=$attemptId")
                     null
                 } catch (error: Throwable) {
+                    fastEvidence("FISHSEG_FAST_ERROR", "sessionId" to sessionId, "attemptId" to attemptId,
+                        "reason" to ((error as? RecognitionStageFailureException)?.failureCode?.name ?: "MODEL_ERROR"))
                     Log.w("RecognitionSubjectRunner", "FISHSEG_FAST_ERROR session=$sessionId attempt=$attemptId", error)
                     null
-                } else null
+                } else {
+                    fastEvidence("FISHSEG_FAST_REJECTED", "sessionId" to sessionId, "attemptId" to attemptId,
+                        "reason" to "DEADLINE_EXPIRED")
+                    null
+                }
             } else null
 
             if (fastResult?.status == SubjectStatus.READY) {
@@ -117,6 +156,8 @@ class RecognitionSubjectAttemptRunner(
                 !deadline.isExpired(SystemClock.uptimeMillis())
             if (fastAccepted) {
                 result = fastResult!!
+                fastEvidence("FISHSEG_FAST_ACCEPTED", "sessionId" to sessionId, "attemptId" to attemptId,
+                    "imageId" to selected.imageId, "processingMs" to result.processingMs)
                 Log.i(
                     "RecognitionSubjectRunner",
                     "FISHSEG_FAST_ACCEPTED session=$sessionId attempt=$attemptId image=${selected.imageId} " +
@@ -124,10 +165,21 @@ class RecognitionSubjectAttemptRunner(
                 )
             } else {
                 if (fastResult != null) {
+                    val rejectReason = when {
+                        deadline.isExpired(SystemClock.uptimeMillis()) -> "DEADLINE_EXPIRED"
+                        geometry == null && !acceptanceInScreen -> "GEOMETRY_MISMATCH"
+                        fastResult.status != SubjectStatus.READY ->
+                            fastResult.errorCode ?: "MASK_UNTRUSTED"
+                        else -> "GEOMETRY_MISMATCH"
+                    }
+                    fastEvidence("FISHSEG_FAST_REJECTED", "sessionId" to sessionId, "attemptId" to attemptId,
+                        "imageId" to selected.imageId, "status" to fastResult.status.name, "reason" to rejectReason)
+                    fastEvidence("FISHSEG_FAST_FALLBACK", "sessionId" to sessionId, "attemptId" to attemptId,
+                        "reason" to rejectReason)
                     Log.w(
                         "RecognitionSubjectRunner",
                         "FISHSEG_FAST_FALLBACK session=$sessionId attempt=$attemptId image=${selected.imageId} " +
-                            "status=${fastResult.status} reason=${fastResult.errorCode ?: "MASK_UNTRUSTED"}",
+                            "status=${fastResult.status} reason=$rejectReason",
                     )
                 }
                 result = try {

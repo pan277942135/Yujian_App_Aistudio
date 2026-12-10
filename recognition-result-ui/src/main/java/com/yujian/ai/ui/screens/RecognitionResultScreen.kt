@@ -143,6 +143,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+/** Finite retry budget for the Result host first-frame present fence. */
+private const val RESULT_FIRST_FRAME_MAX_ATTEMPTS = 3
 
 internal fun lowPendingSaveDestination(
     selectedSpeciesKey: String,
@@ -190,6 +192,8 @@ fun RecognitionResultScreen(
     onPlaybackStart: (RecognitionRevealKey) -> Boolean = { true },
     onPlaybackProgress: (RecognitionRevealKey, RecognitionSceneStage, Float) -> Unit = { _, _, _ -> },
     onPlaybackInterrupted: (RecognitionRevealKey) -> Unit = {},
+    /** DIRECT_RESULT_MODE_V1: show the real species name directly as text, skipping particle-glyph reveal. */
+    directStaticResult: Boolean = false,
     onSave: (CatchSaveDraft, FeedbackDraft, RecognitionSaveDestination) -> Unit,
 ) {
     var rootBounds by remember { mutableStateOf<RecognitionRevealWindowRect?>(null) }
@@ -219,8 +223,30 @@ fun RecognitionResultScreen(
     val latestRevealFinished = rememberUpdatedState(onRevealFinished)
     var diagnosticNowMs by remember(revealHandoff?.key) { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val resultFirstFrameCallbackPosted = remember(image?.imageId) { AtomicBoolean(false) }
+    val resultFirstFrameRequestAttempts = remember(image?.imageId) { AtomicInteger(0) }
     val resultFirstDrawPassSequence = remember(image?.imageId) { AtomicLong(0L) }
     val resultFrameHandler = remember { Handler(Looper.getMainLooper()) }
+    // Re-arm the first-frame callback after any failed attempt, with a finite retry budget.
+    // DIRECT_STATIC_RESULT shows the real name regardless of this fence; this repair preserves the
+    // fence contract for future AI-Orb-Demo integration without ever hiding plain Result content.
+    fun releaseFirstFrameRequest(reason: String) {
+        if (resultFirstPresentedAtMs.value != null) return
+        val attempts = resultFirstFrameRequestAttempts.incrementAndGet()
+        if (attempts > RESULT_FIRST_FRAME_MAX_ATTEMPTS) {
+            recognitionEvidenceRecorder?.recordGateDiagnostic(
+                "FRAME_PRESENTATION_DEGRADED",
+                mapOf(
+                    "renderer" to "RESULT_HOST",
+                    "reason" to reason,
+                    "attempts" to attempts,
+                    "snapshotId" to (resultSnapshot?.committedPayload?.snapshotId ?: ""),
+                    "frameSequence" to resultFirstDrawPassSequence.get(),
+                ),
+            )
+            return
+        }
+        resultFirstFrameCallbackPosted.set(false)
+    }
     DisposableEffect(resultFrameHandler) {
         onDispose { resultFrameHandler.removeCallbacksAndMessages(null) }
     }
@@ -658,6 +684,9 @@ fun RecognitionResultScreen(
                                     observedAtUptimeMs = signal.observedPresentedAtUptimeMs,
                                 )
                                 if (!receipt.isValid() || recognitionEvidenceRecorder?.recordFramePresented(receipt) == false) {
+                                    // Receipt failed validation or Evidence write failed: re-arm a
+                                    // bounded retry. Plain Result content is never gated on this.
+                                    releaseFirstFrameRequest("RECEIPT_INVALID_OR_EVIDENCE_WRITE_FAILED")
                                     return@post
                                 }
                                 val presentedAtMs = receipt.observedAtUptimeMs
@@ -709,6 +738,9 @@ fun RecognitionResultScreen(
                                     "reason" to reason,
                                 ),
                             )
+                            // Present fence unavailable (e.g. SurfaceFlinger signal timeout): allow a
+                            // bounded re-request instead of leaving resultFirstPresentedAtMs null forever.
+                            resultFrameHandler.post { releaseFirstFrameRequest("PRESENT_UNAVAILABLE:$reason") }
                         },
                     )
                 }
@@ -737,6 +769,11 @@ fun RecognitionResultScreen(
                 holdPhotoUntilReady = heroSnapshot?.renderReady == false,
                 decisionContent = RecognitionResultDecisionContentModel(
                     uiState = uiState,
+                    resultDisplayMode = if (directStaticResult) {
+                        com.yujian.ai.ui.screens.RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
+                    } else {
+                        com.yujian.ai.ui.screens.RecognitionResultDisplayMode.FULL_REVEAL
+                    },
                     geometry = geometry,
                     adaptiveProfile = adaptiveProfile,
                     candidateFontScale = candidateFontScale,
