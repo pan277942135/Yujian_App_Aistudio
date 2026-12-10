@@ -1,0 +1,59 @@
+{
+  "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
+  "schema_version": "1.0",
+  "work_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "branch": "main",
+  "control_plane_revision": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+  "base_branch": "main",
+  "base_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
+  "phase": "P5",
+  "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+  "stage": "STATIC_REVISION_COMMITTED_STATE_CHECKPOINT_READY",
+  "status": "RUNNING",
+  "source_sha": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+  "checkpoint_updated_at": "2026-12-10T14:35:33Z",
+  "next_action": "Commit this Aistudio-local state checkpoint on main, then run python scripts/validate_control_plane_admission.py. Only after Admission passes, execute the required Gradle verification set.",
+  "dependencies": [],
+  "blockers": [],
+  "current_work": {
+    "id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+    "phase": "P5",
+    "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+    "exact_head": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+    "status": "RUNNING",
+    "stage": "STATIC_REVISION_COMMITTED_STATE_CHECKPOINT_READY"
+  },
+  "requested_task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+  "requested_task_title": "Work ENV P0 V1.0｜Aistudio 独立控制面准入 × Codex 云开发环境闭环 × Android 可复现构建",
+  "evidence": {
+    "source_lock": {
+      "path": "/tmp/aistudio-source-lock-20261210T134724Z",
+      "manifest_sha256": "55eec8caa2d4aad4285617e9b71fcdbc30698d9f4f8dc7508ce9c662d3ba00ce",
+      "archive_sha256": "c87350b7bbb4555c1ea1741f1b6224738b8031a1b0fb431f34d376c89c940019",
+      "tracked_patch": "tracked.patch",
+      "locked_paths": 514,
+      "tracked_modifications": 7,
+      "untracked_additions": 507
+    },
+    "per_path_disposition": "harness/reports/AISTUDIO_SOURCE_LOCK_DISPOSITION_20261210.csv",
+    "source_lock_review": "harness/reports/AISTUDIO_SOURCE_LOCK_REVIEW_20261210.md",
+    "aistudio_static_control_plane_revision": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+    "external_static_reference": {
+      "repository": "pan277942135/Yujian_App",
+      "branch": "main",
+      "source_sha": "38e7230dfe6e5409c511bd41386d5f3af3cf0d56",
+      "dynamic_state_imported": false,
+      "acceptance_evidence_imported": false
+    },
+    "r2_3_source_history": {
+      "implementation_commit": "632a26eaf6854f25e669035f6d46b2a543be4af1",
+      "acceptance_targets_commit": "86ba5a89327c615932ba575184a2ab11aba789fe",
+      "both_commits_verified_in_aistudio_history": true,
+      "implementation_status": "PRESENT_IN_AISTUDIO_HISTORY",
+      "tests_performance_and_apk": "NOT_YET_VERIFIED_IN_THIS_ENVIRONMENT"
+    },
+    "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+    "kvm_device_available": false
+  }
+}
