@@ -14,6 +14,8 @@ import com.yujian.ai.ui.waterlight.core.RecognitionFishPathSnapshot
 import com.yujian.ai.ui.waterlight.core.WaterLightPathGeometry
 import com.yujian.ai.ui.waterlight.core.WaterLightPathPoint
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
+import com.yujian.ai.recognition.domain.PhotoIdentity
+import com.yujian.ai.recognition.domain.RecognitionResultSnapshot as FrozenRecognitionResultSnapshot
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -149,4 +151,83 @@ data class RecognitionResultSnapshot(
     val resultDataReady: Boolean,
     val resultSceneStable: Boolean,
     val committedPayload: com.yujian.ai.recognition.domain.RecognitionResultSnapshot,
+    /** Actual draw receipt for the independent DIRECT Result business terminal. */
+    val directResultFormDrawReceipt: RecognitionDirectResultFormDrawReceipt? = null,
+) {
+    val directResultComplete: Boolean get() = directResultFormDrawReceipt != null
+}
+
+/** Produced only after the Result metadata form and its enabled controls have drawn. */
+data class RecognitionDirectResultFormDrawReceipt(
+    val identity: RecognitionSceneIdentity,
+    val snapshotId: String,
+    val snapshotContentHash: String,
+    val resultIdentity: String,
+    val layoutWidthPx: Int,
+    val layoutHeightPx: Int,
+    val contentDrawn: Boolean,
+    val formVisible: Boolean,
+    val formInteractive: Boolean,
+    val drawPassSequence: Long,
+    val completedAtUptimeMs: Long,
 )
+
+/** Identity and navigation checks shared by the Result UI and its session store. */
+object RecognitionDirectResultDeliveryContract {
+    fun isSnapshotReady(
+        committed: FrozenRecognitionResultSnapshot?,
+        dataReady: Boolean,
+        sessionId: String,
+        attemptId: String,
+        imageId: String,
+        photoSha256: String,
+        photoIdentity: PhotoIdentity?,
+        speciesKey: String,
+        speciesName: String,
+        navigationStatus: RecognitionHandoffTransactionStatus,
+    ): Boolean {
+        val payload = committed ?: return false
+        if (!dataReady || !payload.isValid() || sessionId.isBlank() || attemptId.isBlank() || imageId.isBlank()) return false
+        if (navigationStatus !in setOf(
+                RecognitionHandoffTransactionStatus.RESULT_ATTACHED,
+                RecognitionHandoffTransactionStatus.HANDOFF_COMPLETED,
+            )
+        ) return false
+        val photo = payload.photoIdentity
+        val species = payload.classifierResult.species
+        return payload.recognitionSessionId == sessionId && payload.attemptId == attemptId &&
+            photo.photoId == imageId && photo.canonicalPixelSha256 == photoSha256 &&
+            (photoIdentity == null || photoIdentity == photo) &&
+            species != null && species.key == speciesKey && species.name == speciesName && speciesName.isNotBlank()
+    }
+
+    fun isFormDrawComplete(
+        receipt: RecognitionDirectResultFormDrawReceipt?,
+        committed: FrozenRecognitionResultSnapshot?,
+        expectedIdentity: RecognitionSceneIdentity,
+        sessionId: String,
+        attemptId: String,
+        imageId: String,
+        photoSha256: String,
+        speciesKey: String,
+    ): Boolean {
+        val row = receipt ?: return false
+        val payload = committed ?: return false
+        return payload.isValid() && row.identity == expectedIdentity &&
+            row.identity.sessionId == sessionId && row.identity.attemptId == attemptId &&
+            row.identity.imageId == imageId && row.identity.photoSha256 == photoSha256 &&
+            payload.recognitionSessionId == sessionId && payload.attemptId == attemptId &&
+            payload.photoIdentity.photoId == imageId && payload.photoIdentity.canonicalPixelSha256 == photoSha256 &&
+            payload.classifierResult.species?.key == speciesKey &&
+            row.snapshotId == payload.snapshotId && row.snapshotContentHash == payload.contentHash &&
+            row.resultIdentity == speciesKey && row.layoutWidthPx > 0 && row.layoutHeightPx > 0 &&
+            row.contentDrawn && row.formVisible && row.formInteractive && row.drawPassSequence > 0L &&
+            row.completedAtUptimeMs > 0L
+    }
+
+    fun formInteractionsEnabled(
+        directResultReady: Boolean,
+        legacyHandoffMotionActive: Boolean,
+        legacyResultSceneStable: Boolean,
+    ): Boolean = directResultReady || !legacyHandoffMotionActive || legacyResultSceneStable
+}

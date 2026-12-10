@@ -196,6 +196,8 @@ fun RecognitionResultScreen(
     onPlaybackInterrupted: (RecognitionRevealKey) -> Unit = {},
     /** DIRECT_RESULT_MODE_V1: show the real species name directly as text, skipping particle-glyph reveal. */
     directStaticResult: Boolean = false,
+    /** Accepts only a measured draw of this Attempt's visible, interactive Result form. */
+    onDirectResultFormDrawn: (com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultFormDrawReceipt) -> Boolean = { false },
     onSave: (CatchSaveDraft, FeedbackDraft, RecognitionSaveDestination) -> Unit,
 ) {
     var rootBounds by remember { mutableStateOf<RecognitionRevealWindowRect?>(null) }
@@ -390,6 +392,7 @@ fun RecognitionResultScreen(
             uiState = uiState,
             revealHandoff = revealHandoff,
             resultSnapshot = resultSnapshot,
+            directResultMode = directStaticResult,
             initialResultHandoffEventSequence = initialResultHandoffEventSequence,
             initialResultHandoffEventTimestampMs = initialResultHandoffEventTimestampMs,
             onResultHandoffEvent = onResultHandoffEvent,
@@ -459,6 +462,7 @@ fun RecognitionResultScreen(
     val revealFrameState = revealRuntime.revealFrameState
     val opticalResidueStatus = revealRuntime.opticalResidueStatus
     val resultSceneStableStatus = revealRuntime.resultSceneStableStatus
+    val directResultReady = revealRuntime.directResultReady
 
     fun save(destination: RecognitionSaveDestination) {
         if (saving || saveRequested) return
@@ -782,6 +786,7 @@ fun RecognitionResultScreen(
                     candidateFontScale = candidateFontScale,
                     revealFrameState = revealFrameState,
                     resultInteractionsEnabled = resultInteractionsEnabled,
+                    directResultReady = directResultReady,
                     revealAlreadyPlayed = revealAlreadyPlayed,
                     revealHandoff = revealHandoff,
                     resultSceneIdentity = resultSceneIdentity,
@@ -804,8 +809,12 @@ fun RecognitionResultScreen(
                     resultInfoRenderReceipt = resultInfoRenderReceipt,
                     resultGeometryVersion = resultGeometryVersion,
                     resultInfoReceiptInFlight = resultInfoReceiptInFlight,
+                    directResultFormDrawReceiptInFlight = remember(revealHandoff?.key) {
+                        AtomicBoolean(resultSnapshot?.directResultFormDrawReceipt != null)
+                    },
                     resultFrameHandler = resultFrameHandler,
                     recognitionEvidenceRecorder = recognitionEvidenceRecorder,
+                    onDirectResultFormDrawn = onDirectResultFormDrawn,
                     lengthText = lengthText,
                     weightText = weightText,
                     locationText = locationText,
@@ -868,6 +877,7 @@ fun RecognitionResultScreen(
                     onFieldChange = { editField = it },
                     onInfoLayoutReady = { resultInfoLayoutReady = it },
                     onInfoRenderReceipt = { resultInfoRenderReceipt = it },
+                    onDirectResultFormDrawn = onDirectResultFormDrawn,
                     openSpeciesSelector = ::openSpeciesSelector,
                     save = ::save,
                     requestExit = ::requestExit,
@@ -885,7 +895,11 @@ fun RecognitionResultScreen(
                         scope.launch {
                             try {
                                 val recorder = requireNotNull(recognitionEvidenceRecorder)
-                                val exported = RecognitionEvidenceZipExporter.export(context, recorder)
+                                val exported = RecognitionEvidenceZipExporter.export(
+                                    context = context,
+                                    recorder = recorder,
+                                    stage = "RESULT",
+                                )
                                 val shareOutcome = RecognitionEvidenceZipExporter.share(context, exported)
                                 val kb = (exported.sizeBytes / 1024L).coerceAtLeast(1L)
                                 evidenceExportStatus = if (shareOutcome.chooserLaunched) {

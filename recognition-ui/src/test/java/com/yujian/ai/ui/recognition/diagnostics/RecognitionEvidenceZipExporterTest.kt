@@ -16,6 +16,63 @@ import org.junit.Test
 
 class RecognitionEvidenceZipExporterTest {
     @Test
+    fun resultRouteUsesAttemptScopedProducerEventsAndZipRetainsThemWithoutLiveProvider() {
+        val identity = RecognitionEvidenceIdentity(
+            "session-r24", "attempt-r24", "photo-r24", "a".repeat(64),
+        )
+        val producerRows = listOf(
+            slimSamEvent("VISION_ENCODER", "VISION_ENCODER_TOTAL", identity),
+            slimSamEvent("MASK_DECODER", "MASK_DECODER_TOTAL", identity),
+        )
+        val store = AttemptScopedSlimSamTimingStore().apply {
+            beginAttempt(identity)
+            recordAll(producerRows)
+        }
+        val degraded = mutableListOf<String>()
+        val rowsResolvedByResultRoute = RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = emptyList(),
+            recorderSnapshot = store::snapshot,
+            provider = null,
+            degradedReasons = degraded,
+        )
+        assertEquals(producerRows, rowsResolvedByResultRoute)
+        assertTrue(degraded.contains("SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"))
+
+        val root = java.nio.file.Files.createTempDirectory("r24-result-timing-zip").toFile()
+        try {
+            val staging = File(root, "snapshot").apply { mkdirs() }
+            val jsonl = rowsResolvedByResultRoute.joinToString("\n", postfix = "\n") {
+                RecognitionEvidenceZipExporter.slimSamTimingJson(it)
+            }
+            File(staging, "logs/slimsam_timing.jsonl").apply {
+                parentFile!!.mkdirs()
+                writeText(jsonl)
+            }
+            File(staging, "performance/encoder_decoder_analysis.json").apply {
+                parentFile!!.mkdirs()
+                writeText(RecognitionSlimSamPerformanceReport.encoderDecoderAnalysis(rowsResolvedByResultRoute).toString())
+            }
+            val archive = File(root, "result.zip")
+            RecognitionEvidenceZipExporter.packageSnapshotAndVerify(staging, archive) { hashes ->
+                JSONObject().put("schemaVersion", 2).put("fileSha256", JSONObject(hashes))
+                    .toString().toByteArray(Charsets.UTF_8)
+            }
+
+            ZipFile(archive).use { zip ->
+                val archivedRows = zip.getInputStream(zip.getEntry("logs/slimsam_timing.jsonl"))
+                    .bufferedReader().readLines().filter(String::isNotBlank)
+                assertEquals(2, archivedRows.size)
+                assertTrue(archivedRows.all { JSONObject(it).optString("recognitionAttemptId") == identity.attemptId })
+                val report = JSONObject(zip.getInputStream(zip.getEntry("performance/encoder_decoder_analysis.json"))
+                    .use { it.readBytes().toString(Charsets.UTF_8) })
+                assertEquals(RecognitionSlimSamPerformanceReport.STATUS_COMPLETE, report.getString("status"))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unavailableEvidenceIsDeclaredInsteadOfSynthesizedAsEmptyFiles() {
         val root = java.nio.file.Files.createTempDirectory("yujian-evidence-availability").toFile()
         val logs = File(root, "logs").apply { mkdirs() }
@@ -465,13 +522,17 @@ class RecognitionEvidenceZipExporterTest {
         )
     }
 
-    private fun slimSamEvent(name: String) = com.yujian.ai.ai.subject.SlimSamRuntimeEvent(
-        recognitionSessionId = "session",
-        recognitionAttemptId = "attempt",
-        imageId = "image",
-        photoSha256 = "photo",
+    private fun slimSamEvent(
+        stage: String,
+        name: String = stage,
+        identity: RecognitionEvidenceIdentity = RecognitionEvidenceIdentity("session", "attempt", "image", "photo"),
+    ) = com.yujian.ai.ai.subject.SlimSamRuntimeEvent(
+        recognitionSessionId = identity.sessionId,
+        recognitionAttemptId = identity.attemptId,
+        imageId = identity.imageId,
+        photoSha256 = identity.photoSha256,
         modelSha256 = "model",
-        stageName = name,
+        stageName = stage,
         eventName = name,
         startUptimeNs = 1_000_000L,
         endUptimeNs = 2_000_000L,

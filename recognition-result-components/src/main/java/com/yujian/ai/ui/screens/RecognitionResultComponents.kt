@@ -110,6 +110,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
 import com.yujian.ai.ui.recognition.reveal.SpeciesNameReveal
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultFormDrawReceipt
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionAndroidFramePresentation
 import com.yujian.ai.model.RecognitionCandidate
@@ -609,6 +610,7 @@ data class RecognitionResultDecisionContentModel(
     val candidateFontScale: Float,
     val revealFrameState: State<RecognitionRevealFrame>,
     val resultInteractionsEnabled: Boolean,
+    val directResultReady: Boolean,
     val revealAlreadyPlayed: Boolean,
     val revealHandoff: RecognitionRevealHandoff?,
     val resultSceneIdentity: RecognitionSceneIdentity,
@@ -631,8 +633,10 @@ data class RecognitionResultDecisionContentModel(
     val resultInfoRenderReceipt: RecognitionResultInfoRenderReceipt?,
     val resultGeometryVersion: Long,
     val resultInfoReceiptInFlight: AtomicBoolean,
+    val directResultFormDrawReceiptInFlight: AtomicBoolean,
     val resultFrameHandler: Handler,
     val recognitionEvidenceRecorder: RecognitionSessionEvidenceRecorder?,
+    val onDirectResultFormDrawn: (RecognitionDirectResultFormDrawReceipt) -> Boolean,
     val lengthText: String,
     val weightText: String,
     val locationText: String,
@@ -656,6 +660,7 @@ data class RecognitionResultDecisionContentActions(
     val onFieldChange: (ResultEditableField) -> Unit,
     val onInfoLayoutReady: (Boolean) -> Unit,
     val onInfoRenderReceipt: (RecognitionResultInfoRenderReceipt) -> Unit,
+    val onDirectResultFormDrawn: (RecognitionDirectResultFormDrawReceipt) -> Boolean,
     val openSpeciesSelector: () -> Unit,
     val save: (RecognitionSaveDestination) -> Unit,
     val requestExit: (PendingExitAction) -> Unit,
@@ -826,6 +831,37 @@ fun RecognitionResultDecisionContent(
                                                     renderStatus = "DRAW_RECEIPT_READY",
                                                 )
                                                 resultInfoReceiptInFlight.set(false)
+                                            }
+                                        }
+                                    }
+                                    if (resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT &&
+                                        directResultReady && resultInteractionsEnabled && !saveBusy &&
+                                        uiState == RecognitionUiState.RESULT_HIGH &&
+                                        resultSnapshot?.directResultFormDrawReceipt == null &&
+                                        size.width > 0f && size.height > 0f &&
+                                        directResultFormDrawReceiptInFlight.compareAndSet(false, true)
+                                    ) {
+                                        val committed = resultSnapshot?.committedPayload
+                                        if (committed == null) {
+                                            directResultFormDrawReceiptInFlight.set(false)
+                                        } else {
+                                            val receipt = RecognitionDirectResultFormDrawReceipt(
+                                                identity = resultSceneIdentity,
+                                                snapshotId = committed.snapshotId,
+                                                snapshotContentHash = committed.contentHash,
+                                                resultIdentity = prediction.top1.speciesKey,
+                                                layoutWidthPx = size.width.toInt(),
+                                                layoutHeightPx = size.height.toInt(),
+                                                contentDrawn = true,
+                                                formVisible = resultInfoAlpha >= .999f,
+                                                formInteractive = resultInteractionsEnabled && !saveBusy,
+                                                drawPassSequence = infoDrawSequence,
+                                                completedAtUptimeMs = SystemClock.uptimeMillis(),
+                                            )
+                                            resultFrameHandler.post {
+                                                if (!onDirectResultFormDrawn(receipt)) {
+                                                    directResultFormDrawReceiptInFlight.set(false)
+                                                }
                                             }
                                         }
                                     }

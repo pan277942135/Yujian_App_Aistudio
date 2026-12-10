@@ -54,6 +54,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultStableRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultStableRenderContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultDeliveryContract
 import com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage
 import com.yujian.ai.ui.recognition.reveal.ResultSceneStableStatus
 import com.yujian.ai.ui.recognition.reveal.ResultStableReadiness
@@ -82,6 +83,7 @@ data class RecognitionResultRevealCoordinatorInput(
     val uiState: RecognitionUiState,
     val revealHandoff: RecognitionRevealHandoff?,
     val resultSnapshot: com.yujian.ai.ui.recognition.reveal.RecognitionResultSnapshot?,
+    val directResultMode: Boolean,
     val initialResultHandoffEventSequence: Long,
     val initialResultHandoffEventTimestampMs: Long,
     val onResultHandoffEvent: (RecognitionResultHandoffEvent) -> RecognitionResultHandoffReceipt,
@@ -161,6 +163,7 @@ data class RecognitionResultRevealCoordinatorState(
     val revealFrameState: State<RecognitionRevealFrame>,
     val opticalResidueStatus: OpticalResidueStatus?,
     val resultSceneStableStatus: ResultSceneStableStatus?,
+    val directResultReady: Boolean,
 )
 
 @Composable
@@ -173,6 +176,7 @@ fun RecognitionResultRevealCoordinator(
     val uiState = input.uiState
     val revealHandoff = input.revealHandoff
     val resultSnapshot = input.resultSnapshot
+    val directResultMode = input.directResultMode
     val initialResultHandoffEventSequence = input.initialResultHandoffEventSequence
     val initialResultHandoffEventTimestampMs = input.initialResultHandoffEventTimestampMs
     val onResultHandoffEvent = input.onResultHandoffEvent
@@ -575,9 +579,23 @@ fun RecognitionResultRevealCoordinator(
             )
         }
     }
+    val directResultReady = directResultMode && image != null && resultSnapshot != null &&
+        revealHandoff?.key == resultSnapshot.key && resultSnapshot.handoff.key == resultSnapshot.key &&
+        RecognitionDirectResultDeliveryContract.isSnapshotReady(
+            committed = resultSnapshot.committedPayload,
+            dataReady = resultSnapshot.resultDataReady,
+            sessionId = resultSnapshot.key.recognitionSessionId,
+            attemptId = resultSnapshot.key.recognitionAttemptId,
+            imageId = image.imageId,
+            photoSha256 = image.photoSha256,
+            photoIdentity = image.photoIdentity,
+            speciesKey = prediction.top1.speciesKey,
+            speciesName = prediction.top1.speciesName,
+            navigationStatus = resultSnapshot.handoffState.transactionStatus,
+        )
     val revealControllerFailed = diagnosticPlaybackController?.isFailed() == true &&
         diagnosticDisplayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC
-    val resultHandoffMotionActive = !revealMotionPolicy.reduceMotion && !revealAlreadyPlayed &&
+    val resultHandoffMotionActive = !directResultReady && !revealMotionPolicy.reduceMotion && !revealAlreadyPlayed &&
         !geometryInvalid && !revealControllerFailed &&
         uiState == RecognitionUiState.RESULT_HIGH &&
         visualHandoff?.eligibility in setOf(
@@ -585,7 +603,11 @@ fun RecognitionResultRevealCoordinator(
             RecognitionRevealEligibility.TITLE_FADE_ONLY,
         ) && !geometryInvalid
     val resultSceneHandoffAccepted = resultSnapshot?.handoffState?.has(ResultHandoffSubstage.RESULT_SCENE_HANDOFF) == true
-    val resultInteractionsEnabled = !resultHandoffMotionActive || resultSnapshot?.resultSceneStable == true
+    val resultInteractionsEnabled = RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
+        directResultReady = directResultReady,
+        legacyHandoffMotionActive = resultHandoffMotionActive,
+        legacyResultSceneStable = resultSnapshot?.resultSceneStable == true,
+    )
     // Keep the photo and classifier Glyph in the same visible Result host during stages 10–12.
     // Detail controls remain gated by the accepted 13.4 event.
     val resultContentAlpha = 1f
@@ -841,5 +863,6 @@ fun RecognitionResultRevealCoordinator(
         revealFrameState = revealFrameState,
         opticalResidueStatus = opticalResidueStatus,
         resultSceneStableStatus = resultSceneStableStatus,
+        directResultReady = directResultReady,
     )
 }

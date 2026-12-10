@@ -4,6 +4,9 @@ import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
@@ -332,6 +335,9 @@ internal class SlimSamNativeSessionGate(
     private val closeResources: () -> Unit,
 ) {
     private val lock = Any()
+    /** One ORT Session is shared by encoder and decoder; every Native run owns this permit. */
+    private val admissionMutex = Mutex()
+    private var queuedAcquisitionCount = 0
     private var activeRunCount = 0
     private var acceptingRuns = true
     private var poisoned = false
@@ -395,10 +401,47 @@ internal class SlimSamNativeSessionGate(
         stateListener?.invoke(current)
     }
 
+    /**
+     * Non-blocking compatibility API for synchronous lifecycle tests and callers. Production
+     * inference uses [acquireQueued] so legal overlapping requests wait instead of failing BUSY.
+     */
     fun acquire(): Lease? = synchronized(lock) {
-        if (!acceptingRuns || closeRequested || resourcesClosed || activeRunCount != 0) return@synchronized null
+        if (!acceptingRuns || closeRequested || resourcesClosed || queuedAcquisitionCount != 0 ||
+            !admissionMutex.tryLock()
+        ) return@synchronized null
         activeRunCount += 1
         Lease()
+    }
+
+    /** Fair, cancellable Native admission. Cancellation while queued never acquires a lease. */
+    suspend fun acquireQueued(): Lease? {
+        synchronized(lock) { queuedAcquisitionCount += 1 }
+        var queueEntryPending = true
+        var ownsAdmissionLock = false
+        var leaseTransferred = false
+        try {
+            admissionMutex.lock()
+            ownsAdmissionLock = true
+            currentCoroutineContext().ensureActive()
+            val lease = synchronized(lock) {
+                queuedAcquisitionCount -= 1
+                queueEntryPending = false
+                if (!acceptingRuns || closeRequested || resourcesClosed) {
+                    null
+                } else {
+                    check(activeRunCount == 0) { "Native admission mutex and active lease count diverged" }
+                    activeRunCount += 1
+                    Lease()
+                }
+            }
+            if (lease != null) leaseTransferred = true
+            return lease
+        } finally {
+            if (queueEntryPending) {
+                synchronized(lock) { queuedAcquisitionCount -= 1 }
+            }
+            if (ownsAdmissionLock && !leaseTransferred) admissionMutex.unlock()
+        }
     }
 
     fun requestClose() {
@@ -457,7 +500,11 @@ internal class SlimSamNativeSessionGate(
             activeRunCount -= 1
             takeCloseOwnershipLocked()
         }
-        if (shouldClose) closeResourcesSafely() else stateListener?.invoke(snapshot())
+        try {
+            if (shouldClose) closeResourcesSafely() else stateListener?.invoke(snapshot())
+        } finally {
+            admissionMutex.unlock()
+        }
     }
 
     private fun takeCloseOwnershipLocked(): Boolean {

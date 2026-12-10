@@ -30,19 +30,15 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class SlimSamLockGranularityTest {
 
-    /**
-     * The Native Session gate is the real mutual-exclusion owner. Two overlapping leases must never
-     * both be granted, otherwise two ORT `Session.run()` calls would race on one Session.
-     */
+    /** The legacy synchronous API remains fail-fast; production inference uses acquireQueued(). */
     @Test
-    fun nativeSessionGateAdmitsOnlyOneRunAtATime() {
+    fun nativeSessionGateSynchronousCompatibilityApiDoesNotOverlapRuns() {
         val gate = SlimSamNativeSessionGate { }
         val first = gate.acquire()
         assertTrue("first lease must be granted", first != null)
         assertEquals(1, gate.snapshot().activeRunCount)
 
-        // A second overlapping acquisition is refused: this is what makes the outer mutex redundant
-        // for correctness while it is what the outer mutex used to duplicate for serialization.
+        // Compatibility callers may still ask for a non-blocking lease, which must not overlap.
         assertTrue("second overlapping lease must be refused", gate.acquire() == null)
 
         first!!.close()

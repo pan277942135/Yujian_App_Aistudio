@@ -20,9 +20,9 @@ data class SubjectCropConfig(
  * `SlimSamRuntimeManager.operationMutex`. That double serialization is exactly what the field
  * Evidence showed as PATH_TO_FISH blocked 12.86s on `WAITING_FOR_SLIMSAM_TERMINAL`.
  *
- * Concurrency safety lives one level down and is unchanged:
- *  - `SlimSamNativeSessionGate.acquire()` admits exactly one Native run (`activeRunCount != 0` is
- *    refused), so ORT Sessions never see overlapping `run()` calls.
+ * Native concurrency safety lives one level down:
+ *  - `SlimSamNativeSessionGate.acquireQueued()` fairly queues Native requests and admits exactly one
+ *    run at a time, so legal overlap is serialized without surfacing a transient BUSY failure.
  *  - `SlimSamEmbeddingSingleFlight` coalesces concurrent Encoder requests for an identical cache key,
  *    so the same photo/model/preprocessing identity is encoded once even under a race.
  *  - The embedding cache instance itself is `@Synchronized`.

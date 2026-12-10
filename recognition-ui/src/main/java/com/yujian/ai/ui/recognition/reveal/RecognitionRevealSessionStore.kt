@@ -77,6 +77,7 @@ data class RecognitionRevealSessionSnapshot(
     val resultHandoffState: RecognitionResultHandoffState = RecognitionResultHandoffState(),
     val committedResultSnapshot: FrozenRecognitionResultSnapshot? = null,
     val commitCandidateSnapshotId: String? = null,
+    val directResultFormDrawReceipt: RecognitionDirectResultFormDrawReceipt? = null,
 ) {
     val pStarPathState: RecognitionPStarPathState
         get() = RecognitionRevealDecisionGate.pStarState(
@@ -1424,6 +1425,54 @@ class RecognitionRevealSessionStore : ViewModel() {
         return true
     }
 
+    /** Commits the DIRECT Result terminal only after identity-checked form controls were drawn. */
+    @Synchronized
+    fun markDirectResultFormDrawn(
+        key: RecognitionRevealKey,
+        receipt: RecognitionDirectResultFormDrawReceipt,
+    ): Boolean {
+        val current = snapshot?.takeIf { it.matches(key) } ?: return false
+        val image = current.image ?: return false
+        val frozen = current.committedResultSnapshot ?: return false
+        val prediction = current.prediction ?: return false
+        if (!RecognitionDirectResultDeliveryContract.isSnapshotReady(
+                committed = frozen,
+                dataReady = current.productionResult?.ready == true,
+                sessionId = key.recognitionSessionId,
+                attemptId = key.recognitionAttemptId,
+                imageId = image.imageId,
+                photoSha256 = image.photoSha256,
+                photoIdentity = image.photoIdentity,
+                speciesKey = prediction.top1.speciesKey,
+                speciesName = prediction.top1.speciesName,
+                navigationStatus = current.resultHandoffState.transactionStatus,
+            )
+        ) return false
+        val expectedIdentity = RecognitionSceneIdentity(
+            sessionId = key.recognitionSessionId,
+            attemptId = key.recognitionAttemptId,
+            imageId = image.imageId,
+            photoSha256 = image.photoSha256,
+            photoContentVersion = image.photoIdentity?.photoContentVersion ?: 0L,
+            photoIdentity = image.photoIdentity,
+        )
+        if (!RecognitionDirectResultDeliveryContract.isFormDrawComplete(
+                receipt = receipt,
+                committed = frozen,
+                expectedIdentity = expectedIdentity,
+                sessionId = key.recognitionSessionId,
+                attemptId = key.recognitionAttemptId,
+                imageId = image.imageId,
+                photoSha256 = image.photoSha256,
+                speciesKey = prediction.top1.speciesKey,
+            )
+        ) return false
+        val existing = current.directResultFormDrawReceipt
+        if (existing != null) return existing == receipt
+        snapshot = current.copy(directResultFormDrawReceipt = receipt)
+        return true
+    }
+
     fun navigationAccepted(key: RecognitionRevealKey): Boolean {
         val status = snapshot?.takeIf { it.matches(key) }?.resultHandoffState?.transactionStatus ?: return false
         return status in setOf(
@@ -1725,6 +1774,7 @@ class RecognitionRevealSessionStore : ViewModel() {
             resultDataReady = true,
             resultSceneStable = current.resultHandoffState.resultSceneStable,
             committedPayload = committedPayload,
+            directResultFormDrawReceipt = current.directResultFormDrawReceipt,
         )
     }
 

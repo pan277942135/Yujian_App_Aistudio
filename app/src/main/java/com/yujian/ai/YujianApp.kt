@@ -125,6 +125,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultNavigationReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffConsumer
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultProductionEvidenceWriter
+import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultDeliveryContract
 import com.yujian.ai.ui.screens.RecognizingScreen
 import com.yujian.ai.ui.screens.RecognitionSubjectAttemptRunner
 import com.yujian.ai.ui.waterlight.core.RecognitionProgressDisplayMode
@@ -221,6 +222,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
     val fastSubjectSegmenter = remember(context) { FastFishSubjectSegmenter(context.cacheDir) }
     val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
+    DisposableEffect(slimSamRuntime, recognitionEvidenceRecorder) {
+        val timingSubscription = slimSamRuntime.observeTimingEvents { event ->
+            recognitionEvidenceRecorder.recordSlimSamTimingEvent(event)
+        }
+        onDispose { timingSubscription.close() }
+    }
     val subjectAttemptRunner = remember(scope, subjectPreviewEngine, fastSubjectSegmenter, recognitionEvidenceRecorder) {
         // Production: fastPathEnabled defaults false -> FAST_PATH_DISABLED_NON_MODEL is recorded and
         // SlimSAM stays authoritative. EXPERIMENTAL_PREVIEW can opt in via the constructor flag.
@@ -1772,7 +1779,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                         RecognizingScreen(
                             image = selectedImage,
-                            slimSamTimingEvents = { slimSamRuntime.snapshotEvents() },
                             onBack = {
                                 if (activeRecognitionAttemptId == attemptId) {
                                     startCapture(preserveSession = true)
@@ -2273,8 +2279,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 context = activityContext,
                                                 recorder = recognitionEvidenceRecorder,
                                                 stage = "RECOGNITION_ISSUE",
-                                                slimSamTimingEvents = slimSamRuntime.snapshotEvents(),
-                                                slimSamTimingProvider = { slimSamRuntime.snapshotEvents() },
                                             )
                                             RecognitionEvidenceZipExporter.share(activityContext, exported)
                                         }.onFailure {
@@ -2334,6 +2338,40 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             attachedSnapshot.key,
                             SystemClock.uptimeMillis(),
                         )
+                        val image = attachedSnapshot.image
+                        val prediction = attachedSnapshot.prediction
+                        val directIdentityValid = productionAutoPlayback &&
+                            RecognitionDirectResultDeliveryContract.isSnapshotReady(
+                                committed = attachedSnapshot.committedPayload,
+                                dataReady = attachedSnapshot.resultDataReady,
+                                sessionId = attachedSnapshot.key.recognitionSessionId,
+                                attemptId = attachedSnapshot.key.recognitionAttemptId,
+                                imageId = image.imageId,
+                                photoSha256 = image.photoSha256,
+                                photoIdentity = image.photoIdentity,
+                                speciesKey = prediction.top1.speciesKey,
+                                speciesName = prediction.top1.speciesName,
+                                navigationStatus = revealSessionStore.snapshot
+                                    ?.resultHandoffState?.transactionStatus
+                                    ?: attachedSnapshot.handoffState.transactionStatus,
+                            )
+                        if (attached && directIdentityValid) {
+                            recognitionEvidenceRecorder.recordGateDiagnostic(
+                                "DIRECT_RESULT_NAVIGATION_ACCEPTED",
+                                mapOf(
+                                    "sessionId" to attachedSnapshot.key.recognitionSessionId,
+                                    "attemptId" to attachedSnapshot.key.recognitionAttemptId,
+                                    "imageId" to image.imageId,
+                                    "photoSha256" to image.photoSha256,
+                                    "snapshotId" to attachedSnapshot.committedPayload.snapshotId,
+                                    "snapshotContentHash" to attachedSnapshot.committedPayload.contentHash,
+                                    "resultIdentity" to prediction.top1.speciesKey,
+                                    "resultTransaction" to (revealSessionStore.snapshot
+                                        ?.resultHandoffState?.transactionStatus?.name ?: "UNKNOWN"),
+                                    "source" to "RESULT_ROUTE_ATTACHED_AND_SNAPSHOT_VALIDATED",
+                                ),
+                            )
+                        }
                         Log.i(
                             "RecognitionRevealHandoff",
                             "RESULT_ROUTE_ATTACHED session=${attachedSnapshot.key.recognitionSessionId} " +
@@ -2353,6 +2391,35 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else {
                         RecognitionResultScreen(
                             directStaticResult = productionAutoPlayback,
+                            onDirectResultFormDrawn = { receipt ->
+                                val accepted = revealSessionStore.markDirectResultFormDrawn(
+                                    resultSnapshot.key,
+                                    receipt,
+                                )
+                                if (accepted) {
+                                    recognitionEvidenceRecorder.recordGateDiagnostic(
+                                        "DIRECT_RESULT_FORM_DRAWN_INTERACTIVE",
+                                        mapOf(
+                                            "sessionId" to receipt.identity.sessionId,
+                                            "attemptId" to receipt.identity.attemptId,
+                                            "imageId" to receipt.identity.imageId,
+                                            "photoSha256" to receipt.identity.photoSha256,
+                                            "snapshotId" to receipt.snapshotId,
+                                            "snapshotContentHash" to receipt.snapshotContentHash,
+                                            "resultIdentity" to receipt.resultIdentity,
+                                            "layoutWidthPx" to receipt.layoutWidthPx,
+                                            "layoutHeightPx" to receipt.layoutHeightPx,
+                                            "contentDrawn" to receipt.contentDrawn,
+                                            "formVisible" to receipt.formVisible,
+                                            "formInteractive" to receipt.formInteractive,
+                                            "drawPassSequence" to receipt.drawPassSequence,
+                                            "completedAtUptimeMs" to receipt.completedAtUptimeMs,
+                                            "directResultTerminal" to "COMPLETED",
+                                        ),
+                                    )
+                                }
+                                accepted
+                            },
                             image = resultSnapshot.image,
                             prediction = resultSnapshot.prediction,
                             productionResult = resultSnapshot.productionResult,

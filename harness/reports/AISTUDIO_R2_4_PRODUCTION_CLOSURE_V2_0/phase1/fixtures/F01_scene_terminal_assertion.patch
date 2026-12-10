@@ -1,0 +1,10 @@
+--- a/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt
++++ b/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt
+@@ -816,6 +816,7 @@
+         assertTrue(fixture.controller.resultVisualReady(2_600L))
+         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+         assertTrue(fixture.controller.resultVisualReady(4_000L))
++        assertTrue("DIRECT Result must reach a real Result terminal, not only navigation readiness", fixture.controller.sceneComplete())
+         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
+         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
+         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))

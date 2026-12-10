@@ -99,7 +99,6 @@ import com.yujian.ai.ai.RecognitionStageFailureException
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.FishSubjectQuality
 import com.yujian.ai.ai.subject.SlimSamMaskQualityGate
-import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
 import com.yujian.ai.ai.subject.SlimSamSegmenter
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
@@ -298,7 +297,6 @@ fun RecognizingScreen(
     recognitionAttemptDeadline: RecognitionAttemptDeadline? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
     onSlimSamTiming: SlimSamTimingCallback = { _, _, _, _, _, _ -> },
-    slimSamTimingEvents: () -> List<SlimSamRuntimeEvent> = { emptyList() },
     onPhotoFrameRequested: (() -> Unit)? = null,
     onPhotoFrameCommitted: ((Long) -> Unit)? = null,
     onFinishedAccepted: (ProductionRecognitionResult) -> Boolean = { true },
@@ -322,7 +320,6 @@ fun RecognizingScreen(
     recognitionAttemptDeadline = recognitionAttemptDeadline,
     prepareSubject = prepareSubject,
     onSlimSamTiming = onSlimSamTiming,
-    slimSamTimingEvents = slimSamTimingEvents,
     onPhotoFrameRequested = onPhotoFrameRequested,
     onPhotoFrameCommitted = onPhotoFrameCommitted,
     onFinishedAccepted = onFinishedAccepted,
@@ -361,7 +358,6 @@ fun RecognitionProcessingScene(
     recognitionAttemptDeadline: RecognitionAttemptDeadline? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
     onSlimSamTiming: SlimSamTimingCallback = { _, _, _, _, _, _ -> },
-    slimSamTimingEvents: () -> List<SlimSamRuntimeEvent> = { emptyList() },
     onPhotoFrameRequested: (() -> Unit)? = null,
     onPhotoFrameCommitted: ((Long) -> Unit)? = null,
     onFinishedAccepted: (ProductionRecognitionResult) -> Boolean = { true },
@@ -385,7 +381,6 @@ fun RecognitionProcessingScene(
     val phasePresentedCallback by rememberUpdatedState(onVisualPhasePresented)
     val prepareSubjectCallback = rememberUpdatedState(prepareSubject)
     val slimSamTimingCallback = rememberUpdatedState(onSlimSamTiming)
-    val slimSamTimingEventsCallback = rememberUpdatedState(slimSamTimingEvents)
     val photoFrameCommittedCallback = rememberUpdatedState(onPhotoFrameCommitted)
     val photoFrameRequestedCallback = rememberUpdatedState(onPhotoFrameRequested)
     val fishPathSnapshotCallback = rememberUpdatedState(onFishPathSnapshot)
@@ -583,7 +578,9 @@ fun RecognitionProcessingScene(
             sceneElapsedMs = controller.sceneElapsedMs(recognitionMonotonicNowMs()),
             reasonCode = com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryContract
                 .SKIPPED_BY_DIRECT_RESULT_MODE,
-            resultDelivered = true,
+            // This row only describes the legacy Glyph chain skip. The Result route records its
+            // own identity-validated navigation and interactive-form receipts after those actions.
+            resultDelivered = false,
             speciesNamePresent = !result.prediction?.top1?.speciesName.isNullOrBlank(),
         )
     }
@@ -3172,18 +3169,10 @@ fun RecognitionProcessingScene(
                             evidenceExportStatus = "EXPORTING"
                             orbEvidenceScope.launch {
                                 try {
-                                    // Snapshot the SlimSAM timings into the recorder before reading, so
-                                    // the exporter never sees an empty list when the provider was wired
-                                    // with a default stub or already detached from the runtime.
-                                    recognitionEvidenceRecorder.captureSlimSamTimingEventsFrom(
-                                        slimSamTimingEventsCallback.value,
-                                    )
                                     val exported = RecognitionEvidenceZipExporter.export(
                                         pageContext,
                                         recognitionEvidenceRecorder,
                                         stage = controller.currentStage.name,
-                                        slimSamTimingEvents = slimSamTimingEventsCallback.value(),
-                                        slimSamTimingProvider = slimSamTimingEventsCallback.value,
                                     )
                                     pendingEvidenceExport = exported
                                     val kb = (exported.sizeBytes / 1024L).coerceAtLeast(1L)

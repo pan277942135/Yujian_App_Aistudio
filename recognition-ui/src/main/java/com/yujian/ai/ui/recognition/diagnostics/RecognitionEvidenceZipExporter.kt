@@ -643,7 +643,7 @@ object RecognitionEvidenceZipExporter {
         return emptyList()
     }
 
-    private fun slimSamTimingJson(event: SlimSamRuntimeEvent): String {
+    internal fun slimSamTimingJson(event: SlimSamRuntimeEvent): String {
         val json = JSONObject()
             .put("schemaVersion", 1)
             .put("eventType", "SLIMSAM_STAGE_TIMING")

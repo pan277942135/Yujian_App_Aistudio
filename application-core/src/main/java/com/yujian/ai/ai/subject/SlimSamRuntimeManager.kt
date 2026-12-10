@@ -21,7 +21,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -138,8 +137,7 @@ class SlimSamRuntimeManager(
     @Volatile private var segmenter: SlimSamSegmenter? = null
     @Volatile private var applicationCreateStartedUptimeNs: Long? = null
     private val appFirstFrameRecorded = AtomicBoolean(false)
-    private val events = CopyOnWriteArrayList<SlimSamRuntimeEvent>()
-    private val eventLock = Any()
+    private val eventJournal = SlimSamRuntimeEventJournal(MAX_RETAINED_EVENTS)
     private val mutableState = MutableStateFlow(SlimSamRuntimeSnapshot())
     val state: StateFlow<SlimSamRuntimeSnapshot> = mutableState.asStateFlow()
 
@@ -232,8 +230,8 @@ class SlimSamRuntimeManager(
      * Computes (or reuses) the photo Vision Embedding ahead of the Detector BBox.
      *
      * This deliberately does NOT take [operationMutex]. Native execution is already serialized
-     * inside the Segmenter by `SlimSamNativeSessionGate.acquire()`, which refuses admission while
-     * `activeRunCount != 0`, so the outer mutex only added queueing on top of an already serial
+     * inside the Segmenter by `SlimSamNativeSessionGate.acquireQueued()`, which fairly queues Native
+     * runs while keeping `activeRunCount` at one. The outer mutex only added queueing on top of an already serial
      * resource: whichever entry lost the race waited for the *entire* other operation, including
      * its preprocess, PNG encode, SHA-256 and contour tracing. Field Evidence (c644662f) showed
      * PATH_TO_FISH blocked 12.86s with 13 consecutive `WAITING_FOR_SLIMSAM_TERMINAL` heartbeats
@@ -284,8 +282,8 @@ class SlimSamRuntimeManager(
         recordPhoto(identity, "BBOX_WAIT", "BBOX_WAIT_START", bboxWaitStartedNs, bboxWaitStartedNs, "WAITING_FOR_EMBEDDING_SLOT")
         recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_WAIT_START", bboxWaitStartedNs, bboxWaitStartedNs, "BYPASSED_STATELESS_ENTRY")
         try {
-            // No outer lock: the Segmenter's Native Session gate admits exactly one Native run at a
-            // time and refuses admission otherwise, so correctness never depended on this mutex.
+            // No outer lock: the Segmenter's Native Session gate fairly queues requests and admits
+            // exactly one Native run at a time, so correctness never depended on this mutex.
             // Holding it here serialized preprocess + PNG + SHA-256 + contour with the warm-up run.
             val bboxReadyNs = SystemClock.elapsedRealtimeNanos()
             mutexAcquired = true
@@ -377,7 +375,11 @@ class SlimSamRuntimeManager(
         }
     }
 
-    fun snapshotEvents(): List<SlimSamRuntimeEvent> = events.toList()
+    fun snapshotEvents(): List<SlimSamRuntimeEvent> = eventJournal.snapshot()
+
+    /** Attaches an Attempt-owned evidence recorder to events as the producer emits them. */
+    fun observeTimingEvents(observer: (SlimSamRuntimeEvent) -> Unit): AutoCloseable =
+        eventJournal.observe(observer)
 
     suspend fun closeForProcessTermination() {
         val job = synchronized(preloadLock) { preloadJob }
@@ -743,10 +745,7 @@ class SlimSamRuntimeManager(
     }
 
     private fun recordEvent(event: SlimSamRuntimeEvent) {
-        synchronized(eventLock) {
-            events += event
-            while (events.size > MAX_RETAINED_EVENTS) events.removeAt(0)
-        }
+        eventJournal.record(event)
         Log.i("SlimSamTiming", event.toLogLine())
     }
 

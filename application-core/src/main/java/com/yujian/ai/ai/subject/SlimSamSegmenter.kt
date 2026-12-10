@@ -1028,12 +1028,7 @@ class SlimSamSegmenter(
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
 
-        val nativeLease = nativeSessionGate.acquire()
-            ?: throw SlimSamModelException(
-                "SLIMSAM_NATIVE_SESSION_UNAVAILABLE",
-                "SlimSAM Native Session is closing, poisoned, or still releasing a prior run",
-                "VISION_ENCODER",
-            )
+        val nativeLease = acquireNativeSessionLease(identity, "VISION_ENCODER")
         var inputTensor: OnnxTensor? = null
         var runOptions: OrtSession.RunOptions? = null
         var runController: SlimSamNativeRunController? = null
@@ -1392,12 +1387,7 @@ class SlimSamSegmenter(
             )
         }
 
-        val nativeLease = nativeSessionGate.acquire()
-            ?: throw SlimSamModelException(
-                "SLIMSAM_NATIVE_SESSION_UNAVAILABLE",
-                "SlimSAM Native Session is closing, poisoned, or still releasing a prior run",
-                "MASK_DECODER",
-            )
+        val nativeLease = acquireNativeSessionLease(identity, "MASK_DECODER")
         val inputs = mutableMapOf<String, OnnxTensor>()
         var runOptions: OrtSession.RunOptions? = null
         var runController: SlimSamNativeRunController? = null
@@ -1712,6 +1702,55 @@ class SlimSamSegmenter(
                 tensorMetadata = tensorMetadata,
             ),
         )
+    }
+
+    private suspend fun acquireNativeSessionLease(
+        identity: RecognitionModelIdentity?,
+        operation: String,
+    ): SlimSamNativeSessionGate.Lease {
+        val waitStartedNs = SystemClock.elapsedRealtimeNanos()
+        recordTiming(
+            identity,
+            stage = "NATIVE_SESSION_ADMISSION",
+            event = "${operation}_WAIT_START",
+            startedAtNs = waitStartedNs,
+            endedAtNs = waitStartedNs,
+            result = "WAITING",
+            sampleMemory = false,
+        )
+        return try {
+            val lease = nativeSessionGate.acquireQueued()
+            val waitEndedNs = SystemClock.elapsedRealtimeNanos()
+            recordTiming(
+                identity,
+                stage = "NATIVE_SESSION_ADMISSION",
+                event = "${operation}_WAIT_END",
+                startedAtNs = waitStartedNs,
+                endedAtNs = waitEndedNs,
+                result = if (lease == null) "REJECTED_CLOSING_OR_POISONED" else "ADMITTED",
+                errorCode = if (lease == null) "SLIMSAM_NATIVE_SESSION_UNAVAILABLE" else "",
+                sampleMemory = false,
+            )
+            lease ?: throw SlimSamModelException(
+                "SLIMSAM_NATIVE_SESSION_UNAVAILABLE",
+                "SlimSAM Native Session is closing, poisoned, or closed",
+                operation,
+            )
+        } catch (cancelled: CancellationException) {
+            val cancelledAtNs = SystemClock.elapsedRealtimeNanos()
+            recordTiming(
+                identity,
+                stage = "NATIVE_SESSION_ADMISSION",
+                event = "${operation}_WAIT_CANCELLED",
+                startedAtNs = waitStartedNs,
+                endedAtNs = cancelledAtNs,
+                result = "CANCELLED_WHILE_QUEUED",
+                errorCode = "CANCELLED",
+                exceptionClass = cancelled.javaClass.name,
+                sampleMemory = false,
+            )
+            throw cancelled
+        }
     }
 
     private fun createNativeRunController(

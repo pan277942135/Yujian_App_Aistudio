@@ -114,6 +114,7 @@ class RecognitionSessionEvidenceRecorder(
             eventSink?.flush()
             eventSink?.dispose()
             activeIdentity = identity
+            slimSamTimingStore.beginAttempt(identity)
             activeAttempt = store.begin(identity)
             eventSink = RecognitionEvidenceEventSink(requireNotNull(activeAttempt).directory, clockMs)
             stageStatuses.clear()
@@ -609,7 +610,7 @@ class RecognitionSessionEvidenceRecorder(
         record(type, "recognition_events.jsonl", payload, RecognitionEvidencePriority.CRITICAL)
     }
 
-    private val slimSamTimingEvents = java.util.concurrent.CopyOnWriteArrayList<SlimSamRuntimeEvent>()
+    private val slimSamTimingStore = AttemptScopedSlimSamTimingStore()
 
     /**
      * Retains the SlimSAM stage timings on the recorder itself.
@@ -620,14 +621,13 @@ class RecognitionSessionEvidenceRecorder(
      * mirror means the perf data survives any recomposition or call-site wiring mistake.
      */
     fun recordSlimSamTimingEvents(events: List<SlimSamRuntimeEvent>) {
-        if (events.isEmpty()) return
-        slimSamTimingEvents.clear()
-        slimSamTimingEvents.addAll(events)
-        while (slimSamTimingEvents.size > MAX_RETAINED_SLIM_SAM_EVENTS) slimSamTimingEvents.removeAt(0)
+        slimSamTimingStore.recordAll(events)
     }
 
+    fun recordSlimSamTimingEvent(event: SlimSamRuntimeEvent): Boolean = slimSamTimingStore.record(event)
+
     /** Recorder-owned SlimSAM timings, newest last. */
-    fun snapshotSlimSamTimingEvents(): List<SlimSamRuntimeEvent> = slimSamTimingEvents.toList()
+    fun snapshotSlimSamTimingEvents(): List<SlimSamRuntimeEvent> = slimSamTimingStore.snapshot()
 
     /** Record the timings when the provider is backed by a real runtime; merge is idempotent. */
     fun captureSlimSamTimingEventsFrom(provider: (() -> List<SlimSamRuntimeEvent>)?) {
