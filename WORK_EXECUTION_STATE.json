@@ -1,35 +1,37 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+  "work_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
+  "control_plane_revision": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
   "base_branch": "main",
-  "base_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
+  "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
-  "task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
-  "stage": "READY_AFTER_AISTUDIO_ENV_ADMISSION",
-  "status": "READY",
-  "source_sha": "6c04d914942a855b730b297c8ac6f1222277b450",
-  "checkpoint_updated_at": "2026-12-10T15:26:39Z",
-  "next_action": "Read the Aistudio R2.3 report, tests, and performance instrumentation; verify only outstanding acceptance on source 6c04d914942a855b730b297c8ac6f1222277b450 without repeating implementation.",
+  "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
+  "stage": "PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION",
+  "status": "RUNNING",
+  "source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
+  "checkpoint_updated_at": "2026-12-10T15:46:58Z",
+  "next_action": "Complete Phase 1 F01-F04 failure-first reproduction against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe; do not change production behavior until the reproduction outcomes are recorded.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
   "blockers": [
-    "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE; continue host checks and keep Huawei CMS-AL20 / Android 16 runtime evidence user-side."
+    "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
+    "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
+    "HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE"
   ],
   "current_work": {
-    "id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+    "id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "phase": "P8",
-    "task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
-    "exact_head": "6c04d914942a855b730b297c8ac6f1222277b450",
-    "status": "READY",
-    "stage": "READY_AFTER_AISTUDIO_ENV_ADMISSION"
+    "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
+    "exact_head": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
+    "status": "RUNNING",
+    "stage": "PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION"
   },
-  "requested_task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
-  "requested_task_title": "Yujian SlimSAM Performance Closure R2.3",
+  "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
+  "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
   "evidence": {
     "source_lock": {
       "path": "/tmp/aistudio-source-lock-20261210T134724Z",
@@ -131,6 +133,65 @@
       "setup_script": "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/install_aistudio_environment.sh",
       "startup_config": "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/aistudio-env.sh",
       "environment_publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION"
+    },
+    "r2_4_goal": {
+      "goal_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
+      "contract": "harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md",
+      "source_lock_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md",
+      "source_lock": {
+        "repository": "pan277942135/Yujian_App_Aistudio",
+        "branch": "main",
+        "source_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
+        "tree_sha": "c1ed87fc431f1a3217c67a40c435e2ff797ca3d3",
+        "tracked_file_count": 1845,
+        "worktree_clean": true,
+        "archive_path": "/tmp/aistudio-r2_4-source-lock-8f4c1fb6/source.tar.gz",
+        "archive_sha256": "814f5b7c90a1c90ce4417426e4453fd0522bbcdceeef5cb834baaad27ce933e9",
+        "manifest_path": "/tmp/aistudio-r2_4-source-lock-8f4c1fb6/tree-manifest.txt",
+        "manifest_sha256": "2c60f8cb3bacdb43f83b32eaabf799cf739f21cd11aea4bedca0f4ff43c01d83",
+        "goal_input_sha256": "9d87fcaad66ef493836c0dacca51d174989ab88ef3665afbacf73f20bd172ac8"
+      },
+      "control_plane_registration_revision": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
+      "control_plane_static_validation": {
+        "registry": "PASS",
+        "phase_task_machine": "PASS: 10 phases, 90 tasks",
+        "unified_contract": "PASS: 90 task bindings, 49 gates, 0 structural errors, 0 gaps"
+      },
+      "r2_4_admission": "PENDING_EXACT_HEAD_STATE_CHECKPOINT",
+      "historical_failure_source": {
+        "repository": "pan277942135/Yujian_App_Aistudio",
+        "source_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
+        "present_in_history": true,
+        "apk_sha256": "77079437ce2cbafba2dc1e9e5e23985190e8fa43fbe45667bf20513867d49bae",
+        "apk_available_locally": false,
+        "evidence_zip": "YuJian_Recognition_Evidence_4bd0118341ca.zip",
+        "evidence_zip_available_locally": false,
+        "reproduction_status": "NOT_RUN_PHASE1_PENDING"
+      },
+      "cloud_environment": {
+        "environment_id": "ccarenv_b64_Y2NhcmVudl85ZjdkMTg5YjM3Yzg4MTkxOTRiNWVkODhiOTRjOTI0Yw",
+        "connectivity": "connected",
+        "observed_phase": "running",
+        "source_config_version_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc",
+        "latest_published_config_version_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc",
+        "saved_draft_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgdraft_dd60162bb2988195bf52d95a77e148d7",
+        "saved_draft_revision": 4,
+        "publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION"
+      },
+      "toolchain": {
+        "java": "21.0.13",
+        "gradle_wrapper": "9.3.1",
+        "android_sdk_platform": "35",
+        "android_build_tools": "35.0.0",
+        "platform_tools_adb": "37.0.3-16887417",
+        "python_yaml": "6.0.3",
+        "ndk_cmake_required": false,
+        "kvm_device_available": false,
+        "free_disk_gib_approx": 55
+      },
+      "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+      "phase1": "NOT_STARTED",
+      "product_changes_before_phase1_reproduction": false
     }
   }
 }

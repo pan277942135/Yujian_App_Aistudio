@@ -1,20 +1,20 @@
 # Aistudio Project Master State V1.0
 schema_version: '1.0'
-state_id: AISTUDIO_ENVIRONMENT_ADMISSION_V1
+state_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
 project:
   name: YuJian Android App (Aistudio repository)
   repository: pan277942135/Yujian_App_Aistudio
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: 6c04d914942a855b730b297c8ac6f1222277b450
+  execution_baseline_sha: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
   current_branch: main
   current_pr: null
-  base_sha: 86ba5a89327c615932ba575184a2ab11aba789fe
-  control_plane_revision: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
-  state_origin: Aistudio-only state rebuilt from local history; the environment admission and Android host-build gates
-    were verified from source 6c04d914942a855b730b297c8ac6f1222277b450. No upstream dynamic state or acceptance result
-    was used.
+  base_sha: 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
+  control_plane_revision: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
+  state_origin: Aistudio-only R2.4 Goal state established from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
+    and control-plane revision 72a5a08df80a308f0cc8b9da0c33679e8c0d3601. Historical R2.3 implementation and environment
+    evidence remain references; no upstream dynamic Work state or PASS value was imported.
 source_of_truth:
   control_plane_registry: CONTROL_PLANE_REGISTRY.yaml
   feature_matrix: harness/FEATURE_MATRIX.yaml
@@ -65,8 +65,9 @@ phases:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P8:
-    status: READY_FOR_WORK
-    source_scope: R2.3 performance/test/APK closure follows the environment admission task.
+    status: IN_PROGRESS
+    source_scope: R2.4 Goal active after Aistudio environment admission; Phase 0 source lock recorded, Phase 1 failure
+      reproduction is the next gate, and product changes remain prohibited until reproduction evidence is recorded.
   P9:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -96,20 +97,21 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: 6c04d914942a855b730b297c8ac6f1222277b450
-    admission: PASS
-    unit_tests: 'PASS: 777 tests, 0 failures, 0 errors, 0 skipped'
-    lint: 'PASS: 40 warnings, 0 errors'
-    debug_apk: PASS
-    android_test_compile: PASS
+    sha: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
+    admission: NOT_RUN_FOR_R2_4_CHECKPOINT
+    unit_tests: NOT_RUN_PHASE1_REPRODUCTION_PENDING
+    lint: NOT_RUN
+    debug_apk: NOT_BUILT_FOR_R2_4_SOURCE
+    android_test_compile: NOT_RUN
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
-    control_plane_tests: 'PASS: 8 main-promotion, 11 work-state provenance, 32 Work V2 tests'
+    control_plane_tests: 'PASS: registry, phase/task state machine (90 tasks), and unified contract (90 bindings, 49 gates) at 72a5a08df80a308f0cc8b9da0c33679e8c0d3601'
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
 apk_and_evidence:
   source_sha: 6c04d914942a855b730b297c8ac6f1222277b450
+  evidence_scope: HISTORICAL_ENVIRONMENT_ADMISSION_BASELINE_NOT_R2_4_ACCEPTANCE
   debug_apk: app/build/outputs/apk/debug/app-debug.apk
   debug_apk_sha256: 9fd8bd68a869c8168ce4fea3706a74a7c4c1e2b50c0837e867478a32e2eb1ac7
   debug_apk_bytes: 172181360
@@ -128,13 +130,13 @@ apk_and_evidence:
     work_state_provenance: 11/11 PASS
     work_execution_v2: 32/32 PASS
 current_work:
-  id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
+  id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   phase: P8
-  task_id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
-  exact_head: 6c04d914942a855b730b297c8ac6f1222277b450
-  status: READY
-  stage: READY_AFTER_ENV_ADMISSION
-  product_source_sha: 6c04d914942a855b730b297c8ac6f1222277b450
+  task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
+  exact_head: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
+  status: IN_PROGRESS
+  stage: PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION
+  product_source_sha: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -144,13 +146,35 @@ blockers:
   affected_gate: API36_RUNTIME
   independent_work_may_continue: true
   resolution: Huawei CMS-AL20 / Android 16 device validation is user-side evidence.
+- id: ENVIRONMENT_PUBLISH_PENDING_USER_ACTION
+  severity: ENVIRONMENT_CONFIGURATION
+  status: WAITING
+  area: CLOUD_ENVIRONMENT_PUBLICATION
+  condition: The revision-4 Aistudio environment setup draft is saved but the live instance source still equals the
+    previous published version.
+  affected_gate: CLOUD_ENVIRONMENT_REPRODUCIBILITY
+  independent_work_may_continue: true
+  resolution: User reviews, saves, and publishes the environment draft in environment settings.
+- id: HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE
+  severity: HISTORICAL_EVIDENCE
+  status: NOT_AVAILABLE
+  area: HISTORICAL_FAILURE_REPRODUCTION
+  condition: The specified R2.3 failure APK and YuJian_Recognition_Evidence_4bd0118341ca.zip were not present in the
+    selected workspace or Aistudio Git history; the historic failure source commit is available.
+  affected_gate: PHASE1_HISTORICAL_FAILURE_REPRODUCTION
+  independent_work_may_continue: true
+  resolution: Reproduce against the verified historical source and production components; keep APK/device replay
+    explicitly unavailable until the original artifacts are supplied.
 protected_invariants:
   repository_authority:
   - Aistudio main is the sole local Work/control-plane authority.
   - Yujian_App is read-only static reference and is not modified.
   product_code:
-  - Detector, Classifier, SlimSAM model, mask quality gate, FishPath, Orb waterlight, Result business behavior,
-    and R2.3 performance instrumentation remain unchanged in this environment task.
+  - R2.4 product changes start only after Phase 1 failure reproduction is recorded.
+  - Detector and Classifier model authority, SlimSAM weights/specification, input/identity contracts, Mask quality
+    gates, real-mask geometry, FishPath, frozen Orb/waterlight effects, and existing Timing/Evidence authority stay intact.
+  - Result delivery, evidence wiring, native lifecycle, and performance may change only within the user-approved R2.4
+    contract and after historical reproduction.
   evidence:
   - Every Aistudio source/control-plane SHA must exist in Aistudio history.
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
@@ -162,9 +186,13 @@ next_actions:
   action: Review, save, and publish the Aistudio environment configuration draft in environment settings.
 - id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
   owner: Work
+  status: SUPERSEDED_BY_R2_4_GOAL
+  action: Carry the verified R2.3 implementation, reports, tests, and unresolved acceptance data into the registered
+    R2.4 Goal without repeating its completed implementation.
+- id: R2_4_PHASE1_FAILURE_REPRODUCTION
+  owner: Work
   status: READY
-  action: Resume the existing Aistudio R2.3 implementation and close only remaining performance, test, APK, and user-device
-    evidence; do not repeat completed product implementation.
+  action: Build executable F01-F04 reproduction evidence against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe before changing production code.
 completion_rules:
   environment_build_ready: AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING; full Admission, 777 actual unit tests,
     lint, APK hashes/sizes/source SHA, and AndroidTest compilation are recorded in the task report.
@@ -172,6 +200,9 @@ completion_rules:
     environment draft; a saved draft is not a published environment.
   api36_runtime: Record NOT_RUN_INFRA_UNAVAILABLE when /dev/kvm is absent; do not run long TCG emulation or claim
     device execution.
+  r2_4_software_closure: Close the registered R2.4 Goal only after failure-first evidence, complete production-path
+    regressions, exact-source tests/build/APK provenance, and independent software acceptance pass. Keep Huawei
+    CMS-AL20 Android 16 QA separate and user-owned.
 state_update:
   protocol: harness/STATE_UPDATE_PROTOCOL.md
   checkpoint_rule: State-only checkpoints cite the preceding actual Aistudio source commit; they do not cite themselves
@@ -188,3 +219,17 @@ r2_3_handoff:
   status: IMPLEMENTATION_PRESENT_ACCEPTANCE_PENDING
   rule: Do not repeat completed implementation; independently verify existing tests, performance evidence, APK,
     and device boundary.
+r2_4_goal:
+  task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
+  contract: harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md
+  source_lock: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md
+  status: ACTIVE_PHASE0_AND_PHASE1
+  product_changes_allowed: false
+  product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
+  original_failure_apk_sha256: 77079437ce2cbafba2dc1e9e5e23985190e8fa43fbe45667bf20513867d49bae
+  original_failure_apk_available: false
+  original_evidence_zip: YuJian_Recognition_Evidence_4bd0118341ca.zip
+  original_evidence_zip_available: false
+  historical_source_sha: 86ba5a89327c615932ba575184a2ab11aba789fe
+  api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
+  physical_device_qa: WAITING_FOR_USER_HUAWEI_CMS_AL20
