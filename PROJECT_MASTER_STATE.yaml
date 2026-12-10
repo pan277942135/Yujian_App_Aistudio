@@ -7,11 +7,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: 29c87280f5a026464af2c6b17e69b6b2a01d19da
+  execution_baseline_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
   current_branch: main
   current_pr: null
   base_sha: 86ba5a89327c615932ba575184a2ab11aba789fe
-  control_plane_revision: 29c87280f5a026464af2c6b17e69b6b2a01d19da
+  control_plane_revision: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
   state_origin: Initialized from Aistudio main history after localizing the six-layer authority. No upstream dynamic
     state or acceptance result was used.
 source_of_truth:
@@ -94,33 +94,38 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: 29c87280f5a026464af2c6b17e69b6b2a01d19da
-    admission: PENDING
+    sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
+    admission: PENDING_RE_ADMISSION_AFTER_STATIC_GUARD_FIX
     unit_tests: NOT_RUN
     lint: NOT_RUN
     debug_apk: NOT_RUN
     android_test_compile: NOT_RUN
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
+    control_plane_tests: 'PASS: 8 main-promotion, 11 work-state provenance, 32 Work V2 tests'
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
 apk_and_evidence:
-  source_sha: 29c87280f5a026464af2c6b17e69b6b2a01d19da
+  source_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
   debug_apk: NOT_BUILT
   debug_apk_sha256: NOT_AVAILABLE
   debug_apk_bytes: null
   android_test_apk: NOT_BUILT
   test_count: NOT_RUN
   test_failures: NOT_RUN
+  control_plane_regressions:
+    main_promotion: 8/8 PASS
+    work_state_provenance: 11/11 PASS
+    work_execution_v2: 32/32 PASS
 current_work:
   id: AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
   phase: P5
   task_id: AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
-  exact_head: 29c87280f5a026464af2c6b17e69b6b2a01d19da
+  exact_head: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
   status: RUNNING
-  stage: STATIC_REVISION_COMMITTED_STATE_CHECKPOINT_READY
-  product_source_sha: 29c87280f5a026464af2c6b17e69b6b2a01d19da
+  stage: LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION
+  product_source_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -145,8 +150,8 @@ next_actions:
 - id: AISTUDIO_ENV_ADMISSION_AND_ANDROID_BUILD
   owner: Work
   status: READY
-  action: Commit this state checkpoint, pass the unique full Admission entrypoint, then run the required Gradle
-    tests, lint, Debug APK build and AndroidTest compilation on the resulting Aistudio source SHA.
+  action: Commit this state-only checkpoint, rerun the unique Admission entrypoint on the exact Aistudio HEAD, then
+    run the required Gradle verification set.
 completion_rules:
   environment_build_ready: Set AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING only after full Admission,
     actual unit tests, lint, APK build, APK hash/size/source SHA, and AndroidTest compilation are recorded.

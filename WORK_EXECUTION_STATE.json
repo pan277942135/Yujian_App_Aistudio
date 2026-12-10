@@ -4,25 +4,25 @@
   "work_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+  "control_plane_revision": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
   "base_branch": "main",
   "base_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
   "phase": "P5",
   "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-  "stage": "STATIC_REVISION_COMMITTED_STATE_CHECKPOINT_READY",
+  "stage": "LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION",
   "status": "RUNNING",
-  "source_sha": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
-  "checkpoint_updated_at": "2026-12-10T14:35:33Z",
-  "next_action": "Commit this Aistudio-local state checkpoint on main, then run python scripts/validate_control_plane_admission.py. Only after Admission passes, execute the required Gradle verification set.",
+  "source_sha": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
+  "checkpoint_updated_at": "2026-12-10T14:39:38Z",
+  "next_action": "Commit this state-only checkpoint on main and rerun python scripts/validate_control_plane_admission.py on its exact head. After it passes, run the required Gradle environment and Android verification commands.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
     "phase": "P5",
     "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-    "exact_head": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+    "exact_head": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
     "status": "RUNNING",
-    "stage": "STATIC_REVISION_COMMITTED_STATE_CHECKPOINT_READY"
+    "stage": "LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION"
   },
   "requested_task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
   "requested_task_title": "Work ENV P0 V1.0｜Aistudio 独立控制面准入 × Codex 云开发环境闭环 × Android 可复现构建",
@@ -54,6 +54,33 @@
       "tests_performance_and_apk": "NOT_YET_VERIFIED_IN_THIS_ENVIRONMENT"
     },
     "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
-    "kvm_device_available": false
+    "kvm_device_available": false,
+    "previous_admission": {
+      "result": "CONTROL_PLANE_ADMISSION=PASS",
+      "checkpoint_sha": "805a864dce44fff99a239319a0ff19988e9cd147",
+      "source_sha": "29c87280f5a026464af2c6b17e69b6b2a01d19da",
+      "status": "HISTORICAL_AFTER_STATIC_GUARD_FIX; re-admission required for current head"
+    },
+    "control_plane_regressions": {
+      "main_promotion": {
+        "command": "python -m unittest discover -s tests -p 'test_control_plane_main_promotion.py' -v",
+        "result": "PASS",
+        "tests": 8,
+        "failures": 0
+      },
+      "work_state_provenance": {
+        "command": "python -m unittest discover -s tests -p 'test_work_execution_state_provenance.py' -v",
+        "result": "PASS",
+        "tests": 11,
+        "failures": 0
+      },
+      "work_execution_v2": {
+        "command": "python -m unittest discover -s tools/work_execution_v2 -p 'test_*.py' -v",
+        "result": "PASS",
+        "tests": 32,
+        "failures": 0,
+        "note": "Five fixture failures from the old branch assumption were corrected in static guard revision 0777dca80f5a52438cb0b88da3d48565fd1c2ebc; final rerun passed."
+      }
+    }
   }
 }
