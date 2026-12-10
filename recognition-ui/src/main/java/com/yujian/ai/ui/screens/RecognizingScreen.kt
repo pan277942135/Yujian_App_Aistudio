@@ -183,6 +183,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionGate
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealWindowRect
 import com.yujian.ai.ui.recognition.reveal.RecognitionSubjectGeometrySnapshot
+import com.yujian.ai.ui.recognition.diagnostics.PhotoGeometryFingerprint
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExporter
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExportResult
 import com.yujian.ai.ui.recognition.FISH_FOCUS_A_PROMOTION_DELAY_MS
@@ -483,6 +484,12 @@ fun RecognitionProcessingScene(
     var photoGeometryVersion by remember(sceneKey) { mutableLongStateOf(0L) }
     var photoGeometryMeasuredAtMs by remember(sceneKey) { mutableLongStateOf(0L) }
     var photoGeometrySourceEventId by remember(sceneKey) { mutableStateOf<String?>(null) }
+    // Last *Processing-host* fingerprint, kept so every transition can name the field that moved.
+    // A plain hash pair cannot distinguish a layout change from two components writing their own
+    // fingerprint into one counter, which is exactly what the last Evidence could not settle.
+    var lastProcessingGeometryFingerprint by remember(sceneKey) {
+        mutableStateOf<PhotoGeometryFingerprint?>(null)
+    }
     var visualNowMs by remember(sceneKey) { mutableStateOf(0L) }
     // The controller injected by YujianApp owns playback, stage identity, gates and
     // the monotonic scene clock. Recognition and Result only sample this instance.
@@ -496,6 +503,38 @@ fun RecognitionProcessingScene(
             photoContentVersion = image?.photoIdentity?.photoContentVersion ?: 0L,
             photoIdentity = image?.photoIdentity,
         )
+    }
+    /**
+     * Records every host's contribution to the Photo geometry fingerprint.
+     *
+     * Field-level decomposition is the only way to separate three cases that all look like the
+     * same bare hash change in Evidence: a real layout change, the same layout re-measured after a
+     * viewport re-layout, and a *different* host (Processing vs Result Hero) publishing its own
+     * fingerprint into the same attempt. The third case is not a geometry regression at all.
+     */
+    val photoGeometryTransitionSink: (String, Long, PhotoGeometryFingerprint?) -> Unit = { source, version, fingerprint ->
+        val recorder = recognitionEvidenceRecorder
+        val next = fingerprint
+        if (recorder != null && next != null) {
+            recorder.recordPhotoGeometryChange(
+                source = source,
+                stage = controller.currentStage,
+                sceneElapsedMs = controller.sceneElapsedMs(recognitionMonotonicNowMs()),
+                previous = lastProcessingGeometryFingerprint,
+                next = next,
+            )
+            lastProcessingGeometryFingerprint = next
+        } else if (recorder != null) {
+            recorder.recordGateDiagnostic(
+                "PHOTO_GEOMETRY_TRANSITION_UNRESOLVED",
+                mapOf(
+                    "attemptId" to sceneIdentity.attemptId,
+                    "source" to source,
+                    "nextGeometryVersion" to version,
+                    "reason" to "FINGERPRINT_UNAVAILABLE",
+                ),
+            )
+        }
     }
     fun viewportIdentity(bounds: RecognitionRevealWindowRect): String? {
         if (!bounds.isValid()) return null
@@ -529,6 +568,26 @@ fun RecognitionProcessingScene(
             result,
         )
     }
+    /**
+     * DIRECT_RESULT_MODE_V1 holds the scene at ORB_RETURN, so the Result screen's substage chain
+     * never runs and `logs/result_handoff.jsonl` would otherwise be missing with no explanation.
+     * Emitting an explicit skip row keeps "not applicable" distinguishable from "evidence lost".
+     */
+    fun recordDirectResultHandoffSkipIfApplicable(result: ProductionRecognitionResult) {
+        if (controller.resultDeliveryMode !=
+            com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1
+        ) return
+        recognitionEvidenceRecorder?.recordResultHandoffSkipped(
+            mode = controller.resultDeliveryMode.name,
+            stage = controller.currentStage,
+            sceneElapsedMs = controller.sceneElapsedMs(recognitionMonotonicNowMs()),
+            reasonCode = com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryContract
+                .SKIPPED_BY_DIRECT_RESULT_MODE,
+            resultDelivered = true,
+            speciesNamePresent = !result.prediction?.top1?.speciesName.isNullOrBlank(),
+        )
+    }
+
     suspend fun dispatchFinished(result: ProductionRecognitionResult): Boolean {
         if (delivered || deliveryInProgress) {
             val reason = when {
@@ -548,12 +607,16 @@ fun RecognitionProcessingScene(
             currentFinishedCallback.value(result)
             val accepted = currentFinishedAcceptedCallback.value(result)
             delivered = accepted
+            if (accepted) {
+                recordDirectResultHandoffSkipIfApplicable(result)
+            }
             Log.i(LOG_TAG, "RESULT_HANDOFF_${if (accepted) "ACCEPTED" else "REJECTED"} attempt=${sceneIdentity.attemptId} reason=${if (accepted) "NONE" else "APP_CALLBACK_REJECTED"} stage=${controller.currentStage}")
             return accepted
         } finally {
             deliveryInProgress = false
         }
     }
+
     val contourClosed = trustedSubjectMask && contour.lastOrNull()?.closesContour == true
     val processingContact = processingPhotoSnapshotForReveal?.contactPointNormalizedSource
     val processingContactIdentityMatches = trustedSubjectMask && processingContact != null &&
@@ -1617,7 +1680,13 @@ fun RecognitionProcessingScene(
             slimSamStatus = subjectResult.status.name,
             maskStatus = if (trustedSubjectMask) "TRUSTED" else "BBOX_ONLY",
             waitingReason = diagnosticSceneFrame.modelGates.waitingReason,
+            geometryVersion = diagnosticSceneFrame.geometryVersion,
             extra = mapOf(
+                // Which host last published the photo geometry fingerprint. The Model sample and
+                // the stage frame can legitimately carry different numbers; without the namespace
+                // an operator cannot tell a regression from a host switch.
+                "geometryNamespace" to (lastProcessingGeometryFingerprint?.namespace ?: "NONE"),
+                "processingGeometryVersion" to (lastProcessingGeometryFingerprint?.version ?: 0L),
                 "detectorVersion" to (detector?.modelVersion ?: "NOT_RECORDED"),
                 "detectorSha256" to (detector?.onnxSha256 ?: "NOT_RECORDED"),
                 "detectorInputSize" to detector?.inputSize,
@@ -2410,9 +2479,15 @@ fun RecognitionProcessingScene(
             onFishFocusTransform = onFishFocusTransform,
             onPhotoGeometryChanged = {
                 if (photoGeometryVersion != it || photoGeometryMeasuredAtMs <= 0L) {
+                    val previousGeometryVersion = photoGeometryVersion
                     photoGeometryVersion = it
                     photoGeometryMeasuredAtMs = SystemClock.uptimeMillis()
                     photoGeometrySourceEventId = "PHOTO_TRANSFORM_MEASURED:${sceneIdentity.attemptId}:$it:$photoGeometryMeasuredAtMs"
+                    photoGeometryTransitionSink(
+                        "SETTLED_TARGET_TRANSFORM",
+                        it,
+                        PhotoGeometryFingerprint.ofProcessing(it, photoFlowPlan.targetTransform),
+                    )
                 }
                 val activeGeometryVersion = maxOf(waterLightFrame.geometryVersion, it)
                 val latestViewport = processingPhotoSnapshotForReveal?.viewportBoundsInWindow
@@ -2488,9 +2563,15 @@ fun RecognitionProcessingScene(
                     WaterLightGeometryVersion.of(transform),
                 )
                 if (photoGeometryVersion != snapshotGeometryVersion || photoGeometryMeasuredAtMs <= 0L) {
+                    val previousGeometryVersion = photoGeometryVersion
                     photoGeometryVersion = snapshotGeometryVersion
                     photoGeometryMeasuredAtMs = anchorMeasuredAtMs
                     photoGeometrySourceEventId = "PHOTO_TRANSFORM_MEASURED:${sceneIdentity.attemptId}:$snapshotGeometryVersion:$anchorMeasuredAtMs"
+                    photoGeometryTransitionSink(
+                        "PROCESSING_PHOTO_SNAPSHOT",
+                        snapshotGeometryVersion,
+                        PhotoGeometryFingerprint.ofProcessing(snapshotGeometryVersion, transform),
+                    )
                 }
                 val processingSnapshot = RecognitionProcessingPhotoSnapshot(
                         imageId = image.imageId,
@@ -3091,11 +3172,18 @@ fun RecognitionProcessingScene(
                             evidenceExportStatus = "EXPORTING"
                             orbEvidenceScope.launch {
                                 try {
+                                    // Snapshot the SlimSAM timings into the recorder before reading, so
+                                    // the exporter never sees an empty list when the provider was wired
+                                    // with a default stub or already detached from the runtime.
+                                    recognitionEvidenceRecorder.captureSlimSamTimingEventsFrom(
+                                        slimSamTimingEventsCallback.value,
+                                    )
                                     val exported = RecognitionEvidenceZipExporter.export(
                                         pageContext,
                                         recognitionEvidenceRecorder,
                                         stage = controller.currentStage.name,
                                         slimSamTimingEvents = slimSamTimingEventsCallback.value(),
+                                        slimSamTimingProvider = slimSamTimingEventsCallback.value,
                                     )
                                     pendingEvidenceExport = exported
                                     val kb = (exported.sizeBytes / 1024L).coerceAtLeast(1L)

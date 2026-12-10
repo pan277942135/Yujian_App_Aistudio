@@ -23,6 +23,7 @@ import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionUiState
 import com.yujian.ai.ui.imagery.FishBoxCoordinateSpace
 import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
+import com.yujian.ai.ui.recognition.diagnostics.PhotoGeometryFingerprint
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
 import com.yujian.ai.ui.recognition.diagnostics.recognitionEvidenceWindow
 import com.yujian.ai.ui.recognition.reveal.OpticalResidueStatus
@@ -70,6 +71,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 private const val RESULT_INFO_ENTRANCE_DURATION_MS = 450f
+/** Fingerprint namespace of the Result Hero host; Processing uses its own. */
+const val RESULT_GEOMETRY_NAMESPACE = "RESULT_HERO"
 
 
 data class RecognitionResultRevealCoordinatorInput(
@@ -113,6 +116,14 @@ data class RecognitionResultRevealCoordinatorInput(
     val onDiagnosticNowMs: (Long) -> Unit,
     val onResultInfoEntranceStarted: (Long) -> Unit,
     val onResultHostGeometryState: (ready: Boolean, failureCode: String?) -> Unit,
+    /**
+     * Names the host that authored [resultGeometryVersion].
+     *
+     * Processing and Result compute their fingerprints from different transforms, so the two
+     * numbers live in different namespaces. Reporting which one produced a value is what makes an
+     * apparent "geometry jump" diagnosable instead of a bare hash pair.
+     */
+    val onResultGeometryNamespace: ((String, Long) -> Unit)? = null,
 )
 
 data class RecognitionResultRevealCoordinatorState(
@@ -352,6 +363,22 @@ fun RecognitionResultRevealCoordinator(
     }
     var resultHandoffEventSequence by remember(revealHandoff?.key) {
         mutableLongStateOf(initialResultHandoffEventSequence)
+    }
+    val latestResultGeometryNamespace = rememberUpdatedState(input.onResultGeometryNamespace)
+    val resultGeometryTransform = photoTransitionGeometry?.heroSourceTransform
+    LaunchedEffect(revealHandoff?.key, resultGeometryVersion, resultGeometryTransform, recognitionEvidenceRecorder) {
+        val transform = resultGeometryTransform
+        val recorder = recognitionEvidenceRecorder
+        if (resultGeometryVersion > 0L && transform != null && recorder != null) {
+            latestResultGeometryNamespace.value?.invoke(RESULT_GEOMETRY_NAMESPACE, resultGeometryVersion)
+            recorder.recordPhotoGeometryChange(
+                source = "RESULT_HERO_TRANSFORM",
+                stage = resultSceneStage,
+                sceneElapsedMs = 0L,
+                previous = null,
+                next = PhotoGeometryFingerprint.ofResult(resultGeometryVersion, transform),
+            )
+        }
     }
     var resultHandoffEventTimestampMs by remember(revealHandoff?.key) {
         mutableLongStateOf(initialResultHandoffEventTimestampMs)

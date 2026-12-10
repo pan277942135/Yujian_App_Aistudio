@@ -2274,6 +2274,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 recorder = recognitionEvidenceRecorder,
                                                 stage = "RECOGNITION_ISSUE",
                                                 slimSamTimingEvents = slimSamRuntime.snapshotEvents(),
+                                                slimSamTimingProvider = { slimSamRuntime.snapshotEvents() },
                                             )
                                             RecognitionEvidenceZipExporter.share(activityContext, exported)
                                         }.onFailure {
@@ -2400,6 +2401,19 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             speciesCoverUrlFor = fishKnowledgeRepository::resolveAssetUrl,
                             revealHandoff = revealHandoff,
                             recognitionEvidenceRecorder = recognitionEvidenceRecorder,
+                            onResultGeometryNamespace = { namespace, version ->
+                                // Result Hero and Processing publish different fingerprints for the
+                                // same attempt; naming the host keeps an apparent "jump" auditable.
+                                recognitionEvidenceRecorder.recordGateDiagnostic(
+                                    "PHOTO_GEOMETRY_HOST_PUBLISH",
+                                    mapOf(
+                                        "namespace" to namespace,
+                                        "geometryVersion" to version,
+                                        "attemptId" to activeRecognitionAttemptId,
+                                        "source" to "RESULT_REVEAL_COORDINATOR",
+                                    ),
+                                )
+                            },
                             resultSnapshot = resultSnapshot,
                             initialResultHandoffEventSequence = resultSnapshot.handoffState.lastEventSequence,
                             initialResultHandoffEventTimestampMs = resultSnapshot.handoffState.lastEventTimestampMs,

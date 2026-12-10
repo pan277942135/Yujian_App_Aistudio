@@ -228,32 +228,45 @@ class SlimSamRuntimeManager(
         throw SlimSamModelException("SLIMSAM_RUNTIME_NOT_READY", "SlimSAM runtime did not reach READY", mutableState.value.stage)
     }
 
+    /**
+     * Computes (or reuses) the photo Vision Embedding ahead of the Detector BBox.
+     *
+     * This deliberately does NOT take [operationMutex]. Native execution is already serialized
+     * inside the Segmenter by `SlimSamNativeSessionGate.acquire()`, which refuses admission while
+     * `activeRunCount != 0`, so the outer mutex only added queueing on top of an already serial
+     * resource: whichever entry lost the race waited for the *entire* other operation, including
+     * its preprocess, PNG encode, SHA-256 and contour tracing. Field Evidence (c644662f) showed
+     * PATH_TO_FISH blocked 12.86s with 13 consecutive `WAITING_FOR_SLIMSAM_TERMINAL` heartbeats
+     * because warm-up and decode could never overlap.
+     *
+     * The mutex is still used for lifecycle transitions (release / recovery / clear) where a
+     * Session swap must not interleave with an in-flight operation.
+     */
     suspend fun prepare(selected: SelectedImage, identity: RecognitionModelIdentity? = null) {
         awaitReady()
         activeOperations.incrementAndGet()
         val waitStartedNs = SystemClock.elapsedRealtimeNanos()
-        var mutexAcquired = false
         recordPhoto(identity, "EMBEDDING_TASK_WAIT", "EMBEDDING_TASK_WAIT_START", waitStartedNs, waitStartedNs, "STARTED")
-        recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_WAIT_START", waitStartedNs, waitStartedNs, "WAITING")
+        // Kept for continuity with the pre-R2.3 row shape. The wait is now a zero-duration
+        // scheduler hand-off instead of a real second-level queue behind `generate()`.
+        recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_WAIT_START", waitStartedNs, waitStartedNs, "BYPASSED_STATELESS_ENTRY")
+        var admissionNs = waitStartedNs
         try {
-            operationMutex.withLock {
-                mutexAcquired = true
-                val acquiredNs = SystemClock.elapsedRealtimeNanos()
-                recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", waitStartedNs, acquiredNs, "ACQUIRED")
-                recordPhoto(identity, "EMBEDDING_TASK_WAIT", "EMBEDDING_TASK_WAIT_END", waitStartedNs, acquiredNs, "READY_TO_RUN")
-                recordPhoto(identity, "PHOTO_SELECTED", "PHOTO_SELECTED", acquiredNs, acquiredNs, "STABLE")
-                withContext(Dispatchers.Default) {
-                    requireNotNull(segmenter).prepareImageEmbedding(
-                        source = selected.bitmap,
-                        photoSha256 = selected.photoSha256,
-                        identity = identity,
-                    )
-                }
+            val admittedNs = SystemClock.elapsedRealtimeNanos()
+            admittedNs.let { admissionNs = it }
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", waitStartedNs, admittedNs, "NO_OUTER_LOCK")
+            recordPhoto(identity, "EMBEDDING_TASK_WAIT", "EMBEDDING_TASK_WAIT_END", waitStartedNs, admittedNs, "READY_TO_RUN")
+            recordPhoto(identity, "PHOTO_SELECTED", "PHOTO_SELECTED", admittedNs, admittedNs, "STABLE")
+            withContext(Dispatchers.Default) {
+                requireNotNull(segmenter).prepareImageEmbedding(
+                    source = selected.bitmap,
+                    photoSha256 = selected.photoSha256,
+                    identity = identity,
+                )
             }
         } finally {
             val releasedNs = SystemClock.elapsedRealtimeNanos()
-            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", releasedNs, releasedNs,
-                if (mutexAcquired) "RELEASED" else "CANCELLED_BEFORE_ACQUIRE")
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", admissionNs, releasedNs, "NO_OUTER_LOCK")
             activeOperations.decrementAndGet()
         }
     }
@@ -269,30 +282,31 @@ class SlimSamRuntimeManager(
         val bboxWaitStartedNs = SystemClock.elapsedRealtimeNanos()
         var mutexAcquired = false
         recordPhoto(identity, "BBOX_WAIT", "BBOX_WAIT_START", bboxWaitStartedNs, bboxWaitStartedNs, "WAITING_FOR_EMBEDDING_SLOT")
-        recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_WAIT_START", bboxWaitStartedNs, bboxWaitStartedNs, "WAITING")
+        recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_WAIT_START", bboxWaitStartedNs, bboxWaitStartedNs, "BYPASSED_STATELESS_ENTRY")
         try {
-            return operationMutex.withLock {
-                mutexAcquired = true
-                val bboxReadyNs = SystemClock.elapsedRealtimeNanos()
-                recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", bboxWaitStartedNs, bboxReadyNs, "ACQUIRED")
-                recordPhoto(identity, "BBOX_WAIT", "BBOX_WAIT_END", bboxWaitStartedNs, bboxReadyNs, "EMBEDDING_SLOT_READY")
-                withContext(Dispatchers.Default) {
-                    requireNotNull(segmenter).segment(
-                        source = selected.bitmap,
-                        detectorBbox = detectorBbox,
-                        sessionId = identity?.sessionId.orEmpty(),
-                        attemptId = identity?.attemptId.orEmpty(),
-                        imageId = selected.imageId,
-                        photoSha256 = selected.photoSha256,
-                        identity = identity,
-                        detectorConfidence = detectorConfidence,
-                    )
-                }
+            // No outer lock: the Segmenter's Native Session gate admits exactly one Native run at a
+            // time and refuses admission otherwise, so correctness never depended on this mutex.
+            // Holding it here serialized preprocess + PNG + SHA-256 + contour with the warm-up run.
+            val bboxReadyNs = SystemClock.elapsedRealtimeNanos()
+            mutexAcquired = true
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", bboxWaitStartedNs, bboxReadyNs, "NO_OUTER_LOCK")
+            recordPhoto(identity, "BBOX_WAIT", "BBOX_WAIT_END", bboxWaitStartedNs, bboxReadyNs, "EMBEDDING_SLOT_READY")
+            return withContext(Dispatchers.Default) {
+                requireNotNull(segmenter).segment(
+                    source = selected.bitmap,
+                    detectorBbox = detectorBbox,
+                    sessionId = identity?.sessionId.orEmpty(),
+                    attemptId = identity?.attemptId.orEmpty(),
+                    imageId = selected.imageId,
+                    photoSha256 = selected.photoSha256,
+                    identity = identity,
+                    detectorConfidence = detectorConfidence,
+                )
             }
         } finally {
             val releasedNs = SystemClock.elapsedRealtimeNanos()
-            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", releasedNs, releasedNs,
-                if (mutexAcquired) "RELEASED" else "CANCELLED_BEFORE_ACQUIRE")
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", bboxWaitStartedNs, releasedNs,
+                if (mutexAcquired) "NO_OUTER_LOCK" else "CANCELLED_BEFORE_ACQUIRE")
             activeOperations.decrementAndGet()
         }
     }
@@ -305,25 +319,24 @@ class SlimSamRuntimeManager(
     ): FishSubjectResult {
         awaitReady()
         activeOperations.incrementAndGet()
-        var mutexAcquired = false
+        var admitted = false
+        val waitStartedNs = SystemClock.elapsedRealtimeNanos()
         try {
-            return operationMutex.withLock {
-                mutexAcquired = true
-                val acquiredNs = SystemClock.elapsedRealtimeNanos()
-                recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", acquiredNs, acquiredNs, "ACQUIRED")
-                withContext(Dispatchers.Default) {
-                    requireNotNull(segmenter).segment(
-                        source = source,
-                        detectorBbox = detectorBbox,
-                        photoSha256 = photoSha256,
-                        identity = identity,
-                    )
-                }
+            val acquiredNs = SystemClock.elapsedRealtimeNanos()
+            admitted = true
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_ACQUIRED", waitStartedNs, acquiredNs, "NO_OUTER_LOCK")
+            return withContext(Dispatchers.Default) {
+                requireNotNull(segmenter).segment(
+                    source = source,
+                    detectorBbox = detectorBbox,
+                    photoSha256 = photoSha256,
+                    identity = identity,
+                )
             }
         } finally {
             val releasedNs = SystemClock.elapsedRealtimeNanos()
-            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", releasedNs, releasedNs,
-                if (mutexAcquired) "RELEASED" else "CANCELLED_BEFORE_ACQUIRE")
+            recordPhoto(identity, "RUNTIME_MUTEX", "MUTEX_RELEASED", waitStartedNs, releasedNs,
+                if (admitted) "NO_OUTER_LOCK" else "CANCELLED_BEFORE_ACQUIRE")
             activeOperations.decrementAndGet()
         }
     }

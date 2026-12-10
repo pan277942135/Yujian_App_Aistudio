@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Window
 import com.yujian.ai.recognition.ui.BuildConfig
+import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
 import com.yujian.ai.ui.waterlight.core.EnergyEvent
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason
@@ -86,6 +87,16 @@ class RecognitionSessionEvidenceRecorder(
     private var pixelCopyGateObserver: ((RecognitionPixelCopyGateEvent) -> Unit)? = null
     private var firstFrameTimestampMs: Long? = null
     private var latestSceneElapsedMs = 0L
+
+    /**
+     * Wall-clock anchor for the attempt, captured as monotonic uptime at SESSION_ATTEMPT_STARTED.
+     *
+     * Evidence rows record `SystemClock.uptimeMillis()`, which is useless as a logcat `-T` bound.
+     * Keeping the start uptime lets the exporter reconstruct an epoch window
+     * (`now - (nowUptime - startUptime)`) so `logs/logcat.txt` covers this attempt instead of an
+     * arbitrary tail that predates the scene.
+     */
+    private var attemptStartedAtUptimeMs = 0L
     private var latestGeometryVersion = -1L
 
     fun setPixelCopyGateObserver(observer: ((RecognitionPixelCopyGateEvent) -> Unit)?) {
@@ -134,6 +145,7 @@ class RecognitionSessionEvidenceRecorder(
             pixelCopySuspendedReason = null
             firstFrameTimestampMs = null
             latestSceneElapsedMs = 0L
+            attemptStartedAtUptimeMs = SystemClock.uptimeMillis()
             latestGeometryVersion = -1L
             droppedSampleCaptureCount = 0L
         }
@@ -292,6 +304,39 @@ class RecognitionSessionEvidenceRecorder(
         )
     }
 
+    /**
+     * Explains why `logs/result_handoff.jsonl` carries no substage events for this Attempt.
+     *
+     * The substage chain (PHOTO_SETTLE / RESULT_SCENE_HANDOFF / RESULT_INFO_ARRIVAL /
+     * RESULT_SCENE_STABLE / NAME_STABLE) is emitted by the Result screen's `onResultHandoffEvent`
+     * callback, which only runs when the scene continues past ORB_RETURN. In DIRECT_RESULT_MODE_V1
+     * the scene intentionally holds at ORB_RETURN, so that chain never executes — the file was
+     * previously absent with no explanation, which reads as evidence loss even though nothing was
+     * lost. This row makes the skip explicit and machine-checkable.
+     */
+    fun recordResultHandoffSkipped(
+        mode: String,
+        stage: RecognitionSceneStage,
+        sceneElapsedMs: Long,
+        reasonCode: String,
+        resultDelivered: Boolean,
+        speciesNamePresent: Boolean,
+    ) {
+        record(
+            "RESULT_HANDOFF_SKIPPED_BY_DELIVERY_MODE",
+            "result_handoff.jsonl",
+            mapOf(
+                "deliveryMode" to mode,
+                "terminalStage" to stage.name,
+                "sceneElapsedMs" to sceneElapsedMs,
+                "reasonCode" to reasonCode,
+                "resultDelivered" to resultDelivered,
+                "speciesNamePresent" to speciesNamePresent,
+                "substageChainExecuted" to false,
+            ),
+        )
+    }
+
     fun recordResultHandoff(event: RecognitionResultHandoffEvent, accepted: Boolean, reason: String?) {
         record(
             "RESULT_HANDOFF_${event.substage.name}",
@@ -399,6 +444,14 @@ class RecognitionSessionEvidenceRecorder(
         slimSamStatus: String,
         maskStatus: String,
         waitingReason: String?,
+        /**
+         * Scene geometry fingerprint at this sample.
+         *
+         * Previously dropped from the row, which made the c644662f Evidence unreconcilable: stage
+         * events carried a silent geometry change between FISH_GOLD_PEAK and ORB_RETURN with no
+         * model-side sample to compare against.
+         */
+        geometryVersion: Long? = null,
         extra: Map<String, Any?> = emptyMap(),
     ) {
         record(
@@ -411,11 +464,79 @@ class RecognitionSessionEvidenceRecorder(
                 "classifierStatus" to classifierStatus,
                 "slimSamStatus" to slimSamStatus,
                 "maskStatus" to maskStatus,
+                "geometryVersion" to geometryVersion,
                 "waitingReason" to waitingReason,
             ) + extra,
             RecognitionEvidencePriority.SAMPLE,
         )
         if (waitingReason != null) heartbeat(stage, sceneElapsedMs, waitingReason)
+    }
+
+    /**
+     * Records every scene-geometry fingerprint transition with both the previous and the new value.
+     *
+     * A geometry change invalidates the Mask contact path and can legitimately push reveal back to
+     * ORB_ONLY. Once that happens the per-stage `MASK_GEOMETRY_INVALID` waiting reasons are only a
+     * symptom; the causal transition must be auditable in a single row.
+     */
+    fun recordPhotoGeometryTransition(
+        previousVersion: Long,
+        nextVersion: Long,
+        stage: RecognitionSceneStage,
+        sceneElapsedMs: Long,
+        source: String,
+        detail: Map<String, Any?> = emptyMap(),
+    ) {
+        if (previousVersion == nextVersion) return
+        record(
+            "PHOTO_GEOMETRY_TRANSITION",
+            "recognition_events.jsonl",
+            mapOf(
+                "stage" to stage.name,
+                "sceneElapsedMs" to sceneElapsedMs,
+                "previousGeometryVersion" to previousVersion,
+                "nextGeometryVersion" to nextVersion,
+                "source" to source,
+            ) + detail,
+        )
+    }
+
+    /**
+     * Records which component field of the geometry fingerprint actually moved.
+     *
+     * The last real-device Evidence showed a jump between two unrelated hashes; a bare hash pair
+     * cannot say whether the photo moved, the viewport resized, or two *different* fingerprints
+     * (Processing transform vs Result Hero transform) were simply written into one counter. Only
+     * field-level comparison distinguishes an actual geometry regression from a namespace mixing
+     * bug, so every transition carries its decomposition.
+     */
+    fun recordPhotoGeometryChange(
+        source: String,
+        stage: RecognitionSceneStage,
+        sceneElapsedMs: Long,
+        previous: PhotoGeometryFingerprint?,
+        next: PhotoGeometryFingerprint,
+    ) {
+        val changed = if (previous == null) listOf("NO_PREVIOUS_MEASUREMENT")
+        else PhotoGeometryFingerprint.changedFields(previous, next)
+        // A namespace flip is the "different fingerprint written into one counter" case, not a
+        // layout regression. Flagging it separately keeps the transition auditable either way.
+        val namespaceFlip = previous != null && previous.namespace != next.namespace
+        recordPhotoGeometryTransition(
+            previousVersion = previous?.version ?: 0L,
+            nextVersion = next.version,
+            stage = stage,
+            sceneElapsedMs = sceneElapsedMs,
+            source = source,
+            detail = mapOf(
+                "changedFields" to changed,
+                "previousFingerprint" to previous?.toPayload(),
+                "nextFingerprint" to next.toPayload(),
+                "fromNamespace" to (previous?.namespace ?: "NONE"),
+                "toNamespace" to next.namespace,
+                "namespaceChanged" to namespaceFlip,
+            ),
+        )
     }
 
     fun recordMaskRuntime(
@@ -486,6 +607,32 @@ class RecognitionSessionEvidenceRecorder(
 
     fun recordGateDiagnostic(type: String, payload: Map<String, Any?>) {
         record(type, "recognition_events.jsonl", payload, RecognitionEvidencePriority.CRITICAL)
+    }
+
+    private val slimSamTimingEvents = java.util.concurrent.CopyOnWriteArrayList<SlimSamRuntimeEvent>()
+
+    /**
+     * Retains the SlimSAM stage timings on the recorder itself.
+     *
+     * The export path must not depend on a Compose provider lambda being non-empty: the previous
+     * field Evidence came back with `logs/slimsam_timing.jsonl = FILE_NOT_CREATED` because the
+     * provider resolved to its default `{ emptyList() }` at export time. Keeping a recorder-owned
+     * mirror means the perf data survives any recomposition or call-site wiring mistake.
+     */
+    fun recordSlimSamTimingEvents(events: List<SlimSamRuntimeEvent>) {
+        if (events.isEmpty()) return
+        slimSamTimingEvents.clear()
+        slimSamTimingEvents.addAll(events)
+        while (slimSamTimingEvents.size > MAX_RETAINED_SLIM_SAM_EVENTS) slimSamTimingEvents.removeAt(0)
+    }
+
+    /** Recorder-owned SlimSAM timings, newest last. */
+    fun snapshotSlimSamTimingEvents(): List<SlimSamRuntimeEvent> = slimSamTimingEvents.toList()
+
+    /** Record the timings when the provider is backed by a real runtime; merge is idempotent. */
+    fun captureSlimSamTimingEventsFrom(provider: (() -> List<SlimSamRuntimeEvent>)?) {
+        val events = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
+        recordSlimSamTimingEvents(events)
     }
 
     /** Stores a platform presentation-fence receipt only for the active Attempt identity. */
@@ -917,6 +1064,7 @@ class RecognitionSessionEvidenceRecorder(
             .put("resultEvidenceStatus", resultEvidenceStatus.status)
             .put("resultEvidenceMissingReason", resultEvidenceStatus.missingReason ?: JSONObject.NULL)
             .put("firstFrameTimestampMs", firstFrameTimestampMs ?: -1L)
+            .put("attemptStartedAtUptimeMs", attemptStartedAtUptimeMs)
             .put("recognitionDurationMs", latestSceneElapsedMs)
             .put("stageStatuses", stageArray)
             .put("completedStageCount", stageStatuses.values.count { it.status == "COMPLETED" })
@@ -1585,5 +1733,6 @@ class RecognitionSessionEvidenceRecorder(
         // Full-resolution WebP checkpoints and optional lossless PNG captures are
         // copied on disk, not retained as Bitmaps. The former 24 MiB cap dropped valid captures.
         const val MAX_EXPORT_FRAMES_BYTES = 128L * 1024L * 1024L
+        const val MAX_RETAINED_SLIM_SAM_EVENTS = 8_192
     }
 }

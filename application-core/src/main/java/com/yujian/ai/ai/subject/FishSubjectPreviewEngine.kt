@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.model.SelectedImage
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class SubjectCropConfig(
     val expandRatio: Float = SlimSamMaskQualityGate.DETECTION_CLIP_PADDING_RATIO,
@@ -13,23 +11,31 @@ data class SubjectCropConfig(
     init { require(expandRatio == SlimSamMaskQualityGate.DETECTION_CLIP_PADDING_RATIO) }
 }
 
-/** UI-facing facade for the Application-owned SlimSAM runtime. Closing this facade never closes Sessions. */
+/**
+ * UI-facing facade for the Application-owned SlimSAM runtime. Closing this facade never closes Sessions.
+ *
+ * [prepare] and [generate] deliberately do NOT share a lock. The previous `generationMutex` wrapped
+ * both entry points, which meant the Detector-BBox decode could not start until the photo warm-up
+ * had fully returned (and vice versa) — the two were serialized twice over, here and again on
+ * `SlimSamRuntimeManager.operationMutex`. That double serialization is exactly what the field
+ * Evidence showed as PATH_TO_FISH blocked 12.86s on `WAITING_FOR_SLIMSAM_TERMINAL`.
+ *
+ * Concurrency safety lives one level down and is unchanged:
+ *  - `SlimSamNativeSessionGate.acquire()` admits exactly one Native run (`activeRunCount != 0` is
+ *    refused), so ORT Sessions never see overlapping `run()` calls.
+ *  - `SlimSamEmbeddingSingleFlight` coalesces concurrent Encoder requests for an identical cache key,
+ *    so the same photo/model/preprocessing identity is encoded once even under a race.
+ *  - The embedding cache instance itself is `@Synchronized`.
+ */
 class FishSubjectPreviewEngine(
     private val runtime: SlimSamRuntimeManager,
     @Suppress("UNUSED_PARAMETER") private val config: SubjectCropConfig = SubjectCropConfig(),
 ) : AutoCloseable {
-    /** Serializes this screen's prepare and decoder requests; the process runtime adds a global guard. */
-    private val generationMutex = Mutex()
-
     suspend fun prepare(selected: SelectedImage, identity: RecognitionModelIdentity? = null) =
-        generationMutex.withLock {
-            runtime.prepare(selected, identity)
-        }
+        runtime.prepare(selected, identity)
 
     suspend fun generate(source: Bitmap, detectorBbox: NormalizedFishBox): FishSubjectResult =
-        generationMutex.withLock {
-            runtime.generate(source, detectorBbox)
-        }
+        runtime.generate(source, detectorBbox)
 
     suspend fun generate(
         selected: SelectedImage,
@@ -37,11 +43,11 @@ class FishSubjectPreviewEngine(
         sessionId: String,
         attemptId: String,
         detectorConfidence: Float? = null,
-    ): FishSubjectResult = generationMutex.withLock {
+    ): FishSubjectResult {
         val identity = RecognitionModelIdentity(
             sessionId, attemptId, selected.imageId, selected.photoSha256, selected.photoIdentity,
         )
-        runtime.generate(selected, detectorBbox, identity, detectorConfidence)
+        return runtime.generate(selected, detectorBbox, identity, detectorConfidence)
     }
 
     override fun close() {

@@ -124,6 +124,13 @@ object SlimSamMaskPostProcessor {
             )
             val trace = if (lcc.pixelCount == 0) {
                 BoundaryTraceResult(emptyList(), false, BoundaryTerminationReason.INVALID_INPUT, 0)
+            } else if (!geometry.geometryTrusted) {
+                // Cheap geometry reject before the expensive boundary walk. `evaluate()` already
+                // decided this candidate cannot be trusted from IoU/pixel-count/span alone, so a
+                // full ROI boundary trace could never change the outcome — it would only burn CPU
+                // on a candidate that is guaranteed to be discarded. Coverage/IoU/rank are still
+                // reported below, so diagnostics and the trust gate keep identical semantics.
+                BoundaryTraceResult(emptyList(), false, BoundaryTerminationReason.INVALID_INPUT, 0)
             } else {
                 SlimSamContourGeometry.extractBoundaryTrace(
                     lcc.cleanMask, roi.width, roi.height, lcc.startX, lcc.startY,

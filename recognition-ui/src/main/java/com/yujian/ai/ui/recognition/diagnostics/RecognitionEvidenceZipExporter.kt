@@ -70,6 +70,12 @@ object RecognitionEvidenceZipExporter {
         stage: String = "UNKNOWN",
         /** Full SlimSAM runtime timing events; exported as logs/slimsam_timing.jsonl for perf root-cause. */
         slimSamTimingEvents: List<SlimSamRuntimeEvent> = emptyList(),
+        /**
+         * Live provider for SlimSAM timing events. Used only when both [slimSamTimingEvents] and the
+         * recorder-side mirror are empty, so the file always reflects the session even if the
+         * Caller forgot to pass the snapshot.
+         */
+        slimSamTimingProvider: (() -> List<SlimSamRuntimeEvent>)? = null,
     ): RecognitionEvidenceZipExportResult = withContext(Dispatchers.IO) {
         check(BuildConfig.DEBUG) { "Evidence ZIP export is available only in Debug/QA builds" }
         val startedAt = SystemClock.elapsedRealtime()
@@ -120,14 +126,54 @@ object RecognitionEvidenceZipExporter {
             // Full SlimSAM stage timings (prewarm / cache / mutex / encoder / decoder / postprocess /
             // PNG / SHA / contour / trust / pstar). Each row carries identity, model SHA, thread and
             // HIT/MISS so per-stage root cause is auditable instead of a single opaque total.
+            //
+            // Source resolution order matters: an earlier revision wrote the file from the caller
+            // argument only, which produced an empty body and `FILE_NOT_CREATED` in
+            // reports/evidence_availability.json whenever the provider read returned empty at export
+            // time. Resolution is now argument -> recorder mirror -> live provider, and an empty
+            // result is reported explicitly instead of silently shipping a missing file.
             runCatching {
-                val timingLines = slimSamTimingEvents.map(::slimSamTimingJson).joinToString("\n")
+                val resolvedTimingEvents = resolveSlimSamTimingEvents(
+                    argument = slimSamTimingEvents,
+                    recorderSnapshot = { recorder.snapshotSlimSamTimingEvents() },
+                    provider = slimSamTimingProvider,
+                    degradedReasons = degradedReasons,
+                )
+                val timingLines = resolvedTimingEvents.map(::slimSamTimingJson).joinToString("\n")
                 File(logsFolder, "slimsam_timing.jsonl").writeText(timingLines, Charsets.UTF_8)
+
+                // R2.3: derive the performance reports from the same captured rows so the ZIP is
+                // self-explaining. These are pure arithmetic over real events; when a family is
+                // absent the report states NO_DATA rather than synthesising a zero.
+                val performanceFolder = File(stagingDir, "performance").apply { mkdirs() }
+                val maskTotalMs = summary.optLong("maskRuntimeTotalMs", 0L)
+                    .takeIf { it > 0L }?.toDouble()
+                val recognitionDurationMs = summary.optLong("recognitionDurationMs", 0L)
+                    .takeIf { it > 0L }
+                RecognitionSlimSamPerformanceReport.stageBreakdown(resolvedTimingEvents)
+                    .let { File(performanceFolder, "stage_breakdown.json").writeText(it.toString(2), Charsets.UTF_8) }
+                RecognitionSlimSamPerformanceReport.encoderDecoderAnalysis(resolvedTimingEvents)
+                    .let { File(performanceFolder, "encoder_decoder_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
+                RecognitionSlimSamPerformanceReport.mutexWaitAnalysis(resolvedTimingEvents)
+                    .let { File(performanceFolder, "mutex_wait_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
+                RecognitionSlimSamPerformanceReport.cacheAnalysis(resolvedTimingEvents)
+                    .let { File(performanceFolder, "cache_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
+                RecognitionSlimSamPerformanceReport.beforeAfterComparison(
+                    events = resolvedTimingEvents,
+                    currentMaskTotalMs = maskTotalMs,
+                    currentRecognitionDurationMs = recognitionDurationMs,
+                ).let { File(performanceFolder, "before_after_comparison.json").writeText(it.toString(2), Charsets.UTF_8) }
             }.onFailure { failure ->
                 degradedReasons += "SLIMSAM_TIMING_EXPORT_FAILED:${failure.javaClass.simpleName}"
             }
 
-            val logcatOutcome = captureLogcat(Process.myPid(), File(logsFolder, "logcat.txt"))
+            // Anchor the logcat window to the attempt start when the recorder exposes a scene clock
+            // offset; otherwise fall back to "last N lines" so the file is never empty.
+            val logcatOutcome = captureLogcat(
+                pid = Process.myPid(),
+                target = File(logsFolder, "logcat.txt"),
+                attemptStartedAtEpochMs = attemptStartEpochMs(summary),
+            )
             logcatOutcome.degradedReason?.let { degradedReasons += it }
 
             val budgetOutcome = applyStandardFrameBudget(
@@ -173,7 +219,7 @@ object RecognitionEvidenceZipExporter {
                 Charsets.UTF_8,
             )
 
-            val unavailableEvidence = writeEvidenceAvailability(logsFolder, reportsFolder)
+            val unavailableEvidence = writeEvidenceAvailability(logsFolder, reportsFolder, File(stagingDir, "performance"))
             val uniqueDegraded = (reportDegraded + unavailableEvidence).distinct()
             if (unavailableEvidence.isNotEmpty()) {
                 val integrityFile = File(reportsFolder, "capture_integrity.json")
@@ -185,7 +231,7 @@ object RecognitionEvidenceZipExporter {
                         }.orEmpty() + unavailableEvidence).distinct(),
                     ))
                 integrityFile.writeText(integrity.toString(2), Charsets.UTF_8)
-                writeEvidenceAvailability(logsFolder, reportsFolder)
+                writeEvidenceAvailability(logsFolder, reportsFolder, File(stagingDir, "performance"))
             }
             val filesBeforeManifest = listFiles(stagingDir).filter { it.name != "manifest.json" }
             val integrityStatus = if (uniqueDegraded.isNotEmpty() ||
@@ -558,6 +604,36 @@ object RecognitionEvidenceZipExporter {
         return if (failures.isEmpty()) "COMPLETE" else "EVIDENCE_INCOMPLETE"
     }
 
+    /**
+     * Resolves the SlimSAM timing rows to export, trying every available source before giving up.
+     *
+     * Precedence: caller argument -> recorder mirror -> live provider. Each fallback appends an
+     * explicit degraded reason so a future Evidence ZIP can tell "timing never recorded" apart from
+     * "timing was dropped on the way to disk".
+     */
+    internal fun resolveSlimSamTimingEvents(
+        argument: List<SlimSamRuntimeEvent>,
+        recorderSnapshot: () -> List<SlimSamRuntimeEvent>,
+        provider: (() -> List<SlimSamRuntimeEvent>)?,
+        degradedReasons: MutableList<String>,
+    ): List<SlimSamRuntimeEvent> {
+        val fromArgument = argument.filterNot { it.eventName.isBlank() }
+        if (fromArgument.isNotEmpty()) return fromArgument
+        val fromRecorder = runCatching { recorderSnapshot() }.getOrDefault(emptyList()).filterNot { it.eventName.isBlank() }
+        if (fromRecorder.isNotEmpty()) {
+            degradedReasons += "SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"
+            return fromRecorder
+        }
+        val fromProvider = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
+            .filterNot { it.eventName.isBlank() }
+        if (fromProvider.isNotEmpty()) {
+            degradedReasons += "SLIMSAM_TIMING_SOURCE:LIVE_PROVIDER"
+            return fromProvider
+        }
+        degradedReasons += "SLIMSAM_TIMING_EMPTY"
+        return emptyList()
+    }
+
     private fun slimSamTimingJson(event: SlimSamRuntimeEvent): String {
         val json = JSONObject()
             .put("schemaVersion", 1)
@@ -586,7 +662,11 @@ object RecognitionEvidenceZipExporter {
         return json.toString()
     }
 
-    internal fun writeEvidenceAvailability(logs: File, reports: File): List<String> {
+    internal fun writeEvidenceAvailability(
+        logs: File,
+        reports: File,
+        performance: File? = null,
+    ): List<String> {
         val expected = buildList {
             listOf(
                 "recognition_events.jsonl", "orb_render_trace.jsonl", "model_inference.jsonl", "mask_runtime.jsonl",
@@ -598,6 +678,14 @@ object RecognitionEvidenceZipExporter {
                 "resident_lifecycle_summary.json", "task_energy_summary.json", "capture_integrity.json",
                 "result_evidence_status.json",
             ).forEach { add("reports/$it" to File(reports, it)) }
+            // R2.3 performance reports. Listed so a regression in the derivation path is visible as
+            // UNAVAILABLE instead of silently shrinking the archive.
+            performance?.let { folder ->
+                listOf(
+                    "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
+                    "cache_analysis.json", "before_after_comparison.json",
+                ).forEach { add("performance/$it" to File(folder, it)) }
+            }
         }
         val statuses = JSONObject()
         val unavailable = mutableListOf<String>()
@@ -735,11 +823,83 @@ object RecognitionEvidenceZipExporter {
             .put("densityDpi", metrics.densityDpi)
     }
 
-    private fun captureLogcat(pid: Int, target: File): LogcatCaptureResult = captureBoundedCommandOutput(
-        command = listOf("logcat", "-d", "-v", "threadtime", "-t", MAX_LOGCAT_LINES.toString(), "--pid=$pid"),
-        target = target,
-        timeoutMs = LOGCAT_TIMEOUT_MS,
-        maxBytes = MAX_LOGCAT_BYTES,
+    /**
+     * Captures the tail of the process log.
+     *
+     * `-t N` without a time spec means "last N lines", and combined with `-d` on a busy device the
+     * buffer tail can land entirely before the recognition attempt started — the previous Evidence
+     * ZIP shipped a 30KB logcat containing zero `SlimSamTiming` lines while 1400+ frame events had
+     * been emitted. A time-bounded `-T "<datetime>.000"` window anchored to attempt start keeps the
+     * capture aligned with the session we actually want to audit.
+     */
+    private fun captureLogcat(
+        pid: Int,
+        target: File,
+        attemptStartedAtEpochMs: Long? = null,
+    ): LogcatCaptureResult {
+        val timeBound = attemptStartedAtEpochMs
+            ?.takeIf { it > 0L }
+            ?.let(::logcatTimeSpec)
+        val command = buildList {
+            add("logcat")
+            add("-d")
+            add("-v")
+            add("threadtime")
+            if (timeBound != null) {
+                add("-T")
+                add(timeBound)
+                // -T already bounds the start; cap the tail so a long session cannot overflow the
+                // capture budget. Both bounds are line-based and honoured together by logcat.
+                add("-t")
+                add(MAX_LOGCAT_LINES.toString())
+            } else {
+                add("-t")
+                add(MAX_LOGCAT_LINES.toString())
+            }
+            add("--pid=$pid")
+        }
+        return captureBoundedCommandOutput(
+            command = command,
+            target = target,
+            timeoutMs = LOGCAT_TIMEOUT_MS,
+            maxBytes = MAX_LOGCAT_BYTES,
+        )
+    }
+
+    /** Formats an epoch millis as logcat's `-T` "MM-DD HH:MM:SS.mmm" device-local spec. */
+    internal fun logcatTimeSpec(epochMs: Long): String {
+        val formatter = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+        return formatter.format(java.util.Date(epochMs))
+    }
+
+    /**
+     * Derives the attempt start wall-clock time from the session summary.
+     *
+     * Evidence rows only carry monotonic `timestampUptimeMs`, so the epoch anchor is reconstructed
+     * as `now - (nowUptime - attemptStartUptime)`. Returns null when the summary lacks a usable
+     * anchor, which makes [captureLogcat] fall back to a plain tail capture.
+     *
+     * Both clocks are injectable so the reconstruction is unit-testable off-device.
+     */
+    internal fun attemptStartEpochMs(
+        summary: JSONObject,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        nowUptimeMs: Long = SystemClock.uptimeMillis(),
+    ): Long? {
+        val anchor = ATTEMPT_START_UPTIME_KEYS.firstNotNullOfOrNull { key ->
+            summary.optLong(key, 0L).takeIf { it > 0L }
+        } ?: return null
+        val ageMs = nowUptimeMs - anchor
+        // Guard against a bogus anchor (clock wrap / future timestamp) poisoning the window.
+        if (ageMs < 0L || ageMs > MAX_LOGCAT_LOOKBACK_MS) return null
+        return nowEpochMs - ageMs
+    }
+
+    private val ATTEMPT_START_UPTIME_KEYS = listOf(
+        "attemptStartedAtUptimeMs",
+        "startedAtUptimeMs",
+        "sceneStartedAtUptimeMs",
+        "firstEventUptimeMs",
     )
 
     internal fun captureBoundedCommandOutput(
@@ -898,6 +1058,8 @@ object RecognitionEvidenceZipExporter {
     internal const val MAX_LOGCAT_LINES = 2_000
     internal const val MAX_LOGCAT_BYTES = 512 * 1024
     internal const val MAX_LOGCAT_BYTES_HARD_LIMIT = 2 * 1024 * 1024
+    /** Upper bound on how far back logcat may be anchored to the attempt start. */
+    internal const val MAX_LOGCAT_LOOKBACK_MS = 30 * 60 * 1000L
     internal const val MAX_ORB_TRACE_BYTES = 4 * 1024 * 1024
     private const val STALE_TEMP_CLEANUP_AGE_MS = 10 * 60 * 1000L
     internal const val STANDARD_FRAME_BUDGET_BYTES = 18L * 1024L * 1024L

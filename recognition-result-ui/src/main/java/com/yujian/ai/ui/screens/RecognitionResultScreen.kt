@@ -178,6 +178,8 @@ fun RecognitionResultScreen(
     },
     onResultHostGeometryState: (ready: Boolean, failureCode: String?) -> Unit = { _, _ -> },
     recognitionEvidenceRecorder: RecognitionSessionEvidenceRecorder? = null,
+    /** Names the host that published the Result geometry fingerprint (Processing vs Result Hero). */
+    onResultGeometryNamespace: ((String, Long) -> Unit)? = null,
     /** Injects one semantic frame in tests; production reads the shared scene controller. */
     sceneFrameOverrideForTest: RecognitionSceneFrame? = null,
     revealAlreadyPlayed: Boolean = false,
@@ -392,6 +394,7 @@ fun RecognitionResultScreen(
             initialResultHandoffEventTimestampMs = initialResultHandoffEventTimestampMs,
             onResultHandoffEvent = onResultHandoffEvent,
             evidenceRecorder = recognitionEvidenceRecorder,
+            onResultGeometryNamespace = onResultGeometryNamespace,
             sceneFrameOverrideForTest = sceneFrameOverrideForTest,
             revealAlreadyPlayed = revealAlreadyPlayed,
             onClaimReveal = onClaimReveal,

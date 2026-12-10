@@ -754,6 +754,126 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL, RecognitionSceneStage.ORB_TO_NAME))
     }
 
+    /**
+     * Production DIRECT_RESULT_MODE_V1 path with a timed-out RETURN_RENDER receipt.
+     *
+     * Regression guard: the deadline tracker satisfies RETURN_RENDER via markDegradedSatisfied and
+     * the App only propagates it through onGateFailure, which returns false and is *not* treated as
+     * delivered. If the degraded window is never armed the scene stays on ORB_RETURN forever and
+     * resultVisualReady never flips, which is exactly what the field Evidence showed
+     * (ORB_RETURN BLOCKED at t+17.3s, no further stage events for 10.3s).
+     */
+    @Test fun directResultModeFinalizesDegradedOrbReturnAndBecomesVisualReady() {
+        val fixture = stage04ReadyFixture()
+        fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
+        fixture.controller.updateModelJoin(
+            detectorReady = true,
+            classifierReady = true,
+            slimSamTerminal = true,
+            maskTrusted = false,
+            contourValid = false,
+            contourClosed = false,
+            currentIdentity = fixture.identity,
+        )
+        fixture.controller.onRevealDecision(
+            RecognitionRevealDecisionState.ORB_ONLY_READY,
+            nowMs = 2_075L,
+            currentIdentity = fixture.identity,
+        )
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_200L))
+
+        val pathFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
+        val route = requireNotNull(fixture.ledger.exportOrbOnlyReturnPathSnapshot(pathFrame))
+        assertTrue(fixture.controller.onOrbOnlyReturnPathAvailable(route, fixture.identity))
+        val resultGeometryVersion = fixture.geometryVersion + 100L
+        fixture.controller.setResultGeometryState(
+            SceneGeometryState.READY,
+            nowMs = 2_200L,
+            currentIdentity = fixture.identity,
+            geometryVersions = setOf(resultGeometryVersion),
+        )
+
+        // Degraded RETURN_RENDER: onGateFailure returns false (not a delivered blocking failure).
+        assertFalse(
+            fixture.controller.onGateFailure(
+                RecognitionGateId.RETURN_RENDER,
+                "RETURN_RENDER_TIMEOUT",
+                2_300L,
+            ),
+        )
+        assertFalse(fixture.controller.isFailed())
+        assertTrue(fixture.controller.degradedOrbReturnWindowArmed())
+
+        // Still inside the ORB_RETURN visible floor: the degraded receipt may not be synthesized yet.
+        assertFalse(fixture.controller.orbReturnComplete())
+
+        // After the floor the degraded completion must land and keep DIRECT mode pinned on ORB_RETURN.
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
+        assertTrue(fixture.controller.orbReturnComplete())
+        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
+        // This is the field failure: ORB_RETURN must now satisfy resultVisualReady so the result
+        // handoff can navigate instead of hanging on "recognizing".
+        assertTrue(fixture.controller.resultVisualReady(2_600L))
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+        assertTrue(fixture.controller.resultVisualReady(4_000L))
+        val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
+        assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
+        assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
+    }
+
+    /**
+     * Field regression: the render receipt never arrives and `onGateFailure` is never observed by
+     * the controller (the deadline tracker already flipped RETURN_RENDER to degraded-SATISFIED on
+     * its own thread). The controller must self-heal instead of pinning on ORB_RETURN forever.
+     */
+    @Test fun directResultModeSelfHealsWhenDegradedFailureCallbackIsNeverDelivered() {
+        val fixture = stage04ReadyFixture()
+        fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
+        fixture.controller.updateModelJoin(
+            detectorReady = true,
+            classifierReady = true,
+            slimSamTerminal = true,
+            maskTrusted = false,
+            contourValid = false,
+            contourClosed = false,
+            currentIdentity = fixture.identity,
+        )
+        fixture.controller.onRevealDecision(
+            RecognitionRevealDecisionState.ORB_ONLY_READY,
+            nowMs = 2_075L,
+            currentIdentity = fixture.identity,
+        )
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_200L))
+
+        val pathFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
+        val route = requireNotNull(fixture.ledger.exportOrbOnlyReturnPathSnapshot(pathFrame))
+        assertTrue(fixture.controller.onOrbOnlyReturnPathAvailable(route, fixture.identity))
+        fixture.controller.setResultGeometryState(
+            SceneGeometryState.READY,
+            nowMs = 2_200L,
+            currentIdentity = fixture.identity,
+            geometryVersions = setOf(fixture.geometryVersion + 100L),
+        )
+
+        // NOTE: onGateFailure is deliberately never called here.
+        assertFalse(fixture.controller.degradedOrbReturnWindowArmed())
+        assertFalse(fixture.controller.orbReturnComplete())
+
+        // Still inside the RETURN_RENDER spec timeout: no synthesis.
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_400L))
+        assertFalse(fixture.controller.orbReturnComplete())
+
+        // Past the spec timeout the controller must arm by itself and complete the degraded receipt.
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_600L))
+        assertTrue(fixture.controller.degradedOrbReturnWindowArmed())
+        assertTrue(fixture.controller.orbReturnComplete())
+        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
+        assertTrue(fixture.controller.resultVisualReady(3_600L))
+        // DIRECT mode still holds the reveal-transition stages back.
+        val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
+        assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
+    }
+
     private data class Fixture(
         val controller: RecognitionSceneAnimationController,
         val identity: RecognitionSceneIdentity,

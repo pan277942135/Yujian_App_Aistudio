@@ -366,8 +366,121 @@ class RecognitionEvidenceZipExporterTest {
         }
     }
 
-    private fun createArchive(content: ByteArray, manifest: ByteArray): File {
-        return createArchive(mapOf("logs/recognition_events.jsonl" to content), manifest)
+    /**
+     * Regression for `logs/slimsam_timing.jsonl = NOT_RUN / FILE_NOT_CREATED` in the c644662f field
+     * Evidence: the exporter previously wrote the file from the caller argument only, so an empty
+     * provider produced an empty body. Resolution must now fall through argument -> recorder
+     * mirror -> live provider, and an all-empty outcome must be declared, never silent.
+     */
+    @Test
+    fun slimSamTimingResolutionFallsBackToRecorderMirrorThenProvider() {
+        val recorderMirror = listOf(slimSamEvent("RUNTIME_MUTEX_WAIT"), slimSamEvent("VISION_ENCODER"))
+        val providerEvents = listOf(slimSamEvent("MASK_DECODER"))
+
+        val fromRecorder = mutableListOf<String>()
+        val recorderResolved = RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = emptyList(),
+            recorderSnapshot = { recorderMirror },
+            provider = { providerEvents },
+            degradedReasons = fromRecorder,
+        )
+        assertEquals(recorderMirror, recorderResolved)
+        assertTrue(fromRecorder.contains("SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"))
+        assertTrue(!fromRecorder.contains("SLIMSAM_TIMING_EMPTY"))
+
+        val fromProvider = mutableListOf<String>()
+        val providerResolved = RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+            argument = emptyList(),
+            recorderSnapshot = { emptyList() },
+            provider = { providerEvents },
+            degradedReasons = fromProvider,
+        )
+        assertEquals(providerEvents, providerResolved)
+        assertTrue(fromProvider.contains("SLIMSAM_TIMING_SOURCE:LIVE_PROVIDER"))
+
+        val argumentWins = mutableListOf<String>()
+        val argumentEvents = listOf(slimSamEvent("PREWARM"))
+        assertEquals(
+            argumentEvents,
+            RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+                argument = argumentEvents,
+                recorderSnapshot = { recorderMirror },
+                provider = { providerEvents },
+                degradedReasons = argumentWins,
+            ),
+        )
+        assertTrue("no fallback reason when the argument is populated", argumentWins.isEmpty())
+
+        val allEmpty = mutableListOf<String>()
+        assertTrue(
+            RecognitionEvidenceZipExporter.resolveSlimSamTimingEvents(
+                argument = emptyList(),
+                recorderSnapshot = { throw IllegalStateException("recorder unavailable") },
+                provider = null,
+                degradedReasons = allEmpty,
+            ).isEmpty(),
+        )
+        assertTrue(allEmpty.contains("SLIMSAM_TIMING_EMPTY"))
+    }
+
+    /**
+     * Logcat must be anchored to the attempt start. The c644662f bundle shipped a 30KB logcat with
+     * zero SlimSamTiming rows because a plain `-t N` tail landed entirely before the scene.
+     */
+    @Test
+    fun logcatWindowIsAnchoredToAttemptStartWhenSummaryCarriesAnUptimeAnchor() {
+        val spec = RecognitionEvidenceZipExporter.logcatTimeSpec(1_700_000_000_000L)
+        assertTrue("unexpected -T spec: $spec", Regex("""\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}""").matches(spec))
+
+        val nowEpoch = 1_700_000_000_000L
+        val nowUptime = 900_000L
+        val anchor = nowUptime - 5_000L
+        val withAnchor = RecognitionEvidenceZipExporter.attemptStartEpochMs(
+            summary = JSONObject().put("attemptStartedAtUptimeMs", anchor),
+            nowEpochMs = nowEpoch,
+            nowUptimeMs = nowUptime,
+        )
+        assertEquals(nowEpoch - 5_000L, withAnchor)
+
+        // No usable anchor -> null, so captureLogcat degrades to a plain tail rather than lying.
+        assertTrue(RecognitionEvidenceZipExporter.attemptStartEpochMs(JSONObject(), nowEpoch, nowUptime) == null)
+        // Future anchor (clock wrap or bogus summary) must be rejected, not silently trusted.
+        assertTrue(
+            RecognitionEvidenceZipExporter.attemptStartEpochMs(
+                JSONObject().put("attemptStartedAtUptimeMs", nowUptime + 60_000L),
+                nowEpoch,
+                nowUptime,
+            ) == null,
+        )
+        // Anchor beyond the lookback cap is also rejected so logcat never scans hours of buffer.
+        assertTrue(
+            RecognitionEvidenceZipExporter.attemptStartEpochMs(
+                JSONObject().put(
+                    "attemptStartedAtUptimeMs",
+                    nowUptime - RecognitionEvidenceZipExporter.MAX_LOGCAT_LOOKBACK_MS - 1L,
+                ),
+                nowEpoch,
+                nowUptime,
+            ) == null,
+        )
+    }
+
+    private fun slimSamEvent(name: String) = com.yujian.ai.ai.subject.SlimSamRuntimeEvent(
+        recognitionSessionId = "session",
+        recognitionAttemptId = "attempt",
+        imageId = "image",
+        photoSha256 = "photo",
+        modelSha256 = "model",
+        stageName = name,
+        eventName = name,
+        startUptimeNs = 1_000_000L,
+        endUptimeNs = 2_000_000L,
+        durationMs = 1.0,
+        threadName = "test",
+        result = "OK",
+    )
+
+    private fun createArchive(content: ByteArray, manifest: ByteArray): File {        return createArchive(mapOf("logs/recognition_events.jsonl" to content), manifest)
     }
 
     private fun createArchive(files: Map<String, ByteArray>, manifest: ByteArray): File {

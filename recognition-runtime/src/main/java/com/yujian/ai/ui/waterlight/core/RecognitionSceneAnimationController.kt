@@ -164,21 +164,41 @@ class RecognitionSceneAnimationController(
     fun isFailed(): Boolean = failed
     fun lastGateFailureCode(): String? = lastGateFailureCode
 
+    /**
+     * Arms the degraded ORB_RETURN completion window.
+     *
+     * Two independent producers must both land here, because the deadline tracker takes the
+     * DEGRADED_SATISFY path (`markDegradedSatisfied`) for [RecognitionGateId.RETURN_RENDER] and
+     * therefore never reaches [onGateFailure]. Relying on the failure callback alone left the
+     * window unarmed and pinned the scene on ORB_RETURN indefinitely.
+     */
+    fun armDegradedOrbReturnCompletion(nowMs: Long) {
+        if (failed || currentStage != RecognitionSceneStage.ORB_RETURN) return
+        if (degradedReturnEligibleAfterMs != null || orbReturnRenderReceipt != null) return
+        // Never complete before the configured ORB_RETURN visible floor.
+        val visibleFloor = minimum(RecognitionSceneStage.ORB_RETURN)
+        val started = stageStartedAtMs
+        degradedReturnEligibleAfterMs = if (started == UNSET) {
+            nowMs + visibleFloor
+        } else {
+            maxOf(nowMs, started + visibleFloor)
+        }
+    }
+
+    /** True when the degraded ORB_RETURN window has been armed (observability for Evidence). */
+    fun degradedOrbReturnWindowArmed(): Boolean = degradedReturnEligibleAfterMs != null
+
     /** A blocking Gate failure terminates the current production attempt; it never advances it. */
     fun onGateFailure(gateId: RecognitionGateId?, failureCode: String, nowMs: Long): Boolean {
         if (failureCode.isBlank() || failed) return false
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
         if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
-        if (gateId == RecognitionGateId.RETURN_RENDER && failureCode == "RETURN_RENDER_TIMEOUT") {
+        if (gateId == RecognitionGateId.RETURN_RENDER &&
+            (failureCode == "RETURN_RENDER_TIMEOUT" || spec?.degradeOnTimeout == true)
+        ) {
             // Render-sync timeout is degraded success. Never complete it before the configured
             // ORB_RETURN visible floor; the scene will finalize it on the next sampled frame.
-            val visibleFloor = minimum(RecognitionSceneStage.ORB_RETURN)
-            val started = stageStartedAtMs
-            degradedReturnEligibleAfterMs = if (started == UNSET) {
-                nowMs + visibleFloor
-            } else {
-                maxOf(nowMs, started + visibleFloor)
-            }
+            armDegradedOrbReturnCompletion(nowMs)
             return false
         }
         failed = true
@@ -1845,6 +1865,18 @@ class RecognitionSceneAnimationController(
         val progress = stageProgress(nowMs)
         val required = if (diagnosticAuto) maxOf(DIAGNOSTIC_STEP_DURATION_MS, minimum(currentStage)) else minimum(currentStage)
         if (elapsed < required) return currentStage
+        // Self-heal: RETURN_RENDER is DEGRADED_SATISFY, so the deadline tracker flips it to
+        // SATISFIED inside markDegradedSatisfied and the App may observe it through paths that do
+        // not reach onGateFailure (dedup, propagation ordering, controller already terminal). If
+        // the render receipt is still missing once the spec timeout has elapsed, arm the degraded
+        // window from here as well so the scene can never pin on ORB_RETURN forever.
+        if (currentStage == RecognitionSceneStage.ORB_RETURN &&
+            orbReturnRenderReceipt == null &&
+            degradedReturnEligibleAfterMs == null &&
+            elapsed >= RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.RETURN_RENDER).timeoutMs
+        ) {
+            armDegradedOrbReturnCompletion(nowMs)
+        }
         maybeFinalizeDegradedOrbReturn(nowMs)
         if (!canAdvance(currentStage, successfulRevealAllowed)) {
             val nextWaitReason = waitingReason() ?: modelGates.waitingReason ?: "WAITING_FOR_STAGE_EVENT_OR_MODEL_GATE"
