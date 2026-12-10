@@ -1,76 +1,43 @@
-# Yujian Work Agent Bootstrap
+# Aistudio Work Agent Bootstrap
 
-## STOP — single control-plane entry
+## Repository authority
 
-Before any implementation, design change, test, runtime action or release action:
+- Canonical repository: `pan277942135/Yujian_App_Aistudio`.
+- Canonical branch: `main`.
+- `CONTROL_PLANE_REGISTRY.yaml` is the only Work entrypoint. It registers the six existing layers: Project Master State, Feature Matrix, Phase / Task State Machine, Unified Contract, Evidence Gate, and Automatic Recovery.
+- `pan277942135/Yujian_App` is an external design and governance reference only. It does not own this repository's live project state, Work state, admission results, runtime evidence, or build evidence.
+- Never copy another repository's active state at environment startup. Aistudio state and code come from this repository's `main` history.
 
-1. Read `CONTROL_PLANE_REGISTRY.yaml`.
-2. Resolve the canonical registry from `main`.
-3. Follow its six layers and synchronization gate.
-4. Do not execute if the control plane is missing, stale, contradictory or not admitted.
+## Before changing or validating Work
 
-`AGENTS.md` is only the bootstrap instruction. It is not a second task/design authority.
+1. Inspect the current branch, `HEAD`, remotes, status, and local changes. Preserve uncommitted user work.
+2. Read `CONTROL_PLANE_REGISTRY.yaml`, then the authorities it names, including `PROJECT_MASTER_STATE.yaml` and `WORK_EXECUTION_STATE.json`.
+3. Run the single admission entrypoint: `python scripts/validate_control_plane_admission.py`.
+4. Keep `source_sha`, `base_sha`, `control_plane_revision`, and `current_work.exact_head` on real Aistudio commits. A checkpoint must not cite the commit that contains that checkpoint as its own `source_sha`.
+5. For a control-plane change, commit the localized static authorities first, then make a state-only checkpoint that cites the actual static revision and source commit. Run admission again on the exact resulting `main` head.
 
-## Mainline source rule
-`main` is the only writable development line for product code, tests, contracts, and live Work state. Commit scoped changes directly to `main` after the applicable checks; do not create product branches or product PRs.
+Product work is Mainline-only. Do not force push, rewrite history, merge unrelated histories, or disable a validator. Commit authorized changes only after the exact-source gates pass.
 
-PR #346 and its source branch are retained as read-only historical input during the authorized Mainline migration. Do not add commits to that branch. After the snapshot is integrated and verified, close PR #346 without deleting its source branch.
+## Source and product boundaries
 
-## Required admission
-Run:
+- Inherit applicable design authorities, contracts, and test standards as references. Record their upstream repository and exact source commit.
+- Embedded upstream issue links, CI run IDs, APK records, runtime results, and `PASS` values remain historical references. They are not Aistudio acceptance evidence until independently verified against an Aistudio source SHA.
+- Preserve WorkBuddy R2.3 production code. Environment and admission work must not change Detector, Classifier, SlimSAM model, mask quality gates, FishPath, Orb waterlight, Result business behavior, or R2.3 performance instrumentation.
+- Never repeat completed R2.3 implementation work. The next Work after environment admission is `YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3`; first inspect its actual Aistudio code, test, performance, and APK evidence.
+
+## Android environment and verification
+
+Use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Platform Tools / ADB, and the Gradle Wrapper version declared by this checkout. Set `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_USER_HOME`, `GRADLE_USER_HOME`, and `PATH` from the saved Cloud setup instructions. Do not reinstall components that are already present.
+
+After admission passes, run the required Gradle checks from the repository root:
 
 ```bash
-python scripts/validate_control_plane_admission.py
+./gradlew --version
+./gradlew projects
+./gradlew test
+./gradlew :app:lintDebug
+./gradlew :app:assembleDebug
+./gradlew :app:assembleDebugAndroidTest
 ```
 
-## Mandatory progressive development and acceptance standard
-
-After resolving the canonical Control Plane and before executing Work, read `harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md`. This is a cross-cutting execution standard referenced by the canonical registry, not a second entrypoint or competing task authority. It applies to every Work on Main.
-
-This is the only Work admission command. It resolves the canonical Control Plane, refreshes `origin/main`, validates the six static layers, and validates the Main-owned Project/Work state. Product implementation Work is admitted only on `main`.
-
-## State
-`PROJECT_MASTER_STATE.yaml` and `WORK_EXECUTION_STATE.json` are durable dynamic state on `main`. They must never become an alternative control-plane definition.
-
-## Recovery
-On interruption, return to `CONTROL_PLANE_REGISTRY.yaml`, then resume from the latest durable Main state/checkpoint. Do not reconstruct the project from chat history.
-
-
-## Control Plane Entry Rule V1.1
-- The only project-process entrypoint is `CONTROL_PLANE_REGISTRY.yaml`.
-- Before any Work implementation, test, runtime, design-consumption or release action, run `python scripts/validate_control_plane_admission.py`.
-- Product implementation and Work state are maintained directly on `main`; no product-branch synchronization workflow is used.
-- Work progress updates Main-owned `PROJECT_MASTER_STATE.yaml`, generic `WORK_EXECUTION_STATE.json`, logs and evidence. Static rules change only through a validated Mainline control-plane commit.
-- A task/design/contract/gate/recovery rule change must be committed on `main` and pass Main admission before dependent Work continues.
-
-## Future page design: mandatory Structured Hi-Fi Fast Track V1.1
-
-After Control Plane Admission succeeds, **all new or extended page-design tasks** must follow the active three-step candidate-review policy in `design/system_v3/07_Responsive_System/Responsive_Page_Freeze_And_Implementation_Playbook_V1.md`, section **0 — Structured Hi-Fi Fast Track V1.1**. This is a pointer to the existing canonical design-system authority, **not** an alternative entrypoint or another process contract.
-
-Reuse existing Design Manager components; first produce a real-DOM preview for product-owner review. Do not run unrelated Android/recognition CI or rebuild W0–W4 frameworks as a visual-review prerequisite. Product-owner ACCEPT must precede formal design freeze and Android Worker handoff. Existing page-specific frozen constraints, G0–G6 freeze gates, applicable required checks, source/resource provenance, and G7–G8 native verification remain mandatory at their respective stages.
-
-## Work V2 bounded recovery (after admission)
-
-For a repeated failing gate, invoke the approved `tools/work_execution_v2/failure_gate.py check`
-against Main's `WORK_EXECUTION_STATE.json` before another repair.
-Record each actual failed source run with `failure_gate.py record` and checkpoint
-per `harness/STATE_UPDATE_PROTOCOL.md`. Nonzero guard exit is a hard stop:
-do not bypass it by changing source SHA or opening a different branch for the
-same failure. Reopen only with a separately evidenced, distinct root cause and
-the applicable authorization. This mechanism never promotes a gate to PASS.
-Never push sensitive dynamic state to a public destination.
-
-
-## Mainline commit and release policy V1.3
-
-- Product and control-plane changes are committed directly to `main` within the authorized scope after exact-HEAD checks; do not create product PRs.
-- Existing PR #346 is a read-only migration source and is closed only after its Main snapshot, checks, and APK are verified.
-- `N009` remains the human release-authorization gate and does not block the authorized Mainline baseline commit.
-- Keep force-push, rebase, and history rewrite disabled. Do not weaken required checks to make a commit pass.
-
-## Remote-first execution fallback V1.2
-
-- A missing repository in the current scratch directory is an execution-environment routing issue, not itself an Admission FAIL.
-- Do not run `scripts/validate_control_plane_admission.py` outside a repository checkout and treat the resulting “file not found” as a failed project gate. Obtain a clean checkout/worktree or use a supported remote runner / GitHub API workflow.
-- For remote execution, use successful admission evidence bound to the exact baseline SHA before work, then require the relevant exact-head workflow checks and browser/runtime evidence for the proposed Main SHA. Dynamic state remains on Main.
-- If the local checkout is unavailable, continue through the supported remote path; stop only for a real control-plane validator failure, failed required check, missing authority, or unresolved product decision—not merely because `/workspace/scratch` is not a Git repository.
+Report actual test counts and failures, APK path, size, SHA256, and build source SHA. Do not describe AndroidTest compilation as device execution. If `/dev/kvm` is unavailable, mark API36 runtime `NOT_RUN_INFRA_UNAVAILABLE`; do not run long TCG emulation. Real Huawei CMS-AL20 / Android 16 acceptance is user-side evidence and must not be fabricated.

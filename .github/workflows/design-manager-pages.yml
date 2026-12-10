@@ -307,7 +307,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          LIVE_PAGES_URL: https://pan277942135.github.io/Yujian_App/
+          LIVE_PAGES_URL: https://pan277942135.github.io/Yujian_App_Aistudio/
         run: |
           set -euo pipefail
           live_build="$(curl -fsS "${LIVE_PAGES_URL}design/manager/build.json")"
@@ -460,11 +460,11 @@ jobs:
           print(json.dumps({key: value for key, value in report.items() if key != "production_root_files_sha256"}, ensure_ascii=False))
           PY
           python3 scripts/verify_design_manager_live.py \
-            --url "https://pan277942135.github.io/Yujian_App/" \
+            --url "https://pan277942135.github.io/Yujian_App_Aistudio/" \
             --expected-build "$PRODUCTION_SOURCE_SHA" \
             --output "$RUNNER_TEMP/nh01-pr${PREVIEW_PR_NUMBER}-prepublish-root-verification.json"
           python3 scripts/verify_design_manager_root_integrity.py \
-            --base-url "https://pan277942135.github.io/Yujian_App/" \
+            --base-url "https://pan277942135.github.io/Yujian_App_Aistudio/" \
             --expected-sha "$PRODUCTION_SOURCE_SHA" \
             --composition-report "$RUNNER_TEMP/nh01-pr${PREVIEW_PR_NUMBER}-preview-composition.json" \
             --output "$RUNNER_TEMP/nh01-pr${PREVIEW_PR_NUMBER}-prepublish-root-integrity.json"
@@ -724,7 +724,7 @@ jobs:
       - name: Verify production root under the shared deployment lock
         shell: bash
         env:
-          PAGE_URL: https://pan277942135.github.io/Yujian_App/
+          PAGE_URL: https://pan277942135.github.io/Yujian_App_Aistudio/
           COMPOSITION_REPORT: ${{ runner.temp }}/nh01-pr${{ github.event.pull_request.number }}-composition/nh01-pr${{ github.event.pull_request.number }}-preview-composition.json
         run: |
           set -euo pipefail

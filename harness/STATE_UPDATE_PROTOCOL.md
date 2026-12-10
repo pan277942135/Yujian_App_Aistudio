@@ -379,7 +379,7 @@ The Control Plane defines rules; the two Main-owned state files record live Work
 - Dynamic on main: `PROJECT_MASTER_STATE.yaml`, root `WORK_EXECUTION_STATE.json`, checkpoints, logs, CI/runtime observations, evidence and APK provenance.
 - Work status changes update the Main-owned state and checkpoint; they do not create a product branch.
 - A task/design/contract/gate/recovery rule change is validated and committed on main before dependent Work is admitted again.
-- Product branches, including PR #346's source branch, are read-only migration inputs and do not receive new Work commits.
+- Non-canonical product branches are read-only historical inputs and do not receive new Work commits.
 
 
 ## Work State Migration V1.1

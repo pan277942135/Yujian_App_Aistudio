@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single admission entrypoint for all YuJian Work and Control Plane changes."""
+"""Single admission entrypoint for Aistudio Work and Control Plane changes."""
 from __future__ import annotations
 import argparse,os,subprocess,sys
 from pathlib import Path

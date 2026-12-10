@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed commit, checkpoint, push, and CI bookkeeping for YuJian Work.
+"""Fail-closed commit, checkpoint, push, and CI bookkeeping for Aistudio Work.
 
 This tool complements (and never replaces) Control Plane Admission and the
 existing Work V2 failure gate. It never force-pushes, never stores credentials,
@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+import yaml
 
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
@@ -38,8 +39,6 @@ SENSITIVE_SUFFIXES = {
     ".pem", ".key", ".p12", ".pfx", ".keystore",
 }
 MAX_SAFE_UNTRACKED_BYTES = 25 * 1024 * 1024
-AUTHORIZED_REPOSITORY = "pan277942135/Yujian_App"
-AUTHORIZED_PR_BRANCH = "fix/26kf-path-boundary-and-fish-gate-v1"
 SENSITIVE_CONTENT_PATTERNS = (
     re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(rb"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
@@ -50,6 +49,33 @@ SENSITIVE_CONTENT_PATTERNS = (
 
 class GuardError(RuntimeError):
     pass
+
+
+def canonical_identity(root: Path) -> tuple[str, str]:
+    """Read the only authorized repository identity from the local Registry."""
+    registry_path = root / "CONTROL_PLANE_REGISTRY.yaml"
+    try:
+        registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
+        repository = registry.get("canonical_repository")
+        branch = registry.get("canonical_branch")
+    except (OSError, AttributeError, yaml.YAMLError) as exc:
+        raise GuardError("CONTROL_PLANE_REGISTRY_UNAVAILABLE") from exc
+    if not isinstance(repository, str) or not re.fullmatch(r"[^/]+/[^/]+", repository):
+        raise GuardError("CANONICAL_REPOSITORY_INVALID")
+    if not isinstance(branch, str) or not branch:
+        raise GuardError("CANONICAL_BRANCH_INVALID")
+    return repository, branch
+
+
+def record_repository(root: Path, metadata: dict[str, Any]) -> str:
+    """Return a verified repository identity for evidence; label isolated fixtures."""
+    value = metadata.get("repository")
+    if isinstance(value, str) and value:
+        return value
+    try:
+        return canonical_identity(root)[0]
+    except GuardError:
+        return "LOCAL_FIXTURE_UNREGISTERED"
 
 
 def _run(root: Path, args: list[str], *, check: bool = True,
@@ -259,7 +285,7 @@ def _commit_rows(root: Path, base: str, head: str, metadata: dict[str, Any]) -> 
         parent = meta[1].split()[0] if len(meta) > 1 and meta[1] else ""
         rows.append({
             "commit_sha": meta[0], "parent_sha": parent,
-            "repository": metadata.get("repository", AUTHORIZED_REPOSITORY),
+            "repository": record_repository(root, metadata),
             "issue_id": trailers.get("issue", metadata.get("issue_id", "UNKNOWN")),
             "root_cause": trailers.get("root_cause", metadata.get("root_cause", "NOT_RECORDED")),
             "source_sha": trailers.get("source_sha", metadata.get("source_sha", "NOT_RECORDED")),
@@ -370,8 +396,8 @@ def snapshot(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
     untracked_result = _safe_copy_untracked(root, folder / "untracked")
     commits = _commit_rows(root, base, head, metadata)
     pending = {
-        "schema_version": "1.0", "repository": metadata.get("repository", "pan277942135/Yujian_App"),
-        "goal_id": metadata.get("goal_id", "YUJIAN_AI_FULL_RECOGNITION_AND_VISUAL_FIDELITY"),
+        "schema_version": "1.0", "repository": record_repository(root, metadata),
+        "goal_id": metadata.get("goal_id", "AISTUDIO_WORK"),
         "issue_id": metadata.get("issue_id", "UNKNOWN"), "branch": metadata.get("target_branch", ""),
         "source_sha": metadata.get("source_sha", head), "head_sha": head,
         "remote_sha": remote_sha, "merge_base": merge_base,
@@ -588,10 +614,17 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
     if not branch:
         raise GuardError("TARGET_BRANCH_REQUIRED")
     repository = metadata.get("repository")
-    if repository != AUTHORIZED_REPOSITORY and not (allow_local_fixture_remote and repository is None):
+    try:
+        authorized_repository, authorized_branch = canonical_identity(root)
+    except GuardError:
+        if allow_local_fixture_remote and repository is None:
+            authorized_repository, authorized_branch = None, "main"
+        else:
+            raise
+    if repository != authorized_repository and not (allow_local_fixture_remote and repository is None and authorized_repository is None):
         raise GuardError("REPOSITORY_IDENTITY_MISMATCH")
-    if branch != AUTHORIZED_PR_BRANCH:
-        raise GuardError("UNAUTHORIZED_TARGET_BRANCH")
+    if branch != authorized_branch:
+        raise GuardError("NON_CANONICAL_TARGET_BRANCH")
     remote_url = _git(root, "remote", "get-url", remote)
     if "github.com" in remote_url.casefold():
         if re.match(r"(?:ssh://)?git@github\.com[:/].+", remote_url, re.IGNORECASE):
@@ -599,7 +632,7 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
         if "@github.com" in remote_url.casefold() or re.search(r"https://[^/]+@", remote_url, re.IGNORECASE):
             raise GuardError("GIT_REMOTE_CREDENTIALS_IN_URL_FORBIDDEN")
         match = re.match(r"https://github\.com/([^/]+/[^/]+?)(?:\.git)?$", remote_url, re.IGNORECASE)
-        if not match or match.group(1).casefold() != AUTHORIZED_REPOSITORY.casefold():
+        if not match or match.group(1).casefold() != str(authorized_repository).casefold():
             raise GuardError("GIT_REMOTE_REPOSITORY_MISMATCH")
     elif not allow_local_fixture_remote or not Path(remote_url).exists():
         raise GuardError("GIT_REMOTE_USES_NON_GITHUB_PROTOCOL")

@@ -1,0 +1,122 @@
+{
+  "schema_ref": "design/system_v3/07_Responsive_System/Page_Responsive_Envelope_Schema_V1.json",
+  "schema_version": "1.0",
+  "contract_id": "PAGE_RESPONSIVE_HOME_EMPTY_V2",
+  "contract_version": "1.0",
+  "status": "DRAFT",
+  "page": {
+    "page_id": "home_empty_v2",
+    "route": "home",
+    "owner_path": "design/pages/home/empty_home",
+    "implementation_entrypoints": [
+      {
+        "kind": "runtime",
+        "path": "app/src/main/java/com/yujian/ai/YujianApp.kt"
+      },
+      {
+        "kind": "runtime",
+        "path": "design/pages/home/empty_home/shared/contracts/runtime_manifest.json"
+      }
+    ]
+  },
+  "authority_refs": [
+    {
+      "authority_ref_id": "responsive-standard",
+      "role": "GLOBAL_STANDARD",
+      "path": "design/system_v3/07_Responsive_System/Responsive_Layout_Standard_V1.md",
+      "sha256": "1b302c8d6a65af1c20581ed95a9014600040af8565ab890d11882ce3183e2dcf"
+    },
+    {
+      "authority_ref_id": "empty-home-behavior",
+      "role": "PAGE_BEHAVIOR",
+      "path": "design/pages/home/empty_home/spec/Empty_Home_Feature_Spec_V2.md",
+      "sha256": "14b0ecb9c5eea63a3fbc5700ffa5e568d6c23bb7b3f0fdfcf369bf5569f1465e"
+    },
+    {
+      "authority_ref_id": "empty-home-visual-spec",
+      "role": "PAGE_VISUAL_SPEC",
+      "path": "design/pages/home/empty_home/spec/Empty_Home_Frozen_Visual_Revision_V2_2.md",
+      "sha256": "efaef6921ba2a0aa887e04a87a7e0344097cfe746a3bddafdeb069d8c4b8023e"
+    },
+    {
+      "authority_ref_id": "empty-responsive-mapping",
+      "role": "RESPONSIVE_NUMERIC_AUTHORITY",
+      "path": "design/pages/home/empty_home/shared/contracts/responsive_mapping_contract.json",
+      "sha256": "9a46e9efd3a11c4ea4c5acaf70f6bba501e50aba8a2fa8057f614f58eb6e1552"
+    },
+    {
+      "authority_ref_id": "empty-home-visual",
+      "role": "PAGE_VISUAL_AUTHORITY",
+      "path": "design/system/core_visual_v1/reference/empty_home_v2.png",
+      "sha256": "30f95fc68b65d5a55552ba279753cac1fd979216679217377e43cea8e33cb85b"
+    }
+  ],
+  "coordinate_space": {
+    "space_id": "android-logical-layout",
+    "unit": "dp",
+    "origin": "top_start",
+    "transform_owner": "page_implementation"
+  },
+  "safe_area": {
+    "policy_ref": {
+      "authority_ref_id": "empty-responsive-mapping",
+      "locator": "/safe-area-policy",
+      "resolution_mode": "REFERENCE_ONLY"
+    },
+    "preview_inset_owner": "unverified",
+    "runtime_inset_owner": "unverified",
+    "consume_each_inset_once": true
+  },
+  "viewport_inputs": {
+    "width_input": "logicalViewportWidth",
+    "height_input": "logicalViewportHeight",
+    "dimension_unit": "dp",
+    "font_scale_input": "systemFontScale",
+    "orientation_input": "orientation",
+    "viewport_authority_ref_id": "empty-responsive-mapping"
+  },
+  "conformance_profile_ref": {
+    "profile_id": "home-empty-responsive-profile-draft-v1",
+    "path": "design/system_v3/07_Responsive_System/page_contract_examples/home_empty_v2.profile.json",
+    "sha256": "a8729fd2f1b3d979d8b404302082f8ff1be7df30c355576cd13f7a2ae59ab2b7"
+  },
+  "validator_binding": {
+    "adapter_id": "schema_only_draft",
+    "adapter_path": "scripts/design/page_contract_adapters/schema_only_draft.py",
+    "adapter_version": "1.0"
+  },
+  "resource_binding_refs": [
+    {
+      "binding_id": "home_empty_v2-resources",
+      "manifest_path": "design/pages/home/empty_home/shared/contracts/asset_manifest.json",
+      "owner_task": "W2",
+      "validation_scope": "STRUCTURE_ONLY"
+    }
+  ],
+  "validation_bindings": {
+    "envelope_schema": "design/system_v3/07_Responsive_System/Page_Responsive_Envelope_Schema_V1.json",
+    "profile_schema": "design/system_v3/07_Responsive_System/Page_Conformance_Profile_Schema_V1.json",
+    "generic_validator": "scripts/design/validate_page_responsive_contract.py",
+    "gate_id": "G-PAGE-FREEZE-PIPELINE-W1-CONTRACT"
+  },
+  "acceptance": {
+    "contract": "NOT_VERIFIED",
+    "browser": "NOT_VERIFIED",
+    "native_runtime": "NOT_VERIFIED",
+    "evidence": "NOT_VERIFIED",
+    "assets": "NOT_VERIFIED",
+    "page_state": "NOT_VERIFIED"
+  },
+  "evidence_refs": [],
+  "state_scope": {
+    "included_state_refs": [
+      {
+        "authority_ref_id": "empty-home-behavior",
+        "locator": "heading:empty state",
+        "resolution_mode": "REFERENCE_ONLY"
+      }
+    ],
+    "excluded_scope_refs": [],
+    "status": "NOT_VERIFIED"
+  }
+}

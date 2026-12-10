@@ -92,22 +92,19 @@ class WorkExecutionStateProvenanceTests(unittest.TestCase):
         )
         self.assertIn("ancestor", err)
 
-    def test_running_mainline_snapshot_may_record_prior_verified_source_until_ci(self):
-        self.assertIsNone(
-            validate_source_sha(
-                "a" * 40, "c" * 40, ["b" * 40], True,
-                changed_paths=["CONTROL_PLANE_REGISTRY.yaml", "app/src/main/MainActivity.kt"],
-                source_is_ancestor=True,
-                in_progress_mainline_snapshot=True,
-            )
+    def test_mainline_snapshot_cannot_bypass_changed_source_files(self):
+        err = validate_source_sha(
+            "a" * 40, "c" * 40, ["b" * 40], True,
+            changed_paths=["CONTROL_PLANE_REGISTRY.yaml", "app/src/main/MainActivity.kt"],
+            source_is_ancestor=True,
         )
+        self.assertIn("revalidation", err)
 
-    def test_mainline_snapshot_does_not_allow_nonancestor_source(self):
+    def test_nonancestor_source_is_rejected_even_for_mainline_snapshot(self):
         err = validate_source_sha(
             "a" * 40, "c" * 40, ["b" * 40], True,
             changed_paths=["app/src/main/MainActivity.kt"],
             source_is_ancestor=False,
-            in_progress_mainline_snapshot=True,
         )
         self.assertIn("ancestor", err)
 

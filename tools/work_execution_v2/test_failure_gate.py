@@ -18,7 +18,7 @@ SHA4 = "d" * 40
 
 def state(sha=SHA1):
     return {
-        "schema_version": "1.0", "work_id": "fixture", "repository": "pan277942135/Yujian_App",
+        "schema_version": "1.0", "work_id": "fixture", "repository": "pan277942135/Yujian_App_Aistudio",
         "branch": "work/example", "task_id": "N001", "source_sha": sha,
         "status": "RUNNING", "next_action": "Run targeted check", "evidence": {}
     }

@@ -5,6 +5,10 @@
 **适用范围：** `pan277942135/Yujian_App` 后续所有 CodeX Work、源码修复、Runtime 集成、CI 验收、APK 构建和交付任务。  
 **生效方式：** 由 `AGENTS.md` 启动指引和 `CONTROL_PLANE_REGISTRY.yaml` 六层控制面引用；在 `main` 上作为唯一可写产品开发线生效。
 
+## Aistudio reference adapter
+
+This document is retained as an external test-standard reference from `pan277942135/Yujian_App` at commit `38e7230dfe6e5409c511bd41386d5f3af3cf0d56`. For work in this checkout, the canonical repository is `pan277942135/Yujian_App_Aistudio` on `main`; use the procedural evidence and test-quality rules here without importing any upstream task state, source SHA, CI/runtime result, or acceptance status.
+
 ## 1. 目的与权威边界
 
 本规范用于提高真实业务推进速度、测试可信度和故障收敛效率。它采用渐进式改进，不要求先完成一项长期的测试体系重构项目。

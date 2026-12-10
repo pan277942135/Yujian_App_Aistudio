@@ -1,1611 +1,2960 @@
-# PHASE_TASK_STATE_MACHINE.yaml — 渔见 V1
-
-schema_version: "1.0"
-machine_id: "yujian-phase-task-state-machine"
-status: "ACTIVE"
-purpose: "Canonical static execution controller defining P0-P9 phases, N001-N010 task topology, dependencies, gate bindings, recovery semantics and release rules."
-dynamic_state_rule: "This file contains no live Work status, current task, current SHA, queue status, retry counters or observed evidence. Those belong in the Main-owned PROJECT_MASTER_STATE.yaml and WORK_EXECUTION_STATE.json."
-source_of_truth_rule: "This file controls execution state and dependency semantics; PROJECT_MASTER_STATE remains the project snapshot, FEATURE_MATRIX remains the feature execution index, and contracts/evidence remain authoritative for their domains."
-
+# Aistudio Phase / Task State Machine V1.0
+schema_version: '1.0'
+machine_id: aistudio-phase-task-state-machine
+status: ACTIVE
+purpose: Canonical static execution controller defining P0-P9 phases, N001-N010 task topology, dependencies, gate
+  bindings, recovery semantics and release rules.
+dynamic_state_rule: This file contains no live Work status, current task, current SHA, queue status, retry counters
+  or observed evidence. Those belong in the Main-owned PROJECT_MASTER_STATE.yaml and WORK_EXECUTION_STATE.json.
+source_of_truth_rule: This file controls execution state and dependency semantics; PROJECT_MASTER_STATE remains
+  the project snapshot, FEATURE_MATRIX remains the feature execution index, and contracts/evidence remain authoritative
+  for their domains.
 project:
-  repository: "pan277942135/Yujian_App"
-  control_branch: "main"
-  master_state: "PROJECT_MASTER_STATE.yaml"
-  feature_matrix: "harness/FEATURE_MATRIX.yaml"
-  unified_contract_registry: "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-  unified_contract_schema: "harness/UNIFIED_CONTRACT_SCHEMA_V1.md"
-  contract_resolution_protocol: "harness/CONTRACT_RESOLUTION_PROTOCOL.md"
-  current_work_state: "WORK_EXECUTION_STATE.json"
-
+  repository: pan277942135/Yujian_App_Aistudio
+  control_branch: main
+  master_state: PROJECT_MASTER_STATE.yaml
+  feature_matrix: harness/FEATURE_MATRIX.yaml
+  unified_contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+  unified_contract_schema: harness/UNIFIED_CONTRACT_SCHEMA_V1.md
+  contract_resolution_protocol: harness/CONTRACT_RESOLUTION_PROTOCOL.md
+  current_work_state: WORK_EXECUTION_STATE.json
 execution_policy:
-  unified_contract_registry: "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-  unified_contract_validator: "scripts/validate_unified_contract.py"
+  unified_contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+  unified_contract_validator: scripts/validate_unified_contract.py
   auto_advance_within_authorized_scope: true
   auto_recovery_enabled: true
   no_unbounded_retry: true
   max_automatic_repairs_per_failing_gate: 2
   total_attempts_per_gate: 3
-  parallel_execution: "Only tasks explicitly marked PARALLEL may run independently; phase advancement never bypasses dependency gates."
-  final_human_gate: "N009"
+  parallel_execution: Only tasks explicitly marked PARALLEL may run independently; phase advancement never bypasses
+    dependency gates.
+  final_human_gate: N009
   direct_main_commits_allowed: true
   main_commit_requires_green_checks: true
-  main_commit_policy: "DIRECT_MAIN_COMMIT_AFTER_REQUIRED_EXACT_HEAD_CHECKS; NO_PRODUCT_PR; N009_RESERVED_FOR_RELEASE"
+  main_commit_policy: DIRECT_MAIN_COMMIT_AFTER_REQUIRED_EXACT_HEAD_CHECKS; NO_PRODUCT_PR; N009_RESERVED_FOR_RELEASE
   force_push_allowed: false
   rebase_allowed: false
   history_rewrite_allowed: false
   contract_resolution_required: true
   contract_registry_is_execution_authority: false
-  contract_registry_role: "Resolver/index only; domain contract files remain authoritative."
-
+  contract_registry_role: Resolver/index only; domain contract files remain authoritative.
 phase_order:
-  - "P0"
-  - "P1"
-  - "P2"
-  - "P3"
-  - "P4"
-  - "P5"
-  - "P6"
-  - "P7"
-  - "P8"
-  - "P9"
-
+- P0
+- P1
+- P2
+- P3
+- P4
+- P5
+- P6
+- P7
+- P8
+- P9
 phases:
   P0:
-    name: "Product Goal / Decisions"
-    entry_condition: "Product scope and decisions are available."
-    exit_condition: "Frozen product decisions are recorded and validated."
-    release_scope: "FOUNDATION"
+    name: Product Goal / Decisions
+    entry_condition: Product scope and decisions are available.
+    exit_condition: Frozen product decisions are recorded and validated.
+    release_scope: FOUNDATION
     feature_refs: []
-    task_refs: ["P0-01"]
+    task_refs:
+    - P0-01
   P1:
-    name: "Product Master Flow / State Model"
-    entry_condition: "P0 PASS."
-    exit_condition: "35 nodes / 56 edges / 15 features and J01-J20 recognition journey are frozen."
-    release_scope: "FOUNDATION"
-    feature_refs: ["home_empty_v2", "recognition_flow_v1_2", "recognition_result_v1", "home_normal_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    task_refs: ["P1-01"]
+    name: Product Master Flow / State Model
+    entry_condition: P0 PASS.
+    exit_condition: 35 nodes / 56 edges / 15 features and J01-J20 recognition journey are frozen.
+    release_scope: FOUNDATION
+    feature_refs:
+    - home_empty_v2
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - home_normal_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    task_refs:
+    - P1-01
   P2:
-    name: "Product Specifications / Business Contracts"
-    entry_condition: "P1 PASS."
-    exit_condition: "Primary recognition contracts remain FROZEN and secondary product contracts are closed for the claimed release scope."
-    release_scope: "PRIMARY_PLUS_SECONDARY"
-    feature_refs: ["record_date_v2", "share_templates_v1", "fish_guide_v2", "account_privacy_v1", "my_catches_v2"]
-    task_refs: ["P2-01", "P2-02"]
+    name: Product Specifications / Business Contracts
+    entry_condition: P1 PASS.
+    exit_condition: Primary recognition contracts remain FROZEN and secondary product contracts are closed for the
+      claimed release scope.
+    release_scope: PRIMARY_PLUS_SECONDARY
+    feature_refs:
+    - record_date_v2
+    - share_templates_v1
+    - fish_guide_v2
+    - account_privacy_v1
+    - my_catches_v2
+    task_refs:
+    - P2-01
+    - P2-02
   P3:
-    name: "Design System / Visual Contracts"
-    entry_condition: "P2 primary contracts are available."
-    exit_condition: "Required design authority, page contracts, assets and provenance are closed for the claimed scope."
-    release_scope: "PRIMARY_PLUS_SECONDARY"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1", "share_templates_v1", "record_date_v2", "fish_guide_v2", "account_privacy_v1", "auth_login_v2", "auth_register_v2", "profile_edit_v1", "user_agreement_v1"]
-    task_refs: ["P3-01","P3-02","P3-03","P3-04","P3-05","P3-06","P3-07","NH01-RESPONSIVE-CONTRACT-V2","NH01-RESPONSIVE-PREVIEW-V2","N010","YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1"]
+    name: Design System / Visual Contracts
+    entry_condition: P2 primary contracts are available.
+    exit_condition: Required design authority, page contracts, assets and provenance are closed for the claimed
+      scope.
+    release_scope: PRIMARY_PLUS_SECONDARY
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    - share_templates_v1
+    - record_date_v2
+    - fish_guide_v2
+    - account_privacy_v1
+    - auth_login_v2
+    - auth_register_v2
+    - profile_edit_v1
+    - user_agreement_v1
+    task_refs:
+    - P3-01
+    - P3-02
+    - P3-03
+    - P3-04
+    - P3-05
+    - P3-06
+    - P3-07
+    - NH01-RESPONSIVE-CONTRACT-V2
+    - NH01-RESPONSIVE-PREVIEW-V2
+    - N010
+    - YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1
   P4:
-    name: "Architecture / API / Data Contracts"
-    entry_condition: "Required product contracts exist."
-    exit_condition: "Backend/API/database contracts are protected and all release-scope dependencies are explicit."
-    release_scope: "PRIMARY_PLUS_SECONDARY"
+    name: Architecture / API / Data Contracts
+    entry_condition: Required product contracts exist.
+    exit_condition: Backend/API/database contracts are protected and all release-scope dependencies are explicit.
+    release_scope: PRIMARY_PLUS_SECONDARY
     feature_refs: []
-    task_refs: ["P4-01", "P4-02"]
+    task_refs:
+    - P4-01
+    - P4-02
   P5:
-    name: "Engineering Foundation / CI / Test Harness"
-    entry_condition: "Architecture boundaries are known."
-    exit_condition: "Build, test harness, CI and API28 runner are available."
-    release_scope: "FOUNDATION"
+    name: Engineering Foundation / CI / Test Harness
+    entry_condition: Architecture boundaries are known.
+    exit_condition: Aistudio admission, host unit tests, lint, AndroidTest compilation, and APK build are available;
+      device/runtime acceptance is tracked separately.
+    release_scope: FOUNDATION
     feature_refs: []
-    task_refs: ["P5-01", "P5-02", "P5-03"]
+    task_refs:
+    - P5-01
+    - P5-02
+    - P5-03
+    - AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
   P6:
-    name: "Feature Implementation"
-    entry_condition: "Required contracts and engineering foundation exist."
-    exit_condition: "Release-scope feature implementation reaches executable acceptance tasks."
-    release_scope: "PRIMARY_PLUS_SECONDARY"
-    feature_refs: ["home_normal_v1", "record_date_v2", "share_templates_v1", "auth_register_v2"]
-    task_refs: ["P6-01", "P6-02", "P6-03", "P6-04", "YUJIAN_NH01_ANDROID_FROZEN_V22_IMPLEMENTATION_REPAIR_WORK_B_V1", "YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1", "YUJIAN_NH01_LAKE_LIGHT_VISUAL_RESPONSIVE_CLOSURE_V1", "YUJIAN_NH01_POPULATED_HOME_RESPONSIVE_HIFI_V4", "YUJIAN_ANDROID_FISH_CATCH_EFFECT01_UPWARD_SCAN_SHAKE_V1", "YUJIAN_ANDROID_AISTUDIO_PERIMETER_SHADER_PORT_V1", "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1", "YUJIAN_ANDROID_RECOGNITION_RUNTIME_ROOT_CAUSE_AND_FULL_FLOW_REPAIR_V2", "YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1", "YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1", "YUJIAN_UNIFIED_WATERLIGHT_A02_CORE_COMPONENT_V1", "YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1", "YUJIAN_LAKE_GLASS_V2_OPEN_SOURCE_SHADER_REUSE_V1", "YUJIAN_ORB_WATERLIGHT_WEB_ANDROID_FULL_LIFECYCLE_V3", "YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1", "YUJIAN_WP2_13_STAGE_RECOGNITION_EXPERIENCE_RUNTIME_CLOSURE_V3", "YUJIAN_ANDROID_DET_FISH_V03_PRODUCTION_RELEASE_AND_RUNTIME_INTEGRATION_V1"]
+    name: Feature Implementation
+    entry_condition: Required contracts and engineering foundation exist.
+    exit_condition: Release-scope feature implementation reaches executable acceptance tasks.
+    release_scope: PRIMARY_PLUS_SECONDARY
+    feature_refs:
+    - home_normal_v1
+    - record_date_v2
+    - share_templates_v1
+    - auth_register_v2
+    task_refs:
+    - P6-01
+    - P6-02
+    - P6-03
+    - P6-04
+    - YUJIAN_NH01_ANDROID_FROZEN_V22_IMPLEMENTATION_REPAIR_WORK_B_V1
+    - YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1
+    - YUJIAN_NH01_LAKE_LIGHT_VISUAL_RESPONSIVE_CLOSURE_V1
+    - YUJIAN_NH01_POPULATED_HOME_RESPONSIVE_HIFI_V4
+    - YUJIAN_ANDROID_FISH_CATCH_EFFECT01_UPWARD_SCAN_SHAKE_V1
+    - YUJIAN_ANDROID_AISTUDIO_PERIMETER_SHADER_PORT_V1
+    - YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1
+    - YUJIAN_ANDROID_RECOGNITION_RUNTIME_ROOT_CAUSE_AND_FULL_FLOW_REPAIR_V2
+    - YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1
+    - YUJIAN_26KF_TRUE_RECOGNITION_TO_RESULT_END_TO_END_CLOSURE_P0_V1_1
+    - YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2
+    - YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2_R1
+    - YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3
+    - YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
+    - YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1
+    - YUJIAN_UNIFIED_WATERLIGHT_A02_CORE_COMPONENT_V1
+    - YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1
+    - YUJIAN_LAKE_GLASS_V2_OPEN_SOURCE_SHADER_REUSE_V1
+    - YUJIAN_ORB_WATERLIGHT_WEB_ANDROID_FULL_LIFECYCLE_V3
+    - YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1
+    - YUJIAN_WP2_13_STAGE_RECOGNITION_EXPERIENCE_RUNTIME_CLOSURE_V3
+    - YUJIAN_ANDROID_DET_FISH_V03_PRODUCTION_RELEASE_AND_RUNTIME_INTEGRATION_V1
   P7:
-    name: "Integration / Full Surface"
-    entry_condition: "Feature implementation is executable."
-    exit_condition: "Primary journey and required dependent surfaces integrate without unresolved release-scope P0/P1 blockers."
-    release_scope: "PRIMARY_RELEASE"
-    feature_refs: ["fish_record_detail_v2", "fish_memory_bside_v1", "my_catches_v2", "fish_guide_v2", "account_privacy_v1"]
-    task_refs: ["P7-01", "P7-02", "P7-03"]
+    name: Integration / Full Surface
+    entry_condition: Feature implementation is executable.
+    exit_condition: Primary journey and required dependent surfaces integrate without unresolved release-scope P0/P1
+      blockers.
+    release_scope: PRIMARY_RELEASE
+    feature_refs:
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
+    task_refs:
+    - P7-01
+    - P7-02
+    - P7-03
   P8:
-    name: "QA / Runtime / Evidence"
-    entry_condition: "P5 PASS and executable feature baseline available."
-    exit_condition: "Exact-head runtime, J01-J20, visual/motion/accessibility evidence and APK provenance are accepted for the claimed scope."
-    release_scope: "PRIMARY_RELEASE"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1", "auth_login_v2", "fish_guide_v2"]
-    task_refs: ["N001", "N002", "N003", "N004", "N005", "N006", "N007", "N008"]
+    name: QA / Runtime / Evidence
+    entry_condition: P5 PASS and executable feature baseline available.
+    exit_condition: Exact-head runtime, J01-J20, visual/motion/accessibility evidence and APK provenance are accepted
+      for the claimed scope.
+    release_scope: PRIMARY_RELEASE
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    - auth_login_v2
+    - fish_guide_v2
+    task_refs:
+    - N001
+    - N002
+    - N003
+    - N004
+    - N005
+    - N006
+    - N007
+    - N008
+    - YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
   P9:
-    name: "Release / APK Delivery"
-    entry_condition: "All release-scope P8 gates PASS and no unresolved P0/P1 blocker."
-    exit_condition: "Exact release APK provenance is verified and human release authorization is recorded."
-    release_scope: "PRIMARY_RELEASE"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    task_refs: ["P9-01", "N009"]
-
+    name: Release / APK Delivery
+    entry_condition: All release-scope P8 gates PASS and no unresolved P0/P1 blocker.
+    exit_condition: Exact release APK provenance is verified and human release authorization is recorded.
+    release_scope: PRIMARY_RELEASE
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    task_refs:
+    - P9-01
+    - N009
 state_machine:
   task_states:
-    - "READY"
-    - "WAITING"
-    - "RUNNING"
-    - "VALIDATING"
-    - "FAIL"
-    - "RECOVERING"
-    - "BLOCKED"
-    - "PASS"
-    - "CLOSED"
-    - "FINAL_GATE"
-    - "CANCELLED"
+  - READY
+  - WAITING
+  - RUNNING
+  - VALIDATING
+  - FAIL
+  - RECOVERING
+  - BLOCKED
+  - PASS
+  - CLOSED
+  - FINAL_GATE
+  - CANCELLED
   queue_status_labels:
-    - "READY"
-    - "WAITING_FOR_DEPENDENCIES"
-    - "PARALLEL"
-    - "FINAL_GATE"
-    - "BLOCKED"
+  - READY
+  - WAITING_FOR_DEPENDENCIES
+  - PARALLEL
+  - FINAL_GATE
+  - BLOCKED
   phase_states:
-    - "NOT_STARTED"
-    - "READY"
-    - "IN_PROGRESS"
-    - "BLOCKED"
-    - "PASS"
-    - "FINAL_GATE"
+  - NOT_STARTED
+  - READY
+  - IN_PROGRESS
+  - BLOCKED
+  - PASS
+  - FINAL_GATE
   terminal_states:
-    task: ["CLOSED", "CANCELLED"]
-    release: ["COMPLETE", "COMPLETE_WITH_BLOCKED_INFRA", "BLOCKED_PRODUCT", "BLOCKED_DEPENDENCY"]
+    task:
+    - CLOSED
+    - CANCELLED
+    release:
+    - COMPLETE
+    - COMPLETE_WITH_BLOCKED_INFRA
+    - BLOCKED_PRODUCT
+    - BLOCKED_DEPENDENCY
   transitions:
     READY_to_RUNNING:
-      when: "All task dependencies are PASS/CLOSED, no named blocker is OPEN, and the task is within authorized scope."
+      when: All task dependencies are PASS/CLOSED, no named blocker is OPEN, and the task is within authorized scope.
     WAITING_to_READY:
-      when: "All dependency tasks are PASS/CLOSED and required blockers are closed."
+      when: All dependency tasks are PASS/CLOSED and required blockers are closed.
     RUNNING_to_VALIDATING:
-      when: "Implementation/execution step has produced the declared outputs."
+      when: Implementation/execution step has produced the declared outputs.
     VALIDATING_to_PASS:
-      when: "All required assertions and evidence gates pass on the exact claimed SHA."
+      when: All required assertions and evidence gates pass on the exact claimed SHA.
     VALIDATING_to_FAIL:
-      when: "A required assertion fails and the failure is attributable to the task scope."
+      when: A required assertion fails and the failure is attributable to the task scope.
     VALIDATING_to_BLOCKED:
-      when: "Execution cannot continue because a named dependency, infrastructure condition, frozen-source conflict, or human decision is required."
+      when: Execution cannot continue because a named dependency, infrastructure condition, frozen-source conflict,
+        or human decision is required.
     FAIL_to_RECOVERING:
-      when: "Failure is retryable and retry_count < retry_budget."
+      when: Failure is retryable and retry_count < retry_budget.
     RECOVERING_to_RUNNING:
-      when: "A bounded corrective action is recorded and the retry checkpoint is durable."
+      when: A bounded corrective action is recorded and the retry checkpoint is durable.
     RECOVERING_to_BLOCKED:
-      when: "The failure is non-retryable, retry budget is exhausted, or a dependency is required."
+      when: The failure is non-retryable, retry budget is exhausted, or a dependency is required.
     PASS_to_CLOSED:
-      when: "Task outputs, evidence, state update and Git checkpoint are durable."
+      when: Task outputs, evidence, state update and Git checkpoint are durable.
     FINAL_GATE_to_CLOSED:
-      when: "Human release authorization is recorded and release package is complete."
+      when: Human release authorization is recorded and release package is complete.
   forbidden_transitions:
-    - "WAITING -> PASS"
-    - "BLOCKED -> PASS"
-    - "FAIL -> PASS without VALIDATING"
-    - "PASS -> PASS on a different source SHA without revalidation"
-    - "P8 -> P9 when any required release gate is not PASS"
-    - "any state -> RELEASE without N009 human authorization"
-
+  - WAITING -> PASS
+  - BLOCKED -> PASS
+  - FAIL -> PASS without VALIDATING
+  - PASS -> PASS on a different source SHA without revalidation
+  - P8 -> P9 when any required release gate is not PASS
+  - any state -> RELEASE without N009 human authorization
 blocker_semantics:
-  blockers_compatibility_field: "Legacy combined blocker index; entry_blockers and target_blockers are authoritative for task execution."
-  entry_blockers: "A named prerequisite that must be CLOSED before the task can enter RUNNING."
-  target_blockers: "A named blocker the task is explicitly intended to close; it may remain OPEN while the task is READY/RUNNING."
-  target_only_task_rule: "An OPEN target_blocker does not force BLOCKED."
-  entry_blocker_rule: "Any OPEN entry_blocker forces WAITING or BLOCKED."
-  n001_target: ["B001"]
-  n002_target: ["B002"]
-  n004_target: ["B003", "B004"]
-  n007_target: ["B006"]
-  n010_target_and_entry: ["B008"]
-
-known_blocker_ids: ["B001", "B002", "B003", "B004", "B005", "B006", "B007", "B008", "B009"]
-
+  blockers_compatibility_field: Legacy combined blocker index; entry_blockers and target_blockers are authoritative
+    for task execution.
+  entry_blockers: A named prerequisite that must be CLOSED before the task can enter RUNNING.
+  target_blockers: A named blocker the task is explicitly intended to close; it may remain OPEN while the task is
+    READY/RUNNING.
+  target_only_task_rule: An OPEN target_blocker does not force BLOCKED.
+  entry_blocker_rule: Any OPEN entry_blocker forces WAITING or BLOCKED.
+  n001_target:
+  - B001
+  n002_target:
+  - B002
+  n004_target:
+  - B003
+  - B004
+  n007_target:
+  - B006
+  n010_target_and_entry:
+  - B008
+  b011_target:
+  - B011
+known_blocker_ids:
+- B001
+- B002
+- B003
+- B004
+- B005
+- B006
+- B007
+- B008
+- B009
+- B010
+- B011
 retry_policy:
   initial_attempt: 1
   automatic_repairs: 2
   maximum_attempts: 3
-  retry_key: "task_id + source_sha + gate_id"
+  retry_key: task_id + source_sha + gate_id
   preserve_failed_evidence: true
   on_exhaustion:
-    PRODUCT: "BLOCKED_PRODUCT"
-    DEPENDENCY: "BLOCKED_DEPENDENCY"
-    INFRASTRUCTURE: "COMPLETE_WITH_BLOCKED_INFRA"
-    EVIDENCE: "BLOCKED_PRODUCT"
-    CONFLICT: "BLOCKED_DEPENDENCY"
+    PRODUCT: BLOCKED_PRODUCT
+    DEPENDENCY: BLOCKED_DEPENDENCY
+    INFRASTRUCTURE: COMPLETE_WITH_BLOCKED_INFRA
+    EVIDENCE: BLOCKED_PRODUCT
+    CONFLICT: BLOCKED_DEPENDENCY
   no_unbounded_retry: true
-
 checkpoint_contract:
   required_fields:
-    - "task_id"
-    - "phase"
-    - "feature_refs"
-    - "journey_refs"
-    - "status"
-    - "queue_status"
-    - "source_sha"
-    - "branch"
-    - "retry_count"
-    - "retry_budget"
-    - "last_attempt"
-    - "failure_class"
-    - "recovery_action"
-    - "human_required"
-    - "dependencies"
-    - "blockers"
-    - "evidence_required"
-    - "evidence_observed"
-    - "completion"
-    - "next_action"
-  checkpoint_rule: "Persist a checkpoint after each state transition that changes execution, evidence, blocker or source SHA."
-
+  - task_id
+  - phase
+  - feature_refs
+  - journey_refs
+  - status
+  - queue_status
+  - source_sha
+  - branch
+  - retry_count
+  - retry_budget
+  - last_attempt
+  - failure_class
+  - recovery_action
+  - human_required
+  - dependencies
+  - blockers
+  - evidence_required
+  - evidence_observed
+  - completion
+  - next_action
+  checkpoint_rule: Persist a checkpoint after each state transition that changes execution, evidence, blocker or
+    source SHA.
 evidence_gate:
   exact_sha_required: true
   required_provenance:
-    - "source_sha"
-    - "workflow_run_id"
-    - "device_or_runner"
-    - "test_suite"
-    - "apk_artifact"
-    - "apk_sha256_when_verified"
+  - source_sha
+  - workflow_run_id
+  - device_or_runner
+  - test_suite
+  - apk_artifact
+  - apk_sha256_when_verified
   acceptance_layers:
-    - "static_validation"
-    - "build"
-    - "unit_test"
-    - "android_test_compile"
-    - "apk_packaging"
-    - "device_runtime"
-    - "visual_geometry"
-    - "motion_accessibility"
-    - "journey_e2e"
-    - "release_provenance"
+  - static_validation
+  - build
+  - unit_test
+  - android_test_compile
+  - apk_packaging
+  - device_runtime
+  - visual_geometry
+  - motion_accessibility
+  - journey_e2e
+  - release_provenance
   shortcut_rules:
-    - "Build PASS does not imply Runtime PASS."
-    - "Unit PASS does not imply Journey PASS."
-    - "Historical PASS does not imply Current PASS."
-    - "Artifact existence does not imply Release Ready."
-    - "AI/agent statement does not imply Evidence."
-
+  - Build PASS does not imply Runtime PASS.
+  - Unit PASS does not imply Journey PASS.
+  - Historical PASS does not imply Current PASS.
+  - Artifact existence does not imply Release Ready.
+  - AI/agent statement does not imply Evidence.
 parallelism:
   allowed:
-    - "N004 may run in parallel with N001 when its own inputs are available."
-    - "Independent evidence collection may run in parallel after its producing gate is available."
-    - "Secondary feature closure may proceed while primary runtime is blocked when it does not mutate the blocked dependency."
-    - "W6-A Login module work may run in parallel with W5 only for Login-owned authority mapping, candidate profile, renderer, Inspector, and independent browser evidence after W3 and W4; shared Design Manager routing, cross-page integration, W6 completion, and visual acceptance remain blocked on W5."
+  - N004 may run in parallel with N001 when its own inputs are available.
+  - Independent evidence collection may run in parallel after its producing gate is available.
+  - Secondary feature closure may proceed while primary runtime is blocked when it does not mutate the blocked dependency.
+  - W6-A Login module work may run in parallel with W5 only for Login-owned authority mapping, candidate profile,
+    renderer, Inspector, and independent browser evidence after W3 and W4; shared Design Manager routing, cross-page
+    integration, W6 completion, and visual acceptance remain blocked on W5.
   forbidden:
-    - "N002 may not bypass N001; N003 may not bypass N001 or N010."
-    - "P9 may not bypass N001-N008."
-    - "A task may not execute while a named prerequisite is WAITING or BLOCKED."
-    - "Parallel work may not modify frozen authorities or backend/API/database contracts without explicit scope."
-
+  - N002 may not bypass N001; N003 may not bypass N001 or N010.
+  - P9 may not bypass N001-N008.
+  - A task may not execute while a named prerequisite is WAITING or BLOCKED.
+  - Parallel work may not modify frozen authorities or backend/API/database contracts without explicit scope.
 feature_closure_rollup:
   home_empty_v2:
-    task_id: "FT-home_empty_v2"
-    phase: "P8"
-    depends_on: ["N001"]
+    task_id: FT-home_empty_v2
+    phase: P8
+    depends_on:
+    - N001
   home_normal_v1:
-    task_id: "FT-home_normal_v1"
-    phase: "P8"
-    depends_on: ["NH01-RESPONSIVE-PREVIEW-V2", "YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1", "YUJIAN_NH01_LAKE_LIGHT_VISUAL_RESPONSIVE_CLOSURE_V1"]
+    task_id: FT-home_normal_v1
+    phase: P8
+    depends_on:
+    - NH01-RESPONSIVE-PREVIEW-V2
+    - YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1
+    - YUJIAN_NH01_LAKE_LIGHT_VISUAL_RESPONSIVE_CLOSURE_V1
   record_date_v2:
-    task_id: "FT-record_date_v2"
-    phase: "P6"
+    task_id: FT-record_date_v2
+    phase: P6
   recognition_flow_v1_2:
-    task_id: "FT-recognition_flow_v1_2"
-    phase: "P8"
-    depends_on: ["N001", "N010"]
+    task_id: FT-recognition_flow_v1_2
+    phase: P8
+    depends_on:
+    - N001
+    - N010
   recognition_result_v1:
-    task_id: "FT-recognition_result_v1"
-    phase: "P8"
-    depends_on: ["N001", "N002", "N007"]
+    task_id: FT-recognition_result_v1
+    phase: P8
+    depends_on:
+    - N001
+    - N002
+    - N007
   fish_record_detail_v2:
-    task_id: "FT-fish_record_detail_v2"
-    phase: "P7"
-    depends_on: ["N003"]
+    task_id: FT-fish_record_detail_v2
+    phase: P7
+    depends_on:
+    - N003
   share_templates_v1:
-    task_id: "FT-share_templates_v1"
-    phase: "P6"
+    task_id: FT-share_templates_v1
+    phase: P6
   fish_memory_bside_v1:
-    task_id: "FT-fish_memory_bside_v1"
-    phase: "P7"
-    depends_on: ["N003"]
+    task_id: FT-fish_memory_bside_v1
+    phase: P7
+    depends_on:
+    - N003
   my_catches_v2:
-    task_id: "FT-my_catches_v2"
-    phase: "P7"
+    task_id: FT-my_catches_v2
+    phase: P7
   fish_guide_v2:
-    task_id: "FT-fish_guide_v2"
-    phase: "P7"
+    task_id: FT-fish_guide_v2
+    phase: P7
   account_privacy_v1:
-    task_id: "FT-account_privacy_v1"
-    phase: "P7"
+    task_id: FT-account_privacy_v1
+    phase: P7
   auth_login_v2:
-    task_id: "FT-auth_login_v2"
-    phase: "P8"
-    depends_on: ["N001"]
+    task_id: FT-auth_login_v2
+    phase: P8
+    depends_on:
+    - N001
   auth_register_v2:
-    task_id: "FT-auth_register_v2"
-    phase: "P6"
+    task_id: FT-auth_register_v2
+    phase: P6
   profile_edit_v1:
-    task_id: "FT-profile_edit_v1"
-    phase: "P8"
-    depends_on: ["N001"]
+    task_id: FT-profile_edit_v1
+    phase: P8
+    depends_on:
+    - N001
   user_agreement_v1:
-    task_id: "FT-user_agreement_v1"
-    phase: "P8"
-    depends_on: ["N001"]
-
+    task_id: FT-user_agreement_v1
+    phase: P8
+    depends_on:
+    - N001
 tasks:
   P0-01:
-    phase: "P0"
-    priority: "P0"
-    owner: "Product"
+    phase: P0
+    priority: P0
+    owner: Product
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["frozen_product_decisions"]
-    completion: "Product Goal / Decisions frozen."
+    evidence_required:
+    - frozen_product_decisions
+    completion: Product Goal / Decisions frozen.
     human_required: false
   P1-01:
-    phase: "P1"
-    priority: "P0"
-    owner: "Product"
-    feature_refs: ["home_empty_v2", "recognition_flow_v1_2", "recognition_result_v1", "home_normal_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["P0-01"]
+    phase: P1
+    priority: P0
+    owner: Product
+    feature_refs:
+    - home_empty_v2
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - home_normal_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - P0-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["master_flow_35_nodes_56_edges", "J01-J20_route"]
-    completion: "Product Master Flow / State Model frozen."
+    evidence_required:
+    - master_flow_35_nodes_56_edges
+    - J01-J20_route
+    completion: Product Master Flow / State Model frozen.
     human_required: false
   P2-01:
-    phase: "P2"
-    priority: "P0"
-    owner: "Product"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1", "home_empty_v2", "home_normal_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["P1-01"]
+    phase: P2
+    priority: P0
+    owner: Product
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - home_empty_v2
+    - home_normal_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - P1-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["primary_journey_contracts"]
-    completion: "Primary recognition journey contracts are frozen."
+    evidence_required:
+    - primary_journey_contracts
+    completion: Primary recognition journey contracts are frozen.
     human_required: false
   P2-02:
-    phase: "P2"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["record_date_v2", "share_templates_v1", "my_catches_v2", "fish_guide_v2", "account_privacy_v1"]
+    phase: P2
+    priority: P1
+    owner: Work
+    feature_refs:
+    - record_date_v2
+    - share_templates_v1
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
     journey_refs: []
-    depends_on: ["P2-01"]
+    depends_on:
+    - P2-01
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["secondary_contract_closure"]
-    completion: "Secondary product contracts closed for expanded release scope."
+    target_blockers:
+    - B007
+    evidence_required:
+    - secondary_contract_closure
+    completion: Secondary product contracts closed for expanded release scope.
     human_required: false
   P3-01:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["home_empty_v2", "recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J01-J16"]
-    depends_on: ["P2-01"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - home_empty_v2
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J01-J16
+    depends_on:
+    - P2-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["shared_foundation_7_of_7", "page_contracts_capture_processing_result"]
-    completion: "Shared Foundation and core Capture/Processing/Result contracts frozen."
+    evidence_required:
+    - shared_foundation_7_of_7
+    - page_contracts_capture_processing_result
+    completion: Shared Foundation and core Capture/Processing/Result contracts frozen.
     human_required: false
   P3-02:
-    phase: "P3"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_normal_v1", "recognition_result_v1"]
-    journey_refs: ["J11-J18"]
-    depends_on: ["P3-01", "NH01-RESPONSIVE-CONTRACT-V2", "NH01-RESPONSIVE-PREVIEW-V2"]
+    phase: P3
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    - recognition_result_v1
+    journey_refs:
+    - J11-J18
+    depends_on:
+    - P3-01
+    - NH01-RESPONSIVE-CONTRACT-V2
+    - NH01-RESPONSIVE-PREVIEW-V2
     entry_blockers: []
-    target_blockers: ["B003", "B004", "B006"]
-    evidence_required: ["hero_F01-F08_provenance", "camera_mask_runtime_parity", "phase_3b_provenance_resolution", "design_manager_shared_page_layer_contract", "nh01_page_owned_layer_map_and_authority_binding", "non_nh01_fixture_shell_independence", "workspace_view_back_forward_refresh_direct_route", "existing_asset_navigation_viewport_governance_checks"]
-    completion: "Normal Home and Recognition Result design/runtime provenance blockers closed. NH01 Design Manager workspace also satisfies the shared page-layer contract with a non-NH01 shell-independence fixture and exact-SHA browser-history evidence; other pages remain opt-in."
+    target_blockers:
+    - B003
+    - B004
+    - B006
+    evidence_required:
+    - hero_F01-F08_provenance
+    - camera_mask_runtime_parity
+    - phase_3b_provenance_resolution
+    - design_manager_shared_page_layer_contract
+    - nh01_page_owned_layer_map_and_authority_binding
+    - non_nh01_fixture_shell_independence
+    - workspace_view_back_forward_refresh_direct_route
+    - existing_asset_navigation_viewport_governance_checks
+    completion: Normal Home and Recognition Result design/runtime provenance blockers closed. NH01 Design Manager
+      workspace also satisfies the shared page-layer contract with a non-NH01 shell-independence fixture and exact-SHA
+      browser-history evidence; other pages remain opt-in.
     human_required: false
   P3-03:
-    phase: "P3"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J04"]
-    depends_on: ["P3-01"]
+    phase: P3
+    priority: P1
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J04
+    depends_on:
+    - P3-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["P01_png_sha", "P02_png_sha", "P03_png_sha", "design_governance_pass"]
-    completion: "Three-page First Capture Guide frozen binaries are restored and registered; Design Governance remains the acceptance gate."
+    evidence_required:
+    - P01_png_sha
+    - P02_png_sha
+    - P03_png_sha
+    - design_governance_pass
+    completion: Three-page First Capture Guide frozen binaries are restored and registered; Design Governance remains
+      the acceptance gate.
     human_required: false
   P3-04:
-    phase: "P3"
-    priority: "P1"
-    owner: "Design"
-    feature_refs: ["fish_memory_bside_v1", "record_date_v2", "share_templates_v1", "my_catches_v2", "fish_guide_v2", "account_privacy_v1"]
+    phase: P3
+    priority: P1
+    owner: Design
+    feature_refs:
+    - fish_memory_bside_v1
+    - record_date_v2
+    - share_templates_v1
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
     journey_refs: []
-    depends_on: ["P2-02"]
+    depends_on:
+    - P2-02
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["secondary_surface_contracts"]
-    completion: "Secondary design contracts and child surfaces are closed for expanded scope."
+    target_blockers:
+    - B007
+    evidence_required:
+    - secondary_surface_contracts
+    completion: Secondary design contracts and child surfaces are closed for expanded scope.
     human_required: false
   P3-05:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J07-J16"]
-    depends_on: ["P3-01"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J07-J16
+    depends_on:
+    - P3-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["swos_optical_contract_v1", "processing_result_continuity_v1", "rr09_v3_contract", "authority_reference_sync", "android_stage1_gap_report", "swos_contract_validation"]
-    completion: "Versioned SWOS/Processing/RR09 authorities and control-plane references are synchronized; Android runtime remains a Stage 1 gate."
+    evidence_required:
+    - swos_optical_contract_v1
+    - processing_result_continuity_v1
+    - rr09_v3_contract
+    - authority_reference_sync
+    - android_stage1_gap_report
+    - swos_contract_validation
+    completion: Versioned SWOS/Processing/RR09 authorities and control-plane references are synchronized; Android
+      runtime remains a Stage 1 gate.
     human_required: false
-    gate_id: "G-SWOS-PHASE0-CONTRACT"
+    gate_id: G-SWOS-PHASE0-CONTRACT
   P3-06:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J07-J16"]
-    depends_on: ["P3-05"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J07-J16
+    depends_on:
+    - P3-05
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["web_hifi_contract_v2", "web_hifi_machine_contracts", "web_hifi_gap_matrix", "web_hifi_validator", "design_manager_navigation", "private_visual_reference_sha_dimensions", "private_pixel_baseline_freeze_record", "baseline_exact_sha_and_dimensions", "local_memory_comparison_protocol", "local_viewer_browser_evidence", "visual_reference_component_mapping", "publication_exclusion_gate", "fishtrace_sites_web_interaction_contract_v1", "fishtrace_sites_web_interaction_machine_contract", "fishtrace_sites_web_acceptance_matrix", "sites_scope_separation_from_yujian_web_pr177"]
-    completion: "Yujian Web V2 remains adopted for its own product scope; the user-approved FishTrace Sites V1 flow is registered as a separate Sites-only layout/interaction authority. The Sites contract freeze does not imply runtime visual acceptance, model/Mask qualification or deployment PASS."
+    evidence_required:
+    - web_hifi_contract_v2
+    - web_hifi_machine_contracts
+    - web_hifi_gap_matrix
+    - web_hifi_validator
+    - design_manager_navigation
+    - private_visual_reference_sha_dimensions
+    - private_pixel_baseline_freeze_record
+    - baseline_exact_sha_and_dimensions
+    - local_memory_comparison_protocol
+    - local_viewer_browser_evidence
+    - visual_reference_component_mapping
+    - publication_exclusion_gate
+    - fishtrace_sites_web_interaction_contract_v1
+    - fishtrace_sites_web_interaction_machine_contract
+    - fishtrace_sites_web_acceptance_matrix
+    - sites_scope_separation_from_yujian_web_pr177
+    completion: Yujian Web V2 remains adopted for its own product scope; the user-approved FishTrace Sites V1 flow
+      is registered as a separate Sites-only layout/interaction authority. The Sites contract freeze does not imply
+      runtime visual acceptance, model/Mask qualification or deployment PASS.
     human_required: false
-    gate_id: "G-WEB-HIFI-CONTRACT"
+    gate_id: G-WEB-HIFI-CONTRACT
   P3-07:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J07-J16"]
-    depends_on: ["P3-06"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J07-J16
+    depends_on:
+    - P3-06
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["swos_web_hifi_motion_technical_contract_v1_0", "swos_web_hifi_motion_machine_contract", "existing_sam_pipeline_reuse_binding", "design_manager_route", "live_product_source_sha_audit", "playable_browser_demo_evidence", "nine_viewport_visual_matrix", "browser_frame_time_performance_report", "production_mask_qualification_boundary"]
-    completion: "SWOS Web playable-motion implementation contract and machine authority are registered in Design Manager and synchronized with Web V2, SWOS 15-frame/shared-photo contracts and RR09 V3. Reuse the existing SAM experiment pipeline without duplication. Browser playback, production Mask and visual/performance acceptance remain separate evidence gates."
+    evidence_required:
+    - swos_web_hifi_motion_technical_contract_v1_0
+    - swos_web_hifi_motion_machine_contract
+    - existing_sam_pipeline_reuse_binding
+    - design_manager_route
+    - live_product_source_sha_audit
+    - playable_browser_demo_evidence
+    - nine_viewport_visual_matrix
+    - browser_frame_time_performance_report
+    - production_mask_qualification_boundary
+    completion: SWOS Web playable-motion implementation contract and machine authority are registered in Design
+      Manager and synchronized with Web V2, SWOS 15-frame/shared-photo contracts and RR09 V3. Reuse the existing
+      SAM experiment pipeline without duplication. Browser playback, production Mask and visual/performance acceptance
+      remain separate evidence gates.
     human_required: false
-    gate_id: "G-SWOS-WEB-HIFI-MOTION-V1"
+    gate_id: G-SWOS-WEB-HIFI-MOTION-V1
   NH01-RESPONSIVE-CONTRACT-V2:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["P3-01"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - P3-01
     entry_blockers: []
-    target_blockers: ["B003", "B004"]
-    evidence_required: ["responsive_layout_schema", "responsive_authority_crosswalk", "logical_band_surplus_formula", "canonical_gate_registry_sync"]
-    completion: "NH01 Responsive Layout V2 machine contract, schema and crosswalk are structurally valid and registered without reusing canonical SWOS P3 gate IDs."
+    target_blockers:
+    - B003
+    - B004
+    evidence_required:
+    - responsive_layout_schema
+    - responsive_authority_crosswalk
+    - logical_band_surplus_formula
+    - canonical_gate_registry_sync
+    completion: NH01 Responsive Layout V2 machine contract, schema and crosswalk are structurally valid and registered
+      without reusing canonical SWOS P3 gate IDs.
     human_required: false
-    gate_id: "G-NH01-RESPONSIVE-CONTRACT-V2"
+    gate_id: G-NH01-RESPONSIVE-CONTRACT-V2
   NH01-RESPONSIVE-PREVIEW-V2:
-    phase: "P3"
-    priority: "P0"
-    owner: "Design"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["NH01-RESPONSIVE-CONTRACT-V2"]
+    phase: P3
+    priority: P0
+    owner: Design
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - NH01-RESPONSIVE-CONTRACT-V2
     entry_blockers: []
-    target_blockers: ["B003", "B004"]
-    evidence_required: ["existing_design_manager_candidate_deployment", "browser_viewport_font_boundary_matrix", "illustrative_media_manifest_integrity", "geometry_stable_media_failure_fallback", "exact_source_sha"]
-    completion: "The existing NH01 Design Manager route consumes the V2 machine contract and passes its exact-source fixed, wide, non-anchor, font-scale, and boundary browser matrix. Generated illustrative media authenticity/provenance is outside layout freeze; failed or missing media must not change geometry or block the layout gate."
+    target_blockers:
+    - B003
+    - B004
+    evidence_required:
+    - existing_design_manager_candidate_deployment
+    - browser_viewport_font_boundary_matrix
+    - illustrative_media_manifest_integrity
+    - geometry_stable_media_failure_fallback
+    - exact_source_sha
+    completion: The existing NH01 Design Manager route consumes the V2 machine contract and passes its exact-source
+      fixed, wide, non-anchor, font-scale, and boundary browser matrix. Generated illustrative media authenticity/provenance
+      is outside layout freeze; failed or missing media must not change geometry or block the layout gate.
     human_required: false
-    gate_id: "G-NH01-RESPONSIVE-PREVIEW-V2"
+    gate_id: G-NH01-RESPONSIVE-PREVIEW-V2
   P4-01:
-    phase: "P4"
-    priority: "P0"
-    owner: "Architecture"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J03-J16"]
-    depends_on: ["P2-01"]
+    phase: P4
+    priority: P0
+    owner: Architecture
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J03-J16
+    depends_on:
+    - P2-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["backend_api_database_contract_protection"]
-    completion: "Current Android acceptance is prohibited from silently changing backend/API/database contracts."
+    evidence_required:
+    - backend_api_database_contract_protection
+    completion: Current Android acceptance is prohibited from silently changing backend/API/database contracts.
     human_required: false
   P4-02:
-    phase: "P4"
-    priority: "P1"
-    owner: "Architecture"
-    feature_refs: ["record_date_v2", "share_templates_v1", "my_catches_v2", "fish_guide_v2", "account_privacy_v1"]
+    phase: P4
+    priority: P1
+    owner: Architecture
+    feature_refs:
+    - record_date_v2
+    - share_templates_v1
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
     journey_refs: []
-    depends_on: ["P4-01"]
+    depends_on:
+    - P4-01
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["secondary_data_contract_dependencies"]
-    completion: "Secondary data/API dependencies are explicitly closed or deferred."
+    target_blockers:
+    - B007
+    evidence_required:
+    - secondary_data_contract_dependencies
+    completion: Secondary data/API dependencies are explicitly closed or deferred.
     human_required: false
   P5-01:
-    phase: "P5"
-    priority: "P0"
-    owner: "Engineering"
+    phase: P5
+    priority: P0
+    owner: Engineering
     feature_refs: []
     journey_refs: []
-    depends_on: ["P4-01"]
+    depends_on:
+    - P4-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["build", "jvm", "android_test_compile", "lint", "asset_checks", "model_trace"]
-    completion: "Engineering foundation and CI checks are available."
+    evidence_required:
+    - build
+    - jvm
+    - android_test_compile
+    - lint
+    - asset_checks
+    - model_trace
+    completion: Engineering foundation and CI checks are available.
     human_required: false
   P5-02:
-    phase: "P5"
-    priority: "P0"
-    owner: "Work"
+    phase: P5
+    priority: P0
+    owner: Work
     feature_refs: []
-    journey_refs: ["J01-J20"]
-    depends_on: ["P5-01"]
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - P5-01
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["self_hosted_api28_runner"]
-    completion: "Authoritative API28 runner is available."
+    evidence_required:
+    - device_or_authorized_runtime_runner_only_when_required_by_task_gate
+    completion: An authoritative device/runtime runner is available when a Work gate requires device execution;
+      host unit tests, lint, AndroidTest compilation, and APK packaging do not depend on this task.
     human_required: false
   P5-03:
-    phase: "P5"
-    priority: "P0"
-    owner: "Engineering"
+    phase: P5
+    priority: P0
+    owner: Engineering
     feature_refs: []
     journey_refs: []
-    depends_on: ["P5-02"]
+    depends_on:
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["source_lock", "squash_snapshot_integrity", "module_dependency_graph", "resource_hash_manifest", "exact_head_build_and_tests", "debug_apk_provenance", "historical_failure_ledger_preserved", "main_owned_state_validated"]
-    completion: "Recent PR #346 implementation is preserved as one verified Mainline snapshot; Main-only governance, state provenance, module/resource integrity, required build/test evidence and Debug APK provenance are recorded without claiming unrun device/runtime gates."
+    evidence_required:
+    - source_lock
+    - squash_snapshot_integrity
+    - module_dependency_graph
+    - resource_hash_manifest
+    - exact_head_build_and_tests
+    - debug_apk_provenance
+    - historical_failure_ledger_preserved
+    - main_owned_state_validated
+    completion: 'Recent PR #346 implementation is preserved as one verified Mainline snapshot; Main-only governance,
+      state provenance, module/resource integrity, required build/test evidence and Debug APK provenance are recorded
+      without claiming unrun device/runtime gates.'
     human_required: false
   P6-01:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J04-J06"]
-    depends_on: ["P3-03", "P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J04-J06
+    depends_on:
+    - P3-03
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["first_use_guide_implementation", "P01_P02_P03_binary_integrity"]
-    completion: "Three-page First Capture Guide implementation and frozen teaching assets are ready for exact-head runtime."
+    evidence_required:
+    - first_use_guide_implementation
+    - P01_P02_P03_binary_integrity
+    completion: Three-page First Capture Guide implementation and frozen teaching assets are ready for exact-head
+      runtime.
     human_required: false
   P6-02:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["camera_capture_handoff", "recognition_processing_state_sequence"]
-    completion: "Recognition feature implementation is executable on the current baseline."
+    evidence_required:
+    - camera_capture_handoff
+    - recognition_processing_state_sequence
+    completion: Recognition feature implementation is executable on the current baseline.
     human_required: false
   YUJIAN_NH01_LAKE_LIGHT_VISUAL_RESPONSIVE_CLOSURE_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["NH01-RESPONSIVE-PREVIEW-V2", "YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - NH01-RESPONSIVE-PREVIEW-V2
+    - YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-NH01-LAKE-LIGHT-VISUAL-RESPONSIVE-CLOSURE-V1"
-    evidence_required: ["private_visual_reference_sha_and_publication_exclusion", "versioned_visual_authority_and_page_resource_binding", "design_manager_real_dom_visual_alignment", "nh01_v2_single_numeric_authority", "browser_core_and_font_matrix", "android_build_unit_lint_exact_sha", "57_case_api28_matrix_and_v22_baseline", "real_fish_record_pager_and_text_metadata_scenarios", "touch_area_and_safe_inset_measurements", "installable_debug_apk_sha256", "user_device_visual_acceptance_status"]
-    completion: "Close the user-selected NH01 Lake Light visual on the existing Design Manager DOM and Android Gemini route. Keep NH01 Responsive Layout V2 as the sole numeric source, preserve real FishRecord identity and runtime photography, and bind the private 229571.png reference by SHA without publishing its bytes. Require exact-source browser evidence, the existing V2 Android baseline plus the 57-case API 28 matrix, measured bounds/text/touch data, Android build/unit/Lint, and APK SHA provenance. Record physical-device visual acceptance separately; do not claim it before the product owner confirms on device."
+    gate_id: G-NH01-LAKE-LIGHT-VISUAL-RESPONSIVE-CLOSURE-V1
+    evidence_required:
+    - private_visual_reference_sha_and_publication_exclusion
+    - versioned_visual_authority_and_page_resource_binding
+    - design_manager_real_dom_visual_alignment
+    - nh01_v2_single_numeric_authority
+    - browser_core_and_font_matrix
+    - android_build_unit_lint_exact_sha
+    - 57_case_api28_matrix_and_v22_baseline
+    - real_fish_record_pager_and_text_metadata_scenarios
+    - touch_area_and_safe_inset_measurements
+    - installable_debug_apk_sha256
+    - user_device_visual_acceptance_status
+    completion: Close the user-selected NH01 Lake Light visual on the existing Design Manager DOM and Android Gemini
+      route. Keep NH01 Responsive Layout V2 as the sole numeric source, preserve real FishRecord identity and runtime
+      photography, and bind the private 229571.png reference by SHA without publishing its bytes. Require exact-source
+      browser evidence, the existing V2 Android baseline plus the 57-case API 28 matrix, measured bounds/text/touch
+      data, Android build/unit/Lint, and APK SHA provenance. Record physical-device visual acceptance separately;
+      do not claim it before the product owner confirms on device.
     human_required: true
-
   YUJIAN_NH01_POPULATED_HOME_RESPONSIVE_HIFI_V4:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["NH01-RESPONSIVE-PREVIEW-V2"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - NH01-RESPONSIVE-PREVIEW-V2
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-NH01-POPULATED-HOME-HIFI-V4-THREE-ROUND"
-    evidence_required: ["private_visual_reference_sha_and_publication_exclusion", "v2_1_single_numeric_authority_and_resource_binding", "native_compose_adaptive_v2_implementation", "debug_apk_unit_tests_and_android_test_apk_each_round", "api28_existing_emulator_full_matrix_each_round", "actual_runtime_screenshots_and_full_component_visual_diff_each_round", "hero_ratio_neighbor_geometry_s2_curves_and_m01_each_round", "interaction_navigation_orb_footer_visual_checks_each_round", "three_full_audit_fix_regression_reports", "complete_issue_register_and_final_closure_report", "debug_apk_sha256_and_exact_commit", "physical_device_acceptance_status_separate"]
-    completion: "Implement the user-approved NH01 populated-home high-fidelity V4 on the existing native Gemini ADAPTIVE_V2 route. Preserve all frozen geometry and data/photo semantics; register V4 page-local visual deltas in V2.1; execute at most three independent full runtime screenshot, visual-diff, batch-fix and full-regression rounds. Reuse the repository's existing API 28 AVD/runtime path; no separate API 28 OS compatibility certification or API 35/36 infrastructure is required. Mark unavailable emulator or physical-device checks BLOCKED and never claim completion from compilation alone."
+    gate_id: G-NH01-POPULATED-HOME-HIFI-V4-THREE-ROUND
+    evidence_required:
+    - private_visual_reference_sha_and_publication_exclusion
+    - v2_1_single_numeric_authority_and_resource_binding
+    - native_compose_adaptive_v2_implementation
+    - debug_apk_unit_tests_and_android_test_apk_each_round
+    - api28_existing_emulator_full_matrix_each_round
+    - actual_runtime_screenshots_and_full_component_visual_diff_each_round
+    - hero_ratio_neighbor_geometry_s2_curves_and_m01_each_round
+    - interaction_navigation_orb_footer_visual_checks_each_round
+    - three_full_audit_fix_regression_reports
+    - complete_issue_register_and_final_closure_report
+    - debug_apk_sha256_and_exact_commit
+    - physical_device_acceptance_status_separate
+    completion: Implement the user-approved NH01 populated-home high-fidelity V4 on the existing native Gemini ADAPTIVE_V2
+      route. Preserve all frozen geometry and data/photo semantics; register V4 page-local visual deltas in V2.1;
+      execute at most three independent full runtime screenshot, visual-diff, batch-fix and full-regression rounds.
+      Reuse the repository's existing API 28 AVD/runtime path; no separate API 28 OS compatibility certification
+      or API 35/36 infrastructure is required. Mark unavailable emulator or physical-device checks BLOCKED and never
+      claim completion from compilation alone.
     human_required: true
-
-
   YUJIAN_ANDROID_HOME_CAPTURE_ACTIVATION_CAMERA_RUNTIME_FULL_CLOSURE_V2:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
+    phase: P6
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["frozen_resource_hashes", "shared_capture_button", "home_activation_camera_continuity", "responsive_runtime_matrix", "camera_capture_zoom_flash_gallery", "exact_apk_startup_and_decode", "build_unit_lint", "physical_device_acceptance_status"]
-    completion: "Implement the user-approved 01-03 frozen Home, 750ms activation and mint Camera runtime using shared capture art, real CameraX and exact-source evidence. Do not change 04-10 or infer physical-device acceptance from emulator checks."
+    evidence_required:
+    - frozen_resource_hashes
+    - shared_capture_button
+    - home_activation_camera_continuity
+    - responsive_runtime_matrix
+    - camera_capture_zoom_flash_gallery
+    - exact_apk_startup_and_decode
+    - build_unit_lint
+    - physical_device_acceptance_status
+    completion: Implement the user-approved 01-03 frozen Home, 750ms activation and mint Camera runtime using shared
+      capture art, real CameraX and exact-source evidence. Do not change 04-10 or infer physical-device acceptance
+      from emulator checks.
     human_required: true
   YUJIAN_ANDROID_STARTUP_CRASH_RECOVERY_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
+    phase: P6
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["original_apk_startup_trace", "durable_uncaught_exception_report", "native_recovery_export", "focused_startup_smoke", "build_unit_lint"]
-    completion: "Diagnose the delivered APK launch crash, repair confirmed startup faults, preserve a native crash-report export path, and deliver a verified replacement package without claiming device acceptance from emulator evidence."
+    evidence_required:
+    - original_apk_startup_trace
+    - durable_uncaught_exception_report
+    - native_recovery_export
+    - focused_startup_smoke
+    - build_unit_lint
+    completion: Diagnose the delivered APK launch crash, repair confirmed startup faults, preserve a native crash-report
+      export path, and deliver a verified replacement package without claiming device acceptance from emulator evidence.
     human_required: false
   YUJIAN_ANDROID_PROCESSING_LAKE_ORB_PRESENTATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
+    phase: P6
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["processing_responsive_geometry", "same_photo_entry_handoff", "capture_button_orb_morph", "orb_motion_and_completion", "build_and_targeted_tests"]
-    completion: "Implement the approved mint Processing presentation, responsive contain photo, camera button-to-water-orb morph, continuous orb motion and existing RR09 handoff without changing inference semantics."
+    evidence_required:
+    - processing_responsive_geometry
+    - same_photo_entry_handoff
+    - capture_button_orb_morph
+    - orb_motion_and_completion
+    - build_and_targeted_tests
+    completion: Implement the approved mint Processing presentation, responsive contain photo, camera button-to-water-orb
+      morph, continuous orb motion and existing RR09 handoff without changing inference semantics.
     human_required: false
   YUJIAN_ANDROID_SHARED_CAPTURE_BUTTON_MOTION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
+    phase: P6
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["shared_button_rendering", "idle_three_phase_motion", "click_loop_minimum_1000ms", "preview_streaming_stability_handoff", "targeted_build_and_tests"]
-    completion: "Implement the shared capture button idle and click effects on home and camera, retaining geometry and haptic; stop the click loop after at least 1000ms only when the actual camera preview is stable. APK remains for a later combined delivery."
+    evidence_required:
+    - shared_button_rendering
+    - idle_three_phase_motion
+    - click_loop_minimum_1000ms
+    - preview_streaming_stability_handoff
+    - targeted_build_and_tests
+    completion: Implement the shared capture button idle and click effects on home and camera, retaining geometry
+      and haptic; stop the click loop after at least 1000ms only when the actual camera preview is stable. APK remains
+      for a later combined delivery.
     human_required: false
   YUJIAN_ANDROID_FISH_CATCH_EFFECT01_UPWARD_SCAN_SHAKE_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P3-05", "P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P3-05
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-EFFECT01-UPWARD-SCAN-SHAKE-V1"
-    evidence_required: ["frozen_effect01_parameter_contract", "native_equivalent_source_provenance", "shared_processing_clock_binding", "photo_session_lifecycle_regression_tests", "api28_canvas_compatibility", "build_unit_lint", "targeted_api28_runtime", "exact_head_apk_provenance"]
-    completion: "Integrate native Effect 01, the natural upward caustic surge and one photo shockwave into the existing Android recognition Processing scene; preserve event-gated Processing/RR09 authority and produce exact-head build, test, runtime and APK evidence. This task does not claim product-owner visual approval or release."
+    gate_id: G-ANDROID-EFFECT01-UPWARD-SCAN-SHAKE-V1
+    evidence_required:
+    - frozen_effect01_parameter_contract
+    - native_equivalent_source_provenance
+    - shared_processing_clock_binding
+    - photo_session_lifecycle_regression_tests
+    - api28_canvas_compatibility
+    - build_unit_lint
+    - targeted_api28_runtime
+    - exact_head_apk_provenance
+    completion: Integrate native Effect 01, the natural upward caustic surge and one photo shockwave into the existing
+      Android recognition Processing scene; preserve event-gated Processing/RR09 authority and produce exact-head
+      build, test, runtime and APK evidence. This task does not claim product-owner visual approval or release.
     human_required: false
   YUJIAN_ANDROID_AISTUDIO_FULL_PAGE_RESTORE_AND_MAIN_INTEGRATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J01", "J02", "J04", "J05", "J06", "J11", "J12", "J13", "J14", "J15", "J16"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J01
+    - J02
+    - J04
+    - J05
+    - J06
+    - J11
+    - J12
+    - J13
+    - J14
+    - J15
+    - J16
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-AISTUDIO-FULL-PAGE-RESTORE-V1"
-    evidence_required: ["zip_sha256_and_full_file_inventory", "w5_zip_main_three_way_restore_matrix", "empty_home_w5_anchor_motion_haptic_and_ripple", "first_capture_guide_p01_p02_p03_business_and_layout", "guide_candidate_assets_sha_dimensions_source_and_owner_decision", "high_result_zip_diff_frozen_comparison_and_pr294_preservation", "all_other_changed_page_and_shared_component_disposition", "unit_android_test_compile_lint", "api28_and_current_android_runtime_evidence", "responsive_font_lifecycle_and_cross_page_journey_matrix", "installable_debug_apk_sha256_and_source_sha", "exact_head_pr_and_main_merge_state", "unresolved_owner_decisions"]
-    completion: "Restore only verified AI Studio UI and motion improvements into current Android Main using the W5 geometry and current Main business/runtime contracts; preserve the 3-page guide, all current recognition/model/session behavior, PR #294 Orb/13-stage/RR09 changes and existing multi-layer ripple/haptic capability. Deliver complete file-level provenance, exact-head build/tests/runtime evidence and installable Debug APK. Keep unapproved guide imagery and unconfirmed bobber rotation out of Runtime; record owner decisions without blocking independent work."
+    gate_id: G-ANDROID-AISTUDIO-FULL-PAGE-RESTORE-V1
+    evidence_required:
+    - zip_sha256_and_full_file_inventory
+    - w5_zip_main_three_way_restore_matrix
+    - empty_home_w5_anchor_motion_haptic_and_ripple
+    - first_capture_guide_p01_p02_p03_business_and_layout
+    - guide_candidate_assets_sha_dimensions_source_and_owner_decision
+    - high_result_zip_diff_frozen_comparison_and_pr294_preservation
+    - all_other_changed_page_and_shared_component_disposition
+    - unit_android_test_compile_lint
+    - api28_and_current_android_runtime_evidence
+    - responsive_font_lifecycle_and_cross_page_journey_matrix
+    - installable_debug_apk_sha256_and_source_sha
+    - exact_head_pr_and_main_merge_state
+    - unresolved_owner_decisions
+    completion: 'Restore only verified AI Studio UI and motion improvements into current Android Main using the
+      W5 geometry and current Main business/runtime contracts; preserve the 3-page guide, all current recognition/model/session
+      behavior, PR #294 Orb/13-stage/RR09 changes and existing multi-layer ripple/haptic capability. Deliver complete
+      file-level provenance, exact-head build/tests/runtime evidence and installable Debug APK. Keep unapproved
+      guide imagery and unconfirmed bobber rotation out of Runtime; record owner decisions without blocking independent
+      work.'
     human_required: true
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
   YUJIAN_ANDROID_AISTUDIO_PERIMETER_SHADER_PORT_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P3-05", "P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P3-05
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-AISTUDIO-PERIMETER-SHADER-PORT-V1"
-    evidence_required: ["source_sha_provenance", "source_browser_dpr_css_and_render_dimensions", "coordinate_scale_mapping", "gles2_shader_compile_log", "perimeter_shader_and_16_node_parity", "two_stage_overlay_alpha_comparison", "shared_processing_clock_and_photo_session_binding", "photo_session_lifecycle_regression", "photo_and_model_input_invariance", "build_unit_android_test_compile_lint", "api28_device_runtime_and_recording", "seven_timestamp_source_android_comparison", "exact_head_apk_provenance"]
-    completion: "Port only the exact-source AI Studio four-sided perimeter shader and 16 perimeter nodes into the existing Android recognition PhotoSession; preserve the original photo transform and recognition path, prove the two-stage Overlay/alpha and source coordinate scale, and deliver exact-head API28 device/runtime and seven-frame comparison evidence. No bottom caustics, photo shockwave, fish reveal, or visual PASS without real-device comparison."
+    gate_id: G-ANDROID-AISTUDIO-PERIMETER-SHADER-PORT-V1
+    evidence_required:
+    - source_sha_provenance
+    - source_browser_dpr_css_and_render_dimensions
+    - coordinate_scale_mapping
+    - gles2_shader_compile_log
+    - perimeter_shader_and_16_node_parity
+    - two_stage_overlay_alpha_comparison
+    - shared_processing_clock_and_photo_session_binding
+    - photo_session_lifecycle_regression
+    - photo_and_model_input_invariance
+    - build_unit_android_test_compile_lint
+    - api28_device_runtime_and_recording
+    - seven_timestamp_source_android_comparison
+    - exact_head_apk_provenance
+    completion: Port only the exact-source AI Studio four-sided perimeter shader and 16 perimeter nodes into the
+      existing Android recognition PhotoSession; preserve the original photo transform and recognition path, prove
+      the two-stage Overlay/alpha and source coordinate scale, and deliver exact-head API28 device/runtime and seven-frame
+      comparison evidence. No bottom caustics, photo shockwave, fish reveal, or visual PASS without real-device
+      comparison.
     human_required: false
   YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1"
-    evidence_required: ["immutable_model_revision_license_and_sha256", "onnx_metadata_and_cpu_smoke", "photo_preprocessing_and_bbox_coordinate_parity", "one_encoder_embedding_reused_across_boxes", "full_resolution_mask_and_candidate_quality_evidence", "photo_session_cancellation_and_stale_result_isolation", "detector_classifier_and_result_invariance", "real_photo_positive_and_negative_cases", "offline_model_loading", "api28_runtime_diagnostics_and_installable_apk"]
-    completion: "Add local SlimSAM segmentation as an independent branch from the existing PhotoSession original photo and Detector BBOX; produce a separately attributable full-resolution pixel mask per valid box, reuse one image embedding per photo, preserve Detector/Classifier/Result behavior, and deliver exact-head model, CPU, offline and API28 evidence. No fake-mask fallback or production visual redesign."
+    gate_id: G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    evidence_required:
+    - immutable_model_revision_license_and_sha256
+    - onnx_metadata_and_cpu_smoke
+    - photo_preprocessing_and_bbox_coordinate_parity
+    - one_encoder_embedding_reused_across_boxes
+    - full_resolution_mask_and_candidate_quality_evidence
+    - photo_session_cancellation_and_stale_result_isolation
+    - detector_classifier_and_result_invariance
+    - real_photo_positive_and_negative_cases
+    - offline_model_loading
+    - api28_runtime_diagnostics_and_installable_apk
+    completion: Add local SlimSAM segmentation as an independent branch from the existing PhotoSession original
+      photo and Detector BBOX; produce a separately attributable full-resolution pixel mask per valid box, reuse
+      one image embedding per photo, preserve Detector/Classifier/Result behavior, and deliver exact-head model,
+      CPU, offline and API28 evidence. No fake-mask fallback or production visual redesign.
     human_required: false
   YUJIAN_ANDROID_RECOGNITION_RUNTIME_ROOT_CAUSE_AND_FULL_FLOW_REPAIR_V2:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1"
-    evidence_required: ["photo_compositor_diagnostic", "adaptive_stage_trace", "trusted_mask_and_gold_peak", "shared_photo_result_handoff", "debug_apk_sha256", "runtime_not_run_or_device_evidence"]
-    completion: "Repair the existing Android recognition photo compositor, adaptive visual stages, trusted SlimSAM gold and shared-photo RR09 handoff; deliver exact-head Debug APK. Native visual acceptance remains separate."
+    gate_id: G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    evidence_required:
+    - photo_compositor_diagnostic
+    - adaptive_stage_trace
+    - trusted_mask_and_gold_peak
+    - shared_photo_result_handoff
+    - debug_apk_sha256
+    - runtime_not_run_or_device_evidence
+    completion: Repair the existing Android recognition photo compositor, adaptive visual stages, trusted SlimSAM
+      gold and shared-photo RR09 handoff; deliver exact-head Debug APK. Native visual acceptance remains separate.
     human_required: false
   YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J05-J14"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J14
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-YUJIAN-26KF-SYSTEM-LEVEL-RECOVERY-V2-4-R1"
-    evidence_required: ["system_architecture_audit", "system_call_graph", "async_execution_matrix_csv", "async_execution_matrix_json", "state_ownership_matrix", "failure_root_cause_matrix", "model_memory_root_cause_report", "cross_layer_recovery_contract", "p0_repair_changelog", "regression_test_report", "apk_build_report", "work_final_report", "unit_test", "fault_injection", "sequential_attempts", "android_test_compile", "lint", "api36_runtime_or_blocked", "exact_head_debug_apk", "runtime_evidence_zip"]
-    completion: "Audit the current Main source across App lifecycle, recognition orchestration, model/native runtime, data ownership, 26KF stage/gates, result handoff and runtime evidence; fix only confirmed cross-layer P0 causes, bound every wait and terminal transition, preserve frozen contracts and identities, and deliver exact-head tests, Debug APK and honest runtime/evidence status."
+    gate_id: G-YUJIAN-26KF-SYSTEM-LEVEL-RECOVERY-V2-4-R1
+    evidence_required:
+    - system_architecture_audit
+    - system_call_graph
+    - async_execution_matrix_csv
+    - async_execution_matrix_json
+    - state_ownership_matrix
+    - failure_root_cause_matrix
+    - model_memory_root_cause_report
+    - cross_layer_recovery_contract
+    - p0_repair_changelog
+    - regression_test_report
+    - apk_build_report
+    - work_final_report
+    - unit_test
+    - fault_injection
+    - sequential_attempts
+    - android_test_compile
+    - lint
+    - api36_runtime_or_blocked
+    - exact_head_debug_apk
+    - runtime_evidence_zip
+    completion: Audit the current Main source across App lifecycle, recognition orchestration, model/native runtime,
+      data ownership, 26KF stage/gates, result handoff and runtime evidence; fix only confirmed cross-layer P0 causes,
+      bound every wait and terminal transition, preserve frozen contracts and identities, and deliver exact-head
+      tests, Debug APK and honest runtime/evidence status.
+    human_required: false
+  YUJIAN_26KF_TRUE_RECOGNITION_TO_RESULT_END_TO_END_CLOSURE_P0_V1_1:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-26KF-TRUE-RECOGNITION-TO-RESULT-P0-V1-1
+    evidence_required:
+    - source_audit
+    - p0_root_cause_matrix
+    - cross_layer_call_graph
+    - gate_dependency_graph
+    - event_identity_matrix
+    - async_execution_matrix
+    - state_ownership_matrix
+    - f01_f12_closure_matrix
+    - production_logic_integration_test
+    - fault_injection_tests
+    - sequential_attempt_tests
+    - evidence_export_test_report
+    - unit_test_report
+    - android_test_compile
+    - lint
+    - debug_apk
+    - apk_build_info
+    - model_asset_manifest
+    - sha256_sums
+    - final_main_sha
+    - runtime_not_run_status
+    completion: Audit and repair the current Main production recognition flow from photo selection through real
+      model outputs, trusted Mask, shared FishPath, fish rendering, Orb-to-Glyph and Result handoff using one Attempt
+      and the frozen contracts. Run the required JVM and production-orchestration logic checks, AndroidTest compilation,
+      lint and exact-Main Debug APK checks. Preserve current model assets, thresholds, timing and R1 fixes; do not
+      claim device or visual runtime acceptance in this Work.
+    human_required: false
+  YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-26KF-PRODUCTION-ORCHESTRATION-RESULT-TRANSACTION-P0-V1-2
+    evidence_required:
+    - source_lock
+    - production_orchestrator
+    - state_ownership_audit
+    - result_transaction_audit
+    - transaction_compensation_tests
+    - scene_owner_transfer_tests
+    - full_flow_integration_test
+    - negative_test_matrix_12
+    - parallel_model_barrier_tests
+    - decoder_prerequisite_tests
+    - five_attempt_isolation_tests
+    - unit_test_report
+    - lint
+    - debug_apk
+    - apk_build_info
+    - model_asset_manifest
+    - sha256_sums
+    - delivery_zip
+    - final_main_sha
+    - exact_head_ci
+    - runtime_not_run_status
+    completion: Implement and integrate one injectable production RecognitionFullFlowOrchestrator without duplicating
+      state ownership; make Controller and SessionStore Result handoff a revision-checked two-phase transaction
+      with complete idempotent compensation and fail-closed in-doubt handling; exercise the same production Consumer
+      with one positive full-flow and twelve independent negative JVM integration cases; run all required module
+      JVM regression, lint and final-Main Debug APK/provenance checks. Preserve frozen model, Stage, timing and
+      runtime contracts; keep device/API36/visual acceptance NOT_RUN and do not publish a Release without N009 authorization.
+    human_required: false
+  YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2_R1:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-26KF-PRODUCTION-ORCHESTRATION-RESULT-TRANSACTION-P0-V1-2-R1
+    evidence_required:
+    - source_lock
+    - production_orchestrator
+    - snapshot_contract_audit
+    - three_delivery_modes
+    - strict_full_reveal_contract
+    - strict_orb_only_contract
+    - pstar_deadline_recovery
+    - orb_only_deadline_fallback
+    - result_dual_endpoint_transaction
+    - transaction_compensation_tests
+    - scene_owner_transfer_tests
+    - full_flow_integration_test
+    - delivery_mode_tests
+    - negative_test_matrix_12
+    - deadline_recovery_tests_12
+    - parallel_model_barrier_tests
+    - decoder_prerequisite_tests
+    - five_attempt_isolation_tests
+    - activity_recreation_tests
+    - unit_test_report
+    - lint
+    - debug_apk
+    - apk_build_info
+    - model_asset_manifest
+    - sha256_sums
+    - delivery_zip
+    - final_main_sha
+    - exact_head_ci
+    - runtime_not_run_status
+    completion: Continue from the V1.2 production source parent and repair the existing RecognitionFullFlowOrchestrator
+      incrementally. Make RecognitionResultSnapshot support truthful STATIC_RESULT while preserving strict FULL_REVEAL
+      and ORB_ONLY contracts; add separate delivery-mode eligibility; unify deadline reconciliation and recovery
+      for PStar and selected OrbOnly paths; retain the existing Result two-endpoint atomic transaction and scene-owner
+      transfer; complete all three positive business modes, V1.2 N01-N12, R1 D01-D12, model parallel/Decoder prerequisites,
+      five-Attempt isolation, and Activity Recreation JVM integration. Run all-module JVM regression, lint, exact-source
+      Debug APK and ZIP provenance. Preserve frozen model, Stage, timing and runtime contracts; API36, instrumentation,
+      device and visual acceptance remain NOT_RUN, and GitHub Release remains subject to N009.
+    human_required: false
+  YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2_R1
+    entry_blockers: []
+    target_blockers:
+    - B010
+    gate_id: G-YUJIAN-26KF-REAL-PRODUCTION-FULL-FLOW-TERMINAL-CLOSURE-P0-V1-3
+    evidence_required:
+    - source_lock
+    - historical_device_evidence
+    - historical_mask_success_baseline
+    - production_call_graph
+    - first_failure_causal_graph
+    - model_parallel_barrier_tests
+    - decoder_prerequisite_tests
+    - slimsam_raw_exception
+    - trusted_mask_evidence
+    - geometry_anchor_receipts
+    - mask_contour_fishpath_dual_commit
+    - gpu_draw_receipts_abc
+    - fish_stability_1000ms
+    - orb_dissolve_glyph_evidence
+    - result_delivery_modes
+    - result_13_1_13_5
+    - result_transaction_compensation
+    - three_failure_replays
+    - five_attempt_evidence
+    - evidence_zip
+    - all_module_jvm_report
+    - android_test_compile
+    - api36_runtime_report
+    - native_memory_report
+    - lint
+    - debug_apk
+    - apk_build_info
+    - model_asset_manifest
+    - sha256_sums
+    - final_main_sha
+    - exact_head_ci
+    - main_remote_head
+    completion: Repair the existing V1.2 R1 production flow incrementally and prove one real photo through real
+      model inference, trusted Mask, measured Geometry and Anchor, FishPath, GPU fish rendering, Orb dissolve, Chinese
+      Glyph and transactional Result. Replay all three original failures and complete five isolated real attempts.
+      Preserve frozen model, tensor, preprocessing, postprocessing, 13-stage, 6000ms and 60000ms contracts. Run
+      full module JVM regression, API36 runtime, native-memory diagnostics, lint, exact-source APK and Delivery
+      ZIP. Any missing original evidence or real-runtime gate remains a named blocker and prevents overall PASS;
+      no Release or Tag without N009.
+    human_required: false
+  YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4:
+    phase: P6
+    priority: P0
+    owner: Work
+    parent_work: YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on: []
+    entry_blockers: []
+    target_blockers:
+    - B010
+    - B011
+    gate_id: G-YUJIAN-26KF-REAL-RECOGNITION-MASK-FISHPATH-RESULT-E2E-P0-V1-4
+    evidence_required:
+    - source_lock
+    - v1_3_source_audit_12
+    - production_call_graph
+    - first_failure_causal_graph
+    - detector_acceptance_receipt
+    - classifier_encoder_parallel_trace
+    - decoder_prerequisite_tests
+    - slimsam_raw_exception
+    - trusted_mask_artifacts
+    - geometry_anchor_receipts
+    - contour_validation
+    - pstar_resolution
+    - fishpath_dual_commit
+    - gpu_draw_receipts_abc
+    - fish_stability_1000ms
+    - orb_dissolve_glyph_receipts
+    - result_delivery_modes
+    - result_13_1_13_5
+    - result_transaction_compensation
+    - negative_tests_n01_n20
+    - production_consumer_integration
+    - three_failure_replays
+    - five_attempt_evidence
+    - evidence_zip
+    - all_module_jvm_report
+    - android_test_compile
+    - api36_runtime_report
+    - native_memory_report
+    - lint
+    - debug_apk
+    - apk_build_info
+    - model_asset_manifest
+    - sha256_sums
+    - delivery_zip
+    - exact_head_ci
+    - main_remote_head
+    completion: Continue V1.3 on Main as its V1.4 child without requiring V1.3 PASS. Prove a real photo through
+      real model inference, trusted Mask, Contour, PStar, FishPath, GPU A/B/C draw receipts, 1000ms stability, Orb
+      dissolve, classifier-derived Chinese Glyph and transactional Result 13.1-13.5. Preserve model, tensor, preprocessing,
+      postprocessing, confidence, 13-stage/6000ms, 60000ms deadline and Result transaction contracts. Replay three
+      original failures and complete five isolated attempts when evidence/device inputs exist. Keep B010/B011 and
+      unavailable runtime gates BLOCKED/NOT_RUN; build exact-source APK and Delivery ZIP after applicable code/tests.
+      No Release or Tag without N009.
     human_required: false
   YUJIAN_ORB_WATERLIGHT_WEB_ANDROID_FULL_LIFECYCLE_V3:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J05-J10"]
-    depends_on: ["P5-02", "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - P5-02
+    - YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-ORB-WATERLIGHT-WEB-FULL-LIFECYCLE-V3"
-    evidence_required: ["exact_source_sha_and_web_source_pin", "single_semantic_scene_clock_and_stage_tests", "classifier_slimsAM_parallel_join_and_branch_tests", "trusted_mask_contour_and_orb_only_paths", "web_shader_and_contour_migration", "scene_pause_seek_auto_manual_continuity", "result_photo_identity_and_reveal_continuity", "unit_android_test_compile_lint", "debug_apk_sha256", "owner_device_acceptance_not_run"]
-    completion: "Complete the existing Android Orb × WaterLight 13-stage full recognition lifecycle using real parallel Classifier and SlimSAM results, semantic event-driven stages, trusted-mask fish focus or real-name Orb-only reveal, selected Web shader/contour migration and the existing Result handoff. Preserve PhotoSession/model semantics and the 700ms/900ms parallel entrance. Deliver basic-tested exact-head Debug APK; API28/device acceptance is explicitly assigned to the product owner for this Work."
+    gate_id: G-ANDROID-ORB-WATERLIGHT-WEB-FULL-LIFECYCLE-V3
+    evidence_required:
+    - exact_source_sha_and_web_source_pin
+    - single_semantic_scene_clock_and_stage_tests
+    - classifier_slimsAM_parallel_join_and_branch_tests
+    - trusted_mask_contour_and_orb_only_paths
+    - web_shader_and_contour_migration
+    - scene_pause_seek_auto_manual_continuity
+    - result_photo_identity_and_reveal_continuity
+    - unit_android_test_compile_lint
+    - debug_apk_sha256
+    - owner_device_acceptance_not_run
+    completion: Complete the existing Android Orb × WaterLight 13-stage full recognition lifecycle using real parallel
+      Classifier and SlimSAM results, semantic event-driven stages, trusted-mask fish focus or real-name Orb-only
+      reveal, selected Web shader/contour migration and the existing Result handoff. Preserve PhotoSession/model
+      semantics and the 700ms/900ms parallel entrance. Deliver basic-tested exact-head Debug APK; API28/device acceptance
+      is explicitly assigned to the product owner for this Work.
     human_required: false
   YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J05-J16"]
-    depends_on: ["P3-05", "P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - P3-05
+    - P5-02
     entry_blockers: []
-    target_blockers: ["B009"]
-    gate_id: "G-WP1B-RECOGNITION-PIPELINE-HANDOFF-V1"
-    evidence_required: ["contract_landing_sha_blob_and_main_commit", "detector_v03_binary_provenance_or_blocked_evidence", "classifier_and_slimsAM_real_input_output_provenance", "session_attempt_photo_identity_geometry_chain", "mask_trust_timeout_cancel_and_stale_attempt_tests", "orb_nearest_trusted_mask_contact_geometry_tests", "shared_mask_contour_abc_and_gold_tests", "orb_deconstruction_glyph_and_name_stable_events", "result_name_hold_photo_reposition_handoff_info_and_stable_tests", "shared_scene_clock_and_no_timing_arbitration", "unit_android_test_compile_lint", "debug_apk_source_and_sha256", "visual_device_video_and_keyframes_or_not_run"]
-    completion: "Implement the authorized WP1-B recognition pipeline and visual/result handoff on a separate Main-based branch. Continue independent work when approved DET_FISH v0.3 assets are unavailable, but keep production detector/end-to-end acceptance BLOCKED by B009; do not substitute v0.1, synthetic masks, names, geometry, or visual evidence. Do not alter the 3650ms/6000ms dispute or perform API28 validation. APK/build, automated tests, device runtime and visual acceptance remain separate gates."
+    target_blockers:
+    - B009
+    gate_id: G-WP1B-RECOGNITION-PIPELINE-HANDOFF-V1
+    evidence_required:
+    - contract_landing_sha_blob_and_main_commit
+    - detector_v03_binary_provenance_or_blocked_evidence
+    - classifier_and_slimsAM_real_input_output_provenance
+    - session_attempt_photo_identity_geometry_chain
+    - mask_trust_timeout_cancel_and_stale_attempt_tests
+    - orb_nearest_trusted_mask_contact_geometry_tests
+    - shared_mask_contour_abc_and_gold_tests
+    - orb_deconstruction_glyph_and_name_stable_events
+    - result_name_hold_photo_reposition_handoff_info_and_stable_tests
+    - shared_scene_clock_and_no_timing_arbitration
+    - unit_android_test_compile_lint
+    - debug_apk_source_and_sha256
+    - visual_device_video_and_keyframes_or_not_run
+    completion: Implement the authorized WP1-B recognition pipeline and visual/result handoff on a separate Main-based
+      branch. Continue independent work when approved DET_FISH v0.3 assets are unavailable, but keep production
+      detector/end-to-end acceptance BLOCKED by B009; do not substitute v0.1, synthetic masks, names, geometry,
+      or visual evidence. Do not alter the 3650ms/6000ms dispute or perform API28 validation. APK/build, automated
+      tests, device runtime and visual acceptance remain separate gates.
     human_required: false
   YUJIAN_WP2_13_STAGE_RECOGNITION_EXPERIENCE_RUNTIME_CLOSURE_V3:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J05-J16"]
-    depends_on: ["YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1
     entry_blockers: []
-    target_blockers: ["B009"]
-    gate_id: "G-WP2-13-STAGE-RECOGNITION-RUNTIME-CLOSURE-V3"
-    evidence_required: ["exact_source_sha_and_6000ms_contract", "single_scene_controller_and_existing_stage_mapping", "real_classifier_and_slimsAM_provenance", "trusted_mask_sha_geometry_contact_chain", "contour_gold_orb_glyph_name_result_tests", "unit_android_test_compile_lint", "debug_apk_source_and_sha256", "owner_device_acceptance_not_run"]
-    completion: "Implement the existing Android 13-stage recognition experience with the frozen 6000ms timing contract and the existing RecognitionSceneAnimationController. Preserve the current trusted-mask P* contact-point authority, use only real existing model outputs, and retain the Orb-only branch when no trusted mask exists. B009 remains blocking only for a claim that DET_FISH v0.3 is publishable/packaged; do not fabricate model, geometry, image, name, or visual evidence. Deliver automated checks and an exact-head Debug APK; physical-device acceptance remains product-owner work."
+    target_blockers:
+    - B009
+    gate_id: G-WP2-13-STAGE-RECOGNITION-RUNTIME-CLOSURE-V3
+    evidence_required:
+    - exact_source_sha_and_6000ms_contract
+    - single_scene_controller_and_existing_stage_mapping
+    - real_classifier_and_slimsAM_provenance
+    - trusted_mask_sha_geometry_contact_chain
+    - contour_gold_orb_glyph_name_result_tests
+    - unit_android_test_compile_lint
+    - debug_apk_source_and_sha256
+    - owner_device_acceptance_not_run
+    completion: Implement the existing Android 13-stage recognition experience with the frozen 6000ms timing contract
+      and the existing RecognitionSceneAnimationController. Preserve the current trusted-mask P* contact-point authority,
+      use only real existing model outputs, and retain the Orb-only branch when no trusted mask exists. B009 remains
+      blocking only for a claim that DET_FISH v0.3 is publishable/packaged; do not fabricate model, geometry, image,
+      name, or visual evidence. Deliver automated checks and an exact-head Debug APK; physical-device acceptance
+      remains product-owner work.
     human_required: false
   YUJIAN_ANDROID_DET_FISH_V03_PRODUCTION_RELEASE_AND_RUNTIME_INTEGRATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J05-J16"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B009"]
-    gate_id: "G-DET-FISH-V03-ANDROID-PRODUCTION-RELEASE-V1"
-    evidence_required: ["existing_release_422778098_published_without_asset_replacement", "detector_zip_and_onnx_checkpoint_sha_provenance", "onnx_graph_tensor_and_decoded_output_contract", "classifier_zip_tflite_release_parity_and_class_map", "bgr_letterbox_bbox_exif_nms_retry_tests", "real_android_detector_classifier_inference_smoke", "slimsam_mask_and_full_orb_only_join", "exact_head_unit_android_test_compile_lint", "debug_apk_internal_model_sha256_and_size", "owner_device_acceptance_not_run"]
-    completion: "Publish the existing authorized Model Assets Draft Release 422778098 in place without re-uploading or changing either ZIP. Integrate DET_FISH v0.3 using its verified ONNX graph and decoded XYWH/objectness/class-probability output contract; preserve the existing MODEL_CROP_M1_v0.2 production classifier if its ZIP/TFLite parity passes. Replace v0.1 only in the production detector path, retain EXIF/letterbox/original-coordinate/Orientation Retry/quality-gate behavior, package and re-hash both models from the actual APK, and run a real Android Detector+Classifier inference smoke test with real SlimSAM Mask status. Never publish SAM weights or invent model/runtime evidence."
+    target_blockers:
+    - B009
+    gate_id: G-DET-FISH-V03-ANDROID-PRODUCTION-RELEASE-V1
+    evidence_required:
+    - existing_release_422778098_published_without_asset_replacement
+    - detector_zip_and_onnx_checkpoint_sha_provenance
+    - onnx_graph_tensor_and_decoded_output_contract
+    - classifier_zip_tflite_release_parity_and_class_map
+    - bgr_letterbox_bbox_exif_nms_retry_tests
+    - real_android_detector_classifier_inference_smoke
+    - slimsam_mask_and_full_orb_only_join
+    - exact_head_unit_android_test_compile_lint
+    - debug_apk_internal_model_sha256_and_size
+    - owner_device_acceptance_not_run
+    completion: Publish the existing authorized Model Assets Draft Release 422778098 in place without re-uploading
+      or changing either ZIP. Integrate DET_FISH v0.3 using its verified ONNX graph and decoded XYWH/objectness/class-probability
+      output contract; preserve the existing MODEL_CROP_M1_v0.2 production classifier if its ZIP/TFLite parity passes.
+      Replace v0.1 only in the production detector path, retain EXIF/letterbox/original-coordinate/Orientation Retry/quality-gate
+      behavior, package and re-hash both models from the actual APK, and run a real Android Detector+Classifier
+      inference smoke test with real SlimSAM Mask status. Never publish SAM weights or invent model/runtime evidence.
     human_required: false
-
   P6-03:
-    phase: "P6"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["auth_register_v2"]
+    phase: P6
+    priority: P1
+    owner: Work
+    feature_refs:
+    - auth_register_v2
     journey_refs: []
-    depends_on: ["P5-01"]
+    depends_on:
+    - P5-01
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["register_runtime"]
-    completion: "Register runtime closure."
+    target_blockers:
+    - B007
+    evidence_required:
+    - register_runtime
+    completion: Register runtime closure.
     human_required: false
   P6-04:
-    phase: "P6"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["record_date_v2", "share_templates_v1"]
+    phase: P6
+    priority: P1
+    owner: Work
+    feature_refs:
+    - record_date_v2
+    - share_templates_v1
     journey_refs: []
-    depends_on: ["P2-02", "P4-02"]
+    depends_on:
+    - P2-02
+    - P4-02
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["secondary_feature_implementation"]
-    completion: "Secondary implementation closure for expanded scope."
+    target_blockers:
+    - B007
+    evidence_required:
+    - secondary_feature_implementation
+    completion: Secondary implementation closure for expanded scope.
     human_required: false
   YUJIAN_NH01_ANDROID_FROZEN_V22_IMPLEMENTATION_REPAIR_WORK_B_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work B"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["P5-01", "P5-02"]
+    phase: P6
+    priority: P0
+    owner: Work B
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - P5-01
+    - P5-02
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-NH01-WORK-B-V22-EXACT-SHA"
-    evidence_required: ["frozen_v22_authority_resolution", "nh01_android_source_repair", "nh01_equal_surplus_split_unit_tests", "build_unit_lint", "api28_targeted_runtime", "apk_sha256_provenance"]
-    completion: "Issue #194 V2.2 Android repair follows canonical NH01 Responsive Foundation V1.1: when long-screen surplus S>0, add S/2 to each A-to-B and B-to-C gap after their base-gap formulas, with source/unit tests for zero, 90dp and fractional 101dp surplus; exact-SHA build, focused tests, targeted API28 evidence and traceable debug APK are required. The full 24-case native matrix, N004 and release gates remain separate and are not promoted by this task."
+    gate_id: G-NH01-WORK-B-V22-EXACT-SHA
+    evidence_required:
+    - frozen_v22_authority_resolution
+    - nh01_android_source_repair
+    - nh01_equal_surplus_split_unit_tests
+    - build_unit_lint
+    - api28_targeted_runtime
+    - apk_sha256_provenance
+    completion: 'Issue #194 V2.2 Android repair follows canonical NH01 Responsive Foundation V1.1: when long-screen
+      surplus S>0, add S/2 to each A-to-B and B-to-C gap after their base-gap formulas, with source/unit tests for
+      zero, 90dp and fractional 101dp surplus; exact-SHA build, focused tests, targeted API28 evidence and traceable
+      debug APK are required. The full 24-case native matrix, N004 and release gates remain separate and are not
+      promoted by this task.'
     human_required: false
-
   YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1"]
-    journey_refs: ["J17", "J18"]
-    depends_on: ["NH01-RESPONSIVE-PREVIEW-V2"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    journey_refs:
+    - J17
+    - J18
+    depends_on:
+    - NH01-RESPONSIVE-PREVIEW-V2
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-NH01-RESPONSIVE-V2-ANDROID-RUNTIME-V1"
-    evidence_required: ["frozen_v2_main_sha", "existing_gemini_route_and_policy", "android_build_unit_lint_exact_sha", "57_api28_runtime_cases", "actual_insets_bounds_text_and_touch_metrics", "single_record_and_media_failure_fallback", "screenshots_and_device_logs", "installable_apk_sha256"]
-    completion: "Implement the SPEC_FROZEN NH01 Responsive Layout V2 on the existing Gemini Home route and current Compose policy. Preserve the 24-case V2.2 baseline unchanged, add V2 runtime coverage for the seven named viewport pairs at all three font scales (with the M05 width test using a separately recorded explicit height), and exercise both sides of the four specified height-continuity boundaries at all three scales: 57 API 28 viewport executions total. Verify actual measured bounds, insets, text line ranges, Hero/Peek/Pager geometry, touch targets, M01 no-scroll, Footer outside Middle scroll, single-record state, media-failure fallback and exact-SHA APK provenance. Build, unit, instrumentation and Lint failures remain failures; a constraint conflict must be reported with measurements. This task does not close N004 or authorize release."
+    gate_id: G-NH01-RESPONSIVE-V2-ANDROID-RUNTIME-V1
+    evidence_required:
+    - frozen_v2_main_sha
+    - existing_gemini_route_and_policy
+    - android_build_unit_lint_exact_sha
+    - 57_api28_runtime_cases
+    - actual_insets_bounds_text_and_touch_metrics
+    - single_record_and_media_failure_fallback
+    - screenshots_and_device_logs
+    - installable_apk_sha256
+    completion: 'Implement the SPEC_FROZEN NH01 Responsive Layout V2 on the existing Gemini Home route and current
+      Compose policy. Preserve the 24-case V2.2 baseline unchanged, add V2 runtime coverage for the seven named
+      viewport pairs at all three font scales (with the M05 width test using a separately recorded explicit height),
+      and exercise both sides of the four specified height-continuity boundaries at all three scales: 57 API 28
+      viewport executions total. Verify actual measured bounds, insets, text line ranges, Hero/Peek/Pager geometry,
+      touch targets, M01 no-scroll, Footer outside Middle scroll, single-record state, media-failure fallback and
+      exact-SHA APK provenance. Build, unit, instrumentation and Lint failures remain failures; a constraint conflict
+      must be reported with measurements. This task does not close N004 or authorize release.'
     human_required: false
-
   P7-01:
-    phase: "P7"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J19", "J20"]
-    depends_on: ["P6-02"]
+    phase: P7
+    priority: P0
+    owner: Work
+    feature_refs:
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J19
+    - J20
+    depends_on:
+    - P6-02
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["detail_A_side", "detail_B_side", "save_navigation", "first_reveal_once"]
-    completion: "FishRecordDetail integration is accepted for the primary journey."
+    evidence_required:
+    - detail_A_side
+    - detail_B_side
+    - save_navigation
+    - first_reveal_once
+    completion: FishRecordDetail integration is accepted for the primary journey.
     human_required: false
   P7-02:
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["my_catches_v2", "fish_guide_v2", "account_privacy_v1"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
     journey_refs: []
-    depends_on: ["P6-03", "P6-04"]
+    depends_on:
+    - P6-03
+    - P6-04
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["secondary_surface_integration"]
-    completion: "Secondary surfaces integrated for expanded scope."
+    target_blockers:
+    - B007
+    evidence_required:
+    - secondary_surface_integration
+    completion: Secondary surfaces integrated for expanded scope.
     human_required: false
   P7-03:
-    phase: "P7"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N002", "N003", "N004"]
+    phase: P7
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N002
+    - N003
+    - N004
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["primary_journey_integration_report", "end_to_end_state_transitions"]
-    completion: "Primary recognition journey integration is accepted."
+    evidence_required:
+    - primary_journey_integration_report
+    - end_to_end_state_transitions
+    completion: Primary recognition journey integration is accepted.
     human_required: false
-
   FT-home_empty_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_empty_v2"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_empty_v2
     journey_refs: []
-    depends_on: ["N001"]
+    depends_on:
+    - N001
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-home_normal_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_normal_v1"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_normal_v1
     journey_refs: []
-    depends_on: ["NH01-RESPONSIVE-PREVIEW-V2", "YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1"]
+    depends_on:
+    - NH01-RESPONSIVE-PREVIEW-V2
+    - YUJIAN_NH01_RESPONSIVE_V2_ANDROID_IMPLEMENTATION_AND_RUNTIME_ACCEPTANCE_V1
     entry_blockers: []
-    target_blockers: ["B003", "B004"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B003
+    - B004
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-record_date_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P6"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["record_date_v2"]
+    phase: P6
+    priority: P1
+    owner: Work
+    feature_refs:
+    - record_date_v2
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-recognition_flow_v1_2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
     journey_refs: []
-    depends_on: ["N001", "N010"]
+    depends_on:
+    - N001
+    - N010
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-recognition_result_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["recognition_result_v1"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - recognition_result_v1
     journey_refs: []
-    depends_on: ["N001", "N002", "N007"]
+    depends_on:
+    - N001
+    - N002
+    - N007
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-fish_record_detail_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["fish_record_detail_v2"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - fish_record_detail_v2
     journey_refs: []
-    depends_on: ["N003"]
+    depends_on:
+    - N003
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-share_templates_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P6"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["share_templates_v1"]
+    phase: P6
+    priority: P1
+    owner: Work
+    feature_refs:
+    - share_templates_v1
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-fish_memory_bside_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["fish_memory_bside_v1"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - fish_memory_bside_v1
     journey_refs: []
-    depends_on: ["N003"]
+    depends_on:
+    - N003
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-my_catches_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["my_catches_v2"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - my_catches_v2
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-fish_guide_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["fish_guide_v2"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - fish_guide_v2
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-account_privacy_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P7"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["account_privacy_v1"]
+    phase: P7
+    priority: P1
+    owner: Work
+    feature_refs:
+    - account_privacy_v1
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-auth_login_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["auth_login_v2"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - auth_login_v2
     journey_refs: []
-    depends_on: ["N001"]
+    depends_on:
+    - N001
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-auth_register_v2:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P6"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["auth_register_v2"]
+    phase: P6
+    priority: P1
+    owner: Work
+    feature_refs:
+    - auth_register_v2
     journey_refs: []
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B007"]
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    target_blockers:
+    - B007
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-profile_edit_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["profile_edit_v1"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - profile_edit_v1
     journey_refs: []
-    depends_on: ["N001"]
+    depends_on:
+    - N001
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
-
   FT-user_agreement_v1:
-    task_role: "FEATURE_ROLLUP"
+    task_role: FEATURE_ROLLUP
     execution_authorized: false
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["user_agreement_v1"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - user_agreement_v1
     journey_refs: []
-    depends_on: ["N001"]
+    depends_on:
+    - N001
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["feature_required_implementation_tests_runtime_evidence"]
-    completion: "Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks."
+    evidence_required:
+    - feature_required_implementation_tests_runtime_evidence
+    completion: Feature-level rollup only; closure is determined by the Feature Matrix and owning executable tasks.
     human_required: false
   N001:
-    phase: "P8"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "auth_login_v2", "fish_guide_v2"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["P5-02", "P6-02"]
+    phase: P8
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - auth_login_v2
+    - fish_guide_v2
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - P5-02
+    - P6-02
     entry_blockers: []
-    target_blockers: ["B001"]
-    gate_id: "G-API28-MATRIX"
+    target_blockers:
+    - B001
+    gate_id: G-API28-MATRIX
     evidence_required:
-      - "source_sha"
-      - "workflow_run_id"
-      - "API28_Pixel_2_runtime"
-      - "runtime_suite_results"
-      - "APK_artifact"
-      - "APK_SHA256_when_verified"
-      - "runtime_logs"
-    completion: "Authoritative API28 runtime matrix passes or produces a classified blocker with preserved evidence."
+    - source_sha
+    - workflow_run_id
+    - API28_Pixel_2_runtime
+    - runtime_suite_results
+    - APK_artifact
+    - APK_SHA256_when_verified
+    - runtime_logs
+    completion: Authoritative API28 runtime matrix passes or produces a classified blocker with preserved evidence.
     human_required: false
-
   N002:
-    phase: "P8"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J03-J16"]
-    depends_on: ["N001"]
+    phase: P8
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J03-J16
+    depends_on:
+    - N001
     entry_blockers: []
-    target_blockers: ["B002"]
-    gate_id: "G-RECOGNITION-FROZEN"
-    evidence_required: ["recognition_frozen_test_result", "exact_head_runtime_logs", "recognition_screenshots", "APK_provenance"]
-    completion: "Recognition Frozen suite passes on exact head."
+    target_blockers:
+    - B002
+    gate_id: G-RECOGNITION-FROZEN
+    evidence_required:
+    - recognition_frozen_test_result
+    - exact_head_runtime_logs
+    - recognition_screenshots
+    - APK_provenance
+    completion: Recognition Frozen suite passes on exact head.
     human_required: false
-
   N003:
-    phase: "P8"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N001", "N010"]
+    phase: P8
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N001
+    - N010
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-J01-J20"
-    evidence_required: ["Journey_Execution_Results_V1.json", "J01-J20_runtime_results", "navigation_persistence", "failure_recovery_paths"]
-    completion: "J01-J20 execute and persist acceptance results."
+    gate_id: G-J01-J20
+    evidence_required:
+    - Journey_Execution_Results_V1.json
+    - J01-J20_runtime_results
+    - navigation_persistence
+    - failure_recovery_paths
+    completion: J01-J20 execute and persist acceptance results.
     human_required: false
-
   N004:
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_normal_v1", "fish_record_detail_v2"]
-    journey_refs: ["J17", "J18", "J19"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    - fish_record_detail_v2
+    journey_refs:
+    - J17
+    - J18
+    - J19
     depends_on: []
     entry_blockers: []
-    target_blockers: ["B003", "B004"]
-    gate_id: "G-NORMAL-HOME-A4.1"
-    evidence_required: ["F01-F08_fixture_matrix", "fixture_provenance_license_duplicate_audit", "HOME_runtime", "DETAIL_runtime", "camera_mask_geometry_pixel_evidence"]
-    completion: "Normal Home A4.1 Hero fixture matrix and Camera runtime parity are closed."
+    target_blockers:
+    - B003
+    - B004
+    gate_id: G-NORMAL-HOME-A4.1
+    evidence_required:
+    - F01-F08_fixture_matrix
+    - fixture_provenance_license_duplicate_audit
+    - HOME_runtime
+    - DETAIL_runtime
+    - camera_mask_geometry_pixel_evidence
+    completion: Normal Home A4.1 Hero fixture matrix and Camera runtime parity are closed.
     human_required: false
-
   N005:
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N002", "N003", "N004"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N002
+    - N003
+    - N004
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-EVIDENCE-PACK"
-    evidence_required: ["1080x1920_screenshots", "boundsInWindow", "pixel_diff", "motion_evidence", "device_profile_matrix", "runtime_logs"]
-    completion: "Primary runtime/evidence package is complete."
+    gate_id: G-EVIDENCE-PACK
+    evidence_required:
+    - 1080x1920_screenshots
+    - boundsInWindow
+    - pixel_diff
+    - motion_evidence
+    - device_profile_matrix
+    - runtime_logs
+    completion: Primary runtime/evidence package is complete.
     human_required: false
-
   N006:
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N005"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N005
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-APK-PROVENANCE"
-    evidence_required: ["exact_head_APK", "APK_SHA256", "source_SHA", "artifact_provenance"]
-    completion: "Exact-head APK SHA-256 and provenance are verified."
+    gate_id: G-APK-PROVENANCE
+    evidence_required:
+    - exact_head_APK
+    - APK_SHA256
+    - source_SHA
+    - artifact_provenance
+    completion: Exact-head APK SHA-256 and provenance are verified.
     human_required: false
-
   N007:
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["recognition_result_v1"]
-    journey_refs: ["J11", "J12", "J13", "J14", "J15", "J16"]
-    depends_on: ["N002"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - recognition_result_v1
+    journey_refs:
+    - J11
+    - J12
+    - J13
+    - J14
+    - J15
+    - J16
+    depends_on:
+    - N002
     entry_blockers: []
-    target_blockers: ["B006"]
-    gate_id: "G-PHASE3B-PROVENANCE"
-    evidence_required: ["current_branch_provenance", "Recognition_Result_Phase_3B_authority", "exact_SHA_mapping"]
-    completion: "Phase 3-B Recognition Result provenance conflict is resolved."
+    target_blockers:
+    - B006
+    gate_id: G-PHASE3B-PROVENANCE
+    evidence_required:
+    - current_branch_provenance
+    - Recognition_Result_Phase_3B_authority
+    - exact_SHA_mapping
+    completion: Phase 3-B Recognition Result provenance conflict is resolved.
     human_required: false
-
   N008:
-    phase: "P8"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N005", "N006", "N007"]
+    phase: P8
+    priority: P1
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N005
+    - N006
+    - N007
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-FOCUSED-REPORT"
-    evidence_required: ["focused_recognition_main_journey_test_report", "gate_summary", "blocker_summary", "APK_provenance"]
-    completion: "Focused recognition-main-journey test report is published."
+    gate_id: G-FOCUSED-REPORT
+    evidence_required:
+    - focused_recognition_main_journey_test_report
+    - gate_summary
+    - blocker_summary
+    - APK_provenance
+    completion: Focused recognition-main-journey test report is published.
     human_required: false
-
   P9-01:
-    phase: "P9"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["N006", "N008"]
+    phase: P9
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - N006
+    - N008
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-RELEASE-PACKAGE"
-    evidence_required: ["release_candidate_APK", "exact_SHA256", "runtime_PASS", "journey_PASS", "visual_PASS", "no_P0_P1_blocker"]
-    completion: "Release package is complete and eligible for human review."
+    gate_id: G-RELEASE-PACKAGE
+    evidence_required:
+    - release_candidate_APK
+    - exact_SHA256
+    - runtime_PASS
+    - journey_PASS
+    - visual_PASS
+    - no_P0_P1_blocker
+    completion: Release package is complete and eligible for human review.
     human_required: false
   N009:
-    phase: "P9"
-    priority: "P1"
-    owner: "Human"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "fish_memory_bside_v1"]
-    journey_refs: ["J01-J20"]
-    depends_on: ["P9-01"]
+    phase: P9
+    priority: P1
+    owner: Human
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - fish_memory_bside_v1
+    journey_refs:
+    - J01-J20
+    depends_on:
+    - P9-01
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-HUMAN-RELEASE"
-    evidence_required: ["final_APK", "evidence_index", "test_report", "APK_SHA256"]
-    completion: "Human reviews and explicitly authorizes release."
+    gate_id: G-HUMAN-RELEASE
+    evidence_required:
+    - final_APK
+    - evidence_index
+    - test_report
+    - APK_SHA256
+    completion: Human reviews and explicitly authorizes release.
     human_required: true
-
   N010:
-    phase: "P3"
-    priority: "P1"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J04-J06"]
-    depends_on: ["P3-01"]
+    phase: P3
+    priority: P1
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J04-J06
+    depends_on:
+    - P3-01
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-FIRST-USE-GUIDE-ASSET"
-    evidence_required: ["P01_png_sha256_bytes_dimensions", "P02_png_sha256_bytes_dimensions", "P03_png_sha256_bytes_dimensions", "Design_Manager_resource_menu", "Design_Governance_PASS"]
-    completion: "Approved P01/P02/P03 Frozen PNGs remain at their registered paths and are exposed by the Design Manager Resources route with original-file links; Design Governance must pass before task closure."
+    gate_id: G-FIRST-USE-GUIDE-ASSET
+    evidence_required:
+    - P01_png_sha256_bytes_dimensions
+    - P02_png_sha256_bytes_dimensions
+    - P03_png_sha256_bytes_dimensions
+    - Design_Manager_resource_menu
+    - Design_Governance_PASS
+    completion: Approved P01/P02/P03 Frozen PNGs remain at their registered paths and are exposed by the Design
+      Manager Resources route with original-file links; Design Governance must pass before task closure.
     human_required: false
-
   YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W0-GOVERNANCE"
-    evidence_required: ["reuse_inventory_v1", "exact_head_admission_run_id", "control_plane_and_schema_report", "governance_run_id", "related_ci_run_ids", "merge_commit_sha"]
-    completion: "Register and verify the cross-page W0 governance baseline, reuse boundaries and W1-W6 static topology; registration does not assert that any W1-W6 implementation is complete."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W0-GOVERNANCE
+    evidence_required:
+    - reuse_inventory_v1
+    - exact_head_admission_run_id
+    - control_plane_and_schema_report
+    - governance_run_id
+    - related_ci_run_ids
+    - merge_commit_sha
+    completion: Register and verify the cross-page W0 governance baseline, reuse boundaries and W1-W6 static topology;
+      registration does not assert that any W1-W6 implementation is complete.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/219"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/219
   YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W1-CONTRACT"
-    evidence_required: ["generic_contract_envelope_schema", "page_conformance_profile_schema", "validator_interface", "schema_tests", "exact_source_sha", "admission_run_id"]
-    completion: "Deliver the generic contract envelope, page-owned conformance profile and validator boundary without making NH01-only fields universally required."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W1-CONTRACT
+    evidence_required:
+    - generic_contract_envelope_schema
+    - page_conformance_profile_schema
+    - validator_interface
+    - schema_tests
+    - exact_source_sha
+    - admission_run_id
+    completion: Deliver the generic contract envelope, page-owned conformance profile and validator boundary without
+      making NH01-only fields universally required.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/220"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/220
   YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W2-RESOURCES"
-    evidence_required: ["page_resource_binding_schema", "asset_provenance_and_sha_validation", "publication_permission_rules", "schema_tests", "exact_source_sha", "admission_run_id"]
-    completion: "Deliver page-owned resource binding, provenance, integrity and publication-permission interfaces without changing or publishing frozen private assets."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W2-RESOURCES
+    evidence_required:
+    - page_resource_binding_schema
+    - asset_provenance_and_sha_validation
+    - publication_permission_rules
+    - schema_tests
+    - exact_source_sha
+    - admission_run_id
+    completion: Deliver page-owned resource binding, provenance, integrity and publication-permission interfaces
+      without changing or publishing frozen private assets.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/221"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/221
   YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W3-WORKSPACE"
-    evidence_required: ["page_workspace_adapter_interface", "component_tree_and_inspector_boundary", "responsive_diagnostics", "design_manager_pages_run_id", "exact_source_sha"]
-    completion: "Connect page-owned renderers through the existing Design Manager shell and adapter interface; no second manager or parallel site."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W3-WORKSPACE
+    evidence_required:
+    - page_workspace_adapter_interface
+    - component_tree_and_inspector_boundary
+    - responsive_diagnostics
+    - design_manager_pages_run_id
+    - exact_source_sha
+    completion: Connect page-owned renderers through the existing Design Manager shell and adapter interface; no
+      second manager or parallel site.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/222"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/222
   YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W4-TEST-EVIDENCE"
-    evidence_required: ["page_test_matrix", "generic_runner_result", "visual_diagnostic", "evidence_manifest", "run_id_and_exact_sha", "validator_tests"]
-    completion: "Deliver a generic test/evidence interface while retaining NH01 browser, geometry and visual checks as page-specific adapters."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W4-TEST-EVIDENCE
+    evidence_required:
+    - page_test_matrix
+    - generic_runner_result
+    - visual_diagnostic
+    - evidence_manifest
+    - run_id_and_exact_sha
+    - validator_tests
+    completion: Deliver a generic test/evidence interface while retaining NH01 browser, geometry and visual checks
+      as page-specific adapters.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/223"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/223
   YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W5-EMPTY-HOME-PILOT"
-    evidence_required: ["empty_home_page_adapter", "independent_matrix", "asset_binding_evidence", "human_acceptance", "exact_source_sha"]
-    completion: "Pilot the generic page pipeline on empty home after W3 and W4; keep product feature and Android release status independent."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W5-EMPTY-HOME-PILOT
+    evidence_required:
+    - empty_home_page_adapter
+    - independent_matrix
+    - asset_binding_evidence
+    - human_acceptance
+    - exact_source_sha
+    completion: Pilot the generic page pipeline on empty home after W3 and W4; keep product feature and Android
+      release status independent.
     human_required: true
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/224"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/224
   YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W6A-LOGIN-MODULE"
-    evidence_required: ["login_authority_audit", "login_component_mapping", "login_candidate_profile", "independent_login_renderer_and_inspector", "chromium_matrix_and_evidence_manifest", "exact_source_sha", "admission_run_id"]
-    completion: "Deliver the Login-owned structured candidate module and independent browser evidence after W3/W4; do not integrate it into the shared Design Manager route, claim W6 completion, change frozen authorities, or assert user/native acceptance before W5 and the remaining W6 gates."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W6A-LOGIN-MODULE
+    evidence_required:
+    - login_authority_audit
+    - login_component_mapping
+    - login_candidate_profile
+    - independent_login_renderer_and_inspector
+    - chromium_matrix_and_evidence_manifest
+    - exact_source_sha
+    - admission_run_id
+    completion: Deliver the Login-owned structured candidate module and independent browser evidence after W3/W4;
+      do not integrate it into the shared Design Manager route, claim W6 completion, change frozen authorities,
+      or assert user/native acceptance before W5 and the remaining W6 gates.
     human_required: false
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/237"
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/237
   YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
+    phase: P3
+    priority: P0
+    owner: Work
     feature_refs: []
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-PAGE-FREEZE-PIPELINE-W6-LOGIN-PILOT"
-    evidence_required: ["login_page_adapter", "independent_matrix", "asset_binding_evidence", "human_acceptance", "exact_source_sha"]
-    completion: "Pilot and accept login after W5 with independent page evidence; do not promote Android runtime or release state without its own gates."
+    gate_id: G-PAGE-FREEZE-PIPELINE-W6-LOGIN-PILOT
+    evidence_required:
+    - login_page_adapter
+    - independent_matrix
+    - asset_binding_evidence
+    - human_acceptance
+    - exact_source_sha
+    completion: Pilot and accept login after W5 with independent page evidence; do not promote Android runtime or
+      release state without its own gates.
     human_required: true
-    workstream_id: "PAGE_FREEZE_PIPELINE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING"
+    workstream_id: PAGE_FREEZE_PIPELINE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-    issue_ref: "https://github.com/pan277942135/Yujian_App/issues/225"
-
-
+    issue_ref: https://github.com/pan277942135/Yujian_App/issues/225
   YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1:
-    phase: "P3"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1", "home_empty_v2", "auth_login_v2"]
+    phase: P3
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    - home_empty_v2
+    - auth_login_v2
     journey_refs: []
-    depends_on: ["YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1"]
+    depends_on:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1
     entry_blockers: []
     target_blockers: []
-    evidence_required: ["main_authority_recovery_and_blob_integrity", "three_page_envelopes_profiles_matrices_and_sha256", "three_page_resource_bindings_and_lifecycle_states", "W1_W2_W3_W4_W5_per_page_exact_sha", "formal_supplemental_negative_and_visual_review_results_separate", "isolated_preview_build_and_live_sha", "work_state_and_build_log", "existing_android_implementation_branch_or_pr", "native_runtime_build_and_visual_evidence_separate"]
-    completion: "All three pages have complete exact-SHA technical evidence and reach SPEC_READY_FOR_IMPLEMENTATION; continue Android implementation on the Mainline. Product visual approval, Android runtime, APK delivery and release remain separate gates."
+    evidence_required:
+    - main_authority_recovery_and_blob_integrity
+    - three_page_envelopes_profiles_matrices_and_sha256
+    - three_page_resource_bindings_and_lifecycle_states
+    - W1_W2_W3_W4_W5_per_page_exact_sha
+    - formal_supplemental_negative_and_visual_review_results_separate
+    - isolated_preview_build_and_live_sha
+    - work_state_and_build_log
+    - existing_android_implementation_branch_or_pr
+    - native_runtime_build_and_visual_evidence_separate
+    completion: All three pages have complete exact-SHA technical evidence and reach SPEC_READY_FOR_IMPLEMENTATION;
+      continue Android implementation on the Mainline. Product visual approval, Android runtime, APK delivery and
+      release remain separate gates.
     human_required: false
-    workstream_id: "THREE_PILOT_PAGE_SPEC_CLOSURE_V1"
-    execution_scope: "CROSS_PAGE_DESIGN_TOOLING_AND_IMPLEMENTATION_GATE"
+    workstream_id: THREE_PILOT_PAGE_SPEC_CLOSURE_V1
+    execution_scope: CROSS_PAGE_DESIGN_TOOLING_AND_IMPLEMENTATION_GATE
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-
   YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_empty_v2", "home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1"]
-    journey_refs: ["J01-J18"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_empty_v2
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J01-J18
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-AI-ORB-CORE-V1"
-    evidence_required: ["canonical_capture_asset_sha_and_runtime_copy", "legacy_same_basename_resource_reconciliation", "single_shared_ai_orb_core_renderer", "state_machine_and_motion_frame_tests", "camera_900ms_orb_morph", "photo_700ms_parallel_entry", "gallery_direct_orb_entry", "processing_optical_cycle_and_degradation", "existing_rr09_handoff_parity", "photo_session_and_model_input_invariance", "responsive_geometry_matrix", "build_unit_android_test_compile_lint", "api28_runtime", "exact_head_apk_provenance", "physical_device_visual_acceptance_status"]
-    completion: "Create one reusable state-driven AI Orb Core by extracting and reusing the existing Compose/Canvas ProcessingWaterOrb implementation; bind frozen Primary Capture Button V1.1 across Home/Capture/Processing, preserve the 700ms photo and 900ms Orb parallel entrance, and preserve all PhotoSession, inference, trusted Mask and RR09 semantics. Require exact-head build, tests, lint, API28 runtime and APK provenance; product-owner visual acceptance remains separate."
+    gate_id: G-ANDROID-AI-ORB-CORE-V1
+    evidence_required:
+    - canonical_capture_asset_sha_and_runtime_copy
+    - legacy_same_basename_resource_reconciliation
+    - single_shared_ai_orb_core_renderer
+    - state_machine_and_motion_frame_tests
+    - camera_900ms_orb_morph
+    - photo_700ms_parallel_entry
+    - gallery_direct_orb_entry
+    - processing_optical_cycle_and_degradation
+    - existing_rr09_handoff_parity
+    - photo_session_and_model_input_invariance
+    - responsive_geometry_matrix
+    - build_unit_android_test_compile_lint
+    - api28_runtime
+    - exact_head_apk_provenance
+    - physical_device_visual_acceptance_status
+    completion: Create one reusable state-driven AI Orb Core by extracting and reusing the existing Compose/Canvas
+      ProcessingWaterOrb implementation; bind frozen Primary Capture Button V1.1 across Home/Capture/Processing,
+      preserve the 700ms photo and 900ms Orb parallel entrance, and preserve all PhotoSession, inference, trusted
+      Mask and RR09 semantics. Require exact-head build, tests, lint, API28 runtime and APK provenance; product-owner
+      visual acceptance remains separate.
     human_required: false
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-
-
   YUJIAN_UNIFIED_WATERLIGHT_A02_CORE_COMPONENT_ANDROID_INTEGRATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["recognition_flow_v1_2"]
-    journey_refs: ["J05-J10"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-ANDROID-UNIFIED-WATERLIGHT-A02-V1"
-    evidence_required: ["source_sha_provenance", "unified_frame_session_geometry_contract", "orb_legacy_visual_parity", "perimeter_path_shader_margin_and_alpha_parity", "canonical_photo_space_roundtrip", "slimsam_roi_preprocess_inverse_mapping", "exif_eight_orientation_canonical_bitmap", "multi_closed_contour_and_screen_transform", "water_caustics_upstream_numeric_parity_and_mit_license", "transparent_droplet_and_deterministic_seed_tests", "gold_green_filament_deterministic_path_tests", "six_host_integration_and_shared_clock", "session_geometry_version_stale_frame_isolation", "recognition_timeline_and_rr09_invariance", "performance_frame_cpu_gpu_memory_and_release", "build_unit_android_test_compile_lint", "api28_runtime_and_recording", "exact_head_debug_apk_sha256_and_artifact", "real_photo_mask_evidence_or_BLOCKED_BY_MASK_DATA", "physical_device_visual_acceptance_status"]
-    completion: "Deliver the shared WaterLight rendering core and six host adapters while reusing the existing AI Orb, GLES perimeter, SlimSAM and contour implementations. Correct Canonical PhotoSpace, ROI/preprocess inverse mapping and EXIF eight-orientation handling; port the pinned upstream caustics algorithm with MIT provenance; preserve Recognition Timeline, Processing and RR09. If real SlimSAM runtime/data is unavailable, retain the real-mask subcheck as BLOCKED_BY_MASK_DATA and continue all independent components; never substitute synthetic fish masks. Require exact-head tests, build, API28 runtime evidence and APK provenance; physical-device visual acceptance remains separate."
+    gate_id: G-ANDROID-UNIFIED-WATERLIGHT-A02-V1
+    evidence_required:
+    - source_sha_provenance
+    - unified_frame_session_geometry_contract
+    - orb_legacy_visual_parity
+    - perimeter_path_shader_margin_and_alpha_parity
+    - canonical_photo_space_roundtrip
+    - slimsam_roi_preprocess_inverse_mapping
+    - exif_eight_orientation_canonical_bitmap
+    - multi_closed_contour_and_screen_transform
+    - water_caustics_upstream_numeric_parity_and_mit_license
+    - transparent_droplet_and_deterministic_seed_tests
+    - gold_green_filament_deterministic_path_tests
+    - six_host_integration_and_shared_clock
+    - session_geometry_version_stale_frame_isolation
+    - recognition_timeline_and_rr09_invariance
+    - performance_frame_cpu_gpu_memory_and_release
+    - build_unit_android_test_compile_lint
+    - api28_runtime_and_recording
+    - exact_head_debug_apk_sha256_and_artifact
+    - real_photo_mask_evidence_or_BLOCKED_BY_MASK_DATA
+    - physical_device_visual_acceptance_status
+    completion: Deliver the shared WaterLight rendering core and six host adapters while reusing the existing AI
+      Orb, GLES perimeter, SlimSAM and contour implementations. Correct Canonical PhotoSpace, ROI/preprocess inverse
+      mapping and EXIF eight-orientation handling; port the pinned upstream caustics algorithm with MIT provenance;
+      preserve Recognition Timeline, Processing and RR09. If real SlimSAM runtime/data is unavailable, retain the
+      real-mask subcheck as BLOCKED_BY_MASK_DATA and continue all independent components; never substitute synthetic
+      fish masks. Require exact-head tests, build, API28 runtime evidence and APK provenance; physical-device visual
+      acceptance remains separate.
     human_required: false
     phase_rollup: false
     release_blocking: false
     android_release_blocking: false
-
   YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1", "record_date_v2", "recognition_flow_v1_2", "recognition_result_v1", "fish_record_detail_v2", "share_templates_v1", "fish_memory_bside_v1", "my_catches_v2", "fish_guide_v2", "account_privacy_v1", "auth_login_v2", "auth_register_v2", "profile_edit_v1", "user_agreement_v1"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    - record_date_v2
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    - fish_record_detail_v2
+    - share_templates_v1
+    - fish_memory_bside_v1
+    - my_catches_v2
+    - fish_guide_v2
+    - account_privacy_v1
+    - auth_login_v2
+    - auth_register_v2
+    - profile_edit_v1
+    - user_agreement_v1
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-LAKE-GLASS-V2-ASSET-ANDROID-RUNTIME-V1"
-    evidence_required: ["live_pr305_head_and_asset_hashes", "layer_status_manifest_parity", "safe_static_composite_and_visual_review", "route_background_coverage_all_applicable_routes", "empty_home_and_morning_lake_v1_unchanged", "single_shared_compose_canvas_host_and_cache", "api24_32_static_fallback", "api33_plus_safe_layer_policy_and_static_recovery", "single_global_transform_and_four_viewports", "font_scale_1_0_1_3_1_5", "layer_order_transform_manifest_and_route_tests", "unit_android_test_compile_lint", "decode_first_display_memory_and_page_switch_measurements", "exact_head_debug_apk_and_sha256", "device_runtime_evidence_or_explicit_not_run"]
-    completion: "Integrate the current Lake Glass V2 resource baseline through one shared Android background host across every applicable theme-background owner, preserving Empty Home, Morning Lake V1 history, page foreground geometry, camera/media/photo content, and the AI Orb × WaterLight recognition timeline. Validate static fallback, API policy, routes, transforms, four viewports, tests, performance evidence and exact-head Debug APK. Keep asset readiness, runtime integration and real-device validation as separate states; deliver the APK even when device validation is NOT_RUN."
+    gate_id: G-LAKE-GLASS-V2-ASSET-ANDROID-RUNTIME-V1
+    evidence_required:
+    - live_pr305_head_and_asset_hashes
+    - layer_status_manifest_parity
+    - safe_static_composite_and_visual_review
+    - route_background_coverage_all_applicable_routes
+    - empty_home_and_morning_lake_v1_unchanged
+    - single_shared_compose_canvas_host_and_cache
+    - api24_32_static_fallback
+    - api33_plus_safe_layer_policy_and_static_recovery
+    - single_global_transform_and_four_viewports
+    - font_scale_1_0_1_3_1_5
+    - layer_order_transform_manifest_and_route_tests
+    - unit_android_test_compile_lint
+    - decode_first_display_memory_and_page_switch_measurements
+    - exact_head_debug_apk_and_sha256
+    - device_runtime_evidence_or_explicit_not_run
+    completion: Integrate the current Lake Glass V2 resource baseline through one shared Android background host
+      across every applicable theme-background owner, preserving Empty Home, Morning Lake V1 history, page foreground
+      geometry, camera/media/photo content, and the AI Orb × WaterLight recognition timeline. Validate static fallback,
+      API policy, routes, transforms, four viewports, tests, performance evidence and exact-head Debug APK. Keep
+      asset readiness, runtime integration and real-device validation as separate states; deliver the APK even when
+      device validation is NOT_RUN.
     human_required: false
-
   YUJIAN_LAKE_GLASS_V2_OPEN_SOURCE_SHADER_REUSE_V1:
-    phase: "P6"
-    priority: "P0"
-    owner: "Work"
-    feature_refs: ["home_normal_v1", "recognition_flow_v1_2", "recognition_result_v1"]
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    - recognition_flow_v1_2
+    - recognition_result_v1
     journey_refs: []
     depends_on: []
     entry_blockers: []
     target_blockers: []
-    gate_id: "G-LAKE-GLASS-V2-OPEN-SOURCE-SHADER-REUSE-V1"
-    evidence_required: ["five_repo_exact_commit_license_dependency_audit", "real_demo_effect_observation", "upstream_source_blob_sha256", "attributed_agsl_caustic_port_and_parity_tests", "fixed_upper_right_ambient_modulation", "three_fixed_droplet_sdf_refraction_lab", "no_baked_layer_double_draw_tests", "api24_static_and_api33_agsl_fallback", "debug_lab_parameter_controls", "four_viewport_master_comparison_and_manual_review", "build_unit_android_test_compile_lint", "performance_memory_and_page_switch_metrics", "exact_head_apk_sha256", "device_runtime_or_not_run"]
-    completion: "Reuse pinned, permissively licensed shader algorithms for non-tiling caustic modulation, fixed-source ambient light modulation, and three fixed baked-droplet refraction effects. Provide an isolated parameterized Android lab, then integrate only verified AGSL into LakeGlassRenderer with API 24 static fallback. Preserve all frozen composition/route, Empty Home, V1, and AI Orb × WaterLight invariants; include notices and exact source hashes. Deliver an exact-head Debug APK and keep device validation separate."
+    gate_id: G-LAKE-GLASS-V2-OPEN-SOURCE-SHADER-REUSE-V1
+    evidence_required:
+    - five_repo_exact_commit_license_dependency_audit
+    - real_demo_effect_observation
+    - upstream_source_blob_sha256
+    - attributed_agsl_caustic_port_and_parity_tests
+    - fixed_upper_right_ambient_modulation
+    - three_fixed_droplet_sdf_refraction_lab
+    - no_baked_layer_double_draw_tests
+    - api24_static_and_api33_agsl_fallback
+    - debug_lab_parameter_controls
+    - four_viewport_master_comparison_and_manual_review
+    - build_unit_android_test_compile_lint
+    - performance_memory_and_page_switch_metrics
+    - exact_head_apk_sha256
+    - device_runtime_or_not_run
+    completion: Reuse pinned, permissively licensed shader algorithms for non-tiling caustic modulation, fixed-source
+      ambient light modulation, and three fixed baked-droplet refraction effects. Provide an isolated parameterized
+      Android lab, then integrate only verified AGSL into LakeGlassRenderer with API 24 static fallback. Preserve
+      all frozen composition/route, Empty Home, V1, and AI Orb × WaterLight invariants; include notices and exact
+      source hashes. Deliver an exact-head Debug APK and keep device validation separate.
     human_required: false
-
+  AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1:
+    phase: P5
+    priority: P0
+    owner: Work
+    feature_refs: []
+    journey_refs: []
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-AISTUDIO-CODEX-ANDROID-ENV-ADMISSION-V1
+    evidence_required:
+    - source_lock_and_per_path_disposition
+    - local_six_layer_admission
+    - source_sha_and_control_plane_revision_provenance
+    - jdk21_sdk35_build_tools35_gradle931_adb
+    - unit_test_counts_and_failures
+    - debug_lint
+    - debug_apk_sha256_size_source_sha
+    - android_test_compile
+    - api36_runtime_boundary
+    - environment_draft_saved_not_published
+    completion: Localize the six-layer control plane to Aistudio Main; pass full exact-source Admission; verify
+      the pinned Android toolchain, host tests, lint, Debug APK and AndroidTest compilation. Record unavailable
+      API36 runtime without blocking host build checks; keep environment publication pending until user action.
+    human_required: false
+  YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3:
+    phase: P8
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-SLIMSAM-PERFORMANCE-CLOSURE-R2-3
+    evidence_required:
+    - actual_aistudio_workbuddy_r2_3_source_history
+    - existing_performance_instrumentation
+    - exact_source_unit_test_report
+    - performance_metric_values_and_thresholds
+    - debug_apk_sha256_size_and_source_sha
+    - api36_runtime_not_run_if_kvm_unavailable
+    - cms_al20_android16_user_runtime_evidence
+    completion: Close only outstanding R2.3 verification using existing Aistudio code; do not repeat completed implementation
+      or alter protected production components. Preserve independent test, metric, APK and device-runtime outcomes.
+    human_required: false
 workstreams:
   PAGE_FREEZE_PIPELINE_V1:
-    purpose: "Cross-page responsive specification freeze and delivery verification; design tooling only."
-    task_ids: ["YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1"]
+    purpose: Cross-page responsive specification freeze and delivery verification; design tooling only.
+    task_ids:
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1
+    - YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1
     static_dependencies:
       YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1: []
-      YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1"]
-      YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1"]
-    phase_classification: "P3_CROSS_PAGE_DESIGN_TOOLING"
+      YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W0_GOVERNANCE_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W1_CONTRACT_SCHEMA_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W2_ASSET_BINDING_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W3_DESIGN_MANAGER_ADAPTER_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1
+      YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W6A_LOGIN_MODULE_V1
+    phase_classification: P3_CROSS_PAGE_DESIGN_TOOLING
     phase_rollup: false
     feature_refs: []
     journey_refs: []
     included_in_n001_n010_queue: false
     release_blocking: false
     android_release_blocking: false
-    recovery_policy_ref: "PHASE_TASK_STATE_MACHINE.yaml:recovery"
-
+    recovery_policy_ref: PHASE_TASK_STATE_MACHINE.yaml:recovery
   THREE_PILOT_PAGE_SPEC_CLOSURE_V1:
-    purpose: "Close three pilot page specifications with exact-SHA technical evidence and authorize Android implementation readiness; preserve visual, native-runtime and release gates as independent statuses."
-    task_ids: ["YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1"]
+    purpose: Close three pilot page specifications with exact-SHA technical evidence and authorize Android implementation
+      readiness; preserve visual, native-runtime and release gates as independent statuses.
+    task_ids:
+    - YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1
     static_dependencies:
-      YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1: ["YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1", "YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1"]
-    phase_classification: "P3_CROSS_PAGE_DESIGN_AND_IMPLEMENTATION_GATE"
+      YUJIAN_THREE_PILOT_PAGE_SPEC_CLOSURE_AND_IMPLEMENTATION_GATE_V1:
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W5_EMPTY_HOME_PILOT_V1
+      - YUJIAN_PAGE_FREEZE_PIPELINE_W6_LOGIN_PILOT_AND_ACCEPTANCE_V1
+    phase_classification: P3_CROSS_PAGE_DESIGN_AND_IMPLEMENTATION_GATE
     phase_rollup: false
-    feature_refs: ["home_normal_v1", "home_empty_v2", "auth_login_v2"]
+    feature_refs:
+    - home_normal_v1
+    - home_empty_v2
+    - auth_login_v2
     journey_refs: []
     included_in_n001_n010_queue: false
     release_blocking: false
     android_release_blocking: false
-    recovery_policy_ref: "PHASE_TASK_STATE_MACHINE.yaml:recovery"
-
+    recovery_policy_ref: PHASE_TASK_STATE_MACHINE.yaml:recovery
 feature_task_coverage:
   required_feature_count: 15
   covered_feature_ids:
-    - "home_empty_v2"
-    - "home_normal_v1"
-    - "record_date_v2"
-    - "recognition_flow_v1_2"
-    - "recognition_result_v1"
-    - "fish_record_detail_v2"
-    - "share_templates_v1"
-    - "fish_memory_bside_v1"
-    - "my_catches_v2"
-    - "fish_guide_v2"
-    - "account_privacy_v1"
-    - "auth_login_v2"
-    - "auth_register_v2"
-    - "profile_edit_v1"
-    - "user_agreement_v1"
-  rule: "Every Feature Matrix feature must have exactly one feature_closure_rollup task."
-
+  - home_empty_v2
+  - home_normal_v1
+  - record_date_v2
+  - recognition_flow_v1_2
+  - recognition_result_v1
+  - fish_record_detail_v2
+  - share_templates_v1
+  - fish_memory_bside_v1
+  - my_catches_v2
+  - fish_guide_v2
+  - account_privacy_v1
+  - auth_login_v2
+  - auth_register_v2
+  - profile_edit_v1
+  - user_agreement_v1
+  rule: Every Feature Matrix feature must have exactly one feature_closure_rollup task.
 journey_task_coverage:
   required_journey_count: 20
-  journey_range: "J01-J20"
-  rule: "Every J01-J20 node must be owned by at least one executable task; primary journey acceptance is N003."
-
+  journey_range: J01-J20
+  rule: Every J01-J20 node must be owned by at least one executable task; primary journey acceptance is N003.
 next_action_queue:
   exact_order:
-    - "N001"
-    - "N002"
-    - "N003"
-    - "N004"
-    - "N005"
-    - "N006"
-    - "N007"
-    - "N008"
-    - "N009"
-    - "N010"
-  queue_policy: "Do not reorder, delete or silently replace N001-N010. A task may add recovery substeps but cannot bypass the declared dependency semantics."
-
+  - N001
+  - N002
+  - N003
+  - N004
+  - N005
+  - N006
+  - N007
+  - N008
+  - N009
+  - N010
+  queue_policy: Do not reorder, delete or silently replace N001-N010. A task may add recovery substeps but cannot
+    bypass the declared dependency semantics.
 recovery:
   interruption:
-    restart_from: "latest committed checkpoint"
+    restart_from: latest committed checkpoint
     read_order:
-      - "CONTROL_PLANE_REGISTRY.yaml"
-      - "AGENTS.md"
-      - "PROJECT_MASTER_STATE.yaml"
-      - "WORK_EXECUTION_STATE.json"
-      - "harness/FEATURE_MATRIX.yaml"
-      - "harness/PHASE_TASK_STATE_MACHINE.yaml"
-      - "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-      - "harness/build-log.md"
-    resume_rule: "Resume the current task from the last durable WORK_EXECUTION_STATE checkpoint; after task closure, select the first READY next action whose static dependencies and named blockers are satisfied."
+    - CONTROL_PLANE_REGISTRY.yaml
+    - AGENTS.md
+    - PROJECT_MASTER_STATE.yaml
+    - WORK_EXECUTION_STATE.json
+    - harness/FEATURE_MATRIX.yaml
+    - harness/PHASE_TASK_STATE_MACHINE.yaml
+    - harness/UNIFIED_CONTRACT_REGISTRY.yaml
+    - harness/build-log.md
+    resume_rule: Resume the current task from the last durable WORK_EXECUTION_STATE checkpoint; after task closure,
+      select the first READY next action whose static dependencies and named blockers are satisfied.
   failure:
     classify_before_retry: true
     retry_same_gate_max: 2
-    third_failure: "Stop automatic repair for that gate, classify the blocker, preserve evidence, and continue only independent tasks."
-    infrastructure_failure: "Do not rewrite product code merely to satisfy an infrastructure failure."
-    frozen_authority_conflict: "BLOCKED_DEPENDENCY until provenance is resolved."
-    product_failure: "BLOCKED_PRODUCT after retry budget is exhausted."
+    third_failure: Stop automatic repair for that gate, classify the blocker, preserve evidence, and continue only
+      independent tasks.
+    infrastructure_failure: Do not rewrite product code merely to satisfy an infrastructure failure.
+    frozen_authority_conflict: BLOCKED_DEPENDENCY until provenance is resolved.
+    product_failure: BLOCKED_PRODUCT after retry budget is exhausted.
   idempotency:
-    task_key: "task_id + source_sha + gate_id"
-    rerun_rule: "Reuse existing checkpoint/evidence where valid; never duplicate successful durable outputs."
-    evidence_rule: "Never delete failed evidence; supersede it with a new exact-SHA result."
-
+    task_key: task_id + source_sha + gate_id
+    rerun_rule: Reuse existing checkpoint/evidence where valid; never duplicate successful durable outputs.
+    evidence_rule: Never delete failed evidence; supersede it with a new exact-SHA result.
 release_scope:
-  current: "PRIMARY_RELEASE"
+  current: PRIMARY_RELEASE
   primary_features:
-    - "home_empty_v2"
-    - "home_normal_v1"
-    - "recognition_flow_v1_2"
-    - "recognition_result_v1"
-    - "fish_record_detail_v2"
-    - "fish_memory_bside_v1"
-  primary_journeys: "J01-J20"
+  - home_empty_v2
+  - home_normal_v1
+  - recognition_flow_v1_2
+  - recognition_result_v1
+  - fish_record_detail_v2
+  - fish_memory_bside_v1
+  primary_journeys: J01-J20
   secondary_features_do_not_block_current_primary_release_unless:
-    - "they share a release-scope dependency"
-    - "they introduce a P0/P1 regression in the primary journey"
-    - "the release scope is explicitly expanded"
-  release_blockers: ["B001", "B002", "B003", "B004", "B006"]
-  human_gate: "N009"
+  - they share a release-scope dependency
+  - they introduce a P0/P1 regression in the primary journey
+  - the release scope is explicitly expanded
+  release_blockers:
+  - B001
+  - B002
+  - B003
+  - B004
+  - B006
+  human_gate: N009

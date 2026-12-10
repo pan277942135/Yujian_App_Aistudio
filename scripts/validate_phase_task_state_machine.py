@@ -14,6 +14,7 @@ except ImportError as exc:
 ROOT = Path(__file__).resolve().parents[1]
 MACHINE_PATH = ROOT / "harness/PHASE_TASK_STATE_MACHINE.yaml"
 MATRIX_PATH = ROOT / "harness/FEATURE_MATRIX.yaml"
+REGISTRY_PATH = ROOT / "CONTROL_PLANE_REGISTRY.yaml"
 PHASES = [f"P{i}" for i in range(10)]
 JOURNEYS = [f"J{i:02d}" for i in range(1, 21)]
 QUEUE = [f"N{i:03d}" for i in range(1, 11)]
@@ -60,6 +61,7 @@ def main() -> int:
     try:
         machine = load(args.machine.resolve())
         matrix = load(MATRIX_PATH)
+        registry = load(REGISTRY_PATH)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -67,14 +69,14 @@ def main() -> int:
     errors = []
     if machine.get("schema_version") != "1.0":
         errors.append("schema_version must be 1.0")
-    if machine.get("machine_id") != "yujian-phase-task-state-machine":
+    if machine.get("machine_id") != "aistudio-phase-task-state-machine":
         errors.append("machine_id mismatch")
 
     project = machine.get("project", {})
-    if project.get("repository") != "pan277942135/Yujian_App":
-        errors.append("project.repository mismatch")
-    if project.get("control_branch") != "main":
-        errors.append("project.control_branch must be main")
+    if project.get("repository") != registry.get("canonical_repository"):
+        errors.append("project.repository mismatch from local Control Plane Registry")
+    if project.get("control_branch") != registry.get("canonical_branch"):
+        errors.append("project.control_branch mismatch from local Control Plane Registry")
     for key in ("execution_baseline_sha","current_pr","base_branch","base_sha","current_phase","current_task","current_work_id"):
         if key in project:
             errors.append(f"project.{key} is forbidden in static machine")

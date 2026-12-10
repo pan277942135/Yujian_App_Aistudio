@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate YuJian's repository-native project master state.
+"""Validate Aistudio's repository-native project master state.
 
 This validator checks state semantics and provenance. It does not replace
 product, Android, API28, visual, or end-to-end tests.
@@ -24,6 +24,7 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE_PATH = ROOT / "PROJECT_MASTER_STATE.yaml"
+REGISTRY_PATH = ROOT / "CONTROL_PLANE_REGISTRY.yaml"
 
 RE_SHA40 = re.compile(r"^[0-9a-f]{40}$")
 RE_SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -143,6 +144,9 @@ def validate_state(state: dict, v: Validation) -> None:
     missing = REQUIRED_TOP_LEVEL - set(state)
     v.require(not missing, f"missing top-level keys: {sorted(missing)}")
 
+    registry = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8"))
+    project = state.get("project", {})
+    v.require(project.get("repository") == registry.get("canonical_repository"), "project.repository must match the local Control Plane Registry")
     control = state.get("state_control", {})
     current_head = control.get("execution_baseline_sha") or control.get("current_head")
     v.require(isinstance(current_head, str) and RE_SHA40.fullmatch(current_head), "state_control.execution_baseline_sha must be a 40-character SHA")

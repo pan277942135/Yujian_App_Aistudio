@@ -54,7 +54,7 @@ class SnapshotTests(unittest.TestCase):
             cp = base / "checkpoints"
 
             folder = guard.snapshot(repo, cp, {
-                "target_branch": guard.AUTHORIZED_PR_BRANCH, "issue_id": "H22",
+                "target_branch": "main", "issue_id": "H22",
                 "source_sha": base_sha, "test_result": "PASS",
                 "admission_result": "PASS", "root_cause": "push path unavailable",
             }, reason="AUTH_INVALID")
@@ -179,8 +179,8 @@ class PushTests(unittest.TestCase):
         base_sha = commit_file(seed, "base.txt", "base\n", "base")
         run(seed, "remote", "add", "origin", str(remote))
         run(seed, "push", "origin", "main:main")
-        run(seed, "branch", guard.AUTHORIZED_PR_BRANCH, base_sha)
-        run(seed, "push", "origin", f"{guard.AUTHORIZED_PR_BRANCH}:refs/heads/{guard.AUTHORIZED_PR_BRANCH}")
+        run(seed, "branch", "main", base_sha)
+        run(seed, "push", "origin", f"{"main"}:refs/heads/{"main"}")
         run(remote, "symbolic-ref", "HEAD", "refs/heads/main")
         run(base, "clone", str(remote), str(work))
         run(work, "config", "user.name", "Delivery Guard Test")
@@ -190,7 +190,7 @@ class PushTests(unittest.TestCase):
 
     def meta(self, base_sha: str) -> dict[str, object]:
         return {
-            "remote": "origin", "target_branch": guard.AUTHORIZED_PR_BRANCH, "source_sha": base_sha,
+            "remote": "origin", "target_branch": "main", "source_sha": base_sha,
             "issue_id": "H22", "root_cause": "fixture", "test_result": "PASS",
             "admission_result": "PASS", "test_commands": [[sys.executable, "-c", "assert True"]],
         }
@@ -204,7 +204,7 @@ class PushTests(unittest.TestCase):
                 result = guard.push_stage(work, base / "checkpoints", self.meta(base_sha), allow_local_fixture_remote=True)
             self.assertEqual(result["status"], "PUSHED_AND_REMOTE_SHA_VERIFIED")
             self.assertEqual(result["remote_sha"], run(work, "rev-parse", "HEAD"))
-            self.assertEqual(guard._remote_sha(work, "origin", guard.AUTHORIZED_PR_BRANCH), result["remote_sha"])
+            self.assertEqual(guard._remote_sha(work, "origin", "main"), result["remote_sha"])
 
     def test_denied_actual_push_preserves_bundle_and_queue(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -224,7 +224,7 @@ class PushTests(unittest.TestCase):
             run(work, "bundle", "verify", str(folder / "goal_checkpoint.bundle"))
             queue = json.loads((cp / "PENDING_COMMITS_QUEUE.json").read_text())
             self.assertEqual(queue["commits"][0]["push_status"], "PUSH_FAILED_UNCLASSIFIED")
-            self.assertEqual(guard._remote_sha(work, "origin", guard.AUTHORIZED_PR_BRANCH), base_sha)
+            self.assertEqual(guard._remote_sha(work, "origin", "main"), base_sha)
             hook.unlink()
             with mock.patch.object(guard, "_admission", return_value=(True, "CONTROL_PLANE_ADMISSION=PASS")):
                 resumed = guard.resume_queue(work, cp, allow_local_fixture_remote=True)
@@ -275,15 +275,15 @@ class PushTests(unittest.TestCase):
             run(base, "clone", str(remote), str(remote_clone))
             run(remote_clone, "config", "user.name", "Delivery Guard Test")
             run(remote_clone, "config", "user.email", "delivery-guard@example.invalid")
-            run(remote_clone, "checkout", "-b", guard.AUTHORIZED_PR_BRANCH, f"origin/{guard.AUTHORIZED_PR_BRANCH}")
+            run(remote_clone, "checkout", "-b", "main", f"origin/{"main"}")
             remote_sha = commit_file(remote_clone, "remote.txt", "remote\n", "remote change")
-            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{guard.AUTHORIZED_PR_BRANCH}")
+            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{"main"}")
             cp = base / "checkpoints"
             with mock.patch.object(guard, "_admission", return_value=(True, "CONTROL_PLANE_ADMISSION=PASS")):
                 result = guard.push_stage(work, cp, self.meta(base_sha), allow_local_fixture_remote=True)
             self.assertEqual(result["status"], "REMOTE_BRANCH_CONFLICT")
             self.assertEqual(run(work, "rev-parse", "HEAD"), run(work, "rev-parse", "codex/stage"))
-            self.assertEqual(guard._remote_sha(work, "origin", guard.AUTHORIZED_PR_BRANCH), remote_sha)
+            self.assertEqual(guard._remote_sha(work, "origin", "main"), remote_sha)
             run(work, "bundle", "verify", str(Path(result["snapshot"]) / "goal_checkpoint.bundle"))
 
     def test_resume_rebases_nonconflicting_change_runs_tests_then_pushes(self) -> None:
@@ -295,9 +295,9 @@ class PushTests(unittest.TestCase):
             run(base, "clone", str(remote), str(remote_clone))
             run(remote_clone, "config", "user.name", "Delivery Guard Test")
             run(remote_clone, "config", "user.email", "delivery-guard@example.invalid")
-            run(remote_clone, "checkout", "-b", guard.AUTHORIZED_PR_BRANCH, f"origin/{guard.AUTHORIZED_PR_BRANCH}")
+            run(remote_clone, "checkout", "-b", "main", f"origin/{"main"}")
             remote_sha = commit_file(remote_clone, "remote.txt", "remote\n", "remote change")
-            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{guard.AUTHORIZED_PR_BRANCH}")
+            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{"main"}")
             meta = self.meta(base_sha)
             cp = base / "checkpoints"
             with mock.patch.object(guard, "_admission", return_value=(True, "CONTROL_PLANE_ADMISSION=PASS")):
@@ -306,17 +306,21 @@ class PushTests(unittest.TestCase):
             self.assertEqual(result["push_relation"], "FAST_FORWARD_AFTER_SAFE_REBASE")
             self.assertNotEqual(run(work, "rev-parse", "HEAD"), local_sha)
             self.assertTrue(guard._is_ancestor(work, remote_sha, run(work, "rev-parse", "HEAD")))
-            self.assertEqual(guard._remote_sha(work, "origin", guard.AUTHORIZED_PR_BRANCH), run(work, "rev-parse", "HEAD"))
+            self.assertEqual(guard._remote_sha(work, "origin", "main"), run(work, "rev-parse", "HEAD"))
 
     def test_github_ssh_remote_is_rejected_before_auth_or_push(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td) / "repo"
             init_repo(repo)
             head = commit_file(repo, "source.py", "x = 1\n", "base")
-            run(repo, "remote", "add", "origin", "git@github.com:pan277942135/Yujian_App.git")
+            (repo / "CONTROL_PLANE_REGISTRY.yaml").write_text(
+                'canonical_repository: "pan277942135/Yujian_App_Aistudio"\ncanonical_branch: "main"\n',
+                encoding="utf-8",
+            )
+            run(repo, "remote", "add", "origin", "git@github.com:pan277942135/Yujian_App_Aistudio.git")
             metadata = {
-                "repository": guard.AUTHORIZED_REPOSITORY,
-                "target_branch": guard.AUTHORIZED_PR_BRANCH,
+                "repository": "pan277942135/Yujian_App_Aistudio",
+                "target_branch": "main",
                 "source_sha": head,
                 "test_result": "PASS",
             }

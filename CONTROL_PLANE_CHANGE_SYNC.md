@@ -1,14 +1,14 @@
 # Control Plane Change Synchronization Protocol V1
 
 ## Purpose
-Keep task design, product design authority, execution contracts, evidence gates and recovery bindings synchronized through the canonical main control plane.
+Keep task design, product design authority, execution contracts, evidence gates and recovery bindings synchronized through the Aistudio canonical main control plane.
 
 ## Single entry
 Every Work starts with `CONTROL_PLANE_REGISTRY.yaml`. No alternate task list, design task file, chat instruction, PR-local plan or branch-local registry may become an execution authority.
 
 ## Main-first rule
 Task/design/control-plane changes and product implementation changes are committed directly to `main`.
-Product branches are read-only historical sources during migration; no new product branch or product PR is created. The Main-owned Project/Work state remains the single live execution record.
+Product branches are read-only historical sources; new Work and state checkpoints are committed on `main`. The Main-owned Project/Work state remains the single live execution record.
 
 ## Required propagation
 For every material task or design change, update the affected authoritative source(s) and then synchronize:
@@ -29,7 +29,7 @@ Before Work executes:
 4. Require static Control Plane, Project Master State, Work state, and source/checkpoint provenance validation to pass.
 5. Commit the scoped change to Main, then update state and evidence in a separate Main checkpoint when necessary.
 
-Product branches, including PR #346's source branch, are read-only migration inputs. No task, implementation, evidence, or state update is made there.
+Any non-canonical branch is a read-only source. No task, implementation, evidence, or state update is made there.
 
 ## Main-owned dynamic state
 - `PROJECT_MASTER_STATE.yaml`

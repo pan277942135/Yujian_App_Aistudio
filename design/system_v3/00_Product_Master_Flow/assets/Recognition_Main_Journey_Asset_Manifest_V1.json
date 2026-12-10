@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "recognition_main_journey_overview_v1",
+  "status": "FROZEN_BUSINESS_OVERVIEW",
+  "scope": "communication_flow_not_runtime_visual_authority",
+  "source_svg": {
+    "path": "design/system_v3/00_Product_Master_Flow/assets/Recognition_Main_Journey_Overview_V1.svg",
+    "sha256": "fcb7a89215760b08901bdb94c2181dc5f40bc8ff0af0324b8ed0c8b705e0db6b",
+    "width": 5120,
+    "height": 2880
+  },
+  "png": {
+    "path": "design/system_v3/00_Product_Master_Flow/assets/Recognition_Main_Journey_Overview_V1.png",
+    "sha256": "2cf0ea161360888248fb42227d2a2511df64aa94a4c4d3af7c7ffd3f06a0aeea",
+    "width": 5120,
+    "height": 2880,
+    "color_mode": "RGB"
+  },
+  "frozen_thumbnail_sources": {
+    "home": {
+      "path": "design/pages/home/empty_home/source/frozen/Empty_Home_Frozen_Visual_V2_2.png",
+      "sha256": "3071481ed7e58106381cdd5321267792491c21fd1a357e4362db1dad8e08e7ec",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "processing": {
+      "path": "design/pages/recognition/design/04_Fish_Identifying_Frozen.png",
+      "sha256": "d6ad5b06ddd4eb6236dd5ee03b5e5f5e16bf1b23661689c0fc9d88c790dd15ec",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "high": {
+      "path": "design/pages/recognition/design/05_Result_High_Frozen.png",
+      "sha256": "f540ddc4b3844a453170537eaa70f506dc0eb1c312fc3410a960ad6cd87ba156",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "medium": {
+      "path": "design/pages/recognition/design/06_Result_Medium_Frozen.png",
+      "sha256": "5a334f8deef344910865d43057a2df3d6d5137ca8ebfad3eef7557120586fcd3",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "low": {
+      "path": "design/pages/recognition/design/07_Result_Low_Frozen.png",
+      "sha256": "b767965028786374bcadf9dd1b219b7b61f698edade323d8557293ebcec1d6e1",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "no_fish": {
+      "path": "design/pages/recognition/design/08_Error_No_Fish_Frozen.png",
+      "sha256": "3952e2f8eb8e42124e8554f6c1481351ff7cb7bb200180613787c4448bf2d8d2",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    },
+    "quality": {
+      "path": "design/pages/recognition/design/09_Error_Image_Quality_Frozen.png",
+      "sha256": "965be5b37ce4c41e8a5b758f2f94bac16fa0b99dc135e25b114c2943d35b1a0d",
+      "width": 941,
+      "height": 1672,
+      "thumbnail_width": 180,
+      "thumbnail_height": 320
+    }
+  },
+  "new_visual_surfaces": [
+    {
+      "id": "capture_first_guide_overlay",
+      "status": "FROZEN",
+      "is_runtime_authority": false,
+      "review_asset_path": "design/pages/recognition/first_use_camera_guide/frozen/P01_First_Use_Camera_Guide_Frozen.png",
+      "frozen_visual_package": "design/pages/recognition/first_use_camera_guide/manifest.json"
+    },
+    {
+      "id": "dirty_draft_discard_confirmation",
+      "status": "HI_FI_REVIEW_READY",
+      "is_runtime_authority": false,
+      "review_asset_path": "design/system_v3/00_Product_Master_Flow/assets/Recognition_New_States_HiFi_V1.png"
+    }
+  ],
+  "system_owned_surfaces": [
+    "android_camera_permission_dialog",
+    "android_photo_picker"
+  ],
+  "frozen_assets_modified": false,
+  "generated_by": "design/system_v3/00_Product_Master_Flow/tools/render_recognition_main_journey_overview.py",
+  "first_use_camera_guide": {
+    "status": "FROZEN",
+    "manifest": "design/pages/recognition/first_use_camera_guide/manifest.json",
+    "package": "design/pages/recognition/first_use_camera_guide/",
+    "note": "Two-step Capture guide P01/P02 is the active first-use package: P01 portrait phone + horizontal fish; P02 portrait phone + vertical fish. Both steps keep the phone portrait. The former P03 landscape-phone page is archived and not an active guide step. The two active Frozen PNGs remain byte-verified; eight independent generated candidate images are approved for Runtime under the separate asset manifest."
+  }
+}

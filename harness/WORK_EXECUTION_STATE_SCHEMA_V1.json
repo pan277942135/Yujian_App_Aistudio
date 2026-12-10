@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "YuJian Work Execution State V1",
+  "title": "Aistudio Work Execution State V1",
   "type": "object",
   "required": [
     "schema_version",
@@ -30,7 +30,7 @@
       "minLength": 1
     },
     "repository": {
-      "const": "pan277942135/Yujian_App"
+      "const": "pan277942135/Yujian_App_Aistudio"
     },
     "branch": {
       "const": "main"

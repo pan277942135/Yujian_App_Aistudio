@@ -1,207 +1,222 @@
-# Control Plane V1.1 — canonical Work entrypoint.
-# CI policy: control-only PRs must not start Android or design-asset validation.
-# Yujian AI Control Plane Registry V1.1
-# Single entrypoint for every Work on the canonical Mainline.
-# INDEX ONLY: references authorities; never duplicates authoritative content.
-
-schema_version: "1.1"
-registry_id: "YUJIAN-CONTROL-PLANE-V1"
-status: "ACTIVE"
-role: "INDEX_ONLY_SINGLE_ENTRYPOINT"
-canonical_repository: "pan277942135/Yujian_App"
-canonical_branch: "main"
-work_state_filename: "WORK_EXECUTION_STATE.json"
-canonicality: "MAIN_IS_CONTROL_PLANE_AUTHORITY"
-purpose: "Single Work entrypoint for project state, feature scope, execution topology, unified contracts, evidence gates and recovery."
-source_of_truth_rule: "CONTROL_PLANE_REGISTRY.yaml is the only Work process entrypoint. Referenced authorities remain authoritative for their own domains."
-product_branch_rule: "main is the only writable product-development line; existing product branches are read-only migration sources and must not receive new Work commits."
-write_rule: "This file only indexes authorities, versions, routing metadata and synchronization policy. It never stores Work progress."
-
+# Aistudio Control Plane Registry V1.1
+# Index only: local Aistudio Main authority with upstream static references recorded below.
+schema_version: '1.1'
+registry_id: AISTUDIO-CONTROL-PLANE-V1
+status: ACTIVE
+role: INDEX_ONLY_SINGLE_ENTRYPOINT
+canonical_repository: pan277942135/Yujian_App_Aistudio
+canonical_branch: main
+work_state_filename: WORK_EXECUTION_STATE.json
+canonicality: MAIN_IS_CONTROL_PLANE_AUTHORITY
+purpose: Single Aistudio Work entrypoint for Main-owned project state, feature scope, task topology, contracts,
+  evidence gates and bounded recovery.
+source_of_truth_rule: This repository main is the sole Aistudio Work/control-plane authority. External repositories
+  provide static design, contract and test-standard references only.
+product_branch_rule: main is the only writable Aistudio product-development line; other branches are read-only history
+  and must not receive Work commits.
+write_rule: This file only indexes authorities, versions, routing metadata and synchronization policy. It never
+  stores Work progress.
 startup:
-  first_file: "CONTROL_PLANE_REGISTRY.yaml"
+  first_file: CONTROL_PLANE_REGISTRY.yaml
   admission_required_before_work: true
   sequence:
-    - "01_project_master_state"
-    - "02_feature_matrix"
-    - "03_phase_task_state_machine"
-    - "04_unified_contract"
-    - "05_evidence_gate"
-    - "06_automatic_recovery"
+  - 01_project_master_state
+  - 02_feature_matrix
+  - 03_phase_task_state_machine
+  - 04_unified_contract
+  - 05_evidence_gate
+  - 06_automatic_recovery
   branch_resolution:
-    canonical_registry: "main:CONTROL_PLANE_REGISTRY.yaml"
+    canonical_registry: main:CONTROL_PLANE_REGISTRY.yaml
     local_registry_must_match_canonical: true
-    stale_registry_action: "BLOCK_AND_SYNC_FROM_MAIN"
-    missing_registry_action: "BLOCK_AND_SYNC_FROM_MAIN"
+    stale_registry_action: BLOCK_AND_SYNC_FROM_MAIN
+    missing_registry_action: BLOCK_AND_SYNC_FROM_MAIN
   state_resolution:
-    project_master_state: "main:PROJECT_MASTER_STATE.yaml"
-    work_execution_state: "main:WORK_EXECUTION_STATE.json"
-    fallback: "initialize Main-owned state from the canonical control plane while preserving the complete historical Work and failure ledger"
-  execution_rule: "No implementation, design consumption/change, test execution or release action may begin until control-plane admission resolves PASS."
-
+    project_master_state: main:PROJECT_MASTER_STATE.yaml
+    work_execution_state: main:WORK_EXECUTION_STATE.json
+    fallback: initialize Main-owned state from the canonical control plane while preserving the complete historical
+      Work and failure ledger
+  execution_rule: No implementation, design consumption/change, test execution or release action may begin until
+    control-plane admission resolves PASS.
 layers:
-  "01_project_master_state":
+  01_project_master_state:
     sequence: 1
-    name: "Project Master State"
-    role: "Main-owned live project snapshot and execution pointer."
+    name: Project Master State
+    role: Main-owned live project snapshot and execution pointer.
     authority:
-      primary: "main:PROJECT_MASTER_STATE.yaml"
-      state_protocol: "harness/STATE_UPDATE_PROTOCOL.md"
+      primary: main:PROJECT_MASTER_STATE.yaml
+      state_protocol: harness/STATE_UPDATE_PROTOCOL.md
     validation:
-      primary: "scripts/validate_project_master_state.py"
-
-  "02_feature_matrix":
+      primary: scripts/validate_project_master_state.py
+  02_feature_matrix:
     sequence: 2
-    name: "Feature Matrix"
-    role: "Canonical static feature/journey/route/child-surface index."
+    name: Feature Matrix
+    role: Canonical static feature/journey/route/child-surface index.
     authority:
-      primary: "harness/FEATURE_MATRIX.yaml"
-      canonical_branch: "main"
+      primary: harness/FEATURE_MATRIX.yaml
+      canonical_branch: main
     validation:
-      primary: "scripts/validate_feature_matrix.py"
-
-  "03_phase_task_state_machine":
+      primary: scripts/validate_feature_matrix.py
+  03_phase_task_state_machine:
     sequence: 3
-    name: "Phase / Task State Machine"
-    role: "Canonical static task topology, dependencies, lifecycle semantics, gate bindings and bounded recovery rules."
+    name: Phase / Task State Machine
+    role: Canonical static task topology, dependencies, lifecycle semantics, gate bindings and bounded recovery
+      rules.
     authority:
-      primary: "harness/PHASE_TASK_STATE_MACHINE.yaml"
-      canonical_branch: "main"
-      protocol: "harness/STATE_UPDATE_PROTOCOL.md"
+      primary: harness/PHASE_TASK_STATE_MACHINE.yaml
+      canonical_branch: main
+      protocol: harness/STATE_UPDATE_PROTOCOL.md
     validation:
-      primary: "scripts/validate_phase_task_state_machine.py"
-
-  "04_unified_contract":
+      primary: scripts/validate_phase_task_state_machine.py
+  04_unified_contract:
     sequence: 4
-    name: "Unified Contract"
-    role: "Canonical static resolver connecting Feature, Child Surface, Journey, Route and contract domains."
+    name: Unified Contract
+    role: Canonical static resolver connecting Feature, Child Surface, Journey, Route and contract domains.
     authority:
-      primary: "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-      schema: "harness/UNIFIED_CONTRACT_SCHEMA_V1.md"
-      resolution_protocol: "harness/CONTRACT_RESOLUTION_PROTOCOL.md"
-      canonical_branch: "main"
+      primary: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+      schema: harness/UNIFIED_CONTRACT_SCHEMA_V1.md
+      resolution_protocol: harness/CONTRACT_RESOLUTION_PROTOCOL.md
+      canonical_branch: main
     validation:
-      primary: "scripts/validate_unified_contract.py"
-
-  "05_evidence_gate":
+      primary: scripts/validate_unified_contract.py
+  05_evidence_gate:
     sequence: 5
-    name: "Evidence Gate"
-    role: "Canonical acceptance/provenance policy. PASS requires evidence bound to the claimed source SHA."
+    name: Evidence Gate
+    role: Canonical acceptance/provenance policy. PASS requires evidence bound to the claimed source SHA.
     authority:
-      state_machine: "harness/PHASE_TASK_STATE_MACHINE.yaml"
-      contract_registry: "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-      runtime_gate: "scripts/run_android_runtime_gate.sh"
-      recognition_runtime_gate: "scripts/run_recognition_frozen_emulator_gate.sh"
-      state_protocol: "harness/STATE_UPDATE_PROTOCOL.md"
-      canonical_branch: "main"
-      progressive_execution_standard: "harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md"
-
-  "06_automatic_recovery":
+      state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
+      contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+      runtime_gate: scripts/run_android_runtime_gate.sh
+      recognition_runtime_gate: scripts/run_recognition_frozen_emulator_gate.sh
+      state_protocol: harness/STATE_UPDATE_PROTOCOL.md
+      canonical_branch: main
+      progressive_execution_standard: harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md
+  06_automatic_recovery:
     sequence: 6
-    name: "Automatic Recovery"
-    role: "Bounded retry, checkpoint, interruption recovery and durable resume."
+    name: Automatic Recovery
+    role: Bounded retry, checkpoint, interruption recovery and durable resume.
     authority:
-      state_machine: "harness/PHASE_TASK_STATE_MACHINE.yaml"
-      protocol: "harness/STATE_UPDATE_PROTOCOL.md"
-      agent_bootstrap: "AGENTS.md"
-      work_checkpoint: "main:WORK_EXECUTION_STATE.json"
-      canonical_branch: "main"
-      progressive_execution_standard: "harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md"
-
+      state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
+      protocol: harness/STATE_UPDATE_PROTOCOL.md
+      agent_bootstrap: AGENTS.md
+      work_checkpoint: main:WORK_EXECUTION_STATE.json
+      canonical_branch: main
+      progressive_execution_standard: harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md
 design_task_sync:
-  canonical: "main"
-  protocol: "CONTROL_PLANE_CHANGE_SYNC.md"
+  canonical: main
+  protocol: CONTROL_PLANE_CHANGE_SYNC.md
   design_authorities:
-    governance: "design/governance/"
-    registry: "design/registry/"
-    pages: "design/pages/"
-    system_v3: "design/system_v3/"
+    governance: design/governance/
+    registry: design/registry/
+    pages: design/pages/
+    system_v3: design/system_v3/
   required_sync_targets:
-    - "harness/FEATURE_MATRIX.yaml"
-    - "harness/PHASE_TASK_STATE_MACHINE.yaml"
-    - "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-    - "affected Evidence Gate bindings"
-    - "affected Recovery/Work task bindings"
-  stale_action: "BLOCK_WORK"
-
+  - harness/FEATURE_MATRIX.yaml
+  - harness/PHASE_TASK_STATE_MACHINE.yaml
+  - harness/UNIFIED_CONTRACT_REGISTRY.yaml
+  - affected Evidence Gate bindings
+  - affected Recovery/Work task bindings
+  stale_action: BLOCK_WORK
 canonical_static_control_plane:
-  branch: "main"
+  branch: main
   files:
-    - "AGENTS.md"
-    - "CONTROL_PLANE_REGISTRY.yaml"
-    - "CONTROL_PLANE_CHANGE_SYNC.md"
-    - "harness/FEATURE_MATRIX.yaml"
-    - "harness/PHASE_TASK_STATE_MACHINE.yaml"
-    - "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
-    - "harness/task_contracts/YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1.md"
-    - "harness/UNIFIED_CONTRACT_SCHEMA_V1.md"
-    - "harness/CONTRACT_RESOLUTION_PROTOCOL.md"
-    - "harness/STATE_UPDATE_PROTOCOL.md"
-    - "harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md"
-    - "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json"
-    - "harness/WORK_EXECUTION_STATE_TEMPLATE_V1.json"
-    - "scripts/validate_project_master_state.py"
-    - "scripts/validate_feature_matrix.py"
-    - "scripts/validate_phase_task_state_machine.py"
-    - "scripts/validate_unified_contract.py"
-    - "scripts/validate_control_plane_registry.py"
-    - "scripts/validate_control_plane_sync.py"
-    - "scripts/validate_work_execution_state.py"
-    - "scripts/validate_control_plane_admission.py"
-    - "scripts/run_android_runtime_gate.sh"
-    - "scripts/run_recognition_frozen_emulator_gate.sh"
-
+  - AGENTS.md
+  - CONTROL_PLANE_REGISTRY.yaml
+  - CONTROL_PLANE_CHANGE_SYNC.md
+  - harness/FEATURE_MATRIX.yaml
+  - harness/PHASE_TASK_STATE_MACHINE.yaml
+  - harness/UNIFIED_CONTRACT_REGISTRY.yaml
+  - harness/task_contracts/YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1.md
+  - harness/task_contracts/YUJIAN_26KF_TRUE_RECOGNITION_TO_RESULT_END_TO_END_CLOSURE_P0_V1_1.md
+  - harness/task_contracts/YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2.md
+  - harness/task_contracts/YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2_R1.md
+  - harness/task_contracts/YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3.md
+  - harness/task_contracts/YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4.md
+  - harness/UNIFIED_CONTRACT_SCHEMA_V1.md
+  - harness/CONTRACT_RESOLUTION_PROTOCOL.md
+  - harness/STATE_UPDATE_PROTOCOL.md
+  - harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md
+  - harness/WORK_EXECUTION_STATE_SCHEMA_V1.json
+  - harness/WORK_EXECUTION_STATE_TEMPLATE_V1.json
+  - scripts/validate_project_master_state.py
+  - scripts/validate_feature_matrix.py
+  - scripts/validate_phase_task_state_machine.py
+  - scripts/validate_unified_contract.py
+  - scripts/validate_control_plane_registry.py
+  - scripts/validate_control_plane_sync.py
+  - scripts/validate_work_execution_state.py
+  - scripts/validate_control_plane_admission.py
+  - scripts/run_android_runtime_gate.sh
+  - scripts/run_recognition_frozen_emulator_gate.sh
+  - design/README.md
+  - harness/UPSTREAM_REFERENCE_SCOPE.md
+  - harness/task_contracts/AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1.md
+  - harness/task_contracts/YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3.md
+  - harness/reports/AISTUDIO_SOURCE_LOCK_REVIEW_20261210.md
+  - harness/reports/AISTUDIO_SOURCE_LOCK_DISPOSITION_20261210.csv
+  - harness/historical_references/yujian_app_20261210/README.md
+  - scripts/design/compare_nh01_v4_visual.py
+  - scripts/design/validate_responsive_page_freeze_checklist.py
+  - scripts/verify_private_visual_references.py
+  - tools/work_execution_v2/delivery_guard.py
+  - tools/work_execution_v2/work_control.py
+  - tools/work_execution_v2/test_work_control.py
+  - .github/workflows/control-plane-admission.yml
 canonical_design_authorities:
-  branch: "main"
+  branch: main
   paths:
-    - "design/governance/"
-    - "design/registry/"
-    - "design/pages/"
-    - "design/system_v3/"
-  rule: "Design/task changes originate in canonical main authorities and are committed on main before Work execution."
+  - design/governance/
+  - design/registry/
+  - design/pages/
+  - design/system_v3/
+  - design/system/core_visual_v1/
+  - design/system/components/ai_orb_core/
+  - design/recognition_structured_handoff_v1/
+  rule: Aistudio main owns local references and Work. Applicable inherited design authorities remain static references;
+    embedded upstream runtime/CI/test results are historical and never Aistudio evidence.
   responsive_page_contracts:
-    authority_registry: "design/registry/experience_registry_v1.json"
-    envelope_schema: "design/system_v3/07_Responsive_System/Page_Responsive_Envelope_Schema_V1.json"
-    conformance_profile_schema: "design/system_v3/07_Responsive_System/Page_Conformance_Profile_Schema_V1.json"
-    page_owned_matrix_root: "design/pages/"
-    rule: "Each page's envelope, conformance profile, responsive matrix and resource entries remain independently referenced with exact source hashes; each gate run records the resource-binding file hash and lifecycle statuses."
-
+    authority_registry: design/registry/experience_registry_v1.json
+    envelope_schema: design/system_v3/07_Responsive_System/Page_Responsive_Envelope_Schema_V1.json
+    conformance_profile_schema: design/system_v3/07_Responsive_System/Page_Conformance_Profile_Schema_V1.json
+    page_owned_matrix_root: design/pages/
+    rule: Each page's envelope, conformance profile, responsive matrix and resource entries remain independently
+      referenced with exact source hashes; each gate run records the resource-binding file hash and lifecycle statuses.
 mainline_commit_gate:
-  required_status_check: "control-plane-admission"
+  required_status_check: control-plane-admission
   required_before_commit: true
-  human_authorization: "WORK_SCOPE_AUTHORIZATION_ALREADY_RECORDED; N009_APPLIES_TO_RELEASE_ONLY"
+  human_authorization: WORK_SCOPE_AUTHORIZATION_ALREADY_RECORDED; N009_APPLIES_TO_RELEASE_ONLY
   commit_when_checks_pass: true
   exact_head_required: true
-  commit_scope: "Within the authorized task scope; all required checks pass on the exact Main source SHA."
-  enforcement_location: "Main admission and exact-head GitHub Actions checks"
-
+  commit_scope: Within the authorized task scope; all required checks pass on the exact Main source SHA.
+  enforcement_location: Main admission and exact-head GitHub Actions checks
 admission:
-  script: "scripts/validate_control_plane_admission.py"
-  product_work: "MAIN_ONLY + STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE"
-  control_plane_change: "STATIC_CONTROL_PLANE_ONLY"
-  canonical_main: "STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE"
+  script: scripts/validate_control_plane_admission.py
+  product_work: MAIN_ONLY + STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
+  control_plane_change: STATIC_CONTROL_PLANE_ONLY
+  canonical_main: STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
   refresh_main_before_check: true
   fail_closed: true
-
 branch_sync:
-  validator: "scripts/validate_control_plane_sync.py"
-  gate_id: "G-CONTROL-PLANE-SYNC"
+  validator: scripts/validate_control_plane_sync.py
+  gate_id: G-CONTROL-PLANE-SYNC
   required_for_product_work: false
-  comparison_base: "main"
-  compared_paths: "canonical_static_control_plane.files + canonical_design_authorities"
+  comparison_base: main
+  compared_paths: canonical_static_control_plane.files + canonical_design_authorities
   allowed_branch_local: []
-  forbidden_control_plane_origin: "Product branches are read-only migration sources and must not receive new Work commits."
-  sync_flow: "Main control-plane change -> validation -> Main admission -> Main Work execution"
-
+  forbidden_control_plane_origin: Product branches are read-only migration sources and must not receive new Work
+    commits.
+  sync_flow: Main control-plane change -> validation -> Main admission -> Main Work execution
 change_sync:
-  protocol: "CONTROL_PLANE_CHANGE_SYNC.md"
-  single_entry: "CONTROL_PLANE_REGISTRY.yaml"
-  rule: "Any task or design change is one coherent change-set. Update the authoritative source first, then affected Feature Matrix, Phase/Task, Contract, Gate and Recovery references, validate, commit on main, and run Main admission before dependent Work."
-  partial_update: "FORBIDDEN"
-  stale_branch_action: "BLOCK; all active product Work remains on main"
-
+  protocol: CONTROL_PLANE_CHANGE_SYNC.md
+  single_entry: CONTROL_PLANE_REGISTRY.yaml
+  rule: Any task or design change is one coherent change-set. Update the authoritative source first, then affected
+    Feature Matrix, Phase/Task, Contract, Gate and Recovery references, validate, commit on main, and run Main admission
+    before dependent Work.
+  partial_update: FORBIDDEN
+  stale_branch_action: BLOCK; all active product Work remains on main
 integrity:
   registry_is_index_only: true
-  static_dynamic_boundary: "ENFORCED"
+  static_dynamic_boundary: ENFORCED
   no_duplicate_authority_content: true
   canonical_branch_is_main: true
   mainline_is_only_product_source: true
@@ -209,11 +224,33 @@ integrity:
   stale_control_plane_blocks_admission: true
   task_design_changes_require_sync: true
   work_progress_never_updates_main_control_plane: true
-
 execution_environment:
   local_worktree_required: false
   accepted_admission_evidence:
-    - "Validator PASS in a clean checkout on the exact source SHA."
-    - "GitHub Actions control-plane-admission PASS on the exact source SHA when a clean local checkout is unavailable."
-  missing_local_checkout_action: "Acquire a clean checkout or use a remote runner/API workflow; do not report the absence of a local repository as an Admission FAIL."
-  remote_execution_rule: "Do not edit from a non-repository scratch directory. Keep dynamic state on main and require exact-head CI before the baseline is marked ready."
+  - Validator PASS in a clean checkout on the exact source SHA.
+  - GitHub Actions control-plane-admission PASS on the exact source SHA when a clean local checkout is unavailable.
+  missing_local_checkout_action: Acquire a clean checkout or use a remote runner/API workflow; do not report the
+    absence of a local repository as an Admission FAIL.
+  remote_execution_rule: Do not edit from a non-repository scratch directory. Keep dynamic state on main and require
+    exact-head CI before the baseline is marked ready.
+  java: JDK 21
+  android_sdk_platform: '35'
+  android_build_tools: 35.0.0
+  gradle_wrapper: 9.3.1
+  adb: Android Platform Tools
+  ndk_required_by_current_gradle_configuration: false
+  cmake_required_by_current_gradle_configuration: false
+  api36_runtime_boundary: NOT_RUN_INFRA_UNAVAILABLE when /dev/kvm is absent; real-device acceptance is user-side.
+upstream_reference_sources:
+- repository: pan277942135/Yujian_App
+  branch: main
+  commit: 38e7230dfe6e5409c511bd41386d5f3af3cf0d56
+  scope:
+  - applicable_design_authorities
+  - governance_architecture
+  - static_contracts
+  - progressive_test_standard
+  dynamic_project_state_imported: false
+  runtime_or_acceptance_evidence_imported: false
+  rule: Reference-only. Embedded upstream status, issue, CI, APK and runtime values never satisfy Aistudio evidence
+    gates.

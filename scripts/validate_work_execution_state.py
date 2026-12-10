@@ -10,6 +10,15 @@ MACHINE=ROOT/"harness/PHASE_TASK_STATE_MACHINE.yaml"
 CONTRACT=ROOT/"harness/UNIFIED_CONTRACT_REGISTRY.yaml"
 SHA=re.compile(r"^[0-9a-f]{40}$")
 STATUS={"READY","RUNNING","VALIDATING","FAIL","RECOVERING","BLOCKED","PASS","CLOSED","FINAL_GATE","CANCELLED"}
+TASK_EVIDENCE_PREFIXES = (
+    "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/",
+    "harness/reports/AISTUDIO_R2_3_PERFORMANCE_CLOSURE_R2_3/",
+)
+# This one registered validator is permitted here only because its change must
+# be captured by the control_plane_revision check below.
+CONTROL_PLANE_REVISION_MANAGED_PATHS = {
+    "scripts/validate_work_execution_state.py",
+}
 def git(*args):
     return subprocess.check_output(["git",*args],cwd=ROOT,text=True,stderr=subprocess.DEVNULL).strip()
 
@@ -21,8 +30,7 @@ def state_is_tracked_at(commit):
     return "WORK_EXECUTION_STATE.json" in git("ls-tree","-r","--name-only",commit).splitlines()
 
 def validate_source_sha(source_sha, expected_source, parents, state_is_tracked,
-                        changed_paths=None, source_is_ancestor=False,
-                        in_progress_mainline_snapshot=False):
+                        changed_paths=None, source_is_ancestor=False):
     """Validate code provenance without a self-referential checkpoint SHA.
 
     A committed Work checkpoint may contain multiple state-only commits after
@@ -35,17 +43,18 @@ def validate_source_sha(source_sha, expected_source, parents, state_is_tracked,
         return None
     if not source_is_ancestor and source_sha not in parents:
         return "source_sha must be an ancestor of the checkpoint commit"
-    if in_progress_mainline_snapshot:
-        return None
     if changed_paths is not None:
         allowed = {
             "WORK_EXECUTION_STATE.json",
             "PROJECT_MASTER_STATE.yaml",
             "harness/build-log.md",
-            "docs/baselines/YUJIAN_MAINLINE_BASELINE_V1_0.md",
-            "docs/baselines/YUJIAN_MAINLINE_BASELINE_V1_0.json",
         }
-        forbidden = sorted(set(changed_paths) - allowed)
+        forbidden = sorted(
+            path for path in set(changed_paths)
+            if path not in allowed
+            and path not in CONTROL_PLANE_REVISION_MANAGED_PATHS
+            and not path.startswith(TASK_EVIDENCE_PREFIXES)
+        )
         if forbidden:
             return "code or contract changes after source_sha require revalidation: " + ", ".join(forbidden)
     return None
@@ -103,9 +112,12 @@ def main():
     for key in required:
         if key not in state: errors.append(f"missing top-level key: {key}")
     if state.get("schema_version")!="1.0": errors.append("schema_version must be 1.0")
-    if state.get("repository")!="pan277942135/Yujian_App": errors.append("repository mismatch")
-    if state.get("branch")!="main": errors.append("active Work state branch must be main")
-    if state.get("base_branch")!="main": errors.append("base_branch must be main")
+    control_plane=yaml.safe_load((ROOT/"CONTROL_PLANE_REGISTRY.yaml").read_text(encoding="utf-8"))
+    canonical_repository=control_plane.get("canonical_repository")
+    canonical_branch=control_plane.get("canonical_branch")
+    if state.get("repository")!=canonical_repository: errors.append("repository mismatch from local Control Plane Registry")
+    if state.get("branch")!=canonical_branch: errors.append("active Work state branch must match canonical branch")
+    if state.get("base_branch")!=canonical_branch: errors.append("base_branch must match canonical branch")
     for key in ("control_plane_revision","base_sha","source_sha"):
         value=state.get(key)
         if not isinstance(value,str) or not SHA.fullmatch(value): errors.append(f"{key} must be 40-char SHA")
@@ -125,13 +137,6 @@ def main():
             state_is_tracked_at(expected_source),
             changed_paths=changed_since(state.get("source_sha"), expected_source),
             source_is_ancestor=source_is_ancestor_of(state.get("source_sha"), expected_source),
-            in_progress_mainline_snapshot=(
-                state.get("work_id") == "YUJIAN_MAINLINE_BASELINE_CONSOLIDATION_V1"
-                and state.get("task_id") == "P5-03"
-                and state.get("status") == "RUNNING"
-                and state.get("stage") == "CODE_SNAPSHOT_COMMITTED_AWAITING_EXACT_HEAD_VALIDATION"
-                and source_is_ancestor_of(state.get("source_sha"), state.get("control_plane_revision"))
-            ),
         )
         if source_error: errors.append(source_error)
         control_revision=state.get("control_plane_revision")

@@ -95,3 +95,7 @@ The Design Manager entry is `识别过程 → 09 · 识别全流程-和模型`. 
 - `design/system_v3/00_Product_Master_Flow/subflows/Recognition_Full_Flow_Models_V1.svg`
 
 This is a DESIGN_ONLY technical/business flow reference. It does not add a product Processing state or change the current production model default.
+
+## Aistudio repository boundary
+
+This checkout is governed independently by `pan277942135/Yujian_App_Aistudio` on `main`. Applicable design authorities in this tree were inherited as static product references from `pan277942135/Yujian_App` at source commit `38e7230dfe6e5409c511bd41386d5f3af3cf0d56`. Any embedded source-repository CI, runtime, APK, acceptance, or task-status record remains historical reference data; it is not Aistudio verification. Aistudio's current status and evidence are owned by the local control plane and must be verified against Aistudio commits.
