@@ -66,8 +66,8 @@ phases:
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P8:
     status: IN_PROGRESS
-    source_scope: R2.4 Goal active after Aistudio environment admission; Phase 0 source lock recorded, Phase 1 failure
-      reproduction is the next gate, and product changes remain prohibited until reproduction evidence is recorded.
+    source_scope: R2.4 Goal active after exact-head Aistudio Admission PASS; Phase 0 source lock is recorded, Phase 1
+      historical failure reproduction is now starting, and product changes remain prohibited until it is recorded.
   P9:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -98,7 +98,8 @@ recognition_main_journey:
 runtime_gates:
   exact_head:
     sha: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
-    admission: NOT_RUN_FOR_R2_4_CHECKPOINT
+    admission: PASS
+    admission_checkpoint_sha: 0180c4c57f2dd87d51483f3f2a1686300b4d0031
     unit_tests: NOT_RUN_PHASE1_REPRODUCTION_PENDING
     lint: NOT_RUN
     debug_apk: NOT_BUILT_FOR_R2_4_SOURCE
@@ -135,7 +136,7 @@ current_work:
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   exact_head: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
   status: IN_PROGRESS
-  stage: PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION
+  stage: PHASE1_FAILURE_REPRODUCTION
   product_source_sha: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
@@ -223,7 +224,10 @@ r2_4_goal:
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   contract: harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md
   source_lock: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md
-  status: ACTIVE_PHASE0_AND_PHASE1
+  status: ACTIVE_PHASE1_FAILURE_REPRODUCTION
+  phase0_status: PASS
+  admission_checkpoint_sha: 0180c4c57f2dd87d51483f3f2a1686300b4d0031
+  admission_result: CONTROL_PLANE_ADMISSION=PASS
   product_changes_allowed: false
   product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
   original_failure_apk_sha256: 77079437ce2cbafba2dc1e9e5e23985190e8fa43fbe45667bf20513867d49bae

@@ -9,11 +9,11 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION",
+  "stage": "PHASE1_FAILURE_REPRODUCTION",
   "status": "RUNNING",
   "source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
-  "checkpoint_updated_at": "2026-12-10T15:46:58Z",
-  "next_action": "Complete Phase 1 F01-F04 failure-first reproduction against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe; do not change production behavior until the reproduction outcomes are recorded.",
+  "checkpoint_updated_at": "2026-12-10T15:49:12Z",
+  "next_action": "Build executable F01-F04 reproduction evidence against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe; do not change production behavior until the reproduction outcomes are recorded.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -28,7 +28,7 @@
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "exact_head": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
     "status": "RUNNING",
-    "stage": "PHASE0_SOURCE_LOCK_AND_ENVIRONMENT_REVALIDATION"
+    "stage": "PHASE1_FAILURE_REPRODUCTION"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -157,7 +157,22 @@
         "phase_task_machine": "PASS: 10 phases, 90 tasks",
         "unified_contract": "PASS: 90 task bindings, 49 gates, 0 structural errors, 0 gaps"
       },
-      "r2_4_admission": "PENDING_EXACT_HEAD_STATE_CHECKPOINT",
+      "r2_4_admission": {
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
+        "entrypoint": "python scripts/validate_control_plane_admission.py",
+        "checkpoint_sha": "0180c4c57f2dd87d51483f3f2a1686300b4d0031",
+        "work_source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
+        "components": {
+          "registry": "PASS: 6 layers, 42 static files, 7 design roots",
+          "feature_matrix": "PASS: 15 features, 20 journeys, 22 routes, 0 gaps",
+          "phase_task_state_machine": "PASS: 10 phases, 90 tasks",
+          "unified_contract": "PASS: 90 bindings, 49 gates, 0 errors, 0 gaps",
+          "project_master_state": "PASS",
+          "work_execution_state": "PASS",
+          "source_sha_provenance": "PASS: source SHA is a real ancestor commit; state checkpoint does not self-reference",
+          "control_plane_revision_provenance": "PASS: revision is actual static commit and no canonical static changes follow it"
+        }
+      },
       "historical_failure_source": {
         "repository": "pan277942135/Yujian_App_Aistudio",
         "source_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
@@ -191,7 +206,9 @@
       },
       "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
       "phase1": "NOT_STARTED",
-      "product_changes_before_phase1_reproduction": false
+      "product_changes_before_phase1_reproduction": false,
+      "phase0_status": "PASS",
+      "phase1_status": "RUNNING"
     }
   }
 }
