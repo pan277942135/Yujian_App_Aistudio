@@ -176,11 +176,16 @@ class PushTests(unittest.TestCase):
         work = base / "work"
         init_repo(remote, bare=True)
         init_repo(seed)
+        (seed / "CONTROL_PLANE_REGISTRY.yaml").write_text(
+            'canonical_repository: "pan277942135/Yujian_App_Aistudio"\ncanonical_branch: "main"\n',
+            encoding="utf-8",
+        )
         base_sha = commit_file(seed, "base.txt", "base\n", "base")
+        run(seed, "add", "--", "CONTROL_PLANE_REGISTRY.yaml")
+        run(seed, "commit", "-m", "register fixture repository")
+        base_sha = run(seed, "rev-parse", "HEAD")
         run(seed, "remote", "add", "origin", str(remote))
         run(seed, "push", "origin", "main:main")
-        run(seed, "branch", "main", base_sha)
-        run(seed, "push", "origin", f"{"main"}:refs/heads/{"main"}")
         run(remote, "symbolic-ref", "HEAD", "refs/heads/main")
         run(base, "clone", str(remote), str(work))
         run(work, "config", "user.name", "Delivery Guard Test")
@@ -275,9 +280,9 @@ class PushTests(unittest.TestCase):
             run(base, "clone", str(remote), str(remote_clone))
             run(remote_clone, "config", "user.name", "Delivery Guard Test")
             run(remote_clone, "config", "user.email", "delivery-guard@example.invalid")
-            run(remote_clone, "checkout", "-b", "main", f"origin/{"main"}")
+            run(remote_clone, "checkout", "main")
             remote_sha = commit_file(remote_clone, "remote.txt", "remote\n", "remote change")
-            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{"main"}")
+            run(remote_clone, "push", "origin", "HEAD:refs/heads/main")
             cp = base / "checkpoints"
             with mock.patch.object(guard, "_admission", return_value=(True, "CONTROL_PLANE_ADMISSION=PASS")):
                 result = guard.push_stage(work, cp, self.meta(base_sha), allow_local_fixture_remote=True)
@@ -295,9 +300,9 @@ class PushTests(unittest.TestCase):
             run(base, "clone", str(remote), str(remote_clone))
             run(remote_clone, "config", "user.name", "Delivery Guard Test")
             run(remote_clone, "config", "user.email", "delivery-guard@example.invalid")
-            run(remote_clone, "checkout", "-b", "main", f"origin/{"main"}")
+            run(remote_clone, "checkout", "main")
             remote_sha = commit_file(remote_clone, "remote.txt", "remote\n", "remote change")
-            run(remote_clone, "push", "origin", f"HEAD:refs/heads/{"main"}")
+            run(remote_clone, "push", "origin", "HEAD:refs/heads/main")
             meta = self.meta(base_sha)
             cp = base / "checkpoints"
             with mock.patch.object(guard, "_admission", return_value=(True, "CONTROL_PLANE_ADMISSION=PASS")):

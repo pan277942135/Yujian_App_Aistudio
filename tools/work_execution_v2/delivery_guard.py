@@ -621,6 +621,8 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
             authorized_repository, authorized_branch = None, "main"
         else:
             raise
+    if repository is None and authorized_repository is not None:
+        repository = authorized_repository
     if repository != authorized_repository and not (allow_local_fixture_remote and repository is None and authorized_repository is None):
         raise GuardError("REPOSITORY_IDENTITY_MISMATCH")
     if branch != authorized_branch:
