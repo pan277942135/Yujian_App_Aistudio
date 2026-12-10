@@ -11,7 +11,7 @@ class RecognitionGateDeadlinePolicyTest {
             Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
             Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(1_000L, 0, true),
             Triple(2_000L, 0, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
-            Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(2_000L, 2, true),
+            Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(800L, 0, false),
             Triple(2_500L, 1, true), Triple(2_000L, 2, true), Triple(2_000L, 2, true),
             Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_000L, 0, true),
             Triple(1_000L, 0, true), Triple(1_500L, 1, true), Triple(2_000L, 1, true),
@@ -44,6 +44,11 @@ class RecognitionGateDeadlinePolicyTest {
         assertTrue(RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.RETURN_RENDER).dependsOn.none {
             it == RecognitionGateId.RESULT_HOST_GEOMETRY || it == RecognitionGateId.GLYPH_PATH
         })
+        val returnSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.RETURN_RENDER)
+        assertTrue(returnSpec.degradeOnTimeout)
+        assertEquals(RecognitionGateFailureAction.DEGRADED_SATISFY, returnSpec.action)
+        assertEquals(0L, returnSpec.maxCumulativeBlockedMs)
+        assertTrue(returnSpec.maxRetries == 0)
     }
 
     @Test fun onlyTransientPresentationAndGeometryFailuresCanRetry() {

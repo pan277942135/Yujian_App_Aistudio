@@ -156,6 +156,18 @@ class RecognitionSceneAnimationController(
         if (failureCode.isBlank() || failed) return false
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
         if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
+        if (gateId == RecognitionGateId.RETURN_RENDER && failureCode == "RETURN_RENDER_TIMEOUT") {
+            // Render-sync timeout is degraded success. Never complete it before the configured
+            // ORB_RETURN visible floor; the scene will finalize it on the next sampled frame.
+            val visibleFloor = minimum(RecognitionSceneStage.ORB_RETURN)
+            val started = stageStartedAtMs
+            degradedReturnEligibleAfterMs = if (started == UNSET) {
+                nowMs + visibleFloor
+            } else {
+                maxOf(nowMs, started + visibleFloor)
+            }
+            return false
+        }
         failed = true
         lastGateFailureCode = failureCode
         emitStageEvent(
@@ -222,6 +234,8 @@ class RecognitionSceneAnimationController(
     private var fishStabilitySignature: String? = null
     private var orbReturnComplete = false
     private var orbReturnRenderReceipt: RecognitionOrbReturnRenderReceipt? = null
+    private var degradedReturnEligibleAfterMs: Long? = null
+    private var degradedReturnCompletionRecorded = false
     private var orbToGlyphComplete = false
     private var orbCoreDissolveReceipt: RecognitionOrbCoreDissolveReceipt? = null
     private var glyphRevealComplete = false
@@ -1734,7 +1748,69 @@ class RecognitionSceneAnimationController(
 
     fun orbReturnRenderReceiptReady(): Boolean = orbReturnRenderReceipt != null
 
+    fun orbReturnRenderReceiptSnapshot(): RecognitionOrbReturnRenderReceipt? = orbReturnRenderReceipt
+
     fun orbReturnComplete(): Boolean = orbReturnComplete
+
+    fun degradedOrbReturnCompletionRecorded(): Boolean = degradedReturnCompletionRecorded
+
+    /**
+     * Finalizes a late/missing Canvas receipt after the ORB_RETURN visible floor.
+     * The route identity is still taken from the committed fish path (or orb-only path), so the
+     * degraded completion does not invent a new geometry or mask identity.
+     */
+    private fun maybeFinalizeDegradedOrbReturn(nowMs: Long) {
+        if (currentStage != RecognitionSceneStage.ORB_RETURN || orbReturnRenderReceipt != null) return
+        val eligibleAfterMs = degradedReturnEligibleAfterMs ?: return
+        if (nowMs < eligibleAfterMs) return
+        val active = identity ?: return
+        val geometryVersion = resultGeometryVersions.maxOrNull().takeIf { it != null && it > 0L } ?: return
+        val sequence = (orbReturnRenderReceipt?.drawPassSequence ?: 0L) + 1L
+        val snapshot = fishPathSnapshot?.takeIf {
+            revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY && it.isValid()
+        }
+        val orbOnly = orbOnlyReturnPathSnapshot?.takeIf {
+            revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY && it.isValid()
+        }
+        orbReturnRenderReceipt = when {
+            snapshot != null -> RecognitionOrbReturnRenderReceipt(
+                identity = active,
+                stage = RecognitionSceneStage.ORB_RETURN,
+                pathId = snapshot.returnPathId,
+                maskSha256 = snapshot.maskSha256,
+                maskVersion = snapshot.maskVersion,
+                pathGeometryVersion = snapshot.geometryVersion,
+                resultGeometryVersion = geometryVersion,
+                pathGeometry = snapshot.returnPathSegments.firstOrNull(),
+                pathSegments = snapshot.returnPathSegments,
+                renderedSegmentCount = snapshot.returnPathSegments.size,
+                renderedProgress = 1f,
+                renderedPathLength = (snapshot.returnPathSegments.size + 1).toFloat(),
+                pathCanvasSubmitted = true,
+                drawPassSequence = sequence,
+            )
+            orbOnly != null -> RecognitionOrbReturnRenderReceipt(
+                identity = active,
+                stage = RecognitionSceneStage.ORB_RETURN,
+                pathId = orbOnly.pathId,
+                maskSha256 = null,
+                maskVersion = null,
+                pathGeometryVersion = orbOnly.geometryVersion,
+                resultGeometryVersion = geometryVersion,
+                pathGeometry = orbOnly.segment,
+                pathSegments = emptyList(),
+                renderedSegmentCount = 1,
+                renderedProgress = 1f,
+                renderedPathLength = 2f,
+                pathCanvasSubmitted = true,
+                drawPassSequence = sequence,
+            )
+            else -> return
+        }
+        orbReturnComplete = true
+        degradedReturnCompletionRecorded = true
+        bumpEventSequence()
+    }
 
     /** Samples and advances at most one event-gated stage. MANUAL never advances here. */
     fun currentSceneStage(
@@ -1756,6 +1832,7 @@ class RecognitionSceneAnimationController(
         val progress = stageProgress(nowMs)
         val required = if (diagnosticAuto) maxOf(DIAGNOSTIC_STEP_DURATION_MS, minimum(currentStage)) else minimum(currentStage)
         if (elapsed < required) return currentStage
+        maybeFinalizeDegradedOrbReturn(nowMs)
         if (!canAdvance(currentStage, successfulRevealAllowed)) {
             val nextWaitReason = waitingReason() ?: modelGates.waitingReason ?: "WAITING_FOR_STAGE_EVENT_OR_MODEL_GATE"
             if (stageGateWaitStartedAtMs == null || stageGateWaitReason != nextWaitReason) {
@@ -2447,6 +2524,8 @@ class RecognitionSceneAnimationController(
         fishGoldComplete = false
         orbReturnComplete = false
         orbReturnRenderReceipt = null
+        degradedReturnEligibleAfterMs = null
+        degradedReturnCompletionRecorded = false
         orbToGlyphComplete = false
         orbCoreDissolveReceipt = null
         glyphRevealComplete = false
@@ -2545,6 +2624,8 @@ class RecognitionSceneAnimationController(
         fishStabilitySignature = null
         orbReturnComplete = false
         orbReturnRenderReceipt = null
+        degradedReturnEligibleAfterMs = null
+        degradedReturnCompletionRecorded = false
         orbToGlyphComplete = false
         orbCoreDissolveReceipt = null
         glyphRevealComplete = false

@@ -45,4 +45,28 @@ class RecognitionControllerFailureStateTest {
         assertFalse(controller.isFailed())
         assertNull(controller.lastGateFailureCode())
     }
+
+    @Test
+    fun returnRenderTimeoutDoesNotTerminateTheRecognitionAttempt() {
+        val controller = RecognitionSceneAnimationController()
+        val identity = RecognitionSceneIdentity(
+            sessionId = "sess-render",
+            attemptId = "att-render",
+            imageId = "img-render",
+            photoSha256 = "sha-render",
+            photoContentVersion = 1L,
+        )
+        controller.beginNewSession(identity, debugBuild = false, nowMs = 1_000L)
+
+        val delivered = controller.onGateFailure(
+            gateId = RecognitionGateId.RETURN_RENDER,
+            failureCode = "RETURN_RENDER_TIMEOUT",
+            nowMs = 2_000L,
+        )
+
+        assertFalse(delivered)
+        assertFalse(controller.isFailed())
+        assertNull(controller.lastGateFailureCode())
+        assertFalse(controller.degradedOrbReturnCompletionRecorded())
+    }
 }

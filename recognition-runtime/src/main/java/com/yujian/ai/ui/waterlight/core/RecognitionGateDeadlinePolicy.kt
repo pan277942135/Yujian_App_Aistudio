@@ -27,7 +27,7 @@ enum class RecognitionGateId {
     PIXELCOPY_CAPTURE,
 }
 
-enum class RecognitionGateFailureAction { FAIL_ATTEMPT, BLOCK_DOWNSTREAM, EVIDENCE_ONLY }
+enum class RecognitionGateFailureAction { FAIL_ATTEMPT, BLOCK_DOWNSTREAM, EVIDENCE_ONLY, DEGRADED_SATISFY }
 enum class RecognitionGateCategory { BLOCKING, OBSERVATIONAL, OPTIONAL }
 
 enum class RecognitionGateRetryReason {
@@ -60,6 +60,8 @@ data class RecognitionGateDeadlineSpec(
     /** Each set is an alternative parent group; one complete group must be satisfied. */
     val anyOfDependencies: List<Set<RecognitionGateId>> = emptyList(),
     val category: RecognitionGateCategory = RecognitionGateCategory.BLOCKING,
+    /** True for render-sync gates whose timeout is operationally equivalent to degraded success. */
+    val degradeOnTimeout: Boolean = false,
 ) {
     init {
         require(timeoutMs in 1L..RecognitionGateDeadlinePolicyV1.MAX_SINGLE_NON_MODEL_GATE_MS)
@@ -72,6 +74,7 @@ data class RecognitionGateDeadlineSpec(
         require(anyOfDependencies.none { it.isEmpty() })
         require(anyOfDependencies.flatten().none { it in dependsOn })
         require(category != RecognitionGateCategory.OBSERVATIONAL || action == RecognitionGateFailureAction.EVIDENCE_ONLY)
+        require(!degradeOnTimeout || action == RecognitionGateFailureAction.DEGRADED_SATISFY)
     }
 }
 
@@ -99,14 +102,17 @@ object RecognitionGateDeadlinePolicyV1 {
         dependsOn: Set<RecognitionGateId> = emptySet(),
         anyOf: List<Set<RecognitionGateId>> = emptyList(),
         category: RecognitionGateCategory = if (counts) RecognitionGateCategory.BLOCKING else RecognitionGateCategory.OBSERVATIONAL,
+        action: RecognitionGateFailureAction? = null,
+        degradeOnTimeout: Boolean = false,
     ) = RecognitionGateDeadlineSpec(
         id, timeout, retries, if (counts) timeout else 0L, counts,
         start, success, failure, producerId, producerVersion, acceptedStatuses,
-        if (category == RecognitionGateCategory.OBSERVATIONAL) RecognitionGateFailureAction.EVIDENCE_ONLY
+        action ?: if (category == RecognitionGateCategory.OBSERVATIONAL) RecognitionGateFailureAction.EVIDENCE_ONLY
         else RecognitionGateFailureAction.BLOCK_DOWNSTREAM,
         dependsOn,
         anyOf,
         category,
+        degradeOnTimeout,
     )
 
     val specs: Map<RecognitionGateId, RecognitionGateDeadlineSpec> = listOf(
@@ -121,7 +127,18 @@ object RecognitionGateDeadlinePolicyV1 {
         gate(RecognitionGateId.ORB_ONLY_RETURN_PATH, 1_500, 1, "ORB_ONLY_BRANCH_CONFIRMED", "ORB_ONLY_RETURN_PATH_READY", "ORB_ONLY_RETURN_PATH_TIMEOUT", dependsOn = setOf(RecognitionGateId.REVEAL_DECISION), category = RecognitionGateCategory.OPTIONAL),
         gate(RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)),
         gate(RecognitionGateId.FISH_GOLD_RENDER, 1_500, 2, "KF13_ENTERED", "FISH_GOLD_RENDERED", "FISH_GOLD_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.PATH_BOUND)),
-        gate(RecognitionGateId.RETURN_RENDER, 2_000, 2, "KF14_ORB_RETURN_ENTERED", "RETURN_RENDERED", "RETURN_RENDER_TIMEOUT", anyOf = listOf(setOf(RecognitionGateId.PATH_BOUND, RecognitionGateId.ORB_ONLY_RETURN_PATH))),
+        // RETURN is a render-synchronization Gate, not recognition correctness. Its timeout is
+        // degraded success so a late Canvas receipt can no longer turn a valid fish result into
+        // a failed attempt after the 5-8s presentation budget.
+        gate(
+            RecognitionGateId.RETURN_RENDER, 800, 0,
+            "KF14_ORB_RETURN_ENTERED", "RETURN_RENDERED", "RETURN_RENDER_TIMEOUT",
+            counts = false,
+            category = RecognitionGateCategory.BLOCKING,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY,
+            degradeOnTimeout = true,
+            anyOf = listOf(setOf(RecognitionGateId.PATH_BOUND, RecognitionGateId.ORB_ONLY_RETURN_PATH)),
+        ),
         gate(RecognitionGateId.GLYPH_PATH, 2_500, 1, "VALID_SPECIES_RESULT_GLYPHPATH_REQUESTED", "GLYPH_PATH_READY", "GLYPH_PATH_TIMEOUT"),
         gate(RecognitionGateId.ORB_TO_GLYPH_RENDER, 2_000, 2, "KF15_ENTERED", "ORB_TO_GLYPH_RENDERED", "ORB_TO_GLYPH_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.RETURN_RENDER, RecognitionGateId.GLYPH_PATH)),
         gate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, 2_000, 2, "KF18_ENTERED", "GLYPH_AND_NAME_STABLE", "GLYPH_REVEAL_NAME_STABLE_TIMEOUT", dependsOn = setOf(RecognitionGateId.ORB_TO_GLYPH_RENDER)),

@@ -10,6 +10,7 @@ import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.ai.RecognitionStageFailureException
 import com.yujian.ai.ai.RecognitionModelWatchdog
 import com.yujian.ai.ai.NormalizedFishBox
+import com.yujian.ai.ai.subject.FastFishSubjectSegmenter
 import com.yujian.ai.ai.subject.FishSubjectPreviewEngine
 import com.yujian.ai.ai.subject.FishSubjectQuality
 import com.yujian.ai.ai.subject.FishSubjectResult
@@ -34,10 +35,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 
-/** Owns one real SlimSAM task across Processing and Result composition lifetimes. */
+/** Owns one real subject-mask task across Processing and Result composition lifetimes. */
 class RecognitionSubjectAttemptRunner(
     private val scope: CoroutineScope,
     private val engine: FishSubjectPreviewEngine,
+    /** P2 primary path. When it is rejected by the existing trust gate, SlimSAM remains authoritative. */
+    private val fastSegmenter: FastFishSubjectSegmenter? = null,
 ) {
     private var identity: String? = null
     private var pending: Deferred<FishSubjectResult>? = null
@@ -65,55 +68,110 @@ class RecognitionSubjectAttemptRunner(
         cancel()
         identity = key
         return scope.async {
-            var result = try {
-                val remainingMs = deadline.remainingMs(SystemClock.uptimeMillis())
-                if (remainingMs == 0L) {
-                    FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
-                } else withTimeout(remainingMs) {
-                    RecognitionModelWatchdog.execute(
-                        modelName = "SLIMSAM",
-                        identity = RecognitionModelIdentity(
-                            sessionId = sessionId,
-                            attemptId = attemptId,
-                            imageId = selected.imageId,
-                            photoSha256 = selected.photoSha256,
-                            photoIdentity = selected.photoIdentity,
-                            attemptDeadline = deadline,
-                        ),
-                    ) { engine.generate(selected, box, sessionId, attemptId, confidence) }
-                }
-            } catch (timeout: TimeoutCancellationException) {
-                FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
-            } catch (cancelled: CancellationException) {
-                Log.i("RecognitionSubjectRunner", "SLIMSAM_CANCEL session=$sessionId attempt=$attemptId " +
-                    "image=${selected.imageId} failure_code=${RecognitionFailureCode.CANCELLED}")
-                throw cancelled
-            } catch (error: Throwable) {
-                Log.e("RecognitionSubjectRunner", "SLIMSAM_ERROR session=$sessionId attempt=$attemptId image=${selected.imageId}", error)
-                val failureCode = (error as? RecognitionStageFailureException)?.failureCode?.name
-                    ?: RecognitionAttemptFailureCode.MODEL_INFERENCE_FAILED
-                FishSubjectResult(SubjectStatus.FAILED, errorCode = failureCode)
-            }
-            currentCoroutineContext().ensureActive()
-            if (deadline.isExpired(SystemClock.uptimeMillis())) {
-                result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
-            }
-            val geometry = if (result.status == SubjectStatus.READY && !acceptanceInScreen) {
-                val remainingMs = deadline.remainingMs(SystemClock.uptimeMillis())
-                if (remainingMs == 0L) {
-                    result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
-                    null
-                } else try {
-                    withTimeout(remainingMs) {
-                        withContext(Dispatchers.Default) {
-                            trustedGeometry(selected, box, confidence, sessionId, attemptId, result)
+            val modelIdentity = RecognitionModelIdentity(
+                sessionId = sessionId,
+                attemptId = attemptId,
+                imageId = selected.imageId,
+                photoSha256 = selected.photoSha256,
+                photoIdentity = selected.photoIdentity,
+                attemptDeadline = deadline,
+            )
+            var result: FishSubjectResult
+            var geometry: RecognitionSubjectGeometrySnapshot? = null
+
+            val fastResult = if (fastSegmenter != null && !deadline.isExpired(SystemClock.uptimeMillis())) {
+                val fastBudgetMs = minOf(FAST_PATH_TIMEOUT_MS, deadline.remainingMs(SystemClock.uptimeMillis()))
+                if (fastBudgetMs > 0L) try {
+                    withTimeout(fastBudgetMs) {
+                        RecognitionModelWatchdog.execute(modelName = "FISHSEG_FAST", identity = modelIdentity) {
+                            fastSegmenter.generate(selected, box, sessionId, attemptId, confidence)
                         }
                     }
                 } catch (timeout: TimeoutCancellationException) {
-                    result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                    Log.w("RecognitionSubjectRunner", "FISHSEG_FAST_TIMEOUT session=$sessionId attempt=$attemptId")
                     null
-                }
+                } catch (error: Throwable) {
+                    Log.w("RecognitionSubjectRunner", "FISHSEG_FAST_ERROR session=$sessionId attempt=$attemptId", error)
+                    null
+                } else null
             } else null
+
+            if (fastResult?.status == SubjectStatus.READY) {
+                geometry = if (acceptanceInScreen) {
+                    null
+                } else {
+                    val remainingMs = deadline.remainingMs(SystemClock.uptimeMillis())
+                    if (remainingMs > 0L) try {
+                        withTimeout(remainingMs) {
+                            withContext(Dispatchers.Default) {
+                                trustedGeometry(selected, box, confidence, sessionId, attemptId, fastResult)
+                            }
+                        }
+                    } catch (timeout: TimeoutCancellationException) {
+                        null
+                    } else null
+                }
+            }
+            val fastAccepted = fastResult?.status == SubjectStatus.READY &&
+                (acceptanceInScreen || geometry != null) &&
+                !deadline.isExpired(SystemClock.uptimeMillis())
+            if (fastAccepted) {
+                result = fastResult!!
+                Log.i(
+                    "RecognitionSubjectRunner",
+                    "FISHSEG_FAST_ACCEPTED session=$sessionId attempt=$attemptId image=${selected.imageId} " +
+                        "processing_ms=${result.processingMs}",
+                )
+            } else {
+                if (fastResult != null) {
+                    Log.w(
+                        "RecognitionSubjectRunner",
+                        "FISHSEG_FAST_FALLBACK session=$sessionId attempt=$attemptId image=${selected.imageId} " +
+                            "status=${fastResult.status} reason=${fastResult.errorCode ?: "MASK_UNTRUSTED"}",
+                    )
+                }
+                result = try {
+                    val remainingMs = deadline.remainingMs(SystemClock.uptimeMillis())
+                    if (remainingMs == 0L) {
+                        FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                    } else withTimeout(remainingMs) {
+                        RecognitionModelWatchdog.execute(modelName = "SLIMSAM", identity = modelIdentity) {
+                            engine.generate(selected, box, sessionId, attemptId, confidence)
+                        }
+                    }
+                } catch (timeout: TimeoutCancellationException) {
+                    FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                } catch (cancelled: CancellationException) {
+                    Log.i("RecognitionSubjectRunner", "SLIMSAM_CANCEL session=$sessionId attempt=$attemptId " +
+                        "image=${selected.imageId} failure_code=${RecognitionFailureCode.CANCELLED}")
+                    throw cancelled
+                } catch (error: Throwable) {
+                    Log.e("RecognitionSubjectRunner", "SLIMSAM_ERROR session=$sessionId attempt=$attemptId image=${selected.imageId}", error)
+                    val failureCode = (error as? RecognitionStageFailureException)?.failureCode?.name
+                        ?: RecognitionAttemptFailureCode.MODEL_INFERENCE_FAILED
+                    FishSubjectResult(SubjectStatus.FAILED, errorCode = failureCode)
+                }
+                currentCoroutineContext().ensureActive()
+                if (deadline.isExpired(SystemClock.uptimeMillis())) {
+                    result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                }
+                geometry = if (result.status == SubjectStatus.READY && !acceptanceInScreen) {
+                    val remainingMs = deadline.remainingMs(SystemClock.uptimeMillis())
+                    if (remainingMs == 0L) {
+                        result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                        null
+                    } else try {
+                        withTimeout(remainingMs) {
+                            withContext(Dispatchers.Default) {
+                                trustedGeometry(selected, box, confidence, sessionId, attemptId, result)
+                            }
+                        }
+                    } catch (timeout: TimeoutCancellationException) {
+                        result = FishSubjectResult(SubjectStatus.FAILED, errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+                        null
+                    }
+                } else null
+            }
             currentCoroutineContext().ensureActive()
             if (result.status == SubjectStatus.READY && geometry == null && !acceptanceInScreen) {
                 result = result.copy(errorCode = RecognitionAttemptFailureCode.MASK_UNTRUSTED)
@@ -185,5 +243,9 @@ class RecognitionSubjectAttemptRunner(
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private companion object {
+        const val FAST_PATH_TIMEOUT_MS = 1_500L
     }
 }

@@ -50,6 +50,7 @@ import com.yujian.ai.ai.FishRecognitionPipeline
 import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.ai.RecognitionAttemptDeadline
 import com.yujian.ai.ai.ProductionRecognitionResult
+import com.yujian.ai.ai.subject.FastFishSubjectSegmenter
 import com.yujian.ai.ai.subject.FishSubjectPreviewEngine
 import com.yujian.ai.ai.subject.FishSubjectModelManager
 import com.yujian.ai.ai.subject.SubjectModelState
@@ -207,8 +208,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val slimSamRuntimeState by slimSamRuntime.state.collectAsState()
     val recognitionPipeline = remember { FishRecognitionPipeline(context) }
     val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
-    val subjectAttemptRunner = remember(scope, subjectPreviewEngine) {
-        RecognitionSubjectAttemptRunner(scope, subjectPreviewEngine)
+    val fastSubjectSegmenter = remember(context) { FastFishSubjectSegmenter(context.cacheDir) }
+    val subjectAttemptRunner = remember(scope, subjectPreviewEngine, fastSubjectSegmenter) {
+        RecognitionSubjectAttemptRunner(scope, subjectPreviewEngine, fastSubjectSegmenter)
     }
     val subjectModelManager = remember(slimSamRuntime) { FishSubjectModelManager(slimSamRuntime) }
     val feedbackRepository = remember { FeedbackRepository(context) }

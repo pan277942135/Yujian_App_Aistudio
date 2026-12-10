@@ -292,6 +292,26 @@ class RecognitionGateDeadlineTracker(
         return true
     }
 
+    /**
+     * Degraded success for render-synchronization Gates only. The Gate remains dependency-satisfied
+     * and the timeout is still emitted as a diagnostic record, but it never blocks downstream work.
+     */
+    @Synchronized
+    fun markDegradedSatisfied(gateId: RecognitionGateId, sequence: Long, nowUptimeMs: Long, timeoutCode: String): Boolean {
+        accountBlockedUnion(nowUptimeMs)
+        val run = runs[gateId] ?: return false
+        if (run.status !in ACTIVE_STATUSES) return false
+        run.status = RecognitionGateRunStatus.SATISFIED
+        run.lastSequence = sequence
+        latestSequence = maxOf(latestSequence, sequence)
+        recordFailure(RecognitionFirstFailureRecord(
+            activeAttemptId, gateId, "GATE_DEGRADED_SATISFIED", timeoutCode, sequence, nowUptimeMs,
+            "degraded success allowed", "render receipt timed out", downstreamOf(gateId),
+        ))
+        accountBlockedUnion(nowUptimeMs)
+        return true
+    }
+
     @Synchronized
     fun acceptReceipt(receipt: RecognitionGateReceipt, nowUptimeMs: Long): Boolean {
         val priorReceipt = acceptedReceipts[receipt.receiptId]
@@ -447,9 +467,14 @@ class RecognitionGateDeadlineTracker(
         val timedOut = runs.values.filter { it.status in ACTIVE_STATUSES && nowUptimeMs >= it.deadline }
             .sortedBy { it.deadline }
         timedOut.forEach { run ->
-            failRun(run.spec.id, run, "NON_MODEL_GATE_TIMEOUT", run.spec.failureCode,
-                nextSequence(), nowUptimeMs, "deadline=${run.deadline}", "now=$nowUptimeMs",
-                terminalStatus = RecognitionGateRunStatus.EXPIRED)
+            val sequence = nextSequence()
+            if (run.spec.degradeOnTimeout) {
+                markDegradedSatisfied(run.spec.id, sequence, nowUptimeMs, run.spec.failureCode)
+            } else {
+                failRun(run.spec.id, run, "NON_MODEL_GATE_TIMEOUT", run.spec.failureCode,
+                    sequence, nowUptimeMs, "deadline=${run.deadline}", "now=$nowUptimeMs",
+                    terminalStatus = RecognitionGateRunStatus.EXPIRED)
+            }
         }
         accountBlockedUnion(nowUptimeMs)
         return timedOut.map { it.spec.id }

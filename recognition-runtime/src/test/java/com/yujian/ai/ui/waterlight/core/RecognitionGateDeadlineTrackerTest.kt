@@ -404,6 +404,52 @@ class RecognitionGateDeadlineTrackerTest {
         assertTrue(tracker.isSatisfied(RecognitionGateId.MASK_CONTOUR_PSTAR))
         assertTrue(tracker.isSatisfied(RecognitionGateId.CONTOUR_RENDER))
     }
+
+    @Test fun returnRenderTimeoutDegradesToSatisfiedAndKeepsDownstreamArmable() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val revealSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.REVEAL_DECISION)
+        val maskSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.MASK_CONTOUR_PSTAR)
+        val pathSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PATH_BOUND)
+        val glyphSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.GLYPH_PATH)
+
+        tracker.armOnce(RecognitionGateId.REVEAL_DECISION, 0L)
+        assertTrue(tracker.markSatisfied(RecognitionGateId.REVEAL_DECISION, event(tracker.nextExternalSequence(), revealSpec.successEvent), 1L))
+        tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 1L)
+        assertTrue(tracker.markSatisfied(RecognitionGateId.MASK_CONTOUR_PSTAR, event(tracker.nextExternalSequence(), maskSpec.successEvent), 2L))
+        tracker.armOnce(RecognitionGateId.PATH_BOUND, 2L)
+        assertTrue(tracker.markSatisfied(RecognitionGateId.PATH_BOUND, event(tracker.nextExternalSequence(), pathSpec.successEvent), 3L))
+
+        val returnArmed = requireNotNull(tracker.armOnce(RecognitionGateId.RETURN_RENDER, 3_000L))
+        assertEquals(3_800L, returnArmed.deadlineUptimeMs)
+        assertEquals(RecognitionGateRunStatus.WAITING, returnArmed.status)
+
+        tracker.armOnce(RecognitionGateId.GLYPH_PATH, 3_001L)
+        assertTrue(tracker.markSatisfied(RecognitionGateId.GLYPH_PATH, event(tracker.nextExternalSequence(), glyphSpec.successEvent), 3_002L))
+        val blockedWaitBeforeReturnTimeout = tracker.snapshot(3_002L).blockedWaitTotalMs
+        assertEquals(
+            RecognitionGateArmDisposition.PARENT_PENDING,
+            tracker.armDisposition(RecognitionGateId.ORB_TO_GLYPH_RENDER),
+        )
+
+        val timedOut = tracker.evaluateTimeouts(3_900L)
+        assertTrue(timedOut.contains(RecognitionGateId.RETURN_RENDER))
+
+        val snapshot = tracker.snapshot(3_900L)
+        assertEquals(RecognitionGateRunStatus.SATISFIED, snapshot.gates.getValue(RecognitionGateId.RETURN_RENDER).status)
+        assertEquals(
+            RecognitionGateArmDisposition.READY,
+            tracker.armDisposition(RecognitionGateId.ORB_TO_GLYPH_RENDER),
+        )
+        val downstream = requireNotNull(tracker.armOnce(RecognitionGateId.ORB_TO_GLYPH_RENDER, 3_903L))
+        assertEquals(RecognitionGateRunStatus.WAITING, downstream.status)
+        assertEquals("GATE_DEGRADED_SATISFIED", snapshot.firstFailure?.failureCategory)
+        assertEquals("RETURN_RENDER_TIMEOUT", snapshot.firstFailure?.failureCode)
+        assertEquals(
+            listOf("GATE_DEGRADED_SATISFIED"),
+            tracker.failureRecordsSnapshot().map { it.failureCategory },
+        )
+        assertEquals(blockedWaitBeforeReturnTimeout, snapshot.blockedWaitTotalMs)
+    }
 }
 
 private fun event(sequence: Long, name: String) = RecognitionGateEvent(

@@ -656,6 +656,59 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertEquals(6_000L, RecognitionSceneStage.entries.sumOf { it.minimumVisibleMs })
     }
 
+    @Test fun returnRenderTimeoutIsDegradedSuccessButNeverShortensOrbReturnVisibleFloor() {
+        val fixture = stage04ReadyFixture()
+        fixture.controller.updateModelJoin(
+            detectorReady = true,
+            classifierReady = true,
+            slimSamTerminal = true,
+            maskTrusted = false,
+            contourValid = false,
+            contourClosed = false,
+            currentIdentity = fixture.identity,
+        )
+        fixture.controller.onRevealDecision(
+            RecognitionRevealDecisionState.ORB_ONLY_READY,
+            nowMs = 2_075L,
+            currentIdentity = fixture.identity,
+        )
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_200L))
+
+        val pathFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
+        val route = requireNotNull(fixture.ledger.exportOrbOnlyReturnPathSnapshot(pathFrame))
+        assertTrue(fixture.controller.onOrbOnlyReturnPathAvailable(route, fixture.identity))
+        val resultGeometryVersion = fixture.geometryVersion + 100L
+        fixture.controller.setResultGeometryState(
+            SceneGeometryState.READY,
+            nowMs = 2_200L,
+            currentIdentity = fixture.identity,
+            geometryVersions = setOf(resultGeometryVersion),
+        )
+
+        assertFalse(fixture.controller.onGateFailure(
+            RecognitionGateId.RETURN_RENDER,
+            "RETURN_RENDER_TIMEOUT",
+            2_300L,
+        ))
+        assertFalse(fixture.controller.isFailed())
+        assertNull(fixture.controller.lastGateFailureCode())
+        assertFalse(fixture.controller.degradedOrbReturnCompletionRecorded())
+
+        // Still inside the ORB_RETURN visible floor: no synthetic completion may be emitted.
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_300L))
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertFalse(fixture.controller.degradedOrbReturnCompletionRecorded())
+
+        // After the floor, the committed orb-only route is finalized without inventing geometry.
+        assertEquals(RecognitionSceneStage.ORB_TO_NAME, fixture.controller.currentSceneStage(2_600L))
+        assertTrue(fixture.controller.orbReturnComplete())
+        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
+        val receipt = requireNotNull(fixture.controller.orbReturnRenderReceiptSnapshot())
+        assertEquals(route.pathId, receipt.pathId)
+        assertEquals(route.geometryVersion, receipt.pathGeometryVersion)
+        assertEquals(resultGeometryVersion, receipt.resultGeometryVersion)
+    }
+
     private data class Fixture(
         val controller: RecognitionSceneAnimationController,
         val identity: RecognitionSceneIdentity,
