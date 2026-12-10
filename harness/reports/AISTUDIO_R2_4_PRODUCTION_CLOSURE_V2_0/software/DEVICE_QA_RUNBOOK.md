@@ -4,10 +4,10 @@ This is the remaining user-side runtime check for the exact host-built candidate
 
 ## APK identity
 
-- Source: `b21a97f718ead46c38c58ca2a316ad34a5d3acc1`
+- Source: `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e`
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
-- SHA-256: `69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae`
-- Size: `172199112` bytes
+- SHA-256: `90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c`
+- Size: `172199048` bytes
 - Package: `com.yujian.ai.uiv2`
 
 Verify the downloaded file before installing. On a computer with Android Platform Tools:

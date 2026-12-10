@@ -8,7 +8,7 @@
 - Main base SHA at task start: `86ba5a89327c615932ba575184a2ab11aba789fe`.
 - Static governance/design reference only: `pan277942135/Yujian_App@38e7230dfe6e5409c511bd41386d5f3af3cf0d56`.
 - The protected SOURCE LOCK is at `/tmp/aistudio-source-lock-20261210T134724Z`; its manifest, archive, and tracked patch hashes are recorded in `WORK_EXECUTION_STATE.json`.
-- SOURCE LOCK manifest SHA-256: `55e8c8caa2d4aad4285617e9b71fcdbc30698d9f4f8dc7508ce9c662d3ba00ce`; archive SHA-256: `c87350b7bbb4555c1ea1741f1b6224738b8031a1b0fb431f34d376c89c940019`; tracked patch SHA-256: `59122310de6f649702448b8625104f33af6f48846294d603bb52ede0eba8c0df`.
+- SOURCE LOCK manifest SHA-256: `55eec8caa2d4aad4285617e9b71fcdbc30698d9f4f8dc7508ce9c662d3ba00ce`; archive SHA-256: `c87350b7bbb4555c1ea1741f1b6224738b8031a1b0fb431f34d376c89c940019`; tracked patch SHA-256: `59122310de6f649702448b8625104f33af6f48846294d603bb52ede0eba8c0df`.
 - All 514 original paths were classified in `AISTUDIO_SOURCE_LOCK_DISPOSITION_20261210.csv`: 507 additions and 7 tracked modifications. Project/Work state files were archived as historical reference and rebuilt locally. Four unrelated dynamic/acceptance artifacts were retained only as historical references. The remaining control-plane, contract, design, and product files were retained with explicit dispositions. WorkBuddy R2.3 production code remains in the repository history and was not edited for this environment task.
 - Disposition counts: 2 `ARCHIVE_SOURCE_AND_REBUILD_LOCALLY`; 4 `HISTORICAL_REFERENCE_ONLY`; 17 `KEEP_AND_LOCALIZE`; 15 `KEEP_AND_REGISTER_AS_STATIC_REFERENCE`; 2 `KEEP_AND_REGISTER_AS_STATIC_TOOL`; 17 `KEEP_AS_EXTERNAL_STATIC_CONTRACT`; 457 `KEEP_AS_UPSTREAM_STATIC_REFERENCE`.
 
@@ -60,3 +60,13 @@
 - Task completion marker: `AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING`.
 - Environment publication marker: `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`. Saving the configuration draft does not publish it.
 - Next Work: `YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3` (P8), using the existing Aistudio implementation and independently closing only remaining test/performance/APK/device evidence.
+
+## Latest R2.4 Mainline host build
+
+- Exact source: `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e`; C15 local build completed and GitHub Android CI run `48617628706` passed on 2026-12-10. C15 Admission run `48617628945` correctly failed closed on stale Work source `b21a97f...`; the current checkpoint is being advanced before rerunning Admission.
+- `./gradlew test`: 787 passed, 0 failures, 0 errors, 0 skipped; `:app:lintDebug`: 0 errors / 40 warnings.
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 172,199,048 bytes, SHA-256 `90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c`.
+- AndroidTest APK compiled only: 4,664,057 bytes, SHA-256 `c4124dff0bb9c9b284343c3b5afe003260870e34bfb4cfc09d8c4f0a4bc01bcc`.
+- APK model trace binds the Debug APK to the exact source SHA; package checks and APK Signature Scheme v2 verification passed.
+- Runtime boundary remains `API36_RUNTIME=NOT_RUN_INFRA_UNAVAILABLE` (`/dev/kvm` absent) and Huawei CMS-AL20 / Android 16 acceptance remains user-side.
+- Environment publication remains `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION` until the latest saved draft is reviewed, saved, and published by the user.

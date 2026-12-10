@@ -1,0 +1,1722 @@
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+------------------------------------------------------------
+Gradle 9.3.1
+------------------------------------------------------------
+
+Build time:    2026-01-29 14:15:01 UTC
+Revision:      44f4e8d3122ee6e7cbf5a248d7e20b4ca666bda3
+
+Kotlin:        2.2.21
+Groovy:        4.0.29
+Ant:           Apache Ant(TM) version 1.10.15 compiled on August 25 2024
+Launcher JVM:  21.0.13 (Debian 21.0.13+9-1-deb13u2-Debian)
+Daemon JVM:    /workspace/.aistudio-toolchains/jdk21-overlay-root/usr/lib/jvm/java-21-openjdk-amd64 (from org.gradle.java.home)
+OS:            Linux 6.18.64 amd64
+
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :app
+Unable to initialize metrics, ensure /home/agent/.android is writable, details: /home/agent/.android/analytics.settings (No such file or directory)
+
+> Task :projects
+
+Projects:
+
+------------------------------------------------------------
+Root project 'Yujian'
+------------------------------------------------------------
+
+Location: /workspace/Yujian_App_Aistudio
+
+Project hierarchy:
+
+Root project 'Yujian'
++--- Project ':app'
++--- Project ':application-core'
++--- Project ':recognition-domain'
++--- Project ':recognition-result-components'
++--- Project ':recognition-result-ui'
++--- Project ':recognition-runtime'
++--- Project ':recognition-ui'
+\--- Project ':waterlight-renderer'
+
+Project locations:
+
+project ':app' - /app
+project ':application-core' - /application-core
+project ':recognition-domain' - /recognition-domain
+project ':recognition-result-components' - /recognition-result-components
+project ':recognition-result-ui' - /recognition-result-ui
+project ':recognition-runtime' - /recognition-runtime
+project ':recognition-ui' - /recognition-ui
+project ':waterlight-renderer' - /waterlight-renderer
+
+To see a list of the tasks of a project, run gradlew <project-path>:tasks
+For example, try running gradlew :app:tasks
+
+BUILD SUCCESSFUL in 9s
+1 actionable task: 1 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+PRODUCTION_MODEL_VERIFY_OK
+model_id=MODEL_CROP_M1_v0.2
+dataset_id=DS_M1_v1.1
+release_tag=mobile-model-v0.2
+sha256=29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18
+bytes=6244908
+class_count=15
+class_order=["bighead_carp", "black_carp", "blunt_snout_bream", "chinese_catfish", "common_carp", "crucian_carp", "grass_carp", "largemouth_bass", "mandarin_fish", "sharpbelly", "silver_carp", "snakehead", "tilapia", "topmouth_culter", "yellow_catfish"]
+input_shape=[1, 3, 224, 224]
+output_shape=[1, 15]
+class_map_sha256=dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e
+tensor_contract_sha256=78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b
+model_snapshot=model_release_contract.json
+class_order=bighead_carp,black_carp,blunt_snout_bream,chinese_catfish,common_carp,crucian_carp,grass_carp,largemouth_bass,mandarin_fish,sharpbelly,silver_carp,snakehead,tilapia,topmouth_culter,yellow_catfish
+PRODUCTION_DETECTOR_VERIFY_PASS model=DET_FISH_v0.3 bytes=3753998 sha256=98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1 input=[1, 3, 416, 416] output=[1, 3549, 6] golden_cases=NOT_RUN_MISSING_MAIN
+DETECTOR_MAIN_ASSETS_PASS onnx_sha256=98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1; bundle_archive=NOT_REQUIRED
+BOOTSTRAP_ANDROID_RECOGNITION_ASSETS_PASS
+MODEL_RELEASE_SNAPSHOT={"bytes": 6244908, "class_count": 15, "class_map_sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e", "class_order": ["bighead_carp", "black_carp", "blunt_snout_bream", "chinese_catfish", "common_carp", "crucian_carp", "grass_carp", "largemouth_bass", "mandarin_fish", "sharpbelly", "silver_carp", "snakehead", "tilapia", "topmouth_culter", "yellow_catfish"], "dataset_id": "DS_M1_v1.1", "input_shape": [1, 3, 224, 224], "model_id": "MODEL_CROP_M1_v0.2", "output_shape": [1, 15], "release_tag": "mobile-model-v0.2", "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18", "tensor_contract_sha256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b"}
+CLASSIFIER_REAL_TFLITE_TENSOR_BINDING_GATE=PASS
+PRODUCTION_MODEL_VERIFY_OK
+model_id=MODEL_CROP_M1_v0.2
+dataset_id=DS_M1_v1.1
+release_tag=mobile-model-v0.2
+sha256=29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18
+bytes=6244908
+class_count=15
+class_order=["bighead_carp", "black_carp", "blunt_snout_bream", "chinese_catfish", "common_carp", "crucian_carp", "grass_carp", "largemouth_bass", "mandarin_fish", "sharpbelly", "silver_carp", "snakehead", "tilapia", "topmouth_culter", "yellow_catfish"]
+input_shape=[1, 3, 224, 224]
+output_shape=[1, 15]
+class_map_sha256=dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e
+tensor_contract_sha256=78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b
+model_snapshot=model_release_contract.json
+class_order=bighead_carp,black_carp,blunt_snout_bream,chinese_catfish,common_carp,crucian_carp,grass_carp,largemouth_bass,mandarin_fish,sharpbelly,silver_carp,snakehead,tilapia,topmouth_culter,yellow_catfish
+PRODUCTION_DETECTOR_VERIFY_PASS model=DET_FISH_v0.3 bytes=3753998 sha256=98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1 input=[1, 3, 416, 416] output=[1, 3549, 6] golden_cases=NOT_RUN_MISSING_MAIN
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :app
+Unable to initialize metrics, ensure /home/agent/.android is writable, details: /home/agent/.android/analytics.settings (No such file or directory)
+
+> Task :recognition-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-domain:compileKotlin
+> Task :recognition-domain:compileJava NO-SOURCE
+> Task :recognition-runtime:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-runtime:compileKotlin
+> Task :recognition-runtime:compileJava NO-SOURCE
+> Task :recognition-runtime:processResources NO-SOURCE
+> Task :recognition-runtime:classes UP-TO-DATE
+> Task :recognition-runtime:jar
+> Task :recognition-domain:processResources NO-SOURCE
+> Task :recognition-domain:classes UP-TO-DATE
+> Task :recognition-domain:jar
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :application-core:preBuild UP-TO-DATE
+> Task :application-core:preDebugBuild UP-TO-DATE
+> Task :application-core:processDebugNavigationResources
+> Task :recognition-result-components:preBuild UP-TO-DATE
+> Task :recognition-result-components:preDebugBuild UP-TO-DATE
+> Task :recognition-result-components:processDebugNavigationResources
+> Task :recognition-result-ui:preBuild UP-TO-DATE
+> Task :recognition-result-ui:preDebugBuild UP-TO-DATE
+> Task :recognition-result-ui:processDebugNavigationResources
+> Task :recognition-ui:preBuild UP-TO-DATE
+> Task :recognition-ui:preDebugBuild UP-TO-DATE
+> Task :recognition-ui:processDebugNavigationResources
+> Task :waterlight-renderer:preBuild UP-TO-DATE
+> Task :waterlight-renderer:preDebugBuild UP-TO-DATE
+> Task :waterlight-renderer:processDebugNavigationResources
+> Task :app:processDebugNavigationResources
+> Task :app:parseDebugLocalResources
+> Task :app:generateDebugRFile
+> Task :application-core:generateDebugBuildConfig
+> Task :application-core:generateDebugResources
+> Task :application-core:packageDebugResources
+> Task :application-core:parseDebugLocalResources
+> Task :application-core:generateDebugRFile
+
+> Task :application-core:compileDebugKotlin
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamContourGeometry.kt:68:11 Expected performance impact from inlining is insignificant. Inlining works best for functions with parameters of function types.
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt:370:58 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt:371:58 'static field TRIM_MEMORY_COMPLETE: Int' is deprecated. Deprecated in Java.
+
+> Task :application-core:javaPreCompileDebug
+> Task :application-core:compileDebugJavaWithJavac
+> Task :application-core:bundleLibCompileToJarDebug
+> Task :recognition-result-components:generateDebugResources
+> Task :recognition-result-components:packageDebugResources
+> Task :recognition-result-components:parseDebugLocalResources
+> Task :recognition-result-components:generateDebugRFile
+> Task :recognition-ui:generateDebugBuildConfig
+> Task :recognition-ui:generateDebugResources
+> Task :recognition-ui:packageDebugResources
+> Task :recognition-ui:parseDebugLocalResources
+> Task :recognition-ui:generateDebugRFile
+> Task :waterlight-renderer:generateDebugBuildConfig
+> Task :waterlight-renderer:generateDebugResources
+> Task :waterlight-renderer:packageDebugResources
+> Task :waterlight-renderer:parseDebugLocalResources
+> Task :waterlight-renderer:generateDebugRFile
+> Task :waterlight-renderer:compileDebugKotlin
+> Task :waterlight-renderer:javaPreCompileDebug
+> Task :waterlight-renderer:compileDebugJavaWithJavac
+> Task :waterlight-renderer:bundleLibCompileToJarDebug
+> Task :recognition-ui:compileDebugKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/components/Common.kt:54:40 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianIconAction.kt:142:30 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassAssetRepository.kt:130:13 'field inDither: Boolean' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/fishguide/FishGuidePresentation.kt:193:58 Condition is always 'false'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionFishFocus.kt:431:13 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt:772:16 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionLocationSearch.kt:167:29 'fun requestSingleUpdate(p0: String, p1: LocationListener, p2: Looper?): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntime.kt:82:14 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealOpticalRenderer.kt:173:75 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameReveal.kt:158:15 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:2517:46 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:2517:71 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:3721:42 Condition is always 'true'.
+
+> Task :recognition-ui:javaPreCompileDebug
+> Task :recognition-ui:compileDebugJavaWithJavac
+> Task :recognition-ui:bundleLibCompileToJarDebug
+
+> Task :recognition-result-components:compileDebugKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt:732:56 Condition is always 'false'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt:1271:43 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+
+> Task :recognition-result-components:javaPreCompileDebug
+> Task :recognition-result-components:compileDebugJavaWithJavac NO-SOURCE
+> Task :recognition-result-components:bundleLibCompileToJarDebug
+> Task :recognition-result-ui:generateDebugBuildConfig
+> Task :recognition-result-ui:generateDebugResources
+> Task :recognition-result-ui:packageDebugResources
+> Task :recognition-result-ui:parseDebugLocalResources
+> Task :recognition-result-ui:generateDebugRFile
+> Task :recognition-result-ui:compileDebugKotlin
+> Task :recognition-result-ui:javaPreCompileDebug
+> Task :recognition-result-ui:compileDebugJavaWithJavac
+> Task :recognition-result-ui:bundleLibCompileToJarDebug
+
+> Task :app:compileDebugKotlin
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:35:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:36:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:38:20 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/designsystem/DesignSystemPreview.kt:65:13 'fun YuJianTopBar(title: String, modifier: Modifier = ..., onBack: (() -> Unit)? = ..., actions: @Composable() ComposableFunction1<RowScope, Unit> = ..., statusBarInset: Boolean = ...): Unit' is deprecated. Use YuJianTitleOnlyTopBar, YuJianBackTitleTopBar, or YuJianBackTitleActionsTopBar.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:13:73 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:34:29 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/GeminiHomeGeometryProbe.kt:103:18 This extension is shadowed by a member: 'fun translate(offset: Offset): Rect' defined in 'androidx/compose/ui/geometry/Rect'.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:80:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:163:40 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt:386:53 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/AccountPrivacyScreens.kt:757:40 'val Icons.Rounded.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Logout.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:112:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:113:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:115:24 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+
+> Task :app:javaPreCompileDebug
+> Task :app:compileDebugJavaWithJavac
+> Task :application-core:writeDebugAarMetadata
+> Task :recognition-result-components:writeDebugAarMetadata
+> Task :recognition-result-ui:writeDebugAarMetadata
+> Task :recognition-ui:writeDebugAarMetadata
+> Task :waterlight-renderer:writeDebugAarMetadata
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :application-core:extractDeepLinksDebug
+> Task :application-core:processDebugManifest
+> Task :recognition-result-components:extractDeepLinksDebug
+> Task :recognition-result-components:processDebugManifest
+> Task :recognition-result-ui:extractDeepLinksDebug
+> Task :recognition-result-ui:processDebugManifest
+> Task :recognition-ui:extractDeepLinksDebug
+> Task :recognition-ui:processDebugManifest
+> Task :waterlight-renderer:extractDeepLinksDebug
+> Task :waterlight-renderer:processDebugManifest
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :application-core:mapDebugSourceSetPaths
+> Task :application-core:compileDebugLibraryResources
+> Task :recognition-result-components:mapDebugSourceSetPaths
+> Task :recognition-result-components:compileDebugLibraryResources
+> Task :recognition-result-ui:mapDebugSourceSetPaths
+> Task :recognition-result-ui:compileDebugLibraryResources
+> Task :recognition-ui:mapDebugSourceSetPaths
+> Task :recognition-ui:compileDebugLibraryResources
+> Task :waterlight-renderer:mapDebugSourceSetPaths
+> Task :waterlight-renderer:compileDebugLibraryResources
+> Task :app:processDebugResources
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugJavaRes
+> Task :app:processDebugUnitTestJavaRes
+> Task :application-core:bundleLibRuntimeToJarDebug
+> Task :application-core:processDebugJavaRes
+> Task :recognition-result-components:bundleLibRuntimeToJarDebug
+> Task :recognition-result-components:processDebugJavaRes
+> Task :recognition-result-ui:bundleLibRuntimeToJarDebug
+> Task :recognition-result-ui:processDebugJavaRes
+> Task :recognition-ui:bundleLibRuntimeToJarDebug
+> Task :recognition-ui:processDebugJavaRes
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug
+> Task :waterlight-renderer:processDebugJavaRes
+
+> Task :app:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :app:test
+> Task :application-core:preDebugUnitTestBuild UP-TO-DATE
+> Task :application-core:generateDebugUnitTestStubRFile
+> Task :application-core:compileDebugUnitTestKotlin
+> Task :application-core:javaPreCompileDebugUnitTest
+> Task :application-core:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :application-core:processDebugUnitTestJavaRes
+
+> Task :application-core:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :application-core:test
+> Task :recognition-domain:compileTestKotlin
+> Task :recognition-domain:compileTestJava NO-SOURCE
+> Task :recognition-domain:processTestResources NO-SOURCE
+> Task :recognition-domain:testClasses UP-TO-DATE
+
+> Task :recognition-domain:test
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :recognition-result-components:preDebugUnitTestBuild UP-TO-DATE
+> Task :recognition-result-components:generateDebugUnitTestStubRFile
+> Task :recognition-result-components:compileDebugUnitTestKotlin NO-SOURCE
+> Task :recognition-result-components:javaPreCompileDebugUnitTest
+> Task :recognition-result-components:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :recognition-result-components:processDebugUnitTestJavaRes NO-SOURCE
+> Task :recognition-result-components:testDebugUnitTest NO-SOURCE
+> Task :recognition-result-components:test UP-TO-DATE
+> Task :recognition-result-ui:preDebugUnitTestBuild UP-TO-DATE
+> Task :recognition-result-ui:generateDebugUnitTestStubRFile
+> Task :recognition-result-ui:compileDebugUnitTestKotlin
+> Task :recognition-result-ui:javaPreCompileDebugUnitTest
+> Task :recognition-result-ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :recognition-result-ui:processDebugUnitTestJavaRes
+
+> Task :recognition-result-ui:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :recognition-result-ui:test
+
+> Task :recognition-runtime:compileTestKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:97:29 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:112:18 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:150:18 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:210:18 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:235:18 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/RecognitionSceneFrameTest.kt:274:18 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt:912:31 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+
+> Task :recognition-runtime:compileTestJava NO-SOURCE
+> Task :recognition-runtime:processTestResources NO-SOURCE
+> Task :recognition-runtime:testClasses UP-TO-DATE
+
+> Task :recognition-runtime:test
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :recognition-ui:preDebugUnitTestBuild UP-TO-DATE
+> Task :recognition-ui:generateDebugUnitTestStubRFile
+
+> Task :recognition-ui:compileDebugUnitTestKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProductionAutoFixesP0Test.kt:87:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProductionAutoFixesP0Test.kt:211:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProductionAutoFixesP0Test.kt:227:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/ProductionAutoFixesP0Test.kt:342:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:42:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:61:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:82:31 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:94:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:109:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:131:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:150:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:168:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:203:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:236:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:260:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:271:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:274:32 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:275:31 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:282:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:300:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:314:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:425:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:548:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:731:31 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionVisualStateControllerTest.kt:779:31 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+
+> Task :recognition-ui:javaPreCompileDebugUnitTest
+> Task :recognition-ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :recognition-ui:processDebugUnitTestJavaRes
+
+> Task :recognition-ui:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :recognition-ui:test
+> Task :waterlight-renderer:preDebugUnitTestBuild UP-TO-DATE
+> Task :waterlight-renderer:generateDebugUnitTestStubRFile
+> Task :waterlight-renderer:compileDebugUnitTestKotlin
+> Task :waterlight-renderer:javaPreCompileDebugUnitTest
+> Task :waterlight-renderer:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :waterlight-renderer:processDebugUnitTestJavaRes
+
+> Task :waterlight-renderer:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+
+> Task :waterlight-renderer:test
+> Task :recognition-result-ui:checkDebugAarMetadata
+> Task :recognition-result-ui:mergeDebugJniLibFolders
+> Task :recognition-result-ui:mergeDebugNativeLibs NO-SOURCE
+> Task :recognition-result-ui:stripDebugDebugSymbols NO-SOURCE
+> Task :recognition-result-ui:copyDebugJniLibsProjectAndLocalJars
+> Task :recognition-result-ui:extractDebugAnnotations
+> Task :recognition-result-ui:extractDeepLinksForAarDebug
+> Task :recognition-result-ui:generateDebugAssets UP-TO-DATE
+> Task :recognition-result-ui:mergeDebugAssets
+> Task :recognition-result-ui:mergeDebugGeneratedProguardFiles
+> Task :recognition-result-ui:mergeDebugConsumerProguardFiles
+> Task :recognition-result-ui:prepareDebugArtProfile
+> Task :recognition-result-ui:prepareLintJarForPublish
+> Task :recognition-result-ui:mergeDebugJavaResource
+> Task :recognition-result-ui:syncDebugLibJars
+> Task :recognition-result-ui:bundleDebugLocalLintAar
+> Task :recognition-result-components:checkDebugAarMetadata
+> Task :recognition-result-components:mergeDebugJniLibFolders
+> Task :recognition-result-components:mergeDebugNativeLibs NO-SOURCE
+> Task :recognition-result-components:stripDebugDebugSymbols NO-SOURCE
+> Task :recognition-result-components:copyDebugJniLibsProjectAndLocalJars
+> Task :recognition-result-components:extractDebugAnnotations
+> Task :recognition-result-components:extractDeepLinksForAarDebug
+> Task :recognition-result-components:generateDebugAssets UP-TO-DATE
+> Task :recognition-result-components:mergeDebugAssets
+> Task :recognition-result-components:mergeDebugGeneratedProguardFiles
+> Task :recognition-result-components:mergeDebugConsumerProguardFiles
+> Task :recognition-result-components:prepareDebugArtProfile
+> Task :recognition-result-components:prepareLintJarForPublish
+> Task :recognition-result-components:mergeDebugJavaResource
+> Task :recognition-result-components:syncDebugLibJars
+> Task :recognition-result-components:bundleDebugLocalLintAar
+> Task :recognition-ui:checkDebugAarMetadata
+> Task :recognition-ui:mergeDebugJniLibFolders
+> Task :recognition-ui:mergeDebugNativeLibs NO-SOURCE
+> Task :recognition-ui:stripDebugDebugSymbols NO-SOURCE
+> Task :recognition-ui:copyDebugJniLibsProjectAndLocalJars
+> Task :recognition-ui:extractDebugAnnotations
+> Task :recognition-ui:extractDeepLinksForAarDebug
+> Task :recognition-ui:generateDebugAssets UP-TO-DATE
+> Task :recognition-ui:mergeDebugAssets
+> Task :recognition-ui:mergeDebugGeneratedProguardFiles
+> Task :recognition-ui:mergeDebugConsumerProguardFiles
+> Task :recognition-ui:prepareDebugArtProfile
+> Task :recognition-ui:prepareLintJarForPublish
+> Task :recognition-ui:mergeDebugJavaResource
+> Task :recognition-ui:syncDebugLibJars
+> Task :recognition-ui:bundleDebugLocalLintAar
+> Task :application-core:checkDebugAarMetadata
+> Task :application-core:mergeDebugJniLibFolders
+> Task :application-core:mergeDebugNativeLibs NO-SOURCE
+> Task :application-core:stripDebugDebugSymbols NO-SOURCE
+> Task :application-core:copyDebugJniLibsProjectAndLocalJars
+> Task :application-core:extractDebugAnnotations
+> Task :application-core:extractDeepLinksForAarDebug
+> Task :application-core:generateDebugAssets UP-TO-DATE
+> Task :application-core:mergeDebugAssets
+> Task :application-core:mergeDebugGeneratedProguardFiles
+> Task :application-core:mergeDebugConsumerProguardFiles
+> Task :application-core:prepareDebugArtProfile
+> Task :application-core:prepareLintJarForPublish
+> Task :application-core:mergeDebugJavaResource
+> Task :application-core:syncDebugLibJars
+> Task :application-core:bundleDebugLocalLintAar
+> Task :waterlight-renderer:checkDebugAarMetadata
+> Task :waterlight-renderer:mergeDebugJniLibFolders
+> Task :waterlight-renderer:mergeDebugNativeLibs NO-SOURCE
+> Task :waterlight-renderer:stripDebugDebugSymbols NO-SOURCE
+> Task :waterlight-renderer:copyDebugJniLibsProjectAndLocalJars
+> Task :waterlight-renderer:extractDebugAnnotations
+> Task :waterlight-renderer:extractDeepLinksForAarDebug
+> Task :waterlight-renderer:generateDebugAssets UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugAssets
+> Task :waterlight-renderer:mergeDebugGeneratedProguardFiles
+> Task :waterlight-renderer:mergeDebugConsumerProguardFiles
+> Task :waterlight-renderer:prepareDebugArtProfile
+> Task :waterlight-renderer:prepareLintJarForPublish
+> Task :waterlight-renderer:mergeDebugJavaResource
+> Task :waterlight-renderer:syncDebugLibJars
+> Task :waterlight-renderer:bundleDebugLocalLintAar
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :application-core:createFullJarDebug
+> Task :application-core:writeDebugLintModelMetadata
+> Task :recognition-result-components:createFullJarDebug
+> Task :recognition-result-components:writeDebugLintModelMetadata
+> Task :recognition-result-ui:createFullJarDebug
+> Task :recognition-result-ui:writeDebugLintModelMetadata
+> Task :recognition-ui:createFullJarDebug
+> Task :recognition-ui:writeDebugLintModelMetadata
+> Task :waterlight-renderer:createFullJarDebug
+> Task :waterlight-renderer:writeDebugLintModelMetadata
+> Task :app:generateDebugAndroidTestLintModel
+> Task :app:extractProguardFiles
+> Task :application-core:extractProguardFiles
+> Task :application-core:generateDebugLintModel
+> Task :recognition-result-components:extractProguardFiles
+> Task :recognition-ui:extractProguardFiles
+> Task :waterlight-renderer:extractProguardFiles
+> Task :waterlight-renderer:generateDebugLintModel
+> Task :recognition-ui:generateDebugLintModel
+> Task :recognition-result-components:generateDebugLintModel
+> Task :recognition-result-ui:extractProguardFiles
+> Task :recognition-result-ui:generateDebugLintModel
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :application-core:lintAnalyzeDebug
+Warning: Unable to initialize metrics, ensure /home/agent/.android is writable, details: /home/agent/.android/analytics.settings (No such file or directory)
+
+> Task :waterlight-renderer:lintAnalyzeDebug
+> Task :recognition-ui:lintAnalyzeDebug
+> Task :recognition-result-components:lintAnalyzeDebug
+> Task :recognition-result-ui:lintAnalyzeDebug
+> Task :app:lintAnalyzeDebug
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:lintAnalyzeDebugUnitTest
+> Task :application-core:preDebugAndroidTestBuild UP-TO-DATE
+> Task :application-core:generateDebugAndroidTestLintModel
+> Task :application-core:generateDebugUnitTestLintModel
+> Task :application-core:lintAnalyzeDebugAndroidTest
+> Task :application-core:lintAnalyzeDebugUnitTest
+> Task :recognition-result-components:preDebugAndroidTestBuild UP-TO-DATE
+> Task :recognition-result-components:generateDebugAndroidTestLintModel
+> Task :recognition-result-components:generateDebugUnitTestLintModel
+> Task :recognition-result-components:lintAnalyzeDebugAndroidTest
+> Task :recognition-result-components:lintAnalyzeDebugUnitTest
+> Task :recognition-result-ui:preDebugAndroidTestBuild UP-TO-DATE
+> Task :recognition-result-ui:generateDebugAndroidTestLintModel
+> Task :recognition-result-ui:generateDebugUnitTestLintModel
+> Task :recognition-result-ui:lintAnalyzeDebugAndroidTest
+> Task :recognition-result-ui:lintAnalyzeDebugUnitTest
+> Task :recognition-ui:preDebugAndroidTestBuild UP-TO-DATE
+> Task :recognition-ui:generateDebugAndroidTestLintModel
+> Task :recognition-ui:generateDebugUnitTestLintModel
+> Task :recognition-ui:lintAnalyzeDebugAndroidTest
+> Task :recognition-ui:lintAnalyzeDebugUnitTest
+> Task :waterlight-renderer:preDebugAndroidTestBuild UP-TO-DATE
+> Task :waterlight-renderer:generateDebugAndroidTestLintModel
+> Task :waterlight-renderer:generateDebugUnitTestLintModel
+> Task :waterlight-renderer:lintAnalyzeDebugAndroidTest
+> Task :waterlight-renderer:lintAnalyzeDebugUnitTest
+
+> Task :app:lintReportDebug
+Wrote HTML report to file:///workspace/Yujian_App_Aistudio/app/build/reports/lint-results-debug.html
+
+> Task :app:lintDebug
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:mergeDebugJavaResource
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeExtDexDebug
+> Task :recognition-result-ui:bundleLibRuntimeToDirDebug
+> Task :recognition-result-components:bundleLibRuntimeToDirDebug
+> Task :recognition-ui:bundleLibRuntimeToDirDebug
+> Task :application-core:bundleLibRuntimeToDirDebug
+> Task :waterlight-renderer:bundleLibRuntimeToDirDebug
+> Task :app:mergeLibDexDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :application-core:copyDebugJniLibsProjectOnly
+> Task :recognition-result-components:copyDebugJniLibsProjectOnly
+> Task :recognition-result-ui:copyDebugJniLibsProjectOnly
+> Task :recognition-ui:copyDebugJniLibsProjectOnly
+> Task :waterlight-renderer:copyDebugJniLibsProjectOnly
+> Task :app:mergeDebugNativeLibs
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libimage_processing_util_jni.so, libonnxruntime.so, libonnxruntime4j_jni.so, libsurface_util_jni.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig
+> Task :app:generateDebugAndroidTestResources
+> Task :app:packageDebugAndroidTestResources
+> Task :app:processDebugAndroidTestNavigationResources
+> Task :app:parseDebugAndroidTestLocalResources
+> Task :app:generateDebugAndroidTestRFile
+
+> Task :app:compileDebugAndroidTestKotlin
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:178:44 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:179:47 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:302:41 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:303:49 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:332:41 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:333:49 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:679:36 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:680:44 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:723:70 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:79:29 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:80:29 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:448:42 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:139:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:148:28 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:151:28 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:166:22 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:188:27 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:199:18 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:273:46 'static fun obtain(p0: AccessibilityNodeInfo!): AccessibilityNodeInfo!' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:280:27 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:289:18 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:294:71 'static fun obtain(p0: AccessibilityNodeInfo!): AccessibilityNodeInfo!' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:299:25 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:304:25 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:308:20 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionOpticalFidelityRuntimeTest.kt:166:52 'val defaultDisplay: Display!' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionResultHandoffGuardrailRuntimeTest.kt:28:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionRevealProductionRuntimeTest.kt:864:61 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/ui/designsystem/DesignSystemComponentPreviewTest.kt:52:46 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameRevealRuntimeTest.kt:154:27 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:compileDebugAndroidTestNavigationResources
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:processDebugAndroidTestResources
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:mergeLibDexDebugAndroidTest
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+> Task :app:assembleDebugAndroidTest
+
+BUILD SUCCESSFUL in 7m 26s
+317 actionable tasks: 317 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+=== MODULE_UNIT_TEST_START module=recognition-domain task=:recognition-domain:test ===
+label=unit-recognition-domain
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :recognition-domain:test --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-recognition-domain.log (exit=0)
+Detected Android Gradle Plugin compose compiler configuration
+All projects evaluated.
+Task path ':recognition-domain:test' matched project ':recognition-domain'
+Task name matched 'test'
+Selected primary task 'test' from project :recognition-domain
+Tasks to be executed: [task ':recognition-domain:checkKotlinGradlePluginConfigurationErrors', task ':recognition-domain:compileKotlin', task ':recognition-domain:compileJava', task ':recognition-domain:processResources', task ':recognition-domain:classes', task ':recognition-domain:jar', task ':recognition-domain:compileTestKotlin', task ':recognition-domain:compileTestJava', task ':recognition-domain:processTestResources', task ':recognition-domain:testClasses', task ':recognition-domain:test']
+Tasks that were excluded: []
+Resolve mutations for :recognition-domain:checkKotlinGradlePluginConfigurationErrors (Thread[#51,included builds,5,main]) started.
+:recognition-domain:checkKotlinGradlePluginConfigurationErrors (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':recognition-domain:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :recognition-domain:compileKotlin (Thread[#51,included builds,5,main]) started.
+:recognition-domain:compileKotlin (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:compileKotlin UP-TO-DATE
+Caching disabled for task ':recognition-domain:compileKotlin' because:
+  Build cache is disabled
+Skipping task ':recognition-domain:compileKotlin' as it is up-to-date.
+Resolve mutations for :recognition-domain:compileJava (Thread[#51,included builds,5,main]) started.
+:recognition-domain:compileJava (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:compileJava NO-SOURCE
+Skipping task ':recognition-domain:compileJava' as it has no source files and no previous output files.
+Resolve mutations for :recognition-domain:processResources (Thread[#51,included builds,5,main]) started.
+:recognition-domain:processResources (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:processResources NO-SOURCE
+Skipping task ':recognition-domain:processResources' as it has no source files and no previous output files.
+Resolve mutations for :recognition-domain:classes (Thread[#51,included builds,5,main]) started.
+:recognition-domain:classes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:classes UP-TO-DATE
+Skipping task ':recognition-domain:classes' as it has no actions.
+Resolve mutations for :recognition-domain:jar (Thread[#51,included builds,5,main]) started.
+:recognition-domain:jar (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:jar UP-TO-DATE
+Caching disabled for task ':recognition-domain:jar' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':recognition-domain:jar' as it is up-to-date.
+Resolve mutations for :recognition-domain:compileTestKotlin (Thread[#51,included builds,5,main]) started.
+:recognition-domain:compileTestKotlin (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:compileTestKotlin UP-TO-DATE
+Caching disabled for task ':recognition-domain:compileTestKotlin' because:
+  Build cache is disabled
+Skipping task ':recognition-domain:compileTestKotlin' as it is up-to-date.
+Resolve mutations for :recognition-domain:compileTestJava (Thread[#51,included builds,5,main]) started.
+:recognition-domain:compileTestJava (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:compileTestJava NO-SOURCE
+Skipping task ':recognition-domain:compileTestJava' as it has no source files and no previous output files.
+Resolve mutations for :recognition-domain:processTestResources (Thread[#51,included builds,5,main]) started.
+:recognition-domain:processTestResources (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:processTestResources NO-SOURCE
+Skipping task ':recognition-domain:processTestResources' as it has no source files and no previous output files.
+Resolve mutations for :recognition-domain:testClasses (Thread[#51,included builds,5,main]) started.
+:recognition-domain:testClasses (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:testClasses UP-TO-DATE
+Skipping task ':recognition-domain:testClasses' as it has no actions.
+Resolve mutations for :recognition-domain:test (Thread[#51,included builds,5,main]) started.
+:recognition-domain:test (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:test UP-TO-DATE
+Caching disabled for task ':recognition-domain:test' because:
+  Build cache is disabled
+Skipping task ':recognition-domain:test' as it is up-to-date.
+Build 8716d0e5-664d-441d-b986-6169840ef7d1 is closed
+
+BUILD SUCCESSFUL in 10s
+4 actionable tasks: 4 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-42-32.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+recognition-domain|:recognition-domain:test|PASS
+=== MODULE_UNIT_TEST_END module=recognition-domain result=PASS ===
+=== MODULE_UNIT_TEST_START module=recognition-runtime task=:recognition-runtime:test ===
+label=unit-recognition-runtime
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :recognition-runtime:test --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-recognition-runtime.log (exit=0)
+Resolve mutations for :recognition-runtime:compileJava (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:compileJava (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:compileJava NO-SOURCE
+Skipping task ':recognition-runtime:compileJava' as it has no source files and no previous output files.
+Resolve mutations for :recognition-runtime:processResources (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:processResources (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:processResources NO-SOURCE
+Skipping task ':recognition-runtime:processResources' as it has no source files and no previous output files.
+Resolve mutations for :recognition-runtime:classes (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:classes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:classes UP-TO-DATE
+Skipping task ':recognition-runtime:classes' as it has no actions.
+Resolve mutations for :recognition-runtime:jar (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:jar (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:jar UP-TO-DATE
+Caching disabled for task ':recognition-runtime:jar' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':recognition-runtime:jar' as it is up-to-date.
+Resolve mutations for :recognition-domain:processResources (Thread[#51,included builds,5,main]) started.
+:recognition-domain:processResources (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:processResources NO-SOURCE
+Skipping task ':recognition-domain:processResources' as it has no source files and no previous output files.
+Resolve mutations for :recognition-domain:classes (Thread[#51,included builds,5,main]) started.
+:recognition-domain:classes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:classes UP-TO-DATE
+Skipping task ':recognition-domain:classes' as it has no actions.
+Resolve mutations for :recognition-domain:jar (Thread[#51,included builds,5,main]) started.
+:recognition-domain:jar (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-domain:jar UP-TO-DATE
+Caching disabled for task ':recognition-domain:jar' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':recognition-domain:jar' as it is up-to-date.
+work action resolve recognition-domain.jar (project :recognition-domain) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-runtime:compileTestKotlin (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:compileTestKotlin (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:compileTestKotlin UP-TO-DATE
+Caching disabled for task ':recognition-runtime:compileTestKotlin' because:
+  Build cache is disabled
+Skipping task ':recognition-runtime:compileTestKotlin' as it is up-to-date.
+Resolve mutations for :recognition-runtime:compileTestJava (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:compileTestJava (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:compileTestJava NO-SOURCE
+Skipping task ':recognition-runtime:compileTestJava' as it has no source files and no previous output files.
+Resolve mutations for :recognition-runtime:processTestResources (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:processTestResources (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:processTestResources NO-SOURCE
+Skipping task ':recognition-runtime:processTestResources' as it has no source files and no previous output files.
+Resolve mutations for :recognition-runtime:testClasses (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:testClasses (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:testClasses UP-TO-DATE
+Skipping task ':recognition-runtime:testClasses' as it has no actions.
+Resolve mutations for :recognition-runtime:test (Thread[#51,included builds,5,main]) started.
+:recognition-runtime:test (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-runtime:test UP-TO-DATE
+Caching disabled for task ':recognition-runtime:test' because:
+  Build cache is disabled
+Skipping task ':recognition-runtime:test' as it is up-to-date.
+Build 353ac081-ae87-442b-970b-d38381e080ab is closed
+
+BUILD SUCCESSFUL in 10s
+6 actionable tasks: 6 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-42-46.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+recognition-runtime|:recognition-runtime:test|PASS
+=== MODULE_UNIT_TEST_END module=recognition-runtime result=PASS ===
+=== MODULE_UNIT_TEST_START module=application-core task=:application-core:testDebugUnitTest ===
+label=unit-application-core
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :application-core:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-application-core.log (exit=0)
+:application-core:preDebugUnitTestBuild (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:preDebugUnitTestBuild UP-TO-DATE
+Skipping task ':application-core:preDebugUnitTestBuild' as it has no actions.
+Resolve mutations for :application-core:generateDebugUnitTestStubRFile (Thread[#51,included builds,5,main]) started.
+:application-core:generateDebugUnitTestStubRFile (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:generateDebugUnitTestStubRFile UP-TO-DATE
+Caching disabled for task ':application-core:generateDebugUnitTestStubRFile' because:
+  Build cache is disabled
+Skipping task ':application-core:generateDebugUnitTestStubRFile' as it is up-to-date.
+Resolve mutations for :application-core:compileDebugUnitTestKotlin (Thread[#51,included builds,5,main]) started.
+:application-core:compileDebugUnitTestKotlin (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:compileDebugUnitTestKotlin UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/java', not found
+Custom actions are attached to task ':application-core:compileDebugUnitTestKotlin'.
+Caching disabled for task ':application-core:compileDebugUnitTestKotlin' because:
+  Build cache is disabled
+Skipping task ':application-core:compileDebugUnitTestKotlin' as it is up-to-date.
+Resolve mutations for :application-core:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:application-core:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:javaPreCompileDebugUnitTest UP-TO-DATE
+Caching disabled for task ':application-core:javaPreCompileDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':application-core:javaPreCompileDebugUnitTest' as it is up-to-date.
+Resolve mutations for :application-core:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+:application-core:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:compileDebugUnitTestJavaWithJavac NO-SOURCE
+Skipping task ':application-core:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :application-core:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:application-core:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/debug/resources', not found
+Caching disabled for task ':application-core:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':application-core:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :application-core) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :application-core:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+:application-core:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:processDebugUnitTestJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/test/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/application-core/src/testDebug/resources', not found
+Caching disabled for task ':application-core:processDebugUnitTestJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':application-core:processDebugUnitTestJavaRes' as it is up-to-date.
+Resolve mutations for :application-core:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:application-core:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :application-core:testDebugUnitTest UP-TO-DATE
+Caching disabled for task ':application-core:testDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':application-core:testDebugUnitTest' as it is up-to-date.
+Build 9754c084-ce1f-4ad5-aaff-976634cc335c is closed
+
+BUILD SUCCESSFUL in 11s
+19 actionable tasks: 1 executed, 18 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-42-59.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+application-core|:application-core:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=application-core result=PASS ===
+=== MODULE_UNIT_TEST_START module=waterlight-renderer task=:waterlight-renderer:testDebugUnitTest ===
+label=unit-waterlight-renderer
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :waterlight-renderer:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-waterlight-renderer.log (exit=0)
+:waterlight-renderer:preDebugUnitTestBuild (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:preDebugUnitTestBuild UP-TO-DATE
+Skipping task ':waterlight-renderer:preDebugUnitTestBuild' as it has no actions.
+Resolve mutations for :waterlight-renderer:generateDebugUnitTestStubRFile (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:generateDebugUnitTestStubRFile (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:generateDebugUnitTestStubRFile UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:generateDebugUnitTestStubRFile' because:
+  Build cache is disabled
+Skipping task ':waterlight-renderer:generateDebugUnitTestStubRFile' as it is up-to-date.
+Resolve mutations for :waterlight-renderer:compileDebugUnitTestKotlin (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:compileDebugUnitTestKotlin (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:compileDebugUnitTestKotlin UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/java', not found
+Custom actions are attached to task ':waterlight-renderer:compileDebugUnitTestKotlin'.
+Caching disabled for task ':waterlight-renderer:compileDebugUnitTestKotlin' because:
+  Build cache is disabled
+Skipping task ':waterlight-renderer:compileDebugUnitTestKotlin' as it is up-to-date.
+Resolve mutations for :waterlight-renderer:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:javaPreCompileDebugUnitTest UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:javaPreCompileDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':waterlight-renderer:javaPreCompileDebugUnitTest' as it is up-to-date.
+Resolve mutations for :waterlight-renderer:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:compileDebugUnitTestJavaWithJavac NO-SOURCE
+Skipping task ':waterlight-renderer:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/debug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugUnitTestJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/test/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/testDebug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugUnitTestJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugUnitTestJavaRes' as it is up-to-date.
+Resolve mutations for :waterlight-renderer:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:testDebugUnitTest UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:testDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':waterlight-renderer:testDebugUnitTest' as it is up-to-date.
+Build 7c1654ed-176f-4e87-8e02-50244c6512f0 is closed
+
+BUILD SUCCESSFUL in 10s
+21 actionable tasks: 1 executed, 20 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-43-11.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+waterlight-renderer|:waterlight-renderer:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=waterlight-renderer result=PASS ===
+=== MODULE_UNIT_TEST_START module=recognition-ui task=:recognition-ui:testDebugUnitTest ===
+label=unit-recognition-ui
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :recognition-ui:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-recognition-ui.log (exit=0)
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/test/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/java', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/kotlin', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/java', not found
+Custom actions are attached to task ':recognition-ui:compileDebugUnitTestKotlin'.
+Caching disabled for task ':recognition-ui:compileDebugUnitTestKotlin' because:
+  Build cache is disabled
+Skipping task ':recognition-ui:compileDebugUnitTestKotlin' as it is up-to-date.
+Resolve mutations for :recognition-ui:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:recognition-ui:javaPreCompileDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:javaPreCompileDebugUnitTest UP-TO-DATE
+Caching disabled for task ':recognition-ui:javaPreCompileDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':recognition-ui:javaPreCompileDebugUnitTest' as it is up-to-date.
+Resolve mutations for :recognition-ui:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+:recognition-ui:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+Skipping task ':recognition-ui:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-ui:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:processDebugUnitTestJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/testDebug/resources', not found
+Caching disabled for task ':recognition-ui:processDebugUnitTestJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-ui:processDebugUnitTestJavaRes' as it is up-to-date.
+Resolve mutations for :waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':waterlight-renderer:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/debug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:recognition-ui:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:testDebugUnitTest UP-TO-DATE
+Caching disabled for task ':recognition-ui:testDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':recognition-ui:testDebugUnitTest' as it is up-to-date.
+Build da1f0720-1c7f-4ff9-874e-0dd23418a62a is closed
+
+BUILD SUCCESSFUL in 11s
+45 actionable tasks: 1 executed, 44 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-43-25.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+recognition-ui|:recognition-ui:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=recognition-ui result=PASS ===
+=== MODULE_UNIT_TEST_START module=recognition-result-components task=:recognition-result-components:testDebugUnitTest ===
+label=unit-recognition-result-components
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :recognition-result-components:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-recognition-result-components.log (exit=0)
+Caching disabled for task ':recognition-result-components:javaPreCompileDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':recognition-result-components:javaPreCompileDebugUnitTest' as it is up-to-date.
+Resolve mutations for :recognition-result-components:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+:recognition-result-components:compileDebugUnitTestJavaWithJavac (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-components:compileDebugUnitTestJavaWithJavac NO-SOURCE
+Skipping task ':recognition-result-components:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :recognition-result-components:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-result-components:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-components:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-components/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-components/src/debug/resources', not found
+Caching disabled for task ':recognition-result-components:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-result-components:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-result-components) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-components:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-result-components:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-components:processDebugUnitTestJavaRes NO-SOURCE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-components/src/test/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-components/src/testDebug/resources', not found
+Skipping task ':recognition-result-components:processDebugUnitTestJavaRes' as it has no source files and no previous output files.
+Resolve mutations for :recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':recognition-ui:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':recognition-ui:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':waterlight-renderer:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/debug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-components:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:recognition-result-components:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-components:testDebugUnitTest NO-SOURCE
+Skipping task ':recognition-result-components:testDebugUnitTest' as it has no source files and no previous output files.
+Build fac7a7ea-aac7-407c-b6e9-d09e22fef40f is closed
+
+BUILD SUCCESSFUL in 10s
+52 actionable tasks: 1 executed, 51 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-43-38.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+recognition-result-components|:recognition-result-components:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=recognition-result-components result=PASS ===
+=== MODULE_UNIT_TEST_START module=recognition-result-ui task=:recognition-result-ui:testDebugUnitTest ===
+label=unit-recognition-result-ui
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :recognition-result-ui:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-recognition-result-ui.log (exit=0)
+
+> Task :recognition-result-ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+Skipping task ':recognition-result-ui:compileDebugUnitTestJavaWithJavac' as it has no source files and no previous output files.
+Resolve mutations for :recognition-result-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-result-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-result-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-result-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-result-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-ui:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-result-ui:processDebugUnitTestJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-ui:processDebugUnitTestJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/test/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/testDebug/resources', not found
+Caching disabled for task ':recognition-result-ui:processDebugUnitTestJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-result-ui:processDebugUnitTestJavaRes' as it is up-to-date.
+Resolve mutations for :recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':recognition-ui:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':recognition-ui:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':waterlight-renderer:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/debug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-ui:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:recognition-result-ui:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-ui:testDebugUnitTest UP-TO-DATE
+Caching disabled for task ':recognition-result-ui:testDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':recognition-result-ui:testDebugUnitTest' as it is up-to-date.
+Build cfb09fe7-368f-49c8-99fa-6e016b2f2c55 is closed
+
+BUILD SUCCESSFUL in 11s
+67 actionable tasks: 1 executed, 66 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-43-51.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+recognition-result-ui|:recognition-result-ui:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=recognition-result-ui result=PASS ===
+=== MODULE_UNIT_TEST_START module=app task=:app:testDebugUnitTest ===
+label=unit-app
+command=./gradlew -Pandroid.aapt2FromMavenOverride=/workspace/.yujian-android-sdk/build-tools/35.0.0/aapt2 :app:testDebugUnitTest --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+Gradle diagnostic log: /workspace/Yujian_App_Aistudio/build/diagnostics/gradle-unit-app.log (exit=0)
+  Caching has been disabled for the task
+Skipping task ':recognition-result-components:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-result-components) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:recognition-result-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':recognition-result-ui:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':recognition-result-ui:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :recognition-result-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-result-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-result-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-result-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-result-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-result-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-result-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-result-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:recognition-ui:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':recognition-ui:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':recognition-ui:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:recognition-ui:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/recognition-ui/src/debug/resources', not found
+Caching disabled for task ':recognition-ui:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':recognition-ui:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :recognition-ui) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:bundleLibRuntimeToJarDebug (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':waterlight-renderer:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':waterlight-renderer:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+:waterlight-renderer:processDebugJavaRes (Thread[#51,included builds,5,main]) started.
+
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/main/resources', not found
+file or directory '/workspace/Yujian_App_Aistudio/waterlight-renderer/src/debug/resources', not found
+Caching disabled for task ':waterlight-renderer:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':waterlight-renderer:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :waterlight-renderer) (Thread[#51,included builds,5,main]) started.
+Resolve mutations for :app:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+:app:testDebugUnitTest (Thread[#51,included builds,5,main]) started.
+
+> Task :app:testDebugUnitTest UP-TO-DATE
+Caching disabled for task ':app:testDebugUnitTest' because:
+  Build cache is disabled
+Skipping task ':app:testDebugUnitTest' as it is up-to-date.
+AAPT2 35.0.0 Daemon #0: shutdown
+Build ee87d510-8786-403c-ae66-771b6cbdebfe is closed
+
+BUILD SUCCESSFUL in 14s
+113 actionable tasks: 9 executed, 104 up-to-date
+Some of the file system contents retained in the virtual file system are on file systems that Gradle doesn't support watching. The relevant state was discarded to ensure changes to these locations are properly detected. You can override this by explicitly enabling file system watching.
+
+See the profiling report at: file:///workspace/Yujian_App_Aistudio/build/reports/profile/profile-2026-12-10-18-44-03.html
+A fine-grained performance profile is available: use the --scan option.
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+app|:app:testDebugUnitTest|PASS
+=== MODULE_UNIT_TEST_END module=app result=PASS ===
+All source module unit-test tasks passed; see /workspace/Yujian_App_Aistudio/build/diagnostics/unit-module-results.txt
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :app
+Unable to initialize metrics, ensure /home/agent/.android is writable, details: /home/agent/.android/analytics.settings (No such file or directory)
+
+> Task :recognition-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-domain:compileKotlin UP-TO-DATE
+> Task :recognition-domain:compileJava NO-SOURCE
+> Task :recognition-domain:processResources NO-SOURCE
+> Task :recognition-domain:classes UP-TO-DATE
+> Task :recognition-domain:jar UP-TO-DATE
+> Task :application-core:preBuild UP-TO-DATE
+> Task :application-core:preDebugBuild UP-TO-DATE
+> Task :application-core:generateDebugBuildConfig UP-TO-DATE
+> Task :application-core:generateDebugResources UP-TO-DATE
+> Task :application-core:packageDebugResources
+> Task :application-core:processDebugNavigationResources UP-TO-DATE
+> Task :application-core:parseDebugLocalResources UP-TO-DATE
+> Task :application-core:generateDebugRFile UP-TO-DATE
+> Task :application-core:compileDebugKotlin UP-TO-DATE
+> Task :application-core:javaPreCompileDebug UP-TO-DATE
+> Task :application-core:compileDebugJavaWithJavac UP-TO-DATE
+> Task :application-core:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :application-core:preDebugAndroidTestBuild UP-TO-DATE
+> Task :application-core:extractDeepLinksDebug UP-TO-DATE
+> Task :application-core:processDebugManifest UP-TO-DATE
+> Task :application-core:processDebugAndroidTestManifest
+> Task :application-core:generateDebugAndroidTestBuildConfig
+> Task :application-core:generateDebugAndroidTestResources
+> Task :application-core:packageDebugAndroidTestResources
+> Task :application-core:processDebugAndroidTestNavigationResources
+> Task :application-core:parseDebugAndroidTestLocalResources
+> Task :application-core:generateDebugAndroidTestRFile
+> Task :application-core:compileDebugAndroidTestKotlin
+> Task :application-core:javaPreCompileDebugAndroidTest
+> Task :application-core:compileDebugAndroidTestJavaWithJavac
+> Task :application-core:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :application-core:generateDebugAssets UP-TO-DATE
+> Task :application-core:mergeDebugAssets UP-TO-DATE
+> Task :application-core:mergeDebugAndroidTestAssets
+> Task :application-core:compressDebugAndroidTestAssets
+> Task :application-core:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :application-core:desugarDebugAndroidTestFileDependencies
+> Task :application-core:writeDebugAarMetadata UP-TO-DATE
+> Task :application-core:checkDebugAndroidTestAarMetadata
+> Task :application-core:mapDebugAndroidTestSourceSetPaths
+> Task :application-core:compileDebugAndroidTestNavigationResources
+> Task :application-core:mapDebugSourceSetPaths UP-TO-DATE
+> Task :application-core:compileDebugLibraryResources
+> Task :application-core:mergeDebugAndroidTestResources
+> Task :application-core:processDebugAndroidTestResources
+> Task :application-core:dexBuilderDebugAndroidTest
+> Task :application-core:mergeDebugAndroidTestGlobalSynthetics
+> Task :application-core:processDebugAndroidTestJavaRes
+> Task :application-core:processDebugJavaRes UP-TO-DATE
+> Task :application-core:mergeDebugAndroidTestJavaResource
+> Task :application-core:checkDebugAndroidTestDuplicateClasses
+> Task :application-core:mergeExtDexDebugAndroidTest
+> Task :application-core:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :application-core:mergeLibDexDebugAndroidTest
+> Task :application-core:mergeProjectDexDebugAndroidTest
+> Task :application-core:mergeDebugJniLibFolders UP-TO-DATE
+> Task :application-core:mergeDebugNativeLibs NO-SOURCE
+> Task :application-core:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :application-core:mergeDebugAndroidTestJniLibFolders
+> Task :application-core:mergeDebugAndroidTestNativeLibs
+
+> Task :application-core:stripDebugAndroidTestDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libonnxruntime.so, libonnxruntime4j_jni.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :application-core:validateSigningDebugAndroidTest
+> Task :application-core:writeDebugAndroidTestSigningConfigVersions
+> Task :application-core:packageDebugAndroidTest
+> Task :application-core:createDebugAndroidTestApkListingFileRedirect
+> Task :application-core:assembleDebugAndroidTest
+> Task :recognition-runtime:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-runtime:compileKotlin UP-TO-DATE
+> Task :recognition-runtime:compileJava NO-SOURCE
+> Task :recognition-runtime:processResources NO-SOURCE
+> Task :recognition-runtime:classes UP-TO-DATE
+> Task :recognition-runtime:jar UP-TO-DATE
+> Task :waterlight-renderer:preBuild UP-TO-DATE
+> Task :waterlight-renderer:preDebugBuild UP-TO-DATE
+> Task :waterlight-renderer:generateDebugBuildConfig UP-TO-DATE
+> Task :waterlight-renderer:generateDebugResources UP-TO-DATE
+> Task :waterlight-renderer:packageDebugResources
+> Task :waterlight-renderer:processDebugNavigationResources UP-TO-DATE
+> Task :waterlight-renderer:parseDebugLocalResources UP-TO-DATE
+> Task :waterlight-renderer:generateDebugRFile UP-TO-DATE
+> Task :waterlight-renderer:compileDebugKotlin UP-TO-DATE
+> Task :waterlight-renderer:javaPreCompileDebug UP-TO-DATE
+> Task :waterlight-renderer:compileDebugJavaWithJavac UP-TO-DATE
+> Task :waterlight-renderer:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :waterlight-renderer:preDebugAndroidTestBuild UP-TO-DATE
+> Task :waterlight-renderer:extractDeepLinksDebug UP-TO-DATE
+> Task :waterlight-renderer:processDebugManifest UP-TO-DATE
+> Task :waterlight-renderer:processDebugAndroidTestManifest
+> Task :waterlight-renderer:generateDebugAndroidTestBuildConfig
+> Task :waterlight-renderer:generateDebugAndroidTestResources
+> Task :waterlight-renderer:packageDebugAndroidTestResources
+> Task :waterlight-renderer:processDebugAndroidTestNavigationResources
+> Task :waterlight-renderer:parseDebugAndroidTestLocalResources
+> Task :waterlight-renderer:generateDebugAndroidTestRFile
+> Task :waterlight-renderer:compileDebugAndroidTestKotlin
+> Task :waterlight-renderer:javaPreCompileDebugAndroidTest
+> Task :waterlight-renderer:compileDebugAndroidTestJavaWithJavac
+> Task :waterlight-renderer:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :waterlight-renderer:generateDebugAssets UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugAssets UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugAndroidTestAssets
+> Task :waterlight-renderer:compressDebugAndroidTestAssets
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :waterlight-renderer:desugarDebugAndroidTestFileDependencies
+> Task :waterlight-renderer:writeDebugAarMetadata UP-TO-DATE
+> Task :waterlight-renderer:checkDebugAndroidTestAarMetadata
+> Task :waterlight-renderer:mapDebugAndroidTestSourceSetPaths
+> Task :waterlight-renderer:compileDebugAndroidTestNavigationResources
+> Task :waterlight-renderer:mapDebugSourceSetPaths UP-TO-DATE
+> Task :waterlight-renderer:compileDebugLibraryResources
+> Task :waterlight-renderer:mergeDebugAndroidTestResources
+> Task :waterlight-renderer:processDebugAndroidTestResources
+> Task :waterlight-renderer:dexBuilderDebugAndroidTest
+> Task :waterlight-renderer:mergeDebugAndroidTestGlobalSynthetics
+> Task :waterlight-renderer:processDebugAndroidTestJavaRes
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugAndroidTestJavaResource
+> Task :waterlight-renderer:checkDebugAndroidTestDuplicateClasses
+> Task :waterlight-renderer:mergeExtDexDebugAndroidTest
+> Task :waterlight-renderer:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :waterlight-renderer:mergeLibDexDebugAndroidTest
+> Task :waterlight-renderer:mergeProjectDexDebugAndroidTest
+> Task :waterlight-renderer:mergeDebugJniLibFolders UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugNativeLibs NO-SOURCE
+> Task :waterlight-renderer:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :waterlight-renderer:mergeDebugAndroidTestJniLibFolders
+> Task :waterlight-renderer:mergeDebugAndroidTestNativeLibs
+
+> Task :waterlight-renderer:stripDebugAndroidTestDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :waterlight-renderer:validateSigningDebugAndroidTest
+> Task :waterlight-renderer:writeDebugAndroidTestSigningConfigVersions
+> Task :waterlight-renderer:packageDebugAndroidTest
+> Task :waterlight-renderer:createDebugAndroidTestApkListingFileRedirect
+> Task :waterlight-renderer:assembleDebugAndroidTest
+> Task :recognition-ui:preBuild UP-TO-DATE
+> Task :recognition-ui:preDebugBuild UP-TO-DATE
+> Task :recognition-ui:generateDebugBuildConfig UP-TO-DATE
+> Task :recognition-ui:generateDebugResources UP-TO-DATE
+> Task :recognition-ui:packageDebugResources
+> Task :recognition-ui:processDebugNavigationResources UP-TO-DATE
+> Task :recognition-ui:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-ui:generateDebugRFile UP-TO-DATE
+> Task :recognition-ui:compileDebugKotlin UP-TO-DATE
+> Task :recognition-ui:javaPreCompileDebug UP-TO-DATE
+> Task :recognition-ui:compileDebugJavaWithJavac UP-TO-DATE
+> Task :recognition-ui:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :recognition-ui:preDebugAndroidTestBuild UP-TO-DATE
+> Task :recognition-ui:extractDeepLinksDebug UP-TO-DATE
+> Task :recognition-ui:processDebugManifest UP-TO-DATE
+> Task :recognition-ui:processDebugAndroidTestManifest
+> Task :recognition-ui:generateDebugAndroidTestBuildConfig
+> Task :recognition-ui:generateDebugAndroidTestResources
+> Task :recognition-ui:packageDebugAndroidTestResources
+> Task :recognition-ui:processDebugAndroidTestNavigationResources
+> Task :recognition-ui:parseDebugAndroidTestLocalResources
+> Task :recognition-ui:generateDebugAndroidTestRFile
+
+> Task :recognition-ui:compileDebugAndroidTestKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/MultiContourRevealTest.kt:19:18 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+
+> Task :recognition-ui:javaPreCompileDebugAndroidTest
+> Task :recognition-ui:compileDebugAndroidTestJavaWithJavac
+> Task :recognition-ui:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :recognition-ui:generateDebugAssets UP-TO-DATE
+> Task :recognition-ui:mergeDebugAssets UP-TO-DATE
+> Task :recognition-ui:mergeDebugAndroidTestAssets
+> Task :recognition-ui:compressDebugAndroidTestAssets
+> Task :recognition-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :recognition-ui:desugarDebugAndroidTestFileDependencies
+> Task :recognition-ui:writeDebugAarMetadata UP-TO-DATE
+> Task :recognition-ui:checkDebugAndroidTestAarMetadata
+> Task :recognition-ui:mapDebugAndroidTestSourceSetPaths
+> Task :recognition-ui:compileDebugAndroidTestNavigationResources
+> Task :recognition-ui:mapDebugSourceSetPaths UP-TO-DATE
+> Task :recognition-ui:compileDebugLibraryResources
+> Task :recognition-ui:mergeDebugAndroidTestResources
+> Task :recognition-ui:processDebugAndroidTestResources
+> Task :recognition-ui:dexBuilderDebugAndroidTest
+> Task :recognition-ui:mergeDebugAndroidTestGlobalSynthetics
+> Task :recognition-ui:processDebugAndroidTestJavaRes
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+> Task :recognition-ui:mergeDebugAndroidTestJavaResource
+> Task :recognition-ui:checkDebugAndroidTestDuplicateClasses
+> Task :recognition-ui:mergeExtDexDebugAndroidTest
+> Task :recognition-ui:bundleLibRuntimeToDirDebug UP-TO-DATE
+> Task :recognition-ui:mergeLibDexDebugAndroidTest
+> Task :recognition-ui:mergeProjectDexDebugAndroidTest
+> Task :recognition-ui:mergeDebugJniLibFolders UP-TO-DATE
+> Task :recognition-ui:mergeDebugNativeLibs NO-SOURCE
+> Task :recognition-ui:copyDebugJniLibsProjectOnly UP-TO-DATE
+> Task :recognition-ui:mergeDebugAndroidTestJniLibFolders
+> Task :recognition-ui:mergeDebugAndroidTestNativeLibs
+
+> Task :recognition-ui:stripDebugAndroidTestDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libonnxruntime.so, libonnxruntime4j_jni.so, libtensorflowlite_jni.so. Run with --info option to learn more.
+
+> Task :recognition-ui:validateSigningDebugAndroidTest
+> Task :recognition-ui:writeDebugAndroidTestSigningConfigVersions
+> Task :recognition-ui:packageDebugAndroidTest
+> Task :recognition-ui:createDebugAndroidTestApkListingFileRedirect
+> Task :recognition-ui:assembleDebugAndroidTest
+
+BUILD SUCCESSFUL in 57s
+166 actionable tasks: 105 executed, 61 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :app
+Unable to initialize metrics, ensure /home/agent/.android is writable, details: /home/agent/.android/analytics.settings (No such file or directory)
+
+> Task :recognition-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-domain:compileKotlin UP-TO-DATE
+> Task :recognition-domain:compileJava NO-SOURCE
+> Task :recognition-runtime:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-runtime:compileKotlin UP-TO-DATE
+> Task :recognition-runtime:compileJava NO-SOURCE
+> Task :recognition-runtime:processResources NO-SOURCE
+> Task :recognition-runtime:classes UP-TO-DATE
+> Task :recognition-runtime:jar UP-TO-DATE
+> Task :recognition-domain:processResources NO-SOURCE
+> Task :recognition-domain:classes UP-TO-DATE
+> Task :recognition-domain:jar UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseBuildConfig
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :application-core:preBuild UP-TO-DATE
+> Task :application-core:preReleaseBuild UP-TO-DATE
+> Task :application-core:processReleaseNavigationResources
+> Task :recognition-result-components:preBuild UP-TO-DATE
+> Task :recognition-result-components:preReleaseBuild UP-TO-DATE
+> Task :recognition-result-components:processReleaseNavigationResources
+> Task :recognition-result-ui:preBuild UP-TO-DATE
+> Task :recognition-result-ui:preReleaseBuild UP-TO-DATE
+> Task :recognition-result-ui:processReleaseNavigationResources
+> Task :recognition-ui:preBuild UP-TO-DATE
+> Task :recognition-ui:preReleaseBuild UP-TO-DATE
+> Task :recognition-ui:processReleaseNavigationResources
+> Task :waterlight-renderer:preBuild UP-TO-DATE
+> Task :waterlight-renderer:preReleaseBuild UP-TO-DATE
+> Task :waterlight-renderer:processReleaseNavigationResources
+> Task :app:processReleaseNavigationResources
+> Task :app:parseReleaseLocalResources
+> Task :app:generateReleaseRFile
+> Task :application-core:generateReleaseBuildConfig
+> Task :application-core:generateReleaseResources
+> Task :application-core:packageReleaseResources
+> Task :application-core:parseReleaseLocalResources
+> Task :application-core:generateReleaseRFile
+
+> Task :application-core:compileReleaseKotlin
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamContourGeometry.kt:68:11 Expected performance impact from inlining is insignificant. Inlining works best for functions with parameters of function types.
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt:370:58 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamRuntimeManager.kt:371:58 'static field TRIM_MEMORY_COMPLETE: Int' is deprecated. Deprecated in Java.
+
+> Task :application-core:javaPreCompileRelease
+> Task :application-core:compileReleaseJavaWithJavac
+> Task :application-core:bundleLibCompileToJarRelease
+> Task :recognition-result-components:generateReleaseResources
+> Task :recognition-result-components:packageReleaseResources
+> Task :recognition-result-components:parseReleaseLocalResources
+> Task :recognition-result-components:generateReleaseRFile
+> Task :recognition-ui:generateReleaseBuildConfig
+> Task :recognition-ui:generateReleaseResources
+> Task :recognition-ui:packageReleaseResources
+> Task :recognition-ui:parseReleaseLocalResources
+> Task :recognition-ui:generateReleaseRFile
+> Task :waterlight-renderer:generateReleaseBuildConfig
+> Task :waterlight-renderer:generateReleaseResources
+> Task :waterlight-renderer:packageReleaseResources
+> Task :waterlight-renderer:parseReleaseLocalResources
+> Task :waterlight-renderer:generateReleaseRFile
+> Task :waterlight-renderer:compileReleaseKotlin
+> Task :waterlight-renderer:javaPreCompileRelease
+> Task :waterlight-renderer:compileReleaseJavaWithJavac
+> Task :waterlight-renderer:bundleLibCompileToJarRelease
+> Task :recognition-ui:compileReleaseKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/components/Common.kt:54:40 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianIconAction.kt:142:30 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/lakeglass/LakeGlassAssetRepository.kt:130:13 'field inDither: Boolean' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/fishguide/FishGuidePresentation.kt:193:58 Condition is always 'false'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionFishFocus.kt:431:13 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt:772:16 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/result/RecognitionLocationSearch.kt:167:29 'fun requestSingleUpdate(p0: String, p1: LocationListener, p2: Looper?): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultRuntime.kt:82:14 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealOpticalRenderer.kt:173:75 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameReveal.kt:158:15 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:2517:46 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:2517:71 Condition is always 'true'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt:3721:42 Condition is always 'true'.
+
+> Task :recognition-ui:javaPreCompileRelease
+> Task :recognition-ui:compileReleaseJavaWithJavac
+> Task :recognition-ui:bundleLibCompileToJarRelease
+
+> Task :recognition-result-components:compileReleaseKotlin
+w: file:///workspace/Yujian_App_Aistudio/recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt:732:56 Condition is always 'false'.
+w: file:///workspace/Yujian_App_Aistudio/recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt:1271:43 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+
+> Task :recognition-result-components:javaPreCompileRelease
+> Task :recognition-result-components:compileReleaseJavaWithJavac NO-SOURCE
+> Task :recognition-result-components:bundleLibCompileToJarRelease
+> Task :recognition-result-ui:generateReleaseBuildConfig
+> Task :recognition-result-ui:generateReleaseResources
+> Task :recognition-result-ui:packageReleaseResources
+> Task :recognition-result-ui:parseReleaseLocalResources
+> Task :recognition-result-ui:generateReleaseRFile
+> Task :recognition-result-ui:compileReleaseKotlin
+> Task :recognition-result-ui:javaPreCompileRelease
+> Task :recognition-result-ui:compileReleaseJavaWithJavac
+> Task :recognition-result-ui:bundleLibCompileToJarRelease
+
+> Task :app:compileReleaseKotlin
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:35:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:36:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:38:20 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/designsystem/DesignSystemPreview.kt:65:13 'fun YuJianTopBar(title: String, modifier: Modifier = ..., onBack: (() -> Unit)? = ..., actions: @Composable() ComposableFunction1<RowScope, Unit> = ..., statusBarInset: Boolean = ...): Unit' is deprecated. Use YuJianTitleOnlyTopBar, YuJianBackTitleTopBar, or YuJianBackTitleActionsTopBar.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:13:73 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:34:29 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/GeminiHomeGeometryProbe.kt:103:18 This extension is shadowed by a member: 'fun translate(offset: Offset): Rect' defined in 'androidx/compose/ui/geometry/Rect'.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:80:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:163:40 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt:386:53 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/AccountPrivacyScreens.kt:757:40 'val Icons.Rounded.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Logout.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:112:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:113:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///workspace/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:115:24 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+
+BUILD SUCCESSFUL in 2m 20s
+59 actionable tasks: 55 executed, 4 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+PASS fake-adb scenario=offline classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=boot-timeout classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=low-disk classification=BLOCKED_INFRA exit=10
+PASS fake-adb scenario=invalid-artifact classification=FAIL_ARTIFACT exit=20
+PASS fake-adb scenario=test-failure classification=FAIL_TEST exit=30
+PASS fake-adb scenario=camera-application-error classification=FAIL_TEST exit=30
+PASS fake-adb scenario=process-crash classification=FAIL_TEST exit=30
+PASS fake-adb scenario=evidence-missing classification=FAIL_EVIDENCE exit=40
+PASS fake-adb scenario=pass classification=PASS exit=0
+PASS recognition-result-handoff classifies an absent physical device as BLOCKED_DEVICE
+PASS NH01 runtime installs one APK pair and runs only M04/M07/M10 ADAPTIVE_V2
+PACKAGED_LAUNCHER_ICON_PASS
+apk=app/build/outputs/apk/debug/app-debug.apk
+apk_sha256=90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c
+resources=drawable/ic_launcher_background,drawable/ic_launcher_foreground,drawable/ic_launcher_monochrome,mipmap/ic_launcher,mipmap/ic_launcher_round
+PACKAGED_RECOGNITION_ASSETS_PASS
+apk=/workspace/Yujian_App_Aistudio/app/build/outputs/apk/debug/app-debug.apk
+verification={"detector_sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1", "model": {"bytes": 6244908, "class_count": 15, "class_map_sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e", "class_order": ["bighead_carp", "black_carp", "blunt_snout_bream", "chinese_catfish", "common_carp", "crucian_carp", "grass_carp", "largemouth_bass", "mandarin_fish", "sharpbelly", "silver_carp", "snakehead", "tilapia", "topmouth_culter", "yellow_catfish"], "dataset_id": "DS_M1_v1.1", "input_shape": [1, 3, 224, 224], "model_id": "MODEL_CROP_M1_v0.2", "output_shape": [1, 15], "release_tag": "mobile-model-v0.2", "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18", "tensor_contract_sha256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b"}, "model_snapshot_sha256": "adc3c549b9af91908cf907910cc64fc5d29c93acbe97f4cd9dcfad7ce0948640"}
+CLASSIFIER_REAL_TFLITE_TENSOR_BINDING_GATE=PASS
+HOME_IDLE_RESOURCE_IDENTITY=PASS
+DECODE_PASS res/drawable-nodpi-v4/capture_button_main_v1.png PNG 208x208 alpha=True
+CANONICAL_CAPTURE_PIXEL_IDENTITY=PASS source_sha256=501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327 packaged_sha256=501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327
+DECODE_PASS res/drawable-nodpi-v4/ai_orb_camera_activated_v1.webp WEBP 384x384 alpha=True
+DECODE_PASS res/drawable-nodpi-v4/camera_mint_background_v2.webp WEBP 720x1279 alpha=False
+DECODE_PASS res/drawable-nodpi-v4/processing_water_core_v1.webp WEBP 384x384 alpha=True
+DECODE_PASS res/drawable-nodpi-v4/processing_mint_background_v1.webp WEBP 720x1279 alpha=False
+CAPTURE_PRESENTATION_RASTER_DECODE=PASS
+ORB_R00_ASSET=PASS [{"alpha_max": 255, "alpha_min": 0, "height": 384, "mode": "RGBA", "origin": "recognition-ui/src/main/res/drawable-nodpi/processing_water_core_v1.webp", "sha256": "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09", "width": 384}, {"alpha_max": 255, "alpha_min": 0, "height": 384, "mode": "RGBA", "origin": "design/system/components/ai_orb_core/assets/derived/processing_water_core_v1.webp", "sha256": "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09", "width": 384}, {"alpha_max": 255, "alpha_min": 0, "height": 384, "mode": "RGBA", "origin": "app/build/outputs/apk/debug/app-debug.apk:res/drawable-nodpi-v4/processing_water_core_v1.webp", "sha256": "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09", "width": 384}]
+APK_MODEL_TRACE_PASS
+{"CLASS_MAP_SHA256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e", "DATASET_ID": "DS_M1_v1.1", "MODEL_BYTES": 6244908, "MODEL_CLASS_COUNT": 15, "MODEL_ID": "MODEL_CROP_M1_v0.2", "MODEL_RELEASE_TAG": "mobile-model-v0.2", "MODEL_SHA256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18", "TENSOR_CONTRACT_SHA256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b", "apk_bytes": 172199048, "apk_sha256": "90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c", "build_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e", "bytes": 6244908, "class_count": 15, "class_map_sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e", "class_order": ["bighead_carp", "black_carp", "blunt_snout_bream", "chinese_catfish", "common_carp", "crucian_carp", "grass_carp", "largemouth_bass", "mandarin_fish", "sharpbelly", "silver_carp", "snakehead", "tilapia", "topmouth_culter", "yellow_catfish"], "dataset_id": "DS_M1_v1.1", "detector": {"bytes": 3753998, "contract_sha256": "c5183e2a3f2bdf0ef3d613060ea1cff6c3bd6b5d4d334920d4ab850f97b031cc", "dataset_version": "DET_DS_v0.3", "input_shape": [1, 3, 416, 416], "metadata_sha256": "91482359627ba909ab9ba42a434d8d7f48090e1339eaef1da9f247aa9f0ccd28", "model_id": "DET_FISH_v0.3", "output_shape": [1, 3549, 6], "sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"}, "input_shape": [1, 3, 224, 224], "model_id": "MODEL_CROP_M1_v0.2", "model_release_contract_sha256": "adc3c549b9af91908cf907910cc64fc5d29c93acbe97f4cd9dcfad7ce0948640", "output_shape": [1, 15], "release_tag": "mobile-model-v0.2", "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18", "slim_sam": {"decoder": {"asset": "assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx", "bytes": 4903810, "sha256": "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2"}, "encoder": {"asset": "assets/slimsam/vision_encoder_quantized.onnx", "bytes": 8882165, "sha256": "cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971"}, "model_id": "SlimSAM quantized ONNX"}, "tensor_contract_sha256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b"}
+FULL_SURFACE_APK_BUNDLE_PASS
+{"apk": "YuJian_Full_Surface_Android_fd91c071b4bd_MODEL_CROP_M1_v0.2.apk", "apk_sha256": "90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c", "build_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e", "model_id": "MODEL_CROP_M1_v0.2"}
+Picked up JAVA_TOOL_OPTIONS: -Dhttps.proxyHost=proxy -Dhttps.proxyPort=8080 -Dhttp.proxyHost=proxy -Dhttp.proxyPort=8080 -Dhttp.nonProxyHosts=localhost|127.*|[::1]
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: C=US, O=Android, CN=Android Debug
+Signer #1 certificate SHA-256 digest: dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0
+Signer #1 certificate SHA-1 digest: 1f4603823844176e1671a5d165e709f095345012
+Signer #1 certificate MD5 digest: 7d528116085d45a73ee5d3cea6eec58d
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: fe85ad23bf0e8369d106a6bcda7e5ca80b18a160f3e1a5a05ade5558373f46bf
+Signer #1 public key SHA-1 digest: 31f7583a1cb6b039cc2a1ef803eaa603e1dbd39f
+Signer #1 public key MD5 digest: 6f4de3f79ed3be2008429d506b3025c6

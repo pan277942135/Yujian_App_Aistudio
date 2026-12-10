@@ -7,12 +7,12 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
+  execution_baseline_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
   current_branch: main
   current_pr: null
   base_sha: 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
   control_plane_revision: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
-  state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; product and test evidence are from exact Aistudio source b21a97f718ead46c38c58ca2a316ad34a5d3acc1. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601. Yujian_App remains a static design reference only.
+  state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; product and test evidence are from exact Aistudio source fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601. Yujian_App remains a static design reference only.
 source_of_truth:
   control_plane_registry: CONTROL_PLANE_REGISTRY.yaml
   feature_matrix: harness/FEATURE_MATRIX.yaml
@@ -64,7 +64,7 @@ phases:
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P8:
     status: PARTIAL
-    source_scope: Phase 1 L2 historical-source failures are recorded; exact Aistudio source b21a97f718ead46c38c58ca2a316ad34a5d3acc1 passes host tests and build. Full production UI save/readback, live ORT Timing export, measured performance/memory, device runtime, and independent software acceptance remain unverified.
+    source_scope: Phase 1 L2 historical-source failures are recorded; exact Aistudio source fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e passes 787 unit tests, lint, APK build and AndroidTest compilation. Full production UI save/readback, live ORT Timing export, measured performance/memory, device runtime, and independent software acceptance remain unverified.
   P9:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -94,9 +94,9 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
-    admission: PASS
-    admission_checkpoint_sha: 92e0ae4c78849874a960cab2abfbc358262a3e92
+    sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
+    admission: PENDING_CURRENT_STATE_CHECKPOINT
+    admission_checkpoint_sha: PENDING_CURRENT_STATE_CHECKPOINT
     unit_tests: PASS_787_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: BUILT_AND_IDENTITY_VERIFIED
@@ -109,16 +109,21 @@ runtime_gates:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
 apk_and_evidence:
-  source_sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
+  source_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
   evidence_scope: EXACT_SOURCE_HOST_TEST_BUILD_ONLY_DEVICE_AND_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING
   debug_apk: app/build/outputs/apk/debug/app-debug.apk
-  debug_apk_sha256: 69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae
-  debug_apk_bytes: 172199112
+  debug_apk_sha256: 90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c
+  debug_apk_bytes: 172199048
   android_test_apk: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-  android_test_apk_sha256: 20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55
-  android_test_apk_bytes: 4664093
+  android_test_apk_sha256: c4124dff0bb9c9b284343c3b5afe003260870e34bfb4cfc09d8c4f0a4bc01bcc
+  android_test_apk_bytes: 4664057
+  android_test_execution: NOT_RUN_INFRA_UNAVAILABLE
   android_test_compile: PASS_NOT_EXECUTED
   test_count: 787
+  ci_module_unit_tests: PASS_8_SOURCE_MODULES
+  additional_androidtest_modules: PASS_COMPILE_ONLY_APPLICATION_CORE_WATERLIGHT_RENDERER_RECOGNITION_UI
+  release_kotlin_compile: PASS
+  fake_adb_contract: PASS
   test_failures: 0
   test_errors: 0
   test_skipped: 0
@@ -138,10 +143,10 @@ current_work:
   id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   phase: P8
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
-  exact_head: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
+  exact_head: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
   status: BLOCKED
-  stage: R2_4_HOST_VALIDATION_COMPLETE_DEVICE_QA_PENDING
-  product_source_sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
+  stage: R2_4_HOST_BUILD_AND_TEST_GATES_PASS_DEVICE_RUNTIME_PENDING
+  product_source_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -175,7 +180,7 @@ blockers:
   affected_gate: REAL_DEVICE_PRODUCTION_ACCEPTANCE
   independent_work_may_continue: false
   resolution: User runs the documented full result, edit/save/readback, visual, five-cycle, and Evidence export checks, then returns original artifacts.
-- id: R2_4_SOFTWARE_ACCEPTANCE_GATES_PENDING
+- id: R2_4_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING
   severity: PRODUCT_ACCEPTANCE
   status: WAITING
   area: RESULT_TIMING_NATIVE_PERFORMANCE_AND_END_TO_END
@@ -201,7 +206,7 @@ next_actions:
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
-  action: Install the exact-source APK with SHA-256 69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae; run harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md on HUAWEI CMS-AL20 / Android 16 and return original Result Evidence ZIP plus observations.
+  action: Install the exact-source APK with SHA-256 90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c; run harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md on HUAWEI CMS-AL20 / Android 16 and return original Result Evidence ZIP plus observations.
 - id: R2_4_INDEPENDENT_SOFTWARE_ACCEPTANCE
   owner: Work
   status: WAITING
@@ -248,15 +253,15 @@ r2_4_goal:
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   contract: harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md
   source_lock: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md
-  status: PARTIAL_DEVICE_AND_SOFTWARE_ACCEPTANCE_PENDING
+  status: PARTIAL_DEVICE_AND_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING
   phase0_status: PASS
   phase1_status: PASS_L2_SOURCE_REPRODUCTION_ONLY
   phase1_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md
-  admission_checkpoint_sha: 92e0ae4c78849874a960cab2abfbc358262a3e92
-  admission_result: CONTROL_PLANE_ADMISSION=PASS
+  admission_checkpoint_sha: PENDING_CURRENT_STATE_CHECKPOINT
+  admission_result: PENDING_CURRENT_STATE_CHECKPOINT
   product_changes_allowed: true
   product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
-  product_source_sha: b21a97f718ead46c38c58ca2a316ad34a5d3acc1
+  product_source_sha: fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e
   original_failure_apk_sha256: 77079437ce2cbafba2dc1e9e5e23985190e8fa43fbe45667bf20513867d49bae
   original_failure_apk_available: false
   original_evidence_zip: YuJian_Recognition_Evidence_4bd0118341ca.zip
@@ -264,11 +269,11 @@ r2_4_goal:
   historical_source_sha: 86ba5a89327c615932ba575184a2ab11aba789fe
   phase1_reproduction_scope: L2 production-source/component tests; no historical APK/device replay.
   software_acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
-  software_acceptance_status: HOST_TESTS_AND_BUILD_PASS; FULL_PRODUCTION_UI_SAVE_READBACK_AND_LIVE_RUNTIME_NOT_VERIFIED
+  software_acceptance_status: HOST_TESTS_LINT_ANDROID_APK_AND_ANDROIDTEST_COMPILE_PASS; FULL_PRODUCTION_RUNTIME_AND_DEVICE_ACCEPTANCE_NOT_VERIFIED
   software_closure_pass: false
-  debug_apk_sha256: 69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae
-  debug_apk_bytes: 172199112
-  android_test_apk_sha256: 20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55
+  debug_apk_sha256: 90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c
+  debug_apk_bytes: 172199048
+  android_test_apk_sha256: c4124dff0bb9c9b284343c3b5afe003260870e34bfb4cfc09d8c4f0a4bc01bcc
   unit_tests: 787 passed; 0 failures; 0 errors; 0 skipped.
   lint: 40 warnings; 0 errors.
   api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
