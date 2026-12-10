@@ -1,31 +1,35 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+  "work_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
   "control_plane_revision": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
   "base_branch": "main",
   "base_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
-  "phase": "P5",
-  "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-  "stage": "LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION",
-  "status": "RUNNING",
-  "source_sha": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
-  "checkpoint_updated_at": "2026-12-10T14:39:38Z",
-  "next_action": "Commit this state-only checkpoint on main and rerun python scripts/validate_control_plane_admission.py on its exact head. After it passes, run the required Gradle environment and Android verification commands.",
-  "dependencies": [],
-  "blockers": [],
+  "phase": "P8",
+  "task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+  "stage": "READY_AFTER_AISTUDIO_ENV_ADMISSION",
+  "status": "READY",
+  "source_sha": "6c04d914942a855b730b297c8ac6f1222277b450",
+  "checkpoint_updated_at": "2026-12-10T15:26:39Z",
+  "next_action": "Read the Aistudio R2.3 report, tests, and performance instrumentation; verify only outstanding acceptance on source 6c04d914942a855b730b297c8ac6f1222277b450 without repeating implementation.",
+  "dependencies": [
+    "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
+  ],
+  "blockers": [
+    "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE; continue host checks and keep Huawei CMS-AL20 / Android 16 runtime evidence user-side."
+  ],
   "current_work": {
-    "id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-    "phase": "P5",
-    "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-    "exact_head": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
-    "status": "RUNNING",
-    "stage": "LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION"
+    "id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+    "phase": "P8",
+    "task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+    "exact_head": "6c04d914942a855b730b297c8ac6f1222277b450",
+    "status": "READY",
+    "stage": "READY_AFTER_AISTUDIO_ENV_ADMISSION"
   },
-  "requested_task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
-  "requested_task_title": "Work ENV P0 V1.0｜Aistudio 独立控制面准入 × Codex 云开发环境闭环 × Android 可复现构建",
+  "requested_task_id": "YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3",
+  "requested_task_title": "Yujian SlimSAM Performance Closure R2.3",
   "evidence": {
     "source_lock": {
       "path": "/tmp/aistudio-source-lock-20261210T134724Z",
@@ -51,7 +55,7 @@
       "acceptance_targets_commit": "86ba5a89327c615932ba575184a2ab11aba789fe",
       "both_commits_verified_in_aistudio_history": true,
       "implementation_status": "PRESENT_IN_AISTUDIO_HISTORY",
-      "tests_performance_and_apk": "NOT_YET_VERIFIED_IN_THIS_ENVIRONMENT"
+      "tests_performance_and_apk": "Environment unit tests and APK were independently built from Aistudio source 6c04d914942a855b730b297c8ac6f1222277b450; R2.3 performance acceptance metrics and device runtime remain to be verified."
     },
     "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
     "kvm_device_available": false,
@@ -81,6 +85,52 @@
         "failures": 0,
         "note": "Five fixture failures from the old branch assumption were corrected in static guard revision 0777dca80f5a52438cb0b88da3d48565fd1c2ebc; final rerun passed."
       }
+    },
+    "completed_environment_admission": {
+      "task_id": "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1",
+      "task_status": "CLOSED",
+      "marker": "AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING",
+      "repository": "pan277942135/Yujian_App_Aistudio",
+      "base_sha": "86ba5a89327c615932ba575184a2ab11aba789fe",
+      "source_sha": "6c04d914942a855b730b297c8ac6f1222277b450",
+      "control_plane_revision": "0777dca80f5a52438cb0b88da3d48565fd1c2ebc",
+      "admission": "CONTROL_PLANE_ADMISSION=PASS",
+      "gradle_version": "9.3.1",
+      "jdk": "OpenJDK 21.0.13",
+      "android_sdk_platform": "35",
+      "android_build_tools": "35.0.0",
+      "adb_version": "37.0.3-16887417",
+      "python_yaml": "PyYAML 6.0.3",
+      "unit_tests": {
+        "status": "PASS",
+        "tests": 777,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lint": {
+        "status": "PASS",
+        "warnings": 40,
+        "errors": 0
+      },
+      "debug_apk": {
+        "path": "app/build/outputs/apk/debug/app-debug.apk",
+        "sha256": "9fd8bd68a869c8168ce4fea3706a74a7c4c1e2b50c0837e867478a32e2eb1ac7",
+        "bytes": 172181360,
+        "source_sha": "6c04d914942a855b730b297c8ac6f1222277b450"
+      },
+      "android_test_apk": {
+        "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "sha256": "8dddef6e5c7698fdf3276e6c8f1cf00e21a97f3de357d9bbb29cff8469261822",
+        "bytes": 4664033,
+        "compile_status": "PASS"
+      },
+      "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+      "real_device": "NOT_RUN_USER_SIDE_REQUIRED",
+      "adb_server_probe": "NOT_RUN_DEVICE_TEST; adb devices probe was unable to write /home/agent/.android",
+      "setup_script": "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/install_aistudio_environment.sh",
+      "startup_config": "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/aistudio-env.sh",
+      "environment_publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION"
     }
   }
 }

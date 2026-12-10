@@ -7,13 +7,14 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
+  execution_baseline_sha: 6c04d914942a855b730b297c8ac6f1222277b450
   current_branch: main
   current_pr: null
   base_sha: 86ba5a89327c615932ba575184a2ab11aba789fe
   control_plane_revision: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
-  state_origin: Initialized from Aistudio main history after localizing the six-layer authority. No upstream dynamic
-    state or acceptance result was used.
+  state_origin: Aistudio-only state rebuilt from local history; the environment admission and Android host-build gates
+    were verified from source 6c04d914942a855b730b297c8ac6f1222277b450. No upstream dynamic state or acceptance result
+    was used.
 source_of_truth:
   control_plane_registry: CONTROL_PLANE_REGISTRY.yaml
   feature_matrix: harness/FEATURE_MATRIX.yaml
@@ -54,8 +55,9 @@ phases:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P5:
-    status: IN_PROGRESS
-    source_scope: Aistudio control-plane localization and host Android environment admission.
+    status: PASS
+    source_scope: Aistudio control-plane localization and host Android environment admission completed; API36 device
+      runtime remains independently blocked by missing KVM.
   P6:
     status: PARTIAL
     source_scope: R2.3 implementation commits exist in Aistudio history; acceptance is independently pending.
@@ -94,12 +96,12 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
-    admission: PENDING_RE_ADMISSION_AFTER_STATIC_GUARD_FIX
-    unit_tests: NOT_RUN
-    lint: NOT_RUN
-    debug_apk: NOT_RUN
-    android_test_compile: NOT_RUN
+    sha: 6c04d914942a855b730b297c8ac6f1222277b450
+    admission: PASS
+    unit_tests: 'PASS: 777 tests, 0 failures, 0 errors, 0 skipped'
+    lint: 'PASS: 40 warnings, 0 errors'
+    debug_apk: PASS
+    android_test_compile: PASS
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
     control_plane_tests: 'PASS: 8 main-promotion, 11 work-state provenance, 32 Work V2 tests'
@@ -107,25 +109,32 @@ runtime_gates:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
 apk_and_evidence:
-  source_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
-  debug_apk: NOT_BUILT
-  debug_apk_sha256: NOT_AVAILABLE
-  debug_apk_bytes: null
-  android_test_apk: NOT_BUILT
-  test_count: NOT_RUN
-  test_failures: NOT_RUN
+  source_sha: 6c04d914942a855b730b297c8ac6f1222277b450
+  debug_apk: app/build/outputs/apk/debug/app-debug.apk
+  debug_apk_sha256: 9fd8bd68a869c8168ce4fea3706a74a7c4c1e2b50c0837e867478a32e2eb1ac7
+  debug_apk_bytes: 172181360
+  android_test_apk: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  android_test_apk_sha256: 8dddef6e5c7698fdf3276e6c8f1cf00e21a97f3de357d9bbb29cff8469261822
+  android_test_apk_bytes: 4664033
+  test_count: 777
+  test_failures: 0
+  test_errors: 0
+  test_skipped: 0
+  lint_warning_count: 40
+  environment_marker: AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING
+  environment_publish_status: ENVIRONMENT_PUBLISH_PENDING_USER_ACTION
   control_plane_regressions:
     main_promotion: 8/8 PASS
     work_state_provenance: 11/11 PASS
     work_execution_v2: 32/32 PASS
 current_work:
-  id: AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
-  phase: P5
-  task_id: AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
-  exact_head: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
-  status: RUNNING
-  stage: LOCAL_GUARD_REGRESSIONS_PASS_AWAITING_RE_ADMISSION
-  product_source_sha: 0777dca80f5a52438cb0b88da3d48565fd1c2ebc
+  id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
+  phase: P8
+  task_id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
+  exact_head: 6c04d914942a855b730b297c8ac6f1222277b450
+  status: READY
+  stage: READY_AFTER_ENV_ADMISSION
+  product_source_sha: 6c04d914942a855b730b297c8ac6f1222277b450
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -147,16 +156,20 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
-- id: AISTUDIO_ENV_ADMISSION_AND_ANDROID_BUILD
+- id: ENVIRONMENT_PUBLISH_AISTUDIO_DRAFT
+  owner: User
+  status: WAITING
+  action: Review, save, and publish the Aistudio environment configuration draft in environment settings.
+- id: YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
   owner: Work
   status: READY
-  action: Commit this state-only checkpoint, rerun the unique Admission entrypoint on the exact Aistudio HEAD, then
-    run the required Gradle verification set.
+  action: Resume the existing Aistudio R2.3 implementation and close only remaining performance, test, APK, and user-device
+    evidence; do not repeat completed product implementation.
 completion_rules:
-  environment_build_ready: Set AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING only after full Admission,
-    actual unit tests, lint, APK build, APK hash/size/source SHA, and AndroidTest compilation are recorded.
-  environment_publish: Record ENVIRONMENT_PUBLISH_PENDING_USER_ACTION until the user reviews, saves and publishes
-    the environment draft.
+  environment_build_ready: AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING; full Admission, 777 actual unit tests,
+    lint, APK hashes/sizes/source SHA, and AndroidTest compilation are recorded in the task report.
+  environment_publish: ENVIRONMENT_PUBLISH_PENDING_USER_ACTION until the user reviews, saves and publishes the
+    environment draft; a saved draft is not a published environment.
   api36_runtime: Record NOT_RUN_INFRA_UNAVAILABLE when /dev/kvm is absent; do not run long TCG emulation or claim
     device execution.
 state_update:
