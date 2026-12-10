@@ -12,7 +12,7 @@
   "stage": "PHASE1_FAILURE_REPRODUCTION",
   "status": "RUNNING",
   "source_sha": "72a5a08df80a308f0cc8b9da0c33679e8c0d3601",
-  "checkpoint_updated_at": "2026-12-10T15:49:12Z",
+  "checkpoint_updated_at": "2026-12-10T15:55:57Z",
   "next_action": "Build executable F01-F04 reproduction evidence against Aistudio historical source 86ba5a89327c615932ba575184a2ab11aba789fe; do not change production behavior until the reproduction outcomes are recorded.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
@@ -190,8 +190,10 @@
         "source_config_version_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc",
         "latest_published_config_version_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc",
         "saved_draft_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgdraft_dd60162bb2988195bf52d95a77e148d7",
-        "saved_draft_revision": 4,
-        "publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION"
+        "saved_draft_revision": 5,
+        "publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
+        "draft_repository_commit": "6d078a7a1dd4ed742d7e32c489ef8d2e6ac623c7",
+        "requires_publish": true
       },
       "toolchain": {
         "java": "21.0.13",

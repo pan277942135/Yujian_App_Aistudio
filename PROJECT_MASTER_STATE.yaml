@@ -151,7 +151,7 @@ blockers:
   severity: ENVIRONMENT_CONFIGURATION
   status: WAITING
   area: CLOUD_ENVIRONMENT_PUBLICATION
-  condition: The revision-4 Aistudio environment setup draft is saved but the live instance source still equals the
+  condition: The revision-5 Aistudio environment setup draft pins Main 6d078a7a1dd4ed742d7e32c489ef8d2e6ac623c7 but the live instance source still equals the
     previous published version.
   affected_gate: CLOUD_ENVIRONMENT_REPRODUCIBILITY
   independent_work_may_continue: true

@@ -24,7 +24,7 @@ The manifest contains the full tracked Git tree including product code, design a
 
 The selected Cloud instance is connected and running. Readiness checks observed OpenJDK 21.0.13, Gradle Wrapper 9.3.1, Android Platform 35, Build Tools 35.0.0, Platform Tools / ADB 37.0.3, and 55 GiB free on `/workspace`. Android SDK licenses are present; current Gradle configuration has no NDK or CMake requirement. `/dev/kvm` is absent.
 
-The saved environment draft exists at revision 4 and is based on published version `54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc`. The live instance source version equals the latest published version, so the saved draft has not been published or applied. `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION` remains open.
+The saved environment draft is revision 5 and pins verified Aistudio Main `6d078a7a1dd4ed742d7e32c489ef8d2e6ac623c7`. It is based on published version `54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgver_6b1aa74f586c8195a89be90b0f3e08fc`. The live instance source version still equals the latest published version, so this newer draft has not been published or applied; the tool confirms `requires_publish=true`. `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION` remains open.
 
 ## Historical failure artifacts
 
