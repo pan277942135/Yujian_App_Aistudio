@@ -163,6 +163,15 @@ object RecognitionEvidenceZipExporter {
                     currentMaskTotalMs = maskTotalMs,
                     currentRecognitionDurationMs = recognitionDurationMs,
                 ).let { File(performanceFolder, "before_after_comparison.json").writeText(it.toString(2), Charsets.UTF_8) }
+                val measuredMaskDurations = resolvedTimingEvents
+                    .filter { it.stageName == "PHOTO_EMBEDDING" }
+                    .map { it.durationMs }
+                    .filter { it > 0.0 }
+                RecognitionSlimSamPerformanceReport.acceptanceTargets(
+                    events = resolvedTimingEvents,
+                    maskDurationsMs = listOfNotNull(maskTotalMs) + measuredMaskDurations,
+                    recognitionDurationsMs = listOfNotNull(recognitionDurationMs),
+                ).let { File(performanceFolder, "acceptance_targets.json").writeText(it.toString(2), Charsets.UTF_8) }
             }.onFailure { failure ->
                 degradedReasons += "SLIMSAM_TIMING_EXPORT_FAILED:${failure.javaClass.simpleName}"
             }
@@ -683,7 +692,7 @@ object RecognitionEvidenceZipExporter {
             performance?.let { folder ->
                 listOf(
                     "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
-                    "cache_analysis.json", "before_after_comparison.json",
+                    "cache_analysis.json", "before_after_comparison.json", "acceptance_targets.json",
                 ).forEach { add("performance/$it" to File(folder, it)) }
             }
         }

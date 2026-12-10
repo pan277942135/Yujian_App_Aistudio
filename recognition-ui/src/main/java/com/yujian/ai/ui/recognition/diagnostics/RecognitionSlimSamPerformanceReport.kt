@@ -217,6 +217,96 @@ object RecognitionSlimSamPerformanceReport {
             )
     }
 
+    /**
+     * Machine-checks the R2.3 acceptance targets instead of asserting them in prose.
+     *
+     * Each target is reported with the value that was actually measured and an explicit verdict.
+     * A target whose input family was never captured is `NOT_MEASURED`, never `PASS` — a fabricated
+     * pass is worse than an honest gap because it hides a broken capture chain.
+     */
+    fun acceptanceTargets(
+        events: List<SlimSamRuntimeEvent>,
+        maskDurationsMs: List<Double>,
+        recognitionDurationsMs: List<Long>,
+    ): JSONObject {
+        fun percentile(values: List<Double>, p: Double): Double? {
+            if (values.isEmpty()) return null
+            val sorted = values.sorted()
+            if (sorted.size == 1) return sorted.first()
+            val rank = (p / 100.0) * (sorted.size - 1)
+            val low = rank.toInt().coerceIn(0, sorted.size - 1)
+            val high = (low + 1).coerceAtMost(sorted.size - 1)
+            return sorted[low] + (sorted[high] - sorted[low]) * (rank - low)
+        }
+
+        val encoderRuns = events.count { it.stageName == FAMILY_ENCODER && it.eventName.endsWith("_TOTAL") }
+        val cacheMisses = events.count {
+            it.stageName == FAMILY_CACHE && it.eventName.contains("MISS")
+        }
+        val duplicateEncoderRuns = (encoderRuns - cacheMisses).coerceAtLeast(0)
+        val wrongIdentityHits = events.count {
+            it.stageName == FAMILY_CACHE && it.eventName.contains("HIT") && it.result == "IDENTITY_MISMATCH"
+        }
+        val unpairedMutex = (
+            events.count { it.stageName == FAMILY_MUTEX && it.eventName.contains("WAIT") } -
+                events.count { it.stageName == FAMILY_MUTEX && it.eventName.contains("ACQUIRED") }
+            ).coerceAtLeast(0)
+
+        val p50 = percentile(maskDurationsMs, 50.0)
+        val p95 = percentile(maskDurationsMs, 95.0)
+        val targets = JSONArray()
+        fun target(name: String, budget: String, measured: Any?, pass: Boolean?) {
+            targets.put(
+                JSONObject()
+                    .put("target", name)
+                    .put("budget", budget)
+                    .put("measured", measured ?: JSONObject.NULL)
+                    .put("verdict", when (pass) {
+                        null -> "NOT_MEASURED"
+                        true -> "PASS"
+                        false -> "FAIL"
+                    }),
+            )
+        }
+        target("SLIMSAM_MASK_P50_MS", "<= 10000", p50, p50?.let { it <= 10_000.0 })
+        target("SLIMSAM_MASK_P95_MS", "<= 12000", p95, p95?.let { it <= 12_000.0 })
+        target(
+            "SAME_ATTEMPT_DUPLICATE_ENCODER_RUNS", "== 0", duplicateEncoderRuns,
+            if (encoderRuns == 0 && cacheMisses == 0) null else duplicateEncoderRuns == 0,
+        )
+        target(
+            "WRONG_CACHE_IDENTITY_HITS", "== 0", wrongIdentityHits,
+            if (events.none { it.stageName == FAMILY_CACHE }) null else wrongIdentityHits == 0,
+        )
+        target(
+            "UNEXPLAINED_MUTEX_WAITS", "== 0", unpairedMutex,
+            if (events.none { it.stageName == FAMILY_MUTEX }) null else unpairedMutex == 0,
+        )
+        val measuredCount = (0 until targets.length())
+            .count { targets.getJSONObject(it).getString("verdict") != "NOT_MEASURED" }
+        val failedCount = (0 until targets.length())
+            .count { targets.getJSONObject(it).getString("verdict") == "FAIL" }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("reportKind", "ACCEPTANCE_TARGETS")
+            .put("status", when {
+                measuredCount == 0 -> STATUS_NO_DATA
+                failedCount > 0 -> STATUS_PARTIAL
+                measuredCount < targets.length() -> STATUS_PARTIAL
+                else -> STATUS_COMPLETE
+            })
+            .put("sampleCount", maskDurationsMs.size)
+            .put("recognitionSampleCount", recognitionDurationsMs.size)
+            .put("failedTargetCount", failedCount)
+            .put("notMeasuredTargetCount", targets.length() - measuredCount)
+            .put("targets", targets)
+            .put(
+                "note",
+                "Device runtime data is required for P50/P95; JVM tests can only prove the " +
+                    "duplicate-encoder, cache-identity and mutex-pairing invariants.",
+            )
+    }
+
     private fun stageSummary(rows: List<SlimSamRuntimeEvent>): JSONObject {
         val events = JSONArray()
         rows.sortedBy { it.startUptimeNs }.forEach { row ->
