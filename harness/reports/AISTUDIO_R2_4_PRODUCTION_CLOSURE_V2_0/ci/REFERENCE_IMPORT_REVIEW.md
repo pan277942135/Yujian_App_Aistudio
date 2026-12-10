@@ -21,7 +21,7 @@
 - Android CI no longer calls the upstream-only `verify_yujian_resource_package.py` or `verify_lake_glass_route_coverage.py`, and no longer materializes the unrelated NH01 extraction ZIP. These inputs and scripts are not Aistudio build inputs; the lake glass Android packaging verifier is retained and run.
 - Updated detector bootstrap to accept Aistudio Main-committed ONNX, metadata, and pipeline contract when the optional bundle ZIP is absent, with frozen ONNX SHA, model/dataset version, and pipeline-version checks. The full production-detector verifier still runs.
 - Localized `verify_packaged_android_apk.py` to Aistudio’s existing `production_model_contract.py`; it checks the actual APK without importing upstream build orchestration or requiring the absent `build_android_qa.py`.
-- Narrowed push path filters for upstream design-manager and page-freeze workflows to their owned Aistudio workspaces and contract validators so restoring static home/Orb assets does not invoke unrelated upstream project pipelines. Manual dispatch remains available.
+- Narrowed push and pull-request path filters for upstream design-manager and page-freeze workflows to their owned Aistudio workspaces and contract validators so restoring static home/Orb assets does not invoke unrelated upstream project pipelines. Manual dispatch remains available.
 - No Detector, Classifier, model, Mask quality gate, FishPath, Orb runtime, Result business code, or R2.3 performance acceptance code was changed.
 
 ## Excluded upstream-only state

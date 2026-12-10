@@ -18,7 +18,6 @@ on:
       - "scripts/verify_design_manager_live.py"
       - "scripts/verify_first_use_camera_guide_assets.py"
       - "scripts/measure_first_use_camera_guide_geometry.py"
-      - ".github/workflows/design-manager-pages.yml"
   pull_request:
     branches: [main]
     paths:
@@ -36,7 +35,6 @@ on:
       - "scripts/verify_design_manager_live.py"
       - "scripts/verify_first_use_camera_guide_assets.py"
       - "scripts/measure_first_use_camera_guide_geometry.py"
-      - ".github/workflows/design-manager-pages.yml"
   workflow_dispatch:
 
 permissions:
