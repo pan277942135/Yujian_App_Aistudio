@@ -1,79 +1,72 @@
-# R2.4 Exact-source Software Acceptance
+# R2.4 Exact-Source Software Acceptance
 
-Recorded: 2026-12-10 (client date).
+Recorded: 2026-12-10 (UTC)
 
-## Source identity
+**Status: PARTIAL — host software gates pass; production runtime and Huawei device acceptance remain unverified.**
 
-- Repository / branch: `pan277942135/Yujian_App_Aistudio` / `main`
-- Exact build source SHA: `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e`
-- Gradle Wrapper: 9.3.1; JDK: OpenJDK 21.0.13
-- Android SDK Platform 35; Build Tools 35.0.0; Platform Tools / ADB 37.0.3-16887417
-- Python dependency: PyYAML 6.0.3; NDK/CMake are not required by the current Gradle configuration.
-- The idempotent installer passed SDK/license, Python dependency, free-disk, Gradle dependency reachability, and GitHub Main read checks. The same installer was exercised before the latest code push; Main writes were verified by successful fast-forward pushes of commits `def4133`, `5024e6e`, and `fd91c07`.
+## Source and toolchain
 
-## Executed exact-source gates
+- Canonical repository: `pan277942135/Yujian_App_Aistudio`, branch `main`.
+- Product source and APK `SOURCE_REVISION`: `2925d0dd1d1d14e61083c1e365bcdea4d25ec148`.
+- Gradle Wrapper 9.3.1, OpenJDK 21.0.13, Android SDK Platform 35, Build-Tools 35.0.0, ADB 37.0.3-16887417.
+- Python dependency: PyYAML 6.0.3. Current Gradle configuration does not require NDK or CMake.
+- Android model identity is unchanged: Classifier SHA-256 `29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18`; Detector SHA-256 `98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1`; SlimSAM encoder/decoder SHA-256 `cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971` / `cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2`.
+- The build-scoped model snapshot was generated from Aistudio Main with `BUILD_SHA=SOURCE_SHA=2925d0dd1d1d14e61083c1e365bcdea4d25ec148`; the tracked source snapshot was restored after packaging.
 
-These commands ran from the exact source SHA above after bootstrapping the Main-committed model assets into a build-scoped snapshot:
+## Executed host gates
+
+These commands ran against the product source commit above:
 
 ```bash
 ./gradlew --version
 ./gradlew projects --no-daemon --console=plain
 ./gradlew test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest \
-  --rerun-tasks --no-daemon --console=plain --max-workers=1
-bash scripts/ci/run_android_module_unit_tests.sh "$YUJIAN_AAPT2"
-./gradlew :application-core:assembleDebugAndroidTest \
-  :waterlight-renderer:assembleDebugAndroidTest \
-  :recognition-ui:assembleDebugAndroidTest --no-daemon --console=plain --max-workers=1
-./gradlew :app:compileReleaseKotlin --no-daemon --console=plain --max-workers=1
-bash scripts/android_runtime/tests/test_contract.sh
+  --no-daemon --console=plain --max-workers=1
 ```
 
 | Gate | Result |
 |---|---|
-| `./gradlew --version` | PASS — Gradle 9.3.1, JDK 21.0.13 |
-| `./gradlew projects` | PASS — 8 modules listed |
-| `./gradlew test` | PASS — 787 tests, 0 failures, 0 errors, 0 skipped |
-| `:app:lintDebug` | PASS — 0 errors, 40 warnings |
+| Gradle/JDK | PASS — Gradle 9.3.1, JDK 21.0.13 |
+| `projects` | PASS — 8 modules |
+| `test` | PASS — 790 tests, 0 failures, 0 errors, 0 skipped |
+| `:app:lintDebug` | PASS — 40 warnings, 0 errors |
 | `:app:assembleDebug` | PASS |
-| `:app:assembleDebugAndroidTest` | PASS — compiled only, not executed |
-| Additional AndroidTest APKs | PASS — `application-core`, `waterlight-renderer`, `recognition-ui` compiled |
-| `:app:compileReleaseKotlin` | PASS |
-| CI module test runner | PASS — all 8 source module tasks |
-| Fake-ADB harness contract | PASS — expected infrastructure/artifact/test/evidence classifications only |
-| APK asset/provenance checks | PASS — launcher, production classifier/detector, tensor binding, Capture/Processing rasters, AI Orb WebP, APK model trace and full-surface bundle |
+| `:app:assembleDebugAndroidTest` | PASS — compiled only; instrumentation not executed |
+| Main-line Android CI | PASS — exact product source `2925d0d`, run `48635207890` |
+| Model/APK package verification | PASS — model and detector identities verified in the actual APK |
+| APK signature | PASS — APK Signature Scheme v2; signer certificate SHA-256 `dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0` |
 
-There were no failed unit tests. The 40 lint findings are warnings, not build errors. The detector validator reports `golden_cases=NOT_RUN_MISSING_MAIN`; no production Detector golden-case execution is claimed.
+The exact-identity APK rebuild and package trace are retained at [`exact_2925_build_and_apk_trace.log`](../ci/exact_2925_build_and_apk_trace.log). The APK DEX contains the claimed source SHA, and the embedded model snapshot and generated model trace both bind to that same source SHA.
 
 ## APK artifacts
 
 | Artifact | Path | Bytes | SHA-256 |
 |---|---|---:|---|
-| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` | 172,199,048 | `90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c` |
-| AndroidTest APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` | 4,664,057 | `c4124dff0bb9c9b284343c3b5afe003260870e34bfb4cfc09d8c4f0a4bc01bcc` |
+| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` | 172,476,782 | `bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a` |
+| AndroidTest APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` | 5,219,560 | `cb1bf9e0ef62d572b26358981a0532b625191e88639d5b0709acfca22b7fc14e` |
 
-- APK package: `com.yujian.ai.uiv2`.
-- APK model trace embeds source SHA `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e` and matches the actual APK SHA above.
-- Debug APK signature verified with APK Signature Scheme v2. Debug signer certificate SHA-256: `dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0`.
-- Classifier model SHA-256: `29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18`.
-- Detector ONNX SHA-256: `98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1`.
-- SlimSAM encoder/decoder SHA-256: `cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971` / `cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2`.
+- Debug APK package: `com.yujian.ai.uiv2`.
+- Embedded `SOURCE_REVISION`: `2925d0dd1d1d14e61083c1e365bcdea4d25ec148`.
+- Build timestamp: `2026-12-10T00:00:00Z` (UTC day stamp configured by the Gradle build).
+- The APK is available at the Debug APK path above in the workspace.
 
-The APK file is available at the Debug APK path above. Detailed invocation output is in [`../ci/exact_latest_build_and_acceptance.log`](../ci/exact_latest_build_and_acceptance.log); the C13 first-attempt packaging failure and bootstrap record are retained as historical execution logs.
+## Result and Timing work
 
-## Iteration history and resolved CI findings
-
-- The first C13 build completed tests, lint, APK assembly and AndroidTest compilation, then its packaged-assets step failed because the copied verifier imported `scripts/build_android_qa.py`, which is absent from Aistudio Main. The verifier was localized to Aistudio’s existing `production_model_contract.py`; the exact-source C15 packaged APK checks now pass.
-- GitHub Android CI passed on C14 after that repair (run `48616886315`). C15 Android CI was running at report preparation; its result is recorded in the follow-up Mainline report/state once complete.
-- Control-plane Admission on C15 was rejected because Work state still pointed at the earlier product source `b21a97f`; no PASS was inferred. This report accompanies the C15 source evidence while the state checkpoint advances to C15, after which the unique Admission entrypoint is rerun. The stale-state run is retained in GitHub Actions history (`48617628945`).
-- C13 design-workflow failures came from those upstream pipelines being triggered by Aistudio’s NH01 static validator and workflow-file edits. The path filters were scoped in C15. The Aistudio Normal Home governance run on C13 passed (`48613796431`).
+- Phase 1 remains failure-first and L2-only. F01 direct Result terminal/form-policy and F02 Result ZIP Timing loss fail on historical Aistudio source C0; the original historical APK and Evidence ZIP are unavailable. F03 reproduced fail-fast Native-gate behavior in the production component, not an observed ORT/device race. F04 was not measured; historical 11.291 s and 3.36 GB values are not presented as current measurements. Details and original red XMLs are in [`RED_TEST_REPORT.md`](../phase1/RED_TEST_REPORT.md).
+- The current production event journal replays retained lifecycle events to the Attempt evidence owner. Session-generation identity is retained for session lifecycle rows. Result ZIP completeness requires the current Attempt's Encoder or cache HIT, Decoder, SlimSAM result, trusted Mask, and UI acceptance evidence. Complete older Attempt and Session history is excluded without mislabeling a complete current Attempt as degraded; incomplete Attempt identity remains degraded.
+- The production export callers are Processing, Result, and Recognition Issue; they share the canonical Recorder and ZIP exporter.
+- New Huawei DIRECT AndroidTest code drives Home → system photo picker → Result, checks identity-bound navigation and interactive form receipts, taps the production ZIP export action, inspects the actual ZIP structure and Timing/performance rows, edits species/story, saves, and reads the guest catch record back. The instrumented test compiled into the AndroidTest APK but did not run in this environment. Its runtime assertions therefore remain unverified.
+- Unit tests exercise event-store identity, lifecycle generation filtering, complete Result Timing requirements, and synthetic ZIP parsing. They prove component wiring, not live ORT event capture or a real production-generated Evidence ZIP.
+- Existing Native fair admission, cancellation, close, and lease-release tests passed in the 790-test host suite. No actual ONNX `Session.run()` or device memory sample was observed. No performance improvement or memory reduction is claimed without comparable runtime measurements.
 
 ## Runtime boundary and remaining acceptance
 
-- `API36_RUNTIME=NOT_RUN_INFRA_UNAVAILABLE`: `/dev/kvm` is absent. No TCG emulator was started.
-- `ANDROIDTEST_EXECUTION=NOT_RUN_INFRA_UNAVAILABLE`: instrumentation was compiled but not run.
-- `REAL_DEVICE=NOT_RUN_USER_SIDE_REQUIRED`: Huawei CMS-AL20 / Android 16 UI, save/readback, real Result Evidence export, five-cycle timing/memory, and visual checks remain user-device acceptance. Use [`DEVICE_QA_RUNBOOK.md`](DEVICE_QA_RUNBOOK.md) with the exact APK SHA above.
-- Historical APK `77079437ce2cbafba2dc1e9e5e23985190e8fa43fbe45667bf20513867d49bae` and `YuJian_Recognition_Evidence_4bd0118341ca.zip` remain unavailable; the Phase 1 work is L2 source reproduction only.
-- Result UI persistence, live ORT `Session.run()` and Timing evidence, measured performance/memory, and independent production acceptance remain open. No product-runtime PASS is claimed from host tests or fake-ADB cases.
-- Cloud environment publication remains `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`; a saved setup draft does not publish or apply the environment.
+- `API36_RUNTIME=NOT_RUN_INFRA_UNAVAILABLE`: `/dev/kvm` is absent. No TCG emulator was started. AndroidTest was compiled, not executed.
+- `ADB_DEVICE_PROBE=BLOCKED`: ADB server startup attempted to create `/home/agent/.android`, which is read-only in this cloud runtime. No Android device was connected.
+- `REAL_DEVICE=NOT_RUN_USER_SIDE_REQUIRED`: Huawei CMS-AL20 / Android 16 Result display, user edits, save/readback, live Timing ZIP, visual checks, and five-cycle performance/memory QA remain pending. Use [`DEVICE_QA_RUNBOOK.md`](DEVICE_QA_RUNBOOK.md) with the APK SHA above, then return the original device-generated Evidence ZIP for independent inspection.
+- No live production Result Evidence ZIP exists in this environment. Synthetic test ZIPs do not satisfy the user-device evidence gate.
+- The exact product SHA's GitHub Android CI passed. The first `control-plane-admission` run `48635207960` correctly failed because the Work checkpoint still referenced the prior product SHA; the local validator reported that all seven product files had changed after `source_sha=fd91c071...`. The Work/Project state must advance to product source `2925d0d`, then the unique Admission entrypoint and exact-head Admission must be rerun.
+- Cloud environment publication remains `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`; the saved draft is not the active published environment version.
+- Independent read-only review is complete; its disposition is recorded in [`INDEPENDENT_SOFTWARE_REVIEW.md`](INDEPENDENT_SOFTWARE_REVIEW.md). The reviewer found no concrete product defect in the seven-file diff and accepted the host software evidence, while withholding production acceptance because the DIRECT AndroidTest was compiled only, ZIP fixtures are synthetic, and live ORT/device/performance/memory evidence is absent. Production software closure remains false.
 
-**Status:** host software and Android build gates pass on exact source `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e`; R2.4 production/device acceptance remains blocked on real runtime evidence.
+**Current disposition:** host tests, lint, APK provenance, packaging, signature, and AndroidTest compilation pass for product source `2925d0d`. R2.4 production/runtime closure and Huawei device QA remain pending; no device or runtime PASS is claimed.

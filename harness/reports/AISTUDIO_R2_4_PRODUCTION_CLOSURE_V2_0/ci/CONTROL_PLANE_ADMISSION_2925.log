@@ -1,0 +1,3 @@
+Admission revalidation is pending the committed Aistudio state checkpoint that cites product source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148.
+The unique entrypoint is python scripts/validate_control_plane_admission.py.
+This placeholder is not a PASS result.
