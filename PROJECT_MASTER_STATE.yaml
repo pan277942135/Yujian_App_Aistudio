@@ -101,14 +101,18 @@ recognition_main_journey:
 runtime_gates:
   exact_head:
     sha: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
-    admission: LOCAL_REVALIDATION_PENDING
-    admission_checkpoint_sha: null
+    admission: PASS
+    admission_checkpoint_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
+    local_admission: CONTROL_PLANE_ADMISSION=PASS
+    github_exact_head_admission: PASS_RUN_48640500025
+    github_exact_head_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
+    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025
     unit_tests: PASS_790_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: BUILT_AND_IDENTITY_VERIFIED
     android_test_compile: PASS_COMPILED_NOT_EXECUTED
     android_ci: PASS_RUN_48635207890
-    exact_head_admission: PENDING
+    exact_head_admission: PASS_RUN_48640500025_HEAD_ad13798
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
     acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
@@ -156,7 +160,7 @@ current_work:
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   exact_head: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
   status: BLOCKED
-  stage: R2_4_EXACT_SOURCE_HOST_GATES_ADMISSION_REVALIDATION_DEVICE_RUNTIME_PENDING
+  stage: R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING
   product_source_sha: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
@@ -214,10 +218,6 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
-- id: VERIFY_CURRENT_ADMISSION_2925
-  owner: Work
-  status: READY
-  action: Run python scripts/validate_control_plane_admission.py after committing the exact-source state checkpoint; retain the component results and perform exact-head GitHub Admission.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
@@ -272,8 +272,13 @@ r2_4_goal:
   phase0_status: PASS
   phase1_status: PASS_L2_SOURCE_REPRODUCTION_ONLY
   phase1_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md
-  admission_checkpoint_sha: null
-  admission_result: CONTROL_PLANE_ADMISSION=REVALIDATION_PENDING
+  admission_checkpoint_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
+  admission_result: CONTROL_PLANE_ADMISSION=PASS
+  github_exact_head_admission:
+    run_id: 48640500025
+    head_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
+    status: PASS
+    url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025
   admission_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/CONTROL_PLANE_ADMISSION_2925.log
   product_changes_allowed: true
   product_changes_allowed_after: PHASE1_FAILURE_REPRODUCTION_EVIDENCE
@@ -299,4 +304,4 @@ r2_4_goal:
   api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
   physical_device_qa: WAITING_FOR_USER_HUAWEI_CMS_AL20
   device_qa_runbook: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md
-  next_action: Rerun the unique Admission after advancing this state to exact Aistudio source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148; then the user installs this exact APK, runs CMS-AL20 device QA, returns the original runtime Evidence ZIP, and publishes the saved environment draft.
+  next_action: User installs this exact APK, runs CMS-AL20 device QA, returns the original APK-matched runtime Evidence ZIP, and reviews/saves/publishes the environment draft.

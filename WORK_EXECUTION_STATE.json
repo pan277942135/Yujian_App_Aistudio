@@ -9,11 +9,11 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "R2_4_EXACT_SOURCE_HOST_GATES_ADMISSION_REVALIDATION_DEVICE_RUNTIME_PENDING",
+  "stage": "R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING",
   "status": "BLOCKED",
   "source_sha": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
-  "checkpoint_updated_at": "2026-12-10T20:27:39Z",
-  "next_action": "Run the unique local Admission against product source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148, save the result and push the state checkpoint by ordinary fast-forward; then verify the exact-head Admission workflow. User-side Huawei CMS-AL20 evidence and environment publication remain pending.",
+  "checkpoint_updated_at": "2026-12-10T20:32:10Z",
+  "next_action": "Local Admission and GitHub exact-head Admission passed on checkpoint ad13798aec938c3c0369d5b109166e70ec69c00a for product source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The next state-only Main checkpoint will receive its own automatic exact-head check. User installs the exact APK, runs Huawei CMS-AL20 QA, returns the original runtime Evidence ZIP, and reviews/publishes the environment draft.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -30,7 +30,7 @@
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "exact_head": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
     "status": "BLOCKED",
-    "stage": "R2_4_EXACT_SOURCE_HOST_GATES_ADMISSION_REVALIDATION_DEVICE_RUNTIME_PENDING"
+    "stage": "R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -238,7 +238,7 @@
       },
       "physical_device_qa": "WAITING_FOR_USER_HUAWEI_CMS_AL20",
       "device_qa_runbook": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md",
-      "next_action": "Run local Admission with source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148; push the checkpoint by ordinary fast-forward; then independently verify its exact-head Admission. User runs Huawei CMS-AL20 QA and returns original runtime Evidence ZIP.",
+      "next_action": "User runs exact-source Huawei CMS-AL20 QA and returns the original APK-matched runtime Evidence ZIP; user also reviews/saves/publishes the environment draft.",
       "historical_r2_4_admission_before_c15": {
         "status": "CONTROL_PLANE_ADMISSION=PASS",
         "entrypoint": "python scripts/validate_control_plane_admission.py",
@@ -258,10 +258,10 @@
       "android_test_apk_bytes": 5219560,
       "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/CONTROL_PLANE_ADMISSION_2925.log",
       "last_confirmed_exact_head_admission": {
-        "run_id": 48624278836,
-        "head_sha": "0afddeeb5ea62977edc7b55f4cd5c7754b5b89a6",
-        "status": "HISTORICAL_PASS_NOT_CURRENT_AFTER_PRODUCT_SOURCE_2925",
-        "requires_new_exact_head_admission": true
+        "run_id": 48640500025,
+        "head_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a",
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025"
       },
       "previous_r2_4_admission_before_2925": {
         "status": "CONTROL_PLANE_ADMISSION=PASS",
@@ -284,11 +284,39 @@
           "status": "PASS"
         }
       },
-      "admission_checkpoint_sha": null,
-      "admission_result": "CONTROL_PLANE_ADMISSION=REVALIDATION_PENDING",
+      "admission_checkpoint_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a",
+      "admission_result": "CONTROL_PLANE_ADMISSION=PASS",
       "independent_software_review": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/INDEPENDENT_SOFTWARE_REVIEW.md",
       "independent_software_review_status": "HOST_SOFTWARE_PASS; LIVE_RUNTIME_ACCEPTANCE_NOT_VERIFIED",
-      "android_ci_run": 48635207890
+      "android_ci_run": 48635207890,
+      "github_exact_head_admission": {
+        "run_id": 48640500025,
+        "head_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a",
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025"
+      },
+      "r2_4_admission": {
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
+        "entrypoint": "python scripts/validate_control_plane_admission.py",
+        "checkpoint_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a",
+        "work_source_sha": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
+        "components": {
+          "registry": "PASS: 6 layers, 42 static files, 7 design roots",
+          "feature_matrix": "PASS: 15 features, 20 journeys, 22 routes, 0 gaps",
+          "phase_task_state_machine": "PASS: 10 phases, 90 tasks",
+          "unified_contract": "PASS: 90 task bindings, 49 gates, 0 structural errors, 0 gaps",
+          "project_master_state": "PASS",
+          "work_execution_state": "PASS: status BLOCKED accurately reflects remaining runtime/device/environment blockers",
+          "source_sha_provenance": "PASS: product source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148 is an Aistudio ancestor of checkpoint ad13798aec938c3c0369d5b109166e70ec69c00a; no self-reference",
+          "control_plane_revision_provenance": "PASS: revision 72a5a08df80a308f0cc8b9da0c33679e8c0d3601 is an ancestor; no canonical static files changed after it"
+        },
+        "github_exact_head_run": {
+          "run_id": 48640500025,
+          "head_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a",
+          "status": "PASS",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025"
+        }
+      }
     },
     "exact_source_software_build": {
       "source_sha": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
@@ -352,8 +380,11 @@
         "status": "success"
       },
       "exact_head_admission": {
-        "status": "PENDING_REVALIDATION"
-      }
+        "status": "PASS",
+        "run_id": 48640500025,
+        "head_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a"
+      },
+      "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/CONTROL_PLANE_ADMISSION_2925.log"
     }
   }
 }
