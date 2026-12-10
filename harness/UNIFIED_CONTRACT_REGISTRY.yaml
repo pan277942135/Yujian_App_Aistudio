@@ -381,6 +381,12 @@ shared_contracts:
     refs:
     - harness/task_contracts/YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3.md
     - harness/task_contracts/ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1.md
+  AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0:
+    domain: EXECUTION
+    status: ACTIVE_CLOSURE
+    refs:
+    - harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md
+    - harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md
 feature_contracts:
   home_empty_v2:
     contract_id: FC-home_empty_v2
@@ -3595,6 +3601,37 @@ gate_contracts:
     - runtime_boundary
     - device_evidence
     exact_sha_required: true
+  G-AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0:
+    purpose: Exact-Aistudio-SHA software closure of the user-authorized R2.4 production goal, beginning with source lock
+      and historical failure reproduction, while keeping real-device and user acceptance evidence distinct.
+    contract_refs:
+    - AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0
+    - FC-recognition_flow_v1_2
+    - FC-recognition_result_v1
+    - SLIMSAM-PERFORMANCE-CLOSURE-R2-3
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - STATE-EVIDENCE-PROVENANCE
+    acceptance_domains:
+    - source_lock
+    - environment_admission
+    - historical_failure_reproduction
+    - result_business_terminal
+    - result_form_and_persistence
+    - timing_provenance_and_export
+    - native_concurrency
+    - native_lifecycle_and_memory
+    - performance_measurement
+    - frozen_visual_and_model_invariants
+    - unit_test
+    - integration_test
+    - lint
+    - android_test_compile
+    - apk_provenance
+    - independent_software_acceptance
+    - runtime_boundary
+    - user_device_acceptance
+    exact_sha_required: true
 task_contract_bindings:
   YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1:
     contract_refs:
@@ -4348,6 +4385,18 @@ task_contract_bindings:
     - G-YUJIAN-SLIMSAM-PERFORMANCE-CLOSURE-R2-3
     gate_id: G-YUJIAN-SLIMSAM-PERFORMANCE-CLOSURE-R2-3
     phase: P8
+  YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0:
+    contract_refs:
+    - AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0
+    - FC-recognition_flow_v1_2
+    - FC-recognition_result_v1
+    - SLIMSAM-PERFORMANCE-CLOSURE-R2-3
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - STATE-EVIDENCE-PROVENANCE
+    - G-AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0
+    gate_id: G-AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0
+    phase: P8
 contract_conflicts:
   C-FIRST-USE-GUIDE-PAGE-COUNT:
     status: RESOLVED
@@ -4385,8 +4434,8 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 89
-  gate_count: 46
+  task_count: 90
+  gate_count: 49
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99
   last_synced_phase_task_state_machine_sha: 019efffc3ce62379c420175e320b126d778936b3

@@ -22,8 +22,10 @@ Product work is Mainline-only. Do not force push, rewrite history, merge unrelat
 
 - Inherit applicable design authorities, contracts, and test standards as references. Record their upstream repository and exact source commit.
 - Embedded upstream issue links, CI run IDs, APK records, runtime results, and `PASS` values remain historical references. They are not Aistudio acceptance evidence until independently verified against an Aistudio source SHA.
-- Preserve WorkBuddy R2.3 production code. Environment and admission work must not change Detector, Classifier, SlimSAM model, mask quality gates, FishPath, Orb waterlight, Result business behavior, or R2.3 performance instrumentation.
-- Never repeat completed R2.3 implementation work. The next Work after environment admission is `YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3`; first inspect its actual Aistudio code, test, performance, and APK evidence.
+- Preserve the verified WorkBuddy R2.3 implementation as the R2.4 baseline; do not repeat its completed implementation. The current Goal is `YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0`, defined in `harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md`.
+- Complete Phase 0 source/environment admission and Phase 1 historical failure reproduction before changing production behavior. After reproduction, R2.4 explicitly authorizes Result delivery, Timing export, Native lifecycle, and performance fixes within its frozen contracts.
+- Keep the Detector, Classifier, SlimSAM model weights/specification, Mask quality gates, Photo/Session/Attempt identity contract, real-mask geometry and FishPath invariants, frozen Orb/waterlight effects, and existing Timing/Evidence system authority intact. Do not claim a reproduced device failure, performance value, runtime, or evidence result without observing it.
+- Do not resume the prior R2.3 closure as a separate active Work; carry forward its exact Aistudio code, reports, tests, and unresolved verification into the registered R2.4 Goal.
 
 ## Android environment and verification
 

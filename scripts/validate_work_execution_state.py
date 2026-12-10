@@ -13,6 +13,7 @@ STATUS={"READY","RUNNING","VALIDATING","FAIL","RECOVERING","BLOCKED","PASS","CLO
 TASK_EVIDENCE_PREFIXES = (
     "harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/",
     "harness/reports/AISTUDIO_R2_3_PERFORMANCE_CLOSURE_R2_3/",
+    "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/",
 )
 # This one registered validator is permitted here only because its change must
 # be captured by the control_plane_revision check below.

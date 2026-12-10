@@ -219,6 +219,7 @@ phases:
     - N007
     - N008
     - YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3
+    - YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   P9:
     name: Release / APK Delivery
     entry_condition: All release-scope P8 gates PASS and no unresolved P0/P1 blocker.
@@ -2812,6 +2813,42 @@ tasks:
     - cms_al20_android16_user_runtime_evidence
     completion: Close only outstanding R2.3 verification using existing Aistudio code; do not repeat completed implementation
       or alter protected production components. Preserve independent test, metric, APK and device-runtime outcomes.
+    human_required: false
+  YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0:
+    phase: P8
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-AISTUDIO-P0-R2-4-PRODUCTION-CLOSURE-V2-0
+    evidence_required:
+    - latest_aistudio_main_source_lock_and_cleanliness
+    - cloud_environment_actual_publication_and_toolchain_status
+    - historical_failure_source_and_artifact_availability
+    - f01_direct_result_historical_failure_reproduction
+    - f02_result_timing_export_historical_failure_reproduction
+    - f03_native_concurrency_and_lifecycle_risk_reproduction_or_non_reproduction
+    - f04_performance_observability_and_memory_baseline
+    - direct_result_production_handoff_edit_save_readback
+    - all_attempt_timing_export_production_entrypoints
+    - native_admission_cancellation_timeout_session_and_release_validation
+    - exact_source_unit_test_lint_and_android_test_compile_reports
+    - exact_source_debug_apk_sha256_size_and_embedded_source
+    - independent_software_acceptance
+    - api36_runtime_not_run_if_kvm_unavailable
+    - cms_al20_android16_user_runtime_evidence
+    completion: Preserve the complete user-approved R2.4 Goal contract. Reproduce each historic failure before changing
+      production behavior; retain all frozen visual, model, Mask, identity, and evidence contracts; close the DIRECT
+      Result business path, all real Timing export paths, and Native lifecycle/performance findings; run exact-source
+      software acceptance and deliver the independently verified APK. Keep physical-device QA separate and never
+      claim runtime or metric results that were not observed.
     human_required: false
 workstreams:
   PAGE_FREEZE_PIPELINE_V1:
