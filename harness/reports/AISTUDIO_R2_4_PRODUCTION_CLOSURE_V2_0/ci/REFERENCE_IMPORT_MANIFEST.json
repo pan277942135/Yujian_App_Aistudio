@@ -7,9 +7,9 @@
     "repository": "pan277942135/Yujian_App",
     "commit": "38e7230dfe6e5409c511bd41386d5f3af3cf0d56"
   },
-  "verification": "Every retained target was compared to its source Git blob at the external reference commit. 72 targets are byte-identical; one reviewed target has only trailing whitespace removed.",
+  "verification": "All retained targets were compared with their source Git blobs at the external reference commit. 71 targets are byte-identical; two reviewed Aistudio-local patches are documented per file.",
   "retained_import_count": 73,
-  "retained_import_bytes": 11863273,
+  "retained_import_bytes": 11865948,
   "files": [
     {
       "source_repository": "pan277942135/Yujian_App",
@@ -830,13 +830,14 @@
       "source_path": "scripts/verify_packaged_android_apk.py",
       "target_path": "scripts/verify_packaged_android_apk.py",
       "source_git_blob": "c979a211e664d1444caa7b4d65c60ca33b0b57ed",
-      "sha256": "f1d590f5b7dc86f6b884c0aa5588cfc82a20d949d6f4e3389c8a83041c5a709c",
-      "bytes": 646,
+      "sha256": "ab66a04e1b040ef5d3e6066fc198ce94bc1e184b3f69e5da09cd9c24f53bab37",
+      "bytes": 3321,
       "decision": "RETAIN",
       "category": "ci_or_provenance_verifier",
       "purpose": "Restore CI acceptance/provenance verifier called by Aistudio workflows or local evidence gates.",
       "source_sha256": "f1d590f5b7dc86f6b884c0aa5588cfc82a20d949d6f4e3389c8a83041c5a709c",
-      "byte_identical": true
+      "byte_identical": false,
+      "local_reviewed_patch": "Replaced the dependency on upstream scripts/build_android_qa.py, which is absent from Aistudio Main, with an Aistudio-local verifier using scripts/production_model_contract.py. It verifies the classifier snapshot, packaged detector bytes/SHA, metadata and pipeline JSON."
     },
     {
       "source_repository": "pan277942135/Yujian_App",
@@ -1035,6 +1036,6 @@
       "byte_identical": true
     }
   ],
-  "byte_identical_import_count": 72,
-  "local_reviewed_patch_count": 1
+  "byte_identical_import_count": 71,
+  "local_reviewed_patch_count": 2
 }
