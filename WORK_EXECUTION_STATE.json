@@ -12,7 +12,7 @@
   "stage": "R2_4_HOST_GATES_AND_ADMISSION_PASS_DEVICE_RUNTIME_PENDING",
   "status": "BLOCKED",
   "source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
-  "checkpoint_updated_at": "2026-12-10T19:06:58Z",
+  "checkpoint_updated_at": "2026-12-10T19:08:26Z",
   "next_action": "User: install the exact-source Debug APK (SHA-256 90d144c46c0522cd0b1b8573a6d2552a7ff47f2da37fe40c858e0b6a6b358b1c) on HUAWEI CMS-AL20 / Android 16, run the production checks in harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md, and return the original Result Evidence ZIP plus observations. The Codex environment draft also awaits user publication.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
@@ -178,9 +178,6 @@
         "saved_draft_id": "54653cea62ee903e3a864b5baf97c148202a9ddb8cb61427510a4d8ab0fdf716~cecfgdraft_dd60162bb2988195bf52d95a77e148d7",
         "publication": "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
         "requires_publish": true,
-        "draft_status": "DRAFT_SAVED; ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
-        "saved_draft_revision": 8,
-        "draft_repository_commit": "a8b1a14be30601d7fe2668449c349c7a8e0589eb",
         "last_confirmed_exact_head_admission": {
           "run_id": 48623758293,
           "head_sha": "a8b1a14be30601d7fe2668449c349c7a8e0589eb",
@@ -282,7 +279,12 @@
       },
       "android_test_apk_bytes": 4664057,
       "admission_checkpoint_sha": "e63a1902037ebfa2e3342d7d7cbe53571fdd9445",
-      "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/C16_CONTROL_PLANE_ADMISSION_REPORT.md"
+      "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/C16_CONTROL_PLANE_ADMISSION_REPORT.md",
+      "last_confirmed_exact_head_admission": {
+        "run_id": 48624278836,
+        "head_sha": "0afddeeb5ea62977edc7b55f4cd5c7754b5b89a6",
+        "status": "PASS"
+      }
     },
     "exact_source_software_build": {
       "source_sha": "fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e",
