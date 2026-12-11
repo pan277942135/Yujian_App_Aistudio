@@ -7,15 +7,16 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
+  execution_baseline_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
   current_branch: main
   current_pr: null
   base_sha: 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
   control_plane_revision: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
   state_origin: >-
-    R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; product
-    source, tests and APK evidence are from exact Aistudio source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The independent control-plane revision
-    is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601. Yujian_App remains a static design reference only.
+    R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved R2.4 product source,
+    tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation source is
+    ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
+    R2.5 model and training-data rights are not established; the Work remains blocked at MODEL_BLOCKED.
 source_of_truth:
   control_plane_registry: CONTROL_PLANE_REGISTRY.yaml
   feature_matrix: harness/FEATURE_MATRIX.yaml
@@ -67,10 +68,11 @@ phases:
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P8:
     status: PARTIAL
-    source_scope: Phase 1 L2 historical-source failures are recorded; exact Aistudio source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148 passes 790
-      unit tests, lint, Debug APK build and AndroidTest compilation. Independent review found no concrete product
-      defect in the reviewed diff. Full production UI save/readback, live ORT Timing export, measured performance/
-      memory, device runtime, and Huawei acceptance remain unverified.
+    source_scope: Phase 1 L2 historical-source failures are recorded; R2.4 source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148 passed 790
+      unit tests, lint, Debug APK build and AndroidTest compilation. In-place R2.5 source ba117c58d278c4979d9e6c550a88f90cb36b9817
+      passed 791 host unit tests and lint with 0 errors; its synthetic BBox contour is fail-closed and its 256 letterbox
+      coordinate contract has host regressions. The fish-model license/data gate is BLOCKED, so no R2.5 model inference,
+      candidate APK, or device performance result exists. R2.4 production runtime and Huawei acceptance remain unverified.
   P9:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -100,19 +102,19 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
-    admission: PASS
-    admission_checkpoint_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
-    local_admission: CONTROL_PLANE_ADMISSION=PASS
-    github_exact_head_admission: PASS_RUN_48640500025
-    github_exact_head_sha: ad13798aec938c3c0369d5b109166e70ec69c00a
-    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025
-    unit_tests: PASS_790_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
+    sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
+    admission: NOT_RUN_STATE_CHECKPOINT_PENDING
+    admission_checkpoint_sha: null
+    local_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
+    github_exact_head_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
+    github_exact_head_sha: null
+    github_exact_head_url: null
+    unit_tests: PASS_791_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
-    debug_apk: BUILT_AND_IDENTITY_VERIFIED
-    android_test_compile: PASS_COMPILED_NOT_EXECUTED
-    android_ci: PASS_RUN_48635207890
-    exact_head_admission: PASS_RUN_48640500025_HEAD_ad13798
+    debug_apk: NOT_BUILT_MODEL_GATE_BLOCKED
+    android_test_compile: NOT_RUN_MODEL_GATE_BLOCKED
+    android_ci: NOT_RUN_FOR_R2_5_SOURCE
+    exact_head_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
     acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
@@ -158,10 +160,10 @@ current_work:
   id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   phase: P8
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
-  exact_head: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
+  exact_head: ba117c58d278c4979d9e6c550a88f90cb36b9817
   status: BLOCKED
-  stage: R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING
-  product_source_sha: 2925d0dd1d1d14e61083c1e365bcdea4d25ec148
+  stage: R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING
+  product_source_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -203,6 +205,14 @@ blockers:
   affected_gate: R2_4_SOFTWARE_CLOSURE
   independent_work_may_continue: true
   resolution: Complete production-path acceptance on supported runtime and analyze exact APK-matched device Evidence; fix any reproduced software defect within this Goal.
+- id: R2_5_FISH_FOREGROUND_MODEL_BLOCKED
+  severity: MODEL_ASSET_AND_DATA_LICENSE
+  status: BLOCKED
+  area: R2_5_OPTIONAL_FISH_CONTOUR_MODEL_GATE
+  condition: The Fishial FPN-ResNet18 checkpoint is externally hosted and no separate weight/data license is stated; Aistudio has no registered licensed fish-photo/mask corpus or 30-photo held-out set.
+  affected_gate: R2_5_MODEL_ADMISSION_AND_HELD_OUT_QUALITY
+  independent_work_may_continue: true
+  resolution: Obtain explicit rights for the checkpoint and training data, or provide licensed fish photos/masks and training resources; then verify Android inference and a disjoint set of at least 30 catch photos.
 protected_invariants:
   repository_authority:
   - Aistudio main is the sole local Work/control-plane authority.
@@ -238,6 +248,14 @@ next_actions:
   owner: Work
   status: COMPLETED_L2_SOURCE_REPRODUCTION
   action: Historical-source F01-F04 reproduction results are recorded in harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/phase1/RED_TEST_REPORT.md.
+- id: R2_5_MODEL_GATE_UNBLOCK
+  owner: User
+  status: WAITING
+  action: Provide explicit weight and training-data use rights for a fish foreground model, or provide an authorized fish photo/mask corpus and training resources; then Work verifies the actual weight and Android inference before model tuning.
+- id: R2_5_COORDINATE_AND_FAIL_CLOSED_REGRESSION
+  owner: Work
+  status: COMPLETED
+  action: BBox-only synthetic Mask generation was removed; 256 letterbox ROI/photo transforms and padding rejection passed host regressions recorded in harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md.
 completion_rules:
   environment_build_ready: AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING; full Admission, 790 actual unit tests,
     lint, APK hashes/sizes/source SHA, and AndroidTest compilation are recorded in the task report.
@@ -248,6 +266,7 @@ completion_rules:
   r2_4_software_closure: Close the registered R2.4 Goal only after failure-first evidence, complete production-path
     regressions, exact-source tests/build/APK provenance, and independent software acceptance pass. Keep Huawei
     CMS-AL20 Android 16 QA separate and user-owned.
+  r2_5_fast_fish_contour: Keep MODEL_BLOCKED and the experimental route disabled until weight/data rights, Android local inference, and a disjoint set of at least 30 real catch photos pass. Do not publish a candidate APK or claim fish segmentation from coordinate-only regressions.
 state_update:
   protocol: harness/STATE_UPDATE_PROTOCOL.md
   checkpoint_rule: State-only checkpoints cite the preceding actual Aistudio source commit; they do not cite themselves
@@ -305,3 +324,32 @@ r2_4_goal:
   physical_device_qa: WAITING_FOR_USER_HUAWEI_CMS_AL20
   device_qa_runbook: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md
   next_action: User installs this exact APK, runs CMS-AL20 device QA, returns the original APK-matched runtime Evidence ZIP, and reviews/saves/publishes the environment draft.
+r2_5_continuation:
+  continues_work_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
+  new_work_or_goal_created: false
+  task_title: R2.5 Fast real fish contour, Android inference, non-blocking Result and Huawei QA
+  status: BLOCKED
+  stage: R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING
+  model_gate: MODEL_BLOCKED
+  product_source_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
+  report: harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md
+  candidate_model:
+    repository: Wye-Foundation/Fishial-Fish-Identification
+    source_sha: f43074efba44a7c833457d0ecf2b96a403e8283d
+    repository_license: MIT
+    weight_license: NOT_EXPLICIT
+    android_inference: NOT_VERIFIED
+    held_out_catch_photo_quality: NOT_RUN
+  host_verification:
+    unit_tests: 791
+    failures: 0
+    errors: 0
+    skipped: 0
+    lint_warnings: 40
+    lint_errors: 0
+  r2_5_debug_apk_status: NOT_BUILT_MODEL_GATE_BLOCKED
+  api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
+  huawei_cms_al20: DEVICE_QA_PENDING
+  r2_4_debug_apk_sha256_preserved: bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a
+  r2_4_android_test_apk_sha256_preserved: cb1bf9e0ef62d572b26358981a0532b625191e88639d5b0709acfca22b7fc14e
+  next_action: Obtain explicit model/data rights or licensed data and training resources; verify a real Android model and at least 30 disjoint catch photos before production wiring.

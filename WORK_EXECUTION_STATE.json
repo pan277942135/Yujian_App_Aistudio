@@ -9,11 +9,11 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING",
+  "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING",
   "status": "BLOCKED",
-  "source_sha": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
-  "checkpoint_updated_at": "2026-12-10T20:32:10Z",
-  "next_action": "Local Admission and GitHub exact-head Admission passed on checkpoint ad13798aec938c3c0369d5b109166e70ec69c00a for product source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The next state-only Main checkpoint will receive its own automatic exact-head check. User installs the exact APK, runs Huawei CMS-AL20 QA, returns the original runtime Evidence ZIP, and reviews/publishes the environment draft.",
+  "source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
+  "checkpoint_updated_at": "2026-12-11T03:03:03Z",
+  "next_action": "Obtain explicit weight and training-data use rights for a fish foreground model, or provide an authorized fish photo/mask corpus and training resources. Then verify the actual weight, Android local inference, and a disjoint set of at least 30 real catch photos before production wiring. Keep R2.4 Huawei CMS-AL20 acceptance and the environment publication review open.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -22,15 +22,17 @@
     "ENVIRONMENT_PUBLISH_PENDING_USER_ACTION",
     "HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE",
     "HUAWEI_CMS_AL20_ACCEPTANCE_PENDING",
-    "R2_4_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING"
+    "R2_4_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING",
+    "R2_5_FISH_FOREGROUND_MODEL_BLOCKED",
+    "R2_5_HELD_OUT_30_PHOTOS_AND_TRACEABLE_MASKS_UNAVAILABLE"
   ],
   "current_work": {
     "id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "phase": "P8",
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-    "exact_head": "2925d0dd1d1d14e61083c1e365bcdea4d25ec148",
+    "exact_head": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
     "status": "BLOCKED",
-    "stage": "R2_4_LOCAL_AND_EXACT_HEAD_ADMISSION_PASS_DEVICE_RUNTIME_PENDING"
+    "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -385,6 +387,66 @@
         "head_sha": "ad13798aec938c3c0369d5b109166e70ec69c00a"
       },
       "admission_report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/CONTROL_PLANE_ADMISSION_2925.log"
+    },
+    "r2_5_continuation": {
+      "continues_existing_work_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
+      "new_work_or_goal_created": false,
+      "task_title": "R2.5 Fast real fish contour, Android inference, non-blocking Result and Huawei QA",
+      "starting_main_sha": "cbd98ef658165fee4ea3d8cc0cac96fbf46b7583",
+      "product_source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
+      "model_gate": {
+        "status": "MODEL_BLOCKED",
+        "reviewed_candidate": "Wye-Foundation/Fishial-Fish-Identification",
+        "repository_source_sha": "f43074efba44a7c833457d0ecf2b96a403e8283d",
+        "repository_license": "MIT",
+        "checkpoint_url": "https://storage.googleapis.com/fishial-ml-resources/segmentator_fpn_res18_416_1.zip",
+        "checkpoint_description": "FPN + ResNet18 fish segmentation, 416 input, TorchScript-ready per README",
+        "weight_data_license": "NOT_EXPLICIT; external checkpoint/data rights not established",
+        "android_local_inference": "NOT_VERIFIED",
+        "held_out_catch_photos": "NOT_RUN",
+        "reason": "The repository MIT license does not expressly document rights for the externally hosted checkpoint or its training data; no Aistudio held-out evaluation set is available."
+      },
+      "training_data": {
+        "authorized_photo_mask_dataset": "NOT_REGISTERED",
+        "held_out_unique_catch_photos_required": 30,
+        "held_out_unique_catch_photos_available": 0,
+        "current_internal_test_catch_images": 4,
+        "current_test_image_rights": "NOT_DOCUMENTED_FOR_TRAINING",
+        "external_fishmask_demo_images": "REGRESSION_INPUTS_ONLY_LICENSE_NOT_RECORDED_NOT_USED_FOR_TRAINING",
+        "training_started": false
+      },
+      "implementation": {
+        "synthetic_bbox_superellipse_removed": true,
+        "fast_model_available": false,
+        "runner_requires_model_available": true,
+        "fast_path_default_enabled": false,
+        "result_and_frozen_features_changed": false,
+        "coordinate_contract": "256x256 aspect-preserving ROI letterbox, pixel-edge coordinate transforms, padding rejection, portrait/landscape/odd-padding/edge-clipped round trips"
+      },
+      "verification": {
+        "targeted_command": "./gradlew :application-core:testDebugUnitTest :recognition-ui:testDebugUnitTest --console=plain",
+        "targeted_result": "PASS",
+        "full_command": "./gradlew test :app:lintDebug --console=plain",
+        "full_unit_tests": 791,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "lint_warnings": 40,
+        "lint_errors": 0,
+        "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+        "huawei_cms_al20": "DEVICE_QA_PENDING"
+      },
+      "artifacts": {
+        "r2_5_debug_apk": "NOT_BUILT_MODEL_GATE_BLOCKED",
+        "r2_4_debug_apk_bytes": 172476782,
+        "r2_4_debug_apk_sha256": "bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a",
+        "r2_4_debug_apk_certificate_sha256": "dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0",
+        "r2_4_android_test_apk_bytes": 5219560,
+        "r2_4_android_test_apk_sha256": "cb1bf9e0ef62d572b26358981a0532b625191e88639d5b0709acfca22b7fc14e",
+        "r2_4_apks_copied_to": "/tmp/aistudio-r2_4-preserved/",
+        "r2_4_original_runtime_evidence_zip": "NOT_FOUND_IN_R2_4_REPORT_TREE; prior device QA remains open"
+      },
+      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md"
     }
   }
 }
