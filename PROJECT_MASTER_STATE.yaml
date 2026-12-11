@@ -103,18 +103,18 @@ recognition_main_journey:
 runtime_gates:
   exact_head:
     sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
-    admission: NOT_RUN_STATE_CHECKPOINT_PENDING
-    admission_checkpoint_sha: null
-    local_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
-    github_exact_head_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
+    admission: LOCAL_PASS_GITHUB_PENDING
+    admission_checkpoint_sha: 36e845af93cd021a0f7f7b7a9e41b89e07d99eaf
+    local_admission: CONTROL_PLANE_ADMISSION=PASS
+    github_exact_head_admission: PENDING_MAIN_PUSH
     github_exact_head_sha: null
     github_exact_head_url: null
     unit_tests: PASS_791_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: NOT_BUILT_MODEL_GATE_BLOCKED
     android_test_compile: NOT_RUN_MODEL_GATE_BLOCKED
-    android_ci: NOT_RUN_FOR_R2_5_SOURCE
-    exact_head_admission: NOT_RUN_STATE_CHECKPOINT_PENDING
+    android_ci: PENDING_MAIN_PUSH
+    exact_head_admission: PENDING_MAIN_PUSH
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
     acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
@@ -256,6 +256,10 @@ next_actions:
   owner: Work
   status: COMPLETED
   action: BBox-only synthetic Mask generation was removed; 256 letterbox ROI/photo transforms and padding rejection passed host regressions recorded in harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md.
+- id: R2_5_EXACT_HEAD_ADMISSION
+  owner: Work
+  status: READY
+  action: Push the admitted R2.5 Mainline checkpoints without force and verify the exact-head Control Plane and Android CI results; do not present any automated APK artifact as a model-qualified candidate.
 completion_rules:
   environment_build_ready: AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING; full Admission, 790 actual unit tests,
     lint, APK hashes/sizes/source SHA, and AndroidTest compilation are recorded in the task report.
@@ -347,6 +351,11 @@ r2_5_continuation:
     skipped: 0
     lint_warnings: 40
     lint_errors: 0
+  control_plane_admission:
+    status: CONTROL_PLANE_ADMISSION=PASS
+    checkpoint_sha: 36e845af93cd021a0f7f7b7a9e41b89e07d99eaf
+    github_exact_head: PENDING_MAIN_PUSH
+  android_ci: PENDING_MAIN_PUSH
   r2_5_debug_apk_status: NOT_BUILT_MODEL_GATE_BLOCKED
   api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
   huawei_cms_al20: DEVICE_QA_PENDING

@@ -12,8 +12,8 @@
   "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING",
   "status": "BLOCKED",
   "source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
-  "checkpoint_updated_at": "2026-12-11T03:03:03Z",
-  "next_action": "Obtain explicit weight and training-data use rights for a fish foreground model, or provide an authorized fish photo/mask corpus and training resources. Then verify the actual weight, Android local inference, and a disjoint set of at least 30 real catch photos before production wiring. Keep R2.4 Huawei CMS-AL20 acceptance and the environment publication review open.",
+  "checkpoint_updated_at": "2026-12-11T03:06:12Z",
+  "next_action": "Verify GitHub exact-head Control Plane Admission and Android CI after an ordinary push of the Mainline state checkpoint. Do not present an automated Debug APK artifact as a model-qualified R2.5 candidate. The next product action remains obtaining explicit model/data rights or an authorized training set.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -446,7 +446,24 @@
         "r2_4_apks_copied_to": "/tmp/aistudio-r2_4-preserved/",
         "r2_4_original_runtime_evidence_zip": "NOT_FOUND_IN_R2_4_REPORT_TREE; prior device QA remains open"
       },
-      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md"
+      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md",
+      "control_plane_admission": {
+        "entrypoint": "python scripts/validate_control_plane_admission.py",
+        "result": "CONTROL_PLANE_ADMISSION=PASS",
+        "checkpoint_sha": "36e845af93cd021a0f7f7b7a9e41b89e07d99eaf",
+        "github_exact_head": "PENDING_MAIN_PUSH",
+        "components": [
+          "Registry",
+          "Feature Matrix",
+          "Phase / Task State Machine",
+          "Unified Contract",
+          "Project Master State",
+          "Work Execution State",
+          "Source SHA Provenance",
+          "Control Plane Revision Provenance"
+        ]
+      },
+      "android_ci": "PENDING_MAIN_PUSH"
     }
   }
 }
