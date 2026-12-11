@@ -1,0 +1,55 @@
+From https://github.com/pan277942135/Yujian_App_Aistudio
+ * branch            main       -> FETCH_HEAD
+CONTROL_PLANE_REGISTRY_VALIDATION=PASS
+entrypoint=CONTROL_PLANE_REGISTRY.yaml
+layer_count=6
+static_file_count=42
+design_authority_root_count=7
+FEATURE_MATRIX_VALIDATION=PASS
+feature_count=15
+journey_count=20
+route_count=22
+open_gaps=0
+PHASE_TASK_STATE_MACHINE_VALIDATION=PASS
+phase_count=10
+task_count=90
+journey_count=20
+queue=N001-N010
+UNIFIED_CONTRACT_VALIDATION=PASS
+feature_count=15
+journey_count=20
+child_surface_count=81
+route_count=22
+task_count=90
+gate_count=49
+structural_errors=0
+open_gaps=0
+PROJECT_MASTER_STATE_VALIDATION=PASS
+state_file=/workspace/Yujian_App_Aistudio/PROJECT_MASTER_STATE.yaml
+tracked_execution_baseline=bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+current_pr=PR#None
+open_blockers=7
+next_actions=9
+WORK_EXECUTION_STATE_VALIDATION=PASS
+work_id=YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
+task_id=YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
+phase=P8
+status=BLOCKED
+control_plane_revision=72a5a08df80a308f0cc8b9da0c33679e8c0d3601
+
+=== PYTHON_SYNTAX ===
+
+=== CONTROL_PLANE_REGISTRY ===
+
+=== FEATURE_MATRIX ===
+
+=== PHASE_TASK_STATE_MACHINE ===
+
+=== UNIFIED_CONTRACT ===
+MAIN_OWNED_STATE=PRESENT project_and_work_state
+
+=== PROJECT_MASTER_STATE ===
+
+=== WORK_EXECUTION_STATE ===
+mode=CANONICAL_MAIN branch=main
+CONTROL_PLANE_ADMISSION=PASS

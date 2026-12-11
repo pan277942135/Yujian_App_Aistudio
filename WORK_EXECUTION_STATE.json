@@ -533,22 +533,23 @@
       },
       "control_plane_admission": {
         "entrypoint": "python scripts/validate_control_plane_admission.py",
-        "result": "PENDING_CURRENT_STATE_CHECKPOINT",
-        "checkpoint_sha": "PENDING_CURRENT_STATE_CHECKPOINT",
+        "result": "CONTROL_PLANE_ADMISSION=PASS",
+        "checkpoint_sha": "4cf301068d125d721cae86b360d30a8187b1d615",
         "work_source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
         "github_exact_head_run_id": null,
         "github_exact_head_status": "PENDING_PUSH_AND_EXACT_HEAD_ACTION",
         "github_exact_head_url": null,
         "components": [
-          "Registry",
-          "Feature Matrix",
-          "Phase / Task State Machine",
-          "Unified Contract",
-          "Project Master State",
-          "Work Execution State",
-          "Source SHA Provenance",
-          "Control Plane Revision Provenance"
-        ]
+          "Registry: PASS",
+          "Feature Matrix: PASS",
+          "Phase / Task State Machine: PASS",
+          "Unified Contract: PASS",
+          "Project Master State: PASS",
+          "Work Execution State: PASS",
+          "Source SHA Provenance: PASS",
+          "Control Plane Revision Provenance: PASS"
+        ],
+        "log": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_4cf301068d125d721cae86b360d30a8187b1d615.log"
       }
     }
   }
