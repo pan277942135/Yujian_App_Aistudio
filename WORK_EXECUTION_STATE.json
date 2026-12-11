@@ -12,8 +12,8 @@
   "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING",
   "status": "BLOCKED",
   "source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
-  "checkpoint_updated_at": "2026-12-11T03:06:12Z",
-  "next_action": "Verify GitHub exact-head Control Plane Admission and Android CI after an ordinary push of the Mainline state checkpoint. Do not present an automated Debug APK artifact as a model-qualified R2.5 candidate. The next product action remains obtaining explicit model/data rights or an authorized training set.",
+  "checkpoint_updated_at": "2026-12-11T03:24:29Z",
+  "next_action": "Obtain explicit weight and training-data use rights for a fish foreground model, or provide an authorized fish photo/mask corpus and training resources. Then verify the actual weight, Android local inference, and a disjoint set of at least 30 real catch photos before production wiring. Keep the existing R2.4 Huawei CMS-AL20 acceptance and environment publication review open.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -437,7 +437,7 @@
         "huawei_cms_al20": "DEVICE_QA_PENDING"
       },
       "artifacts": {
-        "r2_5_debug_apk": "NOT_BUILT_MODEL_GATE_BLOCKED",
+        "r2_5_debug_apk": "AUTOMATIC_MAIN_CI_ARTIFACT_UPLOADED_NOT_MODEL_QUALIFIED_NOT_DELIVERED",
         "r2_4_debug_apk_bytes": 172476782,
         "r2_4_debug_apk_sha256": "bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a",
         "r2_4_debug_apk_certificate_sha256": "dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0",
@@ -450,8 +450,10 @@
       "control_plane_admission": {
         "entrypoint": "python scripts/validate_control_plane_admission.py",
         "result": "CONTROL_PLANE_ADMISSION=PASS",
-        "checkpoint_sha": "36e845af93cd021a0f7f7b7a9e41b89e07d99eaf",
-        "github_exact_head": "PENDING_MAIN_PUSH",
+        "checkpoint_sha": "3cbb4dc99269ae12876963bd246c1a2377296615",
+        "github_exact_head_run_id": 48703388930,
+        "github_exact_head_status": "PASS",
+        "github_exact_head_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703388930",
         "components": [
           "Registry",
           "Feature Matrix",
@@ -463,7 +465,16 @@
           "Control Plane Revision Provenance"
         ]
       },
-      "android_ci": "PENDING_MAIN_PUSH"
+      "android_ci": {
+        "run_id": 48703389006,
+        "head_sha": "3cbb4dc99269ae12876963bd246c1a2377296615",
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703389006",
+        "api36_preflight": "SKIPPED_INFRA_UNAVAILABLE",
+        "build_artifact": "AUTOMATIC_DEBUG_APK_ARTIFACT_UPLOADED_BY_EXISTING_WORKFLOW",
+        "model_gate": "NOT_PASSED",
+        "artifact_disposition": "NOT_A_MODEL_QUALIFIED_R2_5_CANDIDATE; NOT_DELIVERED"
+      }
     }
   }
 }
