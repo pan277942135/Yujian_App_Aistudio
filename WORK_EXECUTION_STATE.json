@@ -445,7 +445,7 @@
         "r2_4_apks_copied_to": "/tmp/aistudio-r2_4-preserved/",
         "r2_4_original_runtime_evidence_zip": "NOT_FOUND_IN_R2_4_REPORT_TREE; prior device QA remains open"
       },
-      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md",
+      "report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md",
       "android_ci": {
         "status": "PENDING_PUSH",
         "head_sha": "PENDING_PUSH",

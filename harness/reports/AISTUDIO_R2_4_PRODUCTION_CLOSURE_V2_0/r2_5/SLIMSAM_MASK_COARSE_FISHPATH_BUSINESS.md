@@ -4,6 +4,7 @@
 **Repository / branch:** `pan277942135/Yujian_App_Aistudio` / `main`  
 **产品源码提交:** `bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`  
 **Starting Main:** `26bdaab0ec752ca6753b942cf771fe8779c8c3d0`
+**Evidence path:** This R2.5 continuation is part of the existing R2.4 Work, so its report is nested under that Work’s report root.
 
 ## 结论分栏
 
