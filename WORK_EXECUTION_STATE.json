@@ -9,11 +9,11 @@
   "base_sha": "8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8",
   "phase": "P8",
   "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-  "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING",
+  "stage": "R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING",
   "status": "BLOCKED",
-  "source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
-  "checkpoint_updated_at": "2026-12-11T03:24:29Z",
-  "next_action": "Obtain explicit weight and training-data use rights for a fish foreground model, or provide an authorized fish photo/mask corpus and training resources. Then verify the actual weight, Android local inference, and a disjoint set of at least 30 real catch photos before production wiring. Keep the existing R2.4 Huawei CMS-AL20 acceptance and environment publication review open.",
+  "source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
+  "checkpoint_updated_at": "2026-12-11T04:38:26Z",
+  "next_action": "Run the exact R2.5 SlimSAM business Debug APK on HUAWEI CMS-AL20 / Android 16 through the production photo picker; verify same-Attempt coarse contour visibility, edit/save/readback, production Evidence ZIP export/open, and the Mask-unavailable Result path. Return original device screenshots and ZIP. Lightweight-model speedup remains separate.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
   ],
@@ -23,16 +23,15 @@
     "HISTORICAL_FAILURE_APK_AND_EVIDENCE_UNAVAILABLE",
     "HUAWEI_CMS_AL20_ACCEPTANCE_PENDING",
     "R2_4_PRODUCTION_RUNTIME_ACCEPTANCE_PENDING",
-    "R2_5_FISH_FOREGROUND_MODEL_BLOCKED",
-    "R2_5_HELD_OUT_30_PHOTOS_AND_TRACEABLE_MASKS_UNAVAILABLE"
+    "R2_5_REAL_APP_ENTRY_AND_EVIDENCE_ZIP_DEVICE_QA_PENDING"
   ],
   "current_work": {
     "id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
     "phase": "P8",
     "task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
-    "exact_head": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
+    "exact_head": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
     "status": "BLOCKED",
-    "stage": "R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING"
+    "stage": "R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING"
   },
   "requested_task_id": "YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0",
   "requested_task_title": "Aistudio P0 R2.4 Autonomous Production Closure V2.0",
@@ -393,7 +392,7 @@
       "new_work_or_goal_created": false,
       "task_title": "R2.5 Fast real fish contour, Android inference, non-blocking Result and Huawei QA",
       "starting_main_sha": "cbd98ef658165fee4ea3d8cc0cac96fbf46b7583",
-      "product_source_sha": "ba117c58d278c4979d9e6c550a88f90cb36b9817",
+      "product_source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
       "model_gate": {
         "status": "MODEL_BLOCKED",
         "reviewed_candidate": "Wye-Foundation/Fishial-Fish-Identification",
@@ -446,8 +445,75 @@
         "r2_4_apks_copied_to": "/tmp/aistudio-r2_4-preserved/",
         "r2_4_original_runtime_evidence_zip": "NOT_FOUND_IN_R2_4_REPORT_TREE; prior device QA remains open"
       },
-      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md",
-      "control_plane_admission": {
+      "report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md",
+      "android_ci": {
+        "status": "PENDING_PUSH",
+        "head_sha": "PENDING_PUSH",
+        "api36_preflight": "NOT_RUN_INFRA_UNAVAILABLE",
+        "artifact_disposition": "CURRENT_LOCAL_APK_RETAINED; DEVICE_QA_PENDING"
+      },
+      "status": "BLOCKED",
+      "stage": "R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING",
+      "previous_model_gate_report": "harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md",
+      "business_flow": {
+        "status": "HOST_VERIFIED_DEVICE_QA_PENDING",
+        "implementation": "SAME_ATTEMPT_TRUSTED_SLIMSAM_MASK_TO_OPTIONAL_COARSE_FISHPATH",
+        "result_blocked_by_contour": false,
+        "bounding_box_or_ellipse_used_as_contour": false,
+        "truncated_mask": "REJECTED_AT_PHOTO_EDGE_CLEARANCE",
+        "device_app_entry": "DEVICE_QA_PENDING",
+        "runtime_evidence_zip": "NOT_GENERATED_NO_DEVICE_RUNTIME",
+        "last_build_source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0"
+      },
+      "lightweight_model_speedup": {
+        "status": "NOT_IMPLEMENTED_NOT_VALIDATED",
+        "model_gate": "MODEL_BLOCKED",
+        "training_started": false,
+        "speedup_claimed": false
+      },
+      "host_verification": {
+        "source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
+        "full_command": "SOURCE_SHA=bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0 ./gradlew test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --console=plain",
+        "full_result": "BUILD_SUCCESSFUL",
+        "unit_tests": 795,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "lint_warnings": 40,
+        "lint_errors": 0,
+        "android_test_compile": "PASS_COMPILED_NOT_EXECUTED",
+        "mask_unavailable_and_direct_result_contracts": "TARGETED_HOST_REGRESSIONS_PASS"
+      },
+      "exact_source_apk": {
+        "path": "/workspace/aistudio-delivery/r2_5-slimSam-business-app-debug.apk",
+        "source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
+        "sha256": "462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d",
+        "bytes": 172709747,
+        "certificate_sha256": "dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0",
+        "runtime_status": "DEVICE_QA_PENDING",
+        "artifact_class": "SLIMSAM_MASK_BUSINESS_NOT_LIGHTWEIGHT_MODEL_SPEEDUP"
+      },
+      "android_test_apk": {
+        "path": "/workspace/aistudio-delivery/r2_5-androidTest-debug.apk",
+        "source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
+        "sha256": "4b9047fc35b7f8aae2db8d0882a80a2dd31853a227f7959f080e7657501048a4",
+        "bytes": 5222378,
+        "status": "COMPILED_NOT_EXECUTED"
+      },
+      "device_runtime": {
+        "status": "DEVICE_QA_PENDING",
+        "adb_devices": "EMPTY",
+        "dev_kvm": false,
+        "usb_device_node": false,
+        "app_entry_run": "NOT_RUN",
+        "runtime_evidence_zip": "NOT_GENERATED",
+        "mask_unavailable_app_entry": "NOT_RUN"
+      },
+      "r2_5_debug_apk_status": "SLIMSAM_MASK_BUSINESS_APK_BUILT_DEVICE_QA_PENDING_NOT_LIGHTWEIGHT_MODEL_SPEEDUP",
+      "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+      "huawei_cms_al20": "DEVICE_QA_PENDING",
+      "next_action": "Run the exact R2.5 SlimSAM business Debug APK on HUAWEI CMS-AL20 / Android 16 through the production photo picker; verify same-Attempt coarse contour visibility, edit/save/readback, production Evidence ZIP export/open, and the Mask-unavailable Result path. Return original device screenshots and ZIP. Lightweight-model speedup remains separate.",
+      "prior_control_plane_admission": {
         "entrypoint": "python scripts/validate_control_plane_admission.py",
         "result": "CONTROL_PLANE_ADMISSION=PASS",
         "checkpoint_sha": "3cbb4dc99269ae12876963bd246c1a2377296615",
@@ -465,15 +531,24 @@
           "Control Plane Revision Provenance"
         ]
       },
-      "android_ci": {
-        "run_id": 48703389006,
-        "head_sha": "3cbb4dc99269ae12876963bd246c1a2377296615",
-        "status": "PASS",
-        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703389006",
-        "api36_preflight": "SKIPPED_INFRA_UNAVAILABLE",
-        "build_artifact": "AUTOMATIC_DEBUG_APK_ARTIFACT_UPLOADED_BY_EXISTING_WORKFLOW",
-        "model_gate": "NOT_PASSED",
-        "artifact_disposition": "NOT_A_MODEL_QUALIFIED_R2_5_CANDIDATE; NOT_DELIVERED"
+      "control_plane_admission": {
+        "entrypoint": "python scripts/validate_control_plane_admission.py",
+        "result": "PENDING_CURRENT_STATE_CHECKPOINT",
+        "checkpoint_sha": "PENDING_CURRENT_STATE_CHECKPOINT",
+        "work_source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
+        "github_exact_head_run_id": null,
+        "github_exact_head_status": "PENDING_PUSH_AND_EXACT_HEAD_ACTION",
+        "github_exact_head_url": null,
+        "components": [
+          "Registry",
+          "Feature Matrix",
+          "Phase / Task State Machine",
+          "Unified Contract",
+          "Project Master State",
+          "Work Execution State",
+          "Source SHA Provenance",
+          "Control Plane Revision Provenance"
+        ]
       }
     }
   }

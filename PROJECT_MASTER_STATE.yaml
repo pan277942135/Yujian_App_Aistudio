@@ -7,7 +7,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own
     Aistudio history.
 state_control:
-  execution_baseline_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
+  execution_baseline_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
   current_branch: main
   current_pr: null
   base_sha: 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
@@ -16,7 +16,9 @@ state_control:
     R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved R2.4 product source,
     tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation source is
     ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
-    R2.5 model and training-data rights are not established; the Work remains blocked at MODEL_BLOCKED.
+    R2.5 business contour now derives an optional path from the same accepted SlimSAM Mask and keeps Result non-blocking.
+    Product source is bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0. Host verification passes; physical app-entry evidence
+    is DEVICE_QA_PENDING. Lightweight-model speedup remains unimplemented and separately MODEL_BLOCKED.
 source_of_truth:
   control_plane_registry: CONTROL_PLANE_REGISTRY.yaml
   feature_matrix: harness/FEATURE_MATRIX.yaml
@@ -69,10 +71,11 @@ phases:
   P8:
     status: PARTIAL
     source_scope: Phase 1 L2 historical-source failures are recorded; R2.4 source 2925d0dd1d1d14e61083c1e365bcdea4d25ec148 passed 790
-      unit tests, lint, Debug APK build and AndroidTest compilation. In-place R2.5 source ba117c58d278c4979d9e6c550a88f90cb36b9817
-      passed 791 host unit tests and lint with 0 errors; its synthetic BBox contour is fail-closed and its 256 letterbox
-      coordinate contract has host regressions. The fish-model license/data gate is BLOCKED, so no R2.5 model inference,
-      candidate APK, or device performance result exists. R2.4 production runtime and Huawei acceptance remain unverified.
+      unit tests, lint, Debug APK build and AndroidTest compilation. In-place R2.5 source bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+      adds same-Attempt SlimSAM Mask-derived coarse FishPath without waiting on Result; 795 host tests, lint, Debug APK and
+      AndroidTest compilation pass. No device app-entry run or runtime Evidence ZIP exists; DEVICE_QA_PENDING. Lightweight
+      model speedup is unimplemented and remains separately blocked by weight/data rights and held-out validation.
+      R2.4 production runtime and Huawei acceptance remain unverified.
   P9:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -102,22 +105,22 @@ recognition_main_journey:
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
   exact_head:
-    sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
-    admission: PASS_RUN_48703388930
-    admission_checkpoint_sha: 3cbb4dc99269ae12876963bd246c1a2377296615
-    local_admission: CONTROL_PLANE_ADMISSION=PASS
-    github_exact_head_admission: PASS_RUN_48703388930
-    github_exact_head_sha: 3cbb4dc99269ae12876963bd246c1a2377296615
-    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703388930
-    unit_tests: PASS_791_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
+    sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    admission: PENDING_CURRENT_CHECKPOINT
+    admission_checkpoint_sha: PENDING_CURRENT_CHECKPOINT
+    local_admission: PENDING_CURRENT_CHECKPOINT
+    github_exact_head_admission: PENDING_PUSH_AND_EXACT_HEAD_CI
+    github_exact_head_sha: PENDING_PUSH_AND_EXACT_HEAD_CI
+    github_exact_head_url: PENDING_PUSH_AND_EXACT_HEAD_CI
+    unit_tests: PASS_795_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
-    debug_apk: AUTOMATED_CI_ARTIFACT_NOT_MODEL_QUALIFIED_NOT_DELIVERED
+    debug_apk: LOCAL_EXACT_SOURCE_SLIMSAM_MASK_BUSINESS_APK_BUILT_DEVICE_QA_PENDING
     android_test_compile: PASS_COMPILED_NOT_EXECUTED
-    android_ci: PASS_RUN_48703389006
+    android_ci: PENDING_PUSH
     exact_head_admission: PASS_RUN_48703388930_HEAD_3cbb4dc
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
     real_device: NOT_RUN_USER_SIDE_REQUIRED
-    acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md
+    acceptance_report: harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md
     independent_review: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/INDEPENDENT_SOFTWARE_REVIEW.md
     control_plane_tests: PASS_REGISTRY_FEATURE_MATRIX_PHASE_TASK_UNIFIED_PROJECT_MASTER_WORK_SOURCE_PROVENANCE_CONTROL_PLANE_REVISION_PROVENANCE
   historical_runtime_run:
@@ -156,14 +159,28 @@ apk_and_evidence:
     main_promotion: 8/8 PASS
     work_state_provenance: 11/11 PASS
     work_execution_v2: 32/32 PASS
+  r2_5_business_debug_apk:
+    source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    path: /workspace/aistudio-delivery/r2_5-slimSam-business-app-debug.apk
+    sha256: 462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d
+    bytes: 172709747
+    certificate_sha256: dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0
+    runtime: DEVICE_QA_PENDING
+    artifact_class: SLIMSAM_MASK_BUSINESS_NOT_LIGHTWEIGHT_MODEL_SPEEDUP
+  r2_5_android_test_apk:
+    source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    path: /workspace/aistudio-delivery/r2_5-androidTest-debug.apk
+    sha256: 4b9047fc35b7f8aae2db8d0882a80a2dd31853a227f7959f080e7657501048a4
+    bytes: 5222378
+    execution: COMPILED_NOT_EXECUTED
 current_work:
   id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
   phase: P8
   task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
-  exact_head: ba117c58d278c4979d9e6c550a88f90cb36b9817
+  exact_head: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
   status: BLOCKED
-  stage: R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING
-  product_source_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
+  stage: R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING
+  product_source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -213,6 +230,14 @@ blockers:
   affected_gate: R2_5_MODEL_ADMISSION_AND_HELD_OUT_QUALITY
   independent_work_may_continue: true
   resolution: Obtain explicit rights for the checkpoint and training data, or provide licensed fish photos/masks and training resources; then verify Android inference and a disjoint set of at least 30 catch photos.
+- id: R2_5_REAL_APP_ENTRY_AND_EVIDENCE_ZIP_DEVICE_QA_PENDING
+  severity: DEVICE_VALIDATION
+  status: WAITING
+  area: R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_FLOW
+  condition: The selected Cloud environment has no connected Android device, /dev/kvm, or USB device node; no production App entry run or runtime Evidence ZIP has been produced.
+  affected_gate: R2_5_REAL_PHOTO_CONTOUR_RESULT_SAVE_AND_EVIDENCE_EXPORT
+  independent_work_may_continue: false
+  resolution: Run the exact-source Debug APK on HUAWEI CMS-AL20 / Android 16 through the production photo picker, verify same-Attempt Mask contour visibility, Result edit/save/readback, Evidence ZIP export/open, and Mask-unavailable Result; return original screenshots and ZIP.
 protected_invariants:
   repository_authority:
   - Aistudio main is the sole local Work/control-plane authority.
@@ -232,6 +257,10 @@ next_actions:
   owner: User
   status: READY
   action: Install the exact-source APK with SHA-256 bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a; run harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md on HUAWEI CMS-AL20 / Android 16 and return original Result Evidence ZIP plus observations.
+- id: RUN_R2_5_SLIMSAM_MASK_COARSE_FISHPATH_DEVICE_E2E
+  owner: User
+  status: READY
+  action: Install /workspace/aistudio-delivery/r2_5-slimSam-business-app-debug.apk (SHA-256 462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d) on HUAWEI CMS-AL20 / Android 16; execute the production App picker, contour-visible, Result edit/save/readback, ZIP export/open, and Mask-unavailable path; return the original device evidence.
 - id: R2_4_DEVICE_EVIDENCE_INDEPENDENT_REVIEW
   owner: Work
   status: WAITING
@@ -270,7 +299,7 @@ completion_rules:
   r2_4_software_closure: Close the registered R2.4 Goal only after failure-first evidence, complete production-path
     regressions, exact-source tests/build/APK provenance, and independent software acceptance pass. Keep Huawei
     CMS-AL20 Android 16 QA separate and user-owned.
-  r2_5_fast_fish_contour: Keep MODEL_BLOCKED and the experimental route disabled until weight/data rights, Android local inference, and a disjoint set of at least 30 real catch photos pass. Do not publish a candidate APK or claim fish segmentation from coordinate-only regressions.
+  r2_5_fast_fish_contour: The current business route derives an optional coarse FishPath from the current attempt's trusted SlimSAM Mask and never gates Result. Require exact Huawei app-entry evidence and the same-Attempt production Evidence ZIP before calling the business flow device-verified. Lightweight-model speedup remains unimplemented and MODEL_BLOCKED pending weight/data rights, Android inference, and held-out catch-photo validation; do not describe the SlimSAM business APK as a speedup build.
 state_update:
   protocol: harness/STATE_UPDATE_PROTOCOL.md
   checkpoint_rule: State-only checkpoints cite the preceding actual Aistudio source commit; they do not cite themselves
@@ -333,10 +362,25 @@ r2_5_continuation:
   new_work_or_goal_created: false
   task_title: R2.5 Fast real fish contour, Android inference, non-blocking Result and Huawei QA
   status: BLOCKED
-  stage: R2_5_MODEL_BLOCKED_COORDINATE_REGRESSION_PASS_DEVICE_QA_PENDING
+  stage: R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING
   model_gate: MODEL_BLOCKED
-  product_source_sha: ba117c58d278c4979d9e6c550a88f90cb36b9817
-  report: harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md
+  product_source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+  report: harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md
+  model_gate_report: harness/reports/AISTUDIO_R2_5_FAST_FISH_CONTOUR/MODEL_GATE_AND_COORDINATE_REGRESSION.md
+  business_flow:
+    status: HOST_VERIFIED_DEVICE_QA_PENDING
+    implementation: SAME_ATTEMPT_TRUSTED_SLIMSAM_MASK_TO_OPTIONAL_COARSE_FISHPATH
+    result_blocked_by_contour: false
+    bounding_box_or_ellipse_used_as_contour: false
+    edge_truncated_mask: REJECTED
+    production_app_entry: DEVICE_QA_PENDING
+    evidence_zip: NOT_GENERATED_NO_DEVICE_RUNTIME
+    evidence_zip_unit_tests_are_runtime_evidence: false
+  lightweight_model_speedup:
+    status: NOT_IMPLEMENTED_NOT_VALIDATED
+    model_gate: MODEL_BLOCKED
+    training_started: false
+    speedup_claimed: false
   candidate_model:
     repository: Wye-Foundation/Fishial-Fish-Identification
     source_sha: f43074efba44a7c833457d0ecf2b96a403e8283d
@@ -345,28 +389,28 @@ r2_5_continuation:
     android_inference: NOT_VERIFIED
     held_out_catch_photo_quality: NOT_RUN
   host_verification:
-    unit_tests: 791
+    source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    command: SOURCE_SHA=bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0 ./gradlew test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+    unit_tests: 795
     failures: 0
     errors: 0
     skipped: 0
     lint_warnings: 40
     lint_errors: 0
-  control_plane_admission:
-    status: CONTROL_PLANE_ADMISSION=PASS
-    checkpoint_sha: 3cbb4dc99269ae12876963bd246c1a2377296615
-    github_exact_head:
-      run_id: 48703388930
-      status: PASS
-      url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703388930
-  android_ci:
-    run_id: 48703389006
-    head_sha: 3cbb4dc99269ae12876963bd246c1a2377296615
-    status: PASS
-    url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48703389006
-    artifact_disposition: AUTOMATIC_DEBUG_APK_UPLOAD_NOT_MODEL_QUALIFIED_NOT_DELIVERED
-  r2_5_debug_apk_status: AUTOMATIC_CI_ARTIFACT_NOT_MODEL_QUALIFIED_NOT_DELIVERED
+  exact_source_apk:
+    source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    path: /workspace/aistudio-delivery/r2_5-slimSam-business-app-debug.apk
+    sha256: 462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d
+    bytes: 172709747
+    certificate_sha256: dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0
+  android_test_apk:
+    source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+    sha256: 4b9047fc35b7f8aae2db8d0882a80a2dd31853a227f7959f080e7657501048a4
+    bytes: 5222378
+    status: COMPILED_NOT_EXECUTED
+  r2_5_debug_apk_status: SLIMSAM_MASK_BUSINESS_APK_BUILT_DEVICE_QA_PENDING_NOT_LIGHTWEIGHT_MODEL_SPEEDUP
   api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
   huawei_cms_al20: DEVICE_QA_PENDING
   r2_4_debug_apk_sha256_preserved: bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a
   r2_4_android_test_apk_sha256_preserved: cb1bf9e0ef62d572b26358981a0532b625191e88639d5b0709acfca22b7fc14e
-  next_action: Obtain explicit model/data rights or licensed data and training resources; verify a real Android model and at least 30 disjoint catch photos before production wiring.
+  next_action: Execute the documented production app-entry and Mask-unavailable flow with the exact R2.5 business APK on HUAWEI CMS-AL20 / Android 16; export/open the same-Attempt ZIP and return original evidence. Keep lightweight-model speedup separate and pending.
