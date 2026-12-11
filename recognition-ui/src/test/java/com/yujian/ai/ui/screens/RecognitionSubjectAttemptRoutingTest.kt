@@ -16,9 +16,16 @@ class RecognitionSubjectAttemptRoutingTest {
             "src/main/java/com/yujian/ai/YujianApp.kt",
         ).readText()
 
-        // The superellipse preview is retained as EXPERIMENTAL_PREVIEW only, never trusted in production.
+        val segmenter = sourceFile(
+            "application-core/src/main/java/com/yujian/ai/ai/subject/FastFishSubjectSegmenter.kt",
+            "src/main/java/com/yujian/ai/ai/subject/FastFishSubjectSegmenter.kt",
+        ).readText()
+
+        // The model gate is closed, so changing the experiment flag alone cannot create a Mask.
         assertTrue(runner.contains("fastSegmenter: FastFishSubjectSegmenter? = null"))
         assertTrue(runner.contains("private val fastPathEnabled: Boolean = false"))
+        assertTrue(runner.contains("fastSegmenter?.modelAvailable == true"))
+        assertTrue(runner.contains("MODEL_GATE_BLOCKED"))
         assertTrue(runner.contains("FAST_PATH_DISABLED_NON_MODEL"))
         assertTrue(runner.contains("FISHSEG_FAST_STARTED"))
         assertTrue(runner.contains("FISHSEG_FAST_COMPLETED"))
@@ -31,9 +38,12 @@ class RecognitionSubjectAttemptRoutingTest {
         assertTrue(runner.contains("(acceptanceInScreen || geometry != null)"))
         assertTrue(runner.contains("RecognitionModelWatchdog.execute(modelName = \"SLIMSAM\""))
         assertTrue(runner.contains("trustedGeometry(selected, box, confidence, sessionId, attemptId, result)"))
-        assertTrue(app.contains("FastFishSubjectSegmenter(context.cacheDir)"))
+        assertTrue(app.contains("FastFishSubjectSegmenter()"))
         assertTrue(app.contains("fastPathEnabled = false"))
         assertTrue(app.contains("evidenceSink"))
+        assertTrue(segmenter.contains("val modelAvailable: Boolean = false"))
+        assertTrue(segmenter.contains("FAST_MODEL_UNAVAILABLE"))
+        assertTrue(!segmenter.contains("buildFastFishSubjectRaster"))
     }
 
     private fun sourceFile(vararg relativePaths: String): File {

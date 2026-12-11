@@ -220,7 +220,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val slimSamRuntimeState by slimSamRuntime.state.collectAsState()
     val recognitionPipeline = remember { FishRecognitionPipeline(context) }
     val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
-    val fastSubjectSegmenter = remember(context) { FastFishSubjectSegmenter(context.cacheDir) }
+    val fastSubjectSegmenter = remember { FastFishSubjectSegmenter() }
     val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
     DisposableEffect(slimSamRuntime, recognitionEvidenceRecorder) {
         val timingSubscription = slimSamRuntime.observeTimingEvents { event ->

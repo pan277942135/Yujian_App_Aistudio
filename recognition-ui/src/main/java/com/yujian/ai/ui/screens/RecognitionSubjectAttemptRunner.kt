@@ -40,8 +40,8 @@ class RecognitionSubjectAttemptRunner(
     private val scope: CoroutineScope,
     private val engine: FishSubjectPreviewEngine,
     /**
-     * EXPERIMENTAL_PREVIEW only. The shipped bbox-guided superellipse is NOT a trained FishSeg-Lite
-     * model, so it is disabled in production by default; SlimSAM remains authoritative.
+     * Optional model path. The model gate is closed until licensed fish weights pass Android and
+     * held-out photo validation; an enable flag alone cannot activate an absent model.
      */
     private val fastSegmenter: FastFishSubjectSegmenter? = null,
     private val fastPathEnabled: Boolean = false,
@@ -91,14 +91,18 @@ class RecognitionSubjectAttemptRunner(
             var result: FishSubjectResult
             var geometry: RecognitionSubjectGeometrySnapshot? = null
 
-            val fastPathUsable = fastPathEnabled && fastSegmenter != null
+            val fastPathUsable = fastPathEnabled && fastSegmenter?.modelAvailable == true
             if (!fastPathUsable) {
-                // Production default: the superellipse is a non-model preview, never a trusted Mask.
+                // An absent or blocked model is never treated as a Mask-producing preview.
                 fastEvidence(
                     "FAST_PATH_DISABLED_NON_MODEL",
                     "sessionId" to sessionId,
                     "attemptId" to attemptId,
-                    "reason" to if (fastSegmenter == null) "SEGMENTER_ABSENT" else "NOT_ENABLED_IN_PRODUCTION",
+                    "reason" to when {
+                        fastSegmenter == null -> "SEGMENTER_ABSENT"
+                        !fastSegmenter.modelAvailable -> "MODEL_GATE_BLOCKED"
+                        else -> "NOT_ENABLED_IN_PRODUCTION"
+                    },
                 )
             }
             val fastResult = if (fastPathUsable && !deadline.isExpired(SystemClock.uptimeMillis())) {
