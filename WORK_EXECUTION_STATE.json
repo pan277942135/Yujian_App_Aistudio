@@ -12,7 +12,7 @@
   "stage": "R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING",
   "status": "BLOCKED",
   "source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
-  "checkpoint_updated_at": "2026-12-11T04:38:26Z",
+  "checkpoint_updated_at": "2026-12-11T05:54:12Z",
   "next_action": "Run the exact R2.5 SlimSAM business Debug APK on HUAWEI CMS-AL20 / Android 16 through the production photo picker; verify same-Attempt coarse contour visibility, edit/save/readback, production Evidence ZIP export/open, and the Mask-unavailable Result path. Return original device screenshots and ZIP. Lightweight-model speedup remains separate.",
   "dependencies": [
     "AISTUDIO_INDEPENDENT_CONTROL_PLANE_AND_CODEX_ENV_ADMISSION_V1"
@@ -447,10 +447,15 @@
       },
       "report": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md",
       "android_ci": {
-        "status": "PENDING_PUSH",
-        "head_sha": "PENDING_PUSH",
-        "api36_preflight": "NOT_RUN_INFRA_UNAVAILABLE",
-        "artifact_disposition": "CURRENT_LOCAL_APK_RETAINED; DEVICE_QA_PENDING"
+        "run_id": 48715113693,
+        "head_sha": "f9346711b33baa26e5b798823116a1ca6c1ecfaa",
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48715113693",
+        "unit_tests": "PASS_FULL_SOURCE_MODULE_SUITE",
+        "android_test_apk": "PASS_COMPILED_NOT_EXECUTED",
+        "lint": "PASS",
+        "debug_apk": "PASS_ASSEMBLED_AND_UPLOADED_EXACT_HEAD_APK_PAIR",
+        "api36_runtime": "SKIPPED_INFRA_UNAVAILABLE"
       },
       "status": "BLOCKED",
       "stage": "R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING",
@@ -507,7 +512,9 @@
         "usb_device_node": false,
         "app_entry_run": "NOT_RUN",
         "runtime_evidence_zip": "NOT_GENERATED",
-        "mask_unavailable_app_entry": "NOT_RUN"
+        "mask_unavailable_app_entry": "NOT_RUN",
+        "physical_dispatch_run_id": 48721325631,
+        "physical_job": "SKIPPED_DID_NOT_START"
       },
       "r2_5_debug_apk_status": "SLIMSAM_MASK_BUSINESS_APK_BUILT_DEVICE_QA_PENDING_NOT_LIGHTWEIGHT_MODEL_SPEEDUP",
       "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
@@ -534,11 +541,11 @@
       "control_plane_admission": {
         "entrypoint": "python scripts/validate_control_plane_admission.py",
         "result": "CONTROL_PLANE_ADMISSION=PASS",
-        "checkpoint_sha": "4cf301068d125d721cae86b360d30a8187b1d615",
+        "checkpoint_sha": "f9346711b33baa26e5b798823116a1ca6c1ecfaa",
         "work_source_sha": "bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0",
-        "github_exact_head_run_id": null,
-        "github_exact_head_status": "PENDING_PUSH_AND_EXACT_HEAD_ACTION",
-        "github_exact_head_url": null,
+        "github_exact_head_run_id": 48715113760,
+        "github_exact_head_status": "PASS",
+        "github_exact_head_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48715113760",
         "components": [
           "Registry: PASS",
           "Feature Matrix: PASS",
@@ -549,7 +556,20 @@
           "Source SHA Provenance: PASS",
           "Control Plane Revision Provenance: PASS"
         ],
-        "log": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_4cf301068d125d721cae86b360d30a8187b1d615.log"
+        "log": "harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_f9346711b33baa26e5b798823116a1ca6c1ecfaa.log"
+      },
+      "physical_device_workflow": {
+        "latest_dispatch_run_id": 48721325631,
+        "latest_dispatch_head_sha": "f9346711b33baa26e5b798823116a1ca6c1ecfaa",
+        "latest_dispatch_status": "SUCCESS_BUILD_ONLY_PHYSICAL_JOB_SKIPPED",
+        "physical_job_started": false,
+        "runtime_evidence_zip": "NOT_GENERATED",
+        "classification": "DEVICE_QA_PENDING",
+        "other_build_only_dispatch_run_ids": [
+          48715141208,
+          48719203274
+        ],
+        "notes": "All three workflow_dispatch builds succeeded. The recognition-result-handoff-api36-physical job was skipped in every run; no self-hosted device test executed."
       }
     }
   }

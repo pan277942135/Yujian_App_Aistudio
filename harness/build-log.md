@@ -681,3 +681,11 @@
 - Current `adb devices -l` is empty; `/dev/kvm` and `/dev/bus/usb` are absent. No photo was processed through the real App entry; no contour screenshot or production Evidence ZIP exists. Mark `DEVICE_QA_PENDING`. The AndroidTest flow was updated to require a visible coarse contour before Result and to click/open the production ZIP after Result save/readback, but it is compiled only.
 - The R2.5 business APK consumes SlimSAM Mask and is not a lightweight-model speedup build. No Fishial weights were used and no new model was trained; lightweight-model speedup remains `NOT_IMPLEMENTED_NOT_VALIDATED` with its model/data gate separate from the business path.
 - Detailed report: `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md`. Next executable action is Huawei CMS-AL20 / Android 16 App-entry validation, including positive Mask, Mask-unavailable Result, save/readback, and opening the same-Attempt production ZIP.
+
+
+## 2026-12-11 — R2.5 exact-head Main CI 与设备派发回读
+
+- Main source / state head at verification: `f9346711b33baa26e5b798823116a1ca6c1ecfaa`. Product source remains `bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`; the later commits in that tree are state/report-only.
+- `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS` on `f9346711b33baa26e5b798823116a1ca6c1ecfaa`; the captured output is `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_f9346711b33baa26e5b798823116a1ca6c1ecfaa.log`. GitHub control-plane run `48715113760` and Android CI run `48715113693` both completed `success` on the same SHA.
+- Android CI passed full source-module unit tests, AndroidTest compilation, Debug packaging, Lint and Release Kotlin compile. Physical/API36 jobs on this push run were skipped.
+- The three exact-head workflow_dispatch build runs `48715141208`, `48719203274` and `48721325631` all completed their build job successfully. Their `recognition-result-handoff-api36-physical` job was `skipped` each time; no physical runner test or runtime ZIP was produced. The container still has no ADB device, KVM or USB node. This remains `DEVICE_QA_PENDING`, not device PASS.

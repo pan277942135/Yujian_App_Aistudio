@@ -105,22 +105,33 @@ runtime_gates:
   exact_head:
     sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
     admission: CONTROL_PLANE_ADMISSION=PASS
-    admission_checkpoint_sha: 4cf301068d125d721cae86b360d30a8187b1d615
+    admission_checkpoint_sha: f9346711b33baa26e5b798823116a1ca6c1ecfaa
     local_admission: CONTROL_PLANE_ADMISSION=PASS
-    github_exact_head_admission: PENDING_PUSH_AND_EXACT_HEAD_CI
-    github_exact_head_sha: PENDING_PUSH_AND_EXACT_HEAD_CI
-    github_exact_head_url: PENDING_PUSH_AND_EXACT_HEAD_CI
+    github_exact_head_admission: PASS_RUN_48715113760
+    github_exact_head_sha: f9346711b33baa26e5b798823116a1ca6c1ecfaa
+    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48715113760
     unit_tests: PASS_795_PASSED_0_FAILED_0_ERRORS_0_SKIPPED
     lint: PASS_40_WARNINGS_0_ERRORS
     debug_apk: LOCAL_EXACT_SOURCE_SLIMSAM_MASK_BUSINESS_APK_BUILT_DEVICE_QA_PENDING
     android_test_compile: PASS_COMPILED_NOT_EXECUTED
-    android_ci: PENDING_PUSH
-    exact_head_admission: PASS_RUN_48703388930_HEAD_3cbb4dc
+    android_ci: PASS_RUN_48715113693
+    exact_head_admission: PASS_RUN_48715113760_HEAD_f934671
     api36_runtime: NOT_RUN_INFRA_UNAVAILABLE
-    real_device: NOT_RUN_USER_SIDE_REQUIRED
+    real_device: DEVICE_QA_PENDING
     acceptance_report: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md
     independent_review: harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/INDEPENDENT_SOFTWARE_REVIEW.md
     control_plane_tests: PASS_REGISTRY_FEATURE_MATRIX_PHASE_TASK_UNIFIED_PROJECT_MASTER_WORK_SOURCE_PROVENANCE_CONTROL_PLANE_REVISION_PROVENANCE
+    physical_device_dispatch:
+      latest_run_id: 48721325631
+      head_sha: f9346711b33baa26e5b798823116a1ca6c1ecfaa
+      build_status: PASS
+      physical_job_status: SKIPPED_DID_NOT_START
+      api36_kvm_preflight: SKIPPED_INFRA_UNAVAILABLE
+      runtime_evidence_zip: NOT_GENERATED
+      classification: DEVICE_QA_PENDING
+      earlier_build_only_dispatch_runs:
+      - 48715141208
+      - 48719203274
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false

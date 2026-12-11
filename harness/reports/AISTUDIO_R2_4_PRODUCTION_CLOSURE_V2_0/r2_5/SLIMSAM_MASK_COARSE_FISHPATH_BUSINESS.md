@@ -71,3 +71,9 @@ R2.5 APK 签名证书 SHA-256：`dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d45
 当前 `adb devices -l` 为空，`/dev/kvm` 不存在，`/dev/bus/usb` 不存在。因此本轮没有安装/启动 App，没有真实鱼照推理，没有轮廓截图，没有设备 Mask-unavailable Result 测试，也没有按生产按钮生成或打开本次 Attempt 的 Evidence ZIP。既有 R2.4 APK 与原始 QA 记录保持不变。
 
 下一项可执行 Work：在 HUAWEI CMS-AL20 / Android 16 上安装表中精确 Debug APK，按生产入口完成：选真实鱼照 → 识鱼 → 确认 Mask 与轮廓实际可见 → Result 编辑、保存及读回 → 生产导出并打开同一次 Attempt ZIP；随后执行 Mask 不可用路径并确认 Result 仍可用。回传原始 ZIP、轮廓截图和设备/API/APK 身份后再关闭 `DEVICE_QA_PENDING`。不要以主机测试、AndroidTest 编译、Gradle CI 或“draw submitted”替代物理呈现证据。
+
+## Exact-head Admission、CI 与设备派发
+
+- 在 Main 检查点 `f9346711b33baa26e5b798823116a1ca6c1ecfaa` 上，唯一 Admission 入口通过；GitHub control-plane run `48715113760` 与 Android CI run `48715113693` 均为 `success`。Android CI 的单测、AndroidTest APK 编译、Debug APK、Lint、Release Kotlin 编译和 exact-source APK pair 上传步骤通过。API36 KVM job 按基础设施条件跳过。
+- 为争取自托管设备执行，workflow_dispatch runs `48715141208`、`48719203274`、`48721325631` 都完成了构建；三次 `recognition-result-handoff-api36-physical` job 均为 `skipped`，没有开始 Instrumentation，也没有 runner 设备身份、屏幕截图或 Evidence ZIP。CI 构建成功不计作 App 业务实跑。
+- 当前 Cloud 容器 `adb devices -l` 为空，`/dev/kvm` 与 `/dev/bus/usb` 不存在。实际 App 入口、Mask 不可用入口和同一 Attempt Evidence ZIP 均保持 **`DEVICE_QA_PENDING`**。
