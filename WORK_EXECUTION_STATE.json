@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "GOAL_BASELINE_AUDIT",
+  "stage": "KF00_IMPLEMENTATION_CI_AND_VISUAL_EVIDENCE",
   "status": "RUNNING",
-  "source_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
-  "checkpoint_updated_at": "2026-12-13T02:14:17+08:00",
-  "next_action": "Complete frozen KF00/KF01 contract and production-path baseline audit; preserve camera and home behavior. Record unavailable device/emulator validation separately. Production visual edits are authorized because the exact Main admission passed.",
+  "source_sha": "757fb760738c51dcd13a113c995eff10672dfcaf",
+  "checkpoint_updated_at": "2026-12-13T04:11:01+08:00",
+  "next_action": "Run exact-head Android build and KF00 runtime visual evidence for 757fb760738c51dcd13a113c995eff10672dfcaf; proceed to KF01 only after the KF00 phase gate is accepted.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
+    "exact_head": "757fb760738c51dcd13a113c995eff10672dfcaf",
     "status": "RUNNING",
-    "stage": "GOAL_BASELINE_AUDIT"
+    "stage": "KF00_IMPLEMENTATION_CI_AND_VISUAL_EVIDENCE"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -909,6 +909,24 @@
       "device_baseline": "NOT_RUN_INFRA_UNAVAILABLE: Android SDK, adb, emulator and /dev/kvm are not available in selected Work environment.",
       "android_ci_run_id": 49008020146,
       "android_ci_status_at_checkpoint": "pending"
+    },
+    "production_visual_alignment_checkpoint": {
+      "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+      "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
+      "kf00_product_sha": "757fb760738c51dcd13a113c995eff10672dfcaf",
+      "kf00_status": "IMPLEMENTED_ANDROID_CI_AND_RUNTIME_VISUAL_PENDING",
+      "kf00_local_static_checks": {
+        "kf00_asset_verifier": "PASS",
+        "kf01_asset_verifier": "PASS",
+        "normal_home_runtime_contract": "PASS",
+        "lake_glass_packaging": "PASS",
+        "android_module_boundaries": "PASS",
+        "control_plane_admission_at_baseline": "PASS"
+      },
+      "local_gradle": "BLOCKED_NETWORK_UNREACHABLE_WHILE_FETCHING_GRADLE_9_3_1",
+      "kf00_production_runtime_test": "PENDING_EXACT_HEAD_ANDROID_RUNTIME",
+      "kf00_screenshot_diff": "PENDING_PRODUCTION_SCREENSHOT",
+      "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
     }
   }
 }
