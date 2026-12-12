@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 gate_test_classes() {
-  printf '%s\n' 'com.yujian.ai.ui.home.GeminiNormalHomeResponsiveTest'
+  printf '%s\n' 'com.yujian.ai.ui.home.GeminiNormalHomeResponsiveTest,com.yujian.ai.ui.home.Kf00FrozenBackgroundRuntimeTest'
 }
 
 gate_instrumentation_timeout_seconds() {
@@ -372,16 +372,18 @@ gate_collect_evidence() {
     runtime_set_failure "EVIDENCE" "GEMINI_COMPOSE_PROFILE_EVIDENCE_NOT_RETRIEVED"
     return "$EXIT_FAIL_EVIDENCE"
   fi
-  if ! python3 "$SCRIPT_DIR/android_runtime/validate_nh01_gemini_evidence.py" "$compose_root" \
+  if ! python3 "$SCRIPT_DIR/android_runtime/validate_kf00_visual_runtime_evidence.py" "$compose_root" \
       > "$output/gemini_required_reports_validation.log" 2>&1; then
     cat "$output/gemini_required_reports_validation.log" >&2
     runtime_set_failure "EVIDENCE" "GEMINI_REQUIRED_REPORT_VALIDATION_FAILED"
     return "$EXIT_FAIL_EVIDENCE"
   fi
   local report="$YUJIAN_EVIDENCE_DIR/Gemini_NH01_Responsive_Runtime_Report_V3.json"
-  python3 - "$report" "$BUILD_SHA" "$bounds_1920" "$bounds_2340" "$bounds_720" <<'PY'
+  python3 - "$report" "$BUILD_SHA" "$bounds_1920" "$bounds_2340" "$bounds_720" \
+    "$compose_root/compose-simulation/gemini_responsive_compose_report.json" <<'PY'
 import json, pathlib, sys
-output, source_sha, bounds_1920, bounds_2340, bounds_720 = sys.argv[1:]
+output, source_sha, bounds_1920, bounds_2340, bounds_720, compose_report_path = sys.argv[1:]
+compose_report = json.loads(pathlib.Path(compose_report_path).read_text(encoding="utf-8"))
 payload = {
     "schema": "NH01_GEMINI_RESPONSIVE_RUNTIME_REPORT_V3",
     "source_commit": source_sha,
@@ -390,10 +392,17 @@ payload = {
         {"profile": "API28_1080x2340", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "display_size_override": True, "bounds_status": bounds_2340},
         {"profile": "API28_720x1280", "execution_mode": "ANDROID_EMULATOR_DISPLAY_OVERRIDE", "status": "CAPTURED", "display_size_override": True, "density_dpi": 320, "bounds_status": bounds_720},
     ],
-    "compose_constraint_simulation": {"report": "compose-simulation/compose-simulation/gemini_responsive_compose_report.json", "status": "PASS", "profiles": 15},
+    "compose_constraint_simulation": {
+        "report": "compose-simulation/compose-simulation/gemini_responsive_compose_report.json",
+        "status": "PASS",
+        "profiles": compose_report["profile_count"],
+        "required_viewport_matrix_dp": compose_report["required_viewport_matrix_dp"],
+        "required_font_scales": compose_report["required_font_scales"],
+        "execution_mode": compose_report["mode"],
+    },
     "avatar_transitions": {"report": "compose-simulation/avatar/gemini_avatar_transition_report.json", "status": "PASS"},
     "finite_carousel": {"report": "compose-simulation/compose-simulation/carousel/gemini_catch_carousel_count_report.json", "status": "PASS", "cases": [0, 1, 2, 3, 10]},
-    "reference_business_fixture": {"species_count": 3, "catch_count": 3, "record_days": 1, "species_name": "草鱼", "length_cm": 42.6, "weight_kg": 1.28, "location": "浙江 · 千岛湖", "fish_photo_source": "home_normal/fish_record/sample_recent_catch.jpg"},
+    "reference_business_fixture": {"species_count": 3, "catch_count": 3, "record_days": 1, "species_name": "草鱼", "length_cm": 42.6, "weight_kg": 1.28, "location": "浙江 · 千岛湖", "fish_photo_source": "home_normal/fish_record/sample_recent_catch.jpg", "fish_photo_usage": "TEST_FIXTURE_ONLY", "production_fish_photo_source": "FishRecord.photoUri"},
     "physical_screenshot_business_state_verified_by": "Android UIAutomator hierarchy text on all three captures",
     "frozen_pixel_parity": "NOT_CLAIMED_INTENTIONAL_GEMINI_V3_LAYOUT",
     "visual_review": "PENDING_SEPARATE_REVIEW",

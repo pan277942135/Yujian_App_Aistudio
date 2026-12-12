@@ -60,6 +60,11 @@ on:
         required: false
         default: false
         type: boolean
+      run_kf00_visual_runtime:
+        description: Run KF00 V2.1 production screenshot and eight-size responsive runtime evidence
+        required: false
+        default: false
+        type: boolean
       runtime_backend:
         description: API 28 emulator runner for exact-head runtime validation
         required: false
@@ -1429,7 +1434,7 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff != true || inputs.run_kf00_visual_runtime == true) }}
     needs: build
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1444,6 +1449,10 @@ jobs:
           - gate: normal-home-v1
             api_level: 28
             required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: gemini-home-v2
+            api_level: 28
+            required: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
           - gate: recognition-frozen
             api_level: 28
@@ -1537,7 +1546,7 @@ jobs:
           cp build/runtime-apks/apk_model_trace.json "evidence/runtime/${{ matrix.gate }}/apk_model_trace.json"
 
       - name: Install runtime parity dependencies
-        if: ${{ matrix.gate == 'recognition-frozen' || matrix.gate == 'camera-runtime-v1' || matrix.gate == 'empty-home-v2' || matrix.gate == 'normal-home-v1' || matrix.gate == 'login-v2' || matrix.gate == 'fish-guide-v1' || (matrix.gate == 'runtime-parity' && github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        if: ${{ matrix.gate == 'recognition-frozen' || matrix.gate == 'camera-runtime-v1' || matrix.gate == 'empty-home-v2' || matrix.gate == 'normal-home-v1' || matrix.gate == 'gemini-home-v2' || matrix.gate == 'login-v2' || matrix.gate == 'fish-guide-v1' || (matrix.gate == 'runtime-parity' && github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
