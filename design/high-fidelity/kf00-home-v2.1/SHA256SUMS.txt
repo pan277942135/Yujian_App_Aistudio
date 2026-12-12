@@ -34,7 +34,7 @@ be384a5f8185d36137dff2b7e0ccef704705e44e512cd2139968414eabd6e24e  design/high-fi
 55a3370b943f71ce722ff77ad3e673cec9d569ceca2d6ef76d32fbbae9187e31  design/high-fidelity/kf00-home-v2.1/reports/source_asset_audit.md
 741e4da2d807fe775e04e1395f7f0b6e2b7b9531bb01d8105b14507b61f638a6  design/high-fidelity/kf00-home-v2.1/reports/source_asset_gap_report.md
 0970fe434ac7cf546b912a8733b9bfecca46569d3a4a7a4097769b06bfb0fbce  design/high-fidelity/kf00-home-v2.1/reports/visual_fidelity_report.md
-bd9a34608d24280b15d178e689abb73f3ab085ba98a1f6502150e6e051231b29  design/high-fidelity/kf00-home-v2.1/source/source_asset_manifest.json
+2f194b84e37992a3d3b3a7a734e660c3398fefa6890924c6dbbca63d93c93e0e  design/high-fidelity/kf00-home-v2.1/source/source_asset_manifest.json
 bf61fe12f76d627fc8d39a6e1921965e4c5b2273ca9426378bc53c16202ae377  design/high-fidelity/kf00-home-v2.1/tools/build_asset_docs.py
 33193e2041ea3be8c991171b41be5fec8f35b658e8a24f48f60877ac97f4bde3  design/high-fidelity/kf00-home-v2.1/tools/render_kf00.py
 ae3337e5ae362bf1fad83355272ff595b58aae13d7a7ac67617f6f3161fa0c07  design/high-fidelity/kf00-home-v2.1/tools/requirements.txt

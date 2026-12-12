@@ -81,19 +81,9 @@
       "runtime_binding": "DESIGN_HANDOFF_UPDATED__PRODUCTION_BINDING_NOT_CHANGED"
     },
     "avatar_reference": {
-      "status": "NOT_PACKAGED_PUBLIC",
-      "source": "flattened home reference screenshot",
-      "crop_xyxy": [
-        772,
-        91,
-        864,
-        183
-      ],
-      "losses": [
-        "low resolution",
-        "screenshot compression",
-        "not an original avatar"
-      ]
+      "status": "NOT_USED__NO_SCREENSHOT_CROP",
+      "source": "authenticated profile avatar media at runtime",
+      "rule": "The personal avatar shown in the flattened KF00 reference is not a reusable asset. REAL profile media comes from account data; DEFAULT uses NH07; GUEST uses its separate asset."
     },
     "catch_photo": {
       "source": "USER_UPLOADED_FISH_RECORD_PHOTO",
@@ -244,10 +234,6 @@
       "asset": "assets/avatar/default_avatar_fallback.png",
       "status": "RETAINED_LEGACY__NOT_KF00_DEFAULT",
       "sha256": "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528"
-    },
-    "profile_avatar_media_reference": {
-      "status": "RUNTIME_ONLY__NOT_CROPPED_FROM_SCREENSHOT",
-      "rule": "The reference screenshot personal avatar is not a reusable source asset; real profile media is supplied by account data"
     },
     "legacy_repository_catch_sample": {
       "source": "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
