@@ -37,6 +37,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yujian.ai.catches.CatchStatistics
 import com.yujian.ai.catches.RemoteCatch
+import com.yujian.ai.R
 import com.yujian.ai.ui.adaptive.SafeDrawingInsetsDp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -125,12 +127,22 @@ class GeminiNormalHomeResponsiveTest {
             .assertTextEquals("42.6 cm · 1.28 kg")
 
         val profiles = buildList {
-            listOf(320 to 480, 360 to 640, 390 to 844, 430 to 932, 480 to 840, 600 to 960).forEach { (width, height) ->
-                listOf(1.0f, 1.3f, 1.5f).forEach { scale ->
+            listOf(
+                320 to 568, 360 to 640, 360 to 720, 360 to 800,
+                393 to 873, 412 to 915, 480 to 960, 600 to 960,
+            ).forEach { (width, height) ->
+                listOf(1.0f, 1.15f).forEach { scale ->
                     add(Profile(width, height, scale, "${width}x${height}-font-${scaleToken(scale)}"))
                 }
             }
-        }
+            // Keep the earlier short-window and large-font stress coverage.
+            listOf(320 to 480, 360 to 640, 390 to 844, 430 to 932, 480 to 840, 600 to 960)
+                .forEach { (width, height) ->
+                    listOf(1.0f, 1.3f, 1.5f).forEach { scale ->
+                        add(Profile(width, height, scale, "${width}x${height}-font-${scaleToken(scale)}"))
+                    }
+                }
+        }.distinctBy { Triple(it.widthDp, it.heightDp, it.fontScale) }
         val profileResults = JSONArray()
 
         profiles.forEachIndexed { index, window ->
@@ -278,7 +290,7 @@ class GeminiNormalHomeResponsiveTest {
             assertTrue("camera art must be centered in its target ${window.name}", cameraCenterDistance <= 2f)
             assertTrue("CTA label and camera may not overlap ${window.name}", ctaLabel.bottom <= camera.top + 1f)
             assertTrue("camera must remain above the bottom safe inset ${window.name}", camera.bottom <= root.bottom - 24f + 1f)
-            if (window.name == "320x480-font-1_0") {
+            if (window.name == "320x480-font-1") {
                 assertTrue("320×480 main card must retain a useful visible size: $activeCard", activeCard.width() >= 145f)
                 assertTrue("320×480 main card metadata should fit without scrolling", initiallyVisible)
                 assertTrue(
@@ -475,12 +487,18 @@ class GeminiNormalHomeResponsiveTest {
             put("schema", "NH01_GEMINI_RESPONSIVE_COMPOSE_REPORT_V3")
             put("test", "GeminiNormalHomeResponsiveTest.responsiveWindowAndFontScaleMatrixKeepsSectionsAndActionsUsable")
             put("mode", "COMPOSE_CONSTRAINT_SIMULATION")
+            put("page_visual_authority", "KF00 V2.1")
+            put("required_viewport_matrix_dp", JSONArray().put("320x568").put("360x640").put("360x720")
+                .put("360x800").put("393x873").put("412x915").put("480x960").put("600x960"))
+            put("required_font_scales", JSONArray().put(1.0).put(1.15))
             put("device_api_level", Build.VERSION.SDK_INT)
             put("device_capture", "NOT_RUN_BY_THIS_TEST")
             put("business_fixture", JSONObject().put("species_count", 3).put("catch_count", 3).put("record_days", 1)
                 .put("first_catch", "草鱼").put("length_cm", 42.6).put("weight_kg", 1.28).put("location", "浙江 · 千岛湖"))
             put("fish_photo_source", "home_normal/fish_record/sample_recent_catch.jpg")
-            put("fish_photo_render_mode", "FIT_WITH_BLURRED_BACKGROUND")
+            put("fish_photo_usage", "TEST_FIXTURE_ONLY")
+            put("production_fish_photo_source", "FishRecord.photoUri")
+            put("fish_photo_render_mode", "CONTAIN_FULL_ORIGINAL_FISH")
             put("profiles", profileResults)
             put("horizontal_pager_swipe", "PASS")
             put("profile_count", profiles.size)
@@ -707,6 +725,14 @@ class GeminiNormalHomeResponsiveTest {
     @Test
     fun approvedAvatarFallbackAndAccountTransitionsNeverRetainOldAvatar() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val nh07Hash = context.resources.openRawResource(R.drawable.nh07_default_avatar_3x_192).use {
+            sha256Hex(it.readBytes())
+        }
+        val guestHash = context.assets.open("normal_home_runtime_v1/avatar/guest_avatar.png").use {
+            sha256Hex(it.readBytes())
+        }
+        assertEquals("frozen NH07 runtime asset hash", "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2", nh07Hash)
+        assertEquals("independent Guest asset hash", "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b", guestHash)
         val output = File(requireNotNull(context.getExternalFilesDir(null)), "nh01-gemini-v3/avatar")
             .apply { mkdirs() }
         val userAvatar = avatarFixture(context.cacheDir, "gemini-user-a.png", android.graphics.Color.MAGENTA)
@@ -716,6 +742,7 @@ class GeminiNormalHomeResponsiveTest {
         val loginClicks = AtomicInteger()
 
         compose.setContent {
+            val avatarAssets = rememberGeminiNormalHomeRuntimeAssets()
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.0f)) {
                 Box(Modifier.requiredSize(390.dp, 844.dp)) {
                     GeminiNormalHomeContent(
@@ -732,7 +759,7 @@ class GeminiNormalHomeResponsiveTest {
                         onProfileClick = { profileClicks.incrementAndGet() },
                         onCatchClick = {},
                         motionState = rememberHomeMotionState(),
-                        runtimeAssets = null,
+                        runtimeAssets = avatarAssets,
                         safeInsets = SafeDrawingInsetsDp(top = 24.dp, bottom = 24.dp),
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -760,29 +787,33 @@ class GeminiNormalHomeResponsiveTest {
         }
         assertEquals(0, compose.onAllNodesWithTag("gemini-home-remote-avatar", useUnmergedTree = true)
             .fetchSemanticsNodes().size)
-        compose.onNodeWithTag("gemini-home-default-avatar-mist", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).assertIsDisplayed()
         val fallback = compose.onNodeWithTag("gemini-home-avatar-visual", useUnmergedTree = true)
             .captureToImage().asAndroidBitmap()
         val buttonBounds = bounds("gemini-home-avatar-button")
         val visualBounds = bounds("gemini-home-avatar-visual")
         assertTrue("avatar action target must be at least 48dp", buttonBounds.width() >= 48f && buttonBounds.height() >= 48f)
         assertTrue("avatar visual must stay within its independent action target", visualBounds.isInside(buttonBounds))
-        assertTrue("avatar artwork must stay within frozen 36-40dp", visualBounds.width() in 36f..40.1f)
-        compose.onNodeWithTag("gemini-home-avatar-outline", useUnmergedTree = true).assertIsDisplayed()
-        val fallbackPixels = fallback.asImageBitmap().toPixelMap()
-        val centerPixel = fallbackPixels[fallbackPixels.width / 2, fallbackPixels.height / 2]
-        val cornerPixel = fallbackPixels[0, 0]
-        val edgeDistance = kotlin.math.abs(centerPixel.red - cornerPixel.red) +
-            kotlin.math.abs(centerPixel.green - cornerPixel.green) + kotlin.math.abs(centerPixel.blue - cornerPixel.blue)
-        assertTrue("avatar visual must retain its circular edge boundary", edgeDistance > 0.08f)
-        val fallbackFile = File(output, "gemini_signed_in_failed_avatar_fallback.png")
+        assertTrue("avatar artwork matches frozen 42dp", visualBounds.width() in 41.9f..42.1f)
+        assertEquals("NH07 carries its own rim; no second outline is drawn", 0,
+            compose.onAllNodesWithTag("gemini-home-avatar-outline", useUnmergedTree = true).fetchSemanticsNodes().size)
+        val fallbackFile = File(output, "kf00_nh07_failed_avatar_fallback.png")
         fallbackFile.outputStream().use { assertTrue(fallback.compress(Bitmap.CompressFormat.PNG, 100, it)) }
 
         auth.value = AvatarProfile(isLoggedIn = false, avatarUrl = null)
-        compose.waitForIdle()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("gemini-home-avatar-guest", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(0, compose.onAllNodesWithTag("gemini-home-remote-avatar", useUnmergedTree = true)
             .fetchSemanticsNodes().size)
-        compose.onNodeWithTag("gemini-home-default-avatar-mist", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("gemini-home-avatar-guest", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("Guest never falls back to NH07", 0,
+            compose.onAllNodesWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).fetchSemanticsNodes().size)
+        val guest = compose.onNodeWithTag("gemini-home-avatar-visual", useUnmergedTree = true)
+            .captureToImage().asAndroidBitmap()
+        val guestFile = File(output, "kf00_independent_guest_avatar.png")
+        guestFile.outputStream().use { assertTrue(guest.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
             .assertHasClickAction().performClick()
         compose.runOnIdle {
@@ -791,26 +822,32 @@ class GeminiNormalHomeResponsiveTest {
         }
 
         val report = JSONObject().apply {
-            put("schema", "NH01_GEMINI_AVATAR_TRANSITION_REPORT_V3")
+            put("schema", "KF00_NH07_AVATAR_TRANSITION_REPORT_V1")
             put("mode", "COMPOSE_CONSTRAINT_SIMULATION")
-            put("avatar_visual_contract", "NH01_AVATAR_VISUAL_V1_1")
-            put("avatar_visual_source", "COMPOSE_MIST_GLASS_LINE_ART")
+            put("avatar_visual_contract", "NH07_DEFAULT_AVATAR_V1")
+            put("avatar_visual_source", "NH07_RUNTIME_RESOURCE")
+            put("nh07_runtime_sha256", nh07Hash)
+            put("guest_asset_source", "normal_home_runtime_v1/avatar/guest_avatar.png")
+            put("guest_asset_sha256", guestHash)
             put("legacy_avatar_asset_retained", "drawable/normal_home_default_avatar_v2.png")
             put("legacy_avatar_asset_sha256", "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528")
-            put("avatar_visual_crop", "CIRCLE_CLIP_0_8DP_BORDER")
+            put("avatar_visual_crop", "FIT_PRESERVE_ALPHA_NO_ADDITIONAL_RING")
             put("avatar_visual_bounds_dp", visualBounds.toJson())
             put("avatar_button_bounds_dp", buttonBounds.toJson())
             put("user_avatar_load", "PASS")
-            put("user_avatar_failure_fallback", "PASS")
+            put("user_avatar_failure_fallback", "NH07_PASS")
+            put("guest_avatar_independent_asset", "PASS")
             put("account_switch_clears_previous_avatar", "PASS")
             put("logout_clears_previous_avatar", "PASS")
             put("guest_click", "LOGIN_PASS")
             put("signed_in_click", "PROFILE_PASS")
             put("avatar_screenshot", fallbackFile.name)
+            put("guest_screenshot", guestFile.name)
         }
         File(output, "gemini_avatar_transition_report.json").writeText(report.toString(2))
         Log.i("GEMINI_HOME_AVATAR_TRANSITIONS", report.toString())
         fallback.recycle()
+        guest.recycle()
         userAvatar.delete()
     }
 
@@ -1045,7 +1082,11 @@ class GeminiNormalHomeResponsiveTest {
         put("height", height())
     }
 
-    private fun scaleToken(scale: Float): String = String.format(Locale.US, "%.1f", scale).replace('.', '_')
+    private fun scaleToken(scale: Float): String =
+        String.format(Locale.US, "%.2f", scale).trimEnd('0').trimEnd('.').replace('.', '_')
+
+    private fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
 
     private data class Profile(val widthDp: Int, val heightDp: Int, val fontScale: Float, val name: String)
 

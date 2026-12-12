@@ -26,8 +26,9 @@ internal data class NormalHomeRuntimeAssets(
     override val cameraBreathGlow: Bitmap,
 ) : HomeCameraRasterAssets
 
-/** Gemini runtime bundle intentionally excludes the retired guest illustration. */
+/** Gemini uses the same dedicated Guest asset as the preserved Normal Home implementation. */
 internal data class GeminiNormalHomeRuntimeAssets(
+    val guestAvatar: Bitmap,
     val fishCardGradient: Bitmap,
     val fishCardOutline: Bitmap,
     val fishCardShadow: Bitmap,
@@ -71,6 +72,7 @@ private fun loadNormalHomeRuntimeAssets(context: Context): NormalHomeRuntimeAsse
 
 private fun loadGeminiNormalHomeRuntimeAssets(context: Context): GeminiNormalHomeRuntimeAssets =
     GeminiNormalHomeRuntimeAssets(
+        guestAvatar = decodeNormalHomeAsset(context, "avatar/guest_avatar.png"),
         fishCardGradient = decodeNormalHomeAsset(context, "fish_card/fish_card_gradient.png"),
         fishCardOutline = decodeNormalHomeAsset(context, "fish_card/fish_card_outline.png"),
         fishCardShadow = decodeNormalHomeAsset(context, "fish_card/fish_card_shadow.png"),

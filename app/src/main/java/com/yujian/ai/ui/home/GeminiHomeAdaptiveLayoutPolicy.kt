@@ -358,8 +358,8 @@ internal fun geminiHomeHeroFooterPaddingHorizontal(cardWidthDp: Float): Float {
     return (cardWidthDp * 0.074f).coerceIn(12f, 20f)
 }
 
-/** NH01 Avatar Visual V1.1: based on safe width, never on tall-window height. */
+/** KF00 V2.1 avatar uses the frozen 42dp standard visual and contracts on narrow screens. */
 internal fun geminiHomeAvatarVisualSize(safeWidthDp: Float): Float {
     require(safeWidthDp > 0f)
-    return (safeWidthDp * 0.10f).coerceIn(36f, 40f)
+    return (safeWidthDp * (42f / 360f)).coerceIn(38f, 42f)
 }

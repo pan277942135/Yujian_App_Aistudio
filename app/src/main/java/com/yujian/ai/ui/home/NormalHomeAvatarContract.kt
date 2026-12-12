@@ -10,8 +10,8 @@ internal enum class NormalHomeAvatarState {
 
 /**
  * A remote avatar is rendered only for an authenticated profile with a URL.
- * While loading it uses the same local V2 image as its placeholder; a failed
- * request falls back to that image without a blank or intermediate icon.
+ * While loading and after failure the active KF00 page uses the NH07 default;
+ * Guest remains a separate runtime asset.
  */
 internal fun normalHomeAvatarState(
     isLoggedIn: Boolean,

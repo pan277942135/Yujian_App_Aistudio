@@ -1,7 +1,6 @@
 package com.yujian.ai.ui.home
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +32,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,12 +46,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,11 +81,11 @@ import com.yujian.ai.presentation.PresentationSanitizer
 import com.yujian.ai.presentation.presentationSpeciesName
 import com.yujian.ai.presentation.sanitizeOptionalText
 import com.yujian.ai.ui.adaptive.SafeDrawingInsetsDp
-import com.yujian.ai.ui.components.AssetImage
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.components.RemoteImageRuntimeProbe
+import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
 import com.yujian.ai.ui.designsystem.color.YuJianColors
-import com.yujian.ai.ui.designsystem.lakeglass.LakeGlassBackgroundHost
+import com.yujian.ai.ui.designsystem.Kf00Kf01FrozenGlobalBackground
 import com.yujian.ai.ui.designsystem.components.YuJianHeroCard
 import com.yujian.ai.ui.designsystem.components.YuJianHeroDecoration
 import com.yujian.ai.ui.designsystem.components.YuJianHeroVariant
@@ -111,10 +108,7 @@ private data class GeminiHomePagerSnapObservation(
     val isScrollInProgress: Boolean,
     val offsetFraction: Float,
 )
-// NH01_AVATAR_VISUAL_V1_1: frozen mist glass and lake-ink profile illustration.
-private val GeminiMistAvatarFill = Color(0xFFEEF3F2).copy(alpha = 0.36f)
-private val GeminiMistAvatarBorder = Color.White.copy(alpha = 0.48f)
-private val GeminiMistAvatarInk = Color(0xFF214454)
+// KF00 V2.1 routes signed-in defaults to the frozen NH07 asset.
 
 /** Test-visible layout signal; the UI does not announce this as accessibility copy. */
 internal val GeminiHomeTextHasVisualOverflow = SemanticsPropertyKey<Boolean>("GeminiHomeTextHasVisualOverflow")
@@ -168,6 +162,7 @@ internal fun GeminiNormalHomeContent(
         val safeHeight = (maxHeight - safeInsets.top - safeInsets.bottom).coerceAtLeast(1.dp)
         val fontScale = LocalDensity.current.fontScale
         val exactM01Exception = maxWidth.value == 320f && maxHeight.value == 480f && fontScale == 1f
+        val contentMaxWidth = if (maxWidth >= 600.dp) 480.dp else 440.dp
         val layoutSpec = remember(safeWidth, safeHeight, fontScale, layoutVariant, exactM01Exception) {
             resolveGeminiHomeLayoutSpec(
                 safeWidthDp = safeWidth.value,
@@ -184,7 +179,7 @@ internal fun GeminiNormalHomeContent(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().testTag("gemini-layer-bg-scenic-group")) {
                 Box(Modifier.fillMaxSize().testTag("gemini-layer-bg-mountain-mist")) {
-                    LakeGlassBackgroundHost(
+                    Kf00Kf01FrozenGlobalBackground(
                         modifier = Modifier.fillMaxSize().testTag("gemini-home-background")
                             .captureGeminiHomeBounds("gemini-home-background"),
                     )
@@ -197,7 +192,7 @@ internal fun GeminiNormalHomeContent(
                     .testTag("gemini-home-content"),
             ) {
                 GeminiTopSection(
-                    modifier = Modifier.captureHomeExit().widthIn(max = 560.dp).fillMaxWidth()
+                    modifier = Modifier.captureHomeExit().widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally),
                     safeWidth = safeWidth,
                     safeHeight = safeHeight,
@@ -212,6 +207,7 @@ internal fun GeminiNormalHomeContent(
                     resolveImageUrl = resolveImageUrl,
                     accessToken = accessToken,
                     avatarSize = avatarSize,
+                    guestAvatar = runtimeAssets?.guestAvatar,
                     brandToStatsGap = layoutSpec.brandToStatsGap ?: clampDp(safeHeight.value * 0.042f, 18f, 34f),
                     onLoginClick = onLoginClick,
                     onProfileClick = onProfileClick,
@@ -220,7 +216,7 @@ internal fun GeminiNormalHomeContent(
                     onRecordDaysClick = onRecordDaysClick,
                 )
                 GeminiMiddleSection(
-                    modifier = Modifier.weight(1f).captureHomeExit().widthIn(max = 560.dp).fillMaxWidth()
+                    modifier = Modifier.weight(1f).captureHomeExit().widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
                         .testTag("gemini-home-middle-section")
                         .captureGeminiHomeBounds("gemini-home-middle-section"),
@@ -237,7 +233,7 @@ internal fun GeminiNormalHomeContent(
                     onCatchClick = onCatchClick,
                 )
                 GeminiFooterSection(
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                    modifier = Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally),
                     safeWidth = safeWidth,
                     safeHeight = safeHeight,
@@ -270,6 +266,7 @@ private fun GeminiTopSection(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
+    guestAvatar: android.graphics.Bitmap?,
     brandToStatsGap: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -279,10 +276,10 @@ private fun GeminiTopSection(
 ) {
     // Keep a stable status-area buffer; the policy bounds the header-to-stats
     // gap. System safe insets are already applied by the parent.
-    val horizontalInset = clampDp(safeWidth.value * 0.075f, 24f, 40f)
+    val horizontalInset = clampDp(safeWidth.value * (32f / 360f), 24f, 40f)
     val avatarTargetSize = maxOf(48.dp, avatarSize + 4.dp)
-    val brandWidth = clampDp(safeWidth.value * (155f / 1080f), 46f, 70f)
-    val brandHeight = brandWidth * (80f / 155f)
+    val brandWidth = clampDp(safeWidth.value * (76f / 360f), 66f, 76f)
+    val brandHeight = 27.dp
 
     Column(
         modifier = modifier.testTag("gemini-home-top-section")
@@ -300,7 +297,7 @@ private fun GeminiTopSection(
             Image(
                 painter = painterResource(R.drawable.brand_title_primary),
                 contentDescription = "渔见",
-                modifier = Modifier.width(brandWidth).height(brandHeight)
+                modifier = Modifier.width(brandWidth).height(brandHeight).offset(y = (-4.5).dp)
                     .testTag("gemini-home-brand-title")
                     .captureGeminiHomeBounds("gemini-home-brand-title"),
                 contentScale = ContentScale.Fit,
@@ -311,6 +308,7 @@ private fun GeminiTopSection(
                 resolveImageUrl = resolveImageUrl,
                 accessToken = accessToken,
                 avatarSize = avatarSize,
+                guestAvatar = guestAvatar,
                 touchTargetSize = avatarTargetSize,
                 onLoginClick = onLoginClick,
                 onProfileClick = onProfileClick,
@@ -321,8 +319,8 @@ private fun GeminiTopSection(
             statistics = statistics,
             catches = catches,
             isResolving = isResolving,
-            valueFontSize = responsiveSp(safeHeight, safeWidth, 0.03f, 17f, 21f),
-            labelFontSize = responsiveSp(safeHeight, safeWidth, 0.019f, 11f, 13f),
+            valueFontSize = responsiveSp(safeHeight, safeWidth, 0.035f, 20f, 28f),
+            labelFontSize = responsiveSp(safeHeight, safeWidth, 0.0175f, 12f, 14f),
             dividerHeight = 26.dp,
             onSpeciesClick = onSpeciesClick,
             onCatchesClick = onCatchesClick,
@@ -338,6 +336,7 @@ private fun GeminiAvatarButton(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
+    guestAvatar: android.graphics.Bitmap?,
     touchTargetSize: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -348,7 +347,7 @@ private fun GeminiAvatarButton(
     val description = if (isLoggedIn) "个人中心" else "登录或注册"
     val click = if (isLoggedIn) onProfileClick else onLoginClick
     val stateLabel = when (avatarState) {
-        NormalHomeAvatarState.GUEST_DEFAULT -> "访客默认头像"
+        NormalHomeAvatarState.GUEST_DEFAULT -> "访客头像"
         NormalHomeAvatarState.PROFILE_DEFAULT -> "默认头像"
         NormalHomeAvatarState.PROFILE_LOADING -> "头像加载中"
         NormalHomeAvatarState.PROFILE_IMAGE -> "用户头像"
@@ -367,38 +366,36 @@ private fun GeminiAvatarButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(avatarSize).clip(CircleShape)
-                .background(GeminiMistAvatarFill)
+            modifier = Modifier.size(avatarSize)
+                .align(Alignment.CenterEnd).offset(y = (-1).dp)
                 .testTag("gemini-home-avatar-visual")
                 .captureGeminiHomeBounds("gemini-home-avatar-visual"),
         ) {
-            // NH01-only fallback; the registered legacy V2 bitmap is left untouched.
-            Canvas(Modifier.fillMaxSize().testTag("gemini-home-default-avatar-mist")) {
-                val inkStroke = Stroke(
-                    width = 1.65.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                )
-                drawCircle(
-                    color = GeminiMistAvatarInk,
-                    radius = size.minDimension * 0.12f,
-                    center = Offset(size.width * 0.50f, size.height * 0.36f),
-                    style = inkStroke,
-                )
-                val shoulders = Path().apply {
-                    moveTo(size.width * 0.26f, size.height * 0.77f)
-                    cubicTo(
-                        size.width * 0.26f, size.height * 0.62f,
-                        size.width * 0.34f, size.height * 0.57f,
-                        size.width * 0.50f, size.height * 0.57f,
+            if (avatarState == NormalHomeAvatarState.GUEST_DEFAULT) {
+                val guestBitmap = guestAvatar
+                if (guestBitmap != null) {
+                    Image(
+                        bitmap = guestBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-guest"),
+                        contentScale = ContentScale.Fit,
                     )
-                    cubicTo(
-                        size.width * 0.66f, size.height * 0.57f,
-                        size.width * 0.74f, size.height * 0.62f,
-                        size.width * 0.74f, size.height * 0.77f,
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = GeminiHomeVisualNavy.copy(alpha = 0.62f),
+                        modifier = Modifier.align(Alignment.Center).size(24.dp)
+                            .testTag("gemini-home-guest-avatar-loading-placeholder"),
                     )
                 }
-                drawPath(path = shoulders, color = GeminiMistAvatarInk, style = inkStroke)
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-nh07"),
+                    contentScale = ContentScale.Fit,
+                )
             }
             if (avatarState == NormalHomeAvatarState.PROFILE_LOADING ||
                 avatarState == NormalHomeAvatarState.PROFILE_IMAGE
@@ -416,12 +413,14 @@ private fun GeminiAvatarButton(
                     )
                 }
             }
-            // Draw last to keep the quiet outline visible over real user photos.
-            Box(
-                Modifier.fillMaxSize()
-                    .border(0.8.dp, GeminiMistAvatarBorder, CircleShape)
-                    .testTag("gemini-home-avatar-outline"),
-            )
+            if (avatarState == NormalHomeAvatarState.PROFILE_LOADING) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(6.dp)
+                        .background(Color.White.copy(alpha = 0.9f), CircleShape)
+                        .border(1.dp, GeminiHomeVisualNavy.copy(alpha = 0.42f), CircleShape)
+                        .testTag("gemini-home-avatar-loading-indicator"),
+                )
+            }
         }
     }
 }
@@ -540,7 +539,7 @@ private fun GeminiMiddleSection(
     onCatchClick: (String) -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val titleFontSize = responsiveSp(safeHeight, safeWidth, 0.027f, 16f, 19f)
+    val titleFontSize = responsiveSp(safeHeight, safeWidth, 0.02625f, 18f, 21f)
     val actionFontSize = responsiveSp(safeHeight, safeWidth, 0.021f, 13f, 15f)
     val titleLineHeight = titleFontSize.value * 1.2f * fontScale
     val headerHeight = maxOf(48.dp, (titleLineHeight + 8f).dp)
@@ -653,7 +652,7 @@ private fun GeminiMiddleSection(
                 ) {
                     Box(
                         Modifier.size(width = cardWidth, height = cardHeight)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(YuJianColors.MistWhite.copy(alpha = 0.26f)),
                     )
                 }
@@ -950,9 +949,9 @@ private fun GeminiCatchCard(
         fontScale = currentFontScale,
         variant = layoutVariant,
     )
-    val speciesSize = responsiveSp(safeHeight, safeWidth, 0.036f, 20f, 26f)
-    val measurementSize = responsiveSp(safeHeight, safeWidth, 0.023f, 13f, 16f)
-    val metadataSize = responsiveSp(safeHeight, safeWidth, 0.019f, 11f, 13f)
+    val speciesSize = responsiveSp(safeHeight, safeWidth, 0.0275f, 18f, 22f)
+    val measurementSize = responsiveSp(safeHeight, safeWidth, 0.020f, 14f, 16f)
+    val metadataSize = responsiveSp(safeHeight, safeWidth, 0.0175f, 12f, 14f)
     val footerVerticalPadding = geminiHomeHeroFooterPaddingVertical(cardHeight.value).dp
     val footerHorizontalPadding = if (layoutVariant == GeminiHomeLayoutVariant.ADAPTIVE_V2) {
         // Scale the inner inset continuously so the long metadata line budget gets
@@ -1025,7 +1024,7 @@ private fun GeminiCatchCard(
             if (isActive) "gemini-home-catch-card-${item.id}" else "gemini-home-catch-neighbor-${item.id}",
         ),
         heightOverride = cardHeight,
-        cornerRadius = 14.dp,
+        cornerRadius = 16.dp,
         footerPaddingHorizontal = footerHorizontalPadding,
         footerPaddingVertical = footerVerticalPadding,
         footerContentFillWidth = true,
@@ -1143,12 +1142,13 @@ private fun GeminiCatchCard(
                     authToken = accessToken,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = "${presentationSpeciesName(item.speciesName)} 鱼获照片",
+                    contentScale = ContentScale.Fit,
                     onLoadResult = { loaded ->
                         val status = if (loaded) "READY" else "FALLBACK"
                         imageLoadStatus.value = status
                         RemoteImageRuntimeProbe.recordLoadStatus(item.id, status)
                     },
-                    smartFishPhoto = true,
+                    smartFishPhoto = false,
                     fishPhotoSourceVersion = item.id,
                     placeholder = {
                         Box(
@@ -1166,20 +1166,6 @@ private fun GeminiCatchCard(
             }
         },
     )
-}
-
-@Composable
-private fun GeminiHomeCtaRule(modifier: Modifier) {
-    Canvas(modifier.width(23.dp).height(1.dp)) {
-        val centerY = size.height / 2f
-        drawLine(
-            color = YuJianColors.OnDark.copy(alpha = 0.80f),
-            start = Offset(0f, centerY),
-            end = Offset(size.width, centerY),
-            strokeWidth = 1.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-    }
 }
 
 @Composable
@@ -1209,7 +1195,7 @@ private fun GeminiFooterSection(
     }
     val topPadding = if (adaptiveV2) layoutSpec.footerTopPadding else if (compactViewport) 2.dp else 4.dp
     val gap = if (adaptiveV2) layoutSpec.ctaCameraGap else if (compactViewport) 6.dp else 11.dp
-    val labelSize = responsiveSp(safeHeight, safeWidth, 0.021f, 12f, 14f)
+    val labelSize = responsiveSp(safeHeight, safeWidth, 0.022f, 14f, 17f)
     val horizontalInset = clampDp(safeHeight.value * 0.01f, 8f, 12f)
     val ctaTextOverflow = remember(labelSize) { mutableStateOf(false) }
     val ctaLineCount = remember(labelSize) { mutableStateOf(0) }
@@ -1223,20 +1209,16 @@ private fun GeminiFooterSection(
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         if (!isResolving) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            Box(
                 modifier = Modifier.testTag("gemini-home-cta-decorated-label")
                     .captureGeminiHomeBounds("gemini-home-cta-decorated-label"),
+                contentAlignment = Alignment.Center,
             ) {
-                GeminiHomeCtaRule(
-                    modifier = Modifier.testTag("gemini-home-cta-rule-leading")
-                        .captureGeminiHomeBounds("gemini-home-cta-rule-leading"),
-                )
                 Text(
-                    text = "记录下一条鱼",
+                    text = "拍照识鱼",
                     style = YuJianTypography.body.copy(
                         color = YuJianColors.OnDark.copy(alpha = 0.96f),
+                        fontWeight = FontWeight.Medium,
                         fontSize = labelSize,
                         lineHeight = (labelSize.value * 1.25f).sp,
                     ),
@@ -1259,10 +1241,6 @@ private fun GeminiFooterSection(
                         }
                         .testTag("gemini-home-cta-label")
                         .captureGeminiHomeBounds("gemini-home-cta-label"),
-                )
-                GeminiHomeCtaRule(
-                    modifier = Modifier.testTag("gemini-home-cta-rule-trailing")
-                        .captureGeminiHomeBounds("gemini-home-cta-rule-trailing"),
                 )
             }
         }
@@ -1292,7 +1270,7 @@ private fun GeminiFooterSection(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.normal_home_camera_primary_v1),
+                    painter = painterResource(AIOrbCaptureVisualAssets.HOME_IDLE),
                     contentDescription = null,
                     modifier = Modifier.size(cameraVisualSize).testTag("gemini-home-camera-art")
                         .captureGeminiHomeBounds("gemini-home-camera-art"),
