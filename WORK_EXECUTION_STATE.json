@@ -9,11 +9,11 @@
   "base_sha": "52b04ad27cebd5d8d2dbc22b11d726ed245db06f",
   "phase": "P3",
   "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-  "stage": "KF01_CONTROL_PLANE_ADMISSION",
-  "status": "VALIDATING",
+  "stage": "KF01_ASSET_EXECUTION",
+  "status": "RUNNING",
   "source_sha": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
-  "checkpoint_updated_at": "2026-12-12T16:53:51Z",
-  "next_action": "Run exact-Main KF01 CONTROL_PLANE_ADMISSION at the registered baseline. Do not modify KF01 assets until the gate returns PASS.",
+  "checkpoint_updated_at": "2026-12-12T16:55:49Z",
+  "next_action": "Execute KF01 V2.3 asset decomposition, deterministic composition, eight-size previews, and Android handoff only. Keep CameraX/business production code and KF00 assets untouched.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1"
   ],
@@ -23,8 +23,8 @@
     "phase": "P3",
     "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
     "exact_head": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
-    "status": "VALIDATING",
-    "stage": "KF01_CONTROL_PLANE_ADMISSION"
+    "status": "RUNNING",
+    "stage": "KF01_ASSET_EXECUTION"
   },
   "requested_task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
   "requested_task_title": "渔见AI KF01 拍照识鱼独立视觉资产拆解 × 精确图层合成 × Android响应式交付 V1.0",
@@ -748,7 +748,7 @@
       }
     },
     "kf01_registration": {
-      "status": "REGISTERED_ADMISSION_PENDING",
+      "status": "CONTROL_PLANE_ADMISSION_PASS_ASSET_EXECUTION_READY",
       "task_contract_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
       "task_contract_source": "user-provided attachment 粘贴的文本 (1)(1).txt",
       "task_contract_sha256": "1c1dced6016db471e3aa3d12ed734799b551b2bfbb9297a25465fa815fa63815d",
@@ -771,7 +771,23 @@
       ],
       "feature_matrix_disposition": "UNCHANGED; recognition_flow_v1_2 already registers capture child surface and identify route",
       "project_blockers_preserved": 7,
-      "admission_result": "PENDING",
+      "admission_result": {
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
+        "local_checkpoint_sha": "1d3b9630f6bcc71148602f8405b285ecb41eed89",
+        "github_exact_head_run_id": null,
+        "github_exact_head_status": "NO_WORKFLOW_RUN_RETURNED_FOR_GITHUB_PLUGIN_REF_UPDATE",
+        "components": [
+          "Registry",
+          "Feature Matrix",
+          "Phase / Task State Machine",
+          "Unified Contract",
+          "Project Master State",
+          "Work Execution State",
+          "Source SHA Provenance",
+          "Control Plane Revision Provenance"
+        ],
+        "seven_project_blockers": "PRESERVED_UNCHANGED"
+      },
       "kf01_resource_changes_before_admission": false,
       "frozen_inputs": {
         "visual_master": {

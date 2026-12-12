@@ -135,9 +135,13 @@ runtime_gates:
 
   exact_head:
     sha: f8ee2811f3e8981b07149f86cd93163fd2be334d
-    admission: PENDING_KF01_CONTROL_PLANE_ADMISSION
+    admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
     scope: KF01_STATIC_DESIGN_ASSETS_ONLY
+    admission_checkpoint_sha: 1d3b9630f6bcc71148602f8405b285ecb41eed89
+    github_exact_head_admission: NOT_RUN
+    github_exact_head_sha: null
+    github_exact_head_url: null
     prior_task_completion:
       task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
       source_sha: f88fafd3701afcf1834212d6ab588766d77f17ea
@@ -200,8 +204,8 @@ current_work:
   phase: P3
   task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
   exact_head: f8ee2811f3e8981b07149f86cd93163fd2be334d
-  status: VALIDATING
-  stage: KF01_CONTROL_PLANE_ADMISSION
+  status: RUNNING
+  stage: KF01_ASSET_EXECUTION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -302,8 +306,12 @@ next_actions:
   action: Register the KF01 task after KF00 PASS, update its control-plane baseline, and run exact Main Admission; do not modify KF01 assets before PASS.
 - id: KF01_CONTROL_PLANE_ADMISSION
   owner: Work
-  status: READY
+  status: COMPLETED
   action: Run python scripts/validate_control_plane_admission.py at the KF01 Main state checkpoint; do not edit KF01 assets until CONTROL_PLANE_ADMISSION=PASS.
+- id: KF01_EXECUTE_LAYERED_ASSET_DELIVERY
+  owner: Work
+  status: READY
+  action: Produce KF01 V2.3 independent assets, deterministic 1080x2400 composition, eight responsive previews, and Android/CameraX handoff; keep production code, KF00, model, backend, and APK out of scope.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
