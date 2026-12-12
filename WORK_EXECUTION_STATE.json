@@ -1,33 +1,34 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "work_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
   "control_plane_revision": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
   "base_branch": "main",
-  "base_sha": "52b04ad27cebd5d8d2dbc22b11d726ed245db06f",
-  "phase": "P3",
-  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-  "stage": "KF01_POST_ASSET_ADMISSION",
+  "base_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+  "phase": "P6",
+  "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+  "stage": "GOAL_CONTROL_PLANE_ADMISSION",
   "status": "VALIDATING",
-  "source_sha": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
-  "checkpoint_updated_at": "2026-12-12T18:03:16Z",
-  "next_action": "Run scripts/validate_control_plane_admission.py on the committed KF01 asset checkpoint; keep the seven project blockers unchanged and do not start production visual alignment until Admission passes.",
+  "source_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+  "checkpoint_updated_at": "2026-12-12T18:07:14Z",
+  "next_action": "Run python scripts/validate_control_plane_admission.py on this exact Main checkpoint; do not change KF00/KF01 production pages until KF00_KF01_VISUAL_ADMISSION_PASS.",
   "dependencies": [
-    "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1"
+    "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
+    "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
   ],
   "blockers": [],
   "current_work": {
-    "id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-    "phase": "P3",
-    "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-    "exact_head": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+    "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+    "phase": "P6",
+    "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+    "exact_head": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
     "status": "VALIDATING",
-    "stage": "KF01_POST_ASSET_ADMISSION"
+    "stage": "GOAL_CONTROL_PLANE_ADMISSION"
   },
-  "requested_task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-  "requested_task_title": "渔见AI KF01 拍照识鱼独立视觉资产拆解 × 精确图层合成 × Android响应式交付 V1.0",
+  "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+  "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
   "evidence": {
     "source_lock": {
       "path": "/tmp/aistudio-source-lock-20261210T134724Z",
@@ -844,22 +845,62 @@
         "apk_built": false,
         "camera_runtime_acceptance": "NOT_IN_SCOPE_NOT_CLAIMED",
         "seven_project_blockers_changed": false
-      }
-    },
-    "kf01_post_asset_admission": {
-      "status": "PENDING_AFTER_STATE_CHECKPOINT",
-      "source_checkpoint_sha": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
-      "known_stale_state_attempt": {
-        "result": "CONTROL_PLANE_ADMISSION=FAIL_STALE_WORK_STATE_SOURCE_SHA",
-        "github_run_id": 49006094594,
-        "github_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49006094594",
-        "reason": "The prior Work state source_sha f8ee2811f3e8981b07149f86cd93163fd2be334d predates the KF01 asset commit; post-asset Admission is being rerun from a new state checkpoint."
       },
       "android_ci_run": {
         "run_id": 49006094683,
-        "status": "IN_PROGRESS_AT_CHECKPOINT_CREATION",
+        "status": "success",
         "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49006094683"
       }
+    },
+    "kf01_post_asset_admission": {
+      "status": "CONTROL_PLANE_ADMISSION=PASS",
+      "local_checkpoint_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+      "local_admission_command": "python scripts/validate_control_plane_admission.py",
+      "local_admission_result": "PASS",
+      "github_exact_head_run_id": 49007642503,
+      "github_exact_head_status": "success",
+      "github_exact_head_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49007642503",
+      "static_task_registration_revision": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+      "components": [
+        "Registry",
+        "Feature Matrix",
+        "Phase / Task State Machine",
+        "Unified Contract",
+        "Project Master State",
+        "Work Execution State",
+        "Source SHA Provenance",
+        "Control Plane Revision Provenance"
+      ],
+      "seven_project_blockers": "PRESERVED_UNCHANGED",
+      "superseded_stale_attempt_run_id": 49006094594
+    },
+    "goal_registration": {
+      "status": "REGISTERED_NOT_YET_ADMITTED",
+      "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
+      "task_contract_file": "harness/task_contracts/YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1.md",
+      "task_contract_sha256": "26699736abd87f6f18112cdb7320959d11d159aa3debbffcc399a7d509f2b70c",
+      "static_control_plane_commit": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+      "phase": "P6",
+      "dependencies": [
+        "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
+        "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
+      ],
+      "contract_refs": [
+        "FC-home_normal_v1",
+        "FC-recognition_flow_v1_2",
+        "ANDROID-HOME-CAPTURE-RUNTIME-V2",
+        "RESPONSIVE-LAYOUT-STANDARD-V1",
+        "AI-ORB-CORE-V1",
+        "STATE-EVIDENCE-PROVENANCE"
+      ],
+      "feature_matrix": "UNCHANGED; uses existing home_normal_v1 and recognition_flow_v1_2; no route, feature or journey behavior was added."
+    },
+    "goal_admission": {
+      "status": "PENDING_AFTER_STATE_CHECKPOINT",
+      "baseline_main_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+      "historical_main_sha_not_used": "9b803e59dfc107c1da6f676346386dbe48b01dc1",
+      "admission_command": "python scripts/validate_control_plane_admission.py",
+      "implementation_gate": "Do not modify production Kotlin until KF00_KF01_VISUAL_ADMISSION_PASS."
     }
   }
 }

@@ -6,10 +6,10 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+  execution_baseline_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
   current_branch: main
   current_pr: null
-  base_sha: 52b04ad27cebd5d8d2dbc22b11d726ed245db06f
+  base_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
   control_plane_revision: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
@@ -134,20 +134,34 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
-    admission: CONTROL_PLANE_ADMISSION=PENDING_KF01_POST_ASSET
-    task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
-    scope: KF01_STATIC_DESIGN_ASSETS_ONLY
-    admission_checkpoint_sha: 1d3b9630f6bcc71148602f8405b285ecb41eed89
+    sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
+    admission: CONTROL_PLANE_ADMISSION=PENDING_GOAL
+    task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
+    scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
+    admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
     github_exact_head_admission: PENDING_AFTER_STATE_CHECKPOINT
     github_exact_head_sha: null
     github_exact_head_url: null
+    kf01_post_asset_admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
+    kf01_post_asset_github_exact_head_admission: PASS_RUN_49007642503
+    kf01_post_asset_github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49007642503
     prior_task_completion:
       task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
       source_sha: f88fafd3701afcf1834212d6ab588766d77f17ea
       final_state_sha: 52b04ad27cebd5d8d2dbc22b11d726ed245db06f
       post_asset_admission_checkpoint_sha: 5798afe2a8bd0aedff34eee1e7dd12b6d4af232d
       status: KF00_ASSET_AUTHORITY_CLEANUP_PASS
+    kf01_completion:
+      task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
+      asset_status: KF01_ASSET_PIPELINE_PASS
+      asset_main_commit_sha: 4c4d660e703e1a679668dda1adb8171a92e8d5a5
+      post_asset_admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
+      github_exact_head_admission_run_id: 49007642503
+      github_exact_head_admission_status: success
+      github_exact_head_admission_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49007642503
+      android_ci_run_id: 49006094683
+      android_ci_status: success
+      runtime_acceptance: NOT_IN_SCOPE_NOT_CLAIMED
     android_runtime_or_apk_claim: NOT_IN_SCOPE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
@@ -200,12 +214,12 @@ apk_and_evidence:
     bytes: 5222378
     execution: COMPILED_NOT_EXECUTED
 current_work:
-  id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
-  phase: P3
-  task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
-  exact_head: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+  id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
+  phase: P6
+  task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
+  exact_head: 4d7dbf49ba0a613664f678e36f5510f0639a8045
   status: VALIDATING
-  stage: KF01_POST_ASSET_ADMISSION
+  stage: GOAL_CONTROL_PLANE_ADMISSION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -314,8 +328,12 @@ next_actions:
   action: Deliver KF01 V2.3 independent assets, deterministic 1080x2400 composition, eight responsive previews, and Android/CameraX handoff; keep production code, KF00, model, backend, and APK out of scope.
 - id: KF01_POST_ASSET_ADMISSION
   owner: Work
-  status: READY
+  status: COMPLETED
   action: Run scripts/validate_control_plane_admission.py on the post-asset Main checkpoint, record its exact SHA and hosted Admission result, and preserve all seven existing project blockers.
+- id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1_ADMISSION
+  owner: Work
+  status: READY
+  action: Run exact-Main Admission for the registered visual alignment Goal; do not edit KF00/KF01 production pages until KF00_KF01_VISUAL_ADMISSION_PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
