@@ -39,14 +39,25 @@
     },
     {
       "id": "L03_avatar",
-      "kind": "image",
+      "kind": "stateful_profile_avatar",
       "bounds_dp": [
         286,
         34,
         42,
         42
       ],
-      "shape": "circle"
+      "shape": "circle",
+      "default_asset": "../../../pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_3x_192.png",
+      "real_media": "authenticated profile avatar media",
+      "guest_asset": "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png",
+      "states": {
+        "REAL": "profile media",
+        "DEFAULT": "NH07",
+        "LOADING": "NH07 + subtle progress",
+        "FAILURE": "NH07",
+        "GUEST": "separate guest asset"
+      },
+      "fit": "precomposed circular RGBA; preserve baked white rim; do not add a second rim"
     },
     {
       "id": "L04_statistics",
@@ -65,14 +76,21 @@
     },
     {
       "id": "L06_catch_photo",
-      "kind": "photo",
-      "fit": "crop_center_with_source_crop_audit",
-      "privacy": "local-only-until-publication-confirmation"
+      "kind": "user_uploaded_fish_record_photo",
+      "fit": "contain_full_original_fish",
+      "privacy": "user-provided runtime media; never package personal catch photo as public sample",
+      "source": "FishRecord.photoUri"
     },
     {
       "id": "L07_side_peeks",
-      "kind": "derived_photo_strips",
-      "visible_fraction_each": 0.12
+      "kind": "runtime_user_catch_record_peeks",
+      "visible_fraction_each": 0.12,
+      "production_source": "neighboring user-uploaded FishRecord media",
+      "preview_assets": [
+        "assets/catch_previews/left_side_peek.png",
+        "assets/catch_previews/right_side_peek.png"
+      ],
+      "preview_role": "screenshot-derived reference only"
     },
     {
       "id": "L08_card_outline",
@@ -104,16 +122,27 @@
     },
     {
       "id": "L12_crystal_orb",
-      "kind": "image",
+      "kind": "existing_compose_component",
       "asset": "assets/orb/water_crystal_camera_orb_derived.png",
-      "aspect_ratio": 1.0
+      "aspect_ratio": 1,
+      "component": "HomeCameraButton",
+      "renderer": "AIOrbCore",
+      "design_authority": "design/system/components/ai_orb_core/README.md",
+      "primary_capture_asset": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
+      "preview_asset": "assets/orb/water_crystal_camera_orb_derived.png",
+      "preview_role": "static screenshot-derived reference only",
+      "production_rule": "reuse existing implementation; visual optimization deferred until comparison"
     },
     {
       "id": "L13_camera_icon",
-      "kind": "vector_or_bitmap",
-      "asset": "assets/icons/camera_icon_gold_derived.png"
+      "kind": "included_in_existing_capture_component",
+      "asset": "assets/icons/camera_icon_gold_derived.png",
+      "production_asset": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
+      "preview_asset": "assets/icons/camera_icon_gold_derived.png",
+      "production_rule": "do not create a separate camera icon asset"
     }
   ],
   "sample_data_not_production": true,
-  "safe_preview_contains_placeholder": true
+  "safe_preview_contains_placeholder": true,
+  "asset_authority_revision": "KF00_ASSET_AUTHORITY_CORRECTION_V1"
 }

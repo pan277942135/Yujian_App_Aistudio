@@ -16,8 +16,8 @@ b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a  design/high-fi
 3e16cd7fcc138401ca769e4d16aa06e3c2c30ed0be5442fa88545ca46cd87089  design/high-fidelity/kf00-home-v2.1/assets/icons/camera_icon_source.xml
 2dd41f5138e88e3bd48178dd26a15dfbb29c434536e4e3cc887fe2db13bdfddc  design/high-fidelity/kf00-home-v2.1/assets/logo/yujian_logo.png
 0ed1b87325925300d9820302bdbcd73e12a867e4f6f61afbe4a214cc1262c5e8  design/high-fidelity/kf00-home-v2.1/assets/orb/water_crystal_camera_orb_derived.png
-5a92b0bc635a9639ef7fec90d53821819405fafc583d2e2dd173edf80ad7f62b  design/high-fidelity/kf00-home-v2.1/design/KF00_HOME_V2_1.svg
-58a07a509c9c56ea45857100c44ca8b47c87f2c764ff7f6beeb0d8d4200395b2  design/high-fidelity/kf00-home-v2.1/design/kf00_layout.json
+400c557013b7a8dcf86dd567fca9a1521ffb798ec4cf43ea2b50524e61f78470  design/high-fidelity/kf00-home-v2.1/design/KF00_HOME_V2_1.svg
+a073e376da0371ae0d879e5ca2e74d108bcec318d62dd2adda448d572ccf4779  design/high-fidelity/kf00-home-v2.1/design/kf00_layout.json
 3626dd50c96b69ebdcaeefbb027e615e39b4ff261a8f7b90966e6eb7922e1ac0  design/high-fidelity/kf00-home-v2.1/design/responsive_rules.json
 a856607d3eb9928839fd8f5a76ab588ae179c2809ed560d847589af4cac7dd6e  design/high-fidelity/kf00-home-v2.1/design/sample_data.json
 54e9342e0d0a5aa6c085512f7664ed6a0b8df5b1744e74421db489202a8380c7  design/high-fidelity/kf00-home-v2.1/previews/KF00_HOME_V2_1_1080x2400.png
@@ -38,7 +38,7 @@ bd9a34608d24280b15d178e689abb73f3ab085ba98a1f6502150e6e051231b29  design/high-fi
 bf61fe12f76d627fc8d39a6e1921965e4c5b2273ca9426378bc53c16202ae377  design/high-fidelity/kf00-home-v2.1/tools/build_asset_docs.py
 33193e2041ea3be8c991171b41be5fec8f35b658e8a24f48f60877ac97f4bde3  design/high-fidelity/kf00-home-v2.1/tools/render_kf00.py
 ae3337e5ae362bf1fad83355272ff595b58aae13d7a7ac67617f6f3161fa0c07  design/high-fidelity/kf00-home-v2.1/tools/requirements.txt
-87486a4218ad3e358c9183334ccb4beaaec91e781ae11d6e6405369f9a8cca5d  design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py
+8b2ec869c91e76e2efae109a2fb280231c60c34505716361f6422dabc016d929  design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py
 fb792d20bdad85074f53d332c27fcb64ef5fc0913bb2e4206deed8ebbe7a74e8  design/visual-system/backgrounds/background_adaptation_report.md
 56df9bf20313b19e51f8f75b95b0549ec095afd58381337e7e45d7257a936319  design/visual-system/backgrounds/background_manifest.json
 d4d458c95bf21208c1aebc8b8e7867339d6153432d496b04bedb21a7d2a99842  design/visual-system/backgrounds/background_slices.json
