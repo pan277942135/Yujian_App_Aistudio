@@ -1,9 +1,14 @@
 import sys
 import unittest
 from pathlib import Path
+import hashlib
+import math
+import struct
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import compare_r1_2_cross_runtime as comparison
 from compare_r1_2_cross_runtime import byte_metrics, bbox_iou, float_metrics, passes, validate_reference_lineage
 
 
@@ -46,6 +51,45 @@ class CrossRuntimeComparisonTests(unittest.TestCase):
                 {"ios_reference": None, "cross_runtime": {}},
                 {"source_sha": "a" * 40},
             )
+
+    def test_detector_preprocessing_comparison_uses_android_tensor_from_ios_canonical_pixels(self):
+        compare_preprocessing = getattr(comparison, "detector_preprocessing_metrics", None)
+        self.assertTrue(
+            callable(compare_preprocessing),
+            "E02 must compare Android preprocessing of the same iOS Canonical RGB8 pixels",
+        )
+
+        count = math.prod(comparison.SHAPES["detector-input"])
+        ios_tensor = struct.pack("<f", 0.0) * count
+        same_canonical_android_tensor = struct.pack("<f", 0.5) * count
+        independent_android_tensor = struct.pack("<f", 5.0) * count
+        with tempfile.TemporaryDirectory() as root:
+            android_directory = Path(root) / "android"
+            ios_directory = Path(root) / "ios"
+            android_directory.mkdir()
+            ios_directory.mkdir()
+            (ios_directory / "detector-input.f32le").write_bytes(ios_tensor)
+            (android_directory / "android-detector-input-from-ios-canonical.f32le").write_bytes(
+                same_canonical_android_tensor
+            )
+            (android_directory / "detector-input-0.f32le").write_bytes(independent_android_tensor)
+            android_manifest = {
+                "cross_runtime": {
+                    "detector_input_source": "IOS_CANONICAL_RGB8",
+                    "files": {
+                        "android-detector-input-from-ios-canonical.f32le": {
+                            "byte_count": len(same_canonical_android_tensor),
+                            "sha256": hashlib.sha256(same_canonical_android_tensor).hexdigest(),
+                        },
+                    },
+                },
+            }
+            ios_manifest = {"detector_input_filename": "detector-input.f32le"}
+
+            metrics = compare_preprocessing(android_directory, android_manifest, ios_directory, ios_manifest)
+
+        self.assertEqual(metrics["max_absolute_difference"], 0.5)
+        self.assertEqual(metrics["mean_absolute_difference"], 0.5)
 
 
 if __name__ == "__main__":

@@ -88,6 +88,15 @@ class R12AndroidRuntimeParityTest {
             if (iosReference != null) {
                 try {
                     crossRuntime = runSameTensorParity(targetContext, testContext, iosReference)
+                    assertEquals(
+                        "E02 must bind Android preprocessing to the iOS Canonical RGB8 input",
+                        "IOS_CANONICAL_RGB8",
+                        crossRuntime.manifest.optString("detector_input_source"),
+                    )
+                    assertTrue(
+                        "E02 must export the Android detector tensor computed from iOS Canonical RGB8",
+                        crossRuntime.files.containsKey("android-detector-input-from-ios-canonical.f32le"),
+                    )
                 } catch (error: Throwable) {
                     crossRuntimeFailure = error
                     crossRuntime = CrossRuntimeCapture(
