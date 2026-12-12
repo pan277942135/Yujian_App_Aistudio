@@ -40,7 +40,9 @@ class R12AndroidRuntimeParityTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val testContext = instrumentation.context
-        val iosReference = if (instrumentation.arguments.getBoolean("include_ios_reference", false)) {
+        val iosReference = if (
+            InstrumentationRegistry.getArguments().getBoolean("include_ios_reference", false)
+        ) {
             loadIosReference(testContext)
         } else {
             null
@@ -248,7 +250,7 @@ class R12AndroidRuntimeParityTest {
                 )
             }
         }
-        val arguments = instrumentation.arguments
+        val arguments = InstrumentationRegistry.getArguments()
         val manifest = JSONObject()
             .put("schema_version", 1)
             .put("evidence_type", "ANDROID_PRODUCTION_RUNTIME_DIAGNOSTIC_CANDIDATE")
