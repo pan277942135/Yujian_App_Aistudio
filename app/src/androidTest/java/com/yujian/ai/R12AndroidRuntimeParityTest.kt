@@ -256,6 +256,7 @@ class R12AndroidRuntimeParityTest {
             .put("evidence_type", "ANDROID_PRODUCTION_RUNTIME_DIAGNOSTIC_CANDIDATE")
             .put("status", if (result.ready) "ANDROID_REAL_RUNTIME_TENSORS_EXPORTED" else "CLASSIFIER_PIPELINE_NOT_READY")
             .put("product_android_main_sha", PRODUCT_ANDROID_MAIN_SHA)
+            .put("product_android_runtime_source_sha", PRODUCT_ANDROID_RUNTIME_SOURCE_SHA)
             .put("diagnostic_source_sha", BuildConfig.SOURCE_REVISION)
             .put("workflow_source_sha", arguments.getString("source_sha") ?: JSONObject.NULL)
             .put("attempt_id", attemptId)
@@ -506,7 +507,8 @@ class R12AndroidRuntimeParityTest {
     private companion object {
         const val SOURCE_ASSET = "yellow_catfish_cc_by_3_0.jpg"
         const val SOURCE_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
-        const val PRODUCT_ANDROID_MAIN_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
+        const val PRODUCT_ANDROID_MAIN_SHA = "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d"
+        const val PRODUCT_ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
         const val FROZEN_DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
         const val IOS_REFERENCE_SOURCE_SHA = "593b859b2ca209b77d8584312ee157a129b68fbf"
         const val IOS_REFERENCE_DIRECTORY = "r1-2-ios-reference"

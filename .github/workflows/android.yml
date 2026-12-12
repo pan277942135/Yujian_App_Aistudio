@@ -81,16 +81,6 @@ on:
         required: false
         default: false
         type: boolean
-      include_ios_reference:
-        description: Include the exact-source iOS tensors and require strict Android/iOS parity
-        required: false
-        default: false
-        type: boolean
-      run_r1_2_runtime_parity:
-        description: Run the isolated R1.2 API 36 production Runtime diagnostic on this candidate branch
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
   group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || 'self-hosted' }}
@@ -1804,13 +1794,12 @@ jobs:
           fi
 
   r1-2-runtime-parity-diagnostic:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_r1_2_runtime_parity == true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' && inputs.run_runtime_parity == true }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-      INCLUDE_IOS_REFERENCE: ${{ inputs.include_ios_reference }}
     steps:
       - name: Require the isolated R1.2 diagnostic branch
         run: |
@@ -1822,6 +1811,17 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.build.outputs.source_sha }}
+
+      - name: Detect bundled exact-source iOS reference
+        run: |
+          set -euo pipefail
+          if [[ -s app/src/androidTest/assets/r1-2-ios-reference/reference-manifest.json ]]; then
+            echo 'INCLUDE_IOS_REFERENCE=true' >> "$GITHUB_ENV"
+            echo 'An exact-source licensed-fixture iOS reference is bundled; strict cross-runtime checks are enabled.'
+          else
+            echo 'INCLUDE_IOS_REFERENCE=false' >> "$GITHUB_ENV"
+            echo 'No iOS reference is bundled; this run captures Android production Runtime only.'
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
