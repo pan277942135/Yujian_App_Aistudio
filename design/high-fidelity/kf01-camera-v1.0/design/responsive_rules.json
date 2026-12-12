@@ -1,0 +1,147 @@
+{
+  "reference_canvas_dp": [
+    360,
+    800
+  ],
+  "width_bands": [
+    {
+      "name": "Compact",
+      "when": "width < 360dp"
+    },
+    {
+      "name": "Standard",
+      "when": "360dp <= width < 412dp"
+    },
+    {
+      "name": "Expanded",
+      "when": "412dp <= width < 480dp"
+    },
+    {
+      "name": "Large",
+      "when": "480dp <= width < 600dp"
+    },
+    {
+      "name": "Tablet",
+      "when": "width >= 600dp"
+    }
+  ],
+  "large_screen": {
+    "min_width_dp": 480,
+    "phone_max_width_dp": 440,
+    "content_max_width_dp": 480
+  },
+  "header": {
+    "description_bottom_dp": 112,
+    "title_center_y_dp": 67,
+    "description_center_y_dp": 102,
+    "title_sp": 22,
+    "title_emphasis_dp": 0.3,
+    "description_sp": 14,
+    "back_center_x_dp": 25,
+    "back_center_y_dp": 69,
+    "back_touch_target_dp": 48,
+    "back_icon_size_dp": 22
+  },
+  "framing": {
+    "max_width_dp": 440,
+    "side_gutter_dp": 18,
+    "height_to_width_ratio": 0.8827160493827161,
+    "minimum_vertical_gap_dp": 44,
+    "center_offset_dp": -9,
+    "corner_arm_dp": 50,
+    "corner_radius_dp": 22,
+    "stroke_width_dp": 2.6,
+    "glow_blur_dp": 2.6,
+    "glow_alpha": 0.42
+  },
+  "zoom_control": {
+    "width_dp": 106,
+    "height_dp": 30,
+    "panel_gap_dp": 28,
+    "icon_size_dp": 15,
+    "content_gap_dp": 8,
+    "label_width_dp": 25,
+    "content_offset_dp": 0,
+    "label_sp": 14
+  },
+  "bottom_panel": {
+    "height_dp": 200,
+    "top_tint_alpha": 72,
+    "bottom_tint_alpha": 61,
+    "border_width_dp": 0.8,
+    "top_border_alpha": 220,
+    "side_border_alpha": 120,
+    "top_corners_radius_dp": 0
+  },
+  "actions": {
+    "side_offset_fraction": 0.3333333333333333,
+    "touch_target_dp": 80,
+    "orb_touch_target_dp": 104,
+    "album_center_from_panel_top_dp": 75,
+    "album_thumbnail_size_dp": 46,
+    "orb_center_from_panel_top_dp": 79,
+    "orb_image_size_dp": 104,
+    "flash_center_from_panel_top_dp": 69,
+    "flash_circle_size_dp": 48,
+    "label_center_from_panel_top_dp": 114,
+    "label_sp": 13
+  },
+  "flash_icon": {
+    "size_dp": 22
+  },
+  "system_ui": {
+    "top_inset_dp": 24,
+    "bottom_inset_dp": 24,
+    "side_inset_dp": 0,
+    "gesture_indicator_width_dp": 112,
+    "gesture_indicator_height_dp": 5,
+    "gesture_indicator_bottom_offset_dp": 15,
+    "gesture_indicator_alpha": 130
+  },
+  "copy": {
+    "title": "拍照识鱼",
+    "description": "请将整条鱼放在取景框中央",
+    "zoom": "1.0x",
+    "album": "相册",
+    "flash": "闪光灯"
+  },
+  "responsive_preview_sizes_dp": [
+    [
+      320,
+      568
+    ],
+    [
+      360,
+      640
+    ],
+    [
+      360,
+      720
+    ],
+    [
+      360,
+      800
+    ],
+    [
+      393,
+      873
+    ],
+    [
+      412,
+      915
+    ],
+    [
+      480,
+      960
+    ],
+    [
+      600,
+      960
+    ]
+  ],
+  "font_scale_coverage": [
+    1.0,
+    1.15
+  ],
+  "runtime_note": "Static preview leaves CameraX slot empty. Runtime uses actual ZoomState, Photo Picker, ImageCapture and Torch state; see android-handoff/camera_runtime_contract.md."
+}

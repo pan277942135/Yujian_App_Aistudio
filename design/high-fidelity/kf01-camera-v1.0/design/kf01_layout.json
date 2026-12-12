@@ -1,0 +1,168 @@
+{
+  "id": "KF01_CAMERA_V1_0",
+  "visual_authority": "KF01 V2.3 frozen master",
+  "source_master": "source/KF01_V2_3_frozen_master.png",
+  "source_size_px": [
+    841,
+    1870
+  ],
+  "source_sha256": "ed53faec1441e63fc417695eb8a6813e3b8cc7ec67dff47dfdb425828328cd8c",
+  "reference_canvas_px": [
+    1080,
+    2400
+  ],
+  "reference_canvas_dp": [
+    360,
+    800
+  ],
+  "export_scale": 3,
+  "background": {
+    "master": "design/visual-system/backgrounds/global_water_background_v2_1_master.png",
+    "variant": "design/visual-system/backgrounds/global_water_background_v2_1_9x20.png",
+    "sha256": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb",
+    "fit": "uniform cover/crop from approved aspect-ratio variant; never FillBounds"
+  },
+  "source_measurement": {
+    "source_density_x_px_per_dp": 2.3361111111111112,
+    "source_density_y_px_per_dp": 2.3375,
+    "bounds_source_px": {
+      "back_arrow_approx": [
+        43,
+        140,
+        73,
+        186
+      ],
+      "title_center_approx": [
+        421,
+        157
+      ],
+      "description_center_approx": [
+        420,
+        238
+      ],
+      "viewfinder_approx": [
+        42,
+        410,
+        800,
+        1079
+      ],
+      "zoom_pill_approx": [
+        297,
+        1266,
+        545,
+        1337
+      ],
+      "bottom_panel_top_y": 1402,
+      "album_tile_approx": [
+        88,
+        1523,
+        196,
+        1626
+      ],
+      "orb_visual_approx": [
+        301,
+        1480,
+        539,
+        1695
+      ],
+      "flash_circle_approx": [
+        645,
+        1508,
+        758,
+        1618
+      ],
+      "gesture_indicator_approx": [
+        291,
+        1828,
+        551,
+        1840
+      ]
+    }
+  },
+  "reference_layout_dp": {
+    "header": {
+      "back_touch_center": [
+        25,
+        69
+      ],
+      "back_touch_target": [
+        48,
+        48
+      ],
+      "title_center": [
+        180,
+        67
+      ],
+      "description_center": [
+        180,
+        102
+      ]
+    },
+    "viewfinder": {
+      "x": 18,
+      "y": 175,
+      "width": 324,
+      "height": 286
+    },
+    "camera_preview_slot": {
+      "same_bounds_as": "viewfinder",
+      "runtime_only": true,
+      "static_frame": false
+    },
+    "zoom": {
+      "center": [
+        180,
+        557
+      ],
+      "width": 106,
+      "height": 30,
+      "panel_gap": 28
+    },
+    "bottom_panel": {
+      "x": 0,
+      "y": 600,
+      "width": 360,
+      "height": 200,
+      "top_start_corner_radius": 0,
+      "top_end_corner_radius": 0
+    },
+    "actions": {
+      "album_center": [
+        61,
+        675
+      ],
+      "album_image_size": 46,
+      "album_label_center_y": 714,
+      "orb_center": [
+        180,
+        679
+      ],
+      "orb_image_size": 104,
+      "flash_center": [
+        300,
+        669
+      ],
+      "flash_circle_size": 48,
+      "flash_label_center_y": 714,
+      "side_touch_target": [
+        80,
+        80
+      ],
+      "orb_touch_target": [
+        104,
+        104
+      ]
+    },
+    "system_gesture_indicator_preview": {
+      "center": [
+        180,
+        785
+      ],
+      "size": [
+        112,
+        5
+      ],
+      "production_owner": "Android System UI"
+    }
+  }
+}

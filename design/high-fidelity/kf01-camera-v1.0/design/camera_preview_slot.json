@@ -1,0 +1,14 @@
+{
+  "id": "KF01_CAMERA_PREVIEW_RUNTIME_SLOT",
+  "type": "RUNTIME_SURFACE",
+  "static_preview_content": null,
+  "bounds_reference_dp": {"x":18,"y":175,"width":324,"height":286},
+  "bounds_source": "same as responsive viewfinder bounds in previews/responsive_layouts.json",
+  "clip": "rectangular; clip exactly to Compose preview slot",
+  "z_order": {"background":1,"camera_preview":2,"viewfinder_corners":3},
+  "runtime_mapping": {"screen":"IdentifyScreen.kt","view":"PreviewView","controller":"existing LifecycleCameraController","scale_type_current":"FILL_CENTER","implementation_mode_current":"COMPATIBLE"},
+  "capture_crop_contract": "Preserve the existing PreviewView FILL_CENTER crop and RecognitionImageStore post-EXIF visible-rectangle mapping. Validate the same view/crop against camera output on-device; this static slot does not prove field-of-view parity.",
+  "aspect_ratio_reference": 1.1329,
+  "background_visible_in_static_preview": true,
+  "fake_camera_content": false
+}

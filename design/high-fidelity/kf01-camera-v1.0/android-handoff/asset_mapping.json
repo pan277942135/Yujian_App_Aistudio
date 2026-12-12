@@ -1,0 +1,22 @@
+{
+  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "design_authority": "KF01 V2.3 frozen master",
+  "production_code_changed_in_this_task": false,
+  "assets": [
+    {"layer_id":"L01","name":"Global water background","design_source":"design/visual-system/backgrounds/global_water_background_v2_1_master.png","runtime_mapping":"existing shared background renderer/resource","ownership":"shared frozen asset","copy_into_kf01":false},
+    {"layer_id":"L02","name":"Camera preview","design_source":null,"runtime_mapping":"IdentifyScreen PreviewView backed by existing LifecycleCameraController","type":"RUNTIME_SLOT","static_preview":"empty; shared background remains visible"},
+    {"layer_id":"L03","name":"Back arrow","design_source":"assets/icons/back.svg","source_classification":"DERIVED_FROM_FROZEN_SCREENSHOT","runtime_mapping":"Icons.AutoMirrored.Filled.ArrowBack or equivalent Compose vector; preserve existing onBack"},
+    {"layer_id":"L04","name":"Title","design_source":"Compose text; Noto Sans CJK SC shared font","runtime_mapping":"Text(拍照识鱼)"},
+    {"layer_id":"L05","name":"Instruction","design_source":"Compose text; Noto Sans CJK SC shared font","runtime_mapping":"Text(请将整条鱼放在取景框中央)"},
+    {"layer_id":"L06","name":"Viewfinder corners","design_source":"assets/icons/viewfinder_corners.svg","source_classification":"DERIVED_FROM_FROZEN_SCREENSHOT","runtime_mapping":"existing IdentifyScreen Canvas geometry or Compose vector overlay"},
+    {"layer_id":"L07","name":"Zoom control","design_source":"assets/icons/zoom_magnifier.svg + live text","runtime_mapping":"existing CaptureZoomDial bound to ZoomState; current displayed value is not hard-coded"},
+    {"layer_id":"L08","name":"Bottom glass panel","design_source":"design/KF01_CAMERA_V1_0.svg + responsive geometry","runtime_mapping":"page-specific Compose rectangle; top corner radius 0 dp"},
+    {"layer_id":"L09","name":"Album action","design_source":"assets/album/album_thumbnail_preview.png (static only)","runtime_mapping":"existing dynamic albumThumbnail or Icons.Default.Collections; open system Photo Picker"},
+    {"layer_id":"L10","name":"Capture Orb","design_source":"assets/orb/capture_orb_v2_3_master.png","sha256":"9c24d789078a83e9cf3eb16aa7e558eac8f23e4fd8de14ea0ab3116e427dbe13","runtime_mapping":"visual handoff target; existing capture callback and Orb state machine retained"},
+    {"layer_id":"L11","name":"Flash action","design_source":"assets/icons/flash.svg","source_classification":"DERIVED_FROM_FROZEN_SCREENSHOT","runtime_mapping":"existing Icons.Default.FlashOn and cameraController.enableTorch"},
+    {"layer_id":"L12-L13","name":"Album and flash labels","design_source":"Compose text","runtime_mapping":"existing localized labels"},
+    {"layer_id":"L14","name":"System gesture area","design_source":"OS-owned; preview-only indicator","runtime_mapping":"Android System UI; do not draw in Compose"}
+  ],
+  "runtime_current_orb_resource": {"path":"app/src/main/res/drawable-nodpi/normal_home_camera_primary_v1.png","sha256":"fb6417e372d08328ac8559d004d1c6f5b03fc17551646be46031df641660e8f2","visual_match_to_kf01_v2_3":"no; silver-white face differs from frozen blue-green crystal master","code_change":"deferred to the separately authorized production visual-alignment goal"},
+  "shared_primary_capture_button_candidate": {"path":"design/system/components/primary_capture_button/assets/capture_button_main_v1.png","sha256":"501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327","visual_match_to_kf01_v2_3":"no; not used as KF01 replacement"}
+}

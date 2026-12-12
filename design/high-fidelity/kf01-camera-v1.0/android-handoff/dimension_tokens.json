@@ -1,0 +1,11 @@
+{
+  "token_family": "YUJIAN_KF01_CAMERA_TOKENS_V1",
+  "reference": {"width_dp":360,"height_dp":800,"render_scale":3,"canvas_px":[1080,2400]},
+  "width_rules": {"compact":"<360dp","standard":"360-411dp","expanded":"412-479dp","large":"480-599dp","tablet":">=600dp","phone_content_max_dp":440,"tablet_content_max_dp":480},
+  "typography_sp": {"title":22,"instruction":14,"zoom":14,"action_label":13},
+  "component_dp": {"back_hit":[48,48],"frame":[324,286],"frame_corner_arm":50,"frame_corner_radius":22,"frame_stroke":2.6,"zoom_pill":[106,30],"zoom_hit":[106,48],"panel_height":200,"panel_top_radius":0,"album_image":46,"flash_circle":48,"side_hit":[80,80],"orb_image":104,"orb_hit":[104,104]},
+  "insets_reference_dp": {"top":24,"bottom":24,"left":0,"right":0},
+  "font_scales_to_verify": [1.0,1.15],
+  "preview_matrix_dp": [[320,568],[360,640],[360,720],[360,800],[393,873],[412,915],[480,960],[600,960]],
+  "units": {"layout":"dp","text":"sp","raster_export":"px"}
+}

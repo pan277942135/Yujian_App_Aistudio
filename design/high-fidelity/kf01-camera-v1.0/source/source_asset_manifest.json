@@ -1,0 +1,183 @@
+{
+  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "status": "AUDIT_COMPLETE",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "source_main_sha": "273c4baa5b64784e75f1325b79136febec7c0aaf",
+  "control_plane_revision": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+  "asset_records": [
+    {
+      "path": "design/high-fidelity/kf01-camera-v1.0/source/KF01_V2_3_frozen_master.png",
+      "bytes": 1497823,
+      "sha256": "ed53faec1441e63fc417695eb8a6813e3b8cc7ec67dff47dfdb425828328cd8c",
+      "classification": "DESIGN_SOURCE",
+      "source": "Library image KF01｜拍照识鱼.png; source name 青绿色拍照识鱼界面.png; library_file_id libfile_fd22bb9a24788191876bcf0b0cf23021",
+      "production_use": "REFERENCE_ONLY; coordinate and visual authority; never rendered as a full-page production background",
+      "dimensions_px": [
+        841,
+        1870
+      ],
+      "mode": "RGBA",
+      "library_sha256": "ed53faec1441e63fc417695eb8a6813e3b8cc7ec67dff47dfdb425828328cd8c"
+    },
+    {
+      "path": "design/high-fidelity/kf01-camera-v1.0/source/reference/03 Camera Runtime\t真实取景、操作区、变焦.png",
+      "bytes": 1816145,
+      "sha256": "4d10908b2215a24b1bf3098a67576e223e6891a37705c7d95840c58332b809a9",
+      "classification": "REFERENCE_ONLY",
+      "source": "Library file 03 Camera Runtime<TAB>真实取景、操作区、变焦.png; library_file_id libfile_61449b50d99c8191a884416f4692666d",
+      "production_use": "No production UI reuse; structural reference only",
+      "dimensions_px": [
+        942,
+        1670
+      ],
+      "mode": "RGBA",
+      "sha256_expected": "4d10908b2215a24b1bf3098a67576e223e6891a37705c7d95840c58332b809a9"
+    },
+    {
+      "path": "design/high-fidelity/kf01-camera-v1.0/assets/orb/capture_orb_v2_3_master.png",
+      "bytes": 1591092,
+      "sha256": "9c24d789078a83e9cf3eb16aa7e558eac8f23e4fd8de14ea0ab3116e427dbe13",
+      "classification": "DESIGN_SOURCE",
+      "source": "Library file 00 拍照按钮.png; library_file_id libfile_7f8a5c6570ac8191a305ca384788b077",
+      "production_use": "KF01 frozen Orb source; transparent asset; runtime wiring deferred to production visual alignment",
+      "dimensions_px": [
+        1254,
+        1254
+      ],
+      "mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        45,
+        1214,
+        1238
+      ],
+      "library_sha256": "9c24d789078a83e9cf3eb16aa7e558eac8f23e4fd8de14ea0ab3116e427dbe13"
+    },
+    {
+      "path": "design/high-fidelity/kf01-camera-v1.0/assets/album/album_thumbnail_preview.png",
+      "bytes": 21251,
+      "sha256": "a680657e98cd130c25fc17786bab3d8e60813b4b180636ac0ca3a64def8508fb",
+      "classification": "DERIVED_FROM_FROZEN_SCREENSHOT",
+      "source": "Crop of primary frozen master; source coordinates [87,1522,197,1627] px",
+      "production_use": "STATIC PREVIEW ONLY; production uses dynamic user-selected/recent media or existing Collections fallback",
+      "dimensions_px": [
+        110,
+        105
+      ],
+      "alpha_processing": "rounded-rectangle mask radius 14 source px; surrounding screenshot pixels removed",
+      "background_residue": "none after alpha mask",
+      "edge_quality": "rounded tile border retained; modest 1.29x upscale at the 3x reference render"
+    },
+    {
+      "path": "design/visual-system/backgrounds/global_water_background_v2_1_master.png",
+      "bytes": 1454654,
+      "sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+      "classification": "FROZEN_SHARED_ASSET",
+      "source": "KF00 shared background master; background_manifest.json",
+      "production_use": "Read-only reuse; no duplicate stored in KF01 package",
+      "dimensions_px": [
+        934,
+        1685
+      ],
+      "mode": "RGB",
+      "sha256_expected": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea"
+    },
+    {
+      "path": "design/visual-system/backgrounds/global_water_background_v2_1_9x20.png",
+      "bytes": 1449928,
+      "sha256": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb",
+      "classification": "FROZEN_SHARED_ASSET",
+      "source": "KF00 shared aspect-ratio variant; background_manifest.json",
+      "production_use": "Read-only reuse as 1080x2400 design variant",
+      "dimensions_px": [
+        1080,
+        2400
+      ],
+      "mode": "RGB",
+      "sha256_expected": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb"
+    },
+    {
+      "path": "design/visual-system/tokens/yujian_design_tokens_v1.json",
+      "bytes": 1204,
+      "sha256": "8f77600935e035f3ad9db022286ec0dfe920244bba882e24cbfa5b1fc0396484",
+      "classification": "FROZEN_SHARED_TOKEN_SOURCE",
+      "source": "KF00 global visual token source",
+      "production_use": "Read-only inheritance; no global token edits",
+      "sha256_expected": "8f77600935e035f3ad9db022286ec0dfe920244bba882e24cbfa5b1fc0396484"
+    },
+    {
+      "path": "design/high-fidelity/kf00-home-v2.1/assets/fonts/NotoSansCJK-Regular.ttc",
+      "bytes": 19484784,
+      "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+      "classification": "FROZEN_SHARED_FONT",
+      "source": "KF00 bundled Noto Sans CJK SC, OFL-1.1",
+      "production_use": "Reuse; no duplicate font file in KF01",
+      "sha256_expected": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+    },
+    {
+      "path": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
+      "bytes": 58154,
+      "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327",
+      "classification": "REFERENCE_ONLY",
+      "source": "Existing Primary Capture Button V1.1 shared resource",
+      "production_use": "Not used for KF01 V2.3; visual comparison shows silver face and dark camera mark, unlike frozen blue-green crystal and gold camera",
+      "dimensions_px": [
+        208,
+        208
+      ],
+      "sha256_expected": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/normal_home_camera_primary_v1.png",
+      "bytes": 53887,
+      "sha256": "fb6417e372d08328ac8559d004d1c6f5b03fc17551646be46031df641660e8f2",
+      "classification": "RUNTIME_ASSET_CURRENT",
+      "source": "Current Android drawable resource; reviewed in IdentifyScreen orbital rendering",
+      "production_use": "Current app uses a silver-white control and is not visually equivalent to the frozen KF01 Orb; production alignment is a later authorized task",
+      "dimensions_px": [
+        208,
+        208
+      ],
+      "sha256_expected": "fb6417e372d08328ac8559d004d1c6f5b03fc17551646be46031df641660e8f2"
+    }
+  ],
+  "derived_vector_assets": [
+    {
+      "path": "assets/icons/back.svg",
+      "source": "trace from primary frozen master around source bounds [43,140,73,186] px",
+      "classification": "DERIVED_FROM_FROZEN_SCREENSHOT"
+    },
+    {
+      "path": "assets/icons/viewfinder_corners.svg",
+      "source": "trace from primary frozen master; overall source bounds [42,410,800,1079] px",
+      "classification": "DERIVED_FROM_FROZEN_SCREENSHOT"
+    },
+    {
+      "path": "assets/icons/zoom_magnifier.svg",
+      "source": "trace from primary frozen master around source bounds [373,1286,406,1320] px",
+      "classification": "DERIVED_FROM_FROZEN_SCREENSHOT"
+    },
+    {
+      "path": "assets/icons/flash.svg",
+      "source": "trace from primary frozen master around source bounds [684,1531,719,1599] px",
+      "classification": "DERIVED_FROM_FROZEN_SCREENSHOT"
+    }
+  ],
+  "source_mapping_workbook": {
+    "library_file": "26KF_HIGHRES_SOURCE_MAPPING_PROPOSAL_V1.xlsx",
+    "library_file_id": "libfile_284a9934dae48191a5a7423d206b5a89",
+    "library_version": 1,
+    "sha256": "c956157f6e3eb01f32e26e8738f829bd453a21934060e873cb497436bbd129c4",
+    "historical_kf01_entry": "only overview Frame KF01; no independent full-screen capture page was recorded"
+  },
+  "runtime_audit": {
+    "identify_screen": "app/src/main/java/com/yujian/ai/ui/screens/IdentifyScreen.kt",
+    "camera_controller": "LifecycleCameraController",
+    "preview_view": "PreviewView ScaleType.FILL_CENTER; ImplementationMode.COMPATIBLE; previewStreamState observed",
+    "capture": "cameraController.takePicture(ImageCapture.OutputFileOptions)",
+    "album": "ActivityResultContracts.PickVisualMedia(ImageOnly); app-private most recent normalized bitmap or Collections fallback",
+    "zoom": "cameraController.zoomState observed; CaptureZoomDial sends setZoomRatio; pinch-to-zoom is enabled",
+    "torch": "cameraController.enableTorch with TorchState observed",
+    "runtime_acceptance": "NOT_PROVEN_BY_THIS_ASSET_DELIVERY"
+  }
+}

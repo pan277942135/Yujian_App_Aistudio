@@ -1,0 +1,22 @@
+{
+  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "visual_authority": "KF01 V2.3 frozen master",
+  "layers_back_to_front": [
+    {"id":"L01","name":"GlobalWaterBackground","asset":"shared: design/visual-system/backgrounds/global_water_background_v2_1_master.png","form":"shared PNG","runtime":"background extends under system regions"},
+    {"id":"L02","name":"CameraPreview","asset":null,"form":"CameraX runtime surface","runtime_only":true,"static_preview":"empty slot; background visible; no simulated image"},
+    {"id":"L03","name":"BackArrow","asset":"assets/icons/back.svg","form":"editable SVG traced from frozen master"},
+    {"id":"L04","name":"PageTitle","asset":"Compose text","form":"real Noto Sans CJK SC font"},
+    {"id":"L05","name":"CaptureInstruction","asset":"Compose text","form":"real Noto Sans CJK SC font"},
+    {"id":"L06","name":"ViewfinderCorners","asset":"assets/icons/viewfinder_corners.svg","form":"editable vector; four independent corner paths"},
+    {"id":"L07","name":"ZoomPill","asset":"assets/icons/zoom_magnifier.svg + live text","form":"independent vector and real text; runtime value from ZoomState"},
+    {"id":"L08","name":"BottomGlassPanel","asset":"design/KF01_CAMERA_V1_0.svg","form":"rectangular glass layer; top radii 0 dp"},
+    {"id":"L09","name":"AlbumAction","asset":"assets/album/album_thumbnail_preview.png","form":"screenshot-derived static preview only; runtime media is dynamic"},
+    {"id":"L10","name":"CaptureOrb","asset":"assets/orb/capture_orb_v2_3_master.png","form":"original transparent Library source; no re-rendering"},
+    {"id":"L11","name":"FlashAction","asset":"assets/icons/flash.svg","form":"editable vector traced from frozen master"},
+    {"id":"L12","name":"AlbumLabel","asset":"Compose text","form":"real font"},
+    {"id":"L13","name":"FlashLabel","asset":"Compose text","form":"real font"},
+    {"id":"L14","name":"SystemGestureArea","asset":null,"form":"Android System UI; preview marker is not a production component"}
+  ],
+  "z_order": ["L01","L02","L06","L03","L04","L05","L07","L08","L09","L10","L11","L12","L13","L14"],
+  "source_policy": "No flattened screenshot is used as the production composition or as a CameraX frame. Screenshot-derived icon and album assets are labeled in source/source_asset_manifest.json."
+}

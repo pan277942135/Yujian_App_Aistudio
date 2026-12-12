@@ -1,0 +1,1005 @@
+{
+  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "reference_density": "3x",
+  "static_camera_slot": "empty; not a simulated CameraX frame",
+  "layouts": [
+    {
+      "screen_dp": {
+        "width": 360,
+        "height": 800
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          180.0,
+          67
+        ],
+        "description_center_dp": [
+          180.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 175.0,
+        "width": 324.0,
+        "height": 286.0,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 175.0,
+        "width": 324.0,
+        "height": 286.0
+      },
+      "zoom_control": {
+        "x": 127.0,
+        "y": 542.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          180.0,
+          557.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 600.0,
+        "width": 360,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            60.0,
+            675.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 714.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            180.0,
+            679.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            300.0,
+            669.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 714.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          180.0,
+          785
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false
+    },
+    {
+      "screen_dp": {
+        "width": 320,
+        "height": 568
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          160.0,
+          67
+        ],
+        "description_center_dp": [
+          160.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 125.0,
+        "width": 284.0,
+        "height": 154.0,
+        "ratio": 1.8442,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 125.0,
+        "width": 284.0,
+        "height": 154.0
+      },
+      "zoom_control": {
+        "x": 107.0,
+        "y": 310.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          160.0,
+          325.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 368.0,
+        "width": 320,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            53.33,
+            443.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 482.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            160.0,
+            447.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            266.67,
+            437.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 482.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          160.0,
+          553
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_320x568dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 360,
+        "height": 640
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          180.0,
+          67
+        ],
+        "description_center_dp": [
+          180.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 125.0,
+        "width": 324.0,
+        "height": 226.0,
+        "ratio": 1.4336,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 125.0,
+        "width": 324.0,
+        "height": 226.0
+      },
+      "zoom_control": {
+        "x": 127.0,
+        "y": 382.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          180.0,
+          397.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 440.0,
+        "width": 360,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            60.0,
+            515.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 554.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            180.0,
+            519.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            300.0,
+            509.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 554.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          180.0,
+          625
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_360x640dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 360,
+        "height": 720
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          180.0,
+          67
+        ],
+        "description_center_dp": [
+          180.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 135.0,
+        "width": 324.0,
+        "height": 286.0,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 135.0,
+        "width": 324.0,
+        "height": 286.0
+      },
+      "zoom_control": {
+        "x": 127.0,
+        "y": 462.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          180.0,
+          477.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 520.0,
+        "width": 360,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            60.0,
+            595.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 634.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            180.0,
+            599.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            300.0,
+            589.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 634.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          180.0,
+          705
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_360x720dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 360,
+        "height": 800
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          180.0,
+          67
+        ],
+        "description_center_dp": [
+          180.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 175.0,
+        "width": 324.0,
+        "height": 286.0,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 175.0,
+        "width": 324.0,
+        "height": 286.0
+      },
+      "zoom_control": {
+        "x": 127.0,
+        "y": 542.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          180.0,
+          557.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 600.0,
+        "width": 360,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            60.0,
+            675.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 714.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            180.0,
+            679.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            300.0,
+            669.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 714.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          180.0,
+          785
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_360x800dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 393,
+        "height": 873
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          196.5,
+          67
+        ],
+        "description_center_dp": [
+          196.5,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 196.94,
+        "width": 357.0,
+        "height": 315.13,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 196.94,
+        "width": 357.0,
+        "height": 315.13
+      },
+      "zoom_control": {
+        "x": 143.5,
+        "y": 615.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          196.5,
+          630.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 673.0,
+        "width": 393,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            65.5,
+            748.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 787.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            196.5,
+            752.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            327.5,
+            742.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 787.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          196.5,
+          858
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_393x873dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 412,
+        "height": 915
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          206.0,
+          67
+        ],
+        "description_center_dp": [
+          206.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 18.0,
+        "y": 209.55,
+        "width": 376.0,
+        "height": 331.9,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 18.0,
+        "y": 209.55,
+        "width": 376.0,
+        "height": 331.9
+      },
+      "zoom_control": {
+        "x": 153.0,
+        "y": 657.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          206.0,
+          672.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 715.0,
+        "width": 412,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            68.67,
+            790.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 829.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            206.0,
+            794.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            343.33,
+            784.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 829.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          206.0,
+          900
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_412x915dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 480,
+        "height": 960
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          240.0,
+          67
+        ],
+        "description_center_dp": [
+          240.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 20.0,
+        "y": 203.8,
+        "width": 440.0,
+        "height": 388.4,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 20.0,
+        "y": 203.8,
+        "width": 440.0,
+        "height": 388.4
+      },
+      "zoom_control": {
+        "x": 187.0,
+        "y": 702.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          240.0,
+          717.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 760.0,
+        "width": 480,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            93.33,
+            835.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 874.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            240.0,
+            839.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            386.67,
+            829.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 874.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          240.0,
+          945
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_480x960dp_3x.png"
+    },
+    {
+      "screen_dp": {
+        "width": 600,
+        "height": 960
+      },
+      "safe_insets_dp": {
+        "top": 24,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "header": {
+        "back_touch_target": {
+          "x": 1.0,
+          "y": 45.0,
+          "width": 48,
+          "height": 48
+        },
+        "title_center_dp": [
+          300.0,
+          67
+        ],
+        "description_center_dp": [
+          300.0,
+          102
+        ]
+      },
+      "camera_preview_slot": {
+        "x": 60.0,
+        "y": 186.15,
+        "width": 480.0,
+        "height": 423.7,
+        "ratio": 1.1329,
+        "runtime_only": true,
+        "static_preview_content": "transparent; shared background remains visible"
+      },
+      "viewfinder": {
+        "x": 60.0,
+        "y": 186.15,
+        "width": 480.0,
+        "height": 423.7
+      },
+      "zoom_control": {
+        "x": 247.0,
+        "y": 702.0,
+        "width": 106,
+        "height": 30,
+        "center_dp": [
+          300.0,
+          717.0
+        ]
+      },
+      "bottom_panel": {
+        "x": 0,
+        "y": 760.0,
+        "width": 600,
+        "height": 200.0,
+        "corner_radius_top_dp": 0
+      },
+      "actions": {
+        "album": {
+          "center_dp": [
+            140.0,
+            835.0
+          ],
+          "thumbnail_size_dp": 46,
+          "label_center_y_dp": 874.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        },
+        "orb": {
+          "center_dp": [
+            300.0,
+            839.0
+          ],
+          "image_size_dp": 104,
+          "touch_target_dp": [
+            104,
+            104
+          ]
+        },
+        "flash": {
+          "center_dp": [
+            460.0,
+            829.0
+          ],
+          "circle_size_dp": 48,
+          "label_center_y_dp": 874.0,
+          "touch_target_dp": [
+            80,
+            80
+          ]
+        }
+      },
+      "system_gesture_indicator_preview_only": {
+        "center_dp": [
+          300.0,
+          945
+        ],
+        "size_dp": [
+          112,
+          5
+        ]
+      },
+      "font_scale": 1.0,
+      "render_scale": 3,
+      "static_preview_camera_frame": false,
+      "preview_path": "previews/responsive/kf01_600x960dp_3x.png"
+    }
+  ]
+}

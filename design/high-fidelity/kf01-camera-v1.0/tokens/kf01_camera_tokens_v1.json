@@ -1,0 +1,50 @@
+{
+  "token_family": "YUJIAN_KF01_CAMERA_TOKENS_V1",
+  "extends": "design/visual-system/tokens/yujian_design_tokens_v1.json",
+  "source_rule": "Colors and geometry measured from the frozen KF01 V2.3 master; common water background remains read-only.",
+  "tokens": {
+    "brand_primary": "#0B5B64",
+    "water_background": "design/visual-system/backgrounds/global_water_background_v2_1_master.png",
+    "primary_text": "#0B5B64",
+    "secondary_text": "#32757A",
+    "viewfinder_white": "#FFFFFF",
+    "glass_surface": "#FFFFFF",
+    "glass_border": "#FFFFFF",
+    "orb_blue": "#138DC1",
+    "orb_green": "#42B879",
+    "orb_gold": "#D5A74C",
+    "flash_icon": "#0F616B",
+    "system_gesture_indicator": "#156F7B"
+  },
+  "typography": {
+    "font_family": "Noto Sans CJK SC",
+    "font_file": "design/high-fidelity/kf00-home-v2.1/assets/fonts/NotoSansCJK-Regular.ttc",
+    "font_license": "design/high-fidelity/kf00-home-v2.1/assets/fonts/OFL-1.1.txt",
+    "title_sp": 22,
+    "description_sp": 14,
+    "zoom_sp": 14,
+    "action_label_sp": 13,
+    "weight": "Regular with restrained raster stroke on title only"
+  },
+  "component_dimensions_dp": {
+    "viewfinder_line_dp": 2.6,
+    "viewfinder_corner_radius_dp": 22,
+    "viewfinder_corner_arm_dp": 50,
+    "zoom_pill_dp": [
+      106,
+      30
+    ],
+    "zoom_icon_dp": 15,
+    "bottom_panel_height_dp": 200,
+    "bottom_panel_top_corners": "90 degree; radius 0",
+    "orb_image_dp": 104,
+    "album_thumbnail_dp": 46,
+    "flash_circle_dp": 48,
+    "touch_target_min_dp": 48,
+    "action_touch_target_dp": 80,
+    "gesture_indicator_preview_dp": [
+      112,
+      5
+    ]
+  }
+}
