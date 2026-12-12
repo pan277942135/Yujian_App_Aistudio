@@ -6,11 +6,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+  execution_baseline_sha: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
   current_branch: main
   current_pr: null
-  base_sha: 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8
-  control_plane_revision: 72a5a08df80a308f0cc8b9da0c33679e8c0d3601
+  base_sha: e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c
+  control_plane_revision: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -102,7 +102,7 @@ recognition_main_journey:
   - J20 FishRecordDetail B / Memory
   runtime_status: NOT_VERIFIED_IN_AISTUDIO
 runtime_gates:
-  exact_head:
+  previous_r2_5_exact_head:
     sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
     admission: CONTROL_PLANE_ADMISSION=PASS
     admission_checkpoint_sha: f9346711b33baa26e5b798823116a1ca6c1ecfaa
@@ -132,6 +132,13 @@ runtime_gates:
       earlier_build_only_dispatch_runs:
       - 48715141208
       - 48719203274
+
+  exact_head:
+    sha: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
+    admission: CONTROL_PLANE_ADMISSION=PENDING
+    task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+    scope: KF00_STATIC_DESIGN_ASSETS_ONLY
+    android_runtime_or_apk_claim: NOT_IN_SCOPE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
     external_repository_results_usable_as_aistudio_evidence: false
@@ -183,13 +190,12 @@ apk_and_evidence:
     bytes: 5222378
     execution: COMPILED_NOT_EXECUTED
 current_work:
-  id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
-  phase: P8
-  task_id: YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0
-  exact_head: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
-  status: BLOCKED
-  stage: R2_5_SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS_HOST_VERIFIED_DEVICE_QA_PENDING
-  product_source_sha: bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0
+  id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+  phase: P3
+  task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+  exact_head: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
+  status: READY
+  stage: CONTROL_PLANE_ADMISSION_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -272,6 +278,10 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
+- id: KF00_CONTROL_PLANE_ADMISSION
+  owner: Work
+  status: READY
+  action: Run scripts/validate_control_plane_admission.py at the exact Main checkpoint; no KF00 design edits until it returns CONTROL_PLANE_ADMISSION=PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY

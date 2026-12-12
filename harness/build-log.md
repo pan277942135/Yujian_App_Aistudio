@@ -689,3 +689,10 @@
 - `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS` on `f9346711b33baa26e5b798823116a1ca6c1ecfaa`; the captured output is `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_f9346711b33baa26e5b798823116a1ca6c1ecfaa.log`. GitHub control-plane run `48715113760` and Android CI run `48715113693` both completed `success` on the same SHA.
 - Android CI passed full source-module unit tests, AndroidTest compilation, Debug packaging, Lint and Release Kotlin compile. Physical/API36 jobs on this push run were skipped.
 - The three exact-head workflow_dispatch build runs `48715141208`, `48719203274` and `48721325631` all completed their build job successfully. Their `recognition-result-handoff-api36-physical` job was `skipped` each time; no physical runner test or runtime ZIP was produced. The container still has no ADB device, KVM or USB node. This remains `DEVICE_QA_PENDING`, not device PASS.
+
+## 2026-12-12 — KF00 Admission scope classification and task registration
+
+- Main baseline: `e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c`. KF00 is registered as the current P3 task; KF01 remains unregistered. Static control-plane revision: `ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d`.
+- Unified Contract reported 42 local-reference gaps. All 42 resolve to 16 files present in Main; the cause was sparse checkout. Classification: 0 KF00-required, 42 KF00-non-required for this asset correction (2 valid NH01 historical-source references; 40 other-feature/route references), and 0 invalid/missing Main paths.
+- All seven project blockers were reviewed and retained unchanged in `PROJECT_MASTER_STATE.yaml`; they concern Android runtime/environment, historical evidence, R2.4/R2.5 acceptance or model rights, outside KF00 static asset admission.
+- The state checkpoint points to the real control-plane source revision and preserves the previous R2.5 pointer and evidence. Admission is pending; no KF00 design files were edited.
