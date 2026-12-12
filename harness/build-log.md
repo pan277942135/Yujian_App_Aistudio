@@ -748,3 +748,9 @@
 
 - KF01 post-asset exact Main checkpoint `4d7dbf49ba0a613664f678e36f5510f0639a8045` passed local `python scripts/validate_control_plane_admission.py` and GitHub `control-plane-admission` run `49007642503` (`success`). Android CI for KF01 asset commit `4c4d660e703e1a679668dda1adb8171a92e8d5a5` completed successfully in run `49006094683`.
 - New Goal `YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1` is registered in static control-plane revision `5cfbb55e8904be55f4129fe3ac00a57e871e1837`; its full user task contract is preserved at `harness/task_contracts/YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1.md` with SHA256 `26699736abd87f6f18112cdb7320959d11d159aa3debbffcc399a7d509f2b70c`. It is not admitted yet. The current task is now Goal Admission on this latest Main checkpoint; production Kotlin remains unchanged pending `KF00_KF01_VISUAL_ADMISSION_PASS`.
+
+
+## 2026-12-13 — KF00/KF01 production visual Goal Admission PASS
+
+- Latest Main was re-read from GitHub and matched the clean local checkout: `bc7849f0c026ba70ec1b61ea20200e9004ac72ed`. Local `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS`; hosted exact-head Admission run [49008020142](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49008020142) completed successfully on the same SHA. `KF00_KF01_VISUAL_ADMISSION_PASS` is recorded in Work and Project state.
+- Goal moved to `RUNNING / GOAL_BASELINE_AUDIT`; no production page code has been changed yet. KF00 and KF01 task contracts and the seven existing project blockers are preserved. Android CI run `49008020146` was pending at checkpoint time. Device/emulator baseline is unavailable in this Work environment (no Android SDK, `adb`, emulator or `/dev/kvm`).

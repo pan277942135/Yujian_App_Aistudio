@@ -6,14 +6,14 @@
   "branch": "main",
   "control_plane_revision": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
   "base_branch": "main",
-  "base_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+  "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "GOAL_CONTROL_PLANE_ADMISSION",
-  "status": "VALIDATING",
-  "source_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
-  "checkpoint_updated_at": "2026-12-12T18:07:14Z",
-  "next_action": "Run python scripts/validate_control_plane_admission.py on this exact Main checkpoint; do not change KF00/KF01 production pages until KF00_KF01_VISUAL_ADMISSION_PASS.",
+  "stage": "GOAL_BASELINE_AUDIT",
+  "status": "RUNNING",
+  "source_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
+  "checkpoint_updated_at": "2026-12-13T02:14:17+08:00",
+  "next_action": "Complete frozen KF00/KF01 contract and production-path baseline audit; preserve camera and home behavior. Record unavailable device/emulator validation separately. Production visual edits are authorized because the exact Main admission passed.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
-    "status": "VALIDATING",
-    "stage": "GOAL_CONTROL_PLANE_ADMISSION"
+    "exact_head": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
+    "status": "RUNNING",
+    "stage": "GOAL_BASELINE_AUDIT"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -896,11 +896,19 @@
       "feature_matrix": "UNCHANGED; uses existing home_normal_v1 and recognition_flow_v1_2; no route, feature or journey behavior was added."
     },
     "goal_admission": {
-      "status": "PENDING_AFTER_STATE_CHECKPOINT",
-      "baseline_main_sha": "4d7dbf49ba0a613664f678e36f5510f0639a8045",
+      "status": "KF00_KF01_VISUAL_ADMISSION_PASS",
+      "baseline_main_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "historical_main_sha_not_used": "9b803e59dfc107c1da6f676346386dbe48b01dc1",
       "admission_command": "python scripts/validate_control_plane_admission.py",
-      "implementation_gate": "Do not modify production Kotlin until KF00_KF01_VISUAL_ADMISSION_PASS."
+      "local_result": "CONTROL_PLANE_ADMISSION=PASS",
+      "github_run_id": 49008020142,
+      "github_run_status": "success",
+      "github_run_head_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
+      "github_run_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49008020142",
+      "implementation_gate": "PASS; production visual alignment may begin from this source SHA.",
+      "device_baseline": "NOT_RUN_INFRA_UNAVAILABLE: Android SDK, adb, emulator and /dev/kvm are not available in selected Work environment.",
+      "android_ci_run_id": 49008020146,
+      "android_ci_status_at_checkpoint": "pending"
     }
   }
 }

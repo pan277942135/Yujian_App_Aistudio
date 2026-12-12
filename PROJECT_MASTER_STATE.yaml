@@ -6,10 +6,10 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
+  execution_baseline_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
   current_branch: main
   current_pr: null
-  base_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
+  base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
   control_plane_revision: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
@@ -134,14 +134,14 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
-    admission: CONTROL_PLANE_ADMISSION=PENDING_GOAL
+    sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
+    admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
     scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
-    admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
-    github_exact_head_admission: PENDING_AFTER_STATE_CHECKPOINT
-    github_exact_head_sha: null
-    github_exact_head_url: null
+    admission_checkpoint_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
+    github_exact_head_admission: PASS_RUN_49008020142
+    github_exact_head_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
+    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49008020142
     kf01_post_asset_admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
     kf01_post_asset_github_exact_head_admission: PASS_RUN_49007642503
     kf01_post_asset_github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49007642503
@@ -217,9 +217,9 @@ current_work:
   id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
   phase: P6
   task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
-  exact_head: 4d7dbf49ba0a613664f678e36f5510f0639a8045
-  status: VALIDATING
-  stage: GOAL_CONTROL_PLANE_ADMISSION
+  exact_head: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
+  status: RUNNING
+  stage: GOAL_BASELINE_AUDIT
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
