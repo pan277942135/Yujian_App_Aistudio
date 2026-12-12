@@ -21,7 +21,6 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.exp
-import kotlin.math.min
 
 data class ProductionModelClass(
     val classIndex: Int,
@@ -567,11 +566,11 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
 
     private fun prepareModelBitmap(bitmap: Bitmap, width: Int, height: Int): PreparedBitmap {
         require(bitmap.width > 0 && bitmap.height > 0)
-        val scale = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
-        val drawWidth = (bitmap.width * scale).toInt().coerceAtLeast(1)
-        val drawHeight = (bitmap.height * scale).toInt().coerceAtLeast(1)
-        val left = (width - drawWidth) / 2
-        val top = (height - drawHeight) / 2
+        val fit = ClassifierLetterboxGeometry.centerFit(bitmap.width, bitmap.height, width, height)
+        val drawWidth = fit.drawWidth
+        val drawHeight = fit.drawHeight
+        val left = fit.left
+        val top = fit.top
         val resized = PillowBilinearImageResizer.resize(bitmap, drawWidth, drawHeight)
         val pixels = IntArray(width * height) { Color.rgb(PADDING_R, PADDING_G, PADDING_B) }
         for (y in 0 until drawHeight) {
@@ -584,7 +583,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         }
         return PreparedBitmap(
             bitmap = prepared,
-            scale = scale,
+            scale = fit.scale.toFloat(),
             drawWidth = drawWidth.toFloat(),
             drawHeight = drawHeight.toFloat(),
             padLeft = left.toFloat(),
@@ -718,7 +717,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         const val PRODUCTION_RELEASE_MODEL_FILE = "fish_classifier_v0_2.tflite"
         const val PRODUCTION_RELEASE_TAG = "mobile-model-v0.2"
         const val TFLITE_RUNTIME_VERSION = "2.16.1"
-        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB8_PILLOW_BILINEAR_INTEGER_CENTER_IMAGENET_NORMALIZATION_V2"
+        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB8_PILLOW_BILINEAR_DOUBLE_CENTER_FIT_IMAGENET_NORMALIZATION_V2"
         const val CLASSIFIER_POSTPROCESS_VERSION = "SOFTMAX_CLASS_ORDER_V1"
         private const val LOG_TAG = "FishRecognitionEngine"
         private val inferenceSequence = AtomicLong(0L)
