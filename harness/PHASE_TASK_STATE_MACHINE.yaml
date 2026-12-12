@@ -117,6 +117,7 @@ phases:
     - P3-06
     - P3-07
     - KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+    - YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
     - NH01-RESPONSIVE-CONTRACT-V2
     - NH01-RESPONSIVE-PREVIEW-V2
     - N010
@@ -756,6 +757,31 @@ tasks:
     - complete_asset_manifest_and_sha256sums
     - exact_main_admission_and_commit
     completion: KF00 V2.1 retires the legacy fallback avatar, synchronizes its design/render/runtime handoff to the existing NH07 authority, regenerates and validates all responsive previews, and records exact Main provenance without changing Android production code.
+    human_required: false
+  YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1:
+    phase: P3
+    priority: P0
+    owner: Work
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs: []
+    depends_on:
+    - KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+    entry_blockers: []
+    target_blockers: []
+    evidence_required:
+    - kf01_v23_frozen_master_sha_and_dimensions
+    - camera_runtime_reference_sha_and_provenance
+    - frozen_background_and_shared_token_reuse
+    - existing_capture_orb_asset_and_component_audit
+    - independent_layer_manifest_and_asset_mapping
+    - editable_svg_and_deterministic_python_compositor
+    - camera_preview_slot_and_crop_mapping_contract
+    - eight_responsive_previews_and_geometry_checks
+    - compose_and_camerax_handoff_contracts
+    - source_mapping_visual_fidelity_and_gap_reports
+    - complete_sha256_zip_and_exact_main_delivery
+    completion: KF01 V2.3 is delivered as independently editable design assets, deterministic composition, eight responsive previews, and Android/Camerax handoff evidence. This is asset/design scope only; production screen, CameraX business code, model, backend, database, APK, and runtime acceptance remain unchanged and unclaimed.
     human_required: false
   NH01-RESPONSIVE-CONTRACT-V2:
     phase: P3
