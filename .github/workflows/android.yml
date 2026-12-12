@@ -303,6 +303,18 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Record workflow dispatch input values
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+          EVENT_DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          printf 'github.ref=%s\n' "$DISPATCH_REF"
+          printf 'inputs_context=%s\n' "$DISPATCH_INPUTS"
+          printf 'event_inputs=%s\n' "$EVENT_DISPATCH_INPUTS"
+
       - name: Validate fail-closed API36 smoke parser
         run: |
           python3 -m unittest discover -s scripts/ci/tests -p 'test_prepare_api36_emulator_avd.py' -v
@@ -1794,7 +1806,7 @@ jobs:
           fi
 
   r1-2-runtime-parity-diagnostic:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' && inputs.run_runtime_parity == true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/r1-2-runtime-parity' && (inputs.run_runtime_parity == true || github.event.inputs.run_runtime_parity == 'true') }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60

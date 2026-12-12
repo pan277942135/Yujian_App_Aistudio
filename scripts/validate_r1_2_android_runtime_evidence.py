@@ -11,7 +11,8 @@ from pathlib import Path
 import struct
 
 
-ANDROID_MAIN_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
+ANDROID_MAIN_SHA = "9b803e59dfc107c1da6f676346386dbe48b01dc1"
+ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
 FIXTURE_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
 DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
 CLASSIFIER_SHA256 = "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
@@ -34,6 +35,8 @@ def validate(directory: Path, expected_source_sha: str) -> dict:
         raise ValueError(f"Android inference did not complete: {manifest.get('status')}")
     if manifest.get("product_android_main_sha") != ANDROID_MAIN_SHA:
         raise ValueError("diagnostic candidate does not identify the frozen Android Main source")
+    if manifest.get("product_android_runtime_source_sha") != ANDROID_RUNTIME_SOURCE_SHA:
+        raise ValueError("diagnostic candidate does not identify the Android production Runtime source")
     if manifest.get("diagnostic_source_sha") != expected_source_sha:
         raise ValueError("instrumented APK source SHA does not match the dispatched ref")
     if manifest.get("workflow_source_sha") != expected_source_sha:
@@ -137,6 +140,7 @@ def validate(directory: Path, expected_source_sha: str) -> dict:
         "status": manifest["status"],
         "diagnostic_source_sha": expected_source_sha,
         "product_android_main_sha": ANDROID_MAIN_SHA,
+        "product_android_runtime_source_sha": ANDROID_RUNTIME_SOURCE_SHA,
         "android_runtime": runtime,
         "detector_count": len(manifest.get("detector", {}).get("detections", [])),
         "classifier_top_k": top_k,

@@ -11,7 +11,8 @@ from pathlib import Path
 import struct
 
 
-ANDROID_MAIN_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
+ANDROID_MAIN_SHA = "9b803e59dfc107c1da6f676346386dbe48b01dc1"
+ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
 PHOTO_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
 DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
 CLASSIFIER_SHA256 = "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
@@ -177,6 +178,8 @@ def compare(android_directory: Path, ios_reference_directory: Path) -> dict:
     models = android.get("models", {})
     if android.get("product_android_main_sha") != ANDROID_MAIN_SHA:
         raise ValueError("Android evidence is not based on the frozen Android Main commit")
+    if android.get("product_android_runtime_source_sha") != ANDROID_RUNTIME_SOURCE_SHA:
+        raise ValueError("Android evidence does not identify the production Runtime source commit")
     if ios.get("evidence_type") != "IOS_MODEL_REFERENCE":
         raise ValueError("iOS reference has an invalid evidence type")
     if android.get("fixture_photo_sha256") != PHOTO_SHA256 or ios.get("photo_sha256") != PHOTO_SHA256:
@@ -330,6 +333,7 @@ def compare(android_directory: Path, ios_reference_directory: Path) -> dict:
         "same_tensor_runtime_status": "SAME_TENSOR_RUNTIME_PARITY_PASS" if e03_e07_same_input_pass and same_model else "SAME_TENSOR_RUNTIME_PARITY_FAIL",
         "model_reference_status": "SAME_MODEL_AS_FROZEN_CONTRACT" if same_model else "MODEL_IDENTITY_INVALID",
         "android_product_main_sha": ANDROID_MAIN_SHA,
+        "android_runtime_source_sha": ANDROID_RUNTIME_SOURCE_SHA,
         "android_diagnostic_source_sha": android_source,
         "ios_source_sha": ios_source,
         "photo_sha256": PHOTO_SHA256,

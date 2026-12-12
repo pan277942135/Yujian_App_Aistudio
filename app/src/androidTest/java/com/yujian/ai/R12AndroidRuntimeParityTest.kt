@@ -507,10 +507,10 @@ class R12AndroidRuntimeParityTest {
     private companion object {
         const val SOURCE_ASSET = "yellow_catfish_cc_by_3_0.jpg"
         const val SOURCE_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
-        const val PRODUCT_ANDROID_MAIN_SHA = "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d"
+        const val PRODUCT_ANDROID_MAIN_SHA = "9b803e59dfc107c1da6f676346386dbe48b01dc1"
         const val PRODUCT_ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
         const val FROZEN_DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
-        const val IOS_REFERENCE_SOURCE_SHA = "593b859b2ca209b77d8584312ee157a129b68fbf"
+        const val IOS_REFERENCE_SOURCE_SHA = "09c0f7104d550739defcaa451158d3fb5312ab30"
         const val IOS_REFERENCE_DIRECTORY = "r1-2-ios-reference"
     }
 }

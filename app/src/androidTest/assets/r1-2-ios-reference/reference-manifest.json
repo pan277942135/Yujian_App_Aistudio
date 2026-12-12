@@ -1,0 +1,134 @@
+{
+  "canonical_rgb_filename": "canonical-rgb.rgb8",
+  "canonical_rgb_sha256": "d8829d55650d234d017145494fcc21f7c5d3986e243039f375df5707d3b80b11",
+  "classifier_crop_bbox_xyxy_normalized_top_left": [
+    0,
+    0.09155956655740738,
+    1,
+    0.8428864479064941
+  ],
+  "classifier_crop_height": 542,
+  "classifier_crop_pixel_bounds_left_top_right_bottom": [
+    0,
+    65,
+    960,
+    607
+  ],
+  "classifier_crop_rgb_filename": "classifier-crop-rgb.rgb8",
+  "classifier_crop_rgb_sha256": "2fcb08988525b57b30fa8bbed5f6696f16e0beee4d7064543761637c4eb07825",
+  "classifier_crop_width": 960,
+  "classifier_eligible": true,
+  "classifier_input_filename": "classifier-input.f32le",
+  "classifier_input_sha256": "e923db43244fa16e70f801f6154cccbb2e69441521136c76407e60f66897ef14",
+  "classifier_input_shape": [
+    1,
+    3,
+    224,
+    224
+  ],
+  "classifier_model_id": "MODEL_CROP_M1_v0.2",
+  "classifier_model_sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18",
+  "classifier_output_filename": "classifier-output.f32le",
+  "classifier_output_sha256": "3792ed2508e3b7bf014d04f3b22b19cad6f6cfd58d2aec2c330b4c59186e3112",
+  "classifier_output_shape": [
+    1,
+    15
+  ],
+  "classifier_runtime": "TensorFlowLiteSwift 2.17.0",
+  "classifier_top_3": [
+    {
+      "class_index": 14,
+      "common_name_zh": "黄骨鱼",
+      "confidence": 0.9882311820983887,
+      "rank": 1,
+      "species_key": "yellow_catfish"
+    },
+    {
+      "class_index": 3,
+      "common_name_zh": "鲶鱼",
+      "confidence": 0.0038950168527662754,
+      "rank": 2,
+      "species_key": "chinese_catfish"
+    },
+    {
+      "class_index": 11,
+      "common_name_zh": "黑鱼",
+      "confidence": 0.0026375846937298775,
+      "rank": 3,
+      "species_key": "snakehead"
+    }
+  ],
+  "detector_input_filename": "detector-input.f32le",
+  "detector_input_sha256": "f2ceba413fe9580457386a9989a03be4e43820afb942598abfd4ba509d9f9cc6",
+  "detector_input_shape": [
+    1,
+    3,
+    416,
+    416
+  ],
+  "detector_model_id": "DET_FISH_v0.3",
+  "detector_model_sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1",
+  "detector_output_filename": "detector-output.f32le",
+  "detector_output_sha256": "ff35eeb5ffcc1f2aa8809e90b1dab0867e6e2279a4725f7b659f108f8f0f9504",
+  "detector_output_shape": [
+    1,
+    3549,
+    6
+  ],
+  "detector_runtime": "ONNX Runtime Objective-C 1.29.0",
+  "detector_selected_orientation": "ORIGINAL",
+  "evidence_type": "IOS_MODEL_REFERENCE",
+  "files": {
+    "canonical-rgb.rgb8": {
+      "byte_count": 2073600,
+      "sha256": "d8829d55650d234d017145494fcc21f7c5d3986e243039f375df5707d3b80b11"
+    },
+    "classifier-crop-rgb.rgb8": {
+      "byte_count": 1560960,
+      "sha256": "2fcb08988525b57b30fa8bbed5f6696f16e0beee4d7064543761637c4eb07825"
+    },
+    "classifier-input.f32le": {
+      "byte_count": 602112,
+      "sha256": "e923db43244fa16e70f801f6154cccbb2e69441521136c76407e60f66897ef14"
+    },
+    "classifier-output.f32le": {
+      "byte_count": 60,
+      "sha256": "3792ed2508e3b7bf014d04f3b22b19cad6f6cfd58d2aec2c330b4c59186e3112"
+    },
+    "detector-input.f32le": {
+      "byte_count": 2076672,
+      "sha256": "f2ceba413fe9580457386a9989a03be4e43820afb942598abfd4ba509d9f9cc6"
+    },
+    "detector-output.f32le": {
+      "byte_count": 85176,
+      "sha256": "ff35eeb5ffcc1f2aa8809e90b1dab0867e6e2279a4725f7b659f108f8f0f9504"
+    }
+  },
+  "ios_detections": [
+    {
+      "bbox_xyxy_normalized_top_left": [
+        0.022059110924601555,
+        0.17825113236904144,
+        0.963800847530365,
+        0.7561948895454407
+      ],
+      "class_name": "fish",
+      "confidence": 0.8413755893707275
+    }
+  ],
+  "original_photo_included": false,
+  "photo_sha256": "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee",
+  "primary_bbox_xyxy_normalized_top_left": [
+    0.022059110924601555,
+    0.17825113236904144,
+    0.963800847530365,
+    0.7561948895454407
+  ],
+  "runtime_version": "onnxruntime_objc 1.29.0; TensorFlowLiteSwift 2.17.0",
+  "schema_version": 1,
+  "single_fish_status": "ready",
+  "source_height": 720,
+  "source_sha": "09c0f7104d550739defcaa451158d3fb5312ab30",
+  "source_width": 960,
+  "user_photo_or_tensor_included": false
+}
