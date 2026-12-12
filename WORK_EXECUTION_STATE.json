@@ -9,11 +9,11 @@
   "base_sha": "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c",
   "phase": "P3",
   "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-  "stage": "KF00_POST_EXECUTION_ADMISSION",
-  "status": "VALIDATING",
+  "stage": "KF00_ASSET_CLEANUP_COMPLETE",
+  "status": "PASS",
   "source_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
-  "checkpoint_updated_at": "2026-12-12T16:34:49Z",
-  "next_action": "Run the post-asset CONTROL_PLANE_ADMISSION against the new Main state checkpoint. Only after PASS may KF01 be registered and admitted; preserve all seven project blockers.",
+  "checkpoint_updated_at": "2026-12-12T16:39:30Z",
+  "next_action": "Register KF01 as the next formal task and run its exact Main Admission. Do not edit KF01 resources until that Admission returns PASS.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
@@ -21,8 +21,8 @@
     "phase": "P3",
     "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "exact_head": "f88fafd3701afcf1834212d6ab588766d77f17ea",
-    "status": "VALIDATING",
-    "stage": "KF00_POST_EXECUTION_ADMISSION"
+    "status": "PASS",
+    "stage": "KF00_ASSET_CLEANUP_COMPLETE"
   },
   "requested_task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
   "requested_task_title": "KF00 V2.1 旧头像资产清理 × NH07 唯一权威收敛 × 资源合同闭环 V1.0",
@@ -653,7 +653,7 @@
           "disposition": "PRESERVED; outside KF00 static design admission"
         }
       ],
-      "kf01_registration": "DEFERRED_UNTIL_KF00_COMPLETION",
+      "kf01_registration": "READY_AFTER_KF00_COMPLETION_AND_POST_ASSET_ADMISSION_PASS",
       "admission_result": {
         "status": "CONTROL_PLANE_ADMISSION=PASS",
         "local_checkpoint_sha": "901f5c2d3eb91bb972ba52cb3d9d07feda090510",
@@ -672,14 +672,25 @@
         ]
       },
       "post_asset_admission_result": {
-        "status": "PENDING_POST_ASSET_CHECKPOINT",
-        "source_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
-        "scope": "KF00_STATIC_DESIGN_ASSETS_ONLY",
-        "rule": "KF01 remains unregistered and no KF01 resource is modified until this post-asset admission passes."
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
+        "local_checkpoint_sha": "5798afe2a8bd0aedff34eee1e7dd12b6d4af232d",
+        "github_exact_head_run_id": null,
+        "github_exact_head_status": "NO_WORKFLOW_RUN_RETURNED_FOR_GITHUB_PLUGIN_REF_UPDATE",
+        "components": [
+          "Registry",
+          "Feature Matrix",
+          "Phase / Task State Machine",
+          "Unified Contract",
+          "Project Master State",
+          "Work Execution State",
+          "Source SHA Provenance",
+          "Control Plane Revision Provenance"
+        ],
+        "kf01_registration": "ELIGIBLE_AFTER_KF00_PASS; NOT_YET_REGISTERED"
       }
     },
     "kf00_asset_execution": {
-      "status": "ASSET_GATES_PASS_PENDING_POST_EXECUTION_ADMISSION",
+      "status": "KF00_ASSET_AUTHORITY_CLEANUP_PASS",
       "initial_execution_baseline_sha": "9b803e59dfc107c1da6f676346386dbe48b01dc1",
       "github_main_asset_commit_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
       "commit_message": "chore(design): clean KF00 legacy avatar and unify NH07 asset authority",
@@ -724,6 +735,14 @@
         "kf01_assets_modified": false,
         "user_photos_added": false,
         "project_blockers_changed": false
+      },
+      "post_asset_admission_checkpoint_sha": "5798afe2a8bd0aedff34eee1e7dd12b6d4af232d",
+      "audit_log_recovery": {
+        "truncated_state_commit": "9c1b1e4f86778de2b1ce1f8a1edda737c6fdb581",
+        "restoration_commit": "5798afe2a8bd0aedff34eee1e7dd12b6d4af232d",
+        "full_log_restored_from_local_preserved_stash": true,
+        "current_log_blob_matches_preserved_stash": "2c509f6f3569fb304029d69788a3f6b93841f502",
+        "admission_rerun_after_restore": "PASS"
       }
     }
   }

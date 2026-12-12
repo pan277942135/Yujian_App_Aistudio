@@ -711,3 +711,10 @@
 - `python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py` returned `KF00_VERIFY=PASS`: legacy active references 0; NH07 master/runtime hashes match; Python and SVG sources agree; avatar state and FishRecord/Orb contracts pass; frozen background variants 5; responsive previews 8; complete checksum set 42 files.
 - KF00 G01–G11 asset and delivery evidence is recorded in `WORK_EXECUTION_STATE.json`. No Android production code, APK, KF01 asset, user photo, or project blocker changed.
 - The previous pre-execution Admission remains as history. The current exact-head Admission is pending a new state checkpoint because the asset commit changed paths after the previous `source_sha`. KF01 remains unregistered until that post-asset Admission returns PASS.
+
+
+## 2026-12-13 — KF00 post-asset Admission PASS and audit-log recovery
+
+- Exact Main checkpoint `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d` passed `python scripts/validate_control_plane_admission.py`: Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, Project Master State, Work Execution State, source provenance and control-plane revision provenance all PASS. The seven unrelated project blockers remain unchanged. KF00 is recorded PASS; KF01 is still not registered and no KF01 assets were edited.
+- During state delivery, commit `9c1b1e4f86778de2b1ce1f8a1edda737c6fdb581` briefly contained a truncated build log. It was detected from the commit diff; the full file was restored from the preserved local stash and delivered by fast-forward commit `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d`. The restored blob matches the preserved copy; the diff from the prior KF00 Main source is only this task's appended audit lines. No history was rewritten. Admission was rerun after restoration and passed.
+- GitHub plugin query returned no hosted workflow run for checkpoint `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d`; no hosted exact-head run is claimed.

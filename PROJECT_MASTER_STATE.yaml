@@ -135,9 +135,13 @@ runtime_gates:
 
   exact_head:
     sha: f88fafd3701afcf1834212d6ab588766d77f17ea
-    admission: PENDING_POST_ASSET_ADMISSION
+    admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
     scope: KF00_STATIC_DESIGN_ASSETS_ONLY
+    admission_checkpoint_sha: 5798afe2a8bd0aedff34eee1e7dd12b6d4af232d
+    github_exact_head_admission: NOT_RUN
+    github_exact_head_sha: null
+    github_exact_head_url: null
     prior_admission:
       sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
       status: CONTROL_PLANE_ADMISSION=PASS
@@ -199,8 +203,8 @@ current_work:
   phase: P3
   task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
   exact_head: f88fafd3701afcf1834212d6ab588766d77f17ea
-  status: VALIDATING
-  stage: KF00_POST_EXECUTION_ADMISSION
+  status: PASS
+  stage: KF00_ASSET_CLEANUP_COMPLETE
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -293,8 +297,12 @@ next_actions:
   action: Run scripts/validate_control_plane_admission.py at the exact Main checkpoint; no KF00 design edits until it returns CONTROL_PLANE_ADMISSION=PASS.
 - id: KF00_POST_ASSET_ADMISSION
   owner: Work
-  status: READY
+  status: COMPLETED
   action: Re-run python scripts/validate_control_plane_admission.py after the KF00 asset commit and record the exact Main checkpoint; register KF01 only if this gate returns PASS.
+- id: KF01_REGISTER_AND_ADMIT
+  owner: Work
+  status: READY
+  action: Register the KF01 task after KF00 PASS, update its control-plane baseline, and run exact Main Admission; do not modify KF01 assets before PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
