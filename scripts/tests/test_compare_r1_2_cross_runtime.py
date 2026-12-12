@@ -96,6 +96,59 @@ class CrossRuntimeComparisonTests(unittest.TestCase):
         self.assertEqual(metrics["max_absolute_difference"], 0.5)
         self.assertEqual(metrics["mean_absolute_difference"], 0.5)
 
+    def test_classifier_preprocessing_comparison_uses_android_tensor_from_ios_crop(self):
+        compare_preprocessing = getattr(comparison, "classifier_preprocessing_metrics", None)
+        self.assertTrue(
+            callable(compare_preprocessing),
+            "E06 must compare Android preprocessing of the exact iOS classifier-crop RGB8 pixels",
+        )
+
+        count = math.prod(comparison.SHAPES["classifier-input"])
+        ios_tensor = struct.pack("<f", 0.0) * count
+        same_crop_android_tensor = struct.pack("<f", 0.0) * count
+        independent_android_tensor = struct.pack("<f", 0.021) * count
+        filename = "android-classifier-input-from-ios-crop.f32le"
+        with tempfile.TemporaryDirectory() as root:
+            android_directory = Path(root) / "android"
+            ios_directory = Path(root) / "ios"
+            android_directory.mkdir()
+            ios_directory.mkdir()
+            (ios_directory / "classifier-input.f32le").write_bytes(ios_tensor)
+            crop_rgb = bytes([1, 2, 3])
+            (ios_directory / "classifier-crop-rgb.rgb8").write_bytes(crop_rgb)
+            observed_path = android_directory / filename
+            observed_path.write_bytes(same_crop_android_tensor)
+            android_manifest = {
+                "cross_runtime": {
+                    "classifier_input_source": "IOS_CLASSIFIER_CROP_RGB8",
+                    "classifier_input_from_ios_crop_file": filename,
+                    "classifier_input_crop_sha256": hashlib.sha256(crop_rgb).hexdigest(),
+                    "files": {
+                        filename: {
+                            "byte_count": len(same_crop_android_tensor),
+                            "sha256": hashlib.sha256(same_crop_android_tensor).hexdigest(),
+                        },
+                    },
+                },
+            }
+            ios_manifest = {
+                "classifier_input_filename": "classifier-input.f32le",
+                "classifier_crop_rgb_filename": "classifier-crop-rgb.rgb8",
+            }
+
+            matching = compare_preprocessing(android_directory, android_manifest, ios_directory, ios_manifest)
+            self.assertEqual(matching["max_absolute_difference"], 0.0)
+
+            observed_path.write_bytes(independent_android_tensor)
+            android_manifest["cross_runtime"]["files"][filename] = {
+                "byte_count": len(independent_android_tensor),
+                "sha256": hashlib.sha256(independent_android_tensor).hexdigest(),
+            }
+            mismatching = compare_preprocessing(android_directory, android_manifest, ios_directory, ios_manifest)
+
+        self.assertAlmostEqual(mismatching["max_absolute_difference"], 0.021, places=6)
+        self.assertFalse(comparison.passes(mismatching, comparison.THRESHOLDS["classifier_input"]))
+
 
 if __name__ == "__main__":
     unittest.main()

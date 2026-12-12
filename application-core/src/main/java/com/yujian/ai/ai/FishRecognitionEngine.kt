@@ -2,10 +2,7 @@ package com.yujian.ai.ai
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.util.Log
 import com.yujian.ai.model.RecognitionCandidate
 import com.yujian.ai.model.RecognitionPrediction
@@ -571,24 +568,27 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
     private fun prepareModelBitmap(bitmap: Bitmap, width: Int, height: Int): PreparedBitmap {
         require(bitmap.width > 0 && bitmap.height > 0)
         val scale = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
-        val drawWidth = bitmap.width * scale
-        val drawHeight = bitmap.height * scale
-        val left = (width - drawWidth) / 2f
-        val top = (height - drawHeight) / 2f
-
+        val drawWidth = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val drawHeight = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val left = (width - drawWidth) / 2
+        val top = (height - drawHeight) / 2
+        val resized = PillowBilinearImageResizer.resize(bitmap, drawWidth, drawHeight)
+        val pixels = IntArray(width * height) { Color.rgb(PADDING_R, PADDING_G, PADDING_B) }
+        for (y in 0 until drawHeight) {
+            for (x in 0 until drawWidth) {
+                pixels[(top + y) * width + left + x] = resized[y * drawWidth + x]
+            }
+        }
         val prepared = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { out ->
-            val canvas = Canvas(out)
-            canvas.drawColor(Color.rgb(PADDING_R, PADDING_G, PADDING_B))
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(bitmap, null, RectF(left, top, left + drawWidth, top + drawHeight), paint)
+            out.setPixels(pixels, 0, width, 0, 0, width, height)
         }
         return PreparedBitmap(
             bitmap = prepared,
             scale = scale,
-            drawWidth = drawWidth,
-            drawHeight = drawHeight,
-            padLeft = left,
-            padTop = top,
+            drawWidth = drawWidth.toFloat(),
+            drawHeight = drawHeight.toFloat(),
+            padLeft = left.toFloat(),
+            padTop = top.toFloat(),
         )
     }
 
@@ -718,7 +718,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         const val PRODUCTION_RELEASE_MODEL_FILE = "fish_classifier_v0_2.tflite"
         const val PRODUCTION_RELEASE_TAG = "mobile-model-v0.2"
         const val TFLITE_RUNTIME_VERSION = "2.16.1"
-        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB_IMAGENET_NORMALIZATION_V1"
+        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB8_PILLOW_BILINEAR_INTEGER_CENTER_IMAGENET_NORMALIZATION_V2"
         const val CLASSIFIER_POSTPROCESS_VERSION = "SOFTMAX_CLASS_ORDER_V1"
         private const val LOG_TAG = "FishRecognitionEngine"
         private val inferenceSequence = AtomicLong(0L)

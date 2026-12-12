@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 
 
-ANDROID_MAIN_SHA = "9b803e59dfc107c1da6f676346386dbe48b01dc1"
+ANDROID_MAIN_SHA = "757fb760738c51dcd13a113c995eff10672dfcaf"
 ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
 PHOTO_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
 DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
@@ -170,6 +170,39 @@ def detector_preprocessing_metrics(
     return float_metrics(ios_values, android_values)
 
 
+def classifier_preprocessing_metrics(
+    android_directory: Path,
+    android_manifest: dict,
+    ios_reference_directory: Path,
+    ios_reference: dict,
+) -> dict:
+    """Compare E06 after Android preprocesses the exact iOS classifier-crop RGB8 pixels."""
+    cross_runtime = android_manifest.get("cross_runtime")
+    if not isinstance(cross_runtime, dict) or cross_runtime.get("classifier_input_source") != "IOS_CLASSIFIER_CROP_RGB8":
+        raise ValueError("E06 evidence must use the iOS classifier-crop RGB8 pixels as its fixed input")
+
+    filename = "android-classifier-input-from-ios-crop.f32le"
+    if cross_runtime.get("classifier_input_from_ios_crop_file") != filename:
+        raise ValueError("E06 evidence is missing the Android classifier tensor from iOS crop RGB8")
+    ios_crop_filename = ios_reference.get("classifier_crop_rgb_filename")
+    if not isinstance(ios_crop_filename, str) or Path(ios_crop_filename).name != ios_crop_filename:
+        raise ValueError("E06 iOS classifier-crop RGB8 filename is invalid")
+    ios_crop = (ios_reference_directory / ios_crop_filename).read_bytes()
+    if cross_runtime.get("classifier_input_crop_sha256") != _sha256(ios_crop):
+        raise ValueError("E06 Android preprocessing input does not bind the iOS classifier-crop RGB8 SHA")
+
+    android_bytes = _cross_runtime_file(android_directory, android_manifest, filename)
+    android_values = [item[0] for item in struct.iter_unpack("<f", android_bytes)]
+    if len(android_values) != math.prod(SHAPES["classifier-input"]) or not all(math.isfinite(value) for value in android_values):
+        raise ValueError("E06 Android classifier tensor has an invalid shape or non-finite values")
+
+    ios_filename = ios_reference.get("classifier_input_filename")
+    if not isinstance(ios_filename, str) or Path(ios_filename).name != ios_filename:
+        raise ValueError("E06 iOS classifier tensor filename is invalid")
+    ios_values = _float_file(ios_reference_directory / ios_filename, SHAPES["classifier-input"])
+    return float_metrics(ios_values, android_values)
+
+
 def _selected_tensor(manifest: dict, name: str, orientation: str | None = None) -> dict:
     rows = [item for item in manifest.get("tensors", []) if item.get("name") == name]
     if orientation is not None:
@@ -276,10 +309,7 @@ def compare(android_directory: Path, ios_reference_directory: Path) -> dict:
     e05_metrics = byte_metrics(ios_crop, android_crop)
     e05_pass = android_crop_bounds == ios_crop_bounds and e05_metrics["sha256_equal"]
 
-    ios_classifier_input = _float_file(ios_reference_directory / ios["classifier_input_filename"], SHAPES["classifier-input"])
-    _cross_runtime_file(android_directory, android, "android-classifier-input-from-ios-crop.f32le")
-    android_classifier_input = _float_file(android_directory / "android-classifier-input-from-ios-crop.f32le", SHAPES["classifier-input"])
-    e06_metrics = float_metrics(ios_classifier_input, android_classifier_input)
+    e06_metrics = classifier_preprocessing_metrics(android_directory, android, ios_reference_directory, ios)
     e06_pass = passes(e06_metrics, THRESHOLDS["classifier_input"])
 
     ios_classifier_output = _float_file(ios_reference_directory / ios["classifier_output_filename"], SHAPES["classifier-output"])

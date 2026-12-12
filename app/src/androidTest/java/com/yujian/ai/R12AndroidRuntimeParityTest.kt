@@ -97,6 +97,15 @@ class R12AndroidRuntimeParityTest {
                         "E02 must export the Android detector tensor computed from iOS Canonical RGB8",
                         crossRuntime.files.containsKey("android-detector-input-from-ios-canonical.f32le"),
                     )
+                    assertEquals(
+                        "E06 must bind Android preprocessing to the iOS classifier-crop RGB8 input",
+                        "IOS_CLASSIFIER_CROP_RGB8",
+                        crossRuntime.manifest.optString("classifier_input_source"),
+                    )
+                    assertTrue(
+                        "E06 must export the Android classifier tensor computed from iOS crop RGB8",
+                        crossRuntime.files.containsKey("android-classifier-input-from-ios-crop.f32le"),
+                    )
                 } catch (error: Throwable) {
                     crossRuntimeFailure = error
                     crossRuntime = CrossRuntimeCapture(
@@ -481,12 +490,14 @@ class R12AndroidRuntimeParityTest {
             .put("detector_preprocess_orientation", reference.getString("detector_selected_orientation"))
             .put("detector_runtime", "onnxruntime-android ${FishDetectorEngine.ORT_RUNTIME_VERSION}")
             .put("classifier_runtime", "org.tensorflow:tensorflow-lite:${FishRecognitionEngine.TFLITE_RUNTIME_VERSION}")
+            .put("classifier_input_source", "IOS_CLASSIFIER_CROP_RGB8")
             .put("detector_input_sha256", readReference(reference.getString("detector_input_filename")).sha256())
             .put("detector_input_from_ios_canonical_file", "android-detector-input-from-ios-canonical.f32le")
+            .put("classifier_input_crop_sha256", classifierCrop.sha256())
+            .put("classifier_input_from_ios_crop_file", "android-classifier-input-from-ios-crop.f32le")
             .put("classifier_input_sha256", readReference(reference.getString("classifier_input_filename")).sha256())
             .put("detector_output_from_ios_input_file", "android-detector-output-from-ios-input.f32le")
             .put("classifier_output_from_ios_input_file", "android-classifier-output-from-ios-input.f32le")
-            .put("classifier_input_from_ios_crop_file", "android-classifier-input-from-ios-crop.f32le")
             .put("crop_from_ios_canonical_file", "android-crop-from-ios-canonical.rgb8")
             .put("postprocess_from_ios_detector_output_file", "android-decoded-ios-detector-output.json")
             .put("crop_pixel_bounds_left_top_right_bottom", JSONArray(cropBounds.toList()))
@@ -530,7 +541,7 @@ class R12AndroidRuntimeParityTest {
     private companion object {
         const val SOURCE_ASSET = "yellow_catfish_cc_by_3_0.jpg"
         const val SOURCE_SHA256 = "9e8d67756076cd28d7c5ca76594aae75ee311cb6f2ff0965af554d2633afa3ee"
-        const val PRODUCT_ANDROID_MAIN_SHA = "9b803e59dfc107c1da6f676346386dbe48b01dc1"
+        const val PRODUCT_ANDROID_MAIN_SHA = "757fb760738c51dcd13a113c995eff10672dfcaf"
         const val PRODUCT_ANDROID_RUNTIME_SOURCE_SHA = "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c"
         const val FROZEN_DETECTOR_SHA256 = "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
         const val IOS_REFERENCE_SOURCE_SHA = "09c0f7104d550739defcaa451158d3fb5312ab30"

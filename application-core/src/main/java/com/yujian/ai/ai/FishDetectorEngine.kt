@@ -17,8 +17,6 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -94,11 +92,6 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
     private var activeSessionUsers = 0
     private var sessionCloseRequested = false
     private var sessionClosed = false
-
-    private data class PillowAxisCoefficients(
-        val starts: IntArray,
-        val weights: Array<IntArray>,
-    )
 
     private val environment: OrtEnvironment by lazy {
         try {
@@ -538,7 +531,7 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
         val scale = min(inputSize / bitmap.width.toFloat(), inputSize / bitmap.height.toFloat())
         val drawWidth = max(1, (bitmap.width * scale).toInt())
         val drawHeight = max(1, (bitmap.height * scale).toInt())
-        val resizedPixels = pillowBilinearResize(bitmap, drawWidth, drawHeight)
+        val resizedPixels = PillowBilinearImageResizer.resize(bitmap, drawWidth, drawHeight)
         val pixelCount = inputSize * inputSize
         val values = FloatArray(pixelCount * 3) { YOLOX_FILL.toFloat() }
         resizedPixels.forEachIndexed { sourceIndex, pixel ->
@@ -557,116 +550,6 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
         buffer.asFloatBuffer().put(values)
         buffer.rewind()
         return PreparedInput(buffer, scale, drawWidth, drawHeight)
-    }
-
-    /**
-     * Mirrors Pillow's 8-bit Image.Resampling.BILINEAR resize path.
-     *
-     * Pillow resize is a separable convolution. During downsampling it widens the
-     * bilinear support by the scale factor (anti-aliasing), quantizes normalized
-     * coefficients to 22-bit fixed point, clips after the horizontal pass, then
-     * repeats the same process vertically. Skia's Bitmap.createScaledBitmap does
-     * not use this exact contract and materially changes borderline detector scores.
-     */
-    private fun pillowBilinearResize(bitmap: Bitmap, outWidth: Int, outHeight: Int): IntArray {
-        require(outWidth > 0 && outHeight > 0)
-        val inWidth = bitmap.width
-        val inHeight = bitmap.height
-        val source = IntArray(inWidth * inHeight)
-        bitmap.getPixels(source, 0, inWidth, 0, 0, inWidth, inHeight)
-        if (inWidth == outWidth && inHeight == outHeight) {
-            return IntArray(source.size) { index -> source[index] or (0xFF shl 24) }
-        }
-
-        val horizontalCoefficients = pillowBilinearCoefficients(inWidth, outWidth)
-        val horizontal = IntArray(outWidth * inHeight)
-        for (y in 0 until inHeight) {
-            val sourceRow = y * inWidth
-            val targetRow = y * outWidth
-            for (xOut in 0 until outWidth) {
-                val start = horizontalCoefficients.starts[xOut]
-                val weights = horizontalCoefficients.weights[xOut]
-                var red = PILLOW_ROUNDING
-                var green = PILLOW_ROUNDING
-                var blue = PILLOW_ROUNDING
-                for (offset in weights.indices) {
-                    val pixel = source[sourceRow + start + offset]
-                    val weight = weights[offset]
-                    red += (pixel shr 16 and 0xFF) * weight
-                    green += (pixel shr 8 and 0xFF) * weight
-                    blue += (pixel and 0xFF) * weight
-                }
-                horizontal[targetRow + xOut] = packRgb(
-                    pillowClip(red),
-                    pillowClip(green),
-                    pillowClip(blue),
-                )
-            }
-        }
-
-        val verticalCoefficients = pillowBilinearCoefficients(inHeight, outHeight)
-        val output = IntArray(outWidth * outHeight)
-        for (yOut in 0 until outHeight) {
-            val start = verticalCoefficients.starts[yOut]
-            val weights = verticalCoefficients.weights[yOut]
-            val targetRow = yOut * outWidth
-            for (x in 0 until outWidth) {
-                var red = PILLOW_ROUNDING
-                var green = PILLOW_ROUNDING
-                var blue = PILLOW_ROUNDING
-                for (offset in weights.indices) {
-                    val pixel = horizontal[(start + offset) * outWidth + x]
-                    val weight = weights[offset]
-                    red += (pixel shr 16 and 0xFF) * weight
-                    green += (pixel shr 8 and 0xFF) * weight
-                    blue += (pixel and 0xFF) * weight
-                }
-                output[targetRow + x] = packRgb(
-                    pillowClip(red),
-                    pillowClip(green),
-                    pillowClip(blue),
-                )
-            }
-        }
-        return output
-    }
-
-    private fun pillowBilinearCoefficients(inSize: Int, outSize: Int): PillowAxisCoefficients {
-        val scale = inSize.toDouble() / outSize.toDouble()
-        val filterScale = max(scale, 1.0)
-        val support = filterScale
-        val starts = IntArray(outSize)
-        val weights = Array(outSize) { IntArray(0) }
-        for (outIndex in 0 until outSize) {
-            val center = (outIndex + 0.5) * scale
-            var minSource = (center - support + 0.5).toInt()
-            if (minSource < 0) minSource = 0
-            var maxSource = (center + support + 0.5).toInt()
-            if (maxSource > inSize) maxSource = inSize
-            val count = maxSource - minSource
-            val raw = DoubleArray(count)
-            var total = 0.0
-            for (offset in 0 until count) {
-                val distance = abs((offset + minSource - center + 0.5) / filterScale)
-                val weight = if (distance < 1.0) 1.0 - distance else 0.0
-                raw[offset] = weight
-                total += weight
-            }
-            val fixed = IntArray(count)
-            if (total != 0.0) {
-                for (offset in 0 until count) {
-                    val normalized = raw[offset] / total
-                    fixed[offset] = if (normalized < 0.0) {
-                        (-0.5 + normalized * PILLOW_PRECISION_SCALE).toInt()
-                    } else {
-                        (0.5 + normalized * PILLOW_PRECISION_SCALE).toInt()
-                    }
-                }
-            }
-            starts[outIndex] = minSource
-            weights[outIndex] = fixed
-        }
-        return PillowAxisCoefficients(starts, weights)
     }
 
     override fun close() {
@@ -754,9 +637,6 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
             DetectorOrientationAttempt.CW90,
             DetectorOrientationAttempt.CCW90,
         )
-        private const val PILLOW_PRECISION_BITS = 22
-        private const val PILLOW_PRECISION_SCALE = 1 shl PILLOW_PRECISION_BITS
-        private const val PILLOW_ROUNDING = 1 shl (PILLOW_PRECISION_BITS - 1)
 
         internal fun decodeAndNms(
             rows: Array<FloatArray>,
@@ -873,12 +753,6 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
                 rows[index] as? FloatArray ?: error("DET_FISH_v0.1 row[$index] 不是 FloatArray")
             }
         }
-
-        private fun packRgb(red: Int, green: Int, blue: Int): Int =
-            (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
-
-        private fun pillowClip(accumulator: Int): Int =
-            (accumulator shr PILLOW_PRECISION_BITS).coerceIn(0, 255)
 
         private fun ByteArray.sha256(): String =
             MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
