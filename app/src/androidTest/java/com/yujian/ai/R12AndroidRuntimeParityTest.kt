@@ -40,9 +40,12 @@ class R12AndroidRuntimeParityTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val testContext = instrumentation.context
-        val iosReference = if (
-            InstrumentationRegistry.getArguments().getBoolean("include_ios_reference", false)
-        ) {
+        // `adb shell am instrument -e` places values in the arguments Bundle as
+        // strings, so Bundle.getBoolean silently returns its default here.
+        val includeIosReference = InstrumentationRegistry.getArguments()
+            .getString("include_ios_reference")
+            ?.toBooleanStrictOrNull() == true
+        val iosReference = if (includeIosReference) {
             loadIosReference(testContext)
         } else {
             null

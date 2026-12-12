@@ -40,6 +40,13 @@ class CrossRuntimeComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same-tensor Android evidence"):
             validate_reference_lineage(android, ios)
 
+    def test_missing_ios_reference_is_reported_as_invalid_evidence(self):
+        with self.assertRaisesRegex(ValueError, "did not capture the bundled iOS reference"):
+            validate_reference_lineage(
+                {"ios_reference": None, "cross_runtime": {}},
+                {"source_sha": "a" * 40},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -164,9 +164,15 @@ def validate_reference_lineage(android: dict, ios: dict) -> str:
     ios_source = ios.get("source_sha")
     if not isinstance(ios_source, str) or len(ios_source) != 40:
         raise ValueError("iOS reference source SHA is missing")
-    if android.get("ios_reference", {}).get("source_sha") != ios_source:
+    android_reference = android.get("ios_reference")
+    if not isinstance(android_reference, dict):
+        raise ValueError("Android evidence did not capture the bundled iOS reference")
+    cross_runtime = android.get("cross_runtime")
+    if not isinstance(cross_runtime, dict):
+        raise ValueError("Android evidence is missing same-tensor runtime lineage")
+    if android_reference.get("source_sha") != ios_source:
         raise ValueError("Android evidence does not bind the supplied iOS reference source SHA")
-    if android.get("cross_runtime", {}).get("ios_source_sha") != ios_source:
+    if cross_runtime.get("ios_source_sha") != ios_source:
         raise ValueError("same-tensor Android evidence does not bind the supplied iOS source SHA")
     return ios_source
 
