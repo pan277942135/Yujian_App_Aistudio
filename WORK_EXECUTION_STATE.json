@@ -9,11 +9,11 @@
   "base_sha": "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c",
   "phase": "P3",
   "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-  "stage": "CONTROL_PLANE_ADMISSION_PENDING",
-  "status": "READY",
+  "stage": "KF00_DESIGN_ASSET_EXECUTION",
+  "status": "RUNNING",
   "source_sha": "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d",
-  "checkpoint_updated_at": "2026-12-12T15:43:19Z",
-  "next_action": "Run python scripts/validate_control_plane_admission.py on the exact Main checkpoint; require CONTROL_PLANE_ADMISSION=PASS before editing any KF00 design resource. Keep KF01 unregistered and inactive.",
+  "checkpoint_updated_at": "2026-12-12T15:47:01Z",
+  "next_action": "Execute KF00 V2.1 asset authority cleanup from the NH07 source at exact task baseline ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d; preserve all frozen assets, regenerate all eight responsive previews, run the KF00 asset verifier, and commit only authorized KF00 assets/contracts.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
@@ -21,8 +21,8 @@
     "phase": "P3",
     "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "exact_head": "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d",
-    "status": "READY",
-    "stage": "CONTROL_PLANE_ADMISSION_PENDING"
+    "status": "RUNNING",
+    "stage": "KF00_DESIGN_ASSET_EXECUTION"
   },
   "requested_task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
   "requested_task_title": "KF00 V2.1 旧头像资产清理 × NH07 唯一权威收敛 × 资源合同闭环 V1.0",
@@ -653,7 +653,24 @@
           "disposition": "PRESERVED; outside KF00 static design admission"
         }
       ],
-      "kf01_registration": "DEFERRED_UNTIL_KF00_COMPLETION"
+      "kf01_registration": "DEFERRED_UNTIL_KF00_COMPLETION",
+      "admission_result": {
+        "status": "CONTROL_PLANE_ADMISSION=PASS",
+        "local_checkpoint_sha": "901f5c2d3eb91bb972ba52cb3d9d07feda090510",
+        "github_exact_head_run_id": 48993311880,
+        "github_exact_head_status": "success",
+        "github_exact_head_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880",
+        "components": [
+          "Registry",
+          "Feature Matrix",
+          "Phase / Task State Machine",
+          "Unified Contract",
+          "Project Master State",
+          "Work Execution State",
+          "Source SHA Provenance",
+          "Control Plane Revision Provenance"
+        ]
+      }
     }
   }
 }

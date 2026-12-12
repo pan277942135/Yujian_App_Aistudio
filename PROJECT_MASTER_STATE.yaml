@@ -51,8 +51,8 @@ phases:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
   P3:
-    status: NOT_CONFIRMED
-    source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
+    status: IN_PROGRESS
+    source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported. KF00 scoped asset work began after exact-head Admission PASS; overall P3 closure remains unclaimed.
   P4:
     status: NOT_CONFIRMED
     source_scope: Aistudio state is rebuilt locally; upstream phase status was not imported.
@@ -135,9 +135,13 @@ runtime_gates:
 
   exact_head:
     sha: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
-    admission: CONTROL_PLANE_ADMISSION=PENDING
+    admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
     scope: KF00_STATIC_DESIGN_ASSETS_ONLY
+    admission_checkpoint_sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
+    github_exact_head_admission: PASS_RUN_48993311880
+    github_exact_head_sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
+    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880
     android_runtime_or_apk_claim: NOT_IN_SCOPE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
@@ -194,8 +198,8 @@ current_work:
   phase: P3
   task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
   exact_head: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
-  status: READY
-  stage: CONTROL_PLANE_ADMISSION_PENDING
+  status: RUNNING
+  stage: KF00_DESIGN_ASSET_EXECUTION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -278,9 +282,13 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
-- id: KF00_CONTROL_PLANE_ADMISSION
+- id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: READY
+  action: Clean up the KF00 legacy avatar and synchronize asset contracts/rendering/SVG, regenerate all eight responsive previews, then verify and checksum the KF00 directory. Do not modify Android production code or KF01.
+- id: KF00_CONTROL_PLANE_ADMISSION
+  owner: Work
+  status: COMPLETED
   action: Run scripts/validate_control_plane_admission.py at the exact Main checkpoint; no KF00 design edits until it returns CONTROL_PLANE_ADMISSION=PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
