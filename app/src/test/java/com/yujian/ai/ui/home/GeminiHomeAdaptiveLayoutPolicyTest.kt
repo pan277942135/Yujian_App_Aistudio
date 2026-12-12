@@ -7,12 +7,12 @@ import org.junit.Test
 
 class GeminiHomeAdaptiveLayoutPolicyTest {
     @Test
-    fun mistAvatarUsesFrozenWidthOnlySizingAndDoesNotShrinkOnLargerScreens() {
-        assertEquals(36f, geminiHomeAvatarVisualSize(320f), 0.001f)
-        assertEquals(36f, geminiHomeAvatarVisualSize(360f), 0.001f)
-        assertEquals(39f, geminiHomeAvatarVisualSize(390f), 0.001f)
-        assertEquals(40f, geminiHomeAvatarVisualSize(430f), 0.001f)
-        assertEquals(40f, geminiHomeAvatarVisualSize(560f), 0.001f)
+    fun avatarUsesKf00FrozenReferenceSizeWithCompactWidthFloor() {
+        assertEquals(38f, geminiHomeAvatarVisualSize(320f), 0.001f)
+        assertEquals(42f, geminiHomeAvatarVisualSize(360f), 0.001f)
+        assertEquals(42f, geminiHomeAvatarVisualSize(390f), 0.001f)
+        assertEquals(42f, geminiHomeAvatarVisualSize(430f), 0.001f)
+        assertEquals(42f, geminiHomeAvatarVisualSize(560f), 0.001f)
     }
 
     @Test
