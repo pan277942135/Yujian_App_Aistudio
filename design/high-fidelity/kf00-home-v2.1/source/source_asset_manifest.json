@@ -1,0 +1,211 @@
+{
+  "id": "YUJIAN_KF00_SOURCE_AUDIT_V1",
+  "repo": "pan277942135/Yujian_App_Aistudio",
+  "branch": "main",
+  "assets": {
+    "background": {
+      "id": "GLOBAL_WATER_BACKGROUND_V2_1",
+      "source_file": "00 渔获APP背景.png",
+      "source_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+      "master": "design/visual-system/backgrounds/global_water_background_v2_1_master.png"
+    },
+    "home_reference": {
+      "source_file": "00 渔见湖光鱼获首页.png",
+      "source_sha256": "8bb3bb1b4a2303d006bd3f6dbd373a11a02997d97ca64a1d5130c9432847e37c",
+      "not_packaged": true,
+      "purpose": "layout and asset source reference only"
+    },
+    "logo": {
+      "source": "app/src/main/res/drawable-nodpi/brand_title_primary.png",
+      "asset": "assets/logo/yujian_logo.png",
+      "file": {
+        "size_px": [
+          155,
+          80
+        ],
+        "mode": "RGBA",
+        "bytes": 11763,
+        "sha256": "2dd41f5138e88e3bd48178dd26a15dfbb29c434536e4e3cc887fe2db13bdfddc"
+      }
+    },
+    "avatar_fallback": {
+      "source": "app/src/main/res/drawable-nodpi/normal_home_default_avatar_v2.png",
+      "asset": "assets/avatar/default_avatar_fallback.png",
+      "description": "generic non-identifiable fallback",
+      "file": {
+        "size_px": [
+          1254,
+          1254
+        ],
+        "mode": "RGBA",
+        "bytes": 1215362,
+        "sha256": "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528"
+      }
+    },
+    "avatar_reference": {
+      "status": "NOT_PACKAGED_PUBLIC",
+      "source": "flattened home reference screenshot",
+      "crop_xyxy": [
+        772,
+        91,
+        864,
+        183
+      ],
+      "losses": [
+        "low resolution",
+        "screenshot compression",
+        "not an original avatar"
+      ]
+    },
+    "catch_photo": {
+      "source": "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
+      "source_sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef",
+      "file": {
+        "size_px": [
+          1152,
+          1536
+        ],
+        "mode": "RGB",
+        "bytes": 292222,
+        "sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef"
+      },
+      "status": "EXISTS_IN_REPOSITORY_NOT_DUPLICATED_IN_KF00_PACKAGE",
+      "contains_recognizable_person": true,
+      "provenance_and_rights": "NOT_VERIFIED",
+      "publication": "Local-only preview; publication requires explicit confirmation under task instructions."
+    },
+    "left_side_peek": {
+      "source": "flattened home reference",
+      "crop_xyxy": [
+        0,
+        553,
+        109,
+        1065
+      ],
+      "classification": "DERIVED_FROM_FLATTENED_SCREENSHOT",
+      "file": {
+        "size_px": [
+          109,
+          512
+        ],
+        "mode": "RGB",
+        "bytes": 91486,
+        "sha256": "7ea7d775ea37d55deac554337c7e9f52cfc16456760eea0343e87c6aad1eef97"
+      },
+      "losses": [
+        "reduced-resolution crop",
+        "not the original photo"
+      ]
+    },
+    "right_side_peek": {
+      "source": "flattened home reference",
+      "crop_xyxy": [
+        829,
+        553,
+        941,
+        1065
+      ],
+      "classification": "DERIVED_FROM_FLATTENED_SCREENSHOT",
+      "file": {
+        "size_px": [
+          112,
+          512
+        ],
+        "mode": "RGB",
+        "bytes": 89932,
+        "sha256": "c4f3f355bd9e56a80edcfa50d07db419a623c70248c7ebee49cb4e980da459b3"
+      },
+      "losses": [
+        "reduced-resolution crop",
+        "not the original photo"
+      ]
+    },
+    "water_crystal_orb": {
+      "source": "flattened home reference",
+      "crop_xyxy": [
+        348,
+        1364,
+        590,
+        1606
+      ],
+      "classification": "DERIVED_FROM_FLATTENED_SCREENSHOT",
+      "alpha": "circular outer mask; opaque inside radius 108 px and linear fade to 0 by radius 120 px",
+      "file": {
+        "size_px": [
+          242,
+          242
+        ],
+        "mode": "RGBA",
+        "bytes": 109768,
+        "sha256": "0ed1b87325925300d9820302bdbcd73e12a867e4f6f61afbe4a214cc1262c5e8"
+      },
+      "losses": [
+        "242×242 raster",
+        "inner glass/background is flattened",
+        "original Orb source is needed for production fidelity"
+      ]
+    },
+    "camera_icon": {
+      "source": "flattened home reference",
+      "crop_xyxy": [
+        425,
+        1441,
+        516,
+        1520
+      ],
+      "classification": "DERIVED_FROM_FLATTENED_SCREENSHOT",
+      "file": {
+        "size_px": [
+          83,
+          65
+        ],
+        "mode": "RGBA",
+        "bytes": 4996,
+        "sha256": "33244f784ba302e638935479b2d419207a8c725496d3819fd2b1b39e21b64377"
+      },
+      "losses": [
+        "raster extraction",
+        "native vector source not found"
+      ]
+    },
+    "card_outline": {
+      "source": "app/src/main/assets/home_normal/fish_card/fish_card_outline.png",
+      "classification": "REUSED_EXISTING_ASSET",
+      "file": {
+        "size_px": [
+          900,
+          1125
+        ],
+        "mode": "RGBA",
+        "bytes": 6783,
+        "sha256": "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58"
+      }
+    },
+    "card_gradient": {
+      "source": "app/src/main/assets/home_normal/fish_card/fish_card_gradient.png",
+      "classification": "REUSED_EXISTING_ASSET",
+      "file": {
+        "size_px": [
+          900,
+          1125
+        ],
+        "mode": "RGBA",
+        "bytes": 8105,
+        "sha256": "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4"
+      }
+    },
+    "chevron": {
+      "source": "app/src/main/assets/home_normal_v1_2/assets/icons/all_chevron.svg",
+      "classification": "REUSED_EXISTING_ASSET",
+      "sha256": "829d2ef949cc48d910f354f233272f6a4946541e372d543c3988d183bd210dd0"
+    },
+    "font": {
+      "source": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc, TTC index 2",
+      "license": "SIL Open Font License 1.1",
+      "file": {
+        "bytes": 19484784,
+        "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+      }
+    }
+  }
+}

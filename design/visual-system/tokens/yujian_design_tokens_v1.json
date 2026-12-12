@@ -1,0 +1,45 @@
+{
+  "id": "YUJIAN_DESIGN_TOKENS_V1",
+  "color_sampling_note": "Representative colors sampled from the frozen background, logo/text, and Orb/camera reference assets; the background itself is not color-adjusted.",
+  "colors": {
+    "brand_primary": "#063954",
+    "brand_secondary": "#3DCFDB",
+    "water_background_sample": "#6DE0EF",
+    "primary_text": "#063954",
+    "secondary_text": "#466F7E",
+    "glass_border": "#FFFFFFE8",
+    "energy_gold": "#D9AD62"
+  },
+  "typography": {
+    "font_family": "Noto Sans CJK SC",
+    "font_license": "SIL OFL 1.1",
+    "logo": "independent image asset",
+    "page_title_sp": 20,
+    "statistics_number_sp": 28,
+    "statistics_label_sp": 14,
+    "recent_title_sp": 21,
+    "species_name_sp": 22,
+    "metadata_sp": 14,
+    "capture_action_sp": 17,
+    "capture_action_weight": "Medium in Android; regular face in raster preview"
+  },
+  "components": {
+    "card_corner_radius_dp": 16,
+    "card_border_dp": 2,
+    "card_border_alpha": 0.92,
+    "card_gradient_height_fraction": 0.34,
+    "avatar_dp": [
+      38,
+      44
+    ],
+    "orb_dp": [
+      88,
+      104
+    ],
+    "minimum_touch_target_dp": [
+      48,
+      48
+    ],
+    "spacing_base_dp": 4
+  }
+}

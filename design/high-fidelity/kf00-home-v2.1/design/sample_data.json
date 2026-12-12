@@ -1,0 +1,28 @@
+{
+  "is_design_sample_not_production_data": true,
+  "statistics": [
+    {
+      "value": 12,
+      "label": "累计鱼种",
+      "definition": "已保存且确认的不同鱼种数量"
+    },
+    {
+      "value": 38,
+      "label": "累计鱼获",
+      "definition": "有效保存的鱼获记录总数"
+    },
+    {
+      "value": 7,
+      "label": "记录天数",
+      "definition": "至少存在一条有效鱼获记录的本地自然日数量"
+    }
+  ],
+  "recent_catch": {
+    "species": "草鱼",
+    "length": "42.6 cm",
+    "weight": "1.28 kg",
+    "time": "昨天 18:20",
+    "location": "浙江·千岛湖"
+  },
+  "capture_action": "拍照识鱼"
+}

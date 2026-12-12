@@ -1,0 +1,22 @@
+{
+  "reference": {"canvas_dp": [360, 800], "export_px": [1080, 2400], "export_scale": 3},
+  "units": {"layout": "dp", "typography": "sp", "images": "px"},
+  "components": {
+    "logo": {"height_sp": 30, "fit": "contain"},
+    "avatar_dp": [38, 44],
+    "statistics_number_sp": 28,
+    "statistics_label_sp": 14,
+    "recent_title_sp": 21,
+    "main_card_width_fraction": [0.68, 0.72],
+    "main_card_max_width_dp": 340,
+    "card_radius_dp": 16,
+    "species_name_sp": 22,
+    "metadata_sp": [14, 16],
+    "capture_action_sp": 17,
+    "orb_dp": [88, 104],
+    "min_touch_target_dp": [48, 48],
+    "content_width_dp": {"large": 440, "tablet": 480}
+  },
+  "safe_drawing_insets": "Apply to interactive content. Background may extend edge-to-edge.",
+  "note": "Initial KF00 design values; validate with actual Android font scale and device insets before production implementation."
+}

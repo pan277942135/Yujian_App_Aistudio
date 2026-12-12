@@ -1,0 +1,62 @@
+{
+  "id": "GLOBAL_WATER_BACKGROUND_V2_1",
+  "master": {
+    "file": "global_water_background_v2_1_master.png",
+    "size_px": [
+      934,
+      1685
+    ],
+    "mode": "RGB",
+    "bytes": 1454654,
+    "sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea"
+  },
+  "source_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+  "expected_source_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+  "derived_variants": {
+    "9x16": {
+      "file": "global_water_background_v2_1_9x16.png",
+      "size_px": [
+        1080,
+        1920
+      ],
+      "bytes": 1363617,
+      "sha256": "152d93ffa83f1c46d0ce97d87f9b86c3cb3be22f988d5ddf0a7ed589dc806c69"
+    },
+    "9x18": {
+      "file": "global_water_background_v2_1_9x18.png",
+      "size_px": [
+        1080,
+        2160
+      ],
+      "bytes": 1416207,
+      "sha256": "c48a69a30621a814ca65c8a5b01e91eebd960a9898a894b01341a0d9c03ee455"
+    },
+    "9x19.5": {
+      "file": "global_water_background_v2_1_9x19_5.png",
+      "size_px": [
+        1080,
+        2340
+      ],
+      "bytes": 1442355,
+      "sha256": "af751e594e1a6ec9e0cbb884665c968e02f6eeb4254896a14c9916cf086fe94e"
+    },
+    "9x20": {
+      "file": "global_water_background_v2_1_9x20.png",
+      "size_px": [
+        1080,
+        2400
+      ],
+      "bytes": 1449928,
+      "sha256": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb"
+    },
+    "9x21": {
+      "file": "global_water_background_v2_1_9x21.png",
+      "size_px": [
+        1080,
+        2520
+      ],
+      "bytes": 1461706,
+      "sha256": "26c5ad7dc1aa77ea83807c2ce296a822ffde2eb29ed3174129f1280566e91646"
+    }
+  }
+}
