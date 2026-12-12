@@ -1,27 +1,32 @@
-# KF00 素材审计（资产权威修订 V1）
+# KF00 素材审计（资产权威修订 V2）
 
-审计范围：AISTUDIO 当前 Main 中的 KF00 资源包、NH07 头像注册资产、Primary Capture Button / AIOrbCore 现有实现。
+审计范围：KF00 V2.1 设计目录、NH07 权威图像与 Android 导出、冻结公共背景、既有 Orb 组件、Android 资源映射和生成链路。
 
-| 资产 | 核验结果 | KF00 处理 |
+| 资产 | 分类与核验 | KF00 使用规则 |
 |---|---|---|
-| 全局背景 | 冻结母版 934×1685，SHA 与冻结记录一致 | 原样复用；9-slice 只延展中部低纹理水体 |
-| 渔见 Logo | 仓库已有独立透明 PNG | 直接复用 |
-| 默认头像 | NH07 高清母图 1254×1254、64/128/192 三档已登记；192px Android drawable 已存在 | KF00 登录用户无有效头像时使用 NH07；不重复添加白边 |
-| 真实头像 | 来自用户账户的真实头像媒体 | 有效头像优先显示；不从首页扁平截图裁切个人头像 |
-| Guest 头像 | 独立 guest_avatar.png 已存在 | 与登录用户 NH07 默认头像严格分离 |
-| 中央鱼获照片 | 由用户上传原始鱼获照片 | 作为 FishRecord 运行时媒体，不作为仓库固定样例；公开预览使用占位 |
-| 左右预览 | 来自相邻鱼获记录的用户上传照片 | 运行时使用真实记录；当前截图裁切条仅供静态预览参考 |
-| Orb / 拍照入口 | HomeCameraButton、AIOrbCore、CaptureButtonRasterAssets 和 Primary Capture Button V1.1 已存在 | 复用既有实现；截图提取 PNG 仅作静态参考，后续再决定是否优化 |
-| 相机图标 | 已包含在现有拍照按钮组件视觉中 | 不单独创建第二份生产图标 |
-| 卡片描边/渐变 | 仓库已有独立资产 | 直接复用 |
-| 箭头 | 仓库已有 SVG | 直接复用 |
-| 中文字体 | Noto Sans CJK SC + SIL OFL 1.1 | 按现有授权和字体映射使用 |
+| 全局水下背景 | DESIGN SOURCE；冻结母图 934×1685，SHA-256 96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea | 原样只读复用；响应式按注册的 9-slice 规则处理 |
+| 渔见 Logo | DESIGN SOURCE；独立透明资源已存在 | 直接复用，不从首页截图提取 |
+| 登录默认头像 | NH07 唯一权威；母图 1254×1254 RGBA，SHA-256 12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643 | 所有 KF00 默认头像引用均指向 NH07 |
+| Android 默认头像资源 | RUNTIME ASSET；192×192 带索引透明度，SHA-256 b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2 | 保持资源字节不变；NH07 自带圆形蒙版和白色细边 |
+| REAL 头像 | USER MEDIA：已验证加载的账户头像 | 成功后优先于 NH07；不把私人头像复制进公开仓库 |
+| Guest 头像 | 独立 RUNTIME ASSET | 与登录用户默认头像分离 |
+| L06 主鱼获照片 | USER MEDIA：用户上传的原始照片 | 生产读取 FishRecord.photoUri；公开静态预览使用明确占位 |
+| L07 左右侧卡 | USER MEDIA：相邻 FishRecord 原始照片 | 截图裁切仅为 REFERENCE ONLY；公开预览使用明确占位 |
+| Orb | 既有生产实现 | HomeCameraButton、AIOrbCore、CaptureButtonRasterAssets、Primary Capture Button V1.1；不重复开发 |
+| Orb / 相机截图裁切 | REFERENCE ONLY | 只作静态参考，不能标记为生产组件或运行时资源 |
+| 卡片描边、渐变、箭头、字体 | 已有独立资源 | 复用源文件与授权，不从截图重建 |
 
-## 运行时状态边界
+## 头像状态合同
 
-- NH07 设计资产已注册并存在于 AISTUDIO 仓库；本次只修正 KF00 设计交接映射，不代表 Android NormalHomeAvatarContract.kt 已切换到 NH07。
-- REAL profile media 覆盖 NH07；DEFAULT/LOADING/FAILURE 使用 NH07；GUEST 使用独立 Guest 资源。
-- 鱼获照片由用户上传，不能用仓库中来源/发布权利未核实的 sample_recent_catch.jpg 冒充用户原图。
-- Orb 已有生产组件与素材链路，不再列为缺失资产；当前截图裁切图仅保留为静态设计参考。
+- REAL：使用已解码的真实账户媒体。
+- DEFAULT：NH07。
+- LOADING：NH07 加轻量加载状态。
+- FAILURE：NH07。
+- GUEST：独立 Guest 头像，不使用 NH07。
+- NH07 保留原始比例和透明通道，禁止再次套圆形蒙版或叠加白色圆环。
 
-精确来源、尺寸和 SHA-256 见 source/source_asset_manifest.json。
+## 范围边界
+
+本次修改 KF00 设计目录、资源合同、合成/校验脚本与根 README。Android 生产 Kotlin、数据库、后端、识鱼模型和 APK 均不在本轮范围。静态资产验证不代表 Android Runtime 或真机验收。
+
+精确文件信息见 source/source_asset_manifest.json。

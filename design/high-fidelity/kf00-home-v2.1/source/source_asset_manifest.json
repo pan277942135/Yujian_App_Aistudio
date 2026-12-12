@@ -1,185 +1,208 @@
 {
-  "id": "YUJIAN_KF00_SOURCE_AUDIT_V1",
+  "id": "YUJIAN_KF00_SOURCE_AUDIT_V2",
   "repo": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
+  "authority_revision": "KF00_ASSET_AUTHORITY_CORRECTION_V2",
+  "asset_classes": [
+    "DESIGN SOURCE",
+    "DESIGN PREVIEW",
+    "RUNTIME ASSET",
+    "USER MEDIA",
+    "REFERENCE ONLY"
+  ],
   "assets": {
     "background": {
       "id": "GLOBAL_WATER_BACKGROUND_V2_1",
-      "source_file": "00 渔获APP背景.png",
+      "asset_class": "DESIGN SOURCE",
+      "master": "design/visual-system/backgrounds/global_water_background_v2_1_master.png",
       "source_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
-      "master": "design/visual-system/backgrounds/global_water_background_v2_1_master.png"
+      "rule": "Frozen master is read-only; preserve its ratio and adapt using the registered 9-slice exports."
     },
     "home_reference": {
-      "source_file": "00 渔见湖光鱼获首页.png",
+      "asset_class": "REFERENCE ONLY",
       "source_sha256": "8bb3bb1b4a2303d006bd3f6dbd373a11a02997d97ca64a1d5130c9432847e37c",
       "not_packaged": true,
-      "purpose": "layout and asset source reference only"
+      "purpose": "Layout and source audit only; screenshot crops are not independent production assets."
     },
     "logo": {
-      "source": "app/src/main/res/drawable-nodpi/brand_title_primary.png",
-      "asset": "assets/logo/yujian_logo.png",
-      "file": {
+      "asset_class": "DESIGN SOURCE",
+      "runtime_source": "app/src/main/res/drawable-nodpi/brand_title_primary.png",
+      "design_preview": "assets/logo/yujian_logo.png",
+      "design_preview_info": {
         "size_px": [
           155,
           80
         ],
         "mode": "RGBA",
+        "channels": "RGBA",
         "bytes": 11763,
         "sha256": "2dd41f5138e88e3bd48178dd26a15dfbb29c434536e4e3cc887fe2db13bdfddc"
       }
     },
     "avatar_fallback": {
       "id": "NH07_DEFAULT_AVATAR_V1",
-      "status": "REUSED_EXISTING_REGISTERED_ASSET",
-      "scope": "KF00 signed-in profile only: missing, invalid, loading, or failed profile media",
-      "visual_definition": "晨湖山景、雾湖、岸边垂钓者剪影、冷灰蓝与少量暖金",
-      "source": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png",
+      "authority": "UNIQUE_KF00_SIGNED_IN_DEFAULT_AVATAR",
+      "states": {
+        "REAL": "authenticated user profile media; takes precedence after successful decode",
+        "DEFAULT": "NH07",
+        "LOADING": "NH07 with a subtle loading indicator",
+        "FAILURE": "NH07",
+        "GUEST": "independent Guest avatar; never replaced by NH07"
+      },
       "master": {
-        "dimensions": [
+        "asset_class": "DESIGN SOURCE",
+        "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png",
+        "size_px": [
           1254,
           1254
         ],
-        "format": "PNG",
+        "mode": "RGBA",
         "channels": "RGBA",
         "bytes": 1255352,
-        "sha256": "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643",
-        "role": "IMMUTABLE_HIGH_RES_DESIGN_MASTER"
+        "sha256": "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643"
       },
-      "design_runtime_export": {
+      "design_export": {
+        "asset_class": "DESIGN PREVIEW",
         "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_3x_192.png",
-        "dimensions": [
+        "size_px": [
           192,
           192
         ],
-        "format": "PNG",
+        "mode": "P",
+        "channels": "RGBA_WITH_INDEXED_TRANSPARENCY",
         "bytes": 4101,
         "sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
       },
-      "android_runtime_export": {
+      "android_runtime": {
+        "asset_class": "RUNTIME ASSET",
         "path": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
-        "dimensions": [
+        "size_px": [
           192,
           192
         ],
-        "format": "PNG",
+        "mode": "P",
+        "channels": "RGBA_WITH_INDEXED_TRANSPARENCY",
         "bytes": 4101,
         "sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
       },
       "pixel_policy": {
         "background": "TRANSPARENT",
-        "shape": "CIRCULAR_WITH_BAKED_WHITE_RIM",
-        "fit": "FIT",
-        "additional_white_rim": "FORBIDDEN"
+        "shape": "CIRCULAR_ALPHA_MASK_WITH_BAKED_WHITE_RIM",
+        "fit": "FIT; preserve source aspect ratio and alpha",
+        "additional_mask_or_white_rim": "FORBIDDEN"
       },
-      "states": {
-        "REAL": "authenticated profile media",
-        "DEFAULT": "NH07",
-        "LOADING": "NH07 with subtle progress",
-        "FAILURE": "NH07",
-        "GUEST": "separate guest resource; never reuse NH07"
-      },
-      "runtime_binding": "DESIGN_HANDOFF_UPDATED__PRODUCTION_BINDING_NOT_CHANGED"
+      "runtime_binding": "DESIGN_HANDOFF_ONLY__ANDROID_PRODUCTION_BINDING_NOT_CHANGED"
     },
-    "avatar_reference": {
-      "status": "NOT_USED__NO_SCREENSHOT_CROP",
-      "source": "authenticated profile avatar media at runtime",
-      "rule": "The personal avatar shown in the flattened KF00 reference is not a reusable asset. REAL profile media comes from account data; DEFAULT uses NH07; GUEST uses its separate asset."
+    "real_profile_avatar": {
+      "asset_class": "USER MEDIA",
+      "source": "authenticated profile media",
+      "rule": "Use REAL media after successful decode; do not package a private profile photo."
+    },
+    "guest_avatar": {
+      "asset_class": "RUNTIME ASSET",
+      "source": "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png",
+      "sha256": "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b",
+      "rule": "Separate Guest identity; not a fallback for signed-in users and not NH07."
     },
     "catch_photo": {
-      "source": "USER_UPLOADED_FISH_RECORD_PHOTO",
+      "asset_class": "USER MEDIA",
+      "source": "user-uploaded original catch photo",
       "status": "USER_PROVIDED_AT_RUNTIME",
-      "runtime_field": "FishRecord.photoUri / original user-uploaded media",
+      "runtime_field": "FishRecord.photoUri",
+      "preview": "Explicit placeholder until an authorized review photo is supplied.",
       "package_copy": false,
-      "rule": "The original catch photo is supplied by the user. Do not substitute generated imagery or silently promote the existing sample fixture."
+      "fit": "Contain the complete fish; no generated or screenshot-derived substitute."
     },
     "left_side_peek": {
-      "source": "flattened home reference",
-      "crop_xyxy": [
-        0,
-        553,
-        109,
-        1065
-      ],
-      "classification": "REFERENCE_ONLY_DERIVED_PREVIEW",
-      "file": {
-        "size_px": [
-          109,
-          512
-        ],
-        "mode": "RGB",
-        "bytes": 91486,
-        "sha256": "7ea7d775ea37d55deac554337c7e9f52cfc16456760eea0343e87c6aad1eef97"
-      },
-      "losses": [
-        "reduced-resolution crop",
-        "not the original photo"
-      ],
-      "production_source": "neighboring user-uploaded FishRecord media",
-      "runtime_rule": "Use actual saved catch photo records; never use screenshot strips as production photos",
-      "sha256": "7ea7d775ea37d55deac554337c7e9f52cfc16456760eea0343e87c6aad1eef97"
+      "asset_class": "USER MEDIA",
+      "production_source": "photoUri of the adjacent FishRecord",
+      "preview": "Explicit user-photo placeholder",
+      "screenshot_crop": {
+        "asset_class": "REFERENCE ONLY",
+        "path": "assets/catch_previews/left_side_peek.png",
+        "file": {
+          "size_px": [
+            109,
+            512
+          ],
+          "mode": "RGB",
+          "channels": "RGB",
+          "bytes": 91486,
+          "sha256": "7ea7d775ea37d55deac554337c7e9f52cfc16456760eea0343e87c6aad1eef97"
+        },
+        "production_use": "FORBIDDEN"
+      }
     },
     "right_side_peek": {
-      "source": "flattened home reference",
-      "crop_xyxy": [
-        829,
-        553,
-        941,
-        1065
-      ],
-      "classification": "REFERENCE_ONLY_DERIVED_PREVIEW",
-      "file": {
-        "size_px": [
-          112,
-          512
-        ],
-        "mode": "RGB",
-        "bytes": 89932,
-        "sha256": "c4f3f355bd9e56a80edcfa50d07db419a623c70248c7ebee49cb4e980da459b3"
-      },
-      "losses": [
-        "reduced-resolution crop",
-        "not the original photo"
-      ],
-      "production_source": "neighboring user-uploaded FishRecord media",
-      "runtime_rule": "Use actual saved catch photo records; never use screenshot strips as production photos",
-      "sha256": "c4f3f355bd9e56a80edcfa50d07db419a623c70248c7ebee49cb4e980da459b3"
+      "asset_class": "USER MEDIA",
+      "production_source": "photoUri of the adjacent FishRecord",
+      "preview": "Explicit user-photo placeholder",
+      "screenshot_crop": {
+        "asset_class": "REFERENCE ONLY",
+        "path": "assets/catch_previews/right_side_peek.png",
+        "file": {
+          "size_px": [
+            112,
+            512
+          ],
+          "mode": "RGB",
+          "channels": "RGB",
+          "bytes": 89932,
+          "sha256": "c4f3f355bd9e56a80edcfa50d07db419a623c70248c7ebee49cb4e980da459b3"
+        },
+        "production_use": "FORBIDDEN"
+      }
     },
     "water_crystal_orb": {
+      "asset_class": "RUNTIME ASSET",
       "status": "EXISTING_IMPLEMENTATION_REUSED",
       "runtime_component": "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt",
-      "renderer": "app/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt",
+      "renderer": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt",
       "raster_loader": "app/src/main/java/com/yujian/ai/ui/home/CaptureButtonRasterAssets.kt",
       "design_authority": "design/system/components/ai_orb_core/README.md",
-      "primary_capture_asset": {
+      "primary_capture_source": {
+        "asset_class": "DESIGN SOURCE",
         "path": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
-        "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327",
-        "role": "frozen Primary Capture Button V1.1 idle artwork"
+        "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
       },
-      "runtime_camera_assets": [
-        "app/src/main/assets/normal_home_runtime_v1/camera/camera_button_base.png",
-        "app/src/main/assets/normal_home_runtime_v1/camera/camera_gold_rim_mask.png",
-        "app/src/main/assets/normal_home_runtime_v1/camera/camera_breath_glow.png"
-      ],
       "preview_asset": {
+        "asset_class": "REFERENCE ONLY",
         "path": "assets/orb/water_crystal_camera_orb_derived.png",
-        "sha256": "0ed1b87325925300d9820302bdbcd73e12a867e4f6f61afbe4a214cc1262c5e8",
-        "role": "STATIC_REFERENCE_ONLY__DERIVED_FROM_FLATTENED_HOME_SCREENSHOT"
+        "file": {
+          "size_px": [
+            242,
+            242
+          ],
+          "mode": "RGBA",
+          "channels": "RGBA",
+          "bytes": 109768,
+          "sha256": "0ed1b87325925300d9820302bdbcd73e12a867e4f6f61afbe4a214cc1262c5e8"
+        },
+        "role": "Static screenshot-derived visual reference only; never a second production implementation."
       },
-      "optimization": "DEFERRED__reuse current implementation first; review visual parity later",
-      "production_rule": "Do not create a second Orb implementation or use the screenshot-derived raster as the Android runtime component"
+      "production_rule": "Reuse the existing HomeCameraButton and AIOrbCore. Do not redraw or duplicate Orb code or materials."
     },
     "camera_icon": {
-      "status": "INCLUDED_IN_EXISTING_CAPTURE_COMPONENT",
-      "production_source": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
-      "production_source_sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327",
-      "rule": "Camera artwork is part of the existing Primary Capture Button / HomeCameraButton visual; no separate new camera icon asset is required",
-      "preview_asset": {
+      "asset_class": "RUNTIME ASSET",
+      "production_source": "included in existing HomeCameraButton / Primary Capture Button V1.1",
+      "rule": "Do not create a second camera-icon production asset.",
+      "preview_reference": {
+        "asset_class": "REFERENCE ONLY",
         "path": "assets/icons/camera_icon_gold_derived.png",
-        "sha256": "33244f784ba302e638935479b2d419207a8c725496d3819fd2b1b39e21b64377",
-        "role": "STATIC_REFERENCE_ONLY__SCREENSHOT_DERIVED"
+        "file": {
+          "size_px": [
+            83,
+            65
+          ],
+          "mode": "RGBA",
+          "channels": "RGBA",
+          "bytes": 4996,
+          "sha256": "33244f784ba302e638935479b2d419207a8c725496d3819fd2b1b39e21b64377"
+        }
       }
     },
     "card_outline": {
+      "asset_class": "DESIGN SOURCE",
       "source": "app/src/main/assets/home_normal/fish_card/fish_card_outline.png",
       "classification": "REUSED_EXISTING_ASSET",
       "file": {
@@ -188,11 +211,13 @@
           1125
         ],
         "mode": "RGBA",
+        "channels": "RGBA",
         "bytes": 6783,
         "sha256": "cab2460c55db71010bf6f2760d23c537f4bcae0fe21bdff926b8edae8d33af58"
       }
     },
     "card_gradient": {
+      "asset_class": "DESIGN SOURCE",
       "source": "app/src/main/assets/home_normal/fish_card/fish_card_gradient.png",
       "classification": "REUSED_EXISTING_ASSET",
       "file": {
@@ -201,58 +226,30 @@
           1125
         ],
         "mode": "RGBA",
+        "channels": "RGBA",
         "bytes": 8105,
         "sha256": "89139a514f3596a2cbda057895e19a37b5d82f415bf8a74d3236063e45cc59f4"
       }
     },
     "chevron": {
+      "asset_class": "DESIGN SOURCE",
       "source": "app/src/main/assets/home_normal_v1_2/assets/icons/all_chevron.svg",
       "classification": "REUSED_EXISTING_ASSET",
       "sha256": "829d2ef949cc48d910f354f233272f6a4946541e372d543c3988d183bd210dd0"
     },
     "font": {
-      "source": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc, TTC index 2",
+      "asset_class": "DESIGN SOURCE",
+      "source": "Noto Sans CJK SC, TTC index 2",
       "license": "SIL Open Font License 1.1",
-      "file": {
-        "bytes": 19484784,
-        "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
-      }
-    },
-    "profile_avatar_media": {
-      "status": "RUNTIME_USER_PROFILE_MEDIA",
-      "source": "authenticated profile avatar URL / user-selected profile photo",
-      "rule": "REAL profile media overrides NH07 after successful decode; do not package a private profile photo as a public sample"
-    },
-    "guest_avatar": {
-      "status": "REUSE_EXISTING_SEPARATE_GUEST_ASSET",
-      "source": "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png",
-      "git_blob_sha": "f58549babb41aaedb5ee2590e6d48bceda19d05a",
-      "rule": "Guest is semantically and visually separate from signed-in DEFAULT"
-    },
-    "legacy_avatar_fallback_v2": {
-      "source": "app/src/main/res/drawable-nodpi/normal_home_default_avatar_v2.png",
-      "asset": "assets/avatar/default_avatar_fallback.png",
-      "status": "RETAINED_LEGACY__NOT_KF00_DEFAULT",
-      "sha256": "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528"
-    },
-    "legacy_repository_catch_sample": {
-      "source": "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg",
-      "source_sha256": "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef",
-      "dimensions": [
-        1152,
-        1536
-      ],
-      "bytes": 292222,
-      "status": "LEGACY_SAMPLE__NOT_USED_AS_KF00_USER_PHOTO",
-      "provenance_and_rights": "NOT_VERIFIED",
-      "contains_recognizable_person": true
-    },
-    "media_policy": {
-      "catch_photo": "USER_UPLOADS_ORIGINAL_MEDIA",
-      "profile_avatar": "REAL_PROFILE_MEDIA_OVERRIDES_NH07",
-      "guest_avatar": "SEPARATE_GUEST_ASSET",
-      "public_repository": "Do not commit identifiable user-uploaded catch/profile photos as sample assets without explicit publication authorization"
+      "bytes": 19484784,
+      "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
     }
   },
-  "status": "KF00_DESIGN_HANDOFF_READY__USER_MEDIA_INPUT_PENDING"
+  "media_policy": {
+    "catch_photo": "Original user upload mapped to FishRecord.photoUri",
+    "profile_avatar": "REAL profile media overrides NH07 after successful decode",
+    "default_avatar": "NH07 is the sole signed-in default avatar",
+    "guest_avatar": "Independent Guest resource",
+    "public_repository": "Do not commit private user media without explicit publication authorization"
+  }
 }

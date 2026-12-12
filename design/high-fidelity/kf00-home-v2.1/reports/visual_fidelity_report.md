@@ -1,13 +1,10 @@
-# KF00 合成与视觉保真报告（资产权威修订 V1）
+# KF00 合成与视觉保真报告（资产权威修订 V2）
 
-- 设计基准：冻结湖光背景 SHA 与首页参考图 SHA 均按任务给定值核验。
-- 背景处理：Pillow 确定性三段 9-slice；不重绘、调色或增加水草/气泡。
-- 文案：Noto Sans CJK SC 实际字体栅格化；文字、数据和渐变独立于照片。
-- Logo、卡片资源、箭头：复用仓库已有独立文件。
-- 默认头像：改用已注册的 NH07 晨湖垂钓者资产；真实用户头像覆盖 NH07，Guest 使用独立资源。NH07 自带白色细边，渲染时不得再叠加第二道边框。
-- 鱼获照片：由用户上传原始照片；公开预览不携带个人照片，使用清楚标记的占位。仓库现有 sample fixture 不作为用户原图。
-- 轮播侧卡：生产使用相邻 FishRecord 的真实用户照片；截图裁切条仅供静态预览参考。
-- Orb：生产复用现有 HomeCameraButton + AIOrbCore + Primary Capture Button V1.1。包内 242×242 截图裁切仅用于静态参考，不作为 Android 生产资产，不再将 Orb 列为缺失项。
-- 当前 Android 生产页面、头像状态绑定和业务数据未修改；设计交接不等于 Runtime PASS。
-
-预览刷新注意：本次提交修正了 NH07 的 canonical source 和渲染器，但当前仓库中的 PNG 预览仍是修订前生成的文件。需重新运行 render_kf00.py --generate-backgrounds --all-responsive 后，才能将新预览作为 NH07 fallback 的视觉证据。
+- 背景权威：复用冻结公共母图；没有重绘、调色、裁切替换或覆盖既有比例版本。
+- 页面排版：保留 KF00 原有统计、最近鱼获卡片、按钮和安全区设计，中文由真实 Noto CJK 字体渲染。
+- 默认头像：Python 预览与 SVG 默认头像均直接引用 NH07 母图。保留透明通道、比例、内置圆形蒙版和白色细边；没有二次白边。
+- 头像状态：REAL、DEFAULT、LOADING、FAILURE、GUEST 在资源合同与 Android 交接中分别定义；Guest 不会回退到 NH07。
+- 鱼获图片：主卡绑定用户原图 FishRecord.photoUri；左右侧卡绑定相邻 FishRecord。没有授权照片时，PNG 和 SVG 使用明确占位。
+- Orb：继续使用截图派生图作为静态参考外观；生产映射指向现有 HomeCameraButton / AIOrbCore / CaptureButtonRasterAssets。没有新增第二套 Orb。
+- 生成一致性：SVG 模板和提交的 SVG 通过逐字节一致性验证；八张响应式 PNG 和主 PNG 通过像素级重新渲染一致性验证。
+- 页面预览是静态设计合成，不是 Android 运行截图；没有声称业务数据接入、APK 或真机 PASS。

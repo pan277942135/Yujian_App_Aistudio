@@ -23,8 +23,6 @@ FONT = PKG / "assets/fonts/NotoSansCJK-Regular.ttc"
 LOGO = PKG / "assets/logo/yujian_logo.png"
 AVATAR = REPO / "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png"
 ORB = PKG / "assets/orb/water_crystal_camera_orb_derived.png"
-LEFT_PEEK = PKG / "assets/catch_previews/left_side_peek.png"
-RIGHT_PEEK = PKG / "assets/catch_previews/right_side_peek.png"
 CARD_OUTLINE = PKG / "assets/card/fish_card_outline.png"
 GOLD_CAMERA = PKG / "assets/icons/camera_icon_gold_derived.png"
 
@@ -32,6 +30,7 @@ SOURCE_W, SOURCE_H = 934, 1685
 SLICE_TOP_END = 500
 SLICE_BOTTOM_START = 1150
 REFERENCE_HASH = "8bb3bb1b4a2303d006bd3f6dbd373a11a02997d97ca64a1d5130c9432847e37c"
+EXPECTED_BACKGROUND_SHA256 = "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea"
 
 
 def save_png(image: Image.Image, path: Path) -> None:
@@ -212,21 +211,34 @@ def render_page(width_dp: int, height_dp: int, scale: int = 3,
               fill=text_color, anchor="rm")
     y += title_h + gaps[2]
 
-    # Side preview slivers are explicitly derivative crops. Draw first so the
-    # main card remains the clear focal point.
+    # Neighboring cards are runtime FishRecord media. Until a user supplies
+    # authorized review photos, draw explicit placeholders rather than
+    # reusing screenshot crops.
     card_x = (width - card_w * scale) // 2
     card_y = round(y * scale)
     card_px_w, card_px_h = card_w * scale, card_h * scale
-    image_scale = width / 941  # source screenshot width -> output canvas width
-    side_y = card_y + round(37 * image_scale)
-    for path, side_name in ((LEFT_PEEK, "left"), (RIGHT_PEEK, "right")):
-        raw = Image.open(path).convert("RGB")
-        side_w = max(1, round(raw.width * image_scale))
-        side_h = max(1, round(raw.height * image_scale))
-        # The source crop already is the visible edge strip, including its
-        # card border. Preserve its aspect and screenshot-relative placement.
-        side = raw.resize((side_w, side_h), Image.Resampling.LANCZOS).convert("RGBA")
+    side_scale = width / 941
+    side_y = card_y + round(37 * side_scale)
+    side_w = max(1, round(109 * side_scale))
+    side_h = max(1, round(512 * side_scale))
+    for side_name in ("left", "right"):
         side_x = 0 if side_name == "left" else width - side_w
+        side = Image.new("RGBA", (side_w, side_h), (115, 195, 205, 220))
+        side_draw = ImageDraw.Draw(side, "RGBA")
+        side_draw.rounded_rectangle(
+            (1, 1, side_w - 2, side_h - 2),
+            radius=max(4, round(12 * side_scale)),
+            fill=(138, 211, 216, 224),
+            outline=(255, 255, 255, 190),
+            width=max(1, scale),
+        )
+        draw_centered(
+            side_draw,
+            (side_w / 2, side_h / 2),
+            "用户照片",
+            font(max(8, round(8 * side_scale * scale))),
+            (14, 76, 94, 245),
+        )
         canvas.alpha_composite(side, (side_x, side_y))
 
     radius = round(16 * scale)
@@ -301,6 +313,13 @@ def render_page(width_dp: int, height_dp: int, scale: int = 3,
                 "width_dp": orb_d, "height_dp": orb_d},
         "minimum_action_target_dp": 48,
         "source_status": source_status,
+        "side_photo_status": "USER_PROVIDED_AT_RUNTIME_PLACEHOLDER",
+        "avatar": {
+            "x_px": ax, "y_px": ay, "size_px": avatar_d,
+            "state": "REAL_PRIVATE_PREVIEW" if private_avatar else "DEFAULT_NH07",
+            "source": "private input" if private_avatar else "NH07 master",
+            "additional_rim": bool(private_avatar),
+        },
         "card_inside_width": card_x >= 0 and card_x + card_px_w <= width,
         "orb_inside_safe_area": orb_y >= safe_top * scale and orb_y + orb_px <= height - safe_bottom * scale,
         "layout_end_dp": round((orb_y + orb_px) / scale, 2),
@@ -313,18 +332,40 @@ RESPONSIVE = [(320, 568), (360, 640), (360, 720), (360, 800), (393, 873),
 
 
 def generate_background_variants() -> dict:
+    """Verify frozen shared background exports without writing to their directory."""
     out_dir = BG.parent
-    out_dir.mkdir(parents=True, exist_ok=True)
-    master = Image.open(BG).convert("RGB")
-    sizes = {"9x16": (1080, 1920), "9x18": (1080, 2160), "9x19_5": (1080, 2340),
-             "9x20": (1080, 2400), "9x21": (1080, 2520)}
-    paths = {}
-    for ratio, (w, h) in sizes.items():
-        name = "global_water_background_v2_1_9x20.png" if ratio == "9x20" else f"global_water_background_v2_1_{ratio}.png"
-        path = out_dir / name
-        save_png(scale_background(master, w, h), path)
-        paths[ratio] = {"path": name, "size_px": [w, h]}
-    return paths
+    manifest_path = out_dir / "background_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    master = manifest["master"]
+    if (master["sha256"] != EXPECTED_BACKGROUND_SHA256
+            or manifest.get("source_sha256") != EXPECTED_BACKGROUND_SHA256
+            or sha256_file(BG) != EXPECTED_BACKGROUND_SHA256):
+        raise ValueError("Frozen background master SHA-256 mismatch; refusing to write or replace shared assets.")
+    verified = {}
+    for ratio, spec in manifest["derived_variants"].items():
+        path = out_dir / spec["file"]
+        if not path.is_file() or sha256_file(path) != spec["sha256"]:
+            raise ValueError(f"Frozen background variant changed or is missing: {spec['file']}")
+        image = Image.open(path)
+        image.load()
+        if list(image.size) != spec["size_px"]:
+            raise ValueError(f"Frozen background variant dimensions mismatch: {spec['file']}")
+        verified[ratio] = {
+            "path": spec["file"],
+            "size_px": spec["size_px"],
+            "sha256": spec["sha256"],
+            "action": "PRESERVED_AND_VERIFIED",
+        }
+    return verified
+
+
+def sha256_file(path: Path) -> str:
+    import hashlib
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def render_responsive(out_dir: Path, private_photo: Optional[Path] = None,
@@ -333,7 +374,7 @@ def render_responsive(out_dir: Path, private_photo: Optional[Path] = None,
     records = []
     for w, h in RESPONSIVE:
         image, geometry = render_page(w, h, scale, private_photo, private_avatar)
-        suffix = "private" if private_photo else "safe"
+        suffix = "private" if private_photo or private_avatar else "safe"
         out = out_dir / f"kf00_{w}x{h}dp_{suffix}.png"
         save_png(image, out)
         records.append({"path": str(out), **geometry})
@@ -360,20 +401,46 @@ def write_layout_json(out: Path) -> None:
         "elements": [
             {"id": "L01_background", "kind": "nine_slice_image", "asset": "../../../visual-system/backgrounds/global_water_background_v2_1_master.png", "bounds_dp": [0, 0, 360, 800]},
             {"id": "L02_logo", "kind": "image", "bounds_dp": [32, 38, 76, 27], "fit": "contain"},
-            {"id": "L03_avatar", "kind": "image", "bounds_dp": [286, 34, 42, 42], "shape": "circle"},
+            {"id": "L03_avatar", "kind": "stateful_profile_avatar", "bounds_dp": [286, 34, 42, 42], "shape": "circle",
+             "default_asset": "../../../pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png",
+             "android_runtime_asset": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
+             "states": {
+                 "REAL": "authenticated user profile media; takes precedence after successful decode",
+                 "DEFAULT": "NH07",
+                 "LOADING": "NH07 with a subtle loading indicator",
+                 "FAILURE": "NH07",
+                 "GUEST": "independent Guest avatar; never replaced by NH07",
+             },
+             "fit": "preserve source ratio and alpha; baked white rim; no additional mask or rim"},
             {"id": "L04_statistics", "kind": "native_text", "columns": ["12 / 累计鱼种", "38 / 累计鱼获", "7 / 记录天数"]},
             {"id": "L05_recent_header", "kind": "native_text", "title": "最近鱼获", "action": "全部 >"},
-            {"id": "L06_catch_photo", "kind": "photo", "fit": "crop_center_with_source_crop_audit", "privacy": "local-only-until-publication-confirmation"},
-            {"id": "L07_side_peeks", "kind": "derived_photo_strips", "visible_fraction_each": 0.12},
+            {"id": "L06_catch_photo", "kind": "user_uploaded_fish_record_photo", "source": "FishRecord.photoUri",
+             "status": "USER_PROVIDED_AT_RUNTIME", "fit": "contain_full_original_fish",
+             "preview": "explicit placeholder until a user supplies an authorized review photo"},
+            {"id": "L07_side_peeks", "kind": "neighboring_user_fish_record_photos", "visible_fraction_each": 0.12,
+             "production_source": "adjacent FishRecord.photoUri values",
+             "preview": "explicit user-photo placeholders; screenshot crops are REFERENCE ONLY"},
             {"id": "L08_card_outline", "kind": "vector_shape", "corner_radius_dp": 16, "stroke": "white/90%"},
             {"id": "L09_card_gradient", "kind": "native_vertical_gradient", "coverage_fraction": 0.34},
             {"id": "L10_catch_metadata", "kind": "native_text", "values": ["草鱼", "42.6 cm · 1.28 kg", "昨天 18:20", "浙江·千岛湖"]},
             {"id": "L11_capture_title", "kind": "native_text", "value": "拍照识鱼", "font_size_sp": 17, "weight": "Medium"},
-            {"id": "L12_crystal_orb", "kind": "image", "asset": "assets/orb/water_crystal_camera_orb_derived.png", "aspect_ratio": 1.0},
-            {"id": "L13_camera_icon", "kind": "vector_or_bitmap", "asset": "assets/icons/camera_icon_gold_derived.png"}
+            {"id": "L12_crystal_orb", "kind": "existing_compose_component",
+             "component": "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt",
+             "renderer": "app/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt",
+             "design_authority": "design/system/components/ai_orb_core/README.md",
+             "preview_asset": "assets/orb/water_crystal_camera_orb_derived.png",
+             "preview_role": "REFERENCE ONLY; static screenshot-derived reference"},
+            {"id": "L13_camera_icon", "kind": "included_in_existing_capture_component",
+             "component": "HomeCameraButton / Primary Capture Button V1.1",
+             "production_rule": "do not create a separate production camera icon",
+             "preview_asset": "assets/icons/camera_icon_gold_derived.png",
+             "preview_role": "REFERENCE ONLY; screenshot-derived"}
         ],
+        "avatar_authority": "NH07_DEFAULT_AVATAR_V1",
         "sample_data_not_production": True,
-        "safe_preview_contains_placeholder": True
+        "safe_preview_contains_placeholder": True,
+        "asset_classes": ["DESIGN SOURCE", "DESIGN PREVIEW", "RUNTIME ASSET", "USER MEDIA", "REFERENCE ONLY"],
+        "asset_authority_revision": "KF00_ASSET_AUTHORITY_CORRECTION_V2"
     }
     out.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -383,21 +450,22 @@ def write_svg(path: Path) -> None:
     # private photograph/avatar are omitted from this public-safe design source.
     content = '''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="2400" viewBox="0 0 1080 2400">
-  <title>KF00 Home V2.1 — editable public-safe source</title>
+  <title>KF00 Home V2.1 — editable public-safe source; NH07 is the default avatar authority</title>
   <defs>
     <linearGradient id="cardFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#002b3c" stop-opacity="0"/><stop offset="1" stop-color="#002b3c" stop-opacity="0.78"/></linearGradient>
     <clipPath id="cardClip"><rect x="284" y="590" width="512" height="604" rx="48"/></clipPath>
   </defs>
   <g id="L01-background"><image x="0" y="0" width="1080" height="2400" href="../../../visual-system/backgrounds/global_water_background_v2_1_9x20.png"/></g>
-  <g id="L02-brand"><image x="96" y="92" width="252" height="84" preserveAspectRatio="xMinYMid meet" href="../assets/logo/yujian_logo.png"/><image x="858" y="96" width="126" height="126" href="../assets/avatar/default_avatar_fallback.png"/></g>
+  <g id="L02-brand"><image x="96" y="92" width="252" height="84" preserveAspectRatio="xMinYMid meet" href="../assets/logo/yujian_logo.png"/><image id="L03-default-avatar-NH07" x="858" y="96" width="126" height="126" preserveAspectRatio="xMidYMid meet" href="../../../pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png"/></g>
   <g id="L04-statistics" font-family="Noto Sans CJK SC, sans-serif" fill="#063954" text-anchor="middle"><text x="245" y="414" font-size="84">12</text><text x="245" y="476" font-size="42">累计鱼种</text><text x="540" y="414" font-size="84">38</text><text x="540" y="476" font-size="42">累计鱼获</text><text x="835" y="414" font-size="84">7</text><text x="835" y="476" font-size="42">记录天数</text><path d="M392 398v70M688 398v70" stroke="#3dcfdb" stroke-opacity=".7" stroke-width="4"/></g>
   <g id="L05-recent-header" font-family="Noto Sans CJK SC, sans-serif" fill="#063954"><text x="96" y="754" font-size="63">最近鱼获</text><text x="984" y="754" font-size="54" text-anchor="end">全部 ›</text></g>
-  <g id="L07-side-peeks"><image x="0" y="928" width="125" height="588" href="../assets/catch_previews/left_side_peek.png"/><image x="955" y="928" width="125" height="588" href="../assets/catch_previews/right_side_peek.png"/></g>
+  <g id="L07-neighboring-user-photo-placeholders" font-family="Noto Sans CJK SC, sans-serif" text-anchor="middle"><rect x="0" y="928" width="125" height="588" rx="30" fill="#8ad3d8" fill-opacity=".88" stroke="#fff" stroke-opacity=".75" stroke-width="4"/><text x="62" y="1240" font-size="30" fill="#12485d">用户照片</text><rect x="955" y="928" width="125" height="588" rx="30" fill="#8ad3d8" fill-opacity=".88" stroke="#fff" stroke-opacity=".75" stroke-width="4"/><text x="1017" y="1240" font-size="30" fill="#12485d">用户照片</text></g>
   <g id="L06-catch-photo-placeholder"><rect x="154" y="885" width="771" height="906" rx="48" fill="#75c9d2"/><text x="540" y="1280" font-family="Noto Sans CJK SC, sans-serif" font-size="48" text-anchor="middle" fill="#12485d">鱼获照片素材待确认</text><text x="540" y="1344" font-family="Noto Sans CJK SC, sans-serif" font-size="34" text-anchor="middle" fill="#12485d">公开安全预览占位</text><rect x="154" y="1483" width="771" height="308" fill="url(#cardFade)"/></g>
   <g id="L08-card-outline"><rect x="154" y="885" width="771" height="906" rx="48" fill="none" stroke="#fff" stroke-opacity=".92" stroke-width="6"/></g>
   <g id="L10-catch-metadata" font-family="Noto Sans CJK SC, sans-serif" fill="#fff"><text x="208" y="1507" font-size="66">草鱼</text><text x="208" y="1581" font-size="42">42.6 cm · 1.28 kg</text><text x="208" y="1653" font-size="42">昨天 18:20 · 浙江·千岛湖</text></g>
   <g id="L11-capture-title" font-family="Noto Sans CJK SC, sans-serif" fill="#fff" text-anchor="middle"><text x="540" y="1972" font-size="51">拍照识鱼</text></g>
-  <g id="L12-crystal-orb"><image x="393" y="2034" width="294" height="294" href="../assets/orb/water_crystal_camera_orb_derived.png"/></g>
+  <g id="L12-crystal-orb" data-production-component="HomeCameraButton / AIOrbCore" data-preview-role="REFERENCE ONLY"><image x="393" y="2034" width="294" height="294" href="../assets/orb/water_crystal_camera_orb_derived.png"/></g>
+  <g id="L13-camera-icon" data-production-component="included in HomeCameraButton" data-preview-role="REFERENCE ONLY"/>
 </svg>
 '''
     path.write_text(content, encoding="utf-8")
@@ -411,7 +479,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--output", type=Path, default=PKG / "previews/KF00_HOME_V2_1_1080x2400.png")
     ap.add_argument("--private-catch-photo", type=Path, help="Local-only photo input; never copied or committed by this script.")
     ap.add_argument("--private-avatar", type=Path, help="Local-only avatar input; never copied or committed by this script.")
-    ap.add_argument("--generate-backgrounds", action="store_true", help="Generate the five shared 9-slice background variants.")
+    ap.add_argument("--generate-backgrounds", action="store_true", help="Verify the five frozen shared background variants without rewriting them.")
     ap.add_argument("--all-responsive", action="store_true", help="Generate all eight preview sizes and a comparison overview.")
     ap.add_argument("--preview-dir", type=Path, default=PKG / "previews/responsive")
     return ap.parse_args()
@@ -426,9 +494,11 @@ def main() -> None:
         print(json.dumps({"background_variants": generate_background_variants()}, indent=2))
     if args.all_responsive:
         records = render_responsive(args.preview_dir, args.private_catch_photo, args.private_avatar, args.scale)
-        overview = args.preview_dir.parent / ("responsive_overview_private.png" if args.private_catch_photo else "responsive_overview.png")
+        overview = args.preview_dir.parent / ("responsive_overview_private.png" if args.private_catch_photo or args.private_avatar else "responsive_overview.png")
         make_overview(records, overview)
         print(json.dumps({"responsive_previews": records, "overview": str(overview)}, ensure_ascii=False, indent=2))
+    if (args.private_catch_photo or args.private_avatar) and args.output == PKG / "previews/KF00_HOME_V2_1_1080x2400.png":
+        args.output = PKG / "previews/KF00_HOME_V2_1_1080x2400_private.png"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     image, geometry = render_page(args.width_dp, args.height_dp, args.scale,
                                   args.private_catch_photo, args.private_avatar)

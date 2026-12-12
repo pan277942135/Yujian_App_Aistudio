@@ -81,6 +81,14 @@ P01 / Bottom Navigation
 - 大圆角：22 / 24 / 28dp
 - 轻阴影、贴纸式鱼插画、收藏手账气质
 
+## KF00 V2.1 设计资产合同
+
+- KF00 设计母版、可编辑 SVG、布局规则和响应式预览位于 design/high-fidelity/kf00-home-v2.1/。
+- 登录用户默认头像唯一来源为 NH07；REAL 使用账户头像，Guest 使用独立资源。设计合同不代表 Android 生产头像绑定已切换。
+- 主鱼获照片和相邻卡片照片由用户上传，生产数据读取 FishRecord.photoUri；公开静态预览没有授权照片时使用明确占位。
+- Orb 和相机图标复用现有 HomeCameraButton / AIOrbCore；截图派生 Orb 仅供参考。
+- 运行 python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py 可检查冻结输入、NH07、生成模板、八种响应式预览及 KF00 完整 SHA256SUMS。
+
 ## Android 基线
 
 - Namespace: `com.yujian.ai`

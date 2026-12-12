@@ -1,12 +1,3 @@
-# Catch photo input contract
+# User-provided catch photos
 
-The original catch photo is user-uploaded media, attached to a saved FishRecord and loaded at runtime. KF00 does not require a fixed fish-photo binary to be committed into this public design package.
-
-- Runtime source: user-selected original photo / FishRecord.photoUri.
-- Main card: preserve the complete fish; default to ContentScale.Fit.
-- Carousel side cards: use neighboring saved FishRecord photos.
-- Public design preview: keep an explicit placeholder until a user-provided review photo is supplied.
-- Do not use generated fish/person imagery as a substitute for a real catch record.
-- Do not copy identifiable user-uploaded media into the public repository without explicit publication authorization.
-
-The existing repository fixture app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg remains a legacy sample with unverified provenance/publication rights and is not the KF00 source photo.
+KF00 production reads the original user upload from FishRecord.photoUri. Adjacent cards read the real photos of neighboring FishRecord entries. No catch photo is bundled in this public package. The main card and side cards use clearly labeled placeholders in public previews until an authorized review photo is supplied.
