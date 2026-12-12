@@ -1,19 +1,89 @@
 {
   "id": "YUJIAN_KF00_ANDROID_ASSET_MAP_V1",
-  "units": {"layout": "dp", "text": "sp", "export": "px"},
+  "units": {
+    "layout": "dp",
+    "text": "sp",
+    "export": "px"
+  },
   "mapping": [
-    {"layer": "L01", "asset": "../../../visual-system/backgrounds/global_water_background_v2_1_master.png", "compose": "Canvas / drawWithCache", "fit": "three-slice; only center band stretches vertically"},
-    {"layer": "L02", "asset": "../assets/logo/yujian_logo.png", "compose": "Image", "fit": "ContentScale.Fit"},
-    {"layer": "L03", "asset": "../assets/avatar/default_avatar_fallback.png", "compose": "AsyncImage + CircleShape", "fit": "user image; generic fallback only"},
-    {"layer": "L04", "asset": "design/sample_data.json", "compose": "Row + Text", "fit": "production data must come from ViewModel"},
-    {"layer": "L05", "asset": "native text", "compose": "Row + Text + IconButton", "fit": "48dp minimum target"},
-    {"layer": "L06", "asset": "assets/catch_photos/ (source gap)", "compose": "AsyncImage", "fit": "ContentScale.Fit to preserve full fish"},
-    {"layer": "L07", "asset": "assets/catch_previews/*_side_peek.png", "compose": "Image / pager neighbor", "fit": "DERIVED_FROM_FLATTENED_SCREENSHOT"},
-    {"layer": "L08", "asset": "assets/card/fish_card_outline.png", "compose": "Surface / drawBehind", "fit": "16dp corner radius"},
-    {"layer": "L09", "asset": "assets/card/fish_card_gradient.png", "compose": "Brush.verticalGradient", "fit": "text readability only; audit fish-body visibility"},
-    {"layer": "L10", "asset": "native Text", "compose": "Column + Text", "fit": "Noto CJK / sp"},
-    {"layer": "L11", "asset": "native Text", "compose": "Text", "fit": "17sp Medium"},
-    {"layer": "L12", "asset": "assets/orb/water_crystal_camera_orb_derived.png", "compose": "Image", "fit": "1:1; screenshot-derived; obtain original before production freeze"},
-    {"layer": "L13", "asset": "assets/icons/camera_icon_gold_derived.png", "compose": "ImageVector / Image", "fit": "raster extraction; native SVG source not found"}
-  ]
+    {
+      "layer": "L01",
+      "asset": "../../../visual-system/backgrounds/global_water_background_v2_1_master.png",
+      "compose": "Canvas / drawWithCache",
+      "fit": "three-slice; only center band stretches vertically"
+    },
+    {
+      "layer": "L02",
+      "asset": "../assets/logo/yujian_logo.png",
+      "compose": "Image",
+      "fit": "ContentScale.Fit"
+    },
+    {
+      "layer": "L03",
+      "asset": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
+      "compose": "ProfileAvatarState + AsyncImage / Image",
+      "fit": "REAL profile media overrides NH07; DEFAULT/LOADING/FAILURE use NH07; GUEST uses separate guest asset; preserve baked white rim and do not add another"
+    },
+    {
+      "layer": "L04",
+      "asset": "design/sample_data.json",
+      "compose": "Row + Text",
+      "fit": "production data must come from ViewModel"
+    },
+    {
+      "layer": "L05",
+      "asset": "native text",
+      "compose": "Row + Text + IconButton",
+      "fit": "48dp minimum target"
+    },
+    {
+      "layer": "L06",
+      "asset": "FishRecord.photoUri (user-uploaded original catch photo)",
+      "compose": "AsyncImage",
+      "fit": "ContentScale.Fit; preserve full fish head/tail; no generated substitute; no personal media committed as public fixture"
+    },
+    {
+      "layer": "L07",
+      "asset": "neighboring user-uploaded FishRecord media",
+      "compose": "HorizontalPager / pager neighbor",
+      "fit": "real catch records at runtime; screenshot-derived strips are static preview references only"
+    },
+    {
+      "layer": "L08",
+      "asset": "assets/card/fish_card_outline.png",
+      "compose": "Surface / drawBehind",
+      "fit": "16dp corner radius"
+    },
+    {
+      "layer": "L09",
+      "asset": "assets/card/fish_card_gradient.png",
+      "compose": "Brush.verticalGradient",
+      "fit": "text readability only; audit fish-body visibility"
+    },
+    {
+      "layer": "L10",
+      "asset": "native Text",
+      "compose": "Column + Text",
+      "fit": "Noto CJK / sp"
+    },
+    {
+      "layer": "L11",
+      "asset": "native Text",
+      "compose": "Text",
+      "fit": "17sp Medium"
+    },
+    {
+      "layer": "L12",
+      "asset": "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt + AIOrbCore",
+      "compose": "HomeCameraButton",
+      "fit": "reuse existing implementation and Primary Capture Button V1.1; do not use screenshot-derived PNG as runtime Orb; visual optimization deferred"
+    },
+    {
+      "layer": "L13",
+      "asset": "design/system/components/primary_capture_button/assets/capture_button_main_v1.png",
+      "compose": "included in HomeCameraButton / AIOrbCore visual",
+      "fit": "no separate camera-icon asset required; screenshot crop is preview reference only"
+    }
+  ],
+  "authority_revision": "KF00_ASSET_AUTHORITY_CORRECTION_V1"
 }

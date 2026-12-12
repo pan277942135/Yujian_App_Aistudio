@@ -1,5 +1,12 @@
-# Catch photo source gap
+# Catch photo input contract
 
-The exact source JPEG exists at `app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg`; its hash is recorded in `source/source_asset_manifest.json`. It contains a recognizable person. The repository fixture register marks its provenance and publication rights `NOT_VERIFIED`. The task brief requires explicit confirmation before adding identifiable imagery to this public repository.
+The original catch photo is user-uploaded media, attached to a saved FishRecord and loaded at runtime. KF00 does not require a fixed fish-photo binary to be committed into this public design package.
 
-This directory intentionally contains no photo copy. The public preview uses a clearly labeled placeholder. A full local-only preview and ZIP were created outside the Git repository for review.
+- Runtime source: user-selected original photo / FishRecord.photoUri.
+- Main card: preserve the complete fish; default to ContentScale.Fit.
+- Carousel side cards: use neighboring saved FishRecord photos.
+- Public design preview: keep an explicit placeholder until a user-provided review photo is supplied.
+- Do not use generated fish/person imagery as a substitute for a real catch record.
+- Do not copy identifiable user-uploaded media into the public repository without explicit publication authorization.
+
+The existing repository fixture app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg remains a legacy sample with unverified provenance/publication rights and is not the KF00 source photo.
