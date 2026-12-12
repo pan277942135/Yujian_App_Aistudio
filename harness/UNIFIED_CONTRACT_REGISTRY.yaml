@@ -4446,5 +4446,5 @@ inventory:
   gate_count: 49
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99
-  last_synced_phase_task_state_machine_sha: 019efffc3ce62379c420175e320b126d778936b3
+  last_synced_phase_task_state_machine_sha: 3cae055d001d5ef3103fdb31ef1f1d31bf183191
   last_synced_experience_registry_sha: 79b8b0ddb162336ec0bb00ddca101952de6d1f43
