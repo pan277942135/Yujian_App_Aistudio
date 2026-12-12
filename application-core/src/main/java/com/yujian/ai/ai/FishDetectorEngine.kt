@@ -260,6 +260,13 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
         val inferenceId = "${modelIdentity?.attemptId ?: "unbound"}:DETECTOR:${inferenceSequence.incrementAndGet()}"
         val prepared = prepareInput(bitmap, model.inputSize)
         val shape = longArrayOf(1, 3, model.inputSize.toLong(), model.inputSize.toLong())
+        if (R12RuntimeParityCapture.isEnabled()) {
+            val inputValues = prepared.buffer.asReadOnlyBuffer()
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .asFloatBuffer()
+                .let { values -> FloatArray(values.remaining()).also(values::get) }
+            R12RuntimeParityCapture.capture("detector-input", shape.map { it.toInt() }.toIntArray(), inputValues)
+        }
         val outputName = activeSession.outputNames.single()
         val outputInfo = activeSession.outputInfo.getValue(outputName).info as TensorInfo
         val inputSchemaHash = schemaHash("${model.inputName}|FLOAT|${shape.joinToString()}")
@@ -318,6 +325,10 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
                 require(output.info.shape.toList() == model.outputShape) { "DET_FISH_v0.1 output shape mismatch" }
                 val outputRows = materializeRows(output.value)
                 val finite = outputRows.all { row -> row.all(Float::isFinite) }
+                if (R12RuntimeParityCapture.isEnabled()) {
+                    val outputValues = outputRows.flatMap { row -> row.asIterable() }.toFloatArray()
+                    R12RuntimeParityCapture.capture("detector-output", outputShape.toIntArray(), outputValues)
+                }
                 runtimeIdentity?.let { identity ->
                     val receipt = RecognitionModelTensorReceipt(
                         inferenceId = inferenceId,
@@ -363,6 +374,59 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
             detections = detections,
             inputTensorShape = shape.map { it.toInt() },
             outputTensorShape = outputShape,
+        )
+    }
+
+    /** Runs an externally prepared R1.2 diagnostic tensor through this production ONNX Runtime session. */
+    fun runR12ParityInputTensor(values: FloatArray): FloatArray {
+        val model = verifiedModel
+        require(values.size == 3 * model.inputSize * model.inputSize && values.all(Float::isFinite)) {
+            "R12_DETECTOR_REFERENCE_TENSOR_INVALID"
+        }
+        val shape = longArrayOf(1, 3, model.inputSize.toLong(), model.inputSize.toLong())
+        val buffer = ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        buffer.asFloatBuffer().put(values)
+        buffer.rewind()
+        return withSessionLease { activeSession ->
+            OnnxTensor.createTensor(environment, buffer.asFloatBuffer(), shape).use { input ->
+                require(input.info.type == OnnxJavaType.FLOAT && input.info.shape.contentEquals(shape)) {
+                    "R12_DETECTOR_REFERENCE_TENSOR_SCHEMA_INVALID"
+                }
+                activeSession.run(mapOf(model.inputName to input)).use { result ->
+                    val output = result[0] as? OnnxTensor ?: error("R12_DETECTOR_REFERENCE_OUTPUT_NOT_TENSOR")
+                    require(output.info.type == OnnxJavaType.FLOAT && output.info.shape.toList() == model.outputShape) {
+                        "R12_DETECTOR_REFERENCE_OUTPUT_SCHEMA_INVALID"
+                    }
+                    val rows = materializeRows(output.value)
+                    require(rows.all { row -> row.all(Float::isFinite) }) { "R12_DETECTOR_REFERENCE_OUTPUT_NON_FINITE" }
+                    rows.flatMap { row -> row.asIterable() }.toFloatArray()
+                }
+            }
+        }
+    }
+
+    /** Runs Android's production DET_FISH decode/NMS on an externally supplied raw output tensor. */
+    fun decodeR12ParityOutputTensor(
+        values: FloatArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        inputScale: Float,
+    ): List<FishDetection> {
+        val model = verifiedModel
+        require(model.outputShape == listOf(1L, 3549L, 6L) && values.size == 3549 * 6) {
+            "R12_DETECTOR_REFERENCE_OUTPUT_SCHEMA_INVALID"
+        }
+        require(sourceWidth > 0 && sourceHeight > 0 && inputScale.isFinite() && inputScale > 0f && values.all(Float::isFinite)) {
+            "R12_DETECTOR_REFERENCE_OUTPUT_VALUES_INVALID"
+        }
+        val rows = Array(3549) { row -> FloatArray(6) { column -> values[row * 6 + column] } }
+        return decodeAndNms(
+            rows = rows,
+            scale = inputScale,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            minConfidence = FishDetectionQualityGate.WEAK_CONFIDENCE,
+            nmsIou = FishDetectionQualityGate.NMS_IOU,
         )
     }
 

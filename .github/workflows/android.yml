@@ -48,6 +48,9 @@ on:
       - "scripts/bootstrap_android_recognition_assets.py"
       - "scripts/export_apk_model_trace.py"
       - "scripts/verify_*.py"
+      - "scripts/compare_r1_2_cross_runtime.py"
+      - "scripts/export_r1_2_ios_reference.py"
+      - "scripts/validate_r1_2_android_runtime_evidence.py"
       - "scripts/test_bootstrap_android_recognition_assets.py"
       - "scripts/run_android_runtime_gate.sh"
       - "scripts/run_recognition_frozen_emulator_gate.sh"
@@ -75,6 +78,11 @@ on:
         type: boolean
       api36_kvm_preflight_only:
         description: Run the API 36 GitHub-hosted x64 KVM preflight without building Android APKs
+        required: false
+        default: false
+        type: boolean
+      include_ios_reference:
+        description: Include the exact-source iOS tensors and require strict Android/iOS parity
         required: false
         default: false
         type: boolean
@@ -310,6 +318,9 @@ jobs:
           python3 -m unittest discover -s scripts/ci/tests -p 'test_package_api36_evidence.py' -v
           python3 -m unittest discover -s scripts/ci/tests -p 'test_validate_slimsam_preload_evidence.py' -v
           bash scripts/ci/tests/test_recognition_result_api36_smoke_runner.sh
+          python3 -m unittest scripts.tests.test_export_r1_2_ios_reference -v
+          python3 -m unittest scripts.tests.test_compare_r1_2_cross_runtime -v
+          python3 -m py_compile scripts/export_r1_2_ios_reference.py scripts/compare_r1_2_cross_runtime.py scripts/validate_r1_2_android_runtime_evidence.py
 
       - name: Set up Python image verification dependency
         uses: actions/setup-python@v5
@@ -1237,7 +1248,7 @@ jobs:
   # One job, one Harness, and one frozen APK pair.  The optional parity row is
   # part of this same matrix so it cannot grow a second ADB/install path.
   orb-visual-evidence:
-    if: ${{ (github.event_name == 'push' && github.ref_name == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') }}
+    if: ${{ github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'push' && github.ref_name == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted')) }}
     needs: build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
@@ -1429,7 +1440,7 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff != true && github.ref_name != 'codex/r1-2-runtime-parity' }}
     needs: build
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1786,6 +1797,168 @@ jobs:
             echo "Runtime gate failed: classification=$classification action_outcome=${{ steps.runtime_gate.outcome }}"
             exit 1
           fi
+
+  r1-2-runtime-parity-diagnostic:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/r1-2-runtime-parity' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+      INCLUDE_IOS_REFERENCE: ${{ inputs.include_ios_reference }}
+    steps:
+      - name: Checkout exact diagnostic source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up API 36 Android SDK and KVM image
+        uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platform-tools
+            emulator
+            system-images;android-36;google_apis;x86_64
+
+      - name: Enable and verify hosted KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          uname -m | tee artifacts-android-host-architecture.txt
+
+      - name: Download exact-source APK pair
+        uses: actions/download-artifact@v4
+        with:
+          name: YuJian-runtime-apks-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: build/runtime-apks
+
+      - name: Verify APK pair and x86_64 model Runtime ABI
+        run: |
+          set -euo pipefail
+          (cd build/runtime-apks && sha256sum -c SHA256SUMS)
+          unzip -l build/runtime-apks/app-debug.apk | tee android-apk-contents.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("build/runtime-apks/app-debug.apk") as archive:
+              native = [name for name in archive.namelist()
+                        if name.startswith("lib/x86_64/") and "onnxruntime" in name.lower() and name.endswith(".so")]
+          if not native:
+              raise SystemExit("The Android APK does not package an ONNX Runtime x86_64 JNI library")
+          print("ONNX Runtime x86_64 libraries:", native)
+          PY
+          test -s build/runtime-apks/app-debug-androidTest.apk
+
+      - name: Start API 36 x86_64 emulator
+        run: |
+          set -euo pipefail
+          avd_home="$HOME/.android/avd"
+          mkdir -p "$avd_home"
+          export ANDROID_AVD_HOME="$avd_home"
+          sdkmanager --install "system-images;android-36;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd \
+            --name yujian_r12_api36 \
+            --package "system-images;android-36;google_apis;x86_64" \
+            --device pixel_2 \
+            --force
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" \
+            -avd yujian_r12_api36 \
+            -no-snapshot -no-boot-anim -no-window -no-audio \
+            -gpu swiftshader_indirect -camera-back none \
+            > artifacts-android-emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 240); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            [[ "$booted" == "1" ]] && break
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell getprop ro.build.version.sdk | tee android-runtime-api.txt
+          adb shell getprop ro.product.cpu.abi | tee android-runtime-abi.txt
+          test "$(cat android-runtime-api.txt)" = "36"
+          grep -Fxq 'x86_64' android-runtime-abi.txt
+
+      - name: Run the production model pipeline instrumentation test
+        run: |
+          set -euo pipefail
+          adb install -r build/runtime-apks/app-debug.apk
+          adb install -r build/runtime-apks/app-debug-androidTest.apk
+          adb shell am instrument -w -r \
+            -e class com.yujian.ai.R12AndroidRuntimeParityTest \
+            -e source_sha "$GITHUB_SHA" \
+            -e include_ios_reference "$INCLUDE_IOS_REFERENCE" \
+            com.yujian.ai.uiv2.test/androidx.test.runner.AndroidJUnitRunner \
+            | tee android-runtime-parity-test.log
+
+      - name: Export and validate Android Runtime evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          package_name=com.yujian.ai.uiv2
+          evidence_root="files/r1-2-runtime-diagnostic"
+          run_id="$(adb shell run-as "$package_name" ls "$evidence_root" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+          if [[ -z "$run_id" ]]; then
+            echo "Android instrumentation did not create $evidence_root" >&2
+            exit 1
+          fi
+          output="evidence/r1-2-android-runtime-diagnostic"
+          mkdir -p "$output"
+          for name in $(adb shell run-as "$package_name" ls "$evidence_root/$run_id" | tr -d '\r'); do
+            adb exec-out run-as "$package_name" cat "$evidence_root/$run_id/$name" > "$output/$name"
+          done
+          python3 scripts/validate_r1_2_android_runtime_evidence.py \
+            --directory "$output" \
+            --expected-source-sha "$GITHUB_SHA"
+          ios_reference=app/src/androidTest/assets/r1-2-ios-reference
+          if [[ "$INCLUDE_IOS_REFERENCE" == "true" ]]; then
+            test -s "$ios_reference/reference-manifest.json"
+            cp -R "$ios_reference" evidence/r1-2-ios-reference
+            python3 scripts/compare_r1_2_cross_runtime.py \
+              --android-directory "$output" \
+              --ios-reference-directory "$ios_reference" \
+              --output "$output/cross-runtime-parity.json" \
+              --require-pass
+          else
+            printf '%s\n' 'IOS_REFERENCE_NOT_INCLUDED; Android production Runtime evidence only; no cross-runtime parity claim.' \
+              > "$output/cross-runtime-parity-status.txt"
+          fi
+
+      - name: Upload Android Runtime diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r1-2-android-runtime-diagnostic-${{ github.sha }}
+          path: |
+            evidence/r1-2-android-runtime-diagnostic/
+            evidence/r1-2-ios-reference/
+            android-runtime-parity-test.log
+            android-runtime-api.txt
+            android-runtime-abi.txt
+            artifacts-android-emulator.log
+            artifacts-android-host-architecture.txt
+            android-runtime-abi.txt
+            android-apk-contents.txt
+            artifacts-android-host-architecture.txt
+            artifacts-android-emulator.log
+          if-no-files-found: warn
+          retention-days: 30
 
   # Exact-head physical evidence gate, enabled by the P0 marker commit.
   recognition-result-handoff-api36-physical:

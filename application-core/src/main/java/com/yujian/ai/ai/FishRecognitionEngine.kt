@@ -334,6 +334,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         val prepared = prepareModelBitmap(bitmap, width, height)
         InferenceTrace.bitmap("model_input_letterbox", prepared.bitmap)
         val input = makeInputBuffer(prepared.bitmap, nchw)
+        R12RuntimeParityCapture.capture("classifier-input", inputShape, input.values)
 
         val outputTensor = interpreter.getOutputTensor(0)
         require(outputTensor.name() == FrozenClassifierTensorBinding.output(modelInfo.modelId, modelInfo.sha256, modelInfo.outputTensorName)) {
@@ -425,6 +426,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         output.rewind()
         val logits = FloatArray(count) { output.float }
         require(logits.all(Float::isFinite)) { "CLASSIFIER_OUTPUT_NON_FINITE" }
+        R12RuntimeParityCapture.capture("classifier-output", outputShape, logits)
         traceClassifierEvent("CLASSIFIER_OUTPUT_READ", inferenceId, modelIdentity, inferenceStartedAtMs)
         if (runtimeIdentity != null) {
             val receipt = RecognitionModelTensorReceipt(
@@ -517,6 +519,55 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
      * This method preserves the entire supplied bitmap, fits it inside the model square,
      * and pads with ImageNet-mean RGB so padding becomes ~0 after normalization.
      */
+    /** Runs an externally prepared R1.2 tensor through this production TensorFlow Lite interpreter. */
+    fun runR12ParityInputTensor(values: FloatArray): FloatArray {
+        val info = modelInfo
+        require(info.inputShape == listOf(1, 3, 224, 224) && info.outputShape == listOf(1, 15)) {
+            "R12_CLASSIFIER_MODEL_SCHEMA_INVALID"
+        }
+        require(values.size == info.inputShape.fold(1) { product, dimension -> product * dimension } && values.all(Float::isFinite)) {
+            "R12_CLASSIFIER_REFERENCE_TENSOR_INVALID"
+        }
+        val input = ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).also { buffer ->
+            buffer.asFloatBuffer().put(values)
+            buffer.rewind()
+        }
+        val outputTensor = interpreter.getOutputTensor(0)
+        val output = ByteBuffer.allocateDirect(outputTensor.numBytes()).order(ByteOrder.nativeOrder())
+        interpreter.run(input, output)
+        output.rewind()
+        return FloatArray(info.outputShape.last()) { output.float }.also { logits ->
+            require(logits.all(Float::isFinite)) { "R12_CLASSIFIER_REFERENCE_OUTPUT_NON_FINITE" }
+        }
+    }
+
+    /** Applies the Android production classifier preprocessing to a supplied RGB8 crop. */
+    fun prepareR12ParityTensorFromRgb(width: Int, height: Int, rgbBytes: ByteArray): FloatArray {
+        require(width > 0 && height > 0 && rgbBytes.size == width * height * 3) {
+            "R12_CLASSIFIER_REFERENCE_CROP_INVALID"
+        }
+        val source = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val argb = IntArray(width * height) { index ->
+                val offset = index * 3
+                Color.rgb(
+                    rgbBytes[offset].toInt() and 0xFF,
+                    rgbBytes[offset + 1].toInt() and 0xFF,
+                    rgbBytes[offset + 2].toInt() and 0xFF,
+                )
+            }
+            source.setPixels(argb, 0, width, 0, 0, width, height)
+            val prepared = prepareModelBitmap(source, 224, 224)
+            return try {
+                makeInputBuffer(prepared.bitmap, nchw = true).values.copyOf()
+            } finally {
+                if (!prepared.bitmap.isRecycled) prepared.bitmap.recycle()
+            }
+        } finally {
+            if (!source.isRecycled) source.recycle()
+        }
+    }
+
     private fun prepareModelBitmap(bitmap: Bitmap, width: Int, height: Int): PreparedBitmap {
         require(bitmap.width > 0 && bitmap.height > 0)
         val scale = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
