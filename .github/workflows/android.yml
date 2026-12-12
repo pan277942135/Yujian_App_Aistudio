@@ -1799,7 +1799,7 @@ jobs:
           fi
 
   r1-2-runtime-parity-diagnostic:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/r1-2-runtime-parity' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
