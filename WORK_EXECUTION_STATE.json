@@ -1,31 +1,33 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
+  "work_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d",
+  "control_plane_revision": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
   "base_branch": "main",
-  "base_sha": "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c",
+  "base_sha": "52b04ad27cebd5d8d2dbc22b11d726ed245db06f",
   "phase": "P3",
-  "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-  "stage": "KF00_ASSET_CLEANUP_COMPLETE",
-  "status": "PASS",
-  "source_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
-  "checkpoint_updated_at": "2026-12-12T16:39:30Z",
-  "next_action": "Register KF01 as the next formal task and run its exact Main Admission. Do not edit KF01 resources until that Admission returns PASS.",
-  "dependencies": [],
+  "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "stage": "KF01_CONTROL_PLANE_ADMISSION",
+  "status": "VALIDATING",
+  "source_sha": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+  "checkpoint_updated_at": "2026-12-12T16:53:51Z",
+  "next_action": "Run exact-Main KF01 CONTROL_PLANE_ADMISSION at the registered baseline. Do not modify KF01 assets until the gate returns PASS.",
+  "dependencies": [
+    "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1"
+  ],
   "blockers": [],
   "current_work": {
-    "id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
+    "id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
     "phase": "P3",
-    "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-    "exact_head": "f88fafd3701afcf1834212d6ab588766d77f17ea",
-    "status": "PASS",
-    "stage": "KF00_ASSET_CLEANUP_COMPLETE"
+    "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+    "exact_head": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+    "status": "VALIDATING",
+    "stage": "KF01_CONTROL_PLANE_ADMISSION"
   },
-  "requested_task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-  "requested_task_title": "KF00 V2.1 旧头像资产清理 × NH07 唯一权威收敛 × 资源合同闭环 V1.0",
+  "requested_task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+  "requested_task_title": "渔见AI KF01 拍照识鱼独立视觉资产拆解 × 精确图层合成 × Android响应式交付 V1.0",
   "evidence": {
     "source_lock": {
       "path": "/tmp/aistudio-source-lock-20261210T134724Z",
@@ -743,6 +745,52 @@
         "full_log_restored_from_local_preserved_stash": true,
         "current_log_blob_matches_preserved_stash": "2c509f6f3569fb304029d69788a3f6b93841f502",
         "admission_rerun_after_restore": "PASS"
+      }
+    },
+    "kf01_registration": {
+      "status": "REGISTERED_ADMISSION_PENDING",
+      "task_contract_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+      "task_contract_source": "user-provided attachment 粘贴的文本 (1)(1).txt",
+      "task_contract_sha256": "1c1dced6016db471e3aa3d12ed734799b551b2bfbb9297a25465fa815fa63815d",
+      "previous_task": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
+      "kf00_final_main_sha": "52b04ad27cebd5d8d2dbc22b11d726ed245db06f",
+      "kf00_status": "KF00_ASSET_AUTHORITY_CLEANUP_PASS",
+      "kf00_post_asset_admission_checkpoint": "5798afe2a8bd0aedff34eee1e7dd12b6d4af232d",
+      "static_registration_commit": "ccaa19c50b2997352a181e64ffc25b5672bd2c87",
+      "control_plane_sync_commit": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+      "control_plane_baseline_sha": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+      "contract_refs": [
+        "FC-recognition_flow_v1_2",
+        "ANDROID-HOME-CAPTURE-RUNTIME-V2",
+        "RESPONSIVE-LAYOUT-STANDARD-V1",
+        "AI-ORB-CORE-V1",
+        "STATE-EVIDENCE-PROVENANCE"
+      ],
+      "depends_on": [
+        "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1"
+      ],
+      "feature_matrix_disposition": "UNCHANGED; recognition_flow_v1_2 already registers capture child surface and identify route",
+      "project_blockers_preserved": 7,
+      "admission_result": "PENDING",
+      "kf01_resource_changes_before_admission": false,
+      "frozen_inputs": {
+        "visual_master": {
+          "library_file_id": "libfile_fd22bb9a24788191876bcf0b0cf23021",
+          "sha256": "ed53faec1441e63fc417695eb8a6813e3b8cc7ec67dff47dfdb425828328cd8c",
+          "bytes": 1497823,
+          "dimensions_px": "841x1870",
+          "mode": "RGB"
+        },
+        "camera_runtime_reference": {
+          "library_file_id": "libfile_61449b50d99c8191a884416f4692666d",
+          "sha256": "4d10908b2215a24b1bf3098a67576e223e6891a37705c7d95840c58332b809a9",
+          "bytes": 1816145,
+          "dimensions_px": "942x1670",
+          "literal_filename_tab_preserved": true
+        },
+        "shared_background_master_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+        "shared_background_9x20_sha256": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb",
+        "primary_capture_button_sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
       }
     }
   }

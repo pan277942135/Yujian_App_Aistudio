@@ -6,11 +6,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: f88fafd3701afcf1834212d6ab588766d77f17ea
+  execution_baseline_sha: f8ee2811f3e8981b07149f86cd93163fd2be334d
   current_branch: main
   current_pr: null
-  base_sha: e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c
-  control_plane_revision: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
+  base_sha: 52b04ad27cebd5d8d2dbc22b11d726ed245db06f
+  control_plane_revision: f8ee2811f3e8981b07149f86cd93163fd2be334d
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -134,19 +134,16 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: f88fafd3701afcf1834212d6ab588766d77f17ea
-    admission: CONTROL_PLANE_ADMISSION=PASS
-    task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
-    scope: KF00_STATIC_DESIGN_ASSETS_ONLY
-    admission_checkpoint_sha: 5798afe2a8bd0aedff34eee1e7dd12b6d4af232d
-    github_exact_head_admission: NOT_RUN
-    github_exact_head_sha: null
-    github_exact_head_url: null
-    prior_admission:
-      sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
-      status: CONTROL_PLANE_ADMISSION=PASS
-      github_run_id: 48993311880
-      github_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880
+    sha: f8ee2811f3e8981b07149f86cd93163fd2be334d
+    admission: PENDING_KF01_CONTROL_PLANE_ADMISSION
+    task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
+    scope: KF01_STATIC_DESIGN_ASSETS_ONLY
+    prior_task_completion:
+      task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+      source_sha: f88fafd3701afcf1834212d6ab588766d77f17ea
+      final_state_sha: 52b04ad27cebd5d8d2dbc22b11d726ed245db06f
+      post_asset_admission_checkpoint_sha: 5798afe2a8bd0aedff34eee1e7dd12b6d4af232d
+      status: KF00_ASSET_AUTHORITY_CLEANUP_PASS
     android_runtime_or_apk_claim: NOT_IN_SCOPE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
@@ -199,12 +196,12 @@ apk_and_evidence:
     bytes: 5222378
     execution: COMPILED_NOT_EXECUTED
 current_work:
-  id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+  id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
   phase: P3
-  task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
-  exact_head: f88fafd3701afcf1834212d6ab588766d77f17ea
-  status: PASS
-  stage: KF00_ASSET_CLEANUP_COMPLETE
+  task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
+  exact_head: f8ee2811f3e8981b07149f86cd93163fd2be334d
+  status: VALIDATING
+  stage: KF01_CONTROL_PLANE_ADMISSION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -301,8 +298,12 @@ next_actions:
   action: Re-run python scripts/validate_control_plane_admission.py after the KF00 asset commit and record the exact Main checkpoint; register KF01 only if this gate returns PASS.
 - id: KF01_REGISTER_AND_ADMIT
   owner: Work
-  status: READY
+  status: COMPLETED
   action: Register the KF01 task after KF00 PASS, update its control-plane baseline, and run exact Main Admission; do not modify KF01 assets before PASS.
+- id: KF01_CONTROL_PLANE_ADMISSION
+  owner: Work
+  status: READY
+  action: Run python scripts/validate_control_plane_admission.py at the KF01 Main state checkpoint; do not edit KF01 assets until CONTROL_PLANE_ADMISSION=PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
