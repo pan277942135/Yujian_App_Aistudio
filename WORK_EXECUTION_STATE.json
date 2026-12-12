@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_IMPLEMENTATION_CI_AND_VISUAL_EVIDENCE",
+  "stage": "KF00_ANDROID_CI_RERUN_AND_RUNTIME_VISUAL_PENDING",
   "status": "RUNNING",
-  "source_sha": "757fb760738c51dcd13a113c995eff10672dfcaf",
-  "checkpoint_updated_at": "2026-12-13T04:11:01+08:00",
-  "next_action": "Run exact-head Android build and KF00 runtime visual evidence for 757fb760738c51dcd13a113c995eff10672dfcaf; proceed to KF01 only after the KF00 phase gate is accepted.",
+  "source_sha": "f20e9565770695f9e121956d9549c13779a38520",
+  "checkpoint_updated_at": "2026-12-13T04:20:25+08:00",
+  "next_action": "Run exact-head Android CI for f20e9565770695f9e121956d9549c13779a38520 and capture KF00 production runtime screenshots; proceed to KF01 only after the KF00 phase gate passes.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "757fb760738c51dcd13a113c995eff10672dfcaf",
+    "exact_head": "f20e9565770695f9e121956d9549c13779a38520",
     "status": "RUNNING",
-    "stage": "KF00_IMPLEMENTATION_CI_AND_VISUAL_EVIDENCE"
+    "stage": "KF00_ANDROID_CI_RERUN_AND_RUNTIME_VISUAL_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -913,8 +913,8 @@
     "production_visual_alignment_checkpoint": {
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
-      "kf00_product_sha": "757fb760738c51dcd13a113c995eff10672dfcaf",
-      "kf00_status": "IMPLEMENTED_ANDROID_CI_AND_RUNTIME_VISUAL_PENDING",
+      "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
+      "kf00_status": "IMPLEMENTED_TEST_EXPECTATION_FIXED_ANDROID_CI_AND_RUNTIME_VISUAL_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -926,7 +926,24 @@
       "local_gradle": "BLOCKED_NETWORK_UNREACHABLE_WHILE_FETCHING_GRADLE_9_3_1",
       "kf00_production_runtime_test": "PENDING_EXACT_HEAD_ANDROID_RUNTIME",
       "kf00_screenshot_diff": "PENDING_PRODUCTION_SCREENSHOT",
-      "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
+      "android_ci_run_65": {
+        "run_id": 49020465934,
+        "status": "FAIL",
+        "failed_test": "GeminiHomeAdaptiveLayoutPolicyTest.avatarUsesKf00FrozenReferenceSizeWithCompactWidthFloor",
+        "failure": "old expectation 36dp at 320dp; implementation returned 38dp",
+        "resolution": "updated expectations to 38dp compact floor and 42dp frozen reference size",
+        "resolution_commit": "f20e9565770695f9e121956d9549c13779a38520"
+      },
+      "android_ci_run_67": {
+        "run_id": 49021445738,
+        "status": "PENDING"
+      },
+      "control_plane_admission_run_53": {
+        "run_id": 49021445788,
+        "status": "FAIL",
+        "reason": "source_sha checkpoint predates KF00 unit-test correction; state-only resync in progress"
+      }
     }
   }
 }
