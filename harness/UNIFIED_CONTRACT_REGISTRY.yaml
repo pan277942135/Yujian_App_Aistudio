@@ -4035,6 +4035,16 @@ task_contract_bindings:
     - STATE-EVIDENCE-PROVENANCE
     gate_id: null
     phase: P3
+  YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
+    contract_refs:
+    - FC-home_normal_v1
+    - FC-recognition_flow_v1_2
+    - ANDROID-HOME-CAPTURE-RUNTIME-V2
+    - RESPONSIVE-LAYOUT-STANDARD-V1
+    - AI-ORB-CORE-V1
+    - STATE-EVIDENCE-PROVENANCE
+    gate_id: null
+    phase: P6
   P4-01:
     contract_refs:
     - FC-recognition_flow_v1_2
@@ -4451,7 +4461,7 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 92
+  task_count: 93
   gate_count: 49
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99

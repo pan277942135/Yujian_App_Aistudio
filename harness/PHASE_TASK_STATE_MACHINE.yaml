@@ -180,6 +180,7 @@ phases:
     - YUJIAN_WP1B_RECOGNITION_PIPELINE_AND_VISUAL_HANDOFF_IMPLEMENTATION_V1
     - YUJIAN_WP2_13_STAGE_RECOGNITION_EXPERIENCE_RUNTIME_CLOSURE_V3
     - YUJIAN_ANDROID_DET_FISH_V03_PRODUCTION_RELEASE_AND_RUNTIME_INTEGRATION_V1
+    - YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
   P7:
     name: Integration / Full Surface
     entry_condition: Feature implementation is executable.
@@ -782,6 +783,33 @@ tasks:
     - source_mapping_visual_fidelity_and_gap_reports
     - complete_sha256_zip_and_exact_main_delivery
     completion: KF01 V2.3 is delivered as independently editable design assets, deterministic composition, eight responsive previews, and Android/Camerax handoff evidence. This is asset/design scope only; production screen, CameraX business code, model, backend, database, APK, and runtime acceptance remain unchanged and unclaimed.
+    human_required: false
+  YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
+    phase: P6
+    priority: P0
+    owner: Work
+    task_contract: harness/task_contracts/YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1.md
+    feature_refs:
+    - home_normal_v1
+    - recognition_flow_v1_2
+    journey_refs: []
+    depends_on:
+    - KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
+    - YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
+    entry_blockers: []
+    target_blockers: []
+    gate_id: null
+    evidence_required:
+    - frozen_kf00_kf01_authority_hashes
+    - production_home_and_identify_entrypoint_audit
+    - business_navigation_and_callback_behavior_unchanged
+    - exact_source_debug_apk_and_sha256
+    - existing_unit_test_lint_and_androidtest_compile
+    - eight_responsive_sizes_and_two_font_scales
+    - actual_production_apk_screenshots_for_both_pages
+    - visual_geometry_comparison_to_frozen_masters
+    - exact_main_admission_and_github_commit
+    completion: Align the existing production KF00 and KF01 Compose pages to their frozen visual authorities, calibrate the eight responsive sizes and two font scales, reuse existing components, preserve every business and camera behavior, and deliver exact-source APK, automated regression evidence and actual production APK screenshots. Do not claim visual PASS without those screenshots.
     human_required: false
   NH01-RESPONSIVE-CONTRACT-V2:
     phase: P3
