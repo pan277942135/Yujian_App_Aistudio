@@ -21,7 +21,7 @@ REPO = PKG.parents[2]
 BG = REPO / "design/visual-system/backgrounds/global_water_background_v2_1_master.png"
 FONT = PKG / "assets/fonts/NotoSansCJK-Regular.ttc"
 LOGO = PKG / "assets/logo/yujian_logo.png"
-AVATAR = PKG / "assets/avatar/default_avatar_fallback.png"
+AVATAR = REPO / "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png"
 ORB = PKG / "assets/orb/water_crystal_camera_orb_derived.png"
 LEFT_PEEK = PKG / "assets/catch_previews/left_side_peek.png"
 RIGHT_PEEK = PKG / "assets/catch_previews/right_side_peek.png"
@@ -167,15 +167,22 @@ def render_page(width_dp: int, height_dp: int, scale: int = 3,
     logo_target_w = round(logo_target_h * logo.width / logo.height)
     logo.thumbnail((round(84 * scale), logo_target_h), Image.Resampling.LANCZOS)
     canvas.alpha_composite(logo, (round(gutter * scale), round(y * scale + (header_h * scale - logo.height) / 2)))
-    avatar_path = private_avatar if private_avatar else AVATAR
     avatar_d = round((38 if short else 42) * scale)
-    avatar = fit_circle(avatar_path, avatar_d)
+    if private_avatar:
+        # REAL profile media is cropped to a circle and receives the single thin rim.
+        avatar = fit_circle(private_avatar, avatar_d)
+    else:
+        # NH07 is already a circular RGBA asset with a baked white rim; do not crop it
+        # again or add a second outline.
+        avatar = Image.open(AVATAR).convert("RGBA").resize(
+            (avatar_d, avatar_d), Image.Resampling.LANCZOS
+        )
     ax = width - round(gutter * scale) - avatar_d
     ay = round((y + (header_h - avatar_d / scale) / 2) * scale)
     canvas.alpha_composite(avatar, (ax, ay))
-    # Thin, translucent ring around avatar.
-    draw.ellipse((ax - 2 * scale, ay - 2 * scale, ax + avatar_d + 2 * scale, ay + avatar_d + 2 * scale),
-                 outline=(255, 255, 255, 230), width=max(2, scale))
+    if private_avatar:
+        draw.ellipse((ax - 2 * scale, ay - 2 * scale, ax + avatar_d + 2 * scale, ay + avatar_d + 2 * scale),
+                     outline=(255, 255, 255, 230), width=max(2, scale))
     y += header_h + gaps[0]
 
     # Three-column statistics.

@@ -1,36 +1,39 @@
 # 渔见 KF00 首页视觉资产 V2.1
 
-本目录交付 KF00 的分层视觉源文件、设计样例、多屏幕预览和 Android 接入规范。标准画布为 1080×2400 px，对应 360×800 dp、3×导出。首页文案和统计数字属于设计样例，不能作为生产业务数据。
+本目录交付 KF00 分层视觉源文件、设计样例、多屏幕预览和 Android Compose 接入规范。标准画布为 1080×2400 px，对应 360×800 dp、3×导出。
 
 ## 当前状态
 
-`KF00_ASSET_PIPELINE_PARTIAL_SOURCE_GAP`
+KF00_DESIGN_HANDOFF_READY__USER_MEDIA_INPUT_PENDING
 
-公开版本不含可识别人物照片或头像。现有鱼获照片的来源/发布权利未核实；任务说明要求在公开仓库发布前取得明确确认。因此公开预览将主照片标成“鱼获照片素材待确认”。本地完整预览与 ZIP 在 Git 工作区之外单独生成，供本次私下审阅。
+### 资产权威
 
-水晶 Orb、相机图标和左右侧预览只能从扁平参考截图裁取，均明确标记为 `DERIVED_FROM_FLATTENED_SCREENSHOT`。Orb 内部玻璃和背景是合并后的栅格像素；生产冻结前仍需原始独立 Orb 素材。
+- 鱼获照片：原始照片由用户上传，运行时绑定 FishRecord 媒体；不将个人照片自动复制到公开仓库。用户上传前，公开预览使用“鱼获照片由用户上传”占位。
+- 默认头像：使用已存在并登记的 NH07 晨湖垂钓者头像。真实账户头像优先；登录用户缺省/加载/失败使用 NH07；Guest 使用独立 Guest 资源。NH07 已内置圆形透明蒙版和白色细边，不再叠加第二道白边。
+- Orb：已有 HomeCameraButton、AIOrbCore、CaptureButtonRasterAssets 和 Primary Capture Button V1.1。KF00 复用现有生产实现，不重复制作；后续再做视觉对比，按需优化。
+- 左右侧卡：生产时使用相邻用户鱼获记录的原始照片；当前截图裁切条仅用于静态预览，不作为生产照片。
+
+## 预览刷新状态
+
+本次已更新 NH07 资产映射和渲染器默认头像来源。仓库中已提交的首页 PNG 与八种响应式 PNG 仍是修订前生成版本，必须重新运行渲染命令后才能作为 NH07 fallback 的最新视觉预览：
+
+python -m pip install -r design/high-fidelity/kf00-home-v2.1/tools/requirements.txt
+
+python design/high-fidelity/kf00-home-v2.1/tools/render_kf00.py --generate-backgrounds --all-responsive
+
+python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py
 
 ## 交付入口
 
-- 冻结背景及 5 种纵横比：`../../visual-system/backgrounds/`
-- 设计 Token：`../../visual-system/tokens/yujian_design_tokens_v1.json`
-- 可编辑 SVG：`design/KF00_HOME_V2_1.svg`
-- 布局、响应式规则、样例数据：`design/`
-- 多尺寸安全预览：`previews/responsive/`
-- Compose 生产交接：`android-handoff/`
-- 素材审计和缺口：`reports/` 与 `source/source_asset_manifest.json`
-- 合成与校验：`tools/render_kf00.py`、`tools/verify_assets.py`
+- 冻结背景及 5 种纵横比：../../visual-system/backgrounds/
+- 设计 Token：../../visual-system/tokens/yujian_design_tokens_v1.json
+- 可编辑 SVG：design/KF00_HOME_V2_1.svg
+- 布局、响应式规则、样例数据：design/
+- 多尺寸预览：previews/responsive/
+- Compose 生产交接：android-handoff/
+- 素材审计与权威修订：reports/、source/source_asset_manifest.json
+- 合成与校验：tools/render_kf00.py、tools/verify_assets.py
 
-## 复现
+## Android / 生产边界
 
-```bash
-python -m pip install -r design/high-fidelity/kf00-home-v2.1/tools/requirements.txt
-python design/high-fidelity/kf00-home-v2.1/tools/render_kf00.py --generate-backgrounds --all-responsive
-python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py
-```
-
-渲染脚本默认生成公开安全预览。只有明确提供 `--private-catch-photo` 或 `--private-avatar` 路径时，才会使用本地个人素材；脚本不会复制这些输入文件。
-
-## 边界
-
-这组输出是静态设计合成，不是 Android 运行截图，也不是华为真机验收。未修改识鱼、数据库、后端、生产 UI 或 APK。视觉源缺口解决并确认 KF00 画面后，才适合进入生产页面实现。
+本次只修正设计资产权威与合成规则，不修改 NormalHomeContent、NormalHomeAvatarContract、识鱼模型、数据库、后端或 APK。当前 Android 头像 fallback 仍需单独接线并测试；不得把设计映射更新宣称为 Android Runtime PASS。

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="2400" viewBox="0 0 1080 2400">
-  <title>KF00 Home V2.1 — editable public-safe source</title>
+  <title>KF00 Home V2.1 — editable public-safe source; NH07 default avatar authority</title>
   <defs>
     <linearGradient id="cardFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#002b3c" stop-opacity="0"/><stop offset="1" stop-color="#002b3c" stop-opacity="0.78"/></linearGradient>
     <clipPath id="cardClip"><rect x="284" y="590" width="512" height="604" rx="48"/></clipPath>
   </defs>
   <g id="L01-background"><image x="0" y="0" width="1080" height="2400" href="../../../visual-system/backgrounds/global_water_background_v2_1_9x20.png"/></g>
-  <g id="L02-brand"><image x="96" y="92" width="252" height="84" preserveAspectRatio="xMinYMid meet" href="../assets/logo/yujian_logo.png"/><image x="858" y="96" width="126" height="126" href="../assets/avatar/default_avatar_fallback.png"/></g>
+  <g id="L02-brand"><image x="96" y="92" width="252" height="84" preserveAspectRatio="xMinYMid meet" href="../assets/logo/yujian_logo.png"/><image x="858" y="96" width="126" height="126" href="../../../pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png"/></g>
   <g id="L04-statistics" font-family="Noto Sans CJK SC, sans-serif" fill="#063954" text-anchor="middle"><text x="245" y="414" font-size="84">12</text><text x="245" y="476" font-size="42">累计鱼种</text><text x="540" y="414" font-size="84">38</text><text x="540" y="476" font-size="42">累计鱼获</text><text x="835" y="414" font-size="84">7</text><text x="835" y="476" font-size="42">记录天数</text><path d="M392 398v70M688 398v70" stroke="#3dcfdb" stroke-opacity=".7" stroke-width="4"/></g>
   <g id="L05-recent-header" font-family="Noto Sans CJK SC, sans-serif" fill="#063954"><text x="96" y="754" font-size="63">最近鱼获</text><text x="984" y="754" font-size="54" text-anchor="end">全部 ›</text></g>
   <g id="L07-side-peeks"><image x="0" y="928" width="125" height="588" href="../assets/catch_previews/left_side_peek.png"/><image x="955" y="928" width="125" height="588" href="../assets/catch_previews/right_side_peek.png"/></g>

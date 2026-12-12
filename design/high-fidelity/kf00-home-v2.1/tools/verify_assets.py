@@ -14,6 +14,10 @@ PKG = Path(__file__).resolve().parents[1]
 REPO = PKG.parents[2]
 BG_DIR = REPO / "design/visual-system/backgrounds"
 EXPECTED_BG = "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea"
+NH07_MASTER = REPO / "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png"
+NH07_RUNTIME = REPO / "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png"
+EXPECTED_NH07_MASTER = "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643"
+EXPECTED_NH07_RUNTIME = "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
 RESPONSIVE = [(320, 568), (360, 640), (360, 720), (360, 800), (393, 873), (412, 915), (480, 960), (600, 960)]
 
 
@@ -40,6 +44,13 @@ def main() -> None:
     master = BG_DIR / "global_water_background_v2_1_master.png"
     require(sha(master) == EXPECTED_BG, "frozen background master SHA-256 mismatch")
     require(image_size(master) == (934, 1685), "frozen background master size mismatch")
+    require(sha(NH07_MASTER) == EXPECTED_NH07_MASTER, "NH07 master SHA-256 mismatch")
+    require(image_size(NH07_MASTER) == (1254, 1254), "NH07 master dimensions mismatch")
+    require(sha(NH07_RUNTIME) == EXPECTED_NH07_RUNTIME, "NH07 Android runtime export SHA-256 mismatch")
+    require(image_size(NH07_RUNTIME) == (192, 192), "NH07 Android runtime export dimensions mismatch")
+    source_manifest = json.loads((PKG / "source/source_asset_manifest.json").read_text(encoding="utf-8"))
+    require(source_manifest["assets"]["avatar_fallback"]["id"] == "NH07_DEFAULT_AVATAR_V1", "KF00 default avatar authority must be NH07")
+    require(source_manifest["assets"]["water_crystal_orb"]["status"] == "EXISTING_IMPLEMENTATION_REUSED", "Orb must reuse existing implementation")
     bg_expected = {"9x16": (1080, 1920), "9x18": (1080, 2160), "9x19_5": (1080, 2340), "9x20": (1080, 2400), "9x21": (1080, 2520)}
     for suffix, size in bg_expected.items():
         path = BG_DIR / f"global_water_background_v2_1_{suffix}.png"
@@ -74,6 +85,7 @@ def main() -> None:
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(module)
+    require(module.AVATAR.resolve() == NH07_MASTER.resolve(), "renderer must use canonical NH07 master")
     for w, h in RESPONSIVE:
         _, geometry = module.render_page(w, h, 1)
         require(geometry["card_inside_width"], f"card outside viewport: {w}x{h}")
@@ -85,6 +97,8 @@ def main() -> None:
     require(license_file.exists() and "OPEN FONT LICENSE Version 1.1" in license_file.read_text(encoding="utf-8"), "Noto font license missing")
     print("KF00_VERIFY=PASS")
     print(f"background_master_sha256={sha(master)}")
+    print(f"NH07_master_sha256={sha(NH07_MASTER)}")
+    print(f"NH07_runtime_sha256={sha(NH07_RUNTIME)}")
     print(f"background_variants={len(bg_expected)} responsive_previews={len(RESPONSIVE)}")
     print(f"json_files={len(json_paths)} svg_links=PASS")
     print("public_package_personal_photo_copy=NONE")
