@@ -1,0 +1,83 @@
+{
+  "width_breakpoints_dp": [
+    {
+      "max_exclusive": 360,
+      "class": "Compact",
+      "rule": "reduce gaps and card height while retaining statistics and capture action"
+    },
+    {
+      "min_inclusive": 360,
+      "max_inclusive": 411,
+      "class": "Standard",
+      "rule": "reference layout"
+    },
+    {
+      "min_inclusive": 412,
+      "max_inclusive": 479,
+      "class": "Expanded",
+      "rule": "increase horizontal breathing room"
+    },
+    {
+      "min_inclusive": 480,
+      "max_exclusive": 600,
+      "class": "Large",
+      "max_content_width_dp": 440,
+      "rule": "center a capped column"
+    },
+    {
+      "min_inclusive": 600,
+      "class": "Tablet",
+      "max_content_width_dp": 480,
+      "rule": "center a single-column body"
+    }
+  ],
+  "height_breakpoints_dp": [
+    {
+      "max_exclusive": 700,
+      "class": "Short",
+      "rule": "compress vertical gaps, shorten the card and Orb, allow scrolling for large font scale"
+    },
+    {
+      "min_inclusive": 700,
+      "max_exclusive": 850,
+      "class": "Regular",
+      "rule": "standard section rhythm"
+    },
+    {
+      "min_inclusive": 850,
+      "class": "Tall",
+      "rule": "use extra height for spacing, not component scaling"
+    }
+  ],
+  "safe_areas": {
+    "background": "may draw edge-to-edge",
+    "interactive_content": "keep inside WindowInsets.safeDrawing",
+    "handle": [
+      "status bar",
+      "navigation bar",
+      "gesture navigation",
+      "display cutout"
+    ]
+  },
+  "component_rules": {
+    "main_card_width_fraction": [
+      0.68,
+      0.72
+    ],
+    "main_card_max_width_dp": 340,
+    "tablet_content_max_width_dp": 480,
+    "card_radius_dp": 16,
+    "side_peek_fraction": [
+      0.1,
+      0.14
+    ],
+    "orb_aspect_ratio": 1.0,
+    "minimum_action_target_dp": [
+      48,
+      48
+    ],
+    "layout_units": "dp",
+    "text_units": "sp",
+    "export_units": "px"
+  }
+}

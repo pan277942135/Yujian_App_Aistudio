@@ -1,0 +1,119 @@
+{
+  "id": "KF00_HOME_V2_1",
+  "design_canvas_px": [
+    1080,
+    2400
+  ],
+  "reference_dp": [
+    360,
+    800
+  ],
+  "export_scale": 3,
+  "units": {
+    "layout": "dp",
+    "text": "sp",
+    "export": "px"
+  },
+  "elements": [
+    {
+      "id": "L01_background",
+      "kind": "nine_slice_image",
+      "asset": "../../../visual-system/backgrounds/global_water_background_v2_1_master.png",
+      "bounds_dp": [
+        0,
+        0,
+        360,
+        800
+      ]
+    },
+    {
+      "id": "L02_logo",
+      "kind": "image",
+      "bounds_dp": [
+        32,
+        38,
+        76,
+        27
+      ],
+      "fit": "contain"
+    },
+    {
+      "id": "L03_avatar",
+      "kind": "image",
+      "bounds_dp": [
+        286,
+        34,
+        42,
+        42
+      ],
+      "shape": "circle"
+    },
+    {
+      "id": "L04_statistics",
+      "kind": "native_text",
+      "columns": [
+        "12 / 累计鱼种",
+        "38 / 累计鱼获",
+        "7 / 记录天数"
+      ]
+    },
+    {
+      "id": "L05_recent_header",
+      "kind": "native_text",
+      "title": "最近鱼获",
+      "action": "全部 >"
+    },
+    {
+      "id": "L06_catch_photo",
+      "kind": "photo",
+      "fit": "crop_center_with_source_crop_audit",
+      "privacy": "local-only-until-publication-confirmation"
+    },
+    {
+      "id": "L07_side_peeks",
+      "kind": "derived_photo_strips",
+      "visible_fraction_each": 0.12
+    },
+    {
+      "id": "L08_card_outline",
+      "kind": "vector_shape",
+      "corner_radius_dp": 16,
+      "stroke": "white/90%"
+    },
+    {
+      "id": "L09_card_gradient",
+      "kind": "native_vertical_gradient",
+      "coverage_fraction": 0.34
+    },
+    {
+      "id": "L10_catch_metadata",
+      "kind": "native_text",
+      "values": [
+        "草鱼",
+        "42.6 cm · 1.28 kg",
+        "昨天 18:20",
+        "浙江·千岛湖"
+      ]
+    },
+    {
+      "id": "L11_capture_title",
+      "kind": "native_text",
+      "value": "拍照识鱼",
+      "font_size_sp": 17,
+      "weight": "Medium"
+    },
+    {
+      "id": "L12_crystal_orb",
+      "kind": "image",
+      "asset": "assets/orb/water_crystal_camera_orb_derived.png",
+      "aspect_ratio": 1.0
+    },
+    {
+      "id": "L13_camera_icon",
+      "kind": "vector_or_bitmap",
+      "asset": "assets/icons/camera_icon_gold_derived.png"
+    }
+  ],
+  "sample_data_not_production": true,
+  "safe_preview_contains_placeholder": true
+}
