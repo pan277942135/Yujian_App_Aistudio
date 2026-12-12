@@ -4018,6 +4018,14 @@ task_contract_bindings:
     - G-SWOS-WEB-HIFI-MOTION-V1
     gate_id: G-SWOS-WEB-HIFI-MOTION-V1
     phase: P3
+  KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1:
+    contract_refs:
+    - FC-home_normal_v1
+    - RESPONSIVE-LAYOUT-STANDARD-V1
+    - AI-ORB-CORE-V1
+    - STATE-EVIDENCE-PROVENANCE
+    gate_id: null
+    phase: P3
   P4-01:
     contract_refs:
     - FC-recognition_flow_v1_2
@@ -4434,7 +4442,7 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 90
+  task_count: 91
   gate_count: 49
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99

@@ -116,6 +116,7 @@ phases:
     - P3-05
     - P3-06
     - P3-07
+    - KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
     - NH01-RESPONSIVE-CONTRACT-V2
     - NH01-RESPONSIVE-PREVIEW-V2
     - N010
@@ -735,6 +736,27 @@ tasks:
       remain separate evidence gates.
     human_required: false
     gate_id: G-SWOS-WEB-HIFI-MOTION-V1
+  KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1:
+    phase: P3
+    priority: P0
+    owner: Work
+    feature_refs:
+    - home_normal_v1
+    journey_refs: []
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    evidence_required:
+    - kf00_nh07_master_and_runtime_sha256
+    - legacy_avatar_zero_active_references
+    - python_svg_avatar_authority_parity
+    - fishrecord_user_media_contract
+    - existing_orb_component_reuse
+    - eight_responsive_previews
+    - complete_asset_manifest_and_sha256sums
+    - exact_main_admission_and_commit
+    completion: KF00 V2.1 retires the legacy fallback avatar, synchronizes its design/render/runtime handoff to the existing NH07 authority, regenerates and validates all responsive previews, and records exact Main provenance without changing Android production code.
+    human_required: false
   NH01-RESPONSIVE-CONTRACT-V2:
     phase: P3
     priority: P0
