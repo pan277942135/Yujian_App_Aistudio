@@ -86,6 +86,11 @@ on:
         required: false
         default: false
         type: boolean
+      run_r1_2_runtime_parity:
+        description: Run the isolated R1.2 API 36 production Runtime diagnostic on this candidate branch
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || 'self-hosted' }}
@@ -1799,7 +1804,7 @@ jobs:
           fi
 
   r1-2-runtime-parity-diagnostic:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_r1_2_runtime_parity == true }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -1807,6 +1812,12 @@ jobs:
       YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
       INCLUDE_IOS_REFERENCE: ${{ inputs.include_ios_reference }}
     steps:
+      - name: Require the isolated R1.2 diagnostic branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/codex/r1-2-runtime-parity"
+          test "$YUJIAN_SOURCE_SHA" = "$GITHUB_SHA"
+
       - name: Checkout exact diagnostic source
         uses: actions/checkout@v4
         with:
