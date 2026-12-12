@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
+  "control_plane_revision": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
   "base_branch": "main",
   "base_sha": "52b04ad27cebd5d8d2dbc22b11d726ed245db06f",
   "phase": "P3",
   "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-  "stage": "KF01_ASSET_EXECUTION",
-  "status": "RUNNING",
-  "source_sha": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
-  "checkpoint_updated_at": "2026-12-12T16:55:49Z",
-  "next_action": "Execute KF01 V2.3 asset decomposition, deterministic composition, eight-size previews, and Android handoff only. Keep CameraX/business production code and KF00 assets untouched.",
+  "stage": "KF01_POST_ASSET_ADMISSION",
+  "status": "VALIDATING",
+  "source_sha": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+  "checkpoint_updated_at": "2026-12-12T18:03:16Z",
+  "next_action": "Run scripts/validate_control_plane_admission.py on the committed KF01 asset checkpoint; keep the seven project blockers unchanged and do not start production visual alignment until Admission passes.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1"
   ],
@@ -22,9 +22,9 @@
     "id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
     "phase": "P3",
     "task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
-    "exact_head": "f8ee2811f3e8981b07149f86cd93163fd2be334d",
-    "status": "RUNNING",
-    "stage": "KF01_ASSET_EXECUTION"
+    "exact_head": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+    "status": "VALIDATING",
+    "stage": "KF01_POST_ASSET_ADMISSION"
   },
   "requested_task_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
   "requested_task_title": "渔见AI KF01 拍照识鱼独立视觉资产拆解 × 精确图层合成 × Android响应式交付 V1.0",
@@ -807,6 +807,58 @@
         "shared_background_master_sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
         "shared_background_9x20_sha256": "d249ba5be781394e357446191b5ff96fe9b22200d86cd26d9904ef6eaa0cd6cb",
         "primary_capture_button_sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
+      }
+    },
+    "kf01_asset_execution": {
+      "status": "KF01_ASSET_PIPELINE_PASS_POST_ASSET_ADMISSION_PENDING",
+      "task_contract_id": "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1",
+      "main_asset_commit_sha": "4c4d660e703e1a679668dda1adb8171a92e8d5a5",
+      "commit_message": "feat(design): deliver KF01 V2.3 camera assets and responsive handoff",
+      "local_and_remote_main_sha_match": true,
+      "deliverable_directory": "design/high-fidelity/kf01-camera-v1.0/",
+      "verifier_command": "PYTHONDONTWRITEBYTECODE=1 python design/high-fidelity/kf01-camera-v1.0/tools/verify_assets.py",
+      "verifier_result": "KF01_VERIFY=PASS source_hashes=6 svg_files=5 responsive=8 repeatability=PASS sha256_files=42",
+      "render_command": "python design/high-fidelity/kf01-camera-v1.0/tools/render_kf01.py --all-responsive",
+      "render_result": "KF01_RENDER=PASS previews=9 scale=3x",
+      "responsive_dimensions_dp": [
+        "320x568",
+        "360x640",
+        "360x720",
+        "360x800",
+        "393x873",
+        "412x915",
+        "480x960",
+        "600x960"
+      ],
+      "package_sha256_files": 42,
+      "zip": {
+        "filename": "Yujian_KF01_Camera_HighFidelity_V1_0.zip",
+        "bytes": 21699236,
+        "sha256": "12e97cfa70ce1e97c4ab5f00def5657571eda60cb69f3405392dc7b1b43beb6c",
+        "workspace_download_path": "/workspace/scratch/8be72760dcf5/Yujian_KF01_Camera_HighFidelity_V1_0.zip",
+        "github_delivery": "Exact archive split into 3 binary parts because GitHub plugin MCP request limit is 16 MiB; concatenation was verified byte-for-byte."
+      },
+      "github_zip_parts_manifest": "design/high-fidelity/Yujian_KF01_Camera_HighFidelity_V1_0.zip.parts.md",
+      "scope": {
+        "android_production_code_modified": false,
+        "apk_built": false,
+        "camera_runtime_acceptance": "NOT_IN_SCOPE_NOT_CLAIMED",
+        "seven_project_blockers_changed": false
+      }
+    },
+    "kf01_post_asset_admission": {
+      "status": "PENDING_AFTER_STATE_CHECKPOINT",
+      "source_checkpoint_sha": "5cfbb55e8904be55f4129fe3ac00a57e871e1837",
+      "known_stale_state_attempt": {
+        "result": "CONTROL_PLANE_ADMISSION=FAIL_STALE_WORK_STATE_SOURCE_SHA",
+        "github_run_id": 49006094594,
+        "github_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49006094594",
+        "reason": "The prior Work state source_sha f8ee2811f3e8981b07149f86cd93163fd2be334d predates the KF01 asset commit; post-asset Admission is being rerun from a new state checkpoint."
+      },
+      "android_ci_run": {
+        "run_id": 49006094683,
+        "status": "IN_PROGRESS_AT_CHECKPOINT_CREATION",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49006094683"
       }
     }
   }

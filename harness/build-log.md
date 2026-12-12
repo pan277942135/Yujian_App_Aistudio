@@ -734,3 +734,11 @@
 - Exact Main checkpoint `1d3b9630f6bcc71148602f8405b285ecb41eed89` passed the full local Admission entrypoint. Work source/control-plane revision is `f8ee2811f3e8981b07149f86cd93163fd2be334d`; registry has 92 tasks and Unified Contract has 0 structural errors/open gaps. Seven project blockers are preserved.
 - GitHub plugin returned no hosted workflow run for this state SHA; hosted exact-head CI is NOT_RUN and is not claimed.
 - KF01 asset execution is now active. The freeze master and Camera Runtime image have exact SHA/dimension verification. No Android production page/CameraX code, model, database, backend, APK, or KF00 asset is changed by this stage.
+
+
+## 2026-12-13 — KF01 V2.3 asset delivery and post-asset Admission checkpoint
+
+- KF01 asset Main commit `4c4d660e703e1a679668dda1adb8171a92e8d5a5`; the local branch fast-forwarded to the same SHA. The Kf01 package is `design/high-fidelity/kf01-camera-v1.0/` and includes editable SVG, source manifest, Android/CameraX handoff, one master preview, eight responsive previews, six audit reports, deterministic renderer and verifier.
+- `PYTHONDONTWRITEBYTECODE=1 python design/high-fidelity/kf01-camera-v1.0/tools/verify_assets.py` returned `KF01_VERIFY=PASS source_hashes=6 svg_files=5 responsive=8 repeatability=PASS sha256_files=42`. Renderer returned `KF01_RENDER=PASS previews=9 scale=3x`. The complete archive SHA256 is `12e97cfa70ce1e97c4ab5f00def5657571eda60cb69f3405392dc7b1b43beb6c` (21,699,236 bytes); GitHub plugin request size is limited to 16 MiB, so Main contains three binary parts and a reconstruction/hash manifest. Their concatenation was verified byte-for-byte against the full ZIP.
+- Scope checks: no Android production code changed, no APK built, no CameraX/device runtime acceptance claimed, and the seven global project blockers remain unchanged.
+- The first auto `control-plane-admission` run on the asset commit (`49006094594`) failed because the previous Work `source_sha=f8ee2811f3e8981b07149f86cd93163fd2be334d` predated the KF01 design files; static registry/feature/task/unified validators and the KF01 asset verifier themselves passed. `Android CI` run `49006094683` remained in progress at log time. The Work and Project baseline is advanced in this checkpoint; post-asset Admission remains pending until the new exact-head run completes.

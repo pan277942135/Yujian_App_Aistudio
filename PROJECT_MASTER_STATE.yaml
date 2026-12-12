@@ -6,11 +6,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: f8ee2811f3e8981b07149f86cd93163fd2be334d
+  execution_baseline_sha: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
   current_branch: main
   current_pr: null
   base_sha: 52b04ad27cebd5d8d2dbc22b11d726ed245db06f
-  control_plane_revision: f8ee2811f3e8981b07149f86cd93163fd2be334d
+  control_plane_revision: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -134,12 +134,12 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: f8ee2811f3e8981b07149f86cd93163fd2be334d
-    admission: CONTROL_PLANE_ADMISSION=PASS
+    sha: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+    admission: CONTROL_PLANE_ADMISSION=PENDING_KF01_POST_ASSET
     task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
     scope: KF01_STATIC_DESIGN_ASSETS_ONLY
     admission_checkpoint_sha: 1d3b9630f6bcc71148602f8405b285ecb41eed89
-    github_exact_head_admission: NOT_RUN
+    github_exact_head_admission: PENDING_AFTER_STATE_CHECKPOINT
     github_exact_head_sha: null
     github_exact_head_url: null
     prior_task_completion:
@@ -203,9 +203,9 @@ current_work:
   id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
   phase: P3
   task_id: YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1
-  exact_head: f8ee2811f3e8981b07149f86cd93163fd2be334d
-  status: RUNNING
-  stage: KF01_ASSET_EXECUTION
+  exact_head: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+  status: VALIDATING
+  stage: KF01_POST_ASSET_ADMISSION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -310,8 +310,12 @@ next_actions:
   action: Run python scripts/validate_control_plane_admission.py at the KF01 Main state checkpoint; do not edit KF01 assets until CONTROL_PLANE_ADMISSION=PASS.
 - id: KF01_EXECUTE_LAYERED_ASSET_DELIVERY
   owner: Work
+  status: COMPLETED
+  action: Deliver KF01 V2.3 independent assets, deterministic 1080x2400 composition, eight responsive previews, and Android/CameraX handoff; keep production code, KF00, model, backend, and APK out of scope.
+- id: KF01_POST_ASSET_ADMISSION
+  owner: Work
   status: READY
-  action: Produce KF01 V2.3 independent assets, deterministic 1080x2400 composition, eight responsive previews, and Android/CameraX handoff; keep production code, KF00, model, backend, and APK out of scope.
+  action: Run scripts/validate_control_plane_admission.py on the post-asset Main checkpoint, record its exact SHA and hosted Admission result, and preserve all seven existing project blockers.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
