@@ -9,20 +9,20 @@
   "base_sha": "e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c",
   "phase": "P3",
   "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-  "stage": "KF00_DESIGN_ASSET_EXECUTION",
-  "status": "RUNNING",
-  "source_sha": "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d",
-  "checkpoint_updated_at": "2026-12-12T15:47:01Z",
-  "next_action": "Execute KF00 V2.1 asset authority cleanup from the NH07 source at exact task baseline ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d; preserve all frozen assets, regenerate all eight responsive previews, run the KF00 asset verifier, and commit only authorized KF00 assets/contracts.",
+  "stage": "KF00_POST_EXECUTION_ADMISSION",
+  "status": "VALIDATING",
+  "source_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
+  "checkpoint_updated_at": "2026-12-12T16:34:49Z",
+  "next_action": "Run the post-asset CONTROL_PLANE_ADMISSION against the new Main state checkpoint. Only after PASS may KF01 be registered and admitted; preserve all seven project blockers.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "phase": "P3",
     "task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
-    "exact_head": "ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d",
-    "status": "RUNNING",
-    "stage": "KF00_DESIGN_ASSET_EXECUTION"
+    "exact_head": "f88fafd3701afcf1834212d6ab588766d77f17ea",
+    "status": "VALIDATING",
+    "stage": "KF00_POST_EXECUTION_ADMISSION"
   },
   "requested_task_id": "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
   "requested_task_title": "KF00 V2.1 旧头像资产清理 × NH07 唯一权威收敛 × 资源合同闭环 V1.0",
@@ -670,6 +670,60 @@
           "Source SHA Provenance",
           "Control Plane Revision Provenance"
         ]
+      },
+      "post_asset_admission_result": {
+        "status": "PENDING_POST_ASSET_CHECKPOINT",
+        "source_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
+        "scope": "KF00_STATIC_DESIGN_ASSETS_ONLY",
+        "rule": "KF01 remains unregistered and no KF01 resource is modified until this post-asset admission passes."
+      }
+    },
+    "kf00_asset_execution": {
+      "status": "ASSET_GATES_PASS_PENDING_POST_EXECUTION_ADMISSION",
+      "initial_execution_baseline_sha": "9b803e59dfc107c1da6f676346386dbe48b01dc1",
+      "github_main_asset_commit_sha": "f88fafd3701afcf1834212d6ab588766d77f17ea",
+      "commit_message": "chore(design): clean KF00 legacy avatar and unify NH07 asset authority",
+      "local_and_remote_main_sha_match": true,
+      "verifier_command": "python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py",
+      "verifier_result": "KF00_VERIFY=PASS",
+      "gate_results": {
+        "G01_legacy_avatar_removed": "PASS",
+        "G02_active_legacy_references_zero": "PASS",
+        "G03_NH07_only_default_avatar_authority": "PASS",
+        "G04_python_and_svg_avatar_parity": "PASS",
+        "G05_REAL_DEFAULT_LOADING_FAILURE_GUEST_contract": "PASS",
+        "G06_user_media_and_FishRecord_contract": "PASS",
+        "G07_existing_Orb_production_component_reused": "PASS",
+        "G08_all_eight_responsive_previews": "PASS",
+        "G09_regression_asset_verifier": "PASS",
+        "G10_complete_SHA256SUMS_42_files": "PASS",
+        "G11_GitHub_Main_push_and_SHA_match": "PASS"
+      },
+      "nh07_sha256": {
+        "design_master": "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643",
+        "android_runtime": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
+      },
+      "previews": {
+        "responsive_count": 8,
+        "responsive_dimensions_dp": [
+          "320x568",
+          "360x640",
+          "360x720",
+          "360x800",
+          "393x873",
+          "412x915",
+          "480x960",
+          "600x960"
+        ],
+        "frozen_background_variants_verified": 5,
+        "responsive_freshness": "PASS"
+      },
+      "scope_checks": {
+        "android_production_code_modified": false,
+        "apk_built": false,
+        "kf01_assets_modified": false,
+        "user_photos_added": false,
+        "project_blockers_changed": false
       }
     }
   }

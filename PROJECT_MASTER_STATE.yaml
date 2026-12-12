@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
+  execution_baseline_sha: f88fafd3701afcf1834212d6ab588766d77f17ea
   current_branch: main
   current_pr: null
   base_sha: e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c
@@ -134,14 +134,15 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
-    admission: CONTROL_PLANE_ADMISSION=PASS
+    sha: f88fafd3701afcf1834212d6ab588766d77f17ea
+    admission: PENDING_POST_ASSET_ADMISSION
     task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
     scope: KF00_STATIC_DESIGN_ASSETS_ONLY
-    admission_checkpoint_sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
-    github_exact_head_admission: PASS_RUN_48993311880
-    github_exact_head_sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
-    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880
+    prior_admission:
+      sha: 901f5c2d3eb91bb972ba52cb3d9d07feda090510
+      status: CONTROL_PLANE_ADMISSION=PASS
+      github_run_id: 48993311880
+      github_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880
     android_runtime_or_apk_claim: NOT_IN_SCOPE
   historical_runtime_run:
     rule: Historical results cannot promote current exact HEAD to PASS.
@@ -197,9 +198,9 @@ current_work:
   id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
   phase: P3
   task_id: KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1
-  exact_head: ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d
-  status: RUNNING
-  stage: KF00_DESIGN_ASSET_EXECUTION
+  exact_head: f88fafd3701afcf1834212d6ab588766d77f17ea
+  status: VALIDATING
+  stage: KF00_POST_EXECUTION_ADMISSION
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -284,12 +285,16 @@ protected_invariants:
 next_actions:
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
-  status: READY
+  status: COMPLETED
   action: Clean up the KF00 legacy avatar and synchronize asset contracts/rendering/SVG, regenerate all eight responsive previews, then verify and checksum the KF00 directory. Do not modify Android production code or KF01.
 - id: KF00_CONTROL_PLANE_ADMISSION
   owner: Work
   status: COMPLETED
   action: Run scripts/validate_control_plane_admission.py at the exact Main checkpoint; no KF00 design edits until it returns CONTROL_PLANE_ADMISSION=PASS.
+- id: KF00_POST_ASSET_ADMISSION
+  owner: Work
+  status: READY
+  action: Re-run python scripts/validate_control_plane_admission.py after the KF00 asset commit and record the exact Main checkpoint; register KF01 only if this gate returns PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
