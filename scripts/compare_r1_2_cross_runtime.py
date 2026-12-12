@@ -142,6 +142,34 @@ def _cross_runtime_file(directory: Path, manifest: dict, filename: str) -> bytes
     return data
 
 
+def detector_preprocessing_metrics(
+    android_directory: Path,
+    android_manifest: dict,
+    ios_reference_directory: Path,
+    ios_reference: dict,
+) -> dict:
+    """Compare E02 after Android preprocesses the exact iOS Canonical RGB8 pixels."""
+    cross_runtime = android_manifest.get("cross_runtime")
+    if not isinstance(cross_runtime, dict) or cross_runtime.get("detector_input_source") != "IOS_CANONICAL_RGB8":
+        raise ValueError("E02 evidence must use the iOS Canonical RGB8 pixels as its fixed input")
+    if cross_runtime.get("detector_preprocess_orientation") != ios_reference.get("detector_selected_orientation"):
+        raise ValueError("E02 Android and iOS detector preprocessing orientations differ")
+
+    filename = "android-detector-input-from-ios-canonical.f32le"
+    if cross_runtime.get("detector_input_from_ios_canonical_file") != filename:
+        raise ValueError("E02 evidence is missing the Android detector tensor from iOS Canonical RGB8")
+    android_bytes = _cross_runtime_file(android_directory, android_manifest, filename)
+    android_values = [item[0] for item in struct.iter_unpack("<f", android_bytes)]
+    if len(android_values) != math.prod(SHAPES["detector-input"]) or not all(math.isfinite(value) for value in android_values):
+        raise ValueError("E02 Android detector tensor has an invalid shape or non-finite values")
+
+    ios_filename = ios_reference.get("detector_input_filename")
+    if not isinstance(ios_filename, str) or Path(ios_filename).name != ios_filename:
+        raise ValueError("E02 iOS detector tensor filename is invalid")
+    ios_values = _float_file(ios_reference_directory / ios_filename, SHAPES["detector-input"])
+    return float_metrics(ios_values, android_values)
+
+
 def _selected_tensor(manifest: dict, name: str, orientation: str | None = None) -> dict:
     rows = [item for item in manifest.get("tensors", []) if item.get("name") == name]
     if orientation is not None:
@@ -218,10 +246,7 @@ def compare(android_directory: Path, ios_reference_directory: Path) -> dict:
     canonical_metrics = byte_metrics(ios_canonical, android_canonical)
     e01_pass = canonical_shapes_equal and canonical_metrics["sha256_equal"]
 
-    android_detector_input = _selected_tensor(android, "detector-input", ios_orientation)
-    ios_detector_input = _float_file(ios_reference_directory / ios["detector_input_filename"], SHAPES["detector-input"])
-    android_detector_input_values = _float_file(android_directory / android_detector_input["filename"], SHAPES["detector-input"])
-    e02_metrics = float_metrics(ios_detector_input, android_detector_input_values)
+    e02_metrics = detector_preprocessing_metrics(android_directory, android, ios_reference_directory, ios)
     e02_pass = passes(e02_metrics, THRESHOLDS["detector_input"])
 
     detector_reference_output = _float_file(ios_reference_directory / ios["detector_output_filename"], SHAPES["detector-output"])
@@ -292,7 +317,9 @@ def compare(android_directory: Path, ios_reference_directory: Path) -> dict:
         },
         "E02_same_canonical_rgb_detector_preprocessing": {
             "pass": e02_pass, "metrics": e02_metrics, "thresholds": THRESHOLDS["detector_input"],
-            "android_orientation": android_detector_input.get("orientation_attempt"), "ios_orientation": ios_orientation,
+            "fixed_input": "iOS Canonical RGB8 reconstituted in an Android sRGB Bitmap",
+            "android_orientation": android["cross_runtime"]["detector_preprocess_orientation"],
+            "ios_orientation": ios_orientation,
         },
         "E03_same_detector_tensor_onnx_runtime": {
             "pass": e03_pass, "metrics": e03_metrics, "thresholds": THRESHOLDS["detector_output"],

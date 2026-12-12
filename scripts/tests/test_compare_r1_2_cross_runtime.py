@@ -76,6 +76,8 @@ class CrossRuntimeComparisonTests(unittest.TestCase):
             android_manifest = {
                 "cross_runtime": {
                     "detector_input_source": "IOS_CANONICAL_RGB8",
+                    "detector_preprocess_orientation": "ORIGINAL",
+                    "detector_input_from_ios_canonical_file": "android-detector-input-from-ios-canonical.f32le",
                     "files": {
                         "android-detector-input-from-ios-canonical.f32le": {
                             "byte_count": len(same_canonical_android_tensor),
@@ -84,7 +86,10 @@ class CrossRuntimeComparisonTests(unittest.TestCase):
                     },
                 },
             }
-            ios_manifest = {"detector_input_filename": "detector-input.f32le"}
+            ios_manifest = {
+                "detector_input_filename": "detector-input.f32le",
+                "detector_selected_orientation": "ORIGINAL",
+            }
 
             metrics = compare_preprocessing(android_directory, android_manifest, ios_directory, ios_manifest)
 

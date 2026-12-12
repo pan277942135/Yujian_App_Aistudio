@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Matrix
 import android.util.Log
 import org.json.JSONObject
@@ -402,6 +403,50 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
                     rows.flatMap { row -> row.asIterable() }.toFloatArray()
                 }
             }
+        }
+    }
+
+    /** Preprocesses supplied Canonical RGB8 pixels through the production detector path. */
+    fun prepareR12ParityInputTensorFromRgb(
+        width: Int,
+        height: Int,
+        rgbBytes: ByteArray,
+        orientation: String,
+    ): FloatArray {
+        require(width > 0 && height > 0 && rgbBytes.size == width * height * 3) {
+            "R12_DETECTOR_REFERENCE_IMAGE_INVALID"
+        }
+        val attempt = DetectorOrientationAttempt.values().firstOrNull { it.wireName == orientation }
+            ?: error("R12_DETECTOR_REFERENCE_ORIENTATION_INVALID:$orientation")
+        val outputWidth = if (attempt == DetectorOrientationAttempt.ORIGINAL) width else height
+        val outputHeight = if (attempt == DetectorOrientationAttempt.ORIGINAL) height else width
+        val argb = IntArray(outputWidth * outputHeight)
+        for (sourceY in 0 until height) {
+            for (sourceX in 0 until width) {
+                val destination = when (attempt) {
+                    DetectorOrientationAttempt.ORIGINAL -> sourceX to sourceY
+                    DetectorOrientationAttempt.CW90 -> (height - 1 - sourceY) to sourceX
+                    DetectorOrientationAttempt.CCW90 -> sourceY to (width - 1 - sourceX)
+                }
+                val sourceOffset = (sourceY * width + sourceX) * 3
+                argb[destination.second * outputWidth + destination.first] = Color.rgb(
+                    rgbBytes[sourceOffset].toInt() and 0xFF,
+                    rgbBytes[sourceOffset + 1].toInt() and 0xFF,
+                    rgbBytes[sourceOffset + 2].toInt() and 0xFF,
+                )
+            }
+        }
+
+        val bitmap = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.setPixels(argb, 0, outputWidth, 0, 0, outputWidth, outputHeight)
+            val prepared = prepareInput(bitmap, verifiedModel.inputSize)
+            val values = prepared.buffer.asReadOnlyBuffer()
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+            return FloatArray(values.remaining()).also(values::get)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 

@@ -379,9 +379,16 @@ class R12AndroidRuntimeParityTest {
         val sourceHeight = reference.getInt("source_height")
 
         val detectorEngine = FishDetectorEngine(targetContext)
+        val androidDetectorInputFromIosCanonical: FloatArray
         val androidDetectorOutput: FloatArray
         val androidDetectionsFromIosOutput: List<com.yujian.ai.ai.FishDetection>
         try {
+            androidDetectorInputFromIosCanonical = detectorEngine.prepareR12ParityInputTensorFromRgb(
+                width = sourceWidth,
+                height = sourceHeight,
+                rgbBytes = canonicalPixels,
+                orientation = reference.getString("detector_selected_orientation"),
+            )
             androidDetectorOutput = detectorEngine.runR12ParityInputTensor(detectorInput)
             val scale = minOf(416f / sourceWidth, 416f / sourceHeight)
             androidDetectionsFromIosOutput = detectorEngine.decodeR12ParityOutputTensor(
@@ -445,6 +452,7 @@ class R12AndroidRuntimeParityTest {
         }
 
         val outputFiles = linkedMapOf(
+            "android-detector-input-from-ios-canonical.f32le" to androidDetectorInputFromIosCanonical.toLittleEndianBytes(),
             "android-detector-output-from-ios-input.f32le" to androidDetectorOutput.toLittleEndianBytes(),
             "android-classifier-output-from-ios-input.f32le" to androidClassifierOutput.toLittleEndianBytes(),
             "android-classifier-input-from-ios-crop.f32le" to androidClassifierInput.toLittleEndianBytes(),
@@ -469,9 +477,12 @@ class R12AndroidRuntimeParityTest {
         val crossManifest = JSONObject()
             .put("status", "SAME_INPUT_ANDROID_RUNTIME_EXECUTED")
             .put("ios_source_sha", reference.getString("source_sha"))
+            .put("detector_input_source", "IOS_CANONICAL_RGB8")
+            .put("detector_preprocess_orientation", reference.getString("detector_selected_orientation"))
             .put("detector_runtime", "onnxruntime-android ${FishDetectorEngine.ORT_RUNTIME_VERSION}")
             .put("classifier_runtime", "org.tensorflow:tensorflow-lite:${FishRecognitionEngine.TFLITE_RUNTIME_VERSION}")
             .put("detector_input_sha256", readReference(reference.getString("detector_input_filename")).sha256())
+            .put("detector_input_from_ios_canonical_file", "android-detector-input-from-ios-canonical.f32le")
             .put("classifier_input_sha256", readReference(reference.getString("classifier_input_filename")).sha256())
             .put("detector_output_from_ios_input_file", "android-detector-output-from-ios-input.f32le")
             .put("classifier_output_from_ios_input_file", "android-classifier-output-from-ios-input.f32le")
