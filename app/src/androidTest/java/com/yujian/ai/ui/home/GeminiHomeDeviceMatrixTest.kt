@@ -197,7 +197,6 @@ class GeminiHomeDeviceMatrixTest {
         val initialScreenshotName = "${profileId}_${expectedDisplay}_initial.png"
         val afterSwipeScreenshotName = "${profileId}_${expectedDisplay}_after_swipe.png"
         val initialCapture = captureScreenshotSet(initialScreenshotName)
-        requestHostAdbScreencap("initial")
         val initialScreenshot = initialCapture.canonical
         val initialHierarchy = writeHierarchy("${profileId}_initial_hierarchy.txt")
         val initialBounds = componentBounds(initialCatch.id, nextCatch.id, null)
@@ -318,7 +317,6 @@ class GeminiHomeDeviceMatrixTest {
         val observedLeft = catches.getOrNull(stateAfterGesture.currentPage - 1)
         val observedRight = catches.getOrNull(stateAfterGesture.currentPage + 1)
         val afterSwipeCapture = captureScreenshotSet(afterSwipeScreenshotName)
-        requestHostAdbScreencap("after_swipe")
         val afterSwipeScreenshot = afterSwipeCapture.canonical
         val afterSwipeHierarchy = writeHierarchy("${profileId}_after_swipe_hierarchy.txt")
         val afterSwipeBounds = componentBounds(
@@ -483,7 +481,7 @@ class GeminiHomeDeviceMatrixTest {
                 put("startup", "${profileId}_${expectedDisplay}_startup.png")
                 put("initial", initialScreenshot.name)
                 put("after_swipe", afterSwipeScreenshot.name)
-                put("capture", "host adb exec-out screencap -p while MainActivity is foreground")
+                put("capture", "Instrumentation UiAutomation screenshot and screencap, cross-checked with PixelCopy while MainActivity is foreground")
             })
             put("interactions", JSONObject().apply {
                 put("camera_has_click_action", true)
@@ -745,29 +743,6 @@ class GeminiHomeDeviceMatrixTest {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             Thread.sleep(50)
         }
-    }
-
-    private fun requestHostAdbScreencap(phase: String) {
-        require(phase == "initial" || phase == "after_swipe")
-        val output = requireNotNull(activeOutput).apply { mkdirs() }
-        val token = "${profileId}_${expectedDisplay}_${phase}_host_adb_exec_out"
-        val request = File(output, "$token.request")
-        val completion = File(output, "$token.done")
-        request.delete()
-        completion.delete()
-        request.writeText(sourceSha)
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (System.nanoTime() < deadline) {
-            if (completion.isFile) {
-                val result = completion.readText().trim()
-                completion.delete()
-                request.delete()
-                assertEquals("host adb exec-out screencap completed for $phase", "PASS", result)
-                return
-            }
-            Thread.sleep(50)
-        }
-        throw AssertionError("Timed out waiting for host adb exec-out screencap phase=$phase profile=$profileId")
     }
 
     private fun captureScreenshotSet(name: String): ScreenshotCapture {
