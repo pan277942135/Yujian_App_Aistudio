@@ -198,7 +198,7 @@ if payload.get("status") != "CAPTURED":
 texts = [str(node.get("text", "")) for node in payload.get("nodes", [])]
 required_exact = {"3", "1", "草鱼"}
 missing = sorted(value for value in required_exact if value not in texts)
-required_fragments = ("最近鱼获", "42.6 cm", "1.28 kg", "浙江 · 千岛湖", "记录下一条鱼")
+required_fragments = ("最近鱼获", "42.6 cm", "1.28 kg", "浙江 · 千岛湖", "拍照识鱼")
 missing.extend(value for value in required_fragments if not any(value in text for text in texts))
 if missing:
     raise SystemExit("Reference business state is not present in the running Gemini page: " + ", ".join(missing))
