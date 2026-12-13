@@ -1,0 +1,317 @@
+{
+  "schema": "YUJIAN_ORB_V3_ASSET_MIGRATION/1.0",
+  "generatedAt": "2026-12-13T13:30:35",
+  "sourceRepo": "pan277942135/AI-Orb-Demo",
+  "sourceHead": "2c2f3edf95b4fe339f7943b5c4821c1f7bb01081",
+  "targetRepo": "pan277942135/Yujian_App_Aistudio",
+  "targetBaseHead": "f5f53e29e3caa93ca34f204702f01144906c280a",
+  "destination": "waterlight-renderer/src/main/assets",
+  "counts": {
+    "total": 60,
+    "totalBytes": 27893572,
+    "volumeSlices": 32,
+    "opticalMaps": 3
+  },
+  "files": [
+    {
+      "path": "fonts/MaShanZheng-Regular.ttf",
+      "bytes": 5857936,
+      "sha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb"
+    },
+    {
+      "path": "fonts/NotoSansSC-variable.ttf",
+      "bytes": 17772300,
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "path": "orb_v3/manifest/MASTER_FIDELITY_V32.json",
+      "bytes": 32027,
+      "sha256": "e9c04df2b9eeb529d1ba37235f99479307438a920c9dbd9e521fadf62aa869a9"
+    },
+    {
+      "path": "orb_v3/manifest/ORB_V3_ASSET_MANIFEST.json",
+      "bytes": 9082,
+      "sha256": "774ae2c4a8ab388f5e310a815912488d7287230cf4304b11668e5be6db41e902"
+    },
+    {
+      "path": "orb_v3/manifest/SHA256SUMS",
+      "bytes": 3323,
+      "sha256": "216f4c4cebf43dc18b1d17c3e6f6573fb75e57eef5ca3e151c95da261dd6f957"
+    },
+    {
+      "path": "orb_v3/maps/emerald_distribution.webp",
+      "bytes": 157210,
+      "sha256": "722ed270e1979f558c288d912edd5754ed3db05cb3b026a3dfbbef6c6ebc2cba"
+    },
+    {
+      "path": "orb_v3/optics/caustics.webp",
+      "bytes": 129344,
+      "sha256": "fe87aa5612d64faf1d6081c97eabbbf1cefd37f54c7d2de5f78d06bb1833a9ab"
+    },
+    {
+      "path": "orb_v3/optics/glass_environment.webp",
+      "bytes": 16686,
+      "sha256": "0f4e50d174d50474ce53bac6d4673d1ac6182c712b93819a823ac2615031ef3a"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z00.webp",
+      "bytes": 142,
+      "sha256": "419a66bd82d1236b68b66f918c560cb3d0cfce18fbaa6910f32bd4b24c53da6e"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z01.webp",
+      "bytes": 3248,
+      "sha256": "960d4eedb5630832f14732105242fe555bbdaa4afe363404549f94f429915952"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z02.webp",
+      "bytes": 6782,
+      "sha256": "78443677da631aba7c081dfd899b1ef464bd1879b33f178e45ac0a4219353d51"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z03.webp",
+      "bytes": 13584,
+      "sha256": "273e9c907f9662d18f98b212589376ad818727a12ff721cbf26bde49f5339613"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z04.webp",
+      "bytes": 18270,
+      "sha256": "ee59d5fcd0e12c11cf105dd93fe35c6bfb205e9872f13af175caf3122372a782"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z05.webp",
+      "bytes": 21932,
+      "sha256": "7535ad6ecce5c67b2ecca502d87a7b844cd890c02929fc2fb2357661edf7d84b"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z06.webp",
+      "bytes": 24732,
+      "sha256": "4dc983632e02945976d6da6955c57328de11c085d671a5b44c26dea6df2b4ccd"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z07.webp",
+      "bytes": 26162,
+      "sha256": "a2f4dd50748021ad8fb1ec8f107e1f39e4e0560cb8f300801d817b4ec17a29ef"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z08.webp",
+      "bytes": 26222,
+      "sha256": "b3b8550ea8655abc12dfdd8f0af6d0c31dccc55d29a7cf7bf9956d16a6284648"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z09.webp",
+      "bytes": 24950,
+      "sha256": "7d53209eee18cd993eb474c9c09385b7e3adeae0168f6f02b0ab888530a4ff0e"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z10.webp",
+      "bytes": 24840,
+      "sha256": "fe9fd755cb50bcc13eb6968335470b29d38049e8c997d657ab969553fa7b70c6"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z11.webp",
+      "bytes": 25916,
+      "sha256": "4603b9e9d363260cd9ce12d085f68c58e915c4b1af362c70a7987bcb136e7883"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z12.webp",
+      "bytes": 28318,
+      "sha256": "00d7ce78d9c92c3a364662923545915dab561001abb3a738d418cb50a2c721d5"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z13.webp",
+      "bytes": 30422,
+      "sha256": "5354b786c203a83624b908616130bb6e27733272e7e8d0f50e8164ffb136e69a"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z14.webp",
+      "bytes": 31820,
+      "sha256": "8e0e56127957bf2dd62318a3b54d5946de6c100a54b577e19d6d03e96b02c67c"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z15.webp",
+      "bytes": 32218,
+      "sha256": "ae266dc1baf3ffe6b896ec8155173a573c106aab458cbf75e27a44e5394114ce"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z16.webp",
+      "bytes": 32272,
+      "sha256": "853ab1c8f8661e4c05efcfde94182f8a5c86b57a149dd1b57966501e47b68c71"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z17.webp",
+      "bytes": 32696,
+      "sha256": "a07afe05919d865dec4d99dd941955362e565365f607d7a6b87ea3054a51ceca"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z18.webp",
+      "bytes": 33594,
+      "sha256": "687243f26f32ffecda73c4de25150d00b95a529ce19dd0e9ac151981b26db9c8"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z19.webp",
+      "bytes": 34990,
+      "sha256": "23a577283f6f1ebc3029d172f92a911129fa769ec15168599be3e76b2890063e"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z20.webp",
+      "bytes": 36820,
+      "sha256": "499fa8fafb4175bcc7fb0ed57afe1810a9f1926ec19bfe4da665e1a296d9a3bd"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z21.webp",
+      "bytes": 37872,
+      "sha256": "34de3e804f832215b6bb4385777dcf1868fcc170c0fac0aab9ebd23e8c6e914e"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z22.webp",
+      "bytes": 38166,
+      "sha256": "0c1ba6e6353c55fa9c0daf4855bd77ea79a927b5ce9e33309b600422da42c59f"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z23.webp",
+      "bytes": 37218,
+      "sha256": "6ca5b20e1210363df4642f1bc394c40f3269cb9f565743d2c46e9838a80a43e0"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z24.webp",
+      "bytes": 34110,
+      "sha256": "3d4fa33921a76451539c6e00cb240d7f9ae41866eb736d8d93b0745b52937e5a"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z25.webp",
+      "bytes": 30974,
+      "sha256": "ea9e7b95e09da2132f8bc3ca4cb9ff6f0c89bee3b9becab84ae6ba017f5b6689"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z26.webp",
+      "bytes": 26244,
+      "sha256": "aef9dcec20ae7c4e81179aed88d4bdb316d06de10f4f1edbc5d5fc812c2b647c"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z27.webp",
+      "bytes": 21310,
+      "sha256": "0002c203a190d38c2a0862d4a1b8333b4afb6ab9330ad60f8395c82e7bb6c598"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z28.webp",
+      "bytes": 16978,
+      "sha256": "2e4095ebbe6d659cb7737ffd694cc7233b42644d02fd81acf9033163c5d5de17"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z29.webp",
+      "bytes": 11178,
+      "sha256": "05029a96b7962ab4798a15723ce0ce4b8555beefec6a8bf289d1eeea35207d26"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z30.webp",
+      "bytes": 5502,
+      "sha256": "0f1880b0f8645600c0c31de09badfe9614055fd5945f1a52ce4dde4988d42a2a"
+    },
+    {
+      "path": "orb_v3/volume/fluid_color_z31.webp",
+      "bytes": 290,
+      "sha256": "be2d27f25c4e93068f1d518a08b93d935f5a259845f7f483c8c8196f30fe2316"
+    },
+    {
+      "path": "transition_contracts/energy_stream_contract.json",
+      "bytes": 12792,
+      "sha256": "fb08b56a48f7c0cabd7ad5eb1fa90f0ff14869974824f979d2da23b18dd32dbb"
+    },
+    {
+      "path": "transition_contracts/glyph_coverage_matrix.json",
+      "bytes": 10922,
+      "sha256": "0743770a5b695915d95d1cda99ff1a75f8ad72f00b01e7898229abcde2413b2b"
+    },
+    {
+      "path": "transition_contracts/orb_glyph_runtime_contract_v2.json",
+      "bytes": 2810,
+      "sha256": "af58f83d06a6370d0d68f251e1c6d1cd9b510532f165b19a0ee714d184343636"
+    },
+    {
+      "path": "transition_contracts/particle_source_contract.json",
+      "bytes": 21106,
+      "sha256": "c66d68a0075fb7665497c9b2c695034586bc81497f39fdb43836cde7a998319f"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/CRYSTAL_MATERIAL_PRESET.json",
+      "bytes": 1957,
+      "sha256": "5ee0694a5c73b18fc283524a796ec0977e63f3a51a67cc16f6c34bc21b4c527d"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/ENERGY_PATHS.json",
+      "bytes": 432150,
+      "sha256": "8d48d410ca5fd3f8860532a3fdf69716e7b051d9245d8f34c8ea979f7160ee51"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/GLYPH_STROKES.json",
+      "bytes": 68715,
+      "sha256": "b22ba8e024cfd70f5f9886ec8663124954cc8e93255f15a8e83f163c0f66c199"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/OBJECT_BEHAVIOR.json",
+      "bytes": 72565,
+      "sha256": "37e510eb775252070a4975b822cce6195669eaecba2c114b25c7479e78865488"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/PRODUCTION_ASSET_MANIFEST.json",
+      "bytes": 14901,
+      "sha256": "36b3b9773e9e9dc25d06ff667a1828ba8c27fff4827b3fe73fc5653258ae36b3"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/SOURCE_PATH_BINDINGS.json",
+      "bytes": 18015,
+      "sha256": "52c030504a514f95f0971c1f058ec523fe0fe4071e8a0967152b2e382a900d69"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/TIMELINE.json",
+      "bytes": 428,
+      "sha256": "746ebd169c24c2b52876a808719736c7e1018243f220585f57aec7d298098e45"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/directional_highlight_mask.png",
+      "bytes": 12447,
+      "sha256": "ffed793ad148f71631f6bc9314fce30aa0da8521e17a9741779e6eb06ce20ec7"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/glyph_bevel_field.png",
+      "bytes": 35128,
+      "sha256": "e77b2371ff7020b0bf2501a8fb1e69d125965ff2a4ad1402cdbe77d6923a6877"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/glyph_fill_mask.png",
+      "bytes": 54914,
+      "sha256": "1378d95e2f6374a78b25651b310f1f9409f8c243470bcce5a8e56ec8218fed24"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/glyph_height_field.png",
+      "bytes": 35187,
+      "sha256": "462ca20938e40ad568d58be6a93aa1cbc20dbdb11b2054543ea32adb7c293f50"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/glyph_normal_map.png",
+      "bytes": 56284,
+      "sha256": "c62642f85b4ef399a467e7162ebee7267ab03788eec5f6f988dd18cf677cb81a"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/glyph_sdf.png",
+      "bytes": 60224,
+      "sha256": "34e484932a0c35ba9f67c4daf4120f99adbe2d5ce740cdd3be58961e83c91613"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/gold_edge_profile.png",
+      "bytes": 26166,
+      "sha256": "3a4f5482ca8345671cef9ffb8813f134bdd89cbfc9327fe3e4c196d3ab2f3fa2"
+    },
+    {
+      "path": "transition_visual_execution/v1_1/material/volume_glow_profile.png",
+      "bytes": 69792,
+      "sha256": "a5923c0709c9f5ec14bf55ef6550624ed60cff51c7f03c3ef5bee23f9467f144"
+    },
+    {
+      "path": "visual_reference/tab3_glyph_six_frames.png",
+      "bytes": 2139389,
+      "sha256": "9f128be43864ebbaf7d537c1b85cc5d7c886c13966c714a478b4be6ebb2d1ae8"
+    }
+  ]
+}
