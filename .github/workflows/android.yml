@@ -1856,17 +1856,25 @@ jobs:
           print(f"FISH_PHOTO_RENDERER_MODULE_TEST_PASS cases={len(cases)} reports={len(matches)}")
           PY
 
-          test_package="com.yujian.ai.recognition.ui.test"
-          "$adb_bin" shell run-as "$test_package" test -s cache/fish-photo-crop-acceptance/labelled-cases.txt
-          "$adb_bin" shell run-as "$test_package" test -s cache/fish-photo-crop-acceptance/fallback-cases.txt
+          additional_test_output_root="recognition-ui/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected"
+          test -d "$additional_test_output_root"
+          crop_evidence_source="$(find "$additional_test_output_root" -type d -name fish-photo-crop-acceptance -print -quit)"
+          test -n "$crop_evidence_source"
+          module_crop_evidence="$module_output/fish-photo-crop-acceptance"
+          mkdir -p "$module_crop_evidence"
+          cp -a "$crop_evidence_source/." "$module_crop_evidence/"
+          test -s "$module_crop_evidence/labelled-cases.txt"
+          test -s "$module_crop_evidence/fallback-cases.txt"
           "$adb_bin" logcat -d -v brief -s FishPhotoCropAcceptance:I \
             > "$module_output/fish-photo-crop-acceptance-instrumentation.log" 2>&1
-          printf 'FISH_PHOTO_RENDERER_EVIDENCE_PACKAGE=%s\n' "$test_package" \
+          printf 'FISH_PHOTO_RENDERER_EVIDENCE_SOURCE=%s\n' "$crop_evidence_source" \
             | tee -a "$module_output/module-test-provenance.txt"
 
       - name: Run unified Android Runtime Harness
         id: runtime_gate
         if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        env:
+          YUJIAN_FISH_PHOTO_CROP_EVIDENCE_DIR: ${{ matrix.gate == 'normal-home-v1' && 'evidence/runtime/normal-home-v1/fish-photo-renderer-module/fish-photo-crop-acceptance' || '' }}
         continue-on-error: true
         shell: bash
         run: |

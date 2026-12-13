@@ -151,14 +151,23 @@ class FishPhotoRendererRuntimeTest {
         targetHeight: Int,
         result: RenderedFishPhoto,
     ) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = File(context.cacheDir, "fish-photo-crop-acceptance").apply { mkdirs() }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val cacheDirectory = File(context.cacheDir, "fish-photo-crop-acceptance")
+        val additionalOutputDirectory = instrumentation.arguments
+            .getString("additionalTestOutputDir")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { File(it, "fish-photo-crop-acceptance") }
+        val evidenceDirectories = listOfNotNull(cacheDirectory, additionalOutputDirectory).distinct()
         val safeName = fixtureName.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        FileOutputStream(File(directory, "input-$safeName.png")).use {
-            source.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        FileOutputStream(File(directory, "output-$safeName.png")).use {
-            result.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        evidenceDirectories.forEach { directory ->
+            directory.mkdirs()
+            FileOutputStream(File(directory, "input-$safeName.png")).use {
+                source.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            FileOutputStream(File(directory, "output-$safeName.png")).use {
+                result.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
         }
         val bbox = box?.let {
             "(${format(it.x1)},${format(it.y1)},${format(it.x2)},${format(it.y2)})"
@@ -190,7 +199,9 @@ class FishPhotoRendererRuntimeTest {
             "cache_key=${result.cacheKey}",
         ).joinToString(" ")
         val manifestName = if (box == null) "fallback-cases.txt" else "labelled-cases.txt"
-        File(directory, manifestName).appendText("$record\n")
+        evidenceDirectories.forEach { directory ->
+            File(directory, manifestName).appendText("$record\n")
+        }
         android.util.Log.i("FishPhotoCropAcceptance", record)
     }
 

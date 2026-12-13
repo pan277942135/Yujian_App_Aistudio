@@ -408,6 +408,7 @@ gate_collect_evidence() {
   local crop_out="$out/fish-photo-crop-acceptance"
   mkdir -p "$crop_out"
   local crop_file
+  local crop_evidence_source="${YUJIAN_FISH_PHOTO_CROP_EVIDENCE_DIR:-}"
   for crop_file in labelled-cases.txt fallback-cases.txt \
     input-landscape-labelled-v1.png output-landscape-labelled-v1.png \
     input-portrait-labelled-v1.png output-portrait-labelled-v1.png \
@@ -417,9 +418,13 @@ gate_collect_evidence() {
     input-bottom-edge-labelled-v1.png output-bottom-edge-labelled-v1.png \
     input-no-reliable-bbox-v1.png output-no-reliable-bbox-v1.png
   do
-    "$YUJIAN_ADB_BIN" exec-out run-as "${YUJIAN_FISH_PHOTO_TEST_PACKAGE:-com.yujian.ai.recognition.ui.test}" cat \
-      "cache/fish-photo-crop-acceptance/$crop_file" \
-      > "$crop_out/$crop_file" 2>/dev/null || true
+    if [[ -n "$crop_evidence_source" && -s "$crop_evidence_source/$crop_file" ]]; then
+      cp "$crop_evidence_source/$crop_file" "$crop_out/$crop_file"
+    else
+      "$YUJIAN_ADB_BIN" exec-out run-as "${YUJIAN_FISH_PHOTO_TEST_PACKAGE:-com.yujian.ai.recognition.ui.test}" cat \
+        "cache/fish-photo-crop-acceptance/$crop_file" \
+        > "$crop_out/$crop_file" 2>/dev/null || true
+    fi
   done
   if [[ ! -s "$crop_out/labelled-cases.txt" || ! -s "$crop_out/fallback-cases.txt" ]]; then
     printf 'MISSING_FISH_PHOTO_CROP_INSTRUMENTATION_EVIDENCE\n' >> "$YUJIAN_EVIDENCE_DIR/evidence_missing.log"
