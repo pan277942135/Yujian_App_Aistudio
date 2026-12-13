@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_ADMISSION_PASS_RUNTIME_MATRIX_DISPATCH_PENDING",
+  "stage": "KF00_G06_SOURCE_RESYNC_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
-  "checkpoint_updated_at": "2026-12-13T20:16:00+08:00",
-  "next_action": "Dispatch the complete KF00 runtime matrix for exact source_sha 4f4d31391f8f3e42cab21ccbd8c22556f61c202a using the post-admission marker; retain all baseline failures, keep KF01 inactive, and change no KF00/KF01 design or production files until the matrix provides admissible evidence.",
+  "source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+  "checkpoint_updated_at": "2026-12-13T21:07:00+08:00",
+  "next_action": "Re-run CONTROL_PLANE_ADMISSION against source/current exact head 4511b712f373dba0f1e57e7c49d26019640aed83. After PASS, correct only the Android screenshot test to compare logical 360x800 viewport against wm physical-size adb capture (1080x2400), then re-admit and rerun KF00 runtime evidence. Preserve the independent G06 commit and all blockers; keep KF01 inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+    "exact_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
     "status": "RUNNING",
-    "stage": "KF00_ADMISSION_PASS_RUNTIME_MATRIX_DISPATCH_PENDING"
+    "stage": "KF00_G06_SOURCE_RESYNC_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "CONTROL_PLANE_ADMISSION=PASS; BASELINE_MATRIX_COMPLETE; SCREENSHOT_HANDSHAKE_FIX_COMMITTED; RERUN_PENDING; VISUAL_EVIDENCE_PENDING",
+      "kf00_status": "MATRIX_COMPLETE_BUILD_PASS; KF00_RESPONSIVE_AND_BACKGROUND_TESTS_PASS; M07_SCREENSHOT_DIMENSION_ASSERTION_BUG; CONTROL_PLANE_RESYNC_PENDING; KF01_INACTIVE",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -924,8 +924,8 @@
         "control_plane_admission_at_baseline": "PASS"
       },
       "local_gradle": "BLOCKED_NETWORK_UNREACHABLE_WHILE_FETCHING_GRADLE_9_3_1",
-      "kf00_production_runtime_test": "Run 49092765253 on source b2e73cc and checkpoint 5f270c41: build passed; FishPhotoRendererRuntimeTest passed 3/3, but normal-home evidence retrieval used run-as after test package uninstall and skipped the unified harness. gemini-home-v2 timed out waiting for the seeded fish photo, recognition-frozen and camera-runtime-v1 failed runtime classifications; other required jobs were queued/in progress at last observation. No KF00 production screenshot, geometry, or responsive evidence was produced. The source handoff fix at 5a43d6e initially failed Android test compilation because Instrumentation.arguments does not exist; source f37ba9a corrects this to InstrumentationRegistry.getArguments and is awaiting exact-head Admission/build validation.",
-      "kf00_screenshot_diff": "PENDING_PRODUCTION_SCREENSHOT",
+      "kf00_production_runtime_test": "Run 49106455778 on workflow checkout fa1c8bd7a18c152f1a96ca12111af4a664b67577 after Admission 49106254426 PASS: build, all source module unit tests, lint, 8-size/font-scale KF00 responsive tests and frozen backgrounds passed. M07 screenshot test failed because it compared logical viewport 360x800 with native adb screencap 1080x2400. Remaining runtime gate failures are recorded individually; screenshots exist in artifacts but are not accepted; no visual PASS or physical-device claim.",
+      "kf00_screenshot_diff": "PENDING_ACCEPTED_M07_SCREENSHOT; current capture exists in artifact 16674546561 but was rejected by the logical-vs-native pixel dimension assertion.",
       "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
       "android_ci_run_65": {
         "run_id": 49020465934,
@@ -941,7 +941,7 @@
       },
       "control_plane_admission_run_53": {
         "run_id": 49106254426,
-        "status": "PASS",
+        "status": "HISTORICAL_PASS_SUPERSEDED_BY_G06_MAIN_COMMIT; RE_ADMISSION_PENDING",
         "checkpoint_sha": "73fcd8f254652279f2124c8a4739a813a96ab99d",
         "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a"
       },
@@ -1242,36 +1242,93 @@
             "The follow-up source commit 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af addresses only the test evidence handoff. KF01 remains inactive; all seven project blockers remain unchanged."
           ],
           "remediation_commit": "5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af"
+        },
+        {
+          "runtime_run_id": 49106455778,
+          "request_head_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+          "source_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+          "admission_run_id": 49106254426,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "COMPLETED_REQUIRED_MATRIX_WITH_FAILURES",
+          "gates": {
+            "normal-home-v1": "FAIL_EVIDENCE: legacy structural-anchor check reported card exterior covered at left_outside",
+            "recognition-frozen": "FAIL_TEST: GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json absent",
+            "data-sanitization": "PASS",
+            "gemini-home-v2": "FAIL_TEST: eight-size responsive and frozen-background instrumentation passed; M07 assertion expected logical 360x800 for native adb screencap, which returned 1080x2400",
+            "empty-home-v2": "FAIL_EVIDENCE: runtime contract and canonical app-surface capture passed; legacy evidence validator failed after capture",
+            "runtime-parity": "PASS",
+            "fish-guide-v1": "FAIL_TEST: semantic node has no parent layout with Scroll SemanticsAction",
+            "camera-runtime-v1": "FAIL_TEST: CameraX provider/preview/imageCapture readiness timed out; guide action displayed assertion failed",
+            "login-v2": "FAIL_TEST: Compose performScrollTo() failed"
+          },
+          "targeted_checks": {
+            "build": "PASS: debug, release Kotlin, and Android instrumentation APK compiled; APK/resource contracts passed",
+            "unit_tests": "PASS: all source module unit-test tasks",
+            "lint": "PASS",
+            "kf00_responsive": "PASS: GeminiNormalHomeResponsiveTest viewport/font-scale matrix",
+            "kf00_background": "PASS: frozen background hashes and dimensions",
+            "m07_capture": "FAIL_TEST_ASSERTION: adb_screencap 1080x2400 compared to logical viewport 360x800; no production-layout assertion had run past this point"
+          },
+          "visual_evidence": "CAPTURED_IN_RUNTIME_GATE_ARTIFACT_BUT_NOT_ACCEPTED: gemini-home-v2 artifact 16674546561; no visual pass claimed",
+          "physical_device": "NOT_RUN",
+          "artifact_ids": {
+            "gemini-home-v2": 16674546561,
+            "normal-home-v1": 16673179558,
+            "recognition-frozen": 16674451825,
+            "camera-runtime-v1": 16674871595,
+            "empty-home-v2": 16675276374,
+            "login-v2": 16675465714,
+            "fish-guide-v1": 16676060531,
+            "data-sanitization": 16674449639,
+            "runtime-apks": 16674075410,
+            "debug-apk": 16673980529,
+            "full-surface-apk": 16673811450
+          }
         }
       ],
       "kf00_latest_runtime_attempt": {
-        "runtime_run_id": 49099464129,
-        "request_head_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
-        "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
-        "admission_run_id": 49099436171,
+        "runtime_run_id": 49106455778,
+        "request_head_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+        "source_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+        "admission_run_id": 49106254426,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
-        "overall_status": "BUILD_PASS; REQUIRED_RUNTIME_MATRIX_BASELINE_FAILURES_RECORDED; KF00_SCREENSHOT_NOT_EXPORTED",
+        "build": "PASS",
+        "android_runtime": "COMPLETED_REQUIRED_MATRIX_WITH_FAILURES",
         "gates": {
-          "normal-home-v1": "FAIL_EVIDENCE: legacy structural anchor validator reports card exterior covered at left_outside",
-          "recognition-frozen": "FAIL_TEST: instrumentation requested absent GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json",
-          "gemini-home-v2": "FAIL_TEST: responsive 8-size Compose matrix and frozen background hash passed; M07 screenshot test blocked by orphan host adb .done handshake after all three screenshot sources were captured",
-          "camera-runtime-v1": "FAIL_TEST: CameraX READY timed out with provider=false/previewStreaming=false/imageCaptureReady=false; guide responsive test had one undisplayed component at line 340",
-          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and responsive tests passed; legacy evidence gate failed after canonical capture",
-          "login-v2": "FAIL_TEST: Compose performScrollTo() failed",
+          "normal-home-v1": "FAIL_EVIDENCE: legacy structural-anchor check reported card exterior covered at left_outside",
+          "recognition-frozen": "FAIL_TEST: GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json absent",
           "data-sanitization": "PASS",
-          "fish-guide-v1": "FAIL_TEST: Semantic Node has no parent layout with a Scroll SemanticsAction",
-          "runtime-parity": "PASS"
+          "gemini-home-v2": "FAIL_TEST: eight-size responsive and frozen-background instrumentation passed; M07 assertion expected logical 360x800 for native adb screencap, which returned 1080x2400",
+          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and canonical app-surface capture passed; legacy evidence validator failed after capture",
+          "runtime-parity": "PASS",
+          "fish-guide-v1": "FAIL_TEST: semantic node has no parent layout with Scroll SemanticsAction",
+          "camera-runtime-v1": "FAIL_TEST: CameraX provider/preview/imageCapture readiness timed out; guide action displayed assertion failed",
+          "login-v2": "FAIL_TEST: Compose performScrollTo() failed"
         },
         "targeted_checks": {
-          "build": "PASS: Debug/Release APK and androidTest APK compiled",
-          "source_unit_tests": "PASS: all build-matrix module test tasks",
+          "build": "PASS: debug, release Kotlin, and Android instrumentation APK compiled; APK/resource contracts passed",
+          "unit_tests": "PASS: all source module unit-test tasks",
           "lint": "PASS",
-          "gemini_responsive": "PASS: eight viewport profiles and configured font scales",
-          "kf00_frozen_background_hash": "PASS",
-          "fish_photo_renderer": "PASS: 3/3"
+          "kf00_responsive": "PASS: GeminiNormalHomeResponsiveTest viewport/font-scale matrix",
+          "kf00_background": "PASS: frozen background hashes and dimensions",
+          "m07_capture": "FAIL_TEST_ASSERTION: adb_screencap 1080x2400 compared to logical viewport 360x800; no production-layout assertion had run past this point"
         },
-        "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
-        "physical_device": "NOT_RUN"
+        "visual_evidence": "CAPTURED_IN_RUNTIME_GATE_ARTIFACT_BUT_NOT_ACCEPTED: gemini-home-v2 artifact 16674546561; no visual pass claimed",
+        "physical_device": "NOT_RUN",
+        "artifact_ids": {
+          "gemini-home-v2": 16674546561,
+          "normal-home-v1": 16673179558,
+          "recognition-frozen": 16674451825,
+          "camera-runtime-v1": 16674871595,
+          "empty-home-v2": 16675276374,
+          "login-v2": 16675465714,
+          "fish-guide-v1": 16676060531,
+          "data-sanitization": 16674449639,
+          "runtime-apks": 16674075410,
+          "debug-apk": 16673980529,
+          "full-surface-apk": 16673811450
+        }
       },
       "source_baseline_resyncs": [
         {
@@ -1677,6 +1734,48 @@
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
           "control_plane_scope": "Synchronize the exact source pointer after the instrumentation argument API correction. Preserve all source history, contract gap classifications, all seven project blockers, existing assets, and KF01 inactive status."
+        },
+        {
+          "recorded_at": "2026-12-13T21:07:00+08:00",
+          "previous_source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "synchronized_source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "observed_main_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "source_change_set": [
+            {
+              "sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+              "message": "G06: ES3 transparent textureview composite into production recognizing screen",
+              "changed_file_count": 13,
+              "files": [
+                "app/src/debug/java/com/yujian/ai/orbv3probe/OrbV3ProbeActivity.kt",
+                "harness/evidence/orb_v3_gl/g06/G06_ALPHA_COMPOSITE_EVIDENCE.md",
+                "harness/evidence/orb_v3_gl/g06/logcat_g06_textureview.txt",
+                "harness/evidence/orb_v3_gl/g06/probe_photo_composite.png",
+                "harness/evidence/orb_v3_gl/g06/prod_recognizing_orb3d.png",
+                "harness/evidence/orb_v3_gl/g06/prod_result_zero_regression.png",
+                "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/OrbV3PhotoCompositeOverlay.kt",
+                "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
+                "waterlight-renderer/src/main/java/com/yujian/ai/waterlight/orbv3/config/AIOrbConfig.kt",
+                "waterlight-renderer/src/main/java/com/yujian/ai/waterlight/orbv3/gl/RibbonOpticsShaders.kt",
+                "waterlight-renderer/src/main/java/com/yujian/ai/waterlight/orbv3/host/OrbV3TextureView.kt",
+                "waterlight-renderer/src/main/java/com/yujian/ai/waterlight/orbv3/scene/AIOrbPostProcessing.kt",
+                "waterlight-renderer/src/main/java/com/yujian/ai/waterlight/orbv3/scene/AIOrbScene.kt"
+              ],
+              "change_summary": [
+                "Independent G06 Orb V3 rendering and evidence update on Main during KF00 runtime matrix.",
+                "All changes are outside KF00/KF01 assets, HomeScreen and IdentifyScreen; preserved without modification."
+              ]
+            }
+          ],
+          "admission_attempt": {
+            "result": "CONTROL_PLANE_ADMISSION=FAIL",
+            "run_id": 49106960374,
+            "reason": "Admission listed the 13 G06 code/evidence paths as changed after source_sha 4f4d313; pointer synchronization is now in progress."
+          },
+          "prior_admission_attempt": {
+            "result": "CONTROL_PLANE_ADMISSION=FAIL",
+            "run_id": 49113309518,
+            "reason": "Project Master pointer moved before Work Execution State pointer; expected temporary drift is recorded."
+          }
         }
       ],
       "admission_history": [
@@ -1862,6 +1961,26 @@
           "current_work_exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
           "scope": "Exact-head admission passed after synchronizing Project Master execution_baseline_sha, runtime exact_head, and current_work exact_head; all seven project blockers remain visible and unchanged; no KF00/KF01 visual or production files changed.",
           "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49106254426"
+        },
+        {
+          "recorded_at": "2026-12-13T21:07:00+08:00",
+          "commit_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "admission_run_id": 49106960374,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "current_work_exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "scope": "Admission correctly detected 13 code/evidence paths added by the independent G06 Orb V3 Main commit after the current KF00 source pointer. Those paths are outside this KF00/KF01 visual task and were preserved; syncing current source/exact-head pointers to Main 4511b before re-admission.",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49106960374"
+        },
+        {
+          "recorded_at": "2026-12-13T21:07:00+08:00",
+          "commit_sha": "b0f2b48d9115082e9485477abe679e241302e15f",
+          "admission_run_id": 49113309518,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "current_work_exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "scope": "Expected intermediate Admission after Project Master alone was moved to Main 4511b; Work state still referenced 4f4d313. Work-state and current exact-head drift were detected; Work pointer and run evidence are being synchronized.",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49113309518"
         }
       ],
       "runtime_dispatches": [
@@ -2066,36 +2185,94 @@
           },
           "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
           "physical_device": "NOT_RUN"
+        },
+        {
+          "runtime_run_id": 49106455778,
+          "request_head_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+          "source_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+          "admission_run_id": 49106254426,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "overall_status": "BUILD_PASS; KF00_RESPONSIVE_AND_BACKGROUND_TESTS_PASS; M07_CAPTURE_ASSERTION_FAILED; REQUIRED_BASELINE_GATES_RECORDED",
+          "gates": {
+            "normal-home-v1": "FAIL_EVIDENCE: legacy structural-anchor check reported card exterior covered at left_outside",
+            "recognition-frozen": "FAIL_TEST: GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json absent",
+            "data-sanitization": "PASS",
+            "gemini-home-v2": "FAIL_TEST: eight-size responsive and frozen-background instrumentation passed; M07 assertion expected logical 360x800 for native adb screencap, which returned 1080x2400",
+            "empty-home-v2": "FAIL_EVIDENCE: runtime contract and canonical app-surface capture passed; legacy evidence validator failed after capture",
+            "runtime-parity": "PASS",
+            "fish-guide-v1": "FAIL_TEST: semantic node has no parent layout with Scroll SemanticsAction",
+            "camera-runtime-v1": "FAIL_TEST: CameraX provider/preview/imageCapture readiness timed out; guide action displayed assertion failed",
+            "login-v2": "FAIL_TEST: Compose performScrollTo() failed"
+          },
+          "targeted_checks": {
+            "build": "PASS: debug, release Kotlin, and Android instrumentation APK compiled; APK/resource contracts passed",
+            "unit_tests": "PASS: all source module unit-test tasks",
+            "lint": "PASS",
+            "kf00_responsive": "PASS: GeminiNormalHomeResponsiveTest viewport/font-scale matrix",
+            "kf00_background": "PASS: frozen background hashes and dimensions",
+            "m07_capture": "FAIL_TEST_ASSERTION: adb_screencap 1080x2400 compared to logical viewport 360x800; no production-layout assertion had run past this point"
+          },
+          "visual_evidence": "M07 and runtime screenshots are present in gate artifacts; screenshot source dimensions are unaccepted by the test contract; no visual PASS.",
+          "physical_device": "NOT_RUN",
+          "artifact_ids": {
+            "gemini-home-v2": 16674546561,
+            "normal-home-v1": 16673179558,
+            "recognition-frozen": 16674451825,
+            "camera-runtime-v1": 16674871595,
+            "empty-home-v2": 16675276374,
+            "login-v2": 16675465714,
+            "fish-guide-v1": 16676060531,
+            "data-sanitization": 16674449639,
+            "runtime-apks": 16674075410,
+            "debug-apk": 16673980529,
+            "full-surface-apk": 16673811450
+          },
+          "subsequent_main_commit": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "subsequent_main_change": "Independent G06 Orb V3 commit landed while this runtime matrix was executing; no KF00/KF01 paths changed."
         }
       ],
       "baseline_runtime_matrix": {
-        "runtime_run_id": 49099464129,
-        "request_head_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
-        "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
-        "admission_run_id": 49099436171,
+        "runtime_run_id": 49106455778,
+        "request_head_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+        "source_sha": "fa1c8bd7a18c152f1a96ca12111af4a664b67577",
+        "admission_run_id": 49106254426,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
-        "overall_status": "BUILD_PASS; REQUIRED_RUNTIME_MATRIX_BASELINE_FAILURES_RECORDED; KF00_SCREENSHOT_NOT_EXPORTED",
+        "build": "PASS",
+        "android_runtime": "COMPLETED_REQUIRED_MATRIX_WITH_FAILURES",
         "gates": {
-          "normal-home-v1": "FAIL_EVIDENCE: legacy structural anchor validator reports card exterior covered at left_outside",
-          "recognition-frozen": "FAIL_TEST: instrumentation requested absent GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json",
-          "gemini-home-v2": "FAIL_TEST: responsive 8-size Compose matrix and frozen background hash passed; M07 screenshot test blocked by orphan host adb .done handshake after all three screenshot sources were captured",
-          "camera-runtime-v1": "FAIL_TEST: CameraX READY timed out with provider=false/previewStreaming=false/imageCaptureReady=false; guide responsive test had one undisplayed component at line 340",
-          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and responsive tests passed; legacy evidence gate failed after canonical capture",
-          "login-v2": "FAIL_TEST: Compose performScrollTo() failed",
+          "normal-home-v1": "FAIL_EVIDENCE: legacy structural-anchor check reported card exterior covered at left_outside",
+          "recognition-frozen": "FAIL_TEST: GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json absent",
           "data-sanitization": "PASS",
-          "fish-guide-v1": "FAIL_TEST: Semantic Node has no parent layout with a Scroll SemanticsAction",
-          "runtime-parity": "PASS"
+          "gemini-home-v2": "FAIL_TEST: eight-size responsive and frozen-background instrumentation passed; M07 assertion expected logical 360x800 for native adb screencap, which returned 1080x2400",
+          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and canonical app-surface capture passed; legacy evidence validator failed after capture",
+          "runtime-parity": "PASS",
+          "fish-guide-v1": "FAIL_TEST: semantic node has no parent layout with Scroll SemanticsAction",
+          "camera-runtime-v1": "FAIL_TEST: CameraX provider/preview/imageCapture readiness timed out; guide action displayed assertion failed",
+          "login-v2": "FAIL_TEST: Compose performScrollTo() failed"
         },
         "targeted_checks": {
-          "build": "PASS: Debug/Release APK and androidTest APK compiled",
-          "source_unit_tests": "PASS: all build-matrix module test tasks",
+          "build": "PASS: debug, release Kotlin, and Android instrumentation APK compiled; APK/resource contracts passed",
+          "unit_tests": "PASS: all source module unit-test tasks",
           "lint": "PASS",
-          "gemini_responsive": "PASS: eight viewport profiles and configured font scales",
-          "kf00_frozen_background_hash": "PASS",
-          "fish_photo_renderer": "PASS: 3/3"
+          "kf00_responsive": "PASS: GeminiNormalHomeResponsiveTest viewport/font-scale matrix",
+          "kf00_background": "PASS: frozen background hashes and dimensions",
+          "m07_capture": "FAIL_TEST_ASSERTION: adb_screencap 1080x2400 compared to logical viewport 360x800; no production-layout assertion had run past this point"
         },
-        "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
-        "physical_device": "NOT_RUN"
+        "visual_evidence": "CAPTURED_IN_RUNTIME_GATE_ARTIFACT_BUT_NOT_ACCEPTED: gemini-home-v2 artifact 16674546561; no visual pass claimed",
+        "physical_device": "NOT_RUN",
+        "artifact_ids": {
+          "gemini-home-v2": 16674546561,
+          "normal-home-v1": 16673179558,
+          "recognition-frozen": 16674451825,
+          "camera-runtime-v1": 16674871595,
+          "empty-home-v2": 16675276374,
+          "login-v2": 16675465714,
+          "fish-guide-v1": 16676060531,
+          "data-sanitization": 16674449639,
+          "runtime-apks": 16674075410,
+          "debug-apk": 16673980529,
+          "full-surface-apk": 16673811450
+        }
       }
     },
     "source_baseline_resyncs": [
