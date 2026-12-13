@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED",
   "status": "RUNNING",
-  "source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
-  "checkpoint_updated_at": "2026-12-13T11:55:52+08:00",
-  "next_action": "CONTROL_PLANE_ADMISSION passed on checkpoint 915bbc2f with source baseline f5f53e29. This state-only Main update requests the required Android runtime matrix using [kf00-visual-runtime-after-admission]. Await the exact-head build/runtime evidence, inspect diagnostic logs and production screenshots, and do not claim visual or functional PASS until required gates pass. KF01 remains not started.",
+  "source_sha": "b961b16e985ff53d463c1257cf84f126053bd108",
+  "checkpoint_updated_at": "2026-12-13T12:24:33.866+08:00",
+  "next_action": "The runtime test-only correction is committed at b961b16. This checkpoint synchronizes source_sha/current_work.exact_head without changing business code or historical blockers, and requests re-admission before rerunning the exact-head Android runtime matrix. After Admission PASS, inspect KF00 production screenshots and all required gates; do not claim visual PASS. KF01 remains NOT_STARTED.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,7 +23,7 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
+    "exact_head": "b961b16e985ff53d463c1257cf84f126053bd108",
     "status": "RUNNING",
     "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED"
   },
@@ -1105,6 +1105,37 @@
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
       ]
-    }
+    },
+    "source_baseline_resyncs": [
+      {
+        "recorded_at": "2026-12-13T12:24:33.866+08:00",
+        "previous_source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+        "synchronized_source_sha": "b961b16e985ff53d463c1257cf84f126053bd108",
+        "observed_main_head": "b961b16e985ff53d463c1257cf84f126053bd108",
+        "trigger_commit": {
+          "sha": "b961b16e985ff53d463c1257cf84f126053bd108",
+          "author": "pan277942135",
+          "message": "test(kf00): stabilize responsive runtime evidence",
+          "changed_file_count": 2,
+          "files": [
+            "app/src/androidTest/java/com/yujian/ai/ui/home/GeminiNormalHomeResponsiveTest.kt",
+            "scripts/android_runtime/gates/normal_home_v1.sh"
+          ],
+          "change_summary": [
+            "Use a fixed HomeMotionState in geometry-only Compose simulations; frame-driven motion remains covered by NormalHomeMotionEvidenceTest.",
+            "Remove the retired HomeEvidenceBitmapTest class reference while retaining NormalHomeRealPhotoProbeTest and all other valid runtime checks."
+          ]
+        },
+        "admission_attempt": {
+          "run_id": 49066299463,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "reason": "The validator reported code changes after the prior source_sha; expected until this state-only baseline synchronization."
+        },
+        "android_ci_revalidation_run_id": 49066299523,
+        "runtime_status": "PENDING_RE_ADMISSION",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      }
+    ]
   }
 }
