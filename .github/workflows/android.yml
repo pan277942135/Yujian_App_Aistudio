@@ -53,6 +53,10 @@ on:
       - "scripts/run_recognition_frozen_emulator_gate.sh"
       - "design/system_v3/**"
       - ".github/workflows/android.yml"
+  workflow_run:
+    workflows: [control-plane-admission]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_runtime_parity:
@@ -85,7 +89,7 @@ on:
         type: boolean
 
 concurrency:
-  group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || 'self-hosted' }}
+  group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || (github.event_name == 'workflow_run' && 'github-hosted') || 'self-hosted' }}
   # Preserve active PR builds so compiler failures retain their diagnostics.
   cancel-in-progress: false
 
@@ -281,13 +285,13 @@ jobs:
 
   build:
     needs: api36-kvm-preflight-summary
-    if: ${{ always() && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[api36-kvm-preflight-only]')) && !(github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) && (!(github.event_name == 'push' && contains(github.event.head_commit.message, '[recognition-result-api36-smoke]')) || needs.api36-kvm-preflight-summary.outputs.classification == 'KVM_READY') }}
+    if: ${{ always() && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[api36-kvm-preflight-only]')) && !(github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) && (!(github.event_name == 'push' && contains(github.event.head_commit.message, '[recognition-result-api36-smoke]')) || needs.api36-kvm-preflight-summary.outputs.classification == 'KVM_READY') && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[kf00-visual-runtime-after-admission]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       # Main pushes and control-plane review runs retain APK provenance from the source commit, not a synthetic PR merge ref.
-      SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      BUILD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
+      BUILD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
     outputs:
       model_id: ${{ steps.model_trace.outputs.model_id }}
       model_sha256: ${{ steps.model_trace.outputs.model_sha256 }}
@@ -305,16 +309,24 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Record workflow dispatch input values
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Record runtime gate trigger inputs
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run' }}
         env:
           DISPATCH_INPUTS: ${{ toJSON(inputs) }}
           EVENT_DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
-          ANDROID_RUNTIME_JOB_IF: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true) }}
-          KF00_MATRIX_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
+          RUNTIME_TRIGGER_EVENT: ${{ github.event_name }}
+          ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ADMISSION_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ADMISSION_MARKER_PRESENT: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]') }}
+          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
+          KF00_MATRIX_REQUIRED: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
         run: |
+          echo "RUNTIME_TRIGGER_EVENT=$RUNTIME_TRIGGER_EVENT"
           echo "WORKFLOW_DISPATCH_INPUTS=$DISPATCH_INPUTS"
           echo "GITHUB_EVENT_INPUTS=$EVENT_DISPATCH_INPUTS"
+          echo "ADMISSION_CONCLUSION=$ADMISSION_CONCLUSION"
+          echo "ADMISSION_HEAD_SHA=$ADMISSION_HEAD_SHA"
+          echo "ADMISSION_MARKER_PRESENT=$ADMISSION_MARKER_PRESENT"
           echo "ANDROID_RUNTIME_JOB_IF=$ANDROID_RUNTIME_JOB_IF"
           echo "KF00_MATRIX_REQUIRED=$KF00_MATRIX_REQUIRED"
 
@@ -1451,12 +1463,12 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
     needs: build
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]'))) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
     env:
-      YUJIAN_RUNTIME_BACKEND: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || 'self-hosted' }}
+      YUJIAN_RUNTIME_BACKEND: ${{ github.event_name == 'workflow_run' && 'github-hosted' || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend) || 'self-hosted' }}
       YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
     strategy:
       fail-fast: false
@@ -1469,7 +1481,7 @@ jobs:
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
           - gate: gemini-home-v2
             api_level: 28
-            required: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
+            required: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x2400
           - gate: recognition-frozen
             api_level: 28
