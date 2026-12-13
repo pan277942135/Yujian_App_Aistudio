@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED",
   "status": "RUNNING",
-  "source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
-  "checkpoint_updated_at": "2026-12-13T12:34:00+08:00",
-  "next_action": "The JUnit @RunWith placement correction is committed at a9b2272 after CI exposed a test-source compilation error in b961b16. This state-only checkpoint advances source_sha/current_work.exact_head to the corrected test source, preserves historical records and all blockers, and requests a fresh Admission before the exact-head runtime matrix. Do not claim KF00 visual PASS; KF01 remains NOT_STARTED.",
+  "source_sha": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+  "checkpoint_updated_at": "2026-12-13T12:39:00+08:00",
+  "next_action": "Align the active GeminiHomeDeviceMatrixTest CTA assertion to the frozen “拍照识鱼” label; keep the legacy NormalHomeContent test unchanged. This state-only checkpoint synchronizes source_sha/current_work.exact_head to 6d19b7e and requests fresh Admission before the exact-head Android runtime matrix. Preserve all history and blockers. KF00 visual PASS is not claimed; KF01 remains NOT_STARTED.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "a9b227256fd0ec584757506511f7b88672f56836",
+    "exact_head": "6d19b7e4c6525eac3c391b279f7b60589c088474",
     "status": "RUNNING",
-    "stage": "KF00_TEST_FIX_ADMISSION_PENDING"
+    "stage": "KF00_CTA_ASSERTION_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1091,6 +1091,15 @@
           "source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
           "current_work_exact_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
           "scope": "state-only baseline synchronization; no product files changed"
+        },
+        {
+          "recorded_at": "2026-12-13T12:39:00+08:00",
+          "commit_sha": "9bcc1703fec3f13e5b0b4326698abf56b94128ef",
+          "admission_run_id": 49067324822,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
+          "current_work_exact_head": "a9b227256fd0ec584757506511f7b88672f56836",
+          "scope": "state-only checkpoint validating the previous KF00 responsive runner correction."
         }
       ],
       "runtime_dispatches": [
@@ -1165,6 +1174,38 @@
           "run_id": 49066451577,
           "result": "CONTROL_PLANE_ADMISSION=PASS_FOR_PRIOR_STATE_HEAD_ONLY",
           "reason": "That Admission ran against state checkpoint 01d328c and source pointer b961b16; it does not cover the subsequent test fix a9b2272."
+        },
+        "android_ci_revalidation_run_id": null,
+        "runtime_status": "PENDING_RE_ADMISSION",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      },
+      {
+        "recorded_at": "2026-12-13T12:39:00+08:00",
+        "previous_source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
+        "synchronized_source_sha": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+        "observed_main_head": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+        "trigger_commit": {
+          "sha": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+          "author": "pan277942135",
+          "message": "test(kf00): align production CTA assertion with frozen copy",
+          "changed_file_count": 1,
+          "files": [
+            "app/src/androidTest/java/com/yujian/ai/ui/home/GeminiHomeDeviceMatrixTest.kt"
+          ],
+          "change_summary": [
+            "Changed only the active GeminiHomeDeviceMatrixTest CTA assertion from legacy “记录下一条鱼” to frozen KF00 “拍照识鱼”; retained all assertions and the legacy NormalHomeContent test."
+          ]
+        },
+        "admission_attempt": {
+          "run_id": 49067324822,
+          "result": "CONTROL_PLANE_ADMISSION=PASS_FOR_PRIOR_SOURCE_ONLY",
+          "reason": "The pass validated a9b2272 and does not include the subsequent 6d19b7e test assertion commit."
+        },
+        "prior_code_ci": {
+          "run_id": 49067250479,
+          "head_sha": "a9b227256fd0ec584757506511f7b88672f56836",
+          "status": "IN_PROGRESS_AT_RESYNC"
         },
         "android_ci_revalidation_run_id": null,
         "runtime_status": "PENDING_RE_ADMISSION",
