@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+  execution_baseline_sha: 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,20 +134,27 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+    sha: 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af
     admission: PENDING_EXACT_HEAD_ADMISSION
     task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
     scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
-    prior_exact_head_admission:
+    earlier_exact_head_admission:
       sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
       admission: CONTROL_PLANE_ADMISSION=PASS
       admission_checkpoint_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
       github_exact_head_admission: PASS_RUN_49008020142
       github_exact_head_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
       github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49008020142
+    prior_exact_head_admission:
+      sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+      admission: CONTROL_PLANE_ADMISSION=PASS
+      admission_checkpoint_sha: 5f270c41cf60f52267d073153e972a743ad667d9
+      github_exact_head_admission: PASS_RUN_49092736525
+      github_exact_head_sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+      github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49092736525
     admission_checkpoint_sha: null
     github_exact_head_admission: NOT_RUN
-    github_exact_head_sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+    github_exact_head_sha: 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af
     github_exact_head_url: null
     kf01_post_asset_admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
     kf01_post_asset_github_exact_head_admission: PASS_RUN_49007642503
@@ -224,9 +231,9 @@ current_work:
   id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
   phase: P6
   task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
-  exact_head: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
+  exact_head: 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af
   status: RUNNING
-  stage: KF00_ANDROID_SDK_PACKAGES_FIX_ADMISSION_PENDING
+  stage: KF00_RUNTIME_EVIDENCE_HANDOFF_FIX_ADMISSION_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
