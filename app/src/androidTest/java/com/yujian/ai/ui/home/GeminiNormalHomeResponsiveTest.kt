@@ -59,6 +59,9 @@ import kotlin.math.abs
 
 /** Constraint-window evidence is Compose simulation and is reported separately from device captures. */
 @RunWith(AndroidJUnit4::class)
+/** Freeze the scene clock in geometry-only Compose tests; runtime motion has its own evidence test. */
+private fun frozenResponsiveMotionState() = HomeMotionState()
+
 class GeminiNormalHomeResponsiveTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -109,7 +112,7 @@ class GeminiNormalHomeResponsiveTest {
                         onCatchesClick = { albumClicks.incrementAndGet() },
                         onProfileClick = { error("Guest avatar must open login, not profile") },
                         onCatchClick = { if (it.isNotBlank()) recordClicks.incrementAndGet() },
-                        motionState = rememberHomeMotionState(),
+                        motionState = frozenResponsiveMotionState(),
                         runtimeAssets = null,
                         safeInsets = SafeDrawingInsetsDp(top = 24.dp, bottom = 24.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -530,7 +533,7 @@ class GeminiNormalHomeResponsiveTest {
                         onCatchesClick = {},
                         onProfileClick = {},
                         onCatchClick = { clickedIds += it },
-                        motionState = rememberHomeMotionState(),
+                        motionState = frozenResponsiveMotionState(),
                         runtimeAssets = null,
                         safeInsets = SafeDrawingInsetsDp(top = 24.dp, bottom = 24.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -758,7 +761,7 @@ class GeminiNormalHomeResponsiveTest {
                         onCatchesClick = {},
                         onProfileClick = { profileClicks.incrementAndGet() },
                         onCatchClick = {},
-                        motionState = rememberHomeMotionState(),
+                        motionState = frozenResponsiveMotionState(),
                         runtimeAssets = avatarAssets,
                         safeInsets = SafeDrawingInsetsDp(top = 24.dp, bottom = 24.dp),
                         modifier = Modifier.fillMaxSize(),
