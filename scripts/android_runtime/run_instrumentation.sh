@@ -4,6 +4,11 @@ android_runtime_run_instrumentation() {
   local test_classes="$1"
   local append_log="${2:-0}"
   local timeout_override="${3:-}"
+  local instrumentation_arguments="${4:-}"
+  local -a instrumentation_args=()
+  if [[ -n "$instrumentation_arguments" ]]; then
+    read -r -a instrumentation_args <<< "$instrumentation_arguments"
+  fi
   local log="$YUJIAN_EVIDENCE_DIR/instrumentation.log"
   mkdir -p "$YUJIAN_EVIDENCE_DIR"
   if [[ "$append_log" != "1" ]]; then
@@ -11,7 +16,8 @@ android_runtime_run_instrumentation() {
   fi
   {
     printf 'TEST_CLASSES=%s\n' "$test_classes"
-    printf 'COMMAND=adb shell am instrument -w -r -e class %s %s\n' "$test_classes" "$YUJIAN_INSTRUMENTATION_TARGET"
+    printf 'INSTRUMENTATION_ARGUMENTS=%s\n' "$instrumentation_arguments"
+    printf 'COMMAND=adb shell am instrument -w -r -e class %s %s %s\n' "$test_classes" "$instrumentation_arguments" "$YUJIAN_INSTRUMENTATION_TARGET"
   } >> "$log"
 
   # Keep the default bounded while allowing a gate with a larger, explicitly
@@ -32,6 +38,7 @@ android_runtime_run_instrumentation() {
     -w \
     -r \
     -e class "$test_classes" \
+    "${instrumentation_args[@]}" \
     "$YUJIAN_INSTRUMENTATION_TARGET" >> "$log" 2>&1
   local runner_rc=$?
   if (( runner_rc == 124 )); then
