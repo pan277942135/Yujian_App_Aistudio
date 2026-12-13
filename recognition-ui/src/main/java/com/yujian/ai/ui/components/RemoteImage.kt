@@ -164,6 +164,10 @@ fun RemoteImage(
         if (trimVerifiedLetterbox) sourceBitmap?.let(::trimVerifiedSolidLetterbox) else sourceBitmap
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    // The opt-in NH01 probe must observe the regular production Image path too.
+    SideEffect {
+        RemoteImageRuntimeProbe.recordRendered(fishPhotoSourceVersion ?: cacheIdentity, imageBitmap != null)
+    }
     if (imageBitmap != null) {
         if (preserveEvidenceWithFitBackdrop) {
             // The original image is both the blurred cover and the fitted evidence.
