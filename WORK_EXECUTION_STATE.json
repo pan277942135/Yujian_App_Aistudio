@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_AFTER_ADMISSION_GATE_SYNC_PENDING",
+  "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING",
   "status": "RUNNING",
   "source_sha": "ee23e9b006486e5516ca19588cd45c92aa9e15ba",
-  "checkpoint_updated_at": "2026-12-13T10:10:03+08:00",
-  "next_action": "Re-run CONTROL_PLANE_ADMISSION for the guarded workflow_run trigger change. After PASS, commit a state-only request carrying [kf00-visual-runtime-after-admission]; Android CI will start the KF00 API 28 visual and eight-size runtime only after that exact commit's admission workflow completes successfully. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "checkpoint_updated_at": "2026-12-13T10:11:18+08:00",
+  "next_action": "Admission run 49054907409 passed for the gated runtime workflow. This state-only request commit carries [kf00-visual-runtime-after-admission]. Wait for this commit's own CONTROL_PLANE_ADMISSION to pass; only then Android CI workflow_run may execute KF00 visual runtime on this exact head. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -25,7 +25,7 @@
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "exact_head": "ee23e9b006486e5516ca19588cd45c92aa9e15ba",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_AFTER_ADMISSION_GATE_SYNC_PENDING"
+    "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
