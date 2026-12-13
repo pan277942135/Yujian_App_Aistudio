@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 4511b712f373dba0f1e57e7c49d26019640aed83
+  execution_baseline_sha: a6b78653eaead9aeeb86ef8e5b80ddb092e38879
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 4511b712f373dba0f1e57e7c49d26019640aed83
+    sha: a6b78653eaead9aeeb86ef8e5b80ddb092e38879
     admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
     scope: SLIMSAM_NATIVE_INFERENCE_AND_STARTUP_AND_MASK_HANDOFF_PERFORMANCE
@@ -258,9 +258,9 @@ current_work:
   id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
   phase: P6
   task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
-  exact_head: 4511b712f373dba0f1e57e7c49d26019640aed83
-  status: RUNNING
-  stage: P1_00_BASELINE_AND_CONTROL_PLANE_SWITCHED
+  exact_head: a6b78653eaead9aeeb86ef8e5b80ddb092e38879
+  status: BLOCKED
+  stage: P1_IMPLEMENTATION_COMPLETE_DEVICE_VALIDATION_BLOCKED
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE

@@ -9,25 +9,44 @@
   "base_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
   "phase": "P6",
   "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-  "stage": "P1_00_BASELINE_AND_CONTROL_PLANE_SWITCHED",
-  "status": "RUNNING",
-  "source_sha": "7b058b0533e3389554ad709a0c092e317442cacd",
-  "checkpoint_updated_at": "2026-12-13T21:12:34+08:00",
-  "next_action": "Walk the real SlimSAM chain on product baseline 4511b712f373dba0f1e57e7c49d26019640aed83, instrument the fourteen stages, then implement P1-01 prewarm and P1-06 mask handoff. ORT / XNNPACK / thread A/B items stay DEVICE_AB_REQUIRED until ARM64 evidence exists.",
+  "stage": "P1_IMPLEMENTATION_COMPLETE_DEVICE_VALIDATION_BLOCKED",
+  "status": "BLOCKED",
+  "source_sha": "a6b78653eaead9aeeb86ef8e5b80ddb092e38879",
+  "checkpoint_updated_at": "2026-12-13T23:21:30+08:00",
+  "next_action": "Run the P1 device checklist on an ARM64 phone (see harness/reports/SLIMSAM_P1_PERFORMANCE_V1/P1_DEVICE_VALIDATION.md): cold start, logcat PREWARM_START/DETECTOR_PREWARM/PREWARM_END, first versus second recognition, native heap peak, then the ORT 1.29-vs-1.31, XNNPACK and 2/4/6-thread matrices. No A/B winner may be declared before that evidence exists.",
   "dependencies": [
     "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "ARM64_DEVICE_NOT_AVAILABLE",
+      "severity": "INFRASTRUCTURE",
+      "status": "WAITING",
+      "area": "SLIMSAM_PERFORMANCE_MEASUREMENT",
+      "condition": "No ARM64 runtime exists in this environment. The only attached device is emulator-5554 (x86_64), which cannot reach the app main screen: the app stops on its own startup-diagnostics page and the system launcher ANRs ('Pixel Launcher isn't responding', half_watchdog blocked 15s on InputManagerService).",
+      "affected_items": [
+        "P1-01",
+        "P1-02",
+        "P1-03",
+        "P1-04",
+        "P1-05",
+        "P1-06",
+        "P1-07"
+      ],
+      "independent_work_may_continue": false,
+      "resolution": "User-owned Huawei CMS-AL20 / Android 16 acceptance run. Emulator figures are not substitutable for it."
+    }
+  ],
   "current_work": {
     "id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
     "phase": "P6",
     "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-    "exact_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
-    "status": "RUNNING",
-    "stage": "P1_00_BASELINE_AND_CONTROL_PLANE_SWITCHED"
+    "exact_head": "a6b78653eaead9aeeb86ef8e5b80ddb092e38879",
+    "status": "BLOCKED",
+    "stage": "P1_IMPLEMENTATION_COMPLETE_DEVICE_VALIDATION_BLOCKED"
   },
   "requested_task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-  "requested_task_title": "娓旇 AI P1 鎬ц兘涓撻」浼樺寲 脳 SlimSAM 鍘熺敓鎺ㄧ悊鎻愰€?脳 璇嗗埆閾捐矾鍚姩浼樺寲 脳 Mask 浜ゆ帴浼樺寲 Goal V1.0",
+  "requested_task_title": "渔见 AI P1 性能专项优化 × SlimSAM 原生推理提速 × 识别链路启动优化 × Mask 交接优化 Goal V1.0",
   "deferred_work": [
     {
       "work_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
@@ -2832,6 +2851,47 @@
       "available_runtime": "emulator-5554 (x86_64, SwiftShader)",
       "consequence": "P1-02 / P1-03 / P1-04 stay DEVICE_AB_REQUIRED; no ORT version, provider or thread count may be declared a winner from emulator data"
     },
-    "preserved_history": "Previous KF00/KF01 evidence object retained verbatim under deferred_work[0].evidence"
+    "preserved_history": "Previous KF00/KF01 evidence object retained verbatim under deferred_work[0].evidence",
+    "p1_delivery": {
+      "reports_root": "harness/reports/SLIMSAM_P1_PERFORMANCE_V1/",
+      "status_summary": "harness/reports/SLIMSAM_P1_PERFORMANCE_V1/summaries/P1_STATUS_SUMMARY.md",
+      "device_validation": "harness/reports/SLIMSAM_P1_PERFORMANCE_V1/P1_DEVICE_VALIDATION.md",
+      "item_status": {
+        "P1-01": "PARTIAL_IMPLEMENTATION_PASS_DEVICE_READING_PENDING",
+        "P1-02": "BLOCKED_DEVICE_AB_REQUIRED",
+        "P1-03": "BLOCKED_DEVICE_AB_REQUIRED",
+        "P1-04": "BLOCKED_DEVICE_AB_REQUIRED",
+        "P1-05": "PARTIAL_IMPLEMENTATION_PASS_SAMPLING_PENDING",
+        "P1-06": "PARTIAL_IMPLEMENTATION_PASS_GAIN_UNMEASURED",
+        "P1-07": "PARTIAL"
+      },
+      "changed_files": [
+        "app/build.gradle.kts",
+        "app/src/main/java/com/yujian/ai/YujianApp.kt",
+        "application-core/build.gradle.kts",
+        "application-core/src/main/java/com/yujian/ai/ai/FishDetectorEngine.kt",
+        "application-core/src/main/java/com/yujian/ai/ai/FishRecognitionPipeline.kt",
+        "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt",
+        "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamTuning.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionMaskContourExtractor.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionMaskIntegrity.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionSubjectAttemptRunner.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt"
+      ],
+      "build_evidence": {
+        "assemble_debug": "BUILD SUCCESSFUL (D:/DB/logs/p1_build3.log, p1_build7.log)",
+        "assemble_debug_android_test": "BUILD SUCCESSFUL, compilation only",
+        "lint": "0 errors, 56 warnings",
+        "unit_tests": "299 collected, 298 pass, 1 platform failure (no 'sh' on Windows)"
+      },
+      "apk": {
+        "path": "app/build/outputs/apk/debug/app-debug.apk",
+        "size_bytes": 202719597,
+        "sha256": "2F38BD88F08578D3E3877707330C236A0D97E5E89991552730EFE2F3C6F9CE31",
+        "contains_prewarm_gate": true
+      },
+      "goal_verdict": "IMPLEMENTATION_PASS_DEVICE_VALIDATION_PENDING"
+    }
   }
 }
