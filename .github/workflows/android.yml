@@ -1772,16 +1772,17 @@ jobs:
           display_profile_log="evidence/runtime/${{ matrix.gate }}/infra/display_profile.log"
           "$adb" shell wm size reset | tee "$display_profile_log"
           physical_size="$("$adb" shell wm size | tee -a "$display_profile_log" | tr -d '\r' | awk -F': ' '/Physical size:/ {print $2; exit}')"
-          if [[ "$physical_size" != "1080x1920" ]]; then
-            printf 'ANDROID_NATIVE_PROFILE_INVALID physical_size=%s expected=1080x1920 gate=%s\n' \
-              "$physical_size" "${{ matrix.gate }}" | tee -a "$display_profile_log"
+          expected_native_size="${{ matrix.gate == 'gemini-home-v2' && '1080x2400' || '1080x1920' }}"
+          if [[ "$physical_size" != "$expected_native_size" ]]; then
+            printf 'ANDROID_NATIVE_PROFILE_INVALID physical_size=%s expected=%s gate=%s\n' \
+              "$physical_size" "$expected_native_size" "${{ matrix.gate }}" | tee -a "$display_profile_log"
             exit 1
           fi
           "$adb" shell wm density 480 | tee -a "$display_profile_log"
           "$adb" shell wm density | tee -a "$display_profile_log"
           "$adb" shell settings put system font_scale 1.0
           "$adb" shell settings get system font_scale | tee -a "$display_profile_log"
-          echo 'ANDROID_NATIVE_PROFILE_READY=1080x1920@480dpi' | tee -a "$display_profile_log"
+          echo "ANDROID_NATIVE_PROFILE_READY=${expected_native_size}@480dpi" | tee -a "$display_profile_log"
 
       - name: Run unified Android Runtime Harness
         id: runtime_gate
@@ -1821,6 +1822,56 @@ jobs:
               --failure-reason EMULATOR_RUNNER_FAILED_BEFORE_HARNESS \
               --summary-file "${GITHUB_STEP_SUMMARY:-}"
           fi
+
+      - name: Print Android runtime gate failure details
+        if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
+        shell: bash
+        run: |
+          evidence_dir="evidence/runtime/${{ matrix.gate }}"
+          result="$evidence_dir/runtime_gate_result.json"
+          if [[ ! -s "$result" ]]; then
+            echo "RUNTIME_GATE_RESULT_MISSING gate=${{ matrix.gate }}"
+            exit 0
+          fi
+          classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
+          echo "RUNTIME_GATE_DIAGNOSTIC gate=${{ matrix.gate }} classification=$classification"
+          if [[ "$classification" == "PASS" ]]; then
+            exit 0
+          fi
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "RUNTIME_GATE_LOG_BEGIN file=$file"
+            tail -n 120 "$file"
+            echo "RUNTIME_GATE_LOG_END file=$file"
+          done < <(find "$evidence_dir" -maxdepth 4 -type f \
+            \( -name 'instrumentation.log' -o -name '*instrumentation.log' -o -name '*failure*.log' \
+            -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
+            -o -name 'runtime_timings.log' \) | sort)
+
+      - name: Emit KF00 visual review thumbnail
+        if: ${{ always() && matrix.gate == 'gemini-home-v2' }}
+        shell: bash
+        run: |
+          screenshot="evidence/runtime/gemini-home-v2/android-device/gemini_home_1080x2400.png"
+          if [[ ! -s "$screenshot" ]]; then
+            echo "KF00_VISUAL_THUMBNAIL_UNAVAILABLE"
+            exit 0
+          fi
+          python3 - "$screenshot" <<'PY'
+          import base64, io, pathlib, sys
+          from PIL import Image
+          with Image.open(pathlib.Path(sys.argv[1])) as source:
+              image = source.convert("RGB")
+              image.thumbnail((432, 960), Image.Resampling.LANCZOS)
+              buffer = io.BytesIO()
+              image.save(buffer, format="JPEG", quality=52, optimize=True, progressive=True)
+          encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+          print(f"KF00_VISUAL_THUMBNAIL_DIMENSIONS={image.width}x{image.height}")
+          print("KF00_VISUAL_THUMBNAIL_BEGIN")
+          for offset in range(0, len(encoded), 6000):
+              print(f"KF00_VISUAL_THUMBNAIL_{offset // 6000:03d}=" + encoded[offset:offset + 6000])
+          print("KF00_VISUAL_THUMBNAIL_END")
+          PY
 
       - name: Upload runtime gate status and diagnostics
         if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
