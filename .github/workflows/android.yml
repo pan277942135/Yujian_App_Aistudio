@@ -1559,10 +1559,7 @@ jobs:
         if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Provision Pixel 2 API 28 emulator for GitHub-hosted runtime
         if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
