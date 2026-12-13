@@ -236,7 +236,7 @@ class GeminiHomeDeviceMatrixTest {
             .assertTextEquals("42.6 cm · 1.28 kg")
         compose.onNodeWithTag("gemini-home-catch-metadata-${initialCatch.id}", useUnmergedTree = true)
             .assertTextContains("浙江 · 千岛湖", substring = true)
-        compose.onNodeWithText("记录下一条鱼", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("拍照识鱼", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("gemini-home-camera", useUnmergedTree = true).assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithTag("gemini-home-section-all", useUnmergedTree = true).assertHasClickAction()
         compose.onNodeWithTag("gemini-home-catch-card-${initialCatch.id}", useUnmergedTree = true)
