@@ -176,14 +176,27 @@ instrumentation_rc=$?
 # capture each receive their own bounded timeout. The same installed APK pair,
 # API-level device, gate classification, and final evidence collection apply.
 if (( instrumentation_rc == EXIT_PASS )) && declare -F gate_additional_test_classes >/dev/null 2>&1; then
-  additional_test_classes="$(gate_additional_test_classes)"
-  if [[ -n "$additional_test_classes" ]]; then
-    additional_timeout=""
-    if declare -F gate_additional_test_timeout_seconds >/dev/null 2>&1; then
-      additional_timeout="$(gate_additional_test_timeout_seconds)"
+  if declare -F gate_before_additional_instrumentation >/dev/null 2>&1; then
+    gate_before_additional_instrumentation
+    before_additional_rc=$?
+    if (( before_additional_rc != EXIT_PASS )); then
+      instrumentation_rc="$before_additional_rc"
     fi
-    android_runtime_run_instrumentation "$additional_test_classes" "1" "$additional_timeout"
-    instrumentation_rc=$?
+  fi
+  if (( instrumentation_rc == EXIT_PASS )); then
+    additional_test_classes="$(gate_additional_test_classes)"
+    if [[ -n "$additional_test_classes" ]]; then
+      additional_timeout=""
+      if declare -F gate_additional_test_timeout_seconds >/dev/null 2>&1; then
+        additional_timeout="$(gate_additional_test_timeout_seconds)"
+      fi
+      additional_test_arguments=""
+      if declare -F gate_additional_test_arguments >/dev/null 2>&1; then
+        additional_test_arguments="$(gate_additional_test_arguments)"
+      fi
+      android_runtime_run_instrumentation "$additional_test_classes" "1" "$additional_timeout" "$additional_test_arguments"
+      instrumentation_rc=$?
+    fi
   fi
 fi
 
