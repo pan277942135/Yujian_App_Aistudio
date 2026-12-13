@@ -4,12 +4,87 @@ gate_test_classes() {
   printf '%s\n' 'com.yujian.ai.ui.home.GeminiNormalHomeResponsiveTest,com.yujian.ai.ui.home.Kf00FrozenBackgroundRuntimeTest'
 }
 
+GEMINI_DEVICE_MATRIX_TEST_RAN=0
+
+gate_before_additional_instrumentation() {
+  GEMINI_DEVICE_MATRIX_TEST_RAN=1
+  "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null || return "$EXIT_BLOCKED_INFRA"
+  "$YUJIAN_ADB_BIN" shell wm size 360x800 >/dev/null || return "$EXIT_BLOCKED_INFRA"
+  "$YUJIAN_ADB_BIN" shell wm density 160 >/dev/null || return "$EXIT_BLOCKED_INFRA"
+  gemini_v2_run_seed seedGeminiReferenceGuestHome || {
+    runtime_set_failure "INSTRUMENTATION" "GEMINI_DEVICE_MATRIX_FIXTURE_SEED_FAILED"
+    return "$EXIT_FAIL_TEST"
+  }
+}
+
+gate_additional_test_classes() {
+  printf '%s\n' 'com.yujian.ai.ui.home.GeminiHomeDeviceMatrixTest'
+}
+
+gate_additional_test_arguments() {
+  printf '%s\n' "-e profile_id M07 -e source_sha $BUILD_SHA -e font_scale 1.0 -e expected_display_px 360x800 -e layout_variant ADAPTIVE_V2 -e scenario three_unique_catches"
+}
+
+gate_additional_test_timeout_seconds() {
+  printf '%s\n' '900'
+}
+
 gate_instrumentation_timeout_seconds() {
   printf '%s\n' '900'
 }
 
 gate_before_instrumentation() {
   "$YUJIAN_ADB_BIN" logcat -c >/dev/null 2>&1 || true
+}
+
+gemini_v2_pull_device_matrix_evidence() {
+  local target="$YUJIAN_EVIDENCE_DIR/android-device/device-matrix"
+  local remote="/sdcard/Android/data/$YUJIAN_APP_PACKAGE/files/nh01-adaptive-visual-balance-v2"
+  local log="$YUJIAN_EVIDENCE_DIR/android-device/device-matrix_pull.log"
+  mkdir -p "$target" "$(dirname "$log")"
+  rm -rf "$target/nh01-adaptive-visual-balance-v2"
+  if ! "$YUJIAN_ADB_BIN" pull "$remote" "$target" > "$log" 2>&1; then
+    return 1
+  fi
+  [[ -s "$target/nh01-adaptive-visual-balance-v2/M07-adaptive_v2.json" ]]
+}
+
+gemini_v2_assert_device_matrix_evidence() {
+  local report_root="$YUJIAN_EVIDENCE_DIR/android-device/device-matrix/nh01-adaptive-visual-balance-v2"
+  python3 - "$report_root" "$BUILD_SHA" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+source_sha = sys.argv[2]
+report_path = root / "M07-adaptive_v2.json"
+if not report_path.is_file():
+    raise SystemExit(f"matrix report is missing: {report_path}")
+report = json.loads(report_path.read_text(encoding="utf-8"))
+required = {
+    "status": "PASS",
+    "profile_id": "M07",
+    "layout_variant": "ADAPTIVE_V2",
+    "scenario": "three_unique_catches",
+    "source_commit": source_sha,
+    "expected_display_px": "360x800",
+    "density_dpi": 160,
+}
+for key, expected in required.items():
+    if report.get(key) != expected:
+        raise SystemExit(f"matrix report {key} mismatch: expected {expected!r}, got {report.get(key)!r}")
+if abs(float(report.get("font_scale", -1)) - 1.0) > 0.02:
+    raise SystemExit(f"matrix report font_scale mismatch: {report.get('font_scale')!r}")
+screenshots = report.get("screenshots")
+if not isinstance(screenshots, dict):
+    raise SystemExit("matrix screenshots object is missing")
+for phase in ("startup", "initial", "after_swipe"):
+    name = screenshots.get(phase)
+    if not isinstance(name, str) or not name:
+        raise SystemExit(f"matrix screenshot name missing for {phase}")
+    screenshot = root / name
+    if not screenshot.is_file() or screenshot.stat().st_size == 0:
+        raise SystemExit(f"matrix screenshot missing or empty: {screenshot}")
+print("GeminiHomeDeviceMatrixTest M07 360x800 evidence PASS")
+PY
 }
 
 gemini_v2_pull_compose_evidence() {
@@ -36,8 +111,16 @@ gemini_v2_pull_compose_evidence() {
 gate_after_instrumentation() {
   local output="$YUJIAN_EVIDENCE_DIR/compose-simulation"
   local log="$YUJIAN_EVIDENCE_DIR/android-device/compose_evidence_pull_after_instrumentation.log"
+  local result=0
   mkdir -p "$output" "$YUJIAN_EVIDENCE_DIR/android-device"
-  gemini_v2_pull_compose_evidence "$output" "$log"
+  if [[ "$GEMINI_DEVICE_MATRIX_TEST_RAN" == "1" ]]; then
+    "$YUJIAN_ADB_BIN" shell wm size reset >/dev/null 2>&1 || result=1
+    "$YUJIAN_ADB_BIN" shell wm density reset >/dev/null 2>&1 || result=1
+    "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null 2>&1 || result=1
+    gemini_v2_pull_device_matrix_evidence || result=1
+  fi
+  gemini_v2_pull_compose_evidence "$output" "$log" || result=1
+  return "$result"
 }
 
 gemini_v2_run_seed() {
@@ -298,6 +381,10 @@ gate_collect_evidence() {
     return "$EXIT_BLOCKED_INFRA"
   fi
   # Animation scales are disabled once by android-emulator-runner before this gate.
+  gemini_v2_assert_device_matrix_evidence || {
+    runtime_set_failure "EVIDENCE" "GEMINI_DEVICE_MATRIX_REPORT_OR_SCREENSHOTS_INVALID"
+    return "$EXIT_FAIL_EVIDENCE"
+  }
   gemini_v2_run_seed seedGeminiReferenceGuestHome || {
     runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_GUEST_SEED_FAILED"
     return "$EXIT_FAIL_EVIDENCE"
