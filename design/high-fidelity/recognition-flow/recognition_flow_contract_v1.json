@@ -1,0 +1,211 @@
+{
+  "schema_version": "1.0",
+  "package_id": "YUJIAN_RECOGNITION_HIGH_FIDELITY_CONTRACTS_V1",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "branch_policy": "Design updates are staged on an isolated documentation branch while main has an active KF00 P6 exact-head workflow.",
+  "design_canvas": {
+    "width_px": 1080,
+    "height_px": 2400,
+    "aspect_ratio": "9:20",
+    "scope": "KF00-KF02 recognition flow page masters only",
+    "global_design_system_9_16_unchanged": true
+  },
+  "frozen_states": [
+    {
+      "id": "KF00",
+      "name": "Home",
+      "version": "V2.1",
+      "status": "FROZEN_BASELINE",
+      "source_path": "design/high-fidelity/kf00-home-v2.1/previews/KF00_HOME_V2_1_1080x2400.png",
+      "sha256": "9ee56a37fc5638c8c758caff0d10bf9a8a3cfda70c4ab6235080cc40eb66a72a"
+    },
+    {
+      "id": "KF01",
+      "name": "Capture",
+      "version": "V2.3",
+      "status": "FROZEN_BASELINE",
+      "source_path": null,
+      "source_sha256": null,
+      "asset_registration": "PENDING_EXACT_REPOSITORY_PATH_AND_SHA"
+    },
+    {
+      "id": "T01-T05",
+      "name": "Camera button to AI Orb morph",
+      "version": "V1.0",
+      "status": "FROZEN_BASELINE",
+      "is_subsequence": true,
+      "adds_main_kf_number": false,
+      "source_path": null,
+      "source_sha256": null,
+      "asset_registration": "PENDING_EXACT_REPOSITORY_PATH_AND_SHA",
+      "duration_ms": null,
+      "previous_proposal_ms": 600,
+      "previous_proposal_status": "NOT_FROZEN"
+    },
+    {
+      "id": "KF02",
+      "name": "Photo Understanding",
+      "version": "V2.2",
+      "status": "FROZEN_BASELINE",
+      "source_path": null,
+      "source_sha256": null,
+      "asset_registration": "PENDING_EXACT_REPOSITORY_PATH_AND_SHA"
+    }
+  ],
+  "pending_contracts": [
+    {
+      "id": "KF03",
+      "name": "ORB_RUNNING",
+      "version": "V1.0",
+      "status": "READY_FOR_REVIEW_NOT_FROZEN",
+      "static_master": "KF02 V2.2",
+      "transition_endpoint": "T05 V1.0",
+      "standalone_static_image_required": false
+    },
+    {
+      "id": "KF04",
+      "name": "TASK_ENERGY_BEGIN",
+      "status": "NOT_STARTED"
+    }
+  ],
+  "asset_authority": {
+    "global_background": {
+      "path": "design/visual-system/backgrounds/global_water_background_v2_1_master.png",
+      "sha256": "96fc73374a5cb0f4a704631e381d6bc1e4f443c4d4257b67c46c4f0083f53bea",
+      "status": "FROZEN_SOURCE_REFERENCED"
+    },
+    "kf00_avatar": {
+      "authority": "NH07",
+      "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png",
+      "sha256": "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643",
+      "status": "EXISTING_SOURCE_MANIFEST"
+    },
+    "catch_photo": {
+      "source": "User-uploaded original photo / current PhotoSession",
+      "runtime_field": "FishRecord.photoUri for saved catch records",
+      "package_private_media": false
+    },
+    "orb_runtime": {
+      "component": "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt",
+      "host": "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt",
+      "asset_loader": "app/src/main/java/com/yujian/ai/ui/home/CaptureButtonRasterAssets.kt",
+      "status": "EXISTING_IMPLEMENTATION_REQUIRES_VISUAL_PARITY_AUDIT"
+    },
+    "existing_processing_core": {
+      "path": "app/src/main/res/drawable-nodpi/processing_water_core_v1.webp",
+      "sha256": "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09",
+      "status": "LEGACY_RUNTIME_SOURCE_MAPPING_NOT_YET_PROVEN_IDENTICAL_TO_NEW_KF02_T05_ORB"
+    }
+  },
+  "transition_triggers": {
+    "camera_capture_success": "Run T01-T05 after valid image decode and PhotoSession creation.",
+    "gallery_selection_success": "Run the same T01-T05 from the KF01 capture-button visual; do not synthesize shutter event or haptic.",
+    "cancel_or_failure": "Remain in KF01 Capture Ready; do not create Orb."
+  },
+  "transition_timing": {
+    "frozen_frame_count": 5,
+    "frozen_duration_ms": null,
+    "prior_visual_proposal_ms": 600,
+    "existing_component_documented_orb_morph_ms": 900,
+    "existing_component_documented_photo_morph_ms": 700,
+    "policy": "Timing requires runtime clock audit and evidence; do not assume 600ms or change current production timing without measurement."
+  },
+  "kf03_layers": {
+    "L1_Core": {
+      "status": "RUNNING",
+      "responsibilities": [
+        "internal water",
+        "four fish",
+        "aquatic plants",
+        "refraction",
+        "caustics",
+        "subtle bubbles"
+      ],
+      "fish_count": 4,
+      "independent_fish_motion_required": true
+    },
+    "L2_Resident": {
+      "status": "RUNNING",
+      "count": 5,
+      "roles": [
+        "G01_GREEN",
+        "G02_GREEN",
+        "A01_GOLD",
+        "A02_GOLD",
+        "C01_CYAN"
+      ],
+      "independent_paths_required": true,
+      "task_photo_emission": false
+    },
+    "L3_Task": {
+      "status": "DISABLED",
+      "starts_at": "KF04",
+      "photo_energy_emission": false
+    }
+  },
+  "legacy_semantics": {
+    "product_stage": "ORB_RUNNING",
+    "old_identifier": "RecognitionSceneStage.ORB_WAKE",
+    "handling": "Legacy technical compatibility only; audit call sites, logs, tests, serialization and Evidence consumers before renaming/removal. Do not expose as a second user-visible wake phase."
+  },
+  "responsive_reference_profiles_dp": [
+    [
+      320,
+      568
+    ],
+    [
+      360,
+      640
+    ],
+    [
+      360,
+      720
+    ],
+    [
+      360,
+      800
+    ],
+    [
+      393,
+      873
+    ],
+    [
+      412,
+      915
+    ],
+    [
+      480,
+      960
+    ],
+    [
+      600,
+      960
+    ]
+  ],
+  "acceptance_gates": [
+    "KF02 static visual inheritance",
+    "Orb geometry continuity",
+    "T05-to-KF03 phase continuity",
+    "true Core motion (not whole-raster spin)",
+    "4/4 fish integrity and independent motion",
+    "5/5 Resident path integrity and independent motion",
+    "no Task Energy before KF04",
+    "same PhotoSession identity",
+    "lifecycle and Reduce Motion behavior",
+    "responsive safe-area validation",
+    "runtime video, screenshots, logs, performance and memory evidence"
+  ],
+  "repository_update_boundary": {
+    "docs_only": true,
+    "android_production_code_changed": false,
+    "apk_or_device_acceptance_claimed": false,
+    "work_execution_state_modified": false,
+    "frozen_binary_sources_added": false,
+    "pending_asset_registration": [
+      "KF01 V2.3 source image",
+      "KF02 V2.2 source image",
+      "T01-T05 original storyboard source",
+      "new AI Orb exact source asset and SHA"
+    ]
+  }
+}
