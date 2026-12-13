@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_BASELINE_MATRIX_COMPLETE_TEST_HANDOFF_FIX_COMMITTED_ADMISSION_PENDING",
+  "stage": "KF00_PROJECT_MASTER_EXACT_HEAD_SYNCED_ADMISSION_PENDING",
   "status": "RUNNING",
   "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
-  "checkpoint_updated_at": "2026-12-13T19:46:46+08:00",
-  "next_action": "Synchronize source_sha/current_work.exact_head and Project Master baseline to 4f4d31391f8f3e42cab21ccbd8c22556f61c202a; preserve all prior evidence and blockers; require exact Main CONTROL_PLANE_ADMISSION=PASS before rerunning runtime; KF01 remains inactive.",
+  "checkpoint_updated_at": "2026-12-13T20:03:00+08:00",
+  "next_action": "Run exact-head CONTROL_PLANE_ADMISSION after aligning the two current Project Master runtime exact-head fields to source_sha 4f4d31391f8f3e42cab21ccbd8c22556f61c202a; preserve historical admissions and all blockers; do not change KF00/KF01 production or design files until Admission PASS.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -25,7 +25,7 @@
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
     "status": "RUNNING",
-    "stage": "KF00_BASELINE_MATRIX_COMPLETE_TEST_HANDOFF_FIX_COMMITTED_ADMISSION_PENDING"
+    "stage": "KF00_PROJECT_MASTER_EXACT_HEAD_SYNCED_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "BASELINE_MATRIX_COMPLETE; GEMINI_HOST_SCREENSHOT_HANDSHAKE_FIX_COMMITTED; RE_ADMISSION_PENDING; VISUAL_EVIDENCE_PENDING",
+      "kf00_status": "BASELINE_MATRIX_COMPLETE; GEMINI_HOST_SCREENSHOT_HANDSHAKE_FIX_COMMITTED; ADMISSION_RETRY_PENDING; VISUAL_EVIDENCE_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -1831,6 +1831,16 @@
           "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
           "current_work_exact_head": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
           "scope": "Exact Main baseline admission passed before the runtime matrix. KF01 remains inactive."
+        },
+        {
+          "recorded_at": "2026-12-13T20:03:00+08:00",
+          "commit_sha": "dc3dea9a8ed297f9ed306a34b855cd7387125e04",
+          "admission_run_id": 49105921015,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "current_work_exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+          "scope": "Admission correctly detected Project Master exact-head drift: state_control.execution_baseline_sha was synchronized, but runtime_gates.exact_head.sha and runtime_gates.exact_head.github_exact_head_sha still referenced 43e6708. Only those two current-pointer fields are being aligned; historical admissions and blockers remain untouched.",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49105921015"
         }
       ],
       "runtime_dispatches": [
