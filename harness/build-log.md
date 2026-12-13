@@ -754,3 +754,11 @@
 
 - Latest Main was re-read from GitHub and matched the clean local checkout: `bc7849f0c026ba70ec1b61ea20200e9004ac72ed`. Local `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS`; hosted exact-head Admission run [49008020142](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49008020142) completed successfully on the same SHA. `KF00_KF01_VISUAL_ADMISSION_PASS` is recorded in Work and Project state.
 - Goal moved to `RUNNING / GOAL_BASELINE_AUDIT`; no production page code has been changed yet. KF00 and KF01 task contracts and the seven existing project blockers are preserved. Android CI run `49008020146` was pending at checkpoint time. Device/emulator baseline is unavailable in this Work environment (no Android SDK, `adb`, emulator or `/dev/kvm`).
+
+
+## 2026-12-13 — KF00 Android SDK package input remediation; Admission pending
+
+- Source workflow fix: `b2e73cc6fa65ba5fb419ab354bdd60e32bf79401` changes only `.github/workflows/android.yml`. The API28 runner used a multiline `packages` scalar; `android-actions/setup-android@v3` splits this input on spaces, so the newline-delimited value reached sdkmanager as one invalid package argument.
+- Admission run [49089915915](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49089915915) passed on checkpoint `4fc2c06330f4b136beea9d3614acedfe83be764c` with tracked source `c773d8ec75a54b8f0d70ba577753914b5d31f70f`. Android CI run [49089942062](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49089942062) passed build, unit tests, packaging, lint, and Release Kotlin compilation, then blocked all eight required API28 runtime jobs at SDK setup (`BLOCKED_INFRA`). The owning-module FishPhotoRenderer instrumentation, emulator harness, screenshots, geometry comparison, and responsive evidence were not produced.
+- The packages input now uses a space-separated scalar. This is CI provisioning only; no production behavior, assets, test source, or assertions changed. KF00 visual PASS is not claimed. KF01 remains inactive and unmodified; all seven existing project blockers remain preserved.
+- Work baseline is synchronized to `b2e73cc6fa65ba5fb419ab354bdd60e32bf79401`; exact-head Admission is pending. After Admission PASS, rerun Android CI and require runtime plus visual evidence before any KF01 activation.

@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_MODULE_TEST_WIRING_FIX_ADMISSION_PENDING",
+  "stage": "KF00_ANDROID_SDK_PACKAGES_FIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
-  "checkpoint_updated_at": "2026-12-13T16:57:35+08:00",
-  "next_action": "Run CONTROL_PLANE_ADMISSION for exact Main checkpoint after source c773d8ec75a54b8f0d70ba577753914b5d31f70f; if PASS, rerun exact-head Android CI. The normal-home-v1 job must execute FishPhotoRendererRuntimeTest through its owning recognition-ui module, then produce production screenshot and responsive evidence. Do not activate or modify KF01 until KF00 passes.",
+  "source_sha": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+  "checkpoint_updated_at": "2026-12-13T17:22:54.650+08:00",
+  "next_action": "Run CONTROL_PLANE_ADMISSION for the exact Main checkpoint after source b2e73cc6fa65ba5fb419ab354bdd60e32bf79401; if PASS, rerun exact-head Android CI. Confirm API28 SDK setup, run FishPhotoRendererRuntimeTest through :recognition-ui:connectedDebugAndroidTest, then generate KF00 screenshots and responsive geometry evidence. Do not activate or modify KF01 until KF00 passes.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+    "exact_head": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
     "status": "RUNNING",
-    "stage": "KF00_MODULE_TEST_WIRING_FIX_ADMISSION_PENDING"
+    "stage": "KF00_ANDROID_SDK_PACKAGES_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "KF00_MODULE_TEST_WIRING_REPAIRED; EXACT_HEAD_ADMISSION_PENDING; VISUAL_EVIDENCE_PENDING",
+      "kf00_status": "KF00_RUNTIME_BLOCKED_INFRA; WORKFLOW_FIX_COMMITTED; EXACT_HEAD_ADMISSION_PENDING; VISUAL_EVIDENCE_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -924,7 +924,7 @@
         "control_plane_admission_at_baseline": "PASS"
       },
       "local_gradle": "BLOCKED_NETWORK_UNREACHABLE_WHILE_FETCHING_GRADLE_9_3_1",
-      "kf00_production_runtime_test": "Latest source c773d8e restores FishPhotoRendererRuntimeTest to recognition-ui and runs it through the owning module's connectedDebugAndroidTest; exact-head Admission and CI pending.",
+      "kf00_production_runtime_test": "The recognition-ui-owned FishPhotoRendererRuntimeTest remains wired to run from its owning module. Android CI run 49089942062 built successfully, but all required API28 runtime jobs were BLOCKED_INFRA during SDK setup before emulator startup; the module test and visual evidence were not generated. Workflow fix source b2e73cc6fa65ba5fb419ab354bdd60e32bf79401; exact-head Admission and runtime revalidation pending.",
       "kf00_screenshot_diff": "PENDING_PRODUCTION_SCREENSHOT",
       "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
       "android_ci_run_65": {
@@ -1157,37 +1157,76 @@
             "CI now runs the test through :recognition-ui:connectedDebugAndroidTest before normal-home-v1 and reads generated crop evidence from the module test package.",
             "The explicit animation scale setup and all existing assertions remain intact."
           ]
+        },
+        {
+          "runtime_run_id": 49089942062,
+          "request_head_sha": "4fc2c06330f4b136beea9d3614acedfe83be764c",
+          "admission_run_id": 49089915915,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "BLOCKED_INFRA_ANDROID_SDK_PACKAGES_INPUT",
+          "gates": {
+            "normal-home-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "gemini-home-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "empty-home-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "camera-runtime-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "recognition-frozen": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "fish-guide-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "data-sanitization": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "login-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+            "runtime-parity": "NOT_REQUIRED_NOT_RUN"
+          },
+          "failure": {
+            "phase": "EMULATOR_RUNNER",
+            "step": "Set up Android SDK for GitHub-hosted API 28 runtime",
+            "classification": "BLOCKED_INFRA",
+            "reason": "The multiline YAML packages scalar reached android-actions/setup-android@v3 as one string containing newlines; its parser splits on spaces, so sdkmanager received an invalid combined package argument and failed before emulator or harness startup."
+          },
+          "remediation_commit": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+          "visual_evidence": "NOT_GENERATED_INFRA_BLOCKED_BEFORE_HARNESS",
+          "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
+          "findings": [
+            "Admission run 49089915915 passed for checkpoint 4fc2c06330f4b136beea9d3614acedfe83be764c, whose tracked source was c773d8ec75a54b8f0d70ba577753914b5d31f70f.",
+            "Build, unit tests, APK packaging, Android lint, and Release Kotlin compilation passed in Android CI run 49089942062.",
+            "All eight required API28 runtime jobs were blocked at Android SDK setup; the recognition-ui FishPhotoRenderer instrumentation, emulator harness, production screenshots, geometry comparison, and responsive evidence were not reached.",
+            "The workflow-only remediation commit b2e73cc6fa65ba5fb419ab354bdd60e32bf79401 changes packages to one space-separated scalar. No production behavior, visual asset, or test assertion changed.",
+            "KF01 remains inactive and unmodified; the seven existing project blockers remain preserved."
+          ]
         }
       ],
       "kf00_latest_runtime_attempt": {
-        "runtime_run_id": 49086541894,
-        "request_head_sha": "0ed62c546df54ae07dc3ddbf4e45f8b592299991",
-        "admission_run_id": 49086509400,
+        "runtime_run_id": 49089942062,
+        "request_head_sha": "4fc2c06330f4b136beea9d3614acedfe83be764c",
+        "admission_run_id": 49089915915,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
-        "build": "FAIL",
-        "android_runtime": "SKIPPED_BUILD_FAILURE",
+        "build": "PASS",
+        "android_runtime": "BLOCKED_INFRA_ANDROID_SDK_PACKAGES_INPUT",
         "gates": {
-          "android-module-boundary": "FAIL_TEST_PLACEMENT",
-          "normal-home-v1": "NOT_RUN",
-          "gemini-home-v2": "NOT_RUN"
+          "normal-home-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "gemini-home-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "empty-home-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "camera-runtime-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "recognition-frozen": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "fish-guide-v1": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "data-sanitization": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "login-v2": "BLOCKED_INFRA_ANDROID_SDK_SETUP",
+          "runtime-parity": "NOT_REQUIRED_NOT_RUN"
         },
         "failure": {
-          "phase": "BUILD",
-          "step": "Verify Android module boundaries",
-          "violations": [
-            "app androidTest referenced internal recognition-ui type RenderedFishPhoto",
-            "app androidTest referenced internal recognition-ui type FishPhotoRenderer",
-            "FishPhotoRendererRuntimeTest must remain in recognition-ui because it exercises internal renderer types"
-          ]
+          "phase": "EMULATOR_RUNNER",
+          "step": "Set up Android SDK for GitHub-hosted API 28 runtime",
+          "classification": "BLOCKED_INFRA",
+          "reason": "The multiline YAML packages scalar reached android-actions/setup-android@v3 as one string containing newlines; its parser splits on spaces, so sdkmanager received an invalid combined package argument and failed before emulator or harness startup."
         },
-        "remediation_commit": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
-        "visual_evidence": "NOT_GENERATED",
+        "remediation_commit": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+        "visual_evidence": "NOT_GENERATED_INFRA_BLOCKED_BEFORE_HARNESS",
         "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
         "findings": [
-          "The Android module boundary checker correctly rejected moving FishPhotoRendererRuntimeTest from recognition-ui into app.",
-          "The unchanged test source was restored to recognition-ui; the app copy was removed.",
-          "CI now runs the test through :recognition-ui:connectedDebugAndroidTest before normal-home-v1 and reads generated crop evidence from the module test package.",
-          "The explicit animation scale setup and all existing assertions remain intact."
+          "Admission run 49089915915 passed for checkpoint 4fc2c06330f4b136beea9d3614acedfe83be764c, whose tracked source was c773d8ec75a54b8f0d70ba577753914b5d31f70f.",
+          "Build, unit tests, APK packaging, Android lint, and Release Kotlin compilation passed in Android CI run 49089942062.",
+          "All eight required API28 runtime jobs were blocked at Android SDK setup; the recognition-ui FishPhotoRenderer instrumentation, emulator harness, production screenshots, geometry comparison, and responsive evidence were not reached.",
+          "The workflow-only remediation commit b2e73cc6fa65ba5fb419ab354bdd60e32bf79401 changes packages to one space-separated scalar. No production behavior, visual asset, or test assertion changed.",
+          "KF01 remains inactive and unmodified; the seven existing project blockers remain preserved."
         ]
       },
       "source_baseline_resyncs": [
@@ -1408,6 +1447,40 @@
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
           "control_plane_scope": "Synchronize the source pointer and current execution evidence only. Preserve all prior execution history, the 42-reference classification, all seven project blocker dispositions, and KF01 inactive status."
+        },
+        {
+          "recorded_at": "2026-12-13T17:22:54.650+08:00",
+          "previous_source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "synchronized_source_sha": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+          "observed_main_head": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+          "trigger_commit": {
+            "sha": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401",
+            "message": "fix(ci): pass Android SDK packages as space-separated input",
+            "changed_file_count": 1,
+            "files": [
+              ".github/workflows/android.yml"
+            ],
+            "change_summary": [
+              "Changed the API28 GitHub-hosted runner setup-android packages input from a YAML multiline scalar to a space-separated scalar, matching the action v3 parser.",
+              "Workflow provisioning correction only; no Android production code, design assets, test source, or test assertions changed."
+            ]
+          },
+          "preceding_ci_failure": {
+            "run_id": 49089942062,
+            "head_sha": "4fc2c06330f4b136beea9d3614acedfe83be764c",
+            "status": "BUILD_PASS_RUNTIME_BLOCKED_INFRA",
+            "reason": "Eight required API28 matrix jobs failed at SDK setup because newline-delimited packages were treated as one package argument; no emulator harness or KF00 visual evidence ran.",
+            "resolution_commit": "b2e73cc6fa65ba5fb419ab354bdd60e32bf79401"
+          },
+          "admission_attempt": {
+            "result": "PENDING_SOURCE_RESYNC",
+            "reason": "Synchronize source_sha/current_work.exact_head to b2e73cc6fa65ba5fb419ab354bdd60e32bf79401, then require CONTROL_PLANE_ADMISSION=PASS before exact-head Android CI."
+          },
+          "android_ci_revalidation_run_id": null,
+          "runtime_status": "PENDING_RE_ADMISSION",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
+          "control_plane_scope": "Workflow runner provisioning fix and dynamic execution-state checkpoint only. Preserve all previous failure history, 42 contract-reference classifications, seven project blockers, frozen assets, and KF01 inactive status."
         }
       ],
       "admission_history": [
@@ -1500,6 +1573,15 @@
           "source_sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
           "current_work_exact_head": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
           "scope": "Exact-head state checkpoint; seven project blockers preserved and KF01 inactive."
+        },
+        {
+          "recorded_at": "2026-12-13T17:22:54.650+08:00",
+          "commit_sha": "4fc2c06330f4b136beea9d3614acedfe83be764c",
+          "admission_run_id": 49089915915,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "current_work_exact_head": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "scope": "Exact checkpoint Admission passed. The subsequent Android runtime attempt was blocked before emulator/harness startup by the SDK packages input format; visual acceptance remains unclaimed."
         }
       ],
       "runtime_dispatches": [
@@ -1576,6 +1658,17 @@
           "target_source_sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
           "runtime_run_id": 49080903179,
           "runtime_run_status": "KF00_GEMINI_HOME_V2_FAIL_TEST; NORMAL_HOME_V1_FAIL_TEST; FULL_MATRIX_NOT_COMPLETE",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T17:22:54.650+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49089915915,
+          "request_commit_head": "4fc2c06330f4b136beea9d3614acedfe83be764c",
+          "target_source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "runtime_run_id": 49089942062,
+          "runtime_run_status": "BUILD_PASS; REQUIRED_API28_MATRIX_BLOCKED_INFRA_AT_ANDROID_SDK_SETUP; VISUAL_EVIDENCE_NOT_GENERATED",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
