@@ -1,0 +1,450 @@
+{
+  "summary": {
+    "demoFileCount": 62,
+    "demoLines": 18515,
+    "migrated": 48,
+    "excluded": 14,
+    "missing": 0,
+    "targetExtraFiles": [
+      "host/OrbV3GlHost.kt"
+    ],
+    "targetFileCount": 49,
+    "targetLines": 14994
+  },
+  "files": [
+    {
+      "source": "config/AIOrbConfig.kt",
+      "demoLines": 167,
+      "status": "MIGRATED",
+      "targetLines": 167,
+      "reason": ""
+    },
+    {
+      "source": "geometry/OrbGeometryBuilder.kt",
+      "demoLines": 534,
+      "status": "MIGRATED",
+      "targetLines": 534,
+      "reason": ""
+    },
+    {
+      "source": "gl/CoreFluidShaders.kt",
+      "demoLines": 1235,
+      "status": "MIGRATED",
+      "targetLines": 1235,
+      "reason": ""
+    },
+    {
+      "source": "gl/RibbonOpticsShaders.kt",
+      "demoLines": 605,
+      "status": "MIGRATED",
+      "targetLines": 605,
+      "reason": ""
+    },
+    {
+      "source": "gl/ShaderProgramReadinessAdmission.kt",
+      "demoLines": 235,
+      "status": "MIGRATED",
+      "targetLines": 235,
+      "reason": ""
+    },
+    {
+      "source": "gl/ShaderProgramReadinessReceipt.kt",
+      "demoLines": 52,
+      "status": "MIGRATED",
+      "targetLines": 52,
+      "reason": ""
+    },
+    {
+      "source": "gl/ShaderUtils.kt",
+      "demoLines": 345,
+      "status": "MIGRATED",
+      "targetLines": 345,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbBackground.kt",
+      "demoLines": 61,
+      "status": "MIGRATED",
+      "targetLines": 61,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbCore.kt",
+      "demoLines": 80,
+      "status": "MIGRATED",
+      "targetLines": 89,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbEnergyHighlights.kt",
+      "demoLines": 169,
+      "status": "MIGRATED",
+      "targetLines": 169,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbFluidMath.kt",
+      "demoLines": 297,
+      "status": "MIGRATED",
+      "targetLines": 297,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbInnerFluid.kt",
+      "demoLines": 95,
+      "status": "MIGRATED",
+      "targetLines": 95,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbLighting.kt",
+      "demoLines": 35,
+      "status": "MIGRATED",
+      "targetLines": 35,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbMotionController.kt",
+      "demoLines": 353,
+      "status": "MIGRATED",
+      "targetLines": 353,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbOrbitRibbons.kt",
+      "demoLines": 778,
+      "status": "MIGRATED",
+      "targetLines": 778,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbParticles.kt",
+      "demoLines": 193,
+      "status": "MIGRATED",
+      "targetLines": 193,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbPostProcessing.kt",
+      "demoLines": 222,
+      "status": "MIGRATED",
+      "targetLines": 222,
+      "reason": ""
+    },
+    {
+      "source": "scene/AIOrbScene.kt",
+      "demoLines": 1077,
+      "status": "MIGRATED",
+      "targetLines": 1089,
+      "reason": ""
+    },
+    {
+      "source": "scene/FrameTelemetryStats.kt",
+      "demoLines": 142,
+      "status": "MIGRATED",
+      "targetLines": 142,
+      "reason": ""
+    },
+    {
+      "source": "scene/OrbFluidVolumeRenderer.kt",
+      "demoLines": 626,
+      "status": "MIGRATED",
+      "targetLines": 630,
+      "reason": ""
+    },
+    {
+      "source": "task/OrbViewportTransform.kt",
+      "demoLines": 104,
+      "status": "MIGRATED",
+      "targetLines": 104,
+      "reason": ""
+    },
+    {
+      "source": "task/PerimeterArcLengthTable.kt",
+      "demoLines": 75,
+      "status": "MIGRATED",
+      "targetLines": 75,
+      "reason": ""
+    },
+    {
+      "source": "task/PerimeterPathGeometry.kt",
+      "demoLines": 236,
+      "status": "MIGRATED",
+      "targetLines": 236,
+      "reason": ""
+    },
+    {
+      "source": "task/PerimeterRibbonMeshBuilder.kt",
+      "demoLines": 220,
+      "status": "MIGRATED",
+      "targetLines": 220,
+      "reason": ""
+    },
+    {
+      "source": "task/PerimeterWaterLightRenderer.kt",
+      "demoLines": 757,
+      "status": "MIGRATED",
+      "targetLines": 757,
+      "reason": ""
+    },
+    {
+      "source": "task/PhotoColorPipeline.kt",
+      "demoLines": 94,
+      "status": "MIGRATED",
+      "targetLines": 94,
+      "reason": ""
+    },
+    {
+      "source": "task/PhotoFrameGeometry.kt",
+      "demoLines": 119,
+      "status": "MIGRATED",
+      "targetLines": 119,
+      "reason": ""
+    },
+    {
+      "source": "task/PhotoSourceDecoder.kt",
+      "demoLines": 226,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "photo EXIF/bitmap decode owned by the app layer, not the kernel"
+    },
+    {
+      "source": "task/PhotoTextureRenderer.kt",
+      "demoLines": 273,
+      "status": "MIGRATED",
+      "targetLines": 273,
+      "reason": ""
+    },
+    {
+      "source": "task/PhotoUvTransform.kt",
+      "demoLines": 68,
+      "status": "MIGRATED",
+      "targetLines": 68,
+      "reason": ""
+    },
+    {
+      "source": "task/Tab2DebugOptions.kt",
+      "demoLines": 48,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only debug panel state"
+    },
+    {
+      "source": "task/Tab2IndependentPerimeterController.kt",
+      "demoLines": 162,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only perimeter driver"
+    },
+    {
+      "source": "task/Tab2LayoutGeometry.kt",
+      "demoLines": 352,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only layout math"
+    },
+    {
+      "source": "task/Tab2PerimeterGpuTextures.kt",
+      "demoLines": 187,
+      "status": "MIGRATED",
+      "targetLines": 187,
+      "reason": ""
+    },
+    {
+      "source": "task/Tab2SphereCompositeMath.kt",
+      "demoLines": 103,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only sphere composite"
+    },
+    {
+      "source": "task/Tab2UnderwaterBackgroundRenderer.kt",
+      "demoLines": 204,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only underwater background"
+    },
+    {
+      "source": "task/Tab2WaterWorldSceneRenderer.kt",
+      "demoLines": 653,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only scene host; Tab3 does not use it"
+    },
+    {
+      "source": "task/TaskEnergyController.kt",
+      "demoLines": 454,
+      "status": "MIGRATED",
+      "targetLines": 454,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskEnergyEvidence.kt",
+      "demoLines": 182,
+      "status": "MIGRATED",
+      "targetLines": 182,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskEnergyGeometry.kt",
+      "demoLines": 253,
+      "status": "MIGRATED",
+      "targetLines": 253,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskEnergyRibbonRenderer.kt",
+      "demoLines": 189,
+      "status": "MIGRATED",
+      "targetLines": 189,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskGpuEvidenceCapture.kt",
+      "demoLines": 270,
+      "status": "MIGRATED",
+      "targetLines": 270,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskSceneLayoutSnapshot.kt",
+      "demoLines": 83,
+      "status": "MIGRATED",
+      "targetLines": 83,
+      "reason": ""
+    },
+    {
+      "source": "task/TaskWaterLightShaders.kt",
+      "demoLines": 775,
+      "status": "MIGRATED",
+      "targetLines": 775,
+      "reason": ""
+    },
+    {
+      "source": "ui/AIOrbCanvas.kt",
+      "demoLines": 118,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo Compose canvas wrapper; production screen supplies its own SurfaceView host"
+    },
+    {
+      "source": "ui/AIOrbControls.kt",
+      "demoLines": 880,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo tuning panel (880 lines of sliders); not part of the render kernel"
+    },
+    {
+      "source": "ui/AIOrbViewModel.kt",
+      "demoLines": 142,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo-only parameter state holder"
+    },
+    {
+      "source": "ui/DemoTab.kt",
+      "demoLines": 11,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo tab enum"
+    },
+    {
+      "source": "ui/OrbMaterialIcons.kt",
+      "demoLines": 224,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo icon assets"
+    },
+    {
+      "source": "ui/Tab2WaterWorldCanvas.kt",
+      "demoLines": 125,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "Tab2-only canvas"
+    },
+    {
+      "source": "ui/TaskRecognitionDemoScreen.kt",
+      "demoLines": 551,
+      "status": "EXCLUDED",
+      "targetLines": 0,
+      "reason": "demo recognition mock screen; production uses the real recognition flow"
+    },
+    {
+      "source": "v3/CrystalLensGeometry.kt",
+      "demoLines": 100,
+      "status": "MIGRATED",
+      "targetLines": 100,
+      "reason": ""
+    },
+    {
+      "source": "v3/MasterFidelityV32.kt",
+      "demoLines": 520,
+      "status": "MIGRATED",
+      "targetLines": 520,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbCameraSnapshot.kt",
+      "demoLines": 234,
+      "status": "MIGRATED",
+      "targetLines": 234,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbGpuReferenceCapture.kt",
+      "demoLines": 555,
+      "status": "MIGRATED",
+      "targetLines": 555,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbV3AssetFailure.kt",
+      "demoLines": 51,
+      "status": "MIGRATED",
+      "targetLines": 51,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbV3AssetManifest.kt",
+      "demoLines": 288,
+      "status": "MIGRATED",
+      "targetLines": 288,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbV3AssetPathResolver.kt",
+      "demoLines": 89,
+      "status": "MIGRATED",
+      "targetLines": 89,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbV3RuntimeReportWriter.kt",
+      "demoLines": 117,
+      "status": "MIGRATED",
+      "targetLines": 122,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbVolumeTexture3D.kt",
+      "demoLines": 643,
+      "status": "MIGRATED",
+      "targetLines": 643,
+      "reason": ""
+    },
+    {
+      "source": "v3/OrbWebpAssetLoader.kt",
+      "demoLines": 414,
+      "status": "MIGRATED",
+      "targetLines": 414,
+      "reason": ""
+    },
+    {
+      "source": "v3/ReferenceMeniscusProfile.kt",
+      "demoLines": 65,
+      "status": "MIGRATED",
+      "targetLines": 65,
+      "reason": ""
+    }
+  ]
+}

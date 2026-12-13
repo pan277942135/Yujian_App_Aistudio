@@ -1,0 +1,5 @@
+﻿12-13 14:31:38.996  2256  2361 F libc    : Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0xdd0 in tid 2361 (GLThread 47), pid 2256 (.yujian.ai.uiv2)
+12-13 14:31:54.813  2367  2367 F DEBUG   :       #08 pc 00000000021217fc  <anonymous:713d32134000> (com.yujian.ai.waterlight.orbv3.host.OrbV3GlHost.captureEnvironment+0)
+12-13 14:31:54.813  2367  2367 F DEBUG   :       #14 pc 00000000021217e4  <anonymous:713d32134000> (com.yujian.ai.waterlight.orbv3.host.OrbV3GlHost._init_$lambda$1+0)
+12-13 14:31:54.813  2367  2367 F DEBUG   :       #20 pc 0000000002120c94  <anonymous:713d32134000> (com.yujian.ai.waterlight.orbv3.host.OrbV3GlHost$$ExternalSyntheticLambda1.run+0)
+Starting: Intent { act=com.yujian.ai.DEBUG_ORB_V3_PROBE cmp=com.yujian.ai.uiv2/com.yujian.ai.orbv3probe.OrbV3ProbeActivity }

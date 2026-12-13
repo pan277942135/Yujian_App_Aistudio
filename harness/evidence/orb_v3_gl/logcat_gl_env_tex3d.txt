@@ -1,0 +1,3 @@
+﻿12-13 14:56:35.023  4316  4340 I OrbV3GlHost: GL_ENV vendor=Google (Google Inc.) renderer=Android Emulator OpenGL ES Translator (Google SwiftShader) version=OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1) glsl=OpenGL ES GLSL ES 3.00 egl=1.4 Android META-EGL max3d=8192 max2d=8192 software=true
+12-13 14:56:36.501  4316  4340 I OrbVolumeTexture3D: Uploaded V3 WebP Volume 256x256x32 (9.00 MiB) sRGB=[vol=true,env=true,cau=false,det=false] decode=397.7ms upload=8.4ms
+12-13 14:57:19.517  4316  4340 I OrbV3GlHost: GL_TEX3D id=5 slices=32 dims=256x256x32 bound=true isTexture=true glError=0x0

@@ -13,5 +13,15 @@
             android:name="com.yujian.ai.ui.designsystem.components.aiorb.AIOrbRuntimeLabActivity"
             android:exported="true"
             android:label="AI Orb Runtime Lab" />
+        <activity
+            android:name="com.yujian.ai.orbv3probe.OrbV3ProbeActivity"
+            android:exported="true"
+            android:label="Orb V3 GL Probe"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="com.yujian.ai.DEBUG_ORB_V3_PROBE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

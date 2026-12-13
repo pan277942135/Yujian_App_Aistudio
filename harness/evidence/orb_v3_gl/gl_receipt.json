@@ -1,0 +1,35 @@
+{
+  "schema": "YUJIAN_ORB_V3_GL_RECEIPT\/1.0",
+  "gl": {
+    "glVendor": "Google (Google Inc.)",
+    "glRenderer": "Android Emulator OpenGL ES Translator (Google SwiftShader)",
+    "glVersion": "OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)",
+    "glslVersion": "OpenGL ES GLSL ES 3.00",
+    "eglVersion": "1.4 Android META-EGL",
+    "max3dTextureSize": 8192,
+    "maxTextureSize": 8192,
+    "isSoftwareRenderer": true
+  },
+  "volumeTexture3d": {
+    "target": "GL_TEXTURE_3D",
+    "textureId": 5,
+    "slicesFromUploadTelemetry": 32,
+    "gpuMemoryBytes": 9437184,
+    "bindingConfirmed": true,
+    "isTexture": true,
+    "glError": "0x0",
+    "verified": true
+  },
+  "framesRendered": 16,
+  "volumeLoadState": "LOADED",
+  "volumeLoaded": true,
+  "volumeDimensions": "256x256x32",
+  "webpDecodeMs": 397.7241516113281,
+  "texture3dUploadMs": 8.372974395751953,
+  "gpuVolumeMemoryMiB": 9,
+  "volumeStatus": "WebP 3D Volume OK (256x256x32)",
+  "fps": 1,
+  "frameMsP50": 10.745390892028809,
+  "frameMsP95": 14464.01171875,
+  "coreAngleDeg": 20.4853515625
+}
