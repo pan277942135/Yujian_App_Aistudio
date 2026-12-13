@@ -135,7 +135,7 @@ runtime_gates:
 
   exact_head:
     sha: 4511b712f373dba0f1e57e7c49d26019640aed83
-    admission: PENDING_EXACT_HEAD_ADMISSION
+    admission: CONTROL_PLANE_ADMISSION=PASS
     task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
     scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
     earlier_exact_head_admission:
@@ -159,10 +159,10 @@ runtime_gates:
       github_exact_head_admission: PASS_RUN_49097281495
       github_exact_head_sha: 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af
       github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097281495
-    admission_checkpoint_sha: null
-    github_exact_head_admission: NOT_RUN
+    admission_checkpoint_sha: 4369a2df2a1932ba0b5fb05430ca06d031f9b52c
+    github_exact_head_admission: PASS_RUN_49113502714
     github_exact_head_sha: 4511b712f373dba0f1e57e7c49d26019640aed83
-    github_exact_head_url: null
+    github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49113502714
     previous_synced_exact_head_admission:
       source_sha: f37ba9a8e029074edf50936cb2496f9915aac58f
       checkpoint_sha: 2f0719f8e5211d2067091ef3abcf62c818c55693
@@ -260,7 +260,7 @@ current_work:
   task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
   exact_head: 4511b712f373dba0f1e57e7c49d26019640aed83
   status: RUNNING
-  stage: KF00_G06_SOURCE_RESYNC_ADMISSION_PENDING
+  stage: KF00_EXACT_HEAD_ADMISSION_PASS_SCREENSHOT_TEST_FIX_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
