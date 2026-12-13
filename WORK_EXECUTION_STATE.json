@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_SETUP_FIX_ADMISSION_PENDING",
+  "stage": "KF00_MODULE_TEST_WIRING_FIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "2c31a5dcff5b9fe500b0cf22a0c9f4c6b248788c",
-  "checkpoint_updated_at": "2026-12-13T16:19:57.373+08:00",
-  "next_action": "Synchronize only source_sha and current_work.exact_head to 2c31a5dcff5b9fe500b0cf22a0c9f4c6b248788c, then require fresh CONTROL_PLANE_ADMISSION=PASS. If PASS, rerun the exact-head Android runtime with the animation-scale setup fix and the unchanged FishPhotoRenderer test now in the app test APK. Do not activate or modify KF01 until KF00 passes.",
+  "source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+  "checkpoint_updated_at": "2026-12-13T16:57:35+08:00",
+  "next_action": "Run CONTROL_PLANE_ADMISSION for exact Main checkpoint after source c773d8ec75a54b8f0d70ba577753914b5d31f70f; if PASS, rerun exact-head Android CI. The normal-home-v1 job must execute FishPhotoRendererRuntimeTest through its owning recognition-ui module, then produce production screenshot and responsive evidence. Do not activate or modify KF01 until KF00 passes.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "2c31a5dcff5b9fe500b0cf22a0c9f4c6b248788c",
+    "exact_head": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_SETUP_FIX_ADMISSION_PENDING"
+    "stage": "KF00_MODULE_TEST_WIRING_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "KF00_RUNTIME_TEST_SETUP_FAILURE; VISUAL_EVIDENCE_PENDING",
+      "kf00_status": "KF00_MODULE_TEST_WIRING_REPAIRED; EXACT_HEAD_ADMISSION_PENDING; VISUAL_EVIDENCE_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -924,7 +924,7 @@
         "control_plane_admission_at_baseline": "PASS"
       },
       "local_gradle": "BLOCKED_NETWORK_UNREACHABLE_WHILE_FETCHING_GRADLE_9_3_1",
-      "kf00_production_runtime_test": "FAIL_TEST_SETUP; M07 animation-scale precondition failed",
+      "kf00_production_runtime_test": "Latest source c773d8e restores FishPhotoRendererRuntimeTest to recognition-ui and runs it through the owning module's connectedDebugAndroidTest; exact-head Admission and CI pending.",
       "kf00_screenshot_diff": "PENDING_PRODUCTION_SCREENSHOT",
       "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
       "android_ci_run_65": {
@@ -1126,45 +1126,69 @@
             "frozen_visual_comparison": "NOT_RUN",
             "responsive_evidence": "instrumentation test completed; collector/validator not reached"
           }
+        },
+        {
+          "runtime_run_id": 49086541894,
+          "request_head_sha": "0ed62c546df54ae07dc3ddbf4e45f8b592299991",
+          "admission_run_id": 49086509400,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "FAIL",
+          "android_runtime": "SKIPPED_BUILD_FAILURE",
+          "gates": {
+            "android-module-boundary": "FAIL_TEST_PLACEMENT",
+            "normal-home-v1": "NOT_RUN",
+            "gemini-home-v2": "NOT_RUN"
+          },
+          "failure": {
+            "phase": "BUILD",
+            "step": "Verify Android module boundaries",
+            "violations": [
+              "app androidTest referenced internal recognition-ui type RenderedFishPhoto",
+              "app androidTest referenced internal recognition-ui type FishPhotoRenderer",
+              "FishPhotoRendererRuntimeTest must remain in recognition-ui because it exercises internal renderer types"
+            ]
+          },
+          "remediation_commit": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "visual_evidence": "NOT_GENERATED",
+          "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
+          "findings": [
+            "The Android module boundary checker correctly rejected moving FishPhotoRendererRuntimeTest from recognition-ui into app.",
+            "The unchanged test source was restored to recognition-ui; the app copy was removed.",
+            "CI now runs the test through :recognition-ui:connectedDebugAndroidTest before normal-home-v1 and reads generated crop evidence from the module test package.",
+            "The explicit animation scale setup and all existing assertions remain intact."
+          ]
         }
       ],
       "kf00_latest_runtime_attempt": {
-        "runtime_run_id": 49080903179,
-        "request_head_sha": "ce783c8d42777888abe3df03fef99781c199b4a1",
-        "admission_run_id": 49080864135,
+        "runtime_run_id": 49086541894,
+        "request_head_sha": "0ed62c546df54ae07dc3ddbf4e45f8b592299991",
+        "admission_run_id": 49086509400,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
-        "build": "PASS",
-        "android_runtime": "IN_PROGRESS_REQUIRED_MATRIX_WITH_KF00_FAILURE",
+        "build": "FAIL",
+        "android_runtime": "SKIPPED_BUILD_FAILURE",
         "gates": {
-          "gemini-home-v2": "FAIL_TEST_M07_ANIMATION_SCALE_PRECONDITION",
-          "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
-          "recognition-frozen": "QUEUED_AT_LAST_CHECK",
-          "camera-runtime-v1": "QUEUED_AT_LAST_CHECK",
-          "empty-home-v2": "QUEUED_AT_LAST_CHECK",
-          "login-v2": "QUEUED_AT_LAST_CHECK",
-          "data-sanitization": "QUEUED_AT_LAST_CHECK",
-          "fish-guide-v1": "QUEUED_AT_LAST_CHECK",
-          "runtime-parity": "OPTIONAL_QUEUED_AT_LAST_CHECK"
+          "android-module-boundary": "FAIL_TEST_PLACEMENT",
+          "normal-home-v1": "NOT_RUN",
+          "gemini-home-v2": "NOT_RUN"
         },
-        "visual_evidence": "NOT_GENERATED_M07_FAILURE_SCREENSHOT_ONLY",
+        "failure": {
+          "phase": "BUILD",
+          "step": "Verify Android module boundaries",
+          "violations": [
+            "app androidTest referenced internal recognition-ui type RenderedFishPhoto",
+            "app androidTest referenced internal recognition-ui type FishPhotoRenderer",
+            "FishPhotoRendererRuntimeTest must remain in recognition-ui because it exercises internal renderer types"
+          ]
+        },
+        "remediation_commit": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+        "visual_evidence": "NOT_GENERATED",
         "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
         "findings": [
-          "Build, unit tests, Android lint, APK packaging, and static asset contracts passed for source b757897.",
-          "GeminiNormalHomeResponsiveTest and Kf00FrozenBackgroundRuntimeTest completed successfully; GeminiHomeDeviceMatrixTest failed at its unchanged animation-scale assertion because the previous instrumentation invocation left animator_duration_scale at 1.0.",
-          "The production 1080x2400 screenshot and frozen geometry comparison were not generated after the M07 precondition failure.",
-          "normal-home-v1 completed its six app test classes, then its additional FishPhotoRendererRuntimeTest selector failed with ClassNotFoundException because that test was in the recognition-ui module's test source, not the app test APK.",
-          "KF01 remained inactive; no KF01 source was modified."
-        ],
-        "gemini_home_v2": {
-          "instrumentation_tests": "RESPONSIVE_AND_FROZEN_BACKGROUND_PASS",
-          "m07_device_matrix": "FAIL_TEST_ANIMATION_SCALE_PRECONDITION",
-          "m07_expected": "animator_duration_scale=0.0",
-          "m07_actual": "animator_duration_scale=1.0",
-          "evidence_collector": "NOT_REACHED_AFTER_REQUIRED_M07_FAILURE",
-          "production_screenshot": "NOT_CAPTURED",
-          "frozen_visual_comparison": "NOT_RUN",
-          "responsive_evidence": "instrumentation test completed; collector/validator not reached"
-        }
+          "The Android module boundary checker correctly rejected moving FishPhotoRendererRuntimeTest from recognition-ui into app.",
+          "The unchanged test source was restored to recognition-ui; the app copy was removed.",
+          "CI now runs the test through :recognition-ui:connectedDebugAndroidTest before normal-home-v1 and reads generated crop evidence from the module test package.",
+          "The explicit animation scale setup and all existing assertions remain intact."
+        ]
       },
       "source_baseline_resyncs": [
         {
@@ -1344,6 +1368,46 @@
           "runtime_status": "PENDING_RE_ADMISSION",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T16:57:35+08:00",
+          "previous_source_sha": "2c31a5dcff5b9fe500b0cf22a0c9f4c6b248788c",
+          "synchronized_source_sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "observed_main_head": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+          "trigger_commit": {
+            "sha": "c773d8ec75a54b8f0d70ba577753914b5d31f70f",
+            "message": "test(android): run FishPhotoRenderer tests in owning module",
+            "changed_file_count": 5,
+            "files": [
+              ".github/workflows/android.yml",
+              "scripts/android_runtime/gates/normal_home_v1.sh",
+              "recognition-ui/build.gradle.kts",
+              "recognition-ui/src/androidTest/java/com/yujian/ai/ui/components/FishPhotoRendererRuntimeTest.kt",
+              "app/src/androidTest/java/com/yujian/ai/ui/components/FishPhotoRendererRuntimeTest.kt"
+            ],
+            "change_summary": [
+              "Restored the unchanged FishPhotoRendererRuntimeTest to recognition-ui and removed its app-module copy after the module-boundary checker rejected cross-module internal API references.",
+              "Pinned recognition-ui testApplicationId to com.yujian.ai.recognition.ui.test; normal-home evidence collection reads crop artifacts from that module test package.",
+              "Added the recognition-ui connectedDebugAndroidTest class-filtered run before the app runtime gate, requires exactly three passing test cases, and retains its logs/results in the runtime evidence artifact.",
+              "No production business code or test assertions changed."
+            ]
+          },
+          "preceding_ci_failure": {
+            "run_id": 49086541894,
+            "head_sha": "0ed62c546df54ae07dc3ddbf4e45f8b592299991",
+            "status": "FAIL_BUILD_ANDROID_MODULE_BOUNDARY",
+            "reason": "The app test APK cannot contain a test that references recognition-ui internal renderer types; the boundary check correctly rejected the moved test.",
+            "resolution_commit": "c773d8ec75a54b8f0d70ba577753914b5d31f70f"
+          },
+          "admission_attempt": {
+            "result": "PENDING_SOURCE_SHA_RESYNC",
+            "reason": "Synchronize source_sha/current_work.exact_head to c773d8ec75a54b8f0d70ba577753914b5d31f70f, then require CONTROL_PLANE_ADMISSION=PASS."
+          },
+          "android_ci_revalidation_run_id": null,
+          "runtime_status": "PENDING_ADMISSION",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
+          "control_plane_scope": "Synchronize the source pointer and current execution evidence only. Preserve all prior execution history, the 42-reference classification, all seven project blocker dispositions, and KF01 inactive status."
         }
       ],
       "admission_history": [
