@@ -152,11 +152,11 @@ class GeminiNormalHomeResponsiveTest {
             compose.runOnUiThread { profile.value = window }
             compose.waitForIdle()
             compose.waitUntil(15_000) {
-                compose.onAllNodesWithTag("home-evidence-backdrop-ready", useUnmergedTree = true)
+                compose.onAllNodesWithTag("kf00-kf01-frozen-global-background", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("source-fit foreground must remain composed ${window.name}",
-                compose.onAllNodesWithTag("home-evidence-fit-foreground", useUnmergedTree = true)
+                compose.onAllNodesWithTag("gemini-home-content", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty())
 
             val root = bounds("gemini-home-screen")
