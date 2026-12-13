@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "ee23e9b006486e5516ca19588cd45c92aa9e15ba",
-  "checkpoint_updated_at": "2026-12-13T10:11:18+08:00",
-  "next_action": "Admission run 49054907409 passed for the gated runtime workflow. This state-only request commit carries [kf00-visual-runtime-after-admission]. Wait for this commit's own CONTROL_PLANE_ADMISSION to pass; only then Android CI workflow_run may execute KF00 visual runtime on this exact head. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "source_sha": "302827bc38fec3235fd4fbbbaf190428a3cfe404",
+  "checkpoint_updated_at": "2026-12-13T10:33:48+08:00",
+  "next_action": "Admission run 49056783360 confirmed the previous runtime condition did not expand despite successful Admission #63 and build #87; build #87 succeeded but android-runtime was skipped, so no visual evidence or KF00 pass is claimed. Workflow gate fix is 302827bc38fec3235fd4fbbbaf190428a3cfe404. This state-sync commit carries [kf00-visual-runtime-after-admission]; wait for this exact commit's CONTROL_PLANE_ADMISSION to pass. Its admitted build output must enable the KF00 gemini-home-v2 runtime matrix and preserve the recognition-frozen regression gate. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,7 +23,7 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "ee23e9b006486e5516ca19588cd45c92aa9e15ba",
+    "exact_head": "302827bc38fec3235fd4fbbbaf190428a3cfe404",
     "status": "RUNNING",
     "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING"
   },
@@ -943,7 +943,28 @@
         "run_id": 49021445788,
         "status": "FAIL",
         "reason": "source_sha checkpoint predates KF00 unit-test correction; state-only resync in progress"
-      }
+      },
+      "kf00_runtime_gate_attempts": [
+        {
+          "runtime_run_id": 49055077516,
+          "runtime_run_number": 87,
+          "request_head_sha": "bdec956ef6069c65309627787f972c2eab871490",
+          "admission_run_id": 49055024515,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "SKIPPED",
+          "visual_evidence": "NOT_GENERATED",
+          "classification": "NO_VISUAL_PASS"
+        },
+        {
+          "gate_fix_commit": "302827bc38fec3235fd4fbbbaf190428a3cfe404",
+          "gate_fix_commit_timestamp": "2026-12-13T02:31:23Z",
+          "admission_run_id": 49056783360,
+          "admission": "FAIL_EXPECTED_SOURCE_SHA_RESYNC",
+          "reason": "source_sha and current_work.exact_head still referenced ee23e9b while android.yml was corrected at 302827b",
+          "control_plane_scope": "Only source_sha/current_work.exact_head/checkpoint and this execution evidence are synchronized; historical records and blockers preserved."
+        }
+      ]
     }
   }
 }
