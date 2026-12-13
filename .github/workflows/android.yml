@@ -305,6 +305,16 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Record workflow dispatch input values
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+          EVENT_DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
+        run: |
+          echo "WORKFLOW_DISPATCH_INPUTS=$DISPATCH_INPUTS"
+          echo "GITHUB_EVENT_INPUTS=$EVENT_DISPATCH_INPUTS"
+
+
       - name: Validate fail-closed API36 smoke parser
         run: |
           python3 -m unittest discover -s scripts/ci/tests -p 'test_prepare_api36_emulator_avd.py' -v
@@ -336,6 +346,9 @@ jobs:
 
       - name: Verify 26KF runtime trace matrix
         run: python3 -m unittest discover -s scripts/android_runtime/tests -p 'test_26kf_runtime_trace_matrix_v2.py' -v
+
+      - name: Verify KF00 frozen visual comparator
+        run: python3 -m unittest discover -s scripts/android_runtime/tests -p 'test_compare_kf00_frozen_visual.py' -v
 
       - name: Bootstrap verified recognition assets
         run: python3 scripts/bootstrap_android_recognition_assets.py
@@ -1434,7 +1447,7 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff != true || inputs.run_kf00_visual_runtime == true) }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.run_recognition_result_handoff != 'true' || github.event.inputs.run_kf00_visual_runtime == 'true') }}
     needs: build
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1452,8 +1465,8 @@ jobs:
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
           - gate: gemini-home-v2
             api_level: 28
-            required: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
-            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+            required: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_kf00_visual_runtime == 'true' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x2400
           - gate: recognition-frozen
             api_level: 28
             required: true

@@ -288,7 +288,15 @@ gate_collect_evidence() {
   mkdir -p "$output"
   "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null
   "$YUJIAN_ADB_BIN" shell wm density 480 >/dev/null
-  "$YUJIAN_ADB_BIN" shell wm size 1080x1920 >/dev/null
+  local base_wm_size physical_size override_size
+  base_wm_size="$("$YUJIAN_ADB_BIN" shell wm size 2>&1 | tr -d '\r')"
+  physical_size="$(sed -n 's/^Physical size: //p' <<< "$base_wm_size" | head -n 1)"
+  override_size="$(sed -n 's/^Override size: //p' <<< "$base_wm_size" | head -n 1)"
+  if [[ "$physical_size" != "1080x2400" || -n "$override_size" ]]; then
+    printf 'KF00_NATIVE_PROFILE_REQUIRED physical=%s override=%s\n' "$physical_size" "$override_size" | tee -a "$output/native_profile_preflight.log"
+    runtime_set_failure "EMULATOR_PROFILE" "KF00_NATIVE_SCREEN_MUST_BE_1080X2400_WITHOUT_SIZE_OVERRIDE"
+    return "$EXIT_BLOCKED_INFRA"
+  fi
   # Animation scales are disabled once by android-emulator-runner before this gate.
   gemini_v2_run_seed seedGeminiReferenceGuestHome || {
     runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_GUEST_SEED_FAILED"
@@ -298,23 +306,23 @@ gate_collect_evidence() {
   "$YUJIAN_ADB_BIN" shell am force-stop "$app_package"
   home_launch_started_epoch="$(date +%s)"
   "$YUJIAN_ADB_BIN" shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 >/dev/null
-  gemini_v2_wait_for_app 1080x1920 || {
-    runtime_set_failure "EVIDENCE" "GEMINI_HOME_API28_DID_NOT_RENDER_1080X1920"
+  gemini_v2_wait_for_app 1080x2400 || {
+    runtime_set_failure "EVIDENCE" "GEMINI_HOME_API28_DID_NOT_RENDER_1080X2400"
     return "$EXIT_FAIL_EVIDENCE"
   }
   home_launch_seconds="$(( $(date +%s) - home_launch_started_epoch ))"
-  printf 'home_launch_1080x1920_seconds=%s\n' "$home_launch_seconds" | tee -a "$YUJIAN_EVIDENCE_DIR/infra/runtime_timings.log"
-  local bounds_1920
-  bounds_1920="$(gemini_v2_wait_for_reference_home api28_1080x1920)" || {
-    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_HOME_DATA_OR_ROUTE_NOT_VERIFIED_1080X1920"
+  printf 'home_launch_1080x2400_seconds=%s\n' "$home_launch_seconds" | tee -a "$YUJIAN_EVIDENCE_DIR/infra/runtime_timings.log"
+  local bounds_2400
+  bounds_2400="$(gemini_v2_wait_for_reference_home api28_1080x2400)" || {
+    runtime_set_failure "EVIDENCE" "GEMINI_REFERENCE_HOME_DATA_OR_ROUTE_NOT_VERIFIED_1080X2400"
     return "$EXIT_FAIL_EVIDENCE"
   }
-  "$YUJIAN_ADB_BIN" exec-out screencap -p > "$output/gemini_home_1080x1920.png" || return "$EXIT_FAIL_EVIDENCE"
+  "$YUJIAN_ADB_BIN" exec-out screencap -p > "$output/gemini_home_1080x2400.png" || return "$EXIT_FAIL_EVIDENCE"
   gemini_v2_write_device_profile \
-    api28_1080x1920 \
-    1080x1920 \
-    "$output/gemini_home_1080x1920.png" \
-    "$bounds_1920" false || return "$EXIT_FAIL_EVIDENCE"
+    api28_1080x2400 \
+    1080x2400 \
+    "$output/gemini_home_1080x2400.png" \
+    "$bounds_2400" false || return "$EXIT_FAIL_EVIDENCE"
 
   "$YUJIAN_ADB_BIN" shell wm size 1080x2340 > "$output/1080x2340_wm_size.log" 2>&1 || return "$EXIT_BLOCKED_INFRA"
   if ! gemini_v2_verify_display_profile 1080x2340 "$output"; then
@@ -363,8 +371,8 @@ gate_collect_evidence() {
     "$output/gemini_home_720x1280.png" \
     "$bounds_720" true || return "$EXIT_FAIL_EVIDENCE"
 
-  "$YUJIAN_ADB_BIN" shell wm size 1080x1920 >/dev/null 2>&1 || true
-  "$YUJIAN_ADB_BIN" shell wm density 480 >/dev/null 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell wm size reset >/dev/null 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell wm density reset >/dev/null 2>&1 || true
   "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null || true
 
   local compose_root="$YUJIAN_EVIDENCE_DIR/compose-simulation"
@@ -378,17 +386,32 @@ gate_collect_evidence() {
     runtime_set_failure "EVIDENCE" "GEMINI_REQUIRED_REPORT_VALIDATION_FAILED"
     return "$EXIT_FAIL_EVIDENCE"
   fi
+  local repo_root="$(cd "$SCRIPT_DIR/.." && pwd)"
+  local visual_dir="$output/visual-review"
+  python3 "$SCRIPT_DIR/android_runtime/compare_kf00_frozen_visual.py" \
+    --reference "$repo_root/design/high-fidelity/kf00-home-v2.1/previews/KF00_HOME_V2_1_1080x2400.png" \
+    --production "$output/gemini_home_1080x2400.png" \
+    --device-profile "$output/api28_1080x2400.json" \
+    --hierarchy "$output/api28_1080x2400_bounds.json" \
+    --layout "$repo_root/design/high-fidelity/kf00-home-v2.1/design/kf00_layout.json" \
+    --compose-screenshot "$compose_root/compose-simulation/360x800-font-1.png" \
+    --compose-profile "$compose_root/compose-simulation/360x800-font-1.json" \
+    --output-dir "$visual_dir" || {
+      runtime_set_failure "EVIDENCE" "KF00_FROZEN_SCREEN_COMPARISON_FAILED"
+      return "$EXIT_FAIL_EVIDENCE"
+    }
   local report="$YUJIAN_EVIDENCE_DIR/Gemini_NH01_Responsive_Runtime_Report_V3.json"
-  python3 - "$report" "$BUILD_SHA" "$bounds_1920" "$bounds_2340" "$bounds_720" \
-    "$compose_root/compose-simulation/gemini_responsive_compose_report.json" <<'PY'
+  python3 - "$report" "$BUILD_SHA" "$bounds_2400" "$bounds_2340" "$bounds_720" \
+    "$compose_root/compose-simulation/gemini_responsive_compose_report.json" "$visual_dir/geometry.json" <<'PY'
 import json, pathlib, sys
-output, source_sha, bounds_1920, bounds_2340, bounds_720, compose_report_path = sys.argv[1:]
+output, source_sha, bounds_2400, bounds_2340, bounds_720, compose_report_path, visual_geometry_path = sys.argv[1:]
 compose_report = json.loads(pathlib.Path(compose_report_path).read_text(encoding="utf-8"))
+visual_geometry = json.loads(pathlib.Path(visual_geometry_path).read_text(encoding="utf-8"))
 payload = {
     "schema": "NH01_GEMINI_RESPONSIVE_RUNTIME_REPORT_V3",
     "source_commit": source_sha,
     "physical_device_profiles": [
-        {"profile": "API28_1080x1920", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "bounds_status": bounds_1920},
+        {"profile": "API28_1080x2400", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "display_size_override": False, "bounds_status": bounds_2400},
         {"profile": "API28_1080x2340", "execution_mode": "ANDROID_DEVICE_RUNTIME", "status": "CAPTURED", "display_size_override": True, "bounds_status": bounds_2340},
         {"profile": "API28_720x1280", "execution_mode": "ANDROID_EMULATOR_DISPLAY_OVERRIDE", "status": "CAPTURED", "display_size_override": True, "density_dpi": 320, "bounds_status": bounds_720},
     ],
@@ -404,7 +427,17 @@ payload = {
     "finite_carousel": {"report": "compose-simulation/compose-simulation/carousel/gemini_catch_carousel_count_report.json", "status": "PASS", "cases": [0, 1, 2, 3, 10]},
     "reference_business_fixture": {"species_count": 3, "catch_count": 3, "record_days": 1, "species_name": "草鱼", "length_cm": 42.6, "weight_kg": 1.28, "location": "浙江 · 千岛湖", "fish_photo_source": "home_normal/fish_record/sample_recent_catch.jpg", "fish_photo_usage": "TEST_FIXTURE_ONLY", "production_fish_photo_source": "FishRecord.photoUri"},
     "physical_screenshot_business_state_verified_by": "Android UIAutomator hierarchy text on all three captures",
-    "frozen_pixel_parity": "NOT_CLAIMED_INTENTIONAL_GEMINI_V3_LAYOUT",
+    "frozen_visual_comparison": {
+        "status": visual_geometry["status"],
+        "reference_sha256": visual_geometry["reference"]["sha256"],
+        "production_sha256": visual_geometry["native_runtime"]["sha256"],
+        "overlay": "android-device/visual-review/overlay.png",
+        "diff": "android-device/visual-review/diff.png",
+        "geometry": "android-device/visual-review/geometry.json",
+        "pixel_difference": visual_geometry["native_visual_diff"],
+        "human_visual_review": "PENDING_SEPARATE_REVIEW",
+    },
+    "frozen_pixel_parity": "MEASURED_FULL_FRAME_UNMASKED",
     "visual_review": "PENDING_SEPARATE_REVIEW",
 }
 pathlib.Path(output).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
