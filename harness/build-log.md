@@ -795,3 +795,11 @@
 - Automatic Admission run [49098969006](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49098969006) on source commit `43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7` failed only `WORK_EXECUTION_STATE_SOURCE_PROVENANCE`: the file changed after source `f37ba9a8e029074edf50936cb2496f9915aac58f`. Registry, Feature Matrix, Phase/Task State Machine, Unified Contract and Project Master checks passed. This failure is retained and the minimal Work/Project baseline synchronization is pending exact-head Admission.
 - The exact runtime request for checkpoint `2f0719f8e5211d2067091ef3abcf62c818c55693`, run [49097951409](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097951409), was cancelled before jobs began when source `43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7` superseded it. It produced no runtime or visual evidence. KF00 visual alignment remains unverified; KF01 remains inactive.
 
+
+## 2026-12-13 - Work switch: KF00/KF01 deferred, SLIMSAM P1 performance activated
+
+- Product baseline at switch: 4511b712f373dba0f1e57e7c49d26019640aed83 (= origin/main, admission PASS).
+- Static authorities registered first in 7b058b0: task YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1, gate G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1; task_count 93->94, gate_count 49->50.
+- WORK_EXECUTION_STATE switched to the new task. KF00/KF01 latest state (stage KF00_EXACT_HEAD_ADMISSION_PASS_SCREENSHOT_TEST_FIX_PENDING, 25 evidence keys) archived verbatim under deferred_work[0] as DEFERRED_NOT_CANCELLED with a documented resume entry.
+- No KF00/KF01 design or production file touched. Tab1 orb composite WIP stays on branch wip/tab3-orb-visual-correction (75bfeb6).
+- Device reality: no ARM64 hardware; emulator-5554 is x86_64 + SwiftShader, so P1-02 ORT A/B, P1-03 XNNPACK A/B and P1-04 thread A/B remain DEVICE_AB_REQUIRED.
