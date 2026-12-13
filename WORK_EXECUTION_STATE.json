@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_REMOTE_IMAGE_RENDER_PROBE_SOURCE_SYNC_ADMISSION_PENDING",
+  "stage": "KF00_BASELINE_MATRIX_COMPLETE_TEST_HANDOFF_FIX_COMMITTED_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
-  "checkpoint_updated_at": "2026-12-13T18:34:54.487+08:00",
-  "next_action": "Run exact-Main CONTROL_PLANE_ADMISSION after synchronizing the KF00 probe source baseline to 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7; preserve failure run 49098969006 and prior pass run 49097914443. Require PASS before the exact-head runtime matrix; KF01 stays inactive.",
+  "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+  "checkpoint_updated_at": "2026-12-13T19:46:46+08:00",
+  "next_action": "Synchronize source_sha/current_work.exact_head and Project Master baseline to 4f4d31391f8f3e42cab21ccbd8c22556f61c202a; preserve all prior evidence and blockers; require exact Main CONTROL_PLANE_ADMISSION=PASS before rerunning runtime; KF01 remains inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+    "exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
     "status": "RUNNING",
-    "stage": "KF00_REMOTE_IMAGE_RENDER_PROBE_SOURCE_SYNC_ADMISSION_PENDING"
+    "stage": "KF00_BASELINE_MATRIX_COMPLETE_TEST_HANDOFF_FIX_COMMITTED_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "KF00_RUNTIME_EVIDENCE_HANDOFF_FIX_COMMITTED; INSTRUMENTATION_ARGUMENT_COMPILER_FIX_PENDING_ADMISSION; REQUIRED_RUNTIME_MATRIX_FAILURES; VISUAL_EVIDENCE_PENDING",
+      "kf00_status": "BASELINE_MATRIX_COMPLETE; GEMINI_HOST_SCREENSHOT_HANDSHAKE_FIX_COMMITTED; RE_ADMISSION_PENDING; VISUAL_EVIDENCE_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -1244,54 +1244,33 @@
         }
       ],
       "kf00_latest_runtime_attempt": {
-        "runtime_run_id": 49092765253,
-        "request_head_sha": "5f270c41cf60f52267d073153e972a743ad667d9",
-        "admission_run_id": 49092736525,
+        "runtime_run_id": 49099464129,
+        "request_head_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
+        "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+        "admission_run_id": 49099436171,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
-        "build": "PASS",
-        "android_runtime": "IN_PROGRESS_REQUIRED_MATRIX; NORMAL_HOME_EVIDENCE_HANDOFF_FAILED; GEMINI_HOME_V2_SEEDED_PHOTO_RENDER_TIMEOUT; RECOGNITION_FROZEN_AND_CAMERA_RUNTIME_FAILED; EMPTY_HOME_IN_PROGRESS",
+        "overall_status": "BUILD_PASS; REQUIRED_RUNTIME_MATRIX_BASELINE_FAILURES_RECORDED; KF00_SCREENSHOT_NOT_EXPORTED",
         "gates": {
-          "normal-home-v1": "FAIL_POST_TEST_EVIDENCE_HANDOFF_RUN_AS_UNKNOWN_PACKAGE",
-          "gemini-home-v2": "FAIL_TEST_SEEDED_FISH_PHOTO_RENDER_TIMEOUT",
-          "recognition-frozen": "FAIL_RUNTIME_GATE_CLASSIFICATION",
-          "camera-runtime-v1": "FAIL_RUNTIME_GATE_CLASSIFICATION",
-          "empty-home-v2": "IN_PROGRESS_AT_LAST_CHECK",
-          "login-v2": "QUEUED_AT_LAST_CHECK",
-          "data-sanitization": "QUEUED_AT_LAST_CHECK",
-          "fish-guide-v1": "QUEUED_AT_LAST_CHECK",
-          "runtime-parity": "OPTIONAL_QUEUED_AT_LAST_CHECK"
+          "normal-home-v1": "FAIL_EVIDENCE: legacy structural anchor validator reports card exterior covered at left_outside",
+          "recognition-frozen": "FAIL_TEST: instrumentation requested absent GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json",
+          "gemini-home-v2": "FAIL_TEST: responsive 8-size Compose matrix and frozen background hash passed; M07 screenshot test blocked by orphan host adb .done handshake after all three screenshot sources were captured",
+          "camera-runtime-v1": "FAIL_TEST: CameraX READY timed out with provider=false/previewStreaming=false/imageCaptureReady=false; guide responsive test had one undisplayed component at line 340",
+          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and responsive tests passed; legacy evidence gate failed after canonical capture",
+          "login-v2": "FAIL_TEST: Compose performScrollTo() failed",
+          "data-sanitization": "PASS",
+          "fish-guide-v1": "FAIL_TEST: Semantic Node has no parent layout with a Scroll SemanticsAction",
+          "runtime-parity": "PASS"
         },
-        "fish_photo_renderer_module_test": {
-          "status": "PASS",
-          "cases": 3,
-          "case_names": [
-            "realBitmapCropRetainsBoxUsesTargetAspectAndCacheIsStable",
-            "noBoxUsesOpaqueSameSourceFallbackAtExactRatio",
-            "labelledLandscapeAndPortraitFishBitmapsRenderWithoutLosingTheirBoxes"
-          ]
+        "targeted_checks": {
+          "build": "PASS: Debug/Release APK and androidTest APK compiled",
+          "source_unit_tests": "PASS: all build-matrix module test tasks",
+          "lint": "PASS",
+          "gemini_responsive": "PASS: eight viewport profiles and configured font scales",
+          "kf00_frozen_background_hash": "PASS",
+          "fish_photo_renderer": "PASS: 3/3"
         },
-        "failure": {
-          "phase": "RUNTIME_EVIDENCE_HANDOFF",
-          "step": "Run FishPhotoRendererRuntimeTest in its owning module",
-          "classification": "BLOCKED_INFRA",
-          "reason": "normal-home: after the three owning-module renderer tests passed, Gradle removed the instrumentation package before the workflow's run-as evidence pull. Separately, gemini-home-v2 timed out waiting for seeded fish photo rendered; recognition-frozen and camera-runtime-v1 later failed their runtime classifications. Remaining jobs were not complete at last check."
-        },
-        "gemini_home_failure": {
-          "phase": "RUNTIME_TEST",
-          "classification": "FAIL_TEST",
-          "reason": "GeminiHomeDeviceMatrixTest.capturesProductionHomeForRepresentativeDevice timed out waiting for seeded fish photo rendered; production screenshot and visual comparison did not complete."
-        },
-        "visual_evidence": "NOT_GENERATED_FOR_KF00_NORMAL_HOME; NO_VISUAL_PASS_CLAIMED",
-        "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
-        "findings": [
-          "The exact checkpoint Admission run 49092736525 passed for source b2e73cc6fa65ba5fb419ab354bdd60e32bf79401 at checkpoint 5f270c41cf60f52267d073153e972a743ad667d9.",
-          "Android CI build job passed. FishPhotoRendererRuntimeTest completed with 3/3 cases passing.",
-          "normal-home-v1 stopped after module tests during post-test evidence collection; its unified runtime harness did not start and no KF00 production screenshots, geometry comparison, or responsive evidence were produced.",
-          "gemini-home-v2 ran and failed its seeded-fish rendering wait assertion. Other required API28 matrix jobs were still queued or in progress at the last check.",
-          "The follow-up source commit 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af addresses only the test evidence handoff. KF01 remains inactive; all seven project blockers remain unchanged.",
-          "A later matrix check showed recognition-frozen and camera-runtime-v1 also completed with failed runtime classifications; empty-home-v2 was still in progress and login-v2, data-sanitization, fish-guide-v1, and optional runtime-parity remained queued. This run never produced KF00 normal-home screenshot/responsive evidence."
-        ],
-        "remediation_commit": "5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af"
+        "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
+        "physical_device": "NOT_RUN"
       },
       "source_baseline_resyncs": [
         {
@@ -1843,6 +1822,15 @@
           "source_sha": "5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af",
           "current_work_exact_head": "5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af",
           "scope": "Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, and Project Master validation passed. Work state validation rejected the updated FishPhotoRendererRuntimeTest path because source_sha still pointed to 5a43d6e. The source pointer is being synchronized to f37ba9a; no KF01 source or production page was changed."
+        },
+        {
+          "recorded_at": "2026-12-13T19:46:46+08:00",
+          "commit_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
+          "admission_run_id": 49099436171,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+          "current_work_exact_head": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+          "scope": "Exact Main baseline admission passed before the runtime matrix. KF01 remains inactive."
         }
       ],
       "runtime_dispatches": [
@@ -1955,8 +1943,129 @@
           "cancellation_reason": "The runtime workflow-run triggered for checkpoint 074ddef was cancelled when Main advanced to f37ba9a; the superseded source 5a43d6e had already failed its generic Android test-APK compile at run 49096232511. No runtime test or visual evidence was produced by this run.",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T19:46:46+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49099436171,
+          "request_commit_head": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
+          "target_source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+          "runtime_run_id": 49099464129,
+          "runtime_run_status": "COMPLETED_BUILD_PASS_WITH_RECORDED_BASELINE_RUNTIME_FAILURES; KF00_SCREENSHOT_HANDSHAKE_BLOCKED",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
-      ]
+      ],
+      "kf00_runtime_attempt_history": [
+        {
+          "runtime_run_id": 49092765253,
+          "request_head_sha": "5f270c41cf60f52267d073153e972a743ad667d9",
+          "admission_run_id": 49092736525,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "IN_PROGRESS_REQUIRED_MATRIX; NORMAL_HOME_EVIDENCE_HANDOFF_FAILED; GEMINI_HOME_V2_SEEDED_PHOTO_RENDER_TIMEOUT; RECOGNITION_FROZEN_AND_CAMERA_RUNTIME_FAILED; EMPTY_HOME_IN_PROGRESS",
+          "gates": {
+            "normal-home-v1": "FAIL_POST_TEST_EVIDENCE_HANDOFF_RUN_AS_UNKNOWN_PACKAGE",
+            "gemini-home-v2": "FAIL_TEST_SEEDED_FISH_PHOTO_RENDER_TIMEOUT",
+            "recognition-frozen": "FAIL_RUNTIME_GATE_CLASSIFICATION",
+            "camera-runtime-v1": "FAIL_RUNTIME_GATE_CLASSIFICATION",
+            "empty-home-v2": "IN_PROGRESS_AT_LAST_CHECK",
+            "login-v2": "QUEUED_AT_LAST_CHECK",
+            "data-sanitization": "QUEUED_AT_LAST_CHECK",
+            "fish-guide-v1": "QUEUED_AT_LAST_CHECK",
+            "runtime-parity": "OPTIONAL_QUEUED_AT_LAST_CHECK"
+          },
+          "fish_photo_renderer_module_test": {
+            "status": "PASS",
+            "cases": 3,
+            "case_names": [
+              "realBitmapCropRetainsBoxUsesTargetAspectAndCacheIsStable",
+              "noBoxUsesOpaqueSameSourceFallbackAtExactRatio",
+              "labelledLandscapeAndPortraitFishBitmapsRenderWithoutLosingTheirBoxes"
+            ]
+          },
+          "failure": {
+            "phase": "RUNTIME_EVIDENCE_HANDOFF",
+            "step": "Run FishPhotoRendererRuntimeTest in its owning module",
+            "classification": "BLOCKED_INFRA",
+            "reason": "normal-home: after the three owning-module renderer tests passed, Gradle removed the instrumentation package before the workflow's run-as evidence pull. Separately, gemini-home-v2 timed out waiting for seeded fish photo rendered; recognition-frozen and camera-runtime-v1 later failed their runtime classifications. Remaining jobs were not complete at last check."
+          },
+          "gemini_home_failure": {
+            "phase": "RUNTIME_TEST",
+            "classification": "FAIL_TEST",
+            "reason": "GeminiHomeDeviceMatrixTest.capturesProductionHomeForRepresentativeDevice timed out waiting for seeded fish photo rendered; production screenshot and visual comparison did not complete."
+          },
+          "visual_evidence": "NOT_GENERATED_FOR_KF00_NORMAL_HOME; NO_VISUAL_PASS_CLAIMED",
+          "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
+          "findings": [
+            "The exact checkpoint Admission run 49092736525 passed for source b2e73cc6fa65ba5fb419ab354bdd60e32bf79401 at checkpoint 5f270c41cf60f52267d073153e972a743ad667d9.",
+            "Android CI build job passed. FishPhotoRendererRuntimeTest completed with 3/3 cases passing.",
+            "normal-home-v1 stopped after module tests during post-test evidence collection; its unified runtime harness did not start and no KF00 production screenshots, geometry comparison, or responsive evidence were produced.",
+            "gemini-home-v2 ran and failed its seeded-fish rendering wait assertion. Other required API28 matrix jobs were still queued or in progress at the last check.",
+            "The follow-up source commit 5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af addresses only the test evidence handoff. KF01 remains inactive; all seven project blockers remain unchanged.",
+            "A later matrix check showed recognition-frozen and camera-runtime-v1 also completed with failed runtime classifications; empty-home-v2 was still in progress and login-v2, data-sanitization, fish-guide-v1, and optional runtime-parity remained queued. This run never produced KF00 normal-home screenshot/responsive evidence."
+          ],
+          "remediation_commit": "5a43d6ecbc3e5d9622ba76c99c9a928a2b01a0af"
+        },
+        {
+          "runtime_run_id": 49099464129,
+          "request_head_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
+          "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+          "admission_run_id": 49099436171,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "overall_status": "BUILD_PASS; REQUIRED_RUNTIME_MATRIX_BASELINE_FAILURES_RECORDED; KF00_SCREENSHOT_NOT_EXPORTED",
+          "gates": {
+            "normal-home-v1": "FAIL_EVIDENCE: legacy structural anchor validator reports card exterior covered at left_outside",
+            "recognition-frozen": "FAIL_TEST: instrumentation requested absent GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json",
+            "gemini-home-v2": "FAIL_TEST: responsive 8-size Compose matrix and frozen background hash passed; M07 screenshot test blocked by orphan host adb .done handshake after all three screenshot sources were captured",
+            "camera-runtime-v1": "FAIL_TEST: CameraX READY timed out with provider=false/previewStreaming=false/imageCaptureReady=false; guide responsive test had one undisplayed component at line 340",
+            "empty-home-v2": "FAIL_EVIDENCE: runtime contract and responsive tests passed; legacy evidence gate failed after canonical capture",
+            "login-v2": "FAIL_TEST: Compose performScrollTo() failed",
+            "data-sanitization": "PASS",
+            "fish-guide-v1": "FAIL_TEST: Semantic Node has no parent layout with a Scroll SemanticsAction",
+            "runtime-parity": "PASS"
+          },
+          "targeted_checks": {
+            "build": "PASS: Debug/Release APK and androidTest APK compiled",
+            "source_unit_tests": "PASS: all build-matrix module test tasks",
+            "lint": "PASS",
+            "gemini_responsive": "PASS: eight viewport profiles and configured font scales",
+            "kf00_frozen_background_hash": "PASS",
+            "fish_photo_renderer": "PASS: 3/3"
+          },
+          "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
+          "physical_device": "NOT_RUN"
+        }
+      ],
+      "baseline_runtime_matrix": {
+        "runtime_run_id": 49099464129,
+        "request_head_sha": "7ab054b5a8c23c5c5a16f3a5b46cbea49aec278b",
+        "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+        "admission_run_id": 49099436171,
+        "admission": "CONTROL_PLANE_ADMISSION=PASS",
+        "overall_status": "BUILD_PASS; REQUIRED_RUNTIME_MATRIX_BASELINE_FAILURES_RECORDED; KF00_SCREENSHOT_NOT_EXPORTED",
+        "gates": {
+          "normal-home-v1": "FAIL_EVIDENCE: legacy structural anchor validator reports card exterior covered at left_outside",
+          "recognition-frozen": "FAIL_TEST: instrumentation requested absent GuestCatchRepositoryRuntimeTest, MultiContourRevealTest, SpeciesNameRevealTest and detector/golden_cases.json",
+          "gemini-home-v2": "FAIL_TEST: responsive 8-size Compose matrix and frozen background hash passed; M07 screenshot test blocked by orphan host adb .done handshake after all three screenshot sources were captured",
+          "camera-runtime-v1": "FAIL_TEST: CameraX READY timed out with provider=false/previewStreaming=false/imageCaptureReady=false; guide responsive test had one undisplayed component at line 340",
+          "empty-home-v2": "FAIL_EVIDENCE: runtime contract and responsive tests passed; legacy evidence gate failed after canonical capture",
+          "login-v2": "FAIL_TEST: Compose performScrollTo() failed",
+          "data-sanitization": "PASS",
+          "fish-guide-v1": "FAIL_TEST: Semantic Node has no parent layout with a Scroll SemanticsAction",
+          "runtime-parity": "PASS"
+        },
+        "targeted_checks": {
+          "build": "PASS: Debug/Release APK and androidTest APK compiled",
+          "source_unit_tests": "PASS: all build-matrix module test tasks",
+          "lint": "PASS",
+          "gemini_responsive": "PASS: eight viewport profiles and configured font scales",
+          "kf00_frozen_background_hash": "PASS",
+          "fish_photo_renderer": "PASS: 3/3"
+        },
+        "visual_evidence": "NOT_GENERATED: M07 stopped on external host handshake before screenshot export; no visual pass claimed",
+        "physical_device": "NOT_RUN"
+      }
     },
     "source_baseline_resyncs": [
       {
@@ -2431,6 +2540,14 @@
         "status": "CANCELLED_BEFORE_JOBS",
         "evidence": "No runtime jobs or visual evidence were produced.",
         "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097951409"
+      },
+      "test_handoff_fix": {
+        "source_commit_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
+        "changed_path": "app/src/androidTest/java/com/yujian/ai/ui/home/GeminiHomeDeviceMatrixTest.kt",
+        "scope": "Removed only the unsupported external host .request/.done wait and two call sites; retained all UiAutomation, adb screencap, PixelCopy captures, dimension/decode/black-edge checks and report evidence.",
+        "production_behavior_changed": false,
+        "baseline_run_id": 49099464129,
+        "baseline_result": "GeminiHomeDeviceMatrixTest timed out before assertion sequence because no CI host listener wrote .done."
       }
     }
   }
