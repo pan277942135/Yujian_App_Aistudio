@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_DEVICE_MATRIX_ADMISSION_PENDING",
+  "stage": "KF00_CAROUSEL_EVIDENCE_FIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
-  "checkpoint_updated_at": "2026-12-13T15:01:53+08:00",
-  "next_action": "Main is at 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c. Admission run 49079287846 failed because the canonical dispatcher scripts/run_android_runtime_gate.sh differed from control_plane_revision 5cfbb55. Its exact frozen bytes have been restored; M07 setup/arguments now live in the existing instrumentation helper and KF00-specific gate. Sync source_sha/current_work.exact_head to 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c, then require a fresh CONTROL_PLANE_ADMISSION=PASS before any new exact-head runtime work. Prior run 49076540834 targets source 23b3c6d and lacks the device matrix; its normal-home gate failed because the configured FishPhotoRendererRuntimeTest class is absent, while Gemini was still running at checkpoint. KF00 remains unverified; KF01 stays inactive.",
+  "source_sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+  "checkpoint_updated_at": "2026-12-13T15:07:43+08:00",
+  "next_action": "Main is at 209383a6d32c93182bf1fbdef5c963364b48d5ed. The KF00 evidence validator now treats catch_count=0 as an empty-state case requiring page_count=0, EMPTY_STATE_PASS, and no selected catch; mappings for 1/2/3/10 real catches remain fully required. Admission run 49079816019 passed for prior source 9dc3884, but this validator change requires source_sha/current_work.exact_head resync and a fresh Admission before runtime. Prior-source run 49076540834 ran responsive/background instrumentation successfully and captured screenshots, then failed evidence because the validator incorrectly required positive-page mappings for zero catches; normal-home-v1 separately failed on the absent FishPhotoRendererRuntimeTest class. KF00 geometry/full-matrix PASS is not claimed; KF01 remains inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+    "exact_head": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
     "status": "RUNNING",
-    "stage": "KF00_DEVICE_MATRIX_ADMISSION_PENDING"
+    "stage": "KF00_CAROUSEL_EVIDENCE_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1061,23 +1061,33 @@
           "android_runtime": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED",
           "gates": {
             "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
-            "recognition-frozen": "QUEUED",
+            "recognition-frozen": "IN_PROGRESS",
             "empty-home-v2": "QUEUED",
-            "gemini-home-v2": "IN_PROGRESS",
+            "gemini-home-v2": "FAIL_EVIDENCE_EMPTY_CAROUSEL_VALIDATOR_MISMATCH",
             "login-v2": "QUEUED",
             "data-sanitization": "QUEUED",
             "camera-runtime-v1": "QUEUED",
             "runtime-parity": "QUEUED_OPTIONAL",
             "fish-guide-v1": "QUEUED"
           },
-          "visual_evidence": "NOT_GENERATED",
+          "visual_evidence": "PRODUCTION_SCREENSHOTS_CAPTURED_GEOMETRY_NOT_RUN",
           "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
           "findings": [
-            "The run targets state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d; it does not include the later M07 device-matrix gate.",
-            "Build passed. normal-home-v1 failed because its configured FishPhotoRendererRuntimeTest class cannot be loaded; this legacy gate reference was preserved and not skipped.",
-            "gemini-home-v2 was still in progress; other required matrix gates were queued at this checkpoint.",
-            "No final KF00 screenshot/geometry result was available at this checkpoint."
-          ]
+            "Run 49076540834 used request head 9d1d003 and source 23b3c6d; it predates the M07 device-matrix wiring.",
+            "Gemini responsive/background instrumentation passed; all three emulator-profile screenshots were captured, but geometry comparison did not run because the evidence validator falsely treated the valid zero-catch empty-state report as a mapping failure.",
+            "The validator correction preserves the positive-count click and previous/next mapping checks and validates the zero-count empty-state fields.",
+            "normal-home-v1 failed because FishPhotoRendererRuntimeTest is absent from the instrumentation APK; the reference is preserved and not skipped."
+          ],
+          "gemini_home_v2": {
+            "instrumentation_tests": "PASS",
+            "responsive_profiles": "32 size/font combinations passed",
+            "device_matrix": "NOT_RUN; run source predates M07 gate wiring",
+            "frozen_background_test": "PASS",
+            "evidence_collector": "FAIL_EVIDENCE",
+            "root_cause": "Validator required click_mapping and finite_previous_next_mapping for count=0, although the existing report correctly records the empty state as EMPTY_STATE_PASS. Fixed in 209383a; all positive-count mapping checks remain unchanged.",
+            "production_screenshots": "CAPTURED_1080x2400_1080x2340_720x1280",
+            "geometry_comparison": "NOT_RUN_AFTER_EVIDENCE_VALIDATION_FAILURE"
+          }
         }
       ],
       "kf00_latest_runtime_attempt": {
@@ -1089,23 +1099,33 @@
         "android_runtime": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED",
         "gates": {
           "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
-          "recognition-frozen": "QUEUED",
+          "recognition-frozen": "IN_PROGRESS",
           "empty-home-v2": "QUEUED",
-          "gemini-home-v2": "IN_PROGRESS",
+          "gemini-home-v2": "FAIL_EVIDENCE_EMPTY_CAROUSEL_VALIDATOR_MISMATCH",
           "login-v2": "QUEUED",
           "data-sanitization": "QUEUED",
           "camera-runtime-v1": "QUEUED",
           "runtime-parity": "QUEUED_OPTIONAL",
           "fish-guide-v1": "QUEUED"
         },
-        "visual_evidence": "NOT_GENERATED",
+        "visual_evidence": "PRODUCTION_SCREENSHOTS_CAPTURED_GEOMETRY_NOT_RUN",
         "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
         "findings": [
-          "The run targets state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d; it does not include the later M07 device-matrix gate.",
-          "Build passed. normal-home-v1 failed because its configured FishPhotoRendererRuntimeTest class cannot be loaded; this legacy gate reference was preserved and not skipped.",
-          "gemini-home-v2 was still in progress; other required matrix gates were queued at this checkpoint.",
-          "No final KF00 screenshot/geometry result was available at this checkpoint."
-        ]
+          "Run 49076540834 used request head 9d1d003 and source 23b3c6d; it predates the M07 device-matrix wiring.",
+          "Gemini responsive/background instrumentation passed; all three emulator-profile screenshots were captured, but geometry comparison did not run because the evidence validator falsely treated the valid zero-catch empty-state report as a mapping failure.",
+          "The validator correction preserves the positive-count click and previous/next mapping checks and validates the zero-count empty-state fields.",
+          "normal-home-v1 failed because FishPhotoRendererRuntimeTest is absent from the instrumentation APK; the reference is preserved and not skipped."
+        ],
+        "gemini_home_v2": {
+          "instrumentation_tests": "PASS",
+          "responsive_profiles": "32 size/font combinations passed",
+          "device_matrix": "NOT_RUN; run source predates M07 gate wiring",
+          "frozen_background_test": "PASS",
+          "evidence_collector": "FAIL_EVIDENCE",
+          "root_cause": "Validator required click_mapping and finite_previous_next_mapping for count=0, although the existing report correctly records the empty state as EMPTY_STATE_PASS. Fixed in 209383a; all positive-count mapping checks remain unchanged.",
+          "production_screenshots": "CAPTURED_1080x2400_1080x2340_720x1280",
+          "geometry_comparison": "NOT_RUN_AFTER_EVIDENCE_VALIDATION_FAILURE"
+        }
       },
       "source_baseline_resyncs": [
         {
@@ -1261,6 +1281,15 @@
           "source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
           "current_work_exact_head": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
           "scope": "Admission stopped on a canonical control-plane script changed after the frozen revision; restored that script to the exact control_plane_revision bytes."
+        },
+        {
+          "recorded_at": "2026-12-13T15:07:43+08:00",
+          "commit_sha": "6412f4d11c6ba96cd709ea378033bcdc3a0c1bc9",
+          "admission_run_id": 49079816019,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+          "current_work_exact_head": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+          "scope": "State-only checkpoint Admission after restoring the canonical dispatcher; validator correction at 209383a was committed afterward and needs a fresh Admission."
         }
       ],
       "runtime_dispatches": [
@@ -1293,6 +1322,17 @@
           "target_source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
           "runtime_run_id": 49079287879,
           "runtime_run_status": "NOT_STARTED_ADMISSION_FAILED_NO_JOBS",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T15:07:43+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49079816019,
+          "request_commit_head": "6412f4d11c6ba96cd709ea378033bcdc3a0c1bc9",
+          "target_source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+          "runtime_run_id": 49079815985,
+          "runtime_run_status": "PENDING_NO_JOBS_AT_CHECKPOINT",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
@@ -1529,8 +1569,51 @@
           "reason": "Canonical dispatcher mismatch; corrected by restoring the frozen file bytes."
         },
         "admission_attempt": {
+          "run_id": 49079816019,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "reason": "Exact-head Admission passed after restoring scripts/run_android_runtime_gate.sh byte-for-byte to control_plane_revision 5cfbb55."
+        },
+        "android_ci_revalidation_run_id": 49079815985,
+        "runtime_status": "PENDING_NO_JOBS_AT_CHECKPOINT",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      },
+      {
+        "recorded_at": "2026-12-13T15:07:43+08:00",
+        "previous_source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+        "synchronized_source_sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+        "observed_main_head": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+        "source_change_set": [
+          {
+            "sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+            "message": "test(kf00): validate empty carousel state contract",
+            "files": [
+              "scripts/android_runtime/validate_kf00_visual_runtime_evidence.py"
+            ]
+          }
+        ],
+        "trigger_commit": {
+          "sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+          "message": "test(kf00): validate empty carousel state contract",
+          "changed_file_count": 1,
+          "files": [
+            "scripts/android_runtime/validate_kf00_visual_runtime_evidence.py"
+          ],
+          "change_summary": [
+            "Validate the zero-catch test report against its existing EMPTY_STATE_PASS empty-state contract.",
+            "Keep PASS checks for click and finite previous/next mappings on every positive catch count.",
+            "No tests were skipped or weakened; no production behavior changed."
+          ]
+        },
+        "prior_runtime_dispatch": {
+          "run_id": 49079815985,
+          "request_head_sha": "6412f4d11c6ba96cd709ea378033bcdc3a0c1bc9",
+          "target_source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+          "status": "PENDING_NO_JOBS_AT_CHECKPOINT"
+        },
+        "admission_attempt": {
           "result": "PENDING_SOURCE_SHA_RESYNC",
-          "reason": "Main source changes are synchronized to 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c; rerun CONTROL_PLANE_ADMISSION and require PASS before dispatching the exact-head Android runtime."
+          "reason": "Synchronize source_sha/current_work.exact_head to 209383a6d32c93182bf1fbdef5c963364b48d5ed; rerun CONTROL_PLANE_ADMISSION and require PASS before the exact-head runtime run."
         },
         "android_ci_revalidation_run_id": null,
         "runtime_status": "PENDING_RE_ADMISSION",
