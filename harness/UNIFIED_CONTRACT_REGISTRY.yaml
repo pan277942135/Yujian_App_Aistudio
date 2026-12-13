@@ -3318,6 +3318,34 @@ gate_contracts:
     - evidence
     - apk_provenance
     exact_sha_required: true
+  G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1:
+    purpose: Exact-head SlimSAM recognition-chain performance work that separates real encoder inference from
+      audit overhead, adds deterministic model prewarm, quantifies ORT/XNNPACK/thread candidates on the same
+      model and tensor, removes redundant mask re-encoding on the FishPath handoff, and proves no quality
+      regression against frozen photos. Device-only A/B items remain DEVICE_AB_REQUIRED without ARM64 evidence.
+    contract_refs:
+    - FC-recognition_flow_v1_2
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - STATE-EVIDENCE-PROVENANCE
+    acceptance_domains:
+    - stage_timing
+    - model_prewarm
+    - session_reuse
+    - ort_version_ab
+    - provider_registration
+    - thread_policy
+    - mask_quality
+    - fishpath_handoff
+    - recognition_invariance
+    - memory
+    - build
+    - unit_test
+    - lint
+    - runtime
+    - evidence
+    - apk_provenance
+    exact_sha_required: true
   G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1:
     purpose: Exact-head local SlimSAM BBOX-to-mask implementation, immutable model/license provenance, verified
       ONNX signatures and CPU smoke, photo preprocessing/coordinate mapping, real-photo outputs, session lifecycle
@@ -4035,6 +4063,15 @@ task_contract_bindings:
     - STATE-EVIDENCE-PROVENANCE
     gate_id: null
     phase: P3
+  YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1:
+    contract_refs:
+    - FC-recognition_flow_v1_2
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - STATE-EVIDENCE-PROVENANCE
+    - G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1
+    gate_id: G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1
+    phase: P6
   YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
     contract_refs:
     - FC-home_normal_v1
@@ -4461,8 +4498,8 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 93
-  gate_count: 49
+  task_count: 94
+  gate_count: 50
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99
   last_synced_phase_task_state_machine_sha: ccaa19c50b2997352a181e64ffc25b5672bd2c87

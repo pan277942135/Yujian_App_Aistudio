@@ -784,6 +784,32 @@ tasks:
     - complete_sha256_zip_and_exact_main_delivery
     completion: KF01 V2.3 is delivered as independently editable design assets, deterministic composition, eight responsive previews, and Android/Camerax handoff evidence. This is asset/design scope only; production screen, CameraX business code, model, backend, database, APK, and runtime acceptance remain unchanged and unclaimed.
     human_required: false
+  YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1:
+    phase: P6
+    priority: P0
+    owner: Work
+    task_contract: harness/task_contracts/YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1.md
+    feature_refs:
+    - recognition_flow_v1_2
+    journey_refs:
+    - J05-J10
+    depends_on:
+    - YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1
+    evidence_required:
+    - encoder_native_inference_timing_separated_from_audit
+    - detector_and_classifier_prewarm_state_machine_without_ui_thread_block
+    - ort_version_ab_same_model_input_threads
+    - xnnpack_provider_registration_and_geometry_quality
+    - encoder_thread_count_ab_2_4_6
+    - full_chain_stage_timing_with_receipt_and_evidence_intact
+    - mask_ready_to_fishpath_ready_handoff_without_reencoding
+    - seven_item_quality_regression_against_frozen_photos
+    - device_ab_marked_when_arm64_confirmation_missing
+    completion: Optimize the existing SlimSAM recognition chain without changing models, tensor schema, quality gates or business flow. Separate real inference time from audit overhead, add deterministic model prewarm, quantify ORT/XNNPACK/thread candidates, remove redundant mask re-encoding on the FishPath handoff, and keep every trusted identity, timeout, poison-recovery and Evidence path intact. Device-dependent A/B items stay marked DEVICE_AB_REQUIRED until real ARM64 evidence exists.
+    human_required: false
   YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
     phase: P6
     priority: P0
