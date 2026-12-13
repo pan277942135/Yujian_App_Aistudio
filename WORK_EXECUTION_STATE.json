@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_CAROUSEL_EVIDENCE_FIX_ADMISSION_PENDING",
+  "stage": "KF00_LATEST_MAIN_SOURCE_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
-  "checkpoint_updated_at": "2026-12-13T15:07:43+08:00",
-  "next_action": "Main is at 209383a6d32c93182bf1fbdef5c963364b48d5ed. The KF00 evidence validator now treats catch_count=0 as an empty-state case requiring page_count=0, EMPTY_STATE_PASS, and no selected catch; mappings for 1/2/3/10 real catches remain fully required. Admission run 49079816019 passed for prior source 9dc3884, but this validator change requires source_sha/current_work.exact_head resync and a fresh Admission before runtime. Prior-source run 49076540834 ran responsive/background instrumentation successfully and captured screenshots, then failed evidence because the validator incorrectly required positive-page mappings for zero catches; normal-home-v1 separately failed on the absent FishPhotoRendererRuntimeTest class. KF00 geometry/full-matrix PASS is not claimed; KF01 remains inactive.",
+  "source_sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
+  "checkpoint_updated_at": "2026-12-13T15:15:38+08:00",
+  "next_action": "Source pointer is synchronized to latest verified Main code source b7578970 after the intervening Orb V3 asset/renderer migration commits eecf0fb and b757897. These commits are outside KF00/KF01 page scope; preserve them and their records. Run fresh exact-head CONTROL_PLANE_ADMISSION on this state-only checkpoint. If PASS, run KF00 runtime gates at source b757897, including the required M07 matrix, then geometry and all remaining production QA. Keep KF01 inactive until KF00 PASS.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+    "exact_head": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
     "status": "RUNNING",
-    "stage": "KF00_CAROUSEL_EVIDENCE_FIX_ADMISSION_PENDING"
+    "stage": "KF00_LATEST_MAIN_SOURCE_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1225,6 +1225,44 @@
           "runtime_status": "PENDING_RE_ADMISSION",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T15:15:38+08:00",
+          "previous_source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+          "synchronized_source_sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
+          "observed_main_head": "75b9042bd3d01a33af23919d91eacd7581bceaec",
+          "source_change_set": [
+            {
+              "sha": "eecf0fb3e536483e8f9390529cf6814add1e7e14",
+              "message": "feat(orb-v3): migrate AI-Orb-Demo Tab3 volume + transition assets (35 WebP + contracts + fonts)",
+              "changed_file_count": 61,
+              "scope_classification": "Other project: independent Orb V3 assets/contracts/fonts; no KF00/KF01 production page files."
+            },
+            {
+              "sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
+              "message": "G02: independent GLES3 host + GL_TEXTURE_3D 32-slice upload evidence",
+              "changed_file_count": 68,
+              "scope_classification": "Other project: Orb V3 renderer/debug probe/evidence; no KF00/KF01 production page files."
+            }
+          ],
+          "admission_attempt": {
+            "run_id": 49080265835,
+            "result": "CONTROL_PLANE_ADMISSION=FAIL",
+            "reason": "source_sha/current_work.exact_head at 209383 lagged the latest code source by two Main commits; syncing pointers only to b757897 before re-admission.",
+            "control_plane_scope": "Source pointer synchronization only; preserve Orb V3 commits, historical execution records, project blockers, and KF01 inactive status."
+          },
+          "runtime_revalidation": {
+            "run_id": 49080215673,
+            "status": "CANCELLED_BY_SUPERSEDING_MAIN_CHECKPOINT",
+            "evidence": "GitHub Actions run cancelled after state checkpoint 75b9042 was pushed; no runtime result."
+          },
+          "runtime_followup": {
+            "run_id": 49080265786,
+            "status": "PENDING_NO_JOBS_ADMISSION_FAILED_AT_LAST_CHECK",
+            "evidence": "Triggered by state checkpoint 75b9042; it has no jobs because Admission failed."
+          },
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
       ],
       "admission_history": [
@@ -1290,6 +1328,24 @@
           "source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
           "current_work_exact_head": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
           "scope": "State-only checkpoint Admission after restoring the canonical dispatcher; validator correction at 209383a was committed afterward and needs a fresh Admission."
+        },
+        {
+          "recorded_at": "2026-12-13T15:15:38+08:00",
+          "commit_sha": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
+          "admission_run_id": 49080215701,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "9dc3884fe54bcc8bcf294afab6e46f132f2f16c",
+          "current_work_exact_head": "9dc3884fe54bcc8bcf294afab6e46f132f2f16c",
+          "scope": "Admission at the G02 Main push rejected stale source pointers while two Orb V3 migration commits were present; the runtime run was cancelled by the following Main checkpoint. No KF00/KF01 product page changes were made."
+        },
+        {
+          "recorded_at": "2026-12-13T15:15:38+08:00",
+          "commit_sha": "75b9042bd3d01a33af23919d91eacd7581bceaec",
+          "admission_run_id": 49080265835,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+          "current_work_exact_head": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+          "scope": "Admission reported product/contract paths changed after source_sha. The differences are the two intervening Orb V3 asset/renderer commits eecf0fb and b757897; source pointer is being synchronized to latest Main code source without altering those files or any blockers."
         }
       ],
       "runtime_dispatches": [
@@ -1332,7 +1388,29 @@
           "request_commit_head": "6412f4d11c6ba96cd709ea378033bcdc3a0c1bc9",
           "target_source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
           "runtime_run_id": 49079815985,
-          "runtime_run_status": "PENDING_NO_JOBS_AT_CHECKPOINT",
+          "runtime_run_status": "CANCELLED_BY_SUPERSEDING_MAIN_PUSH_NO_RUNTIME_EVIDENCE",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T15:15:38+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49080215701,
+          "request_commit_head": "b7578970ad8a11071e1e719d6efe0bfbba3f385d",
+          "target_source_sha": "9dc3884fe54bcc8bcf294afab6e46f132f2f16c",
+          "runtime_run_id": 49080215673,
+          "runtime_run_status": "CANCELLED_BY_SUPERSEDING_MAIN_CHECKPOINT",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T15:15:38+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49080265835,
+          "request_commit_head": "75b9042bd3d01a33af23919d91eacd7581bceaec",
+          "target_source_sha": "209383a6d32c93182bf1fbdef5c963364b48d5ed",
+          "runtime_run_id": 49080265786,
+          "runtime_run_status": "PENDING_NO_JOBS_ADMISSION_FAILED",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
