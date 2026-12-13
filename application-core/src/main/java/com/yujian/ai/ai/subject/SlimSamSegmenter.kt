@@ -20,6 +20,7 @@ import com.yujian.ai.ai.RecognitionRuntimeModelIdentity
 import com.yujian.ai.ai.RecognitionTensorContentHash
 import com.yujian.ai.ai.RecognitionModelThreadPolicy
 import com.yujian.ai.ai.RecognitionAttemptFailureCode
+import com.yujian.ai.core.BuildConfig
 import com.yujian.ai.ai.RecognitionAttemptNativeTimeoutException
 import com.yujian.ai.ai.RecognitionNativeRunDeadlineGuard
 import com.yujian.ai.recognition.domain.isSha256
@@ -66,6 +67,20 @@ class SlimSamSegmenter(
 ) : AutoCloseable {
 
     private var environment: OrtEnvironment? = null
+
+    /**
+     * ORT version reported by the native library that is actually loaded in this process.
+     *
+     * P1 identity: every runtime identity and timing event stamps this value, so an A/B result
+     * can only ever be labelled with the version that really ran. It is read from
+     * `OrtEnvironment.getVersion()` rather than a constant, because a constant is exactly the
+     * silent label drift the ORT matrix cannot afford: a candidate APK built with
+     * `-PyujianOrtVersion=1.31.1` would otherwise still report `1.29.0` unless someone
+     * remembered to edit a Kotlin line.
+     */
+    @Volatile
+    private var ortRuntimeVersion: String = ORT_VERSION_UNRESOLVED
+
     private val tuning = SlimSamTuning.load(context)
     private val threadAllocation = RecognitionModelThreadPolicy.allocate(
         visionThreadCap = tuning.visionThreadCap,
@@ -275,11 +290,38 @@ class SlimSamSegmenter(
 
     @Synchronized
     fun initializeOrtEnvironment() {
-        if (environment != null) return
+        if (environment != null) {
+            resolveOrtRuntimeVersion()
+            return
+        }
         try {
             environment = OrtEnvironment.getEnvironment()
+            resolveOrtRuntimeVersion()
         } catch (error: Throwable) {
             throw SlimSamModelException("ORT_INITIALIZATION_FAILED", "ONNX Runtime environment initialization failed", "ORT_INITIALIZATION", error)
+        }
+    }
+
+    /**
+     * Read the ORT version from the loaded native library and record any disagreement with the
+     * version this APK was built against. A mismatch is logged and kept on the instance so it can
+     * be surfaced in evidence; it is never silently corrected to the declared value.
+     */
+    private fun resolveOrtRuntimeVersion() {
+        val resolved = runCatching { environment?.version }.getOrNull()
+        if (resolved.isNullOrBlank()) {
+            ortRuntimeVersion = ORT_VERSION_UNRESOLVED
+            return
+        }
+        ortRuntimeVersion = resolved
+        observedRuntimeVersion = resolved
+        val declared = BuildConfig.ORT_VERSION_DECLARED
+        if (resolved != declared) {
+            Log.e(
+                TAG,
+                "ORT_VERSION_IDENTITY_MISMATCH declared=$declared runtime=$resolved " +
+                    "apkVersion=${BuildConfig.VERSION_NAME} source=${BuildConfig.SOURCE_REVISION}",
+            )
         }
     }
 
@@ -1831,7 +1873,7 @@ class SlimSamSegmenter(
                 imageId = identity?.imageId.orEmpty(),
                 photoSha256 = identity?.photoSha256.orEmpty(),
                 modelSha256 = modelSha256,
-                ortVersion = ORT_VERSION,
+                ortVersion = ortRuntimeVersion,
                 runOptionsId = runOptionsId,
                 activeNativeRunCount = activeNativeRuns,
                 nodeName = nodeName,
@@ -1954,7 +1996,7 @@ class SlimSamSegmenter(
                 )
                 Log.i(TAG, "SLIMSAM_NATIVE_LIFECYCLE event=$event runOptionsId=$runOptionsId " +
                     "attemptId=${identity?.attemptId.orEmpty()} sessionId=${identity?.sessionId.orEmpty()} " +
-                    "modelSha256=${modelSha256.orEmpty()} ortVersion=$ORT_VERSION detail=${detail.orEmpty()}")
+                    "modelSha256=${modelSha256.orEmpty()} ortVersion=$ortRuntimeVersion detail=${detail.orEmpty()}")
             }
             runCatching { SlimSamNativeRunExecutors.eventLogging.execute(logEvent) }
                 .onFailure { logEvent.run() }
@@ -2012,7 +2054,7 @@ class SlimSamSegmenter(
         preprocessVersion = preprocessVersion,
         postprocessVersion = SLIMSAM_OUTPUT_VALIDATION_VERSION,
         runtimeName = "ONNX Runtime Android",
-        runtimeVersion = ORT_VERSION,
+        runtimeVersion = ortRuntimeVersion,
         executionProvider = "CPU",
         modelSessionId = sessionId,
     ).also { require(it.isValid()) { "SLIMSAM_MODEL_IDENTITY_INVALID:$modelId" } }
@@ -2145,14 +2187,29 @@ class SlimSamSegmenter(
         val VISION_INPUT_SHAPE = listOf(1, 3, 1024, 1024)
         const val MODEL_VERSION = "cce23c7b+cb90b279-v1"
         /**
-     * ORT version stamped into every SlimSAM runtime event.
+     * ORT version this APK was built against, injected from the Gradle property
+     * `yujianOrtVersion`.
      *
-     * Kept as a constant rather than read reflectively: the runtime class reports its own version,
-     * but a mismatch here is exactly the kind of silent label drift an A/B must not have. When
-     * building the P1-02 candidate (`-PyujianOrtVersion=1.31.1`), change this single line in the
-     * same commit so the recorded `ortVersion` matches the native library that actually ran.
+     * This is only the declared side of the identity check. Anything recorded as having actually
+     * run must use `ortRuntimeVersion`, which reads the loaded native library; the two disagreeing
+     * is precisely the failure mode the P1-02 matrix has to catch, so neither side is allowed to
+     * overwrite the other.
      */
-    const val ORT_VERSION = "1.29.0"
+    val ORT_VERSION: String get() = BuildConfig.ORT_VERSION_DECLARED
+        /** Placeholder used before the native library reports its version. */
+        const val ORT_VERSION_UNRESOLVED = "UNRESOLVED"
+
+        /**
+         * Last ORT version observed from the loaded native library.
+         *
+         * Kept at companion level so evidence assembly can state the runtime that produced an
+         * archive without reaching into a live segmenter instance. It stays [ORT_VERSION_UNRESOLVED]
+         * until a session actually initializes the environment, which is the honest value for a
+         * build where ORT was never touched.
+         */
+        @Volatile
+        var observedRuntimeVersion: String = ORT_VERSION_UNRESOLVED
+            private set
         const val PREPROCESSING_VERSION = "hf-sam-pixel-center-bilinear-rgb1024-v1"
         const val SLIMSAM_OUTPUT_VALIDATION_VERSION = "slimsam-output-validation-v1"
         const val EMBEDDING_CACHE_BYTES = 8L * 1024L * 1024L

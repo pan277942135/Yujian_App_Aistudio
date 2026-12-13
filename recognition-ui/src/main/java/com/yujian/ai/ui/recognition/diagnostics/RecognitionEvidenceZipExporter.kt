@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
+import com.yujian.ai.ai.subject.SlimSamSegmenter
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -270,6 +271,9 @@ object RecognitionEvidenceZipExporter {
                     .put("installedApks", buildInfo.optJSONObject("installedApks") ?: JSONObject())
                     .put("buildType", BuildConfig.BUILD_TYPE)
                     .put("appVersion", BuildConfig.VERSION_NAME)
+                    .put("ortRuntimeVersion", SlimSamSegmenter.observedRuntimeVersion)
+                    .put("ortDeclaredVersion", SlimSamSegmenter.ORT_VERSION)
+                    .put("ortVersionIdentity", ortVersionIdentity())
                     .put("deviceModel", Build.MODEL)
                     .put("androidVersion", Build.VERSION.RELEASE)
                     .put("apiLevel", Build.VERSION.SDK_INT)
@@ -912,8 +916,26 @@ object RecognitionEvidenceZipExporter {
             .put("buildType", BuildConfig.BUILD_TYPE)
             .put("appVersion", BuildConfig.VERSION_NAME)
             .put("buildTimestampUtc", BuildConfig.BUILD_TIMESTAMP_UTC)
+            .put("ortRuntimeVersion", SlimSamSegmenter.observedRuntimeVersion)
+            .put("ortDeclaredVersion", SlimSamSegmenter.ORT_VERSION)
+            .put("ortVersionIdentity", ortVersionIdentity())
             .put("installedApks", JSONObject().put("base", installed.optJSONObject("base")).put("splits", splitArray))
             .put("modelAssets", if (assets.length() == 0) JSONObject().put("status", "NOT_RECORDED") else JSONObject().put("assets", assets))
+    }
+
+    /**
+     * Whether the ORT version that actually ran matches the one this APK declared.
+     *
+     * "UNRESOLVED" is a distinct outcome from "MISMATCH": it means no session had initialized ORT
+     * when the archive was written, so the ZIP cannot claim either version ran.
+     */
+    private fun ortVersionIdentity(): String {
+        val runtime = SlimSamSegmenter.observedRuntimeVersion
+        return when {
+            runtime == SlimSamSegmenter.ORT_VERSION_UNRESOLVED -> "UNRESOLVED"
+            runtime == SlimSamSegmenter.ORT_VERSION -> "MATCH"
+            else -> "MISMATCH"
+        }
     }
 
     private fun deviceInfoJson(context: Context): JSONObject {

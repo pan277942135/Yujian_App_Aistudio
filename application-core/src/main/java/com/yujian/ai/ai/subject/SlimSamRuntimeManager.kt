@@ -81,7 +81,7 @@ data class SlimSamRuntimeEvent(
     val photoSha256: String = "",
     val modelVersion: String = SlimSamSegmenter.MODEL_VERSION,
     val modelSha256: String? = null,
-    val ortVersion: String = SlimSamSegmenter.ORT_VERSION,
+    val ortVersion: String = SlimSamSegmenter.observedRuntimeVersion,
     val runOptionsId: String? = null,
     val activeNativeRunCount: Int? = null,
     val nodeName: String? = null,

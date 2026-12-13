@@ -20,6 +20,10 @@ val feedbackBaseUrl = validHttpBaseUrl(setting("YUJIAN_FEEDBACK_BASE_URL")) ?: d
 val knowledgeBaseUrl = validHttpBaseUrl(setting("YUJIAN_FISH_KNOWLEDGE_BASE_URL")) ?: feedbackBaseUrl
 val userApiBaseUrl = validHttpBaseUrl(setting("YUJIAN_API_BASE_URL")) ?: feedbackBaseUrl
 val feedbackIngestKey = setting("YUJIAN_FEEDBACK_INGEST_KEY").orEmpty()
+// P1-02 A/B: single source of truth for the ORT artifact version. The same value is stamped
+// into BuildConfig so the runtime can compare the version it actually loaded against the one
+// this build declared, instead of relying on a hand-edited Kotlin constant.
+val ortVersion = providers.gradleProperty("yujianOrtVersion").getOrElse("1.29.0")
 val sourceRevision = providers.environmentVariable("SOURCE_SHA")
     .orElse(providers.environmentVariable("BUILD_SHA"))
     .orElse(providers.environmentVariable("GITHUB_SHA"))
@@ -39,6 +43,7 @@ android {
         buildConfigField("String", "USER_API_BASE_URL", quotedBuildConfig(userApiBaseUrl))
         buildConfigField("int", "VERSION_CODE", "6")
         buildConfigField("String", "VERSION_NAME", "\"2.3.3-orb-wake-v1.1-20261103\"")
+        buildConfigField("String", "ORT_VERSION_DECLARED", quotedBuildConfig(ortVersion))
     }
 
     compileOptions {
@@ -54,7 +59,7 @@ dependencies {
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     // P1-02 A/B hook: production default stays 1.29.0. Build the 1.31.1 candidate with
     // -PyujianOrtVersion=1.31.1 into a separate APK; never load both natives in one process.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:${project.providers.gradleProperty("yujianOrtVersion").getOrElse("1.29.0")}")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:$ortVersion")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
