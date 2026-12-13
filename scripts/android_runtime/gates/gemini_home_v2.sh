@@ -15,6 +15,17 @@ gate_additional_test_classes() {
   "$YUJIAN_ADB_BIN" shell wm size 360x800 >> "$setup_log" 2>&1 || true
   "$YUJIAN_ADB_BIN" shell wm density 160 >> "$setup_log" 2>&1 || true
   gemini_v2_run_seed seedGeminiReferenceGuestHome >> "$setup_log" 2>&1 || true
+  # The seed instrumentation runner may restore API 28 global animation settings.
+  # Reapply and log the frozen deterministic profile immediately before M07.
+  local scale actual
+  for scale in animator_duration_scale transition_animation_scale window_animation_scale; do
+    if ! "$YUJIAN_ADB_BIN" shell settings put global "$scale" 0.0 >> "$setup_log" 2>&1; then
+      printf 'ANIMATION_SCALE_WRITE_FAILED key=%s\n' "$scale" >> "$setup_log"
+      continue
+    fi
+    actual="$("$YUJIAN_ADB_BIN" shell settings get global "$scale" 2>>"$setup_log" | tr -d '\r')"
+    printf 'pre_device_matrix_animation_scale key=%s value=%s\n' "$scale" "$actual" >> "$setup_log"
+  done
   printf '%s\n' 'com.yujian.ai.ui.home.GeminiHomeDeviceMatrixTest'
 }
 
