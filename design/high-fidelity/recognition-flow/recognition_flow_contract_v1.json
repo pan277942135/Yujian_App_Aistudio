@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "package_id": "YUJIAN_RECOGNITION_HIGH_FIDELITY_CONTRACTS_V1",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch_policy": "Design updates are staged on an isolated documentation branch while main has an active KF00 P6 exact-head workflow.",
@@ -114,14 +114,15 @@
     "L1_Core": {
       "status": "RUNNING",
       "responsibilities": [
-        "internal water",
-        "four fish",
-        "aquatic plants",
+        "KF02 existing Orb water",
+        "four existing fish",
+        "existing aquatic plants",
         "refraction",
         "caustics",
-        "subtle bubbles"
+        "existing highlights"
       ],
       "fish_count": 4,
+      "fish_motion": "independent group swim / natural slow",
       "independent_fish_motion_required": true
     },
     "L2_Resident": {
@@ -134,6 +135,7 @@
         "A02_GOLD",
         "C01_CYAN"
       ],
+      "motion_style": "natural water flow / mixed flow",
       "independent_paths_required": true,
       "task_photo_emission": false
     },
@@ -207,5 +209,36 @@
       "T01-T05 original storyboard source",
       "new AI Orb exact source asset and SHA"
     ]
+  },
+  "kf03_design_basis": {
+    "source_of_truth": "KF02 V2.2 frozen page master and its registered layered assets",
+    "relationship": "KF03 is KF02 plus controlled motion on existing approved Orb layers; it is not a new page or a new static visual",
+    "first_frame": "Visually identical to KF02 under the same device, viewport and system-bar conditions",
+    "immutable_page_regions": [
+      "background and environment lighting",
+      "back control, title and status text",
+      "user photo pixels, crop, scale, position",
+      "photo card geometry",
+      "Orb center, diameter, outer silhouette, base material and page placement",
+      "page spacing, shadows, corner radii and visual hierarchy"
+    ],
+    "allowed_motion_regions": [
+      "existing Orb water/refraction/caustics/highlights",
+      "four fish already present in KF02: independent group swim, natural slow pace",
+      "aquatic plants already present in KF02: anchored roots and gentle leaf sway",
+      "five Resident structures already defined in KF02: G01/G02 green, A01/A02 gold, C01 cyan; natural-water mixed flow"
+    ],
+    "no_new_visual_elements": true,
+    "no_new_page_layout": true,
+    "no_standalone_kf03_static_image": true,
+    "source_asset_registration_required": true,
+    "difference_mask_policy": "Only explicitly approved Orb motion regions may differ from KF02; all other page regions remain visually fixed."
+  },
+  "kf03_acceptance": {
+    "first_frame_matches_kf02": true,
+    "only_approved_orb_motion_regions_change": true,
+    "static_page_regions_immutable": true,
+    "no_additional_ui_or_visual_entities": true,
+    "no_task_energy_before_kf04": true
   }
 }
