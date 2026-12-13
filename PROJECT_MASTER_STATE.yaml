@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
+    sha: 4f4d31391f8f3e42cab21ccbd8c22556f61c202a
     admission: PENDING_EXACT_HEAD_ADMISSION
     task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
     scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
@@ -161,7 +161,7 @@ runtime_gates:
       github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097281495
     admission_checkpoint_sha: null
     github_exact_head_admission: NOT_RUN
-    github_exact_head_sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
+    github_exact_head_sha: 4f4d31391f8f3e42cab21ccbd8c22556f61c202a
     github_exact_head_url: null
     previous_synced_exact_head_admission:
       source_sha: f37ba9a8e029074edf50936cb2496f9915aac58f
