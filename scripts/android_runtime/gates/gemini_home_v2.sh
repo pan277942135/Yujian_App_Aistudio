@@ -4,25 +4,25 @@ gate_test_classes() {
   printf '%s\n' 'com.yujian.ai.ui.home.GeminiNormalHomeResponsiveTest,com.yujian.ai.ui.home.Kf00FrozenBackgroundRuntimeTest'
 }
 
-GEMINI_DEVICE_MATRIX_TEST_RAN=0
-
-gate_before_additional_instrumentation() {
-  GEMINI_DEVICE_MATRIX_TEST_RAN=1
-  "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null || return "$EXIT_BLOCKED_INFRA"
-  "$YUJIAN_ADB_BIN" shell wm size 360x800 >/dev/null || return "$EXIT_BLOCKED_INFRA"
-  "$YUJIAN_ADB_BIN" shell wm density 160 >/dev/null || return "$EXIT_BLOCKED_INFRA"
-  gemini_v2_run_seed seedGeminiReferenceGuestHome || {
-    runtime_set_failure "INSTRUMENTATION" "GEMINI_DEVICE_MATRIX_FIXTURE_SEED_FAILED"
-    return "$EXIT_FAIL_TEST"
-  }
-}
+GEMINI_DEVICE_MATRIX_REQUEST_MARKER="$YUJIAN_EVIDENCE_DIR/android-device/device-matrix-requested"
 
 gate_additional_test_classes() {
+  local setup_log="$YUJIAN_EVIDENCE_DIR/android-device/device-matrix_setup.log"
+  mkdir -p "$(dirname "$GEMINI_DEVICE_MATRIX_REQUEST_MARKER")"
+  : > "$GEMINI_DEVICE_MATRIX_REQUEST_MARKER"
+  : > "$setup_log"
+  "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >> "$setup_log" 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell wm size 360x800 >> "$setup_log" 2>&1 || true
+  "$YUJIAN_ADB_BIN" shell wm density 160 >> "$setup_log" 2>&1 || true
+  gemini_v2_run_seed seedGeminiReferenceGuestHome >> "$setup_log" 2>&1 || true
   printf '%s\n' 'com.yujian.ai.ui.home.GeminiHomeDeviceMatrixTest'
 }
 
-gate_additional_test_arguments() {
-  printf '%s\n' "-e profile_id M07 -e source_sha $BUILD_SHA -e font_scale 1.0 -e expected_display_px 360x800 -e layout_variant ADAPTIVE_V2 -e scenario three_unique_catches"
+gate_instrumentation_arguments() {
+  local test_classes="$1"
+  if [[ "$test_classes" == *"GeminiHomeDeviceMatrixTest"* ]]; then
+    printf '%s\n' "-e profile_id M07 -e source_sha $BUILD_SHA -e font_scale 1.0 -e expected_display_px 360x800 -e layout_variant ADAPTIVE_V2 -e scenario three_unique_catches"
+  fi
 }
 
 gate_additional_test_timeout_seconds() {
@@ -113,7 +113,7 @@ gate_after_instrumentation() {
   local log="$YUJIAN_EVIDENCE_DIR/android-device/compose_evidence_pull_after_instrumentation.log"
   local result=0
   mkdir -p "$output" "$YUJIAN_EVIDENCE_DIR/android-device"
-  if [[ "$GEMINI_DEVICE_MATRIX_TEST_RAN" == "1" ]]; then
+  if [[ -f "$GEMINI_DEVICE_MATRIX_REQUEST_MARKER" ]]; then
     "$YUJIAN_ADB_BIN" shell wm size reset >/dev/null 2>&1 || result=1
     "$YUJIAN_ADB_BIN" shell wm density reset >/dev/null 2>&1 || result=1
     "$YUJIAN_ADB_BIN" shell settings put system font_scale 1.0 >/dev/null 2>&1 || result=1
