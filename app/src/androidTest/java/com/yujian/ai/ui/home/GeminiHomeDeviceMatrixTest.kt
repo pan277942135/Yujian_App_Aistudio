@@ -866,28 +866,61 @@ class GeminiHomeDeviceMatrixTest {
     private fun assertScreenshotCapture(capture: ScreenshotCapture, expectedSize: List<Int>) {
         val expectedWidth = expectedSize[0]
         val expectedHeight = expectedSize[1]
+        val wmSize = InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("wm size")
+        val wmSizeOutput = try {
+            FileInputStream(wmSize.fileDescriptor).bufferedReader().use { it.readText() }
+        } finally {
+            wmSize.close()
+        }
+        fun parseSize(label: String): Pair<Int, Int>? =
+            Regex("""(?m)^$label size:\\s*(\\d+)x(\\d+)\\s*$""")
+                .find(wmSizeOutput)
+                ?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+
+        val physicalSize = requireNotNull(parseSize("Physical")) {
+            "wm size did not report physical display dimensions: $wmSizeOutput"
+        }
+        val logicalSize = parseSize("Override") ?: physicalSize
+        assertEquals("effective logical display width matches the selected responsive viewport", expectedWidth, logicalSize.first)
+        assertEquals("effective logical display height matches the selected responsive viewport", expectedHeight, logicalSize.second)
+
         listOf("ui_automation", "adb_screencap", "pixel_copy").forEach { sourceName ->
             val source = requireNotNull(capture.sources.optJSONObject(sourceName)) { "$sourceName screenshot report is missing" }
             assertTrue("$sourceName screenshot was captured", !source.has("error"))
-            assertEquals("$sourceName screenshot width matches physical viewport", expectedWidth, source.optInt("width_px"))
-            assertEquals("$sourceName screenshot height matches physical viewport", expectedHeight, source.optInt("height_px"))
+            val expectedScreenshotSize = if (sourceName == "adb_screencap") physicalSize else logicalSize
+            assertEquals(
+                "$sourceName screenshot width matches its capture coordinate space",
+                expectedScreenshotSize.first,
+                source.optInt("width_px"),
+            )
+            assertEquals(
+                "$sourceName screenshot height matches its capture coordinate space",
+                expectedScreenshotSize.second,
+                source.optInt("height_px"),
+            )
             val file = File(requireNotNull(activeOutput), source.optString("path"))
             val bitmap = BitmapFactory.decodeFile(file.absolutePath)
             assertTrue("$sourceName screenshot is decodable", bitmap != null)
             bitmap?.let { image ->
                 try {
-                val edgeWidth = minOf(2, image.width / 2)
-                val edgeColumns = (0 until edgeWidth) + (image.width - edgeWidth until image.width)
-                val blackPixels = edgeColumns.sumOf { x ->
-                    (0 until image.height).count { y ->
-                        val pixel = image.getPixel(x, y)
-                        android.graphics.Color.red(pixel) < 12 &&
-                            android.graphics.Color.green(pixel) < 12 &&
-                            android.graphics.Color.blue(pixel) < 12
+                    assertEquals("$sourceName bitmap width matches its report", source.optInt("width_px"), image.width)
+                    assertEquals("$sourceName bitmap height matches its report", source.optInt("height_px"), image.height)
+                    val edgeWidth = minOf(2, image.width / 2)
+                    val edgeColumns = (0 until edgeWidth) + (image.width - edgeWidth until image.width)
+                    val blackPixels = edgeColumns.sumOf { x ->
+                        (0 until image.height).count { y ->
+                            val pixel = image.getPixel(x, y)
+                            android.graphics.Color.red(pixel) < 12 &&
+                                android.graphics.Color.green(pixel) < 12 &&
+                                android.graphics.Color.blue(pixel) < 12
+                        }
                     }
-                }
-                val edgePixels = edgeColumns.size * image.height
-                assertTrue("$sourceName has no unexpected full-height black side border", blackPixels.toFloat() / edgePixels < 0.98f)
+                    val edgePixels = edgeColumns.size * image.height
+                    assertTrue(
+                        "$sourceName has no unexpected full-height black side border",
+                        blackPixels.toFloat() / edgePixels < 0.98f,
+                    )
                 } finally {
                     image.recycle()
                 }
