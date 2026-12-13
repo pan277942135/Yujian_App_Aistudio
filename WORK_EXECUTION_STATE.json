@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_FISH_PHOTO_INSTRUMENTATION_ARGUMENT_FIX_ADMISSION_PENDING",
+  "stage": "KF00_REMOTE_IMAGE_RENDER_PROBE_SOURCE_SYNC_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "f37ba9a8e029074edf50936cb2496f9915aac58f",
-  "checkpoint_updated_at": "2026-12-13T18:22:18.502+08:00",
-  "next_action": "Run CONTROL_PLANE_ADMISSION on the next exact Main checkpoint after synchronizing Work and Project Master baselines to f37ba9a8e029074edf50936cb2496f9915aac58f. Require PASS before the exact-head Android runtime matrix; then validate Gradle host evidence collection, the normal-home seeded FishRecord render, screenshots, geometry, and responsive profiles. KF01 stays inactive until KF00 gates pass.",
+  "source_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+  "checkpoint_updated_at": "2026-12-13T18:34:54.487+08:00",
+  "next_action": "Run exact-Main CONTROL_PLANE_ADMISSION after synchronizing the KF00 probe source baseline to 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7; preserve failure run 49098969006 and prior pass run 49097914443. Require PASS before the exact-head runtime matrix; KF01 stays inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "f37ba9a8e029074edf50936cb2496f9915aac58f",
+    "exact_head": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
     "status": "RUNNING",
-    "stage": "KF00_FISH_PHOTO_INSTRUMENTATION_ARGUMENT_FIX_ADMISSION_PENDING"
+    "stage": "KF00_REMOTE_IMAGE_RENDER_PROBE_SOURCE_SYNC_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -2404,6 +2404,34 @@
         "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE",
         "control_plane_scope": "Synchronize the exact source pointer after the instrumentation argument API correction. Preserve all source history, contract gap classifications, all seven project blockers, existing assets, and KF01 inactive status."
       }
-    ]
+    ],
+    "kf00_probe_render_observation": {
+      "source_commit_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+      "changed_path": "recognition-ui/src/main/java/com/yujian/ai/ui/components/RemoteImage.kt",
+      "change_scope": "Opt-in read-only runtime probe now records composed Image state for the regular RemoteImage path using fishPhotoSourceVersion ?: cacheIdentity.",
+      "production_behavior_changed": false,
+      "preceding_admission_pass": {
+        "checkpoint_sha": "2f0719f8e5211d2067091ef3abcf62c818c55693",
+        "run_id": 49097914443,
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097914443"
+      },
+      "automatic_admission_failure": {
+        "head_sha": "43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7",
+        "run_id": 49098969006,
+        "status": "FAIL",
+        "failed_check": "WORK_EXECUTION_STATE_SOURCE_PROVENANCE",
+        "reason": "code or contract changes after source_sha require revalidation: recognition-ui/src/main/java/com/yujian/ai/ui/components/RemoteImage.kt",
+        "other_checks": "Registry, Feature Matrix, Phase/Task State Machine, Unified Contract and Project Master passed.",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49098969006"
+      },
+      "superseded_runtime_attempt": {
+        "checkpoint_sha": "2f0719f8e5211d2067091ef3abcf62c818c55693",
+        "run_id": 49097951409,
+        "status": "CANCELLED_BEFORE_JOBS",
+        "evidence": "No runtime jobs or visual evidence were produced.",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097951409"
+      }
+    }
   }
 }

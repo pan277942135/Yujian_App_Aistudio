@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: f37ba9a8e029074edf50936cb2496f9915aac58f
+  execution_baseline_sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: f37ba9a8e029074edf50936cb2496f9915aac58f
+    sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
     admission: PENDING_EXACT_HEAD_ADMISSION
     task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
     scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
@@ -161,8 +161,28 @@ runtime_gates:
       github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097281495
     admission_checkpoint_sha: null
     github_exact_head_admission: NOT_RUN
-    github_exact_head_sha: f37ba9a8e029074edf50936cb2496f9915aac58f
+    github_exact_head_sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
     github_exact_head_url: null
+    previous_synced_exact_head_admission:
+      source_sha: f37ba9a8e029074edf50936cb2496f9915aac58f
+      checkpoint_sha: 2f0719f8e5211d2067091ef3abcf62c818c55693
+      admission: CONTROL_PLANE_ADMISSION=PASS
+      github_exact_head_admission: PASS_RUN_49097914443
+      github_exact_head_sha: 2f0719f8e5211d2067091ef3abcf62c818c55693
+      github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49097914443
+    source_drift_failure:
+      source_sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
+      admission: CONTROL_PLANE_ADMISSION=FAIL
+      github_exact_head_run_id: 49098969006
+      github_exact_head_sha: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
+      failed_check: WORK_EXECUTION_STATE_SOURCE_PROVENANCE
+      reason: "Probe source changed after source_sha f37ba9a8e029074edf50936cb2496f9915aac58f; state synchronization is required."
+      url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49098969006
+    cancelled_runtime_attempt:
+      run_id: 49097951409
+      checkpoint_sha: 2f0719f8e5211d2067091ef3abcf62c818c55693
+      status: CANCELLED_BEFORE_JOBS
+      evidence: NOT_GENERATED
     kf01_post_asset_admission_checkpoint_sha: 4d7dbf49ba0a613664f678e36f5510f0639a8045
     kf01_post_asset_github_exact_head_admission: PASS_RUN_49007642503
     kf01_post_asset_github_exact_head_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49007642503
@@ -238,9 +258,9 @@ current_work:
   id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
   phase: P6
   task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
-  exact_head: f37ba9a8e029074edf50936cb2496f9915aac58f
+  exact_head: 43e6708a3fc03fc47b6fd4de1a133ebcfd29c1d7
   status: RUNNING
-  stage: KF00_FISH_PHOTO_INSTRUMENTATION_ARGUMENT_FIX_ADMISSION_PENDING
+  stage: KF00_REMOTE_IMAGE_RENDER_PROBE_SOURCE_SYNC_ADMISSION_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -353,8 +373,8 @@ next_actions:
   action: Run scripts/validate_control_plane_admission.py on the post-asset Main checkpoint, record its exact SHA and hosted Admission result, and preserve all seven existing project blockers.
 - id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1_ADMISSION
   owner: Work
-  status: READY
-  action: Run exact-Main Admission for the registered visual alignment Goal; do not edit KF00/KF01 production pages until KF00_KF01_VISUAL_ADMISSION_PASS.
+  status: RUNNING
+  action: Sync the KF00 probe source to Work and Project Master, preserve Admission failure 49098969006, then rerun exact-Main Admission; do not proceed until PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
   status: READY
