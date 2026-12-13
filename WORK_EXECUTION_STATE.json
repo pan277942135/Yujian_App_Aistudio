@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RESPONSIVE_TAG_FIX_ADMISSION_PENDING",
+  "stage": "KF00_EVIDENCE_CTA_FIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
-  "checkpoint_updated_at": "2026-12-13T13:27:37+08:00",
-  "next_action": "The KF00 responsive runtime test now waits for current production background and content tags. Sync source_sha/current_work.exact_head to this test-only Main commit, require CONTROL_PLANE_ADMISSION=PASS, then rerun exact-head KF00 production screenshot and responsive geometry gates. Preserve the prior e7ecbe7 runtime diagnostics; KF00 visual PASS is not claimed; KF01 remains NOT_STARTED.",
+  "source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+  "checkpoint_updated_at": "2026-12-13T14:22:30+08:00",
+  "next_action": "Main is at 23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9. Re-run CONTROL_PLANE_ADMISSION against this synchronized source pointer and require PASS before another KF00 runtime run. The prior exact-head KF00 run 49071971816 built successfully and passed all four Gemini/KF00 instrumentation tests, but its evidence collector failed on the stale CTA “记录下一条鱼”; the evidence-only correction now expects frozen copy “拍照识鱼”. The required Android runtime matrix is still incomplete, screenshot evidence is absent, KF00 visual PASS is not claimed, and KF01 remains inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+    "exact_head": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
     "status": "RUNNING",
-    "stage": "KF00_RESPONSIVE_TAG_FIX_ADMISSION_PENDING"
+    "stage": "KF00_EVIDENCE_CTA_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1010,32 +1010,88 @@
             "android.yml preflight required physical size 1080x1920 for every matrix item; gemini-home-v2 emulator was 1080x2400 and failed before harness startup.",
             "instrumentation failure and evidence logs were stored only in workflow artifacts and were not surfaced in job logs, so FAIL_TEST and FAIL_EVIDENCE root causes require diagnostic export."
           ]
+        },
+        {
+          "runtime_run_id": 49071971816,
+          "request_head_sha": "54c387e0d416e62aac9589de54688a76208bd7cb",
+          "admission_run_id": 49071932672,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "IN_PROGRESS_REQUIRED_MATRIX_HAS_FAILURES",
+          "gates": {
+            "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
+            "recognition-frozen": "FAIL_TEST",
+            "empty-home-v2": "QUEUED_AT_LAST_CHECK",
+            "gemini-home-v2": "FAIL_EVIDENCE_STALE_CTA_ASSERTION",
+            "login-v2": "QUEUED_AT_LAST_CHECK",
+            "data-sanitization": "QUEUED_AT_LAST_CHECK",
+            "camera-runtime-v1": "IN_PROGRESS_AT_LAST_CHECK",
+            "runtime-parity": "QUEUED_OPTIONAL_AT_LAST_CHECK",
+            "fish-guide-v1": "QUEUED_AT_LAST_CHECK"
+          },
+          "gemini_home_v2": {
+            "instrumentation_tests": "4/4 PASS",
+            "responsive_profiles": "32 size/font combinations exercised",
+            "background_and_avatar_tests": "PASS",
+            "evidence_collector": "FAIL_EVIDENCE",
+            "root_cause": "Evidence script required retired CTA “记录下一条鱼”; frozen production CTA is “拍照识鱼”. The required user data assertions were retained.",
+            "production_screenshot": "NOT_CAPTURED",
+            "thumbnail": "UNAVAILABLE"
+          },
+          "artifact": {
+            "name": "YuJian-debug-54c387e0d416e62aac9589de54688a76208bd7cb",
+            "sha256": "f91b725380eb0d76cf34cf73a24a04780b6af7255cf7b48a88ed5507f444e03d",
+            "bytes": 179358033
+          },
+          "visual_evidence": "NOT_GENERATED",
+          "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
+          "findings": [
+            "Build, unit tests, Android lint, release Kotlin compile, and package verification passed.",
+            "Gemini/KF00 responsive instrumentation passed, but evidence collection failed on a stale CTA text assertion.",
+            "Required runtime matrix had other jobs still running or queued at the last check; complete-matrix PASS is not established.",
+            "Production screenshot was not captured, so visual geometry comparison is pending."
+          ]
         }
       ],
       "kf00_latest_runtime_attempt": {
-        "runtime_run_id": 49058537677,
-        "runtime_run_number": 95,
-        "request_head_sha": "e1c4cbe1504fcd39653d23e2bedd216e79a883ce",
-        "admission_run_id": 49058509048,
+        "runtime_run_id": 49071971816,
+        "request_head_sha": "54c387e0d416e62aac9589de54688a76208bd7cb",
+        "admission_run_id": 49071932672,
         "admission": "CONTROL_PLANE_ADMISSION=PASS",
         "build": "PASS",
-        "android_runtime": "FAIL_REQUIRED_MATRIX",
+        "android_runtime": "IN_PROGRESS_REQUIRED_MATRIX_HAS_FAILURES",
         "gates": {
-          "normal-home-v1": "FAIL_TEST",
+          "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
           "recognition-frozen": "FAIL_TEST",
-          "camera-runtime-v1": "FAIL_TEST",
-          "empty-home-v2": "FAIL_EVIDENCE",
-          "data-sanitization": "PASS",
-          "login-v2": "FAIL_TEST",
-          "fish-guide-v1": "FAIL_TEST",
-          "gemini-home-v2": "BLOCKED_INFRA",
-          "runtime-parity": "NOT_RUN_OPTIONAL"
+          "empty-home-v2": "QUEUED_AT_LAST_CHECK",
+          "gemini-home-v2": "FAIL_EVIDENCE_STALE_CTA_ASSERTION",
+          "login-v2": "QUEUED_AT_LAST_CHECK",
+          "data-sanitization": "QUEUED_AT_LAST_CHECK",
+          "camera-runtime-v1": "IN_PROGRESS_AT_LAST_CHECK",
+          "runtime-parity": "QUEUED_OPTIONAL_AT_LAST_CHECK",
+          "fish-guide-v1": "QUEUED_AT_LAST_CHECK"
+        },
+        "gemini_home_v2": {
+          "instrumentation_tests": "4/4 PASS",
+          "responsive_profiles": "32 size/font combinations exercised",
+          "background_and_avatar_tests": "PASS",
+          "evidence_collector": "FAIL_EVIDENCE",
+          "root_cause": "Evidence script required retired CTA “记录下一条鱼”; frozen production CTA is “拍照识鱼”. The required user data assertions were retained.",
+          "production_screenshot": "NOT_CAPTURED",
+          "thumbnail": "UNAVAILABLE"
+        },
+        "artifact": {
+          "name": "YuJian-debug-54c387e0d416e62aac9589de54688a76208bd7cb",
+          "sha256": "f91b725380eb0d76cf34cf73a24a04780b6af7255cf7b48a88ed5507f444e03d",
+          "bytes": 179358033
         },
         "visual_evidence": "NOT_GENERATED",
-        "classification": "KF00_VISUAL_GATE_BLOCKED_NO_VISUAL_PASS",
+        "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
         "findings": [
-          "android.yml preflight required physical size 1080x1920 for every matrix item; gemini-home-v2 emulator was 1080x2400 and failed before harness startup.",
-          "instrumentation failure and evidence logs were stored only in workflow artifacts and were not surfaced in job logs, so FAIL_TEST and FAIL_EVIDENCE root causes require diagnostic export."
+          "Build, unit tests, Android lint, release Kotlin compile, and package verification passed.",
+          "Gemini/KF00 responsive instrumentation passed, but evidence collection failed on a stale CTA text assertion.",
+          "Required runtime matrix had other jobs still running or queued at the last check; complete-matrix PASS is not established.",
+          "Production screenshot was not captured, so visual geometry comparison is pending."
         ]
       },
       "source_baseline_resyncs": [
@@ -1100,8 +1156,37 @@
             ]
           },
           "admission_attempt": {
-            "result": "PENDING_SOURCE_SHA_RESYNC",
-            "reason": "Synchronize source_sha and current_work.exact_head to the test-only Main commit before exact-head Admission."
+            "run_id": 49071932672,
+            "result": "CONTROL_PLANE_ADMISSION=PASS",
+            "reason": "Exact checkpoint Admission passed for state head 54c387e0d416e62aac9589de54688a76208bd7cb with source_sha/current_work.exact_head=c64d116f94898fcf4d10cba7b8e56c9074b76d9a."
+          },
+          "android_ci_revalidation_run_id": null,
+          "runtime_status": "PENDING_RE_ADMISSION",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T14:22:30+08:00",
+          "previous_source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "synchronized_source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+          "observed_main_head": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+          "trigger_commit": {
+            "sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+            "message": "test(kf00): align runtime evidence CTA with frozen copy [kf00-visual-runtime-after-admission]",
+            "changed_file_count": 1,
+            "files": [
+              "scripts/android_runtime/gates/gemini_home_v2.sh"
+            ],
+            "change_summary": [
+              "Updated the runtime evidence required CTA fragment from legacy “记录下一条鱼” to frozen KF00 copy “拍照识鱼”.",
+              "All business-state assertions remain; no production Android code or behavior changed."
+            ]
+          },
+          "admission_attempt": {
+            "run_id": 49076025419,
+            "result": "CONTROL_PLANE_ADMISSION=FAIL_EXPECTED_SOURCE_SHA_RESYNC",
+            "reason": "Admission rejected the new evidence-contract code change because source_sha/current_work.exact_head still pointed to c64d116; state-only synchronization is required before re-admission.",
+            "control_plane_scope": "Synchronize only source_sha/current_work.exact_head and the related execution evidence. Preserve historical records, blockers, and KF01 inactive status."
           },
           "android_ci_revalidation_run_id": null,
           "runtime_status": "PENDING_RE_ADMISSION",
@@ -1127,6 +1212,24 @@
           "source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
           "current_work_exact_head": "a9b227256fd0ec584757506511f7b88672f56836",
           "scope": "state-only checkpoint validating the previous KF00 responsive runner correction."
+        },
+        {
+          "recorded_at": "2026-12-13T14:22:30+08:00",
+          "commit_sha": "54c387e0d416e62aac9589de54688a76208bd7cb",
+          "admission_run_id": 49071932672,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "current_work_exact_head": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "scope": "State-only checkpoint Admission before the KF00 runtime evidence attempt."
+        },
+        {
+          "recorded_at": "2026-12-13T14:22:30+08:00",
+          "commit_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+          "admission_run_id": 49076025419,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL_EXPECTED_SOURCE_SHA_RESYNC",
+          "source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "current_work_exact_head": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "scope": "Expected fail-fast on the one-line runtime evidence contract correction before state pointer synchronization."
         }
       ],
       "runtime_dispatches": [
@@ -1233,6 +1336,34 @@
           "run_id": 49067250479,
           "head_sha": "a9b227256fd0ec584757506511f7b88672f56836",
           "status": "IN_PROGRESS_AT_RESYNC"
+        },
+        "android_ci_revalidation_run_id": null,
+        "runtime_status": "PENDING_RE_ADMISSION",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      },
+      {
+        "recorded_at": "2026-12-13T14:22:30+08:00",
+        "previous_source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+        "synchronized_source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+        "observed_main_head": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+        "trigger_commit": {
+          "sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
+          "message": "test(kf00): align runtime evidence CTA with frozen copy [kf00-visual-runtime-after-admission]",
+          "changed_file_count": 1,
+          "files": [
+            "scripts/android_runtime/gates/gemini_home_v2.sh"
+          ],
+          "change_summary": [
+            "Updated the runtime evidence required CTA fragment from legacy “记录下一条鱼” to frozen KF00 copy “拍照识鱼”.",
+            "All business-state assertions remain; no production Android code or behavior changed."
+          ]
+        },
+        "admission_attempt": {
+          "run_id": 49076025419,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL_EXPECTED_SOURCE_SHA_RESYNC",
+          "reason": "Admission rejected the new evidence-contract code change because source_sha/current_work.exact_head still pointed to c64d116; state-only synchronization is required before re-admission.",
+          "control_plane_scope": "Synchronize only source_sha/current_work.exact_head and the related execution evidence. Preserve historical records, blockers, and KF01 inactive status."
         },
         "android_ci_revalidation_run_id": null,
         "runtime_status": "PENDING_RE_ADMISSION",
