@@ -310,9 +310,13 @@ jobs:
         env:
           DISPATCH_INPUTS: ${{ toJSON(inputs) }}
           EVENT_DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
+          ANDROID_RUNTIME_JOB_IF: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true) }}
+          KF00_MATRIX_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
         run: |
           echo "WORKFLOW_DISPATCH_INPUTS=$DISPATCH_INPUTS"
           echo "GITHUB_EVENT_INPUTS=$EVENT_DISPATCH_INPUTS"
+          echo "ANDROID_RUNTIME_JOB_IF=$ANDROID_RUNTIME_JOB_IF"
+          echo "KF00_MATRIX_REQUIRED=$KF00_MATRIX_REQUIRED"
 
 
       - name: Validate fail-closed API36 smoke parser
@@ -1447,7 +1451,7 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.run_recognition_result_handoff != 'true' || github.event.inputs.run_kf00_visual_runtime == 'true') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true) }}
     needs: build
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1465,7 +1469,7 @@ jobs:
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
           - gate: gemini-home-v2
             api_level: 28
-            required: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_kf00_visual_runtime == 'true' }}
+            required: ${{ github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true }}
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x2400
           - gate: recognition-frozen
             api_level: 28
