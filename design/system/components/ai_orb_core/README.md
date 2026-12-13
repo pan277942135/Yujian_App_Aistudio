@@ -46,8 +46,10 @@ The following decisions supersede conflicting legacy cross-page behavior above a
 ### KF02 → KF03
 
 - KF02 is the stable photo + fully established Orb state.
+- KF03 is designed directly on the KF02 V2.2 page master. KF02 owns all page composition, layout, photo, typography, Orb geometry, base material and visual hierarchy; KF03 is only a controlled motion state of existing KF02 Orb content.
+- The KF03 first frame must match KF02 under the same device and viewport. Only approved Orb motion regions may change; background, photo, card, title, status copy and layout remain fixed.
+- Do not add new UI, new Orb entities, new page artwork or a standalone KF03 static image. If an object is absent from the frozen KF02 source/layered assets, register the discrepancy rather than inventing it.
 - KF03 product stage name is `ORB_RUNNING`: Core and Resident continue running from T05 without a second wake/activation animation or motion-phase reset.
-- No standalone KF03 static high-fidelity image is required; use KF02/T05 as the static visual master and capture real runtime evidence.
 - L1 Core and L2 Resident run continuously. L3 Task Energy remains disabled until KF04.
 - No Orb-to-photo beam, perimeter arrival, scan line, BBox or fish contour is allowed in KF03.
 
