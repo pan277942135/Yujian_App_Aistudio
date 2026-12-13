@@ -135,6 +135,14 @@ class AIOrbScene(
   val volumeTextureId: Int get() = core.volumeTextureId
 
   /**
+   * `GL_TEXTURE_2D` handle of the host photo that sits underneath the Orb, used as the refraction
+   * source in photo-composite mode. 0 means "no external photo"; the kernel then falls back to
+   * capturing its own framebuffer, i.e. the historical behaviour.
+   */
+  @Volatile
+  var externalPhotoTextureId: Int = 0
+
+  /**
    * Points the volume kernel's diagnostic writer at [directory] so the real
    * `core_volume_decode_report.json` / `core_volume_upload_report.json` receipts are persisted for
    * device-side verification. Must be called before the first frame.
@@ -463,10 +471,13 @@ class AIOrbScene(
       hasRenderedFirstFrame = true
       GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
       GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
-      if (isTaskDemo) {
-        GLES30.glClearColor(0.804f, 0.933f, 0.969f, 1.0f)
-      } else {
-        GLES30.glClearColor(0.004f, 0.055f, 0.075f, 1.0f)
+      // Photo-composite mode must hand the surface an empty (alpha 0) frame, otherwise the handshake
+      // frame paints an opaque rectangle over the recognition photo for the first ~2 seconds.
+      val transparentFirstFrame = cfg.compositeOverExternalPhoto && !isTaskDemo
+      when {
+        transparentFirstFrame -> GLES30.glClearColor(0f, 0f, 0f, 0f)
+        isTaskDemo -> GLES30.glClearColor(0.804f, 0.933f, 0.969f, 1.0f)
+        else -> GLES30.glClearColor(0.004f, 0.055f, 0.075f, 1.0f)
       }
       GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
       return
@@ -640,10 +651,18 @@ class AIOrbScene(
     val drawCore = mode != RenderDebugMode.RIBBONS_ONLY && mode != RenderDebugMode.OPTICS_ONLY
 
     // ==================== V3 SINGLE-VOLUME MULTI-PASS GPU PIPELINE ====================
-    postProcessing.beginScenePass()
+    val compositeOverPhoto = cfg.compositeOverExternalPhoto
+    // When compositing over an external photo there is no opaque background pass and therefore no
+    // scenery to refract. The photo below the Orb becomes the refraction source instead: the glass
+    // shell then bends the real recognition photo exactly like it bent the virtual aquarium before.
+    val externalPhotoTex = if (compositeOverPhoto) externalPhotoTextureId else 0
+    postProcessing.beginScenePass(transparentBackground = compositeOverPhoto)
 
     // Pass 1: Deep emerald-teal atmospheric space & multi-depth bokeh
-    background.draw(time, rw, rh, autoYawRad, autoPitchRad, hdrScale, cfg)
+    // Skipped in photo-composite mode: an opaque atmosphere would erase the recognition photo.
+    if (!compositeOverPhoto) {
+      background.draw(time, rw, rh, autoYawRad, autoPitchRad, hdrScale, cfg)
+    }
 
     // Pass 2: Far-depth crystal droplets & micro-motes
     if (drawParticles) {
@@ -662,7 +681,9 @@ class AIOrbScene(
     }
 
     // Pass 5 (V3): Capture background + back ribbons ONLY for clean crystal refraction
-    if (drawCore) {
+    // Skipped when an external photo is the refraction source: capturing the (empty) transparent
+    // framebuffer would only produce black, which is what made the glass shell invisible.
+    if (drawCore && externalPhotoTex == 0) {
       postProcessing.captureRefractionSnapshot()
     }
 
@@ -674,7 +695,7 @@ class AIOrbScene(
         viewMatrix = viewMatrix,
         projMatrix = projMatrix,
         cameraPos = cameraPos,
-        refractionTexId = postProcessing.refractionTextureId,
+        refractionTexId = if (externalPhotoTex != 0) externalPhotoTex else postProcessing.refractionTextureId,
         fboWidth = rw,
         fboHeight = rh,
         motion = motion,

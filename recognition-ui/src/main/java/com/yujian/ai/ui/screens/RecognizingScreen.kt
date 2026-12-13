@@ -118,6 +118,7 @@ import com.yujian.ai.ui.recognition.RecognitionFishFocusLevel
 import com.yujian.ai.ui.recognition.RecognitionMotionPolicy
 import com.yujian.ai.ui.recognition.RecognitionMotionTraceSample
 import com.yujian.ai.ui.recognition.RecognitionPerimeterShaderOverlay
+import com.yujian.ai.ui.recognition.OrbV3PhotoCompositeOverlay
 import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
 import com.yujian.ai.ui.designsystem.components.aiorb.OrbRenderIsolationMode
 import com.yujian.ai.ui.designsystem.components.aiorb.orbDebugIsolationModeWithHostPriority
@@ -3420,6 +3421,9 @@ private fun RecognitionPhoto(
     val additiveClipPath = remember { Path() }
     var selectedLayerMode by remember(bitmap, motionSessionKey) { mutableStateOf(RecognitionLayerMode.FULL) }
     val layerMode = selectedLayerMode
+    // G06 kill-switch: the Orb V3 composite layer can be dropped without touching any shader or the
+    // recognition pipeline, so a visual regression never blocks the core identification flow.
+    val orbV3CompositeEnabled = true
     var viewportBounds by remember(bitmap, motionSessionKey) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
 
     val settledOrbCenter = Offset(photoFlowPlan.statusCenterXPx, photoFlowPlan.orbCenterYPx)
@@ -3542,6 +3546,26 @@ private fun RecognitionPhoto(
                     contentDescription = "正在识别的鱼获照片"
                 },
             )
+            // G06: Orb V3 (volume core + double-wall glass + 5 Residents + caustics + bloom) composited
+            // above the photo with premultiplied alpha. Own ES3 context; the ES2 photo layer is untouched.
+            // Sized to the Orb's own footprint instead of the whole screen: a full-screen volume raymarch
+            // competed with SlimSAM inference and pushed the encoder past its guard.
+            if (bitmap != null && orbV3CompositeEnabled) {
+                // SlimSAM gets the CPU first. While inference is in flight the render loop is stopped
+                // outright: the TextureView keeps presenting its last frame (the Orb stays visible and
+                // static), but zero GL work competes with ONNX. Rendering resumes when the phase settles.
+                val orbInferenceBusy = phase != RecognitionPhase.RESULT &&
+                    phase != RecognitionPhase.FAILURE
+                OrbV3PhotoCompositeOverlay(
+                    bitmap = bitmap,
+                    renderingActive = !orbInferenceBusy,
+                    frameIntervalMs = 33L,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 150.dp)
+                        .size(300.dp),
+                )
+            }
             if (pathReady && (!BuildConfig.DEBUG || layerMode == RecognitionLayerMode.PHOTO_GLES_AMBIENT || layerMode == RecognitionLayerMode.FULL)) RecognitionAmbientField(
                 phase,
                 Modifier.fillMaxSize(),

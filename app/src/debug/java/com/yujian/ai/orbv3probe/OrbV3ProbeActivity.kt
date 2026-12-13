@@ -1,6 +1,7 @@
 package com.yujian.ai.orbv3probe
 
 import android.app.Activity
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
@@ -8,9 +9,12 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
+import com.yujian.ai.waterlight.orbv3.config.AIOrbConfig
 import com.yujian.ai.waterlight.orbv3.config.OrbSceneMode
 import com.yujian.ai.waterlight.orbv3.host.OrbV3GlHost
+import com.yujian.ai.waterlight.orbv3.host.OrbV3TextureView
 import java.io.File
 
 /**
@@ -24,15 +28,19 @@ import java.io.File
 class OrbV3ProbeActivity : Activity() {
 
     private lateinit var host: OrbV3GlHost
+    private var composite: OrbV3TextureView? = null
     private lateinit var status: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var tickCount = 0
+
+    private val photoComposite: Boolean
+        get() = intent?.getBooleanExtra(EXTRA_PHOTO_COMPOSITE, false) == true
 
     private val tick = object : Runnable {
         override fun run() {
             renderStatus()
             tickCount += 1
-            if (tickCount % 4 == 0) {
+            if (tickCount % 4 == 0 && !photoComposite) {
                 host.writeReceipt(File(getExternalFilesDir(null), "orbv3/gl_receipt.json"))
             }
             handler.postDelayed(this, 500L)
@@ -42,6 +50,15 @@ class OrbV3ProbeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = FrameLayout(this)
+        if (photoComposite) {
+            buildPhotoCompositeLayout(root)
+        } else {
+            buildOrbOnlyLayout(root)
+        }
+        setContentView(root)
+    }
+
+    private fun buildOrbOnlyLayout(root: FrameLayout) {
         host = OrbV3GlHost(
             this,
             if (intent?.getBooleanExtra(EXTRA_ORB_ONLY, false) == true) {
@@ -71,10 +88,61 @@ class OrbV3ProbeActivity : Activity() {
                 Gravity.TOP,
             ),
         )
-        setContentView(root)
+    }
+
+    /**
+     * G06 evidence rig: a real fish photo occupies the full screen (exactly like the recognition
+     * page's photo layer) and the ES3 Orb renders on top with premultiplied alpha. If alpha is wrong
+     * the photo is replaced by a black/opaque rectangle and the screenshot proves it immediately.
+     */
+    private fun buildPhotoCompositeLayout(root: FrameLayout) {
+        val photoPath = intent?.getStringExtra(EXTRA_PHOTO_PATH)
+            ?: File(getExternalFilesDir(null), "orb_photo.jpg").absolutePath
+        val decoded = BitmapFactory.decodeFile(photoPath)
+        val photo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.rgb(12, 20, 26))
+            decoded?.let { setImageBitmap(it) }
+        }
+        root.addView(
+            photo,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        composite = OrbV3TextureView(
+            this,
+            OrbSceneMode.ORB_ONLY,
+            AIOrbConfig.Default.copy(compositeOverExternalPhoto = true),
+        ).also { view ->
+            root.addView(
+                view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            decoded?.let(view::submitPhoto)
+        }
+        status = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setBackgroundColor(Color.argb(140, 0, 0, 0))
+            setPadding(16, 24, 16, 16)
+        }
+        root.addView(
+            status,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP,
+            ),
+        )
     }
 
     private fun renderStatus() {
+        composite?.let { view -> renderCompositeStatus(view); return }
         val env = host.glEnvironment
         val t = host.latestTelemetry
         status.text = buildString {
@@ -100,17 +168,41 @@ class OrbV3ProbeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        host.onResume()
+        if (composite == null) host.onResume() else composite?.start()
         handler.post(tick)
     }
 
     override fun onPause() {
         handler.removeCallbacks(tick)
-        host.onPause()
+        if (composite == null) host.onPause() else composite?.stop()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        composite?.release()
+        super.onDestroy()
+    }
+
+    private fun renderCompositeStatus(view: OrbV3TextureView) {
+        val t = view.latestTelemetry
+        status.text = buildString {
+            appendLine("ORB V3 PHOTO-COMPOSITE  drawn=${view.drawnFrames} frames=${view.frameCount}")
+            appendLine("GL_VENDOR     ${view.glVendor}")
+            appendLine("GL_RENDERER   ${view.glRenderer}")
+            appendLine("GL_VERSION    ${view.glVersion}")
+            appendLine("MAX_3D_TEX    ${view.max3dTextureSize}")
+            appendLine("TEX3D id=${view.volumeTextureId}  eglErr=0x${view.lastEglError.toString(16)}")
+            appendLine("VOLUME        ${t.volumeLoadState} ${t.volumeDimensions} gpu=${t.gpuVolumeMemoryMiB}MiB")
+            appendLine("DECODE/UPLOAD ${t.webpDecodeMs}ms / ${t.texture3dUploadMs}ms")
+            appendLine("FRAME         p50=${t.frameMsP50}ms p95=${t.frameMsP95}ms")
+            appendLine("ALPHA_MODE    compositeOverExternalPhoto=true opaque=${view.isOpaque}")
+        }
     }
 
     companion object {
         const val EXTRA_ORB_ONLY = "orb_only"
+        const val EXTRA_PHOTO_COMPOSITE = "photo_composite"
+        const val EXTRA_PHOTO_PATH = "photo_path"
+        const val DEFAULT_PHOTO_PATH = "/sdcard/Download/orb_photo.jpg"
     }
 }

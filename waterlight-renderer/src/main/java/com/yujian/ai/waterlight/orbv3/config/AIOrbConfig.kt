@@ -120,6 +120,14 @@ data class AIOrbConfig(
   val showMotionOverlay: Boolean = false,
   val debugMode: RenderDebugMode = RenderDebugMode.FULL_RENDER,
   val sceneMode: OrbSceneMode = OrbSceneMode.ORB_ONLY,
+  /**
+   * Composite the Orb over an external photo instead of drawing its own opaque background.
+   *
+   * When true the scene pass clears to `alpha = 0`, the atmospheric background pass is skipped and
+   * the composite shader emits premultiplied alpha so a `TextureView` can blend the Orb onto the
+   * recognition photo. Default `false` keeps the historical opaque output bit-for-bit identical.
+   */
+  val compositeOverExternalPhoto: Boolean = false,
 ) {
   /** Effective core-rotation lock flag honoring both legacy switch and explicit RenderDebugMode. */
   val effectiveLockCoreRotation: Boolean
@@ -153,7 +161,8 @@ data class AIOrbConfig(
       appendLine("  \"particleDensity\": ${f(particleDensity)},")
       appendLine("  \"bloom\": ${f(bloom)},")
       appendLine("  \"overallIntensity\": ${f(overallIntensity)},")
-      appendLine("  \"quality\": \"${quality.name}\"")
+      appendLine("  \"quality\": \"${quality.name}\",")
+      appendLine("  \"compositeOverExternalPhoto\": $compositeOverExternalPhoto")
       append("}")
     }
   }

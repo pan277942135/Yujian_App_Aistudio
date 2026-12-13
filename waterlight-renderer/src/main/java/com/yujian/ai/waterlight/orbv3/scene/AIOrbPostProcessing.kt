@@ -99,11 +99,17 @@ class AIOrbPostProcessing {
     GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
   }
 
-  fun beginScenePass() {
+  fun beginScenePass(transparentBackground: Boolean = false) {
     val fbo = sceneFbo ?: return
     val s = hdrScale
     fbo.bind()
-    GLES30.glClearColor(0.005f * s, 0.024f * s, 0.032f * s, 1.0f)
+    if (transparentBackground) {
+      // Alpha 0 is the coverage mask consumed by the composite shader: geometry that draws over it
+      // raises alpha, untouched pixels stay fully transparent for the photo underneath.
+      GLES30.glClearColor(0f, 0f, 0f, 0f)
+    } else {
+      GLES30.glClearColor(0.005f * s, 0.024f * s, 0.032f * s, 1.0f)
+    }
     GLES30.glClearDepthf(1.0f)
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
   }
@@ -195,6 +201,7 @@ class AIOrbPostProcessing {
     compProg.setFloat("uChromaticAmount", if (bloomDisabled) 0f else 0.0038f * (0.45f + 0.55f * config.refraction))
     compProg.setFloat("uHdrScale", scale)
     compProg.setInt("uPreTonemapBypass", if (preTonemapBypass) 1 else 0)
+    compProg.setInt("uCompositeOverPhoto", if (config.compositeOverExternalPhoto) 1 else 0)
     mesh.draw()
 
     GLES30.glActiveTexture(GLES30.GL_TEXTURE1)

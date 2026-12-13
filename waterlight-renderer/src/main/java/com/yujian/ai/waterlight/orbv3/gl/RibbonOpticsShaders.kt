@@ -550,6 +550,7 @@ uniform float uOverallIntensity;
 uniform float uChromaticAmount;
 uniform float uHdrScale;
 uniform int uPreTonemapBypass;
+uniform int uCompositeOverPhoto;
 
 $GLSL_INV_SMOOTHSTEP
 
@@ -567,10 +568,17 @@ void main() {
     float dist2 = dot(centered, centered);
     float invHdr = 1.0 / max(uHdrScale, 1e-4);
 
+    // Coverage authored by the scene pass: the glass shell writes 1.0 inside the sphere, ribbons and
+    // droplets write their own alpha, and everything else stays 0 because the background pass is
+    // skipped in photo-composite mode.
+    float coverage = clamp(texture(uSceneTex, vUv).a, 0.0, 1.0);
+
     if (uPreTonemapBypass == 1) {
         vec3 rawScene = texture(uSceneTex, vUv).rgb * invHdr;
         vec3 rawSrgb = pow(clamp(rawScene, vec3(0.0), vec3(1.0)), vec3(1.0 / 2.2));
-        fragColor = vec4(rawSrgb, 1.0);
+        fragColor = uCompositeOverPhoto == 1
+            ? vec4(rawSrgb * coverage, coverage)
+            : vec4(rawSrgb, 1.0);
         return;
     }
 
@@ -599,7 +607,16 @@ void main() {
     // True Linear -> sRGB 2.2 OETF display encoding (eliminates black crush on Android displays!)
     vec3 srgb = pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
 
-    fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+    if (uCompositeOverPhoto == 1) {
+        // Bloom and thin glow legitimately reach past the geometric silhouette, so luminance is
+        // allowed to extend coverage — but only where the Orb actually emitted light. Black pixels
+        // contribute nothing and therefore never dim the underlying photo.
+        float lum = clamp(dot(srgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+        float a = clamp(max(coverage, smoothstep(0.06, 0.55, lum) * 0.85), 0.0, 1.0);
+        fragColor = vec4(clamp(srgb, 0.0, 1.0) * a, a); // premultiplied, as SurfaceTexture expects
+    } else {
+        fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+    }
 }
 """
 }

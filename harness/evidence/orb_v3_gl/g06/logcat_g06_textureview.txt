@@ -1,0 +1,9 @@
+﻿--------- beginning of main
+12-13 19:53:54.969  3671  3671 I OrbV3TextureView: ORBV3_TEXTURE_VIEW=ES3 compositeOverPhoto=true
+12-13 19:53:55.446  3671  3671 I OrbV3TextureView: ORBV3_SURFACE_AVAILABLE 788x788 epoch=1
+12-13 19:53:55.446  3671  3671 I OrbV3TextureView: ORBV3_RENDER_LOOP=START
+12-13 19:53:55.490  3671  3844 I OrbV3TextureView: ORBV3_PHOTO_TEXTURE_UPLOADED id=1 640x427
+12-13 19:53:55.491  3671  3844 I OrbV3TextureView: ORBV3_GL_INIT=PASS vendor=Google (Google Inc.) renderer=Android Emulator OpenGL ES Translator (Google SwiftShader) version=OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1) max3d=8192 epoch=1
+12-13 19:55:47.670  3671  3671 I OrbV3TextureView: ORBV3_RENDER_LOOP=STOP frames=10
+12-13 19:55:50.891  3671  3671 I OrbV3TextureView: ORBV3_SURFACE_DESTROYED
+12-13 19:55:50.921  3671  3844 I OrbV3TextureView: ORBV3_RELEASE=DONE
