@@ -296,6 +296,7 @@ jobs:
       model_id: ${{ steps.model_trace.outputs.model_id }}
       model_sha256: ${{ steps.model_trace.outputs.model_sha256 }}
       source_sha: ${{ steps.source.outputs.sha }}
+      kf00_visual_runtime_required: ${{ steps.kf00_runtime_request.outputs.required }}
 
     steps:
       - name: Checkout
@@ -309,6 +310,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve KF00 runtime request after Admission
+        id: kf00_runtime_request
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+          RUN_KF00_VISUAL_RUNTIME: ${{ inputs.run_kf00_visual_runtime }}
+          ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ADMISSION_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          ADMISSION_HEAD_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+        run: |
+          required=false
+          if [[ "$TRIGGER_EVENT" == "workflow_dispatch" && "$RUN_KF00_VISUAL_RUNTIME" == "true" ]]; then required=true; fi
+          if [[ "$TRIGGER_EVENT" == "workflow_run" && "$ADMISSION_CONCLUSION" == "success" && "$ADMISSION_HEAD_BRANCH" == "main" && "$ADMISSION_HEAD_MESSAGE" == *"[kf00-visual-runtime-after-admission]"* ]]; then required=true; fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "KF00_RUNTIME_REQUEST_RESOLVED=$required"
+
       - name: Record runtime gate trigger inputs
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run' }}
         env:
@@ -318,8 +334,8 @@ jobs:
           ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           ADMISSION_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ADMISSION_MARKER_PRESENT: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]') }}
-          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
-          KF00_MATRIX_REQUIRED: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
+          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true' }}
+          KF00_MATRIX_REQUIRED: ${{ steps.kf00_runtime_request.outputs.required == 'true' }}
         run: |
           echo "RUNTIME_TRIGGER_EVENT=$RUNTIME_TRIGGER_EVENT"
           echo "WORKFLOW_DISPATCH_INPUTS=$DISPATCH_INPUTS"
@@ -1463,9 +1479,9 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.result == 'success' && needs.build.outputs.kf00_visual_runtime_required == 'true') }}
     needs: build
-    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]'))) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
     env:
       YUJIAN_RUNTIME_BACKEND: ${{ github.event_name == 'workflow_run' && 'github-hosted' || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend) || 'self-hosted' }}
@@ -1481,7 +1497,7 @@ jobs:
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
           - gate: gemini-home-v2
             api_level: 28
-            required: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]')) }}
+            required: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true') }}
             emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x2400
           - gate: recognition-frozen
             api_level: 28
