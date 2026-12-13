@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "f92c0119f1a45c6e598aa1cb51ee63deb19ea7be",
-  "checkpoint_updated_at": "2026-12-13T11:45:06+08:00",
-  "next_action": "Record runtime run #95 as a failed exact-head attempt. After this state sync passes CONTROL_PLANE_ADMISSION, rerun Android CI with the KF00 1080x2400 profile accepted and concise gate logs exposed. Diagnose all FAIL_TEST and FAIL_EVIDENCE causes; do not mark KF00 visual PASS until the production 1080x2400 screenshot and responsive evidence are captured and reviewed. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+  "checkpoint_updated_at": "2026-12-13T11:49:23+08:00",
+  "next_action": "Synchronize the source baseline to the user-authored P0-05 commit f5f53e29 (19 recognition/evidence files), preserving that implementation unchanged. First require CONTROL_PLANE_ADMISSION=PASS for this state checkpoint, then revalidate the exact current code with Android CI/runtime evidence. Diagnose failures without weakening gates. Continue KF00 only; KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,7 +23,7 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "f92c0119f1a45c6e598aa1cb51ee63deb19ea7be",
+    "exact_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
     "status": "RUNNING",
     "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING"
   },
@@ -1037,7 +1037,51 @@
           "android.yml preflight required physical size 1080x1920 for every matrix item; gemini-home-v2 emulator was 1080x2400 and failed before harness startup.",
           "instrumentation failure and evidence logs were stored only in workflow artifacts and were not surfaced in job logs, so FAIL_TEST and FAIL_EVIDENCE root causes require diagnostic export."
         ]
-      }
+      },
+      "source_baseline_resyncs": [
+        {
+          "recorded_at": "2026-12-13T11:49:23+08:00",
+          "previous_source_sha": "f92c0119f1a45c6e598aa1cb51ee63deb19ea7be",
+          "synchronized_source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+          "observed_main_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
+          "trigger_commit": {
+            "sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+            "author": "mumu",
+            "message": "P0-05 closeout: degraded-vs-real gate state, PSTAR timeout without blocking CONTOUR_A, strict stage routes",
+            "changed_file_count": 19,
+            "files": [
+              "app/src/androidTest/java/com/yujian/ai/RecognitionResultHandoffProductionNavigationTest.kt",
+              "app/src/main/java/com/yujian/ai/YujianApp.kt",
+              "application-core/src/main/java/com/yujian/ai/ai/RecognitionModelThreadPolicy.kt",
+              "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamImagePreprocessor.kt",
+              "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamSegmenter.kt",
+              "application-core/src/main/java/com/yujian/ai/ai/subject/SlimSamTuning.kt",
+              "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlinePolicy.kt",
+              "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlineTracker.kt",
+              "recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneAnimationController.kt",
+              "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlinePolicyTest.kt",
+              "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionGateDeadlineTrackerTest.kt",
+              "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionCoarseFishContourExtractor.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionCoarseFishPathBinding.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidenceArchiveVerifier.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionEvidencePolicies.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/diagnostics/RecognitionSessionEvidenceRecorder.kt",
+              "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
+              "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionCoarseFishContourExtractorTest.kt"
+            ]
+          },
+          "admission_attempt": {
+            "run_id": 49063232956,
+            "result": "CONTROL_PLANE_ADMISSION=FAIL",
+            "reason": "product changes after the prior source_sha require revalidation; this is expected until the state baseline is synchronized"
+          },
+          "android_ci_revalidation_run_id": 49063232991,
+          "runtime_status": "PENDING",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        }
+      ]
     }
   }
 }
