@@ -1479,7 +1479,7 @@ jobs:
           retention-days: 14
 
   android-runtime:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.result == 'success' && needs.build.outputs.kf00_visual_runtime_required == 'true') }}
+    if: ${{ always() && needs.build.result == 'success' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
     needs: build
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
