@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED",
+  "stage": "KF00_RESPONSIVE_TAG_FIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "6d19b7e4c6525eac3c391b279f7b60589c088474",
-  "checkpoint_updated_at": "2026-12-13T12:39:00+08:00",
-  "next_action": "Align the active GeminiHomeDeviceMatrixTest CTA assertion to the frozen “拍照识鱼” label; keep the legacy NormalHomeContent test unchanged. This state-only checkpoint synchronizes source_sha/current_work.exact_head to 6d19b7e and requests fresh Admission before the exact-head Android runtime matrix. Preserve all history and blockers. KF00 visual PASS is not claimed; KF01 remains NOT_STARTED.",
+  "source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+  "checkpoint_updated_at": "2026-12-13T13:27:37+08:00",
+  "next_action": "The KF00 responsive runtime test now waits for current production background and content tags. Sync source_sha/current_work.exact_head to this test-only Main commit, require CONTROL_PLANE_ADMISSION=PASS, then rerun exact-head KF00 production screenshot and responsive geometry gates. Preserve the prior e7ecbe7 runtime diagnostics; KF00 visual PASS is not claimed; KF01 remains NOT_STARTED.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+    "exact_head": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
     "status": "RUNNING",
-    "stage": "KF00_CTA_ASSERTION_ADMISSION_PENDING"
+    "stage": "KF00_RESPONSIVE_TAG_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1078,6 +1078,33 @@
           },
           "android_ci_revalidation_run_id": 49063232991,
           "runtime_status": "PENDING",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T13:27:37+08:00",
+          "previous_source_sha": "6d19b7e4c6525eac3c391b279f7b60589c088474",
+          "synchronized_source_sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "observed_main_head": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+          "trigger_commit": {
+            "sha": "c64d116f94898fcf4d10cba7b8e56c9074b76d9a",
+            "author": "pan277942135",
+            "message": "test(kf00): align responsive probe tags with production layers",
+            "changed_file_count": 1,
+            "files": [
+              "app/src/androidTest/java/com/yujian/ai/ui/home/GeminiNormalHomeResponsiveTest.kt"
+            ],
+            "change_summary": [
+              "Replaced removed home-evidence-backdrop-ready and home-evidence-fit-foreground test semantics with the current Kf00Kf01FrozenGlobalBackground and gemini-home-content tags.",
+              "No production code or business behavior changed."
+            ]
+          },
+          "admission_attempt": {
+            "result": "PENDING_SOURCE_SHA_RESYNC",
+            "reason": "Synchronize source_sha and current_work.exact_head to the test-only Main commit before exact-head Admission."
+          },
+          "android_ci_revalidation_run_id": null,
+          "runtime_status": "PENDING_RE_ADMISSION",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
