@@ -154,7 +154,7 @@ class FishPhotoRendererRuntimeTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val cacheDirectory = File(context.cacheDir, "fish-photo-crop-acceptance")
-        val additionalOutputDirectory = instrumentation.arguments
+        val additionalOutputDirectory = InstrumentationRegistry.getArguments()
             .getString("additionalTestOutputDir")
             ?.takeIf { it.isNotBlank() }
             ?.let { File(it, "fish-photo-crop-acceptance") }
