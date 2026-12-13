@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_G06_SOURCE_RESYNC_ADMISSION_PENDING",
+  "stage": "KF00_ADMISSION_PASS_SCREENSHOT_TEST_FIX_PENDING",
   "status": "RUNNING",
   "source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
-  "checkpoint_updated_at": "2026-12-13T21:07:00+08:00",
-  "next_action": "Re-run CONTROL_PLANE_ADMISSION against source/current exact head 4511b712f373dba0f1e57e7c49d26019640aed83. After PASS, correct only the Android screenshot test to compare logical 360x800 viewport against wm physical-size adb capture (1080x2400), then re-admit and rerun KF00 runtime evidence. Preserve the independent G06 commit and all blockers; keep KF01 inactive.",
+  "checkpoint_updated_at": "2026-12-13T21:17:00+08:00",
+  "next_action": "Make the test-only Android screenshot assertion distinguish the 360x800 logical viewport (UiAutomation/PixelCopy) from the 1080x2400 physical adb screencap, using `wm size` as the explicit native-size source. Preserve the G06 commit, all 7 blockers, KF00/KF01 production behavior, and frozen assets. Then synchronize pointers to the test source, pass Admission, and rerun the KF00 runtime gate.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -25,7 +25,7 @@
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "exact_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
     "status": "RUNNING",
-    "stage": "KF00_G06_SOURCE_RESYNC_ADMISSION_PENDING"
+    "stage": "KF00_ADMISSION_PASS_SCREENSHOT_TEST_FIX_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "MATRIX_COMPLETE_BUILD_PASS; KF00_RESPONSIVE_AND_BACKGROUND_TESTS_PASS; M07_SCREENSHOT_DIMENSION_ASSERTION_BUG; CONTROL_PLANE_RESYNC_PENDING; KF01_INACTIVE",
+      "kf00_status": "CONTROL_PLANE_ADMISSION=PASS; MATRIX_COMPLETE; M07_SCREENSHOT_DIMENSION_ASSERTION_FIX_PENDING; VISUAL_EVIDENCE_PENDING; KF01_INACTIVE",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -940,10 +940,10 @@
         "status": "PENDING"
       },
       "control_plane_admission_run_53": {
-        "run_id": 49106254426,
-        "status": "HISTORICAL_PASS_SUPERSEDED_BY_G06_MAIN_COMMIT; RE_ADMISSION_PENDING",
-        "checkpoint_sha": "73fcd8f254652279f2124c8a4739a813a96ab99d",
-        "source_sha": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a"
+        "run_id": 49113607537,
+        "status": "PASS",
+        "checkpoint_sha": "997bc2d5790e2c9eaa6c3a5cf10bc34f0c17688a",
+        "source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83"
       },
       "kf00_runtime_gate_attempts": [
         {
@@ -1981,6 +1981,26 @@
           "current_work_exact_head": "4f4d31391f8f3e42cab21ccbd8c22556f61c202a",
           "scope": "Expected intermediate Admission after Project Master alone was moved to Main 4511b; Work state still referenced 4f4d313. Work-state and current exact-head drift were detected; Work pointer and run evidence are being synchronized.",
           "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49113309518"
+        },
+        {
+          "recorded_at": "2026-12-13T21:17:00+08:00",
+          "commit_sha": "4369a2df2a1932ba0b5fb05430ca06d031f9b52c",
+          "admission_run_id": 49113502714,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "current_work_exact_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "scope": "Exact-head Admission passed after synchronizing source_sha/current_work.exact_head and Project Master to the externally updated G06 Main commit 4511b. The external G06 work was preserved; seven blockers unchanged; KF01 inactive.",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49113502714"
+        },
+        {
+          "recorded_at": "2026-12-13T21:17:00+08:00",
+          "commit_sha": "997bc2d5790e2c9eaa6c3a5cf10bc34f0c17688a",
+          "admission_run_id": 49113607537,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "current_work_exact_head": "4511b712f373dba0f1e57e7c49d26019640aed83",
+          "scope": "Exact-head Admission passed on the checkpoint recording the current Project Master pointer and G06 source resynchronization; no KF00/KF01 production or design files changed.",
+          "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49113607537"
         }
       ],
       "runtime_dispatches": [
