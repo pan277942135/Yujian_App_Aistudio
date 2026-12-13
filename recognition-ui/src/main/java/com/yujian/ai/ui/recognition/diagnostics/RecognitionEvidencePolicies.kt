@@ -149,7 +149,24 @@ internal object RecognitionEvidenceCapturePolicy {
 
     fun checkpointStage(id: String): RecognitionSceneStage? = checkpointStages[id]
 
-    fun initialCheckpointStatus(id: String): String = if (id == "KF25") "NOT_APPLICABLE" else "NOT_REACHED"
+    /**
+     * DIRECT_RESULT_MODE_V1 intentionally does not execute the orb-disassembly / particle-glyph
+     * chain, so KF15..KF20 can never produce a frame. They are recorded as an explicit contract
+     * skip instead of "NOT_REACHED", which keeps "not applicable" distinguishable from
+     * "evidence lost" and lets the 26KF audit judge the run without inventing frames.
+     */
+    fun initialCheckpointStatus(id: String, directResultMode: Boolean = false): String = when {
+        id == "KF25" -> "NOT_APPLICABLE"
+        directResultMode && checkpointStage(id)?.let { stage ->
+            com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryContract
+                .isSkippedByDirectResultMode(
+                    com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1,
+                    stage,
+                )
+        } == true -> com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryContract
+            .SKIPPED_BY_DIRECT_RESULT_MODE
+        else -> "NOT_REACHED"
+    }
 
     fun initialCheckpointReason(id: String): String? = when (id) {
         "KF00", "KF01" -> "OUTSIDE_ACTIVE_ATTEMPT_CAPTURE_WINDOW"

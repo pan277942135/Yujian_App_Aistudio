@@ -129,6 +129,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultDeliveryContra
 import com.yujian.ai.ui.screens.RecognizingScreen
 import com.yujian.ai.ui.screens.RecognitionSubjectAttemptRunner
 import com.yujian.ai.ui.waterlight.core.RecognitionProgressDisplayMode
+import com.yujian.ai.ui.waterlight.core.RecognitionMaskTerminalState
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStageEvent
@@ -573,6 +574,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val tracker = gateDeadlineTracker ?: return@LaunchedEffect
         val diagnosticRecorded = mutableSetOf<String>()
         val propagationAttempted = mutableSetOf<String>()
+        var lastDegradedReported: Set<com.yujian.ai.ui.waterlight.core.RecognitionGateId> = emptySet()
         while (true) {
             val now = SystemClock.uptimeMillis()
             tracker.evaluateTimeouts(now)
@@ -640,6 +642,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         failure.failureCode,
                         failure.timestampUptimeMs,
                     )
+                    Log.i(
+                        "RecognitionRevealHandoff",
+                        "VISUAL_GATE_PROPAGATED gate=${failure.gateId} failureCode=${failure.failureCode} " +
+                            "delivered=$delivered stage=${currentStage.name} " +
+                            "timestampUptimeMs=${failure.timestampUptimeMs}",
+                    )
                     if (delivered) {
                         lastVisualGateFailure = failure.attemptId to failure.failureCode
                     }
@@ -661,6 +669,28 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         ),
                     )
                 }
+            }
+            // Degraded Gates are dependency-satisfied but never equal to a real render success.
+            // Report the exact set so release evidence can separate "the frame really drew" from
+            // "we stopped waiting for the frame".
+            val degradedNow = tracker.degradedGates()
+            if (degradedNow != lastDegradedReported) {
+                lastDegradedReported = degradedNow
+                val strict = tracker.authorizeAdvanceStrict(currentRequired)
+                Log.i(
+                    "RecognitionRevealHandoff",
+                    "VISUAL_GATE_DEGRADED_SET stage=${currentStage.name} " +
+                        "degraded=[${degradedNow.joinToString(",") { it.name }}] " +
+                        "count=${degradedNow.size} strictAuthorized=$strict",
+                )
+                recognitionEvidenceRecorder.recordGateDiagnostic(
+                    "GATE_DEGRADED_SET",
+                    mapOf(
+                        "stage" to currentStage.name,
+                        "degradedGates" to degradedNow.map { it.name },
+                        "strictAuthorized" to strict,
+                    ),
+                )
             }
             val deadline = tracker.nextDeadlineUptimeMs()
             if (deadline == null) {
@@ -788,7 +818,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
     val recognitionAttemptDeadline = remember(recognitionSessionId, activeRecognitionAttemptId) {
-        activeRecognitionAttemptId?.let { RecognitionAttemptDeadline(SystemClock.uptimeMillis()) }
+        activeRecognitionAttemptId?.let {
+            RecognitionAttemptDeadline(
+                startedAtUptimeMs = SystemClock.uptimeMillis(),
+                timeoutMs = debugRecognitionAttemptTimeoutMs(context),
+            )
+        }
     }
     var captureResetToken by remember { mutableIntStateOf(0) }
     var catchSaving by remember { mutableStateOf(false) }
@@ -941,6 +976,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 "pendingInputs=${boundState.fishPathSnapshotBindingDiagnostic["pendingInputs"]}",
         )
         recognitionEvidenceRecorder.recordGateDiagnostic("FISH_PATH_SESSION_STORE_BINDING", payload)
+        boundState.fishPathSnapshot?.let { snapshot ->
+            Log.i(
+                "RecognitionRevealHandoff",
+                "FISH_PATH_SNAPSHOT_BOUND phase=$phase session=${snapshot.sessionId} " +
+                    "attempt=${snapshot.attemptId} image=${snapshot.imageId} " +
+                    "maskSha=${snapshot.maskSha256.take(16)} maskVersion=${snapshot.maskVersion} " +
+                    "geometryVersion=${snapshot.geometryVersion} " +
+                    "pStar=${snapshot.pStarNormalizedSource.x},${snapshot.pStarNormalizedSource.y} " +
+                    "pathId=${snapshot.fishPathId} returnSegments=${snapshot.returnPathSegments.size} " +
+                    "decision=${boundState.revealDecision} snapshotValid=${snapshot.isValid()}",
+            )
+        }
     }
 
     fun handleIdentifyImageReady(selected: SelectedImage) {
@@ -957,6 +1004,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 imageId = selected.imageId,
                 photoSha256 = selected.photoSha256,
             ),
+            directResultMode = productionAutoPlayback,
         )
         revealSessionStore.beginAttempt(
             requireNotNull(recognitionSessionId),
@@ -1253,6 +1301,26 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     ): Boolean {
         if (!result.ready || activeRecognitionAttemptId != attemptId || currentRoute != "recognizing") return false
         if (diagnosticDisplayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) return false
+        // PART 4.2/4.5: a still-running Mask must never be cancelled by a visual-gate fallback.
+        // The recognition screen owns the SlimSAM effect; navigating away kills it and the user
+        // loses the real fish contour that KF10-KF13 are supposed to draw.
+        val maskState = diagnosticPlaybackController.maskTerminalState()
+        if (maskState == RecognitionMaskTerminalState.PENDING || maskState == RecognitionMaskTerminalState.RUNNING) {
+            recognitionEvidenceRecorder.recordGateDiagnostic(
+                "VISUAL_GATE_DEFERRED_WAITING_MASK",
+                mapOf(
+                    "attemptId" to attemptId,
+                    "failureCode" to failureCode,
+                    "maskTerminalState" to maskState.name,
+                ),
+            )
+            Log.w(
+                "RecognitionRevealHandoff",
+                "VISUAL_GATE_DEFERRED_WAITING_MASK attempt=$attemptId failureCode=$failureCode " +
+                    "maskState=${maskState.name}",
+            )
+            return false
+        }
         val sessionId = recognitionSessionId ?: return false
         val key = RecognitionRevealKey(sessionId, attemptId)
         val nowMs = SystemClock.uptimeMillis()
@@ -2981,4 +3049,20 @@ internal fun isRecognizingRouteReady(
     attemptId: String?,
     hasImage: Boolean,
 ): Boolean = !sessionId.isNullOrBlank() && !attemptId.isNullOrBlank() && hasImage
+
+/**
+ * Debug-only budget override for the authoritative attempt deadline. Release builds always keep
+ * [RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS]; the override exists so an emulator run without a
+ * GPU can finish the 1024x1024 vision encoder before the shared deadline fires.
+ */
+private fun debugRecognitionAttemptTimeoutMs(context: android.content.Context): Long {
+    if (!BuildConfig.DEBUG) return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
+    val raw = runCatching {
+        val file = java.io.File(context.getExternalFilesDir(null), "slimsam_tuning.properties")
+        if (!file.isFile) return@runCatching null
+        java.util.Properties().apply { file.inputStream().use { load(it) } }.getProperty("attempt_budget_ms")
+    }.getOrNull() ?: return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
+    val parsed = raw.trim().toLongOrNull() ?: return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
+    return parsed.coerceIn(RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS, 300_000L)
+}
 

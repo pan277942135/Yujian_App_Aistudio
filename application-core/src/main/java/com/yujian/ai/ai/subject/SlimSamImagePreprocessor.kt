@@ -123,6 +123,89 @@ internal fun writePixelCenterBilinearNormalizedRow(
     }
 }
 
+/**
+ * Bit-exact re-implementation of [writePixelCenterBilinearNormalizedRow] that assembles the row in
+ * heap scratch arrays and copies it into the direct tensor with three bulk puts.
+ *
+ * The previous writer issued three absolute `put(index, float)` calls per pixel (~3.1M JNI-free
+ * but non-vectorisable writes for a 1024x1024 input) which dominated PHOTO_PREPROCESS. The
+ * arithmetic below is unchanged, so the produced bytes are identical and the canonical input
+ * receipt hash is preserved.
+ *
+ * [destination] must be a buffer whose position is not shared with another thread; callers that
+ * run bands in parallel pass their own `duplicate()`.
+ */
+internal fun writePixelCenterBilinearNormalizedRowBulk(
+    destination: FloatBuffer,
+    redRow: FloatArray,
+    greenRow: FloatArray,
+    blueRow: FloatArray,
+    sourceRow0: IntArray,
+    sourceRow1: IntArray,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    resizedWidth: Int,
+    resizedHeight: Int,
+    outputY: Int,
+    inputSize: Int,
+) {
+    require(redRow.size >= inputSize && greenRow.size >= inputSize && blueRow.size >= inputSize)
+    require(sourceWidth > 0 && sourceHeight > 0)
+    require(sourceRow0.size >= sourceWidth && sourceRow1.size >= sourceWidth)
+    require(outputY in 0 until inputSize)
+    val planeSize = inputSize * inputSize
+    val rowOffset = outputY * inputSize
+    if (outputY >= resizedHeight) {
+        java.util.Arrays.fill(redRow, 0, inputSize, 0f)
+        java.util.Arrays.fill(greenRow, 0, inputSize, 0f)
+        java.util.Arrays.fill(blueRow, 0, inputSize, 0f)
+    } else {
+        val sourceY = ((outputY + 0.5f) * (sourceHeight.toFloat() / resizedHeight) - 0.5f)
+            .coerceIn(0f, (sourceHeight - 1).toFloat())
+        val y0 = floor(sourceY).toInt()
+        val y1 = minOf(sourceHeight - 1, y0 + 1)
+        val wy = sourceY - y0
+        val inverseWy = 1f - wy
+        val xScale = sourceWidth.toFloat() / resizedWidth
+        for (x in 0 until resizedWidth) {
+            val sourceX = ((x + 0.5f) * xScale - 0.5f).coerceIn(0f, (sourceWidth - 1).toFloat())
+            val x0 = floor(sourceX).toInt()
+            val x1 = minOf(sourceWidth - 1, x0 + 1)
+            val wx = sourceX - x0
+            val inverseWx = 1f - wx
+            val w00 = inverseWx * inverseWy
+            val w10 = wx * inverseWy
+            val w01 = inverseWx * wy
+            val w11 = wx * wy
+            val c00 = sourceRow0[x0]
+            val c10 = sourceRow0[x1]
+            val c01 = sourceRow1[x0]
+            val c11 = sourceRow1[x1]
+            redRow[x] = NORMALIZED_RED[(c00 ushr 16) and 0xff] * w00 +
+                NORMALIZED_RED[(c10 ushr 16) and 0xff] * w10 +
+                NORMALIZED_RED[(c01 ushr 16) and 0xff] * w01 +
+                NORMALIZED_RED[(c11 ushr 16) and 0xff] * w11
+            greenRow[x] = NORMALIZED_GREEN[(c00 ushr 8) and 0xff] * w00 +
+                NORMALIZED_GREEN[(c10 ushr 8) and 0xff] * w10 +
+                NORMALIZED_GREEN[(c01 ushr 8) and 0xff] * w01 +
+                NORMALIZED_GREEN[(c11 ushr 8) and 0xff] * w11
+            blueRow[x] = NORMALIZED_BLUE[c00 and 0xff] * w00 +
+                NORMALIZED_BLUE[c10 and 0xff] * w10 +
+                NORMALIZED_BLUE[c01 and 0xff] * w01 +
+                NORMALIZED_BLUE[c11 and 0xff] * w11
+        }
+        java.util.Arrays.fill(redRow, resizedWidth, inputSize, 0f)
+        java.util.Arrays.fill(greenRow, resizedWidth, inputSize, 0f)
+        java.util.Arrays.fill(blueRow, resizedWidth, inputSize, 0f)
+    }
+    destination.position(rowOffset)
+    destination.put(redRow, 0, inputSize)
+    destination.position(planeSize + rowOffset)
+    destination.put(greenRow, 0, inputSize)
+    destination.position(2 * planeSize + rowOffset)
+    destination.put(blueRow, 0, inputSize)
+}
+
 /** HuggingFace longest-edge dimensions, using its frozen round-to-nearest rule. */
 internal fun slimSamResizedDimensions(width: Int, height: Int, longestEdge: Int = 1024): Pair<Int, Int> {
     require(width > 0 && height > 0 && longestEdge > 0)

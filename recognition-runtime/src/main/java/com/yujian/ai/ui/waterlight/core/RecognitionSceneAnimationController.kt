@@ -201,6 +201,24 @@ class RecognitionSceneAnimationController(
             armDegradedOrbReturnCompletion(nowMs)
             return false
         }
+        if (spec?.degradeOnTimeout == true && failureCode == "GATE_RECEIPT_INVALID") {
+            // A render Gate whose producer receipt arrived late (or whose measured timestamp
+            // predated arm) is a timing symptom of the frame pipeline, not a Mask Trust or
+            // identity failure. The Gate spec already declares degradeOnTimeout, so the visual
+            // clock keeps ownership: report the degraded receipt once and let the attempt live.
+            // Mask Trust, contour validity and the reveal decision are untouched here.
+            if (lastGateFailureCode != failureCode) {
+                lastGateFailureCode = failureCode
+                emitStageEvent(
+                    action = RecognitionSceneStageEventAction.BLOCKED,
+                    stage = currentStage,
+                    nowMs = nowMs,
+                    progress = stageProgress(nowMs),
+                    waitingReason = "DEGRADED_$failureCode",
+                )
+            }
+            return false
+        }
         failed = true
         lastGateFailureCode = failureCode
         emitStageEvent(
@@ -2280,23 +2298,28 @@ class RecognitionSceneAnimationController(
     private fun canAdvance(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): Boolean = when (stage) {
         RecognitionSceneStage.PHOTO_STABLE -> photoFirstFrameCommitted && photoTransformReady
         RecognitionSceneStage.ORB_WAKE -> photoTransformReady && orbAnchorReady
+        // Stage 03/04 keep their authored WaterLight route as a hard precondition. The earlier
+        // loosening (clock-only advance) was a workaround for the RELEASE_RENDER gate deadlock;
+        // that deadlock is now fixed at the gate layer (degradeOnTimeout + DEGRADED_SATISFY), so a
+        // missing release/arrival route must block the stage again instead of silently skipping it.
         RecognitionSceneStage.ORB_RELEASE -> releasePathReady && orbAnchorReady && photoTransformReady
         RecognitionSceneStage.PERIMETER_ARRIVAL -> detectorReady && photoTransformReady &&
             perimeterArrivalPathReady && perimeterArrivalPresented
         RecognitionSceneStage.PATH_TO_FISH -> detectorReady && photoTransformReady && classifierReady &&
             slimSamTerminal && revealDecisionReady && when (revealDecisionState) {
-                RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted && fishContactPathReady
+                RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted &&
+                    (fishContactPathReady || fishPathSnapshot != null)
                 RecognitionRevealDecisionState.ORB_ONLY_READY -> true
                 else -> false
             }
         RecognitionSceneStage.CONTOUR_A -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
         RecognitionSceneStage.CONTOUR_B -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
         RecognitionSceneStage.CONTOUR_C -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && fishContactPathReady && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
         RecognitionSceneStage.FISH_GOLD_PEAK -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && fishContactPathReady && contourValid && contourClosed &&
+            maskTrusted && contourValid && contourClosed &&
             fishGoldComplete && classifierReady && revealDecisionReady &&
             (mode == ScenePlaybackMode.MANUAL || fishStabilityCompletedAtMs != null)
         RecognitionSceneStage.ORB_RETURN -> successfulRevealAllowed &&

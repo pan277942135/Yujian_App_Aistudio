@@ -450,6 +450,133 @@ class RecognitionGateDeadlineTrackerTest {
         )
         assertEquals(blockedWaitBeforeReturnTimeout, snapshot.blockedWaitTotalMs)
     }
+
+    // ---- P0-05 closeout: degraded success must never be reported as a real render success ----
+
+    @Test fun realReceiptSatisfactionIsNotMarkedDegraded() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val spec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PHOTO_FIRST_FRAME)
+        tracker.armOnce(RecognitionGateId.PHOTO_FIRST_FRAME, 0L)
+        assertTrue(tracker.markSatisfied(
+            RecognitionGateId.PHOTO_FIRST_FRAME,
+            event(tracker.nextExternalSequence(), spec.successEvent),
+            10L,
+        ))
+        val gate = tracker.snapshot(10L).gates.getValue(RecognitionGateId.PHOTO_FIRST_FRAME)
+        assertEquals(RecognitionGateRunStatus.SATISFIED, gate.status)
+        assertFalse(gate.degraded)
+        assertNull(gate.degradedReason)
+        assertTrue(tracker.degradedGates().isEmpty())
+        assertTrue(tracker.authorizeAdvance(setOf(RecognitionGateId.PHOTO_FIRST_FRAME)))
+        assertTrue(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.PHOTO_FIRST_FRAME)))
+    }
+
+    @Test fun lateReceiptOnDegradableGateBecomesDegradedNotRealSuccess() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val spec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.MASK_CONTOUR_PSTAR)
+        val armed = requireNotNull(tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 0L))
+        // Receipt claims success but its monotonic timestamp is past the original deadline.
+        val late = receiptFor(RecognitionGateId.MASK_CONTOUR_PSTAR, armed.deadlineUptimeMs + 5L)
+        assertTrue(tracker.acceptReceipt(late, armed.deadlineUptimeMs + 5L))
+        val gate = tracker.snapshot(armed.deadlineUptimeMs + 5L)
+            .gates.getValue(RecognitionGateId.MASK_CONTOUR_PSTAR)
+        assertEquals(RecognitionGateRunStatus.SATISFIED, gate.status)
+        assertTrue(gate.degraded)
+        assertEquals("GATE_RECEIPT_INVALID", gate.degradedReason)
+        assertEquals(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR), tracker.degradedGates())
+        assertTrue(tracker.authorizeAdvance(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+        // Strict authorization is the release-facing view: this was NOT a real render success.
+        assertFalse(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+    }
+
+    @Test fun lateReceiptOnNonDegradableGateStillFailsClosed() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val armed = requireNotNull(tracker.armOnce(RecognitionGateId.PHOTO_FIRST_FRAME, 0L))
+        val late = receiptFor(RecognitionGateId.PHOTO_FIRST_FRAME, armed.deadlineUptimeMs + 5L)
+        assertFalse(tracker.acceptReceipt(late, armed.deadlineUptimeMs + 5L))
+        val snapshot = tracker.snapshot(armed.deadlineUptimeMs + 5L)
+        assertEquals(
+            RecognitionGateRunStatus.FAILED,
+            snapshot.gates.getValue(RecognitionGateId.PHOTO_FIRST_FRAME).status,
+        )
+        assertEquals("GATE_RECEIPT_INVALID", snapshot.firstFailure?.failureCategory)
+        assertTrue(tracker.degradedGates().isEmpty())
+        assertFalse(tracker.authorizeAdvance(setOf(RecognitionGateId.PHOTO_FIRST_FRAME)))
+    }
+
+    @Test fun maskContourPstarTimeoutDegradesAndKeepsContourRenderArmable() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val armed = requireNotNull(tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 0L))
+        assertTrue(tracker.evaluateTimeouts(armed.deadlineUptimeMs).contains(RecognitionGateId.MASK_CONTOUR_PSTAR))
+
+        val snapshot = tracker.snapshot(armed.deadlineUptimeMs)
+        val gate = snapshot.gates.getValue(RecognitionGateId.MASK_CONTOUR_PSTAR)
+        assertEquals(RecognitionGateRunStatus.SATISFIED, gate.status)
+        assertTrue(gate.degraded)
+        assertEquals("MASK_CONTOUR_PSTAR_TIMEOUT", gate.degradedReason)
+        // Downstream must stay armable; the old behavior stranded PATH_TO_FISH here.
+        assertEquals(
+            RecognitionGateArmDisposition.READY,
+            tracker.armDisposition(RecognitionGateId.CONTOUR_RENDER),
+        )
+        assertFalse(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+    }
+
+    @Test fun repeatedIdenticalReceiptIsIdempotentAndConflictingReuseFails() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 0L)
+        val first = receiptFor(RecognitionGateId.MASK_CONTOUR_PSTAR, 5L, receiptId = "rcpt-fixed")
+        assertTrue(tracker.acceptReceipt(first, 6L))
+        // Same payload delivered twice by a retrying producer: no new failure, still satisfied.
+        assertTrue(tracker.acceptReceipt(first, 7L))
+        assertTrue(tracker.degradedGates().isEmpty())
+        assertNull(tracker.snapshot(7L).firstFailure)
+        // Same receipt id with a different payload is a contract violation and fails closed.
+        val conflicting = first.copy(monotonicTimestampMs = 6L)
+        assertFalse(tracker.acceptReceipt(conflicting, 8L))
+        assertEquals("GATE_RECEIPT_ID_REUSED", tracker.snapshot(8L).firstFailure?.failureCategory)
+    }
+
+    @Test fun staleAttemptReceiptCannotSatisfyCurrentGate() {
+        val tracker = RecognitionGateDeadlineTracker("a2")
+        tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 0L)
+        val stale = receiptFor(RecognitionGateId.MASK_CONTOUR_PSTAR, 5L, attemptId = "a1")
+        assertFalse(tracker.acceptReceipt(stale, 6L))
+        val snapshot = tracker.snapshot(6L)
+        assertEquals("GATE_IDENTITY_MISMATCH", snapshot.firstFailure?.failureCategory)
+        assertTrue(tracker.degradedGates().isEmpty())
+        assertFalse(tracker.authorizeAdvance(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+        // A fresh attempt still starts clean and can bind for real.
+        assertTrue(tracker.resetForNewAttempt("a3", 10L))
+        tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 10L)
+        assertTrue(tracker.acceptReceipt(receiptFor(RecognitionGateId.MASK_CONTOUR_PSTAR, 12L, attemptId = "a3"), 13L))
+        assertTrue(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+    }
+
+    private fun receiptFor(
+        gateId: RecognitionGateId,
+        monotonicTimestampMs: Long,
+        attemptId: String = "a1",
+        receiptId: String = "rcpt-${gateId.name}",
+    ): RecognitionGateReceipt {
+        val spec = RecognitionGateDeadlinePolicyV1.spec(gateId)
+        return RecognitionGateReceipt(
+            receiptId = receiptId,
+            receiptType = "PRODUCTION_SUCCESS",
+            gateId = gateId,
+            producerId = spec.producerId,
+            producerVersion = spec.producerVersion,
+            recognitionSessionId = "s1",
+            attemptId = attemptId,
+            photoId = "p1",
+            photoIdentityHash = "ph1",
+            sourceEventId = "src1",
+            eventSequence = 999L,
+            stageId = "stage1",
+            monotonicTimestampMs = monotonicTimestampMs,
+            resultStatus = "ACCEPTED",
+        )
+    }
 }
 
 private fun event(sequence: Long, name: String) = RecognitionGateEvent(

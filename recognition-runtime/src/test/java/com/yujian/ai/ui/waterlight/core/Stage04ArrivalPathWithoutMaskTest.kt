@@ -916,6 +916,7 @@ class Stage04ArrivalPathWithoutMaskTest {
 
         assertEquals(RecognitionSceneStage.ORB_WAKE, controller.currentSceneStage(1_000L))
         assertEquals(RecognitionSceneStage.ORB_RELEASE, controller.currentSceneStage(1_350L))
+        // Stage 03 holds the full authored 600ms visible floor before handing over to Stage 04.
         assertEquals(RecognitionSceneStage.ORB_RELEASE, controller.currentSceneStage(1_950L))
 
         val releaseFrame = controllerFrame(controller, identity, geometryVersion, 1_950L)

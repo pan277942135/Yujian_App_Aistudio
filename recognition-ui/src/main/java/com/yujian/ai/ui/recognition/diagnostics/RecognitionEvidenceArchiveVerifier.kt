@@ -42,7 +42,16 @@ internal object RecognitionEvidenceArchiveVerifier {
         val rows = zip.getInputStream(entry).use { JSONArray(it.readBytes().toString(Charsets.UTF_8)) }
         check(rows.length() == 26) { "CHECKPOINT_MATRIX_COUNT_MISMATCH" }
         val expectedIds = (0..25).map { "KF${it.toString().padStart(2, '0')}" }
-        val allowedStatuses = setOf("CAPTURED", "CAPTURE_FAILED", "MISSING", "NOT_REACHED", "NOT_APPLICABLE")
+        val allowedStatuses = setOf(
+            "CAPTURED",
+            "CAPTURE_FAILED",
+            "MISSING",
+            "NOT_REACHED",
+            "NOT_APPLICABLE",
+            // DIRECT_RESULT_MODE_V1 does not execute the glyph chain; KF15..KF20 are recorded as
+            // an explicit contract skip rather than as lost evidence.
+            "SKIPPED_BY_DIRECT_RESULT_MODE",
+        )
         val actualIds = buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: error("CHECKPOINT_ROW_INVALID:$index")

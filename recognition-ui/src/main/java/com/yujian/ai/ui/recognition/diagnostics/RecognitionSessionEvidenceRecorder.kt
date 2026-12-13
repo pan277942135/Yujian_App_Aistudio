@@ -108,7 +108,10 @@ class RecognitionSessionEvidenceRecorder(
         observer?.invoke(event)
     }
 
-    fun beginAttempt(identity: RecognitionEvidenceIdentity) {
+    fun beginAttempt(
+        identity: RecognitionEvidenceIdentity,
+        directResultMode: Boolean = false,
+    ) {
         synchronized(lock) {
             activeGeneration++
             eventSink?.flush()
@@ -130,7 +133,7 @@ class RecognitionSessionEvidenceRecorder(
                     id = checkpointId,
                     stage = RecognitionEvidenceCapturePolicy.checkpointStage(checkpointId)?.name
                         ?: if (checkpointId == "KF00") "HOME" else "IDENTIFY",
-                    status = RecognitionEvidenceCapturePolicy.initialCheckpointStatus(checkpointId),
+                    status = RecognitionEvidenceCapturePolicy.initialCheckpointStatus(checkpointId, directResultMode),
                     reason = RecognitionEvidenceCapturePolicy.initialCheckpointReason(checkpointId),
                 )
             }

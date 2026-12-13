@@ -9,7 +9,10 @@ class RecognitionGateDeadlinePolicyTest {
     @Test fun allTwentyThreeFrozenGateTimeoutsRetriesAndAttemptBudgetsAreExact() {
         val expected = listOf(
             Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
-            Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(1_000L, 0, true),
+            // RELEASE_RENDER / PERIMETER_ARRIVAL_RENDER are scene-clock render Gates: under software
+            // rendering they receive late receipts by design, so they degrade on timeout and must not
+            // be charged against the attempt budget.
+            Triple(1_500L, 2, false), Triple(1_500L, 2, false), Triple(1_000L, 0, true),
             Triple(2_000L, 0, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
             Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(800L, 0, false),
             Triple(2_500L, 1, true), Triple(2_000L, 2, true), Triple(2_000L, 2, true),

@@ -119,10 +119,46 @@ object RecognitionGateDeadlinePolicyV1 {
         gate(RecognitionGateId.PHOTO_FIRST_FRAME, 3_000, 2, "PHOTO_STABLE_FIRST_FRAME_REQUEST", "PHOTO_FRAME_COMMITTED", "PHOTO_FIRST_FRAME_TIMEOUT", producerId = "PHOTO_FRAME_COMPOSITOR"),
         gate(RecognitionGateId.PROCESSING_GEOMETRY, 2_000, 1, "NORMALIZED_PHOTO_GEOMETRY_REQUEST", "PROCESSING_GEOMETRY_READY", "PROCESSING_GEOMETRY_TIMEOUT", dependsOn = setOf(RecognitionGateId.PHOTO_FIRST_FRAME), producerId = "PHOTO_TRANSFORM_PRODUCER"),
         gate(RecognitionGateId.ORB_ANCHOR, 1_500, 1, "ORB_WAKE_ENTERED", "ORB_ANCHOR_READY", "ORB_ANCHOR_TIMEOUT", dependsOn = setOf(RecognitionGateId.PROCESSING_GEOMETRY)),
-        gate(RecognitionGateId.RELEASE_RENDER, 1_500, 2, "ORB_RELEASE_ENTERED", "ORB_RELEASE_RENDERED", "RELEASE_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.ORB_ANCHOR), producerId = "STAGE045_GLES_RENDERER"),
-        gate(RecognitionGateId.PERIMETER_ARRIVAL_RENDER, 1_500, 2, "PERIMETER_ARRIVAL_ENTERED", "PERIMETER_ARRIVAL_RENDERED", "PERIMETER_ARRIVAL_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.RELEASE_RENDER), producerId = "STAGE045_GLES_RENDERER"),
+        // RELEASE / PERIMETER_ARRIVAL are render-synchronization Gates produced by the GL overlay.
+        // Their timeout must not abort a valid recognition attempt: the model chain (Classifier +
+        // SlimSAM) may still be running, and PART 4.2/4.5 forbid interrupting a running Mask.
+        // Degraded-satisfy keeps the visual chain moving; a real GPU receipt still wins when present.
+        gate(
+            RecognitionGateId.RELEASE_RENDER, 1_500, 2,
+            "ORB_RELEASE_ENTERED", "ORB_RELEASE_RENDERED", "RELEASE_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.ORB_ANCHOR),
+            producerId = "STAGE045_GLES_RENDERER",
+            counts = false,
+            category = RecognitionGateCategory.BLOCKING,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY,
+            degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.PERIMETER_ARRIVAL_RENDER, 1_500, 2,
+            "PERIMETER_ARRIVAL_ENTERED", "PERIMETER_ARRIVAL_RENDERED", "PERIMETER_ARRIVAL_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.RELEASE_RENDER),
+            producerId = "STAGE045_GLES_RENDERER",
+            counts = false,
+            category = RecognitionGateCategory.BLOCKING,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY,
+            degradeOnTimeout = true,
+        ),
         gate(RecognitionGateId.REVEAL_DECISION, 1_000, 0, "ALL_REQUIRED_MODELS_TERMINAL", "REVEAL_BRANCH_DECIDED", "REVEAL_DECISION_TIMEOUT"),
-        gate(RecognitionGateId.MASK_CONTOUR_PSTAR, 2_000, 0, "MASK_CALLBACK_TERMINAL", "MASK_CONTOUR_PSTAR_READY", "MASK_CONTOUR_PSTAR_TIMEOUT", acceptedStatuses = setOf("ACCEPTED", "DEGRADED_ACCEPTED")),
+        // MASK_CONTOUR_PSTAR is a Mask-callback/contour/P* synchronization Gate, not a Mask Trust
+        // decision. Mask Trust itself is decided upstream (MASK_TRUSTED_ACCEPT); this Gate only needs
+        // to confirm the P* pipeline reported terminal state. Under software rendering the contour +
+        // P* computation can exceed 2s while the result is still correct, so a timeout here must be a
+        // recorded degradation rather than a hard stop that strands PATH_TO_FISH before CONTOUR_A.
+        // The snapshot keeps `degraded=true` + degradedReason so this is never reported as a real
+        // render success.
+        gate(
+            RecognitionGateId.MASK_CONTOUR_PSTAR, 2_000, 0,
+            "MASK_CALLBACK_TERMINAL", "MASK_CONTOUR_PSTAR_READY", "MASK_CONTOUR_PSTAR_TIMEOUT",
+            acceptedStatuses = setOf("ACCEPTED", "DEGRADED_ACCEPTED"),
+            category = RecognitionGateCategory.BLOCKING,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY,
+            degradeOnTimeout = true,
+        ),
         gate(RecognitionGateId.PATH_BOUND, 2_000, 1, "FISHPATH_DUAL_END_BIND_REQUESTED", "FISHPATH_BOUND_BY_CONTROLLER_AND_STORE", "PATH_BOUND_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.REVEAL_DECISION)),
         gate(RecognitionGateId.ORB_ONLY_RETURN_PATH, 1_500, 1, "ORB_ONLY_BRANCH_CONFIRMED", "ORB_ONLY_RETURN_PATH_READY", "ORB_ONLY_RETURN_PATH_TIMEOUT", dependsOn = setOf(RecognitionGateId.REVEAL_DECISION), category = RecognitionGateCategory.OPTIONAL),
         gate(RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)),

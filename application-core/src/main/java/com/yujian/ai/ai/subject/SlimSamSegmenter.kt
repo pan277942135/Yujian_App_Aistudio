@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -65,7 +66,10 @@ class SlimSamSegmenter(
 ) : AutoCloseable {
 
     private var environment: OrtEnvironment? = null
-    private val threadAllocation = RecognitionModelThreadPolicy.allocate()
+    private val tuning = SlimSamTuning.load(context)
+    private val threadAllocation = RecognitionModelThreadPolicy.allocate(
+        visionThreadCap = tuning.visionThreadCap,
+    )
 
     private val visionSessionOptionsDelegate = lazy {
         createSessionOptions(model = "vision")
@@ -487,11 +491,38 @@ class SlimSamSegmenter(
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(threadCount)
             setInterOpNumThreads(1)
+            // ORT keeps one reservation arena per session. With the arena on, a 1024x1024 ViT
+            // steps native heap to ~2.6GB and never returns it while the session is alive.
+            if (!tuning.cpuArena) {
+                runCatching { setCPUArenaAllocator(false) }
+                    .onFailure { Log.w(TAG, "SLIMSAM_SESSION_POLICY cpu_arena_disable_failed=$it") }
+            }
+            if (!tuning.memoryPattern) {
+                runCatching { setMemoryPatternOptimization(false) }
+                    .onFailure { Log.w(TAG, "SLIMSAM_SESSION_POLICY memory_pattern_disable_failed=$it") }
+            }
+            // The Q8 encoder has no int8 kernel in MLAS; XNNPACK supplies one. Only the vision
+            // session is switched so the decoder stays on the already measured path.
+            val xnnpackApplied = if (model == "vision" && tuning.xnnpack) {
+                runCatching {
+                    addXnnpack(
+                        mapOf(
+                            "intra_op_num_threads" to threadCount.toString(),
+                            "execution_mode" to "parallel",
+                        ),
+                    )
+                }.onFailure {
+                    Log.w(TAG, "SLIMSAM_SESSION_POLICY xnnpack_unavailable=$it")
+                }.isSuccess
+            } else {
+                false
+            }
             Log.i(
                 TAG,
                 "SLIMSAM_SESSION_POLICY model=$model " +
                     "processors=${threadAllocation.availableProcessors} optimization=ALL_OPT " +
-                    "intra_op=$threadCount inter_op=1 cpu_arena=ORT_DEFAULT " +
+                    "intra_op=$threadCount inter_op=1 xnnpack=$xnnpackApplied " +
+                    "cpu_arena=${tuning.cpuArena} memory_pattern=${tuning.memoryPattern} " +
                     "detector_intra_op=${threadAllocation.detectorThreads} " +
                     "classifier_intra_op=${threadAllocation.classifierThreads}",
             )
@@ -918,6 +949,99 @@ class SlimSamSegmenter(
         }
     }
 
+    /**
+     * Fills the 3x1024x1024 NCHW input in row bands. Each band owns a `duplicate()` of the direct
+     * buffer, so its position is private while the bytes stay shared; output rows are disjoint.
+     * The transform is the frozen pixel-center bilinear one, so the produced bytes are identical
+     * to the single-threaded writer.
+     */
+    private suspend fun fillPixelBufferBands(
+        source: Bitmap,
+        targetW: Int,
+        targetH: Int,
+        origW: Int,
+        origH: Int,
+        pixelBytes: ByteBuffer,
+        operationJob: Job,
+    ) {
+        val inputSize = 1024
+        val bandCount = min(4, max(1, Runtime.getRuntime().availableProcessors() - 1))
+        val rowsPerBand = (inputSize + bandCount - 1) / bandCount
+        withContext(Dispatchers.Default) {
+            (0 until bandCount).map { band ->
+                launch {
+                    val start = band * rowsPerBand
+                    val end = min(inputSize, start + rowsPerBand)
+                    if (start >= end) return@launch
+                    val destination = pixelBytes.duplicate()
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .asFloatBuffer()
+                    val redRow = FloatArray(inputSize)
+                    val greenRow = FloatArray(inputSize)
+                    val blueRow = FloatArray(inputSize)
+                    val rowA = IntArray(origW)
+                    val rowB = IntArray(origW)
+                    var cachedRowA = -1
+                    var cachedRowB = -1
+                    fun sourceRow(row: Int, preserveRow: Int): IntArray {
+                        if (row == cachedRowA) return rowA
+                        if (row == cachedRowB) return rowB
+                        val useA = cachedRowA != preserveRow
+                        val target = if (useA) rowA else rowB
+                        source.getPixels(target, 0, origW, 0, row, origW, 1)
+                        if (useA) cachedRowA = row else cachedRowB = row
+                        return target
+                    }
+                    for (y in start until end) {
+                        if (y % 32 == 0) operationJob.ensureActive()
+                        if (y < targetH) {
+                            val sourceY = ((y + 0.5f) * (origH.toFloat() / targetH) - 0.5f)
+                                .coerceIn(0f, (origH - 1).toFloat())
+                            val sourceY0 = floor(sourceY).toInt()
+                            val sourceY1 = min(origH - 1, sourceY0 + 1)
+                            val top = sourceRow(sourceY0, sourceY1)
+                            val bottom = if (sourceY1 == sourceY0) top else sourceRow(sourceY1, sourceY0)
+                            writePixelCenterBilinearNormalizedRowBulk(
+                                destination = destination,
+                                redRow = redRow,
+                                greenRow = greenRow,
+                                blueRow = blueRow,
+                                sourceRow0 = top,
+                                sourceRow1 = bottom,
+                                sourceWidth = origW,
+                                sourceHeight = origH,
+                                resizedWidth = targetW,
+                                resizedHeight = targetH,
+                                outputY = y,
+                                inputSize = inputSize,
+                            )
+                        } else {
+                            writePixelCenterBilinearNormalizedRowBulk(
+                                destination = destination,
+                                redRow = redRow,
+                                greenRow = greenRow,
+                                blueRow = blueRow,
+                                sourceRow0 = rowA,
+                                sourceRow1 = rowB,
+                                sourceWidth = origW,
+                                sourceHeight = origH,
+                                resizedWidth = targetW,
+                                resizedHeight = targetH,
+                                outputY = y,
+                                inputSize = inputSize,
+                            )
+                        }
+                    }
+                    rowA.fill(0)
+                    rowB.fill(0)
+                    redRow.fill(0f)
+                    greenRow.fill(0f)
+                    blueRow.fill(0f)
+                }
+            }.forEach { it.join() }
+        }
+    }
+
     private suspend fun computeImageEmbedding(
         source: Bitmap,
         photoSha256: String,
@@ -963,51 +1087,64 @@ class SlimSamSegmenter(
             if (syntheticZeroInput) {
                 for (index in 0 until pixelBuffer.capacity()) pixelBuffer.put(index, 0f)
             }
-            var cachedRowA = -1
-            var cachedRowB = -1
-            fun sourceRow(row: Int, preserveRow: Int): IntArray {
-                if (row == cachedRowA) return sourceRowA
-                if (row == cachedRowB) return sourceRowB
-                val useA = cachedRowA != preserveRow
-                val target = if (useA) sourceRowA else sourceRowB
-                source.getPixels(target, 0, origW, 0, row, origW, 1)
-                if (useA) cachedRowA = row else cachedRowB = row
-                return target
-            }
-            for (y in 0 until 1024) {
-                if (y % 32 == 0) operationJob.ensureActive()
-                if (syntheticZeroInput) continue
-                if (y < targetH) {
-                    val sourceY = ((y + 0.5f) * (origH.toFloat() / targetH) - 0.5f)
-                        .coerceIn(0f, (origH - 1).toFloat())
-                    val sourceY0 = floor(sourceY).toInt()
-                    val sourceY1 = min(origH - 1, sourceY0 + 1)
-                    val top = sourceRow(sourceY0, sourceY1)
-                    val bottom = if (sourceY1 == sourceY0) top else sourceRow(sourceY1, sourceY0)
-                    writePixelCenterBilinearNormalizedRow(
-                        destination = pixelBuffer,
-                        sourceRow0 = top,
-                        sourceRow1 = bottom,
-                        sourceWidth = origW,
-                        sourceHeight = origH,
-                        resizedWidth = targetW,
-                        resizedHeight = targetH,
-                        outputY = y,
-                        inputSize = 1024,
-                    )
-                } else {
-                    writePixelCenterBilinearNormalizedRow(
-                        destination = pixelBuffer,
-                        sourceRow0 = sourceRowA,
-                        sourceRow1 = sourceRowB,
-                        sourceWidth = origW,
-                        sourceHeight = origH,
-                        resizedWidth = targetW,
-                        resizedHeight = targetH,
-                        outputY = y,
-                        inputSize = 1024,
-                    )
+            if (!syntheticZeroInput && tuning.preprocessV2) {
+                fillPixelBufferBands(
+                    source = source,
+                    targetW = targetW,
+                    targetH = targetH,
+                    origW = origW,
+                    origH = origH,
+                    pixelBytes = pixelBytes,
+                    operationJob = operationJob,
+                )
+                pixelBuffer.position(0)
+            } else if (!syntheticZeroInput) {
+                var cachedRowA = -1
+                var cachedRowB = -1
+                fun sourceRow(row: Int, preserveRow: Int): IntArray {
+                    if (row == cachedRowA) return sourceRowA
+                    if (row == cachedRowB) return sourceRowB
+                    val useA = cachedRowA != preserveRow
+                    val target = if (useA) sourceRowA else sourceRowB
+                    source.getPixels(target, 0, origW, 0, row, origW, 1)
+                    if (useA) cachedRowA = row else cachedRowB = row
+                    return target
                 }
+                for (y in 0 until 1024) {
+                    if (y % 32 == 0) operationJob.ensureActive()
+                    if (y < targetH) {
+                        val sourceY = ((y + 0.5f) * (origH.toFloat() / targetH) - 0.5f)
+                            .coerceIn(0f, (origH - 1).toFloat())
+                        val sourceY0 = floor(sourceY).toInt()
+                        val sourceY1 = min(origH - 1, sourceY0 + 1)
+                        val top = sourceRow(sourceY0, sourceY1)
+                        val bottom = if (sourceY1 == sourceY0) top else sourceRow(sourceY1, sourceY0)
+                        writePixelCenterBilinearNormalizedRow(
+                            destination = pixelBuffer,
+                            sourceRow0 = top,
+                            sourceRow1 = bottom,
+                            sourceWidth = origW,
+                            sourceHeight = origH,
+                            resizedWidth = targetW,
+                            resizedHeight = targetH,
+                            outputY = y,
+                            inputSize = 1024,
+                        )
+                    } else {
+                        writePixelCenterBilinearNormalizedRow(
+                            destination = pixelBuffer,
+                            sourceRow0 = sourceRowA,
+                            sourceRow1 = sourceRowB,
+                            sourceWidth = origW,
+                            sourceHeight = origH,
+                            resizedWidth = targetW,
+                            resizedHeight = targetH,
+                            outputY = y,
+                            inputSize = 1024,
+                        )
+                    }
+                }
+                pixelBuffer.position(0)
             }
         } finally {
             sourceRowA.fill(0)
@@ -1144,9 +1281,18 @@ class SlimSamSegmenter(
                 onNativeRunFinished = { failure ->
                     memorySampler?.cancel(false)
                     val nativeEndedNs = SystemClock.elapsedRealtimeNanos()
+                    // A run that the attempt deadline or a cancellation terminated is not a PASS.
+                    // The deadline path used to reach here with failure == null and wrote PASS for
+                    // a 60s run, which poisoned every downstream timing statistic.
+                    val terminated = runController?.snapshot()?.terminateRequested == true
+                    val nativeResult = when {
+                        failure != null -> "ERROR"
+                        terminated && tuning.strictAbortResult -> "ABORTED"
+                        else -> "PASS"
+                    }
                     recordTiming(
                         identity, "VISION_ENCODER_NATIVE", "VISION_ENCODER_NATIVE_END",
-                        nativeStartedNs, nativeEndedNs, if (failure == null) "PASS" else "ERROR",
+                        nativeStartedNs, nativeEndedNs, nativeResult,
                         runOptionsId = runOptionsId,
                         executionBoundary = "OrtSession.run",
                         sampleMemory = true,

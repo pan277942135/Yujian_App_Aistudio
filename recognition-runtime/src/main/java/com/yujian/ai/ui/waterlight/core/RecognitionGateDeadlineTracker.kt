@@ -99,6 +99,14 @@ data class RecognitionGateRunSnapshot(
     val failureCode: String? = null,
     val blockedBy: Set<RecognitionGateId> = emptySet(),
     val parentStates: Map<RecognitionGateId, RecognitionGateParentState> = emptyMap(),
+    /**
+     * True only when the Gate reached SATISFIED through the degraded path (late/invalid receipt or
+     * timeout with DEGRADED_SATISFY). A Gate that received its real producer receipt keeps this false,
+     * so downstream reasoning can always tell "the frame really rendered" from "we stopped waiting".
+     */
+    val degraded: Boolean = false,
+    /** Non-null only for degraded Gates; carries GATE_RECEIPT_INVALID / GATE_TIMEOUT etc. */
+    val degradedReason: String? = null,
 )
 
 data class RecognitionFirstFailureRecord(
@@ -143,6 +151,8 @@ class RecognitionGateDeadlineTracker(
         var failureCode: String? = null,
         var blockedBy: Set<RecognitionGateId> = emptySet(),
         var parentStates: Map<RecognitionGateId, RecognitionGateParentState> = emptyMap(),
+        var degraded: Boolean = false,
+        var degradedReason: String? = null,
     )
 
     private val runs = linkedMapOf<RecognitionGateId, GateRun>()
@@ -286,6 +296,8 @@ class RecognitionGateDeadlineTracker(
         if (run.status == RecognitionGateRunStatus.SATISFIED) return true
         if (run.status !in ACTIVE_STATUSES) return false
         run.status = RecognitionGateRunStatus.SATISFIED
+        run.degraded = false
+        run.degradedReason = null
         run.lastSequence = event.eventSequence
         latestSequence = maxOf(latestSequence, event.eventSequence)
         accountBlockedUnion(nowUptimeMs)
@@ -302,6 +314,8 @@ class RecognitionGateDeadlineTracker(
         val run = runs[gateId] ?: return false
         if (run.status !in ACTIVE_STATUSES) return false
         run.status = RecognitionGateRunStatus.SATISFIED
+        run.degraded = true
+        run.degradedReason = timeoutCode
         run.lastSequence = sequence
         latestSequence = maxOf(latestSequence, sequence)
         recordFailure(RecognitionFirstFailureRecord(
@@ -360,6 +374,15 @@ class RecognitionGateDeadlineTracker(
             (receipt.measuredAtMonotonicMs != null &&
                 (receipt.measuredAtMonotonicMs < 0L || receipt.measuredAtMonotonicMs > receipt.monotonicTimestampMs))
         ) {
+            // A render Gate whose producer receipt arrived late (or whose measured timestamp
+            // predates the arm) is a frame-pipeline timing symptom, not an identity or Mask Trust
+            // failure. Gates that declare DEGRADED_SATISFY must still count as dependency
+            // satisfied, otherwise Stage 03 can never hand over to PERIMETER_ARRIVAL.
+            if (spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY) {
+                return markDegradedSatisfied(
+                    receipt.gateId, receipt.eventSequence, nowUptimeMs, "GATE_RECEIPT_INVALID",
+                )
+            }
             failRun(receipt.gateId, run, "GATE_RECEIPT_INVALID", "GATE_RECEIPT_INVALID",
                 receipt.eventSequence, nowUptimeMs, "current producer receipt before original deadline", receipt.toString())
             return false
@@ -542,6 +565,23 @@ class RecognitionGateDeadlineTracker(
     @Synchronized
     fun authorizeAdvance(requiredGates: Set<RecognitionGateId>): Boolean =
         requiredGates.all { runs[it]?.status == RecognitionGateRunStatus.SATISFIED }
+
+    /**
+     * Gates that reached SATISFIED without a real producer receipt. This is the only sanctioned way
+     * to tell "rendering truly completed" from "we stopped waiting for the frame". Release evidence
+     * must record this set; it must never be reported as a genuine render success.
+     */
+    @Synchronized
+    fun degradedGates(): Set<RecognitionGateId> =
+        runs.filterValues { it.status == RecognitionGateRunStatus.SATISFIED && it.degraded }.keys.toSet()
+
+    /** True when every required Gate satisfied on a real producer receipt (no degradation involved). */
+    @Synchronized
+    fun authorizeAdvanceStrict(requiredGates: Set<RecognitionGateId>): Boolean =
+        requiredGates.all {
+            val run = runs[it]
+            run != null && run.status == RecognitionGateRunStatus.SATISFIED && !run.degraded
+        }
 
     /** AUTO and model terminal state are independent inputs; toggling them never changes Gate deadlines. */
     @Synchronized
@@ -805,6 +845,7 @@ class RecognitionGateDeadlineTracker(
     private fun snapshotOf(id: RecognitionGateId, run: GateRun) = RecognitionGateRunSnapshot(
         id, run.status, run.identity, run.startedAt, run.deadline, run.retries,
         run.lastSequence, run.blocksAutoPlayback, run.failureCode, run.blockedBy.toSet(), run.parentStates.toMap(),
+        run.degraded, if (run.degraded) run.degradedReason else null,
     )
 
     private fun nextEvent(name: String, identity: RecognitionGateIdentity) = RecognitionGateEvent(name, nextSequence(), identity)

@@ -20,9 +20,12 @@ internal object RecognitionModelThreadPolicy {
 
     fun allocate(
         availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        // Historical behaviour capped the encoder at 4 workers. The cap is now supplied by
+        // SlimSamTuning so it can be A/B'd on device instead of being a silent constant.
+        visionThreadCap: Int = 4,
     ): RecognitionModelThreadAllocation {
         val processors = availableProcessors.coerceAtLeast(1)
-        val visionThreads = (processors / 2).coerceIn(1, 4)
+        val visionThreads = (processors / 2).coerceIn(1, visionThreadCap.coerceAtLeast(1))
         val detectorThreads = (processors / 4).coerceIn(1, 2)
         val classifierThreads = (processors - visionThreads - detectorThreads).coerceIn(1, 4)
         return RecognitionModelThreadAllocation(

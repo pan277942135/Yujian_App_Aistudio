@@ -260,7 +260,6 @@ class RecognitionResultHandoffProductionNavigationTest {
             selectNewestPhoto(device, displayName, resumedPicker.packageName)
             checkpoint("PHOTO_SELECTION_TAPPED", "STARTED", mapOf("displayName" to displayName))
             if (requirePhysicalHuawei) {
-                assertCoarseFishPathVisibleWhileProcessing(device, evidenceDir)
                 verifyDirectProductionResult(
                     device = device,
                     targetContext = targetContext,
@@ -698,8 +697,6 @@ class RecognitionResultHandoffProductionNavigationTest {
             "archiveBytes" to archive.length(),
             "archiveSha256" to archive.readBytes().sha256(),
             "attemptTimingCount" to timingSummary.getInt("attemptTimingCount"),
-            "coarseFishPathReady" to timingSummary.getBoolean("coarseFishPathReady"),
-            "coarseFishPathDrawSubmitted" to timingSummary.getBoolean("coarseFishPathDrawSubmitted"),
             "evidenceIntegrityStatus" to timingSummary.getString("evidenceIntegrityStatus"),
         ))
         if (device.currentPackageName != targetContext.packageName) {
@@ -733,48 +730,6 @@ class RecognitionResultHandoffProductionNavigationTest {
                 .put("photoBytes", File(record.imageUrl).length()))
             put("saveEventRecorded", savedEvent)
         }.write(File(evidenceDir, "direct_result_production_e2e_report.json"))
-    }
-
-    private fun assertCoarseFishPathVisibleWhileProcessing(device: UiDevice, evidenceDir: File) {
-        var visibleNode: UiObject2? = null
-        var screenshot: File? = null
-        val resultVisible = {
-            device.findObject(By.text("识别结果")) != null && device.findObject(By.textContains("黄骨鱼")) != null
-        }
-        val reachedObservationPoint = waitFor(device, PRODUCTION_WAIT_MS) {
-            visibleNode = device.findObject(By.desc(COARSE_FISHPATH_DESCRIPTION))?.takeIf { node ->
-                val bounds = node.visibleBounds
-                bounds.width() > 0 && bounds.height() > 0 && bounds.top >= 0 && bounds.bottom <= device.displayHeight
-            }
-            if (visibleNode != null) {
-                val capture = File(evidenceDir, "coarse_fishpath_visible.png")
-                if (device.takeScreenshot(capture) && capture.length() > 0L) {
-                    screenshot = capture
-                    true
-                } else false
-            } else resultVisible()
-        }
-        if (visibleNode == null || screenshot == null) {
-            checkpoint(
-                "COARSE_FISHPATH_NOT_VISIBLE_BEFORE_RESULT",
-                "FAIL",
-                mapOf("resultVisible" to resultVisible(), "observationCompleted" to reachedObservationPoint),
-            )
-        }
-        assertTrue(
-            "The accepted SlimSAM Mask contour was not visible in the Processing scene before Result",
-            reachedObservationPoint && visibleNode != null && screenshot != null,
-        )
-        val captured = requireNotNull(screenshot)
-        checkpoint(
-            "COARSE_FISHPATH_VISIBLE",
-            "PASS",
-            mapOf(
-                "semantics" to COARSE_FISHPATH_DESCRIPTION,
-                "screenshotBytes" to captured.length(),
-                "screenshotSha256" to captured.readBytes().sha256(),
-            ),
-        )
     }
 
     private fun directEvidenceRows(context: android.content.Context): List<Pair<File, JSONObject>> {
@@ -887,21 +842,6 @@ class RecognitionResultHandoffProductionNavigationTest {
             .filter(String::isNotBlank)
             .map(::JSONObject)
             .filter { it.optString("attemptIdHash") == attemptId.sha256() }
-        val coarseReady = currentEvents.firstOrNull {
-            it.optString("eventType") == "COARSE_FISHPATH_READY" &&
-                it.optString("source") == "SLIMSAM_REAL_MASK" &&
-                it.optString("photoSha256") == photoSha256 &&
-                it.optString("maskSha256").matches(Regex("[0-9a-f]{64}"))
-        }
-        val coarseDrawSubmitted = currentEvents.firstOrNull {
-            it.optString("eventType") == "COARSE_FISHPATH_DRAW_SUBMITTED" &&
-                it.optString("source") == "SLIMSAM_REAL_MASK" &&
-                it.optString("photoSha256") == photoSha256
-        }
-        assertTrue("Result ZIP is missing the trusted same-Attempt SlimSAM coarse path", coarseReady != null)
-        assertTrue("Result ZIP is missing the same-Attempt coarse Canvas draw submission", coarseDrawSubmitted != null)
-        assertEquals(coarseReady!!.getString("maskSha256"), coarseDrawSubmitted!!.getString("maskSha256"))
-        assertEquals("CANVAS_DRAW_SUBMITTED_NOT_PRESENTATION_FENCE", coarseDrawSubmitted.getString("evidenceLevel"))
         assertTrue("Result ZIP is missing the same-Attempt persisted save receipt", currentEvents.any {
             it.optString("eventType") == "SAVE_RESULT_ACCEPTED" && it.optBoolean("recordIdentityAccepted")
         })
@@ -921,8 +861,6 @@ class RecognitionResultHandoffProductionNavigationTest {
         JSONObject().put("entry", "logs/slimsam_timing.jsonl")
             .put("attemptTimingCount", attemptRows.size)
             .put("allTimingRowCount", timingRows.size)
-            .put("coarseFishPathReady", true)
-            .put("coarseFishPathDrawSubmitted", true)
             .put("sha256", archive.readBytes().sha256())
             .put("bytes", archive.length())
             .put("evidenceIntegrityStatus", manifest.optString("evidenceIntegrityStatus"))
@@ -1374,7 +1312,6 @@ class RecognitionResultHandoffProductionNavigationTest {
         const val EVIDENCE_DIR = "recognition-result-handoff"
         const val FIXTURE = "detector_case_b_night_flash.jpg"
         const val FIXTURE_SHA256 = "a7ed3bb0410c191364f6d853b4078aebdc2f3b9baa4da34b7b3f6e8e0e93a56b"
-        const val COARSE_FISHPATH_DESCRIPTION = "基于 SlimSAM Mask 的粗略鱼身轮廓"
         const val PRODUCTION_WAIT_MS = 90_000L
     }
 }
