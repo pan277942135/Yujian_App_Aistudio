@@ -20,11 +20,42 @@ AI Orb owns its shared renderer, visual state model, time-derived motion frame, 
 ## Cross-page behavior
 - Home/Empty/Normal: frozen Primary Capture Button V1.1; click navigates to Capture; no Orb Morph on Home navigation.
 - Camera Capture Ready: same frozen idle artwork and existing touch/haptic behavior.
-- Camera shutter → Processing: use Asset 02 as the activated source for 0–150ms, dissolve it into the transparent lake-water Orb from 150–350ms, open independent ribbons from 350–650ms and settle by 900ms.
-- Gallery → Processing: Orb core is visible immediately; no camera-button source is fabricated.
-- Processing: 700ms Photo Morph and 900ms Orb entrance run in parallel from the same stable Processing photo-frame clock and same PhotoSession.
+- KF01 Camera capture success → Processing: execute the frozen T01–T05 camera-button-to-Orb morph from the current KF01 capture-button visual.
+- KF01 Gallery selection success → Processing: execute the same T01–T05 morph from the same capture-button visual; do not synthesize a camera-shutter event or shutter haptic.
+- Cancelled/failed capture or gallery selection remains in Capture Ready and must not create a partial Orb.
+- Processing: Photo Morph and Orb Morph run in parallel from the same stable photo-frame clock and the same PhotoSession; inference must not wait for the visual transition.
 - Processing → Result: consume existing real-result completion/contraction and hand off to RR09; do not add a delay.
 - Result: Orb is hidden and never morphs back into a camera button during successful flow.
+
+
+## Current product-owner visual contract update (2026-12-13)
+
+The following decisions supersede conflicting legacy cross-page behavior above and are the current product-level source of truth for KF01–KF03. They do not change the component registry status (`REVIEW`) and do not claim production runtime acceptance.
+
+### KF01 → KF02 Button Morph
+
+- The five-frame sequence `T01–T05` is frozen as a visual transition sub-sequence; it does not add a new main KF number.
+- T01 is the exact frozen KF01 camera-button endpoint; T05 is the exact frozen KF02 AI Orb endpoint.
+- Both successful Camera capture and successful Gallery selection from KF01 trigger the same morph.
+- Gallery selection must not fabricate a shutter event or shutter haptic.
+- Cancel/failure leaves the user in Capture Ready.
+- The frozen decision is the five-frame visual order and endpoint identity, not an exact duration.
+- This README historically recorded a 900ms Orb morph and a 700ms Photo Morph. Those are existing implementation/documentation values pending audit, not newly frozen product timing. A previously discussed 600ms value is also only an initial visual proposal. Do not change runtime duration until the unified clock and actual renderer are measured.
+- Photo Morph and Orb Morph share the same PhotoSession and timebase; model inference runs in parallel.
+
+### KF02 → KF03
+
+- KF02 is the stable photo + fully established Orb state.
+- KF03 product stage name is `ORB_RUNNING`: Core and Resident continue running from T05 without a second wake/activation animation or motion-phase reset.
+- No standalone KF03 static high-fidelity image is required; use KF02/T05 as the static visual master and capture real runtime evidence.
+- L1 Core and L2 Resident run continuously. L3 Task Energy remains disabled until KF04.
+- No Orb-to-photo beam, perimeter arrival, scan line, BBox or fish contour is allowed in KF03.
+
+### Legacy code and asset audit
+
+- Current source still contains technical identifiers such as `RecognitionSceneStage.ORB_WAKE`, `OrbWakeBreathReleaseV11` and `ORB_WAKE_VISIBILITY`. Treat these as legacy implementation identifiers pending a full call-site, log, test, serialization and Evidence-consumer audit. Do not delete or rename them blindly; they must not be exposed as a second user-visible wake phase.
+- The frozen KF01 button and KF02/T05 Orb are the visual authorities. Existing Asset 02 or `processing_water_core_v1.webp` may only be used after proving visual/source equivalence; historical asset provenance is not proof that it matches the newly rebuilt Orb.
+- The current component status remains `REVIEW` until the component registry and runtime acceptance are separately completed.
 
 ## Seven material responsibilities
 1. Environment halo/reflection — page-owned environment layer.
