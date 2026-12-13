@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED",
   "status": "RUNNING",
-  "source_sha": "b961b16e985ff53d463c1257cf84f126053bd108",
-  "checkpoint_updated_at": "2026-12-13T12:24:33.866+08:00",
-  "next_action": "The runtime test-only correction is committed at b961b16. This checkpoint synchronizes source_sha/current_work.exact_head without changing business code or historical blockers, and requests re-admission before rerunning the exact-head Android runtime matrix. After Admission PASS, inspect KF00 production screenshots and all required gates; do not claim visual PASS. KF01 remains NOT_STARTED.",
+  "source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
+  "checkpoint_updated_at": "2026-12-13T12:34:00+08:00",
+  "next_action": "The JUnit @RunWith placement correction is committed at a9b2272 after CI exposed a test-source compilation error in b961b16. This state-only checkpoint advances source_sha/current_work.exact_head to the corrected test source, preserves historical records and all blockers, and requests a fresh Admission before the exact-head runtime matrix. Do not claim KF00 visual PASS; KF01 remains NOT_STARTED.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "b961b16e985ff53d463c1257cf84f126053bd108",
+    "exact_head": "a9b227256fd0ec584757506511f7b88672f56836",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED"
+    "stage": "KF00_TEST_FIX_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1132,6 +1132,41 @@
           "reason": "The validator reported code changes after the prior source_sha; expected until this state-only baseline synchronization."
         },
         "android_ci_revalidation_run_id": 49066299523,
+        "runtime_status": "PENDING_RE_ADMISSION",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      },
+      {
+        "recorded_at": "2026-12-13T12:34:00+08:00",
+        "previous_source_sha": "b961b16e985ff53d463c1257cf84f126053bd108",
+        "synchronized_source_sha": "a9b227256fd0ec584757506511f7b88672f56836",
+        "observed_main_head": "a9b227256fd0ec584757506511f7b88672f56836",
+        "trigger_commit": {
+          "sha": "a9b227256fd0ec584757506511f7b88672f56836",
+          "author": "pan277942135",
+          "message": "test(kf00): fix responsive test runner annotation placement",
+          "changed_file_count": 1,
+          "files": [
+            "app/src/androidTest/java/com/yujian/ai/ui/home/GeminiNormalHomeResponsiveTest.kt"
+          ],
+          "change_summary": [
+            "Moved @RunWith(AndroidJUnit4::class) back onto GeminiNormalHomeResponsiveTest after CI reported that the annotation was incorrectly attached to a top-level helper function."
+          ]
+        },
+        "preceding_ci_failure": {
+          "run_id": 49066299523,
+          "head_sha": "b961b16e985ff53d463c1257cf84f126053bd108",
+          "result": "FAIL",
+          "failed_task": ":app:compileDebugAndroidTestKotlin",
+          "reason": "This annotation is not applicable to target 'top level function'.",
+          "resolution_commit": "a9b227256fd0ec584757506511f7b88672f56836"
+        },
+        "admission_attempt": {
+          "run_id": 49066451577,
+          "result": "CONTROL_PLANE_ADMISSION=PASS_FOR_PRIOR_STATE_HEAD_ONLY",
+          "reason": "That Admission ran against state checkpoint 01d328c and source pointer b961b16; it does not cover the subsequent test fix a9b2272."
+        },
+        "android_ci_revalidation_run_id": null,
         "runtime_status": "PENDING_RE_ADMISSION",
         "visual_pass": "NOT_CLAIMED",
         "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
