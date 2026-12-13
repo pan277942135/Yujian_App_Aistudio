@@ -5,6 +5,9 @@ android_runtime_run_instrumentation() {
   local append_log="${2:-0}"
   local timeout_override="${3:-}"
   local instrumentation_arguments="${4:-}"
+  if [[ -z "$instrumentation_arguments" ]] && declare -F gate_instrumentation_arguments >/dev/null 2>&1; then
+    instrumentation_arguments="$(gate_instrumentation_arguments "$test_classes" "$append_log")"
+  fi
   local -a instrumentation_args=()
   if [[ -n "$instrumentation_arguments" ]]; then
     read -r -a instrumentation_args <<< "$instrumentation_arguments"
