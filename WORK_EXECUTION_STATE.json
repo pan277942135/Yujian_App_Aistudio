@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_GATE_FIX_ADMISSION_PENDING",
+  "stage": "KF00_VISUAL_RUNTIME_DISPATCH_PENDING",
   "status": "RUNNING",
   "source_sha": "5e5fa377596e21ebcabbda7f70a1a98721ffbf95",
-  "checkpoint_updated_at": "2026-12-13T09:02:52+08:00",
-  "next_action": "Re-run CONTROL_PLANE_ADMISSION for the synchronized typed-input runtime-gate fix. Run #78 completed the build but skipped android-runtime despite recorded inputs run_kf00_visual_runtime=true and runtime_backend=github-hosted. After Admission PASS, dispatch KF00 runtime again and require the Android runtime screenshot and eight-size evidence; KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "checkpoint_updated_at": "2026-12-13T09:04:59+08:00",
+  "next_action": "CONTROL_PLANE_ADMISSION passed for the typed-input runtime-gate fix (run 49048956246). Re-run admission after this state checkpoint sync; then dispatch exact-head Android CI with run_kf00_visual_runtime=true and runtime_backend=github-hosted. Verify android-runtime runs and capture native 1080x2400 plus all responsive evidence. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -25,7 +25,7 @@
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "exact_head": "5e5fa377596e21ebcabbda7f70a1a98721ffbf95",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_GATE_FIX_ADMISSION_PENDING"
+    "stage": "KF00_VISUAL_RUNTIME_DISPATCH_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
