@@ -1542,11 +1542,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up JDK 17 for self-hosted recognition-ui module instrumentation
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1 for recognition-ui module instrumentation
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
       - name: Set up Android SDK for GitHub-hosted API 28 runtime
         if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Provision Pixel 2 API 28 emulator for GitHub-hosted runtime
         if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
@@ -1783,6 +1799,73 @@ jobs:
           "$adb" shell settings put system font_scale 1.0
           "$adb" shell settings get system font_scale | tee -a "$display_profile_log"
           echo "ANDROID_NATIVE_PROFILE_READY=${expected_native_size}@480dpi" | tee -a "$display_profile_log"
+
+      - name: Run FishPhotoRendererRuntimeTest in its owning module
+        id: fish_photo_renderer_module
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          adb_bin="$sdk_root/platform-tools/adb"
+          aapt2="$sdk_root/build-tools/35.0.0/aapt2"
+          test -x "$adb_bin"
+          test -x "$aapt2"
+          serial="$("$adb_bin" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
+          test -n "$serial"
+          export ANDROID_SERIAL="$serial"
+
+          module_output="evidence/runtime/normal-home-v1/fish-photo-renderer-module"
+          mkdir -p "$module_output"
+          printf 'source_sha=%s\nmodule=recognition-ui\ntest_class=com.yujian.ai.ui.components.FishPhotoRendererRuntimeTest\n' \
+            "$YUJIAN_SOURCE_SHA" > "$module_output/module-test-provenance.txt"
+
+          gradle \
+            -Pandroid.aapt2FromMavenOverride="$aapt2" \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.yujian.ai.ui.components.FishPhotoRendererRuntimeTest \
+            :recognition-ui:connectedDebugAndroidTest \
+            --console=plain --stacktrace --info --no-daemon --max-workers=1 \
+            2>&1 | tee "$module_output/gradle-connected-debug-android-test.log"
+
+          python3 - "$module_output" <<'PY'
+          import shutil, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          result_root = Path("recognition-ui/build/outputs/androidTest-results/connected")
+          matches = []
+          if result_root.exists():
+              for report in result_root.rglob("*.xml"):
+                  try:
+                      root = ET.parse(report).getroot()
+                  except ET.ParseError:
+                      continue
+                  cases = [
+                      case for case in root.iter("testcase")
+                      if "FishPhotoRendererRuntimeTest" in case.attrib.get("classname", "")
+                  ]
+                  if cases:
+                      matches.append((report, root, cases))
+          assert matches, "FishPhotoRendererRuntimeTest XML result was not generated"
+          cases = [case for _, _, matched in matches for case in matched]
+          failures = [case for case in cases if case.find("failure") is not None or case.find("error") is not None]
+          assert len(cases) == 3, f"expected 3 FishPhotoRendererRuntimeTest cases, got {len(cases)}"
+          assert not failures, f"FishPhotoRendererRuntimeTest failures={len(failures)}"
+          report_dir = output / "reports"
+          report_dir.mkdir(parents=True, exist_ok=True)
+          for report, _, _ in matches:
+              shutil.copy2(report, report_dir / report.name)
+          print(f"FISH_PHOTO_RENDERER_MODULE_TEST_PASS cases={len(cases)} reports={len(matches)}")
+          PY
+
+          test_package="com.yujian.ai.recognition.ui.test"
+          "$adb_bin" shell run-as "$test_package" test -s cache/fish-photo-crop-acceptance/labelled-cases.txt
+          "$adb_bin" shell run-as "$test_package" test -s cache/fish-photo-crop-acceptance/fallback-cases.txt
+          "$adb_bin" logcat -d -v brief -s FishPhotoCropAcceptance:I \
+            > "$module_output/fish-photo-crop-acceptance-instrumentation.log" 2>&1
+          printf 'FISH_PHOTO_RENDERER_EVIDENCE_PACKAGE=%s\n' "$test_package" \
+            | tee -a "$module_output/module-test-provenance.txt"
 
       - name: Run unified Android Runtime Harness
         id: runtime_gate

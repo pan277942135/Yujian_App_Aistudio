@@ -5,10 +5,6 @@ gate_test_classes() {
   printf '%s\n' 'com.yujian.ai.ui.home.NormalHomeRealPhotoProbeTest,com.yujian.ai.NormalHomeRuntimeContractTest,com.yujian.ai.ui.home.HomeStatsSemanticsTest,com.yujian.ai.ui.home.NormalHomeHeroBehaviorTest,com.yujian.ai.ui.home.NormalHomeDataParityTest,com.yujian.ai.ui.home.NormalHomeMotionEvidenceTest'
 }
 
-gate_additional_test_classes() {
-  printf '%s\n' 'com.yujian.ai.ui.components.FishPhotoRendererRuntimeTest'
-}
-
 gate_before_instrumentation() {
   "$YUJIAN_ADB_BIN" logcat -c >/dev/null 2>&1 || true
 }
@@ -421,7 +417,7 @@ gate_collect_evidence() {
     input-bottom-edge-labelled-v1.png output-bottom-edge-labelled-v1.png \
     input-no-reliable-bbox-v1.png output-no-reliable-bbox-v1.png
   do
-    "$YUJIAN_ADB_BIN" exec-out run-as "$YUJIAN_APP_PACKAGE" cat \
+    "$YUJIAN_ADB_BIN" exec-out run-as "${YUJIAN_FISH_PHOTO_TEST_PACKAGE:-com.yujian.ai.recognition.ui.test}" cat \
       "cache/fish-photo-crop-acceptance/$crop_file" \
       > "$crop_out/$crop_file" 2>/dev/null || true
   done

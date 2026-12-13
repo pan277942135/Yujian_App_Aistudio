@@ -16,6 +16,7 @@ android {
     defaultConfig {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testApplicationId = "com.yujian.ai.recognition.ui.test"
         val sourceRevision = providers.environmentVariable("SOURCE_SHA")
             .orElse(providers.environmentVariable("BUILD_SHA"))
             .orElse(providers.environmentVariable("GITHUB_SHA"))
