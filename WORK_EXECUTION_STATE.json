@@ -9,11 +9,11 @@
   "base_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
   "phase": "P6",
   "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-  "stage": "P1_IMPLEMENTATION_COMPLETE_DEVICE_VALIDATION_BLOCKED",
+  "stage": "P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE",
   "status": "BLOCKED",
-  "source_sha": "a6b78653eaead9aeeb86ef8e5b80ddb092e38879",
-  "checkpoint_updated_at": "2026-12-13T23:21:30+08:00",
-  "next_action": "Run the P1 device checklist on an ARM64 phone (see harness/reports/SLIMSAM_P1_PERFORMANCE_V1/P1_DEVICE_VALIDATION.md): cold start, logcat PREWARM_START/DETECTOR_PREWARM/PREWARM_END, first versus second recognition, native heap peak, then the ORT 1.29-vs-1.31, XNNPACK and 2/4/6-thread matrices. No A/B winner may be declared before that evidence exists.",
+  "source_sha": "b3593bb2ae1ea0afd3b20bf3823baa230408a586",
+  "checkpoint_updated_at": "2026-12-14T07:53:06+08:00",
+  "next_action": "Attach an ARM64 phone and run P0 end to end on the CI-built APK for this exact commit: cold start, home first frame and interactivity, logcat PREWARM_START/DETECTOR_PREWARM/PREWARM_END, two consecutive recognitions of the same real fish photo, real Mask -> FishPath -> subject drawing -> Result -> save -> read back, then Native Heap / PSS / session count / stage timings and an Evidence ZIP whose build_info.json shows ortVersionIdentity=MATCH. A live process is not startup success, and kernel CPU share alone does not exclude other ANR causes. Do not start P2 or P3 before P0 evidence exists.",
   "dependencies": [
     "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
   ],
@@ -41,9 +41,9 @@
     "id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
     "phase": "P6",
     "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-    "exact_head": "a6b78653eaead9aeeb86ef8e5b80ddb092e38879",
+    "exact_head": "b3593bb2ae1ea0afd3b20bf3823baa230408a586",
     "status": "BLOCKED",
-    "stage": "P1_IMPLEMENTATION_COMPLETE_DEVICE_VALIDATION_BLOCKED"
+    "stage": "P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE"
   },
   "requested_task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
   "requested_task_title": "渔见 AI P1 性能专项优化 × SlimSAM 原生推理提速 × 识别链路启动优化 × Mask 交接优化 Goal V1.0",
@@ -2863,7 +2863,8 @@
         "P1-04": "BLOCKED_DEVICE_AB_REQUIRED",
         "P1-05": "PARTIAL_IMPLEMENTATION_PASS_SAMPLING_PENDING",
         "P1-06": "PARTIAL_IMPLEMENTATION_PASS_GAIN_UNMEASURED",
-        "P1-07": "PARTIAL"
+        "P1-07": "PARTIAL",
+        "P1-08": "IMPLEMENTATION_PASS_RUNTIME_VERSION_UNOBSERVED"
       },
       "changed_files": [
         "app/build.gradle.kts",
@@ -2888,10 +2889,40 @@
       "apk": {
         "path": "app/build/outputs/apk/debug/app-debug.apk",
         "size_bytes": 202719597,
-        "sha256": "2F38BD88F08578D3E3877707330C236A0D97E5E89991552730EFE2F3C6F9CE31",
-        "contains_prewarm_gate": true
+        "sha256": "0818257F2813936EC8D3866F6F64884309B8577D70E16DC708533BF8EA2B863D",
+        "source_revision": "LOCAL_UNVERIFIED",
+        "usable_as_exact_head_evidence": false,
+        "note": "Locally built, so BuildConfig.SOURCE_REVISION is LOCAL_UNVERIFIED. P0 must use the GitHub Actions artifact produced for the exact commit instead."
       },
-      "goal_verdict": "IMPLEMENTATION_PASS_DEVICE_VALIDATION_PENDING"
-    }
+      "goal_verdict": "IMPLEMENTATION_PASS_DEVICE_VALIDATION_PENDING",
+      "ort_version_identity": {
+        "report": "harness/reports/SLIMSAM_P1_PERFORMANCE_V1/P1_08_ORT_VERSION_IDENTITY.md",
+        "declared_source": "application-core BuildConfig.ORT_VERSION_DECLARED from gradle property yujianOrtVersion",
+        "observed_source": "OrtEnvironment.getVersion() of the loaded native library",
+        "evidence_fields": [
+          "ortRuntimeVersion",
+          "ortDeclaredVersion",
+          "ortVersionIdentity"
+        ],
+        "identity_states": [
+          "MATCH",
+          "MISMATCH",
+          "UNRESOLVED"
+        ],
+        "mismatch_log": "ORT_VERSION_IDENTITY_MISMATCH"
+      }
+    },
+    "next_round_order": [
+      "P0_DEVICE_STARTUP_AND_RECOGNITION_REGRESSION",
+      "P1_ORT_VERSION_IDENTITY",
+      "P2_SINGLE_VARIABLE_AB_ORT_XNNPACK_THREADS",
+      "P3_GOLDEN_PHOTO_QUALITY_REGRESSION"
+    ],
+    "frozen_constraints": [
+      "no model input size change before P0-P3 data exists",
+      "no speculative model swap",
+      "no further prewarm gating changes",
+      "Tab3 water world orb correction and auto glyph dissolution remain separate production work"
+    ]
   }
 }
