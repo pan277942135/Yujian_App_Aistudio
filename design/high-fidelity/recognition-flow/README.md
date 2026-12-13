@@ -32,7 +32,7 @@
 | KF01 拍照识鱼 | V2.3 | FROZEN_BASELINE | 页面端点冻结；二进制源图路径需完成注册核验 |
 | T01–T05 | V1.0 | FROZEN_BASELINE | KF01→KF02 五帧过渡子序列，不新增 KF 编号 |
 | KF02 照片理解 | V2.2 | FROZEN_BASELINE | 复用冻结页面与新版 Orb 终态；源图路径/SHA 需完成注册核验 |
-| KF03 AI Orb 动态运行 | V1.0 | READY_FOR_REVIEW_NOT_FROZEN | 复用 KF02/T05，不单独生图 |
+| KF03 AI Orb 动态运行 | V1.0 | READY_FOR_REVIEW_NOT_FROZEN | KF02 V2.2 是唯一页面母版；只动画 KF02 已有 Orb 内容，不新增页面或静态图 |
 | KF04 任务能量输出 | — | NOT_STARTED | 不属于本包已冻结范围 |
 
 **注意：** KF03 动态合同已定义，但尚未收到产品负责人单独冻结确认，因此不能标记为 FROZEN。
@@ -93,7 +93,7 @@
 2. 审计现有 Button Morph、Photo Morph、PhotoSession 和共享时钟；明确现有 900ms Orb transition / 700ms photo morph 与五帧设计的关系。时间尚未冻结，不得未经测量直接改为 600ms。
 3. 按五帧合同实现 Camera 成功与 Gallery 选图成功两条入口的同一形变体验。
 4. 完成 T05→KF02→KF03 的连续运行验证，确保不重置 Orb 运动相位。
-5. 按 KF03 合同验证 L1 Core、L2 Resident 与 L3 Task 的隔离。
+5. 以 KF02 V2.2 原始母版建立 KF03 静态区域/动态区域 Mask；只动画 KF02 已有 Orb 内容，再按合同验证 L1 Core、L2 Resident 与 L3 Task 的隔离。
 6. 采集真实生产 Renderer 的连续录屏、逐帧截图、运行日志、帧耗时、掉帧、内存与设备信息。
 7. 通过独立视觉回归和功能回归后，才允许推进 KF04。
 
