@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 4f4d31391f8f3e42cab21ccbd8c22556f61c202a
+  execution_baseline_sha: 4511b712f373dba0f1e57e7c49d26019640aed83
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,10 +134,10 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 4f4d31391f8f3e42cab21ccbd8c22556f61c202a
+    sha: 4511b712f373dba0f1e57e7c49d26019640aed83
     admission: CONTROL_PLANE_ADMISSION=PASS
-    task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
-    scope: KF00_V2_1_AND_KF01_V2_3_PRODUCTION_VISUAL_ALIGNMENT
+    task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
+    scope: SLIMSAM_NATIVE_INFERENCE_AND_STARTUP_AND_MASK_HANDOFF_PERFORMANCE
     earlier_exact_head_admission:
       sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
       admission: CONTROL_PLANE_ADMISSION=PASS
@@ -255,12 +255,12 @@ apk_and_evidence:
     bytes: 5222378
     execution: COMPILED_NOT_EXECUTED
 current_work:
-  id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
+  id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
   phase: P6
-  task_id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1
-  exact_head: 4f4d31391f8f3e42cab21ccbd8c22556f61c202a
+  task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
+  exact_head: 4511b712f373dba0f1e57e7c49d26019640aed83
   status: RUNNING
-  stage: KF00_ADMISSION_PASS_RUNTIME_MATRIX_DISPATCH_PENDING
+  stage: P1_00_BASELINE_AND_CONTROL_PLANE_SWITCHED
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
