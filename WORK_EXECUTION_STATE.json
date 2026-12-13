@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_DEVICE_MATRIX_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
-  "checkpoint_updated_at": "2026-12-13T14:55:47+08:00",
-  "next_action": "Main is at 2206c995c25f1f4f3c934cce35a9802a64b5933b. Three KF00 runtime-harness commits now pass gate-specific -e arguments to the existing GeminiHomeDeviceMatrixTest, run M07 at 360x800 / 160 dpi with the deterministic three-catch fixture, preserve all screenshots, and validate the report. State-only sync source_sha/current_work.exact_head to this head and require a fresh CONTROL_PLANE_ADMISSION=PASS before dispatching the exact-head Android runtime. Run 49076540834 was dispatched from state head 9d1d003 with source 23b3c6d, so it is prior-source evidence and does not cover the device matrix. KF00 screenshot/geometry and full runtime matrix remain unverified; KF01 remains inactive.",
+  "source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+  "checkpoint_updated_at": "2026-12-13T15:01:53+08:00",
+  "next_action": "Main is at 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c. Admission run 49079287846 failed because the canonical dispatcher scripts/run_android_runtime_gate.sh differed from control_plane_revision 5cfbb55. Its exact frozen bytes have been restored; M07 setup/arguments now live in the existing instrumentation helper and KF00-specific gate. Sync source_sha/current_work.exact_head to 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c, then require a fresh CONTROL_PLANE_ADMISSION=PASS before any new exact-head runtime work. Prior run 49076540834 targets source 23b3c6d and lacks the device matrix; its normal-home gate failed because the configured FishPhotoRendererRuntimeTest class is absent, while Gemini was still running at checkpoint. KF00 remains unverified; KF01 stays inactive.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,7 +23,7 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
+    "exact_head": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
     "status": "RUNNING",
     "stage": "KF00_DEVICE_MATRIX_ADMISSION_PENDING"
   },
@@ -1060,10 +1060,10 @@
           "build": "PASS",
           "android_runtime": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED",
           "gates": {
-            "normal-home-v1": "IN_PROGRESS",
+            "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
             "recognition-frozen": "QUEUED",
             "empty-home-v2": "QUEUED",
-            "gemini-home-v2": "QUEUED",
+            "gemini-home-v2": "IN_PROGRESS",
             "login-v2": "QUEUED",
             "data-sanitization": "QUEUED",
             "camera-runtime-v1": "QUEUED",
@@ -1073,9 +1073,10 @@
           "visual_evidence": "NOT_GENERATED",
           "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
           "findings": [
-            "The run was dispatched from state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d and does not include the later device-matrix harness change at 2206c99.",
-            "Build passed; the first runtime job was in progress and the remaining required matrix jobs were queued at the checkpoint.",
-            "No screenshot or geometry evidence was produced at the checkpoint."
+            "The run targets state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d; it does not include the later M07 device-matrix gate.",
+            "Build passed. normal-home-v1 failed because its configured FishPhotoRendererRuntimeTest class cannot be loaded; this legacy gate reference was preserved and not skipped.",
+            "gemini-home-v2 was still in progress; other required matrix gates were queued at this checkpoint.",
+            "No final KF00 screenshot/geometry result was available at this checkpoint."
           ]
         }
       ],
@@ -1087,10 +1088,10 @@
         "build": "PASS",
         "android_runtime": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED",
         "gates": {
-          "normal-home-v1": "IN_PROGRESS",
+          "normal-home-v1": "FAIL_TEST_CLASS_NOT_FOUND",
           "recognition-frozen": "QUEUED",
           "empty-home-v2": "QUEUED",
-          "gemini-home-v2": "QUEUED",
+          "gemini-home-v2": "IN_PROGRESS",
           "login-v2": "QUEUED",
           "data-sanitization": "QUEUED",
           "camera-runtime-v1": "QUEUED",
@@ -1100,9 +1101,10 @@
         "visual_evidence": "NOT_GENERATED",
         "classification": "KF00_VISUAL_PASS_NOT_CLAIMED",
         "findings": [
-          "The run was dispatched from state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d and does not include the later device-matrix harness change at 2206c99.",
-          "Build passed; the first runtime job was in progress and the remaining required matrix jobs were queued at the checkpoint.",
-          "No screenshot or geometry evidence was produced at the checkpoint."
+          "The run targets state head 9d1d003 with source_sha/current_work.exact_head=23b3c6d; it does not include the later M07 device-matrix gate.",
+          "Build passed. normal-home-v1 failed because its configured FishPhotoRendererRuntimeTest class cannot be loaded; this legacy gate reference was preserved and not skipped.",
+          "gemini-home-v2 was still in progress; other required matrix gates were queued at this checkpoint.",
+          "No final KF00 screenshot/geometry result was available at this checkpoint."
         ]
       },
       "source_baseline_resyncs": [
@@ -1250,6 +1252,15 @@
           "source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
           "current_work_exact_head": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
           "scope": "State-only checkpoint Admission before the prior-source KF00 runtime dispatch."
+        },
+        {
+          "recorded_at": "2026-12-13T15:01:53+08:00",
+          "commit_sha": "ce4a082b5323b3a1f8eddf5732b0ec93d560ae89",
+          "admission_run_id": 49079287846,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
+          "current_work_exact_head": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
+          "scope": "Admission stopped on a canonical control-plane script changed after the frozen revision; restored that script to the exact control_plane_revision bytes."
         }
       ],
       "runtime_dispatches": [
@@ -1271,6 +1282,17 @@
           "target_source_sha": "23b3c6de8fbb70ebe17c84dc1b64204e2da6ecf9",
           "runtime_run_id": 49076540834,
           "runtime_run_status": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        },
+        {
+          "recorded_at": "2026-12-13T15:01:53+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49079287846,
+          "request_commit_head": "ce4a082b5323b3a1f8eddf5732b0ec93d560ae89",
+          "target_source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
+          "runtime_run_id": 49079287879,
+          "runtime_run_status": "NOT_STARTED_ADMISSION_FAILED_NO_JOBS",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
@@ -1449,8 +1471,66 @@
           "status": "IN_PROGRESS_PRIOR_SOURCE_DEVICE_MATRIX_NOT_INCLUDED"
         },
         "admission_attempt": {
+          "run_id": 49079287846,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "reason": "WORK_EXECUTION_STATE_VALIDATION reported canonical control-plane file scripts/run_android_runtime_gate.sh changed after control_plane_revision 5cfbb55.",
+          "control_plane_scope": "Restore the dispatcher byte-for-byte to control_plane_revision; do not bump the revision."
+        },
+        "android_ci_revalidation_run_id": 49079287879,
+        "runtime_status": "NOT_RUN_ADMISSION_FAILED_NO_JOBS",
+        "visual_pass": "NOT_CLAIMED",
+        "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+      },
+      {
+        "recorded_at": "2026-12-13T15:01:53+08:00",
+        "previous_source_sha": "2206c995c25f1f4f3c934cce35a9802a64b5933b",
+        "synchronized_source_sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+        "observed_main_head": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+        "source_change_set": [
+          {
+            "sha": "8580acf3b6300a5afd2fe456e8d18e79f01f49f7",
+            "message": "revert(control-plane): restore canonical Android gate dispatcher",
+            "files": [
+              "scripts/run_android_runtime_gate.sh"
+            ]
+          },
+          {
+            "sha": "fe07d36ddfbb0378d63d6a098d3b9bb30bf3b079",
+            "message": "test(android): read gate-specific instrumentation arguments",
+            "files": [
+              "scripts/android_runtime/run_instrumentation.sh"
+            ]
+          },
+          {
+            "sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+            "message": "test(kf00): run M07 device matrix without control-plane dispatcher changes",
+            "files": [
+              "scripts/android_runtime/gates/gemini_home_v2.sh"
+            ]
+          }
+        ],
+        "trigger_commit": {
+          "sha": "9dc3884fe54bcc8bcf294afab6ae46f132f2f16c",
+          "message": "test(kf00): run M07 device matrix without control-plane dispatcher changes",
+          "changed_file_count": 1,
+          "files": [
+            "scripts/android_runtime/gates/gemini_home_v2.sh"
+          ],
+          "change_summary": [
+            "Preserved the canonical dispatcher byte-for-byte at control_plane_revision 5cfbb55.",
+            "The existing instrumentation helper supplies gate-specific arguments for the already-supported additional test class; the KF00 gate seeds three records, configures M07 360x800 at 160 dpi, and validates source-matched screenshots.",
+            "No test assertions were removed or weakened; no production Android code changed."
+          ]
+        },
+        "prior_admission_attempt": {
+          "commit_sha": "ce4a082b5323b3a1f8eddf5732b0ec93d560ae89",
+          "run_id": 49079287846,
+          "result": "CONTROL_PLANE_ADMISSION=FAIL",
+          "reason": "Canonical dispatcher mismatch; corrected by restoring the frozen file bytes."
+        },
+        "admission_attempt": {
           "result": "PENDING_SOURCE_SHA_RESYNC",
-          "reason": "The code change is committed on Main; Admission must run after source_sha/current_work.exact_head are synchronized to 2206c995c25f1f4f3c934cce35a9802a64b5933b."
+          "reason": "Main source changes are synchronized to 9dc3884fe54bcc8bcf294afab6ae46f132f2f16c; rerun CONTROL_PLANE_ADMISSION and require PASS before dispatching the exact-head Android runtime."
         },
         "android_ci_revalidation_run_id": null,
         "runtime_status": "PENDING_RE_ADMISSION",
