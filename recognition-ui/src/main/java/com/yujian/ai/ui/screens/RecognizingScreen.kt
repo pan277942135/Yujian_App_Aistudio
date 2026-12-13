@@ -218,6 +218,13 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private const val LOG_TAG = "RecognitionProcessingScene"
+
+/**
+ * G07: Orb V3 owns the Orb visual on the recognition page and the legacy V2 `AIOrbCore` canvas is
+ * no longer drawn, so exactly one Orb can exist on screen. Flip to false to restore the V2 kernel
+ * without touching any shader, the ES2 perimeter host or the recognition pipeline.
+ */
+internal const val ORB_V3_COMPOSITE_ENABLED = true
 typealias SlimSamTimingCallback = (identity: RecognitionModelIdentity, stage: String, event: String, startUptimeNs: Long, endUptimeNs: Long, result: String) -> Unit
 
 private fun recognitionMonotonicNowMs(): Long = SystemClock.uptimeMillis()
@@ -2807,7 +2814,9 @@ fun RecognitionProcessingScene(
                     "orbLifeState=${orbLifeState.name} " +
                     "r06RendererMode=${OrbFilamentRendererMode.ORB_V1_CANDIDATE.name}")
             }
-            AIOrbCore(
+            // G07: the V3 texture layer below replaces this canvas Orb. Drawing both produced two
+            // spheres on screen, so the legacy V2 kernel is only emitted when V3 is switched off.
+            if (!ORB_V3_COMPOSITE_ENABLED) AIOrbCore(
                 state = aiOrbProcessingState(orbEntranceMs, capture != null, motionPolicy.reduceMotion, orbPresentationCompletion),
                 coreSize = core,
                 entranceElapsedMs = orbEntranceMs,
@@ -3423,7 +3432,7 @@ private fun RecognitionPhoto(
     val layerMode = selectedLayerMode
     // G06 kill-switch: the Orb V3 composite layer can be dropped without touching any shader or the
     // recognition pipeline, so a visual regression never blocks the core identification flow.
-    val orbV3CompositeEnabled = true
+    val orbV3CompositeEnabled = ORB_V3_COMPOSITE_ENABLED
     var viewportBounds by remember(bitmap, motionSessionKey) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
 
     val settledOrbCenter = Offset(photoFlowPlan.statusCenterXPx, photoFlowPlan.orbCenterYPx)
@@ -3551,6 +3560,12 @@ private fun RecognitionPhoto(
             // Sized to the Orb's own footprint instead of the whole screen: a full-screen volume raymarch
             // competed with SlimSAM inference and pushed the encoder past its guard.
             if (bitmap != null && orbV3CompositeEnabled) {
+                // G07: the V3 layer takes over the exact footprint the legacy Orb occupies
+                // (core diameter + outer glow padding, centred on statusCenter/orbCenter). It
+                // therefore replaces the V2 sphere in place instead of floating at a fixed offset.
+                val orbFootprintPx = photoFlowPlan.orbCoreSizePx + photoFlowPlan.orbOuterPaddingPx
+                val orbLeftPx = photoFlowPlan.statusCenterXPx - orbFootprintPx / 2f
+                val orbTopPx = photoFlowPlan.orbCenterYPx - orbFootprintPx / 2f
                 // SlimSAM gets the CPU first. While inference is in flight the render loop is stopped
                 // outright: the TextureView keeps presenting its last frame (the Orb stays visible and
                 // static), but zero GL work competes with ONNX. Rendering resumes when the phase settles.
@@ -3561,9 +3576,8 @@ private fun RecognitionPhoto(
                     renderingActive = !orbInferenceBusy,
                     frameIntervalMs = 33L,
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = 150.dp)
-                        .size(300.dp),
+                        .offset { IntOffset(orbLeftPx.roundToInt(), orbTopPx.roundToInt()) }
+                        .size(with(density) { orbFootprintPx.toDp() }),
                 )
             }
             if (pathReady && (!BuildConfig.DEBUG || layerMode == RecognitionLayerMode.PHOTO_GLES_AMBIENT || layerMode == RecognitionLayerMode.FULL)) RecognitionAmbientField(

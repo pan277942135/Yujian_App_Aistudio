@@ -5,6 +5,7 @@ import android.opengl.EGL14
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
 import com.yujian.ai.waterlight.orbv3.config.AIOrbConfig
 import com.yujian.ai.waterlight.orbv3.config.OrbSceneMode
 import com.yujian.ai.waterlight.orbv3.config.RenderDebugMode
@@ -189,6 +190,8 @@ class AIOrbScene(
   private var eglVersion: String = "Unknown"
   private var isSoftwareRenderer: Boolean = false
   private var hasRenderedFirstFrame: Boolean = false
+  /** G07: `primeSimTimeSec` fast-forward is applied at most once per scene instance. */
+  private var hasPrimedSimTime: Boolean = false
   private var orbRenderersInitialized: Boolean = false
   private var pendingPostProcessResize: Boolean = false
 
@@ -522,6 +525,17 @@ class AIOrbScene(
       }
     } else {
       null
+    }
+
+    // G07: prime the simulation clock before the first live step so the first presented frame is the
+    // settled Orb. A page that can only afford a handful of frames (inference competing for the CPU)
+    // would otherwise show launch-frame 1 as if it were the finished look.
+    if (!hasPrimedSimTime && cfg.primeSimTimeSec > 0.0 && !captureActive) {
+      hasPrimedSimTime = true
+      if (motionController.primeTo(cfg.primeSimTimeSec, effectiveOrbCfg)) {
+        lastMotionSimTimeSec = motionController.currentTimeSec
+        Log.i("OrbV3Scene", "ORBV3_SIM_PRIMED targetSec=${cfg.primeSimTimeSec} reachedSec=${motionController.currentTimeSec}")
+      }
     }
 
     val motion: AIOrbMotionSnapshot

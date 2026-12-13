@@ -150,6 +150,29 @@ class AIOrbMotionController {
 
   val currentTimeSec: Double get() = simTimeSec
 
+  /**
+   * Fast-forwards the simulation to [targetTimeSec] by integrating the same deterministic fixed
+   * sub-steps the live loop uses, without touching GL. Every accumulated phase (core rotation,
+   * fluid, meniscus, caustics, ribbons) therefore ends up exactly where a loop that had really been
+   * running for that long would be — the first drawn frame is the settled Orb, not launch frame 1.
+   *
+   * This exists because a page that can only afford a handful of frames (CPU-bound inference on the
+   * same device) would otherwise present the start-up silhouette as the finished look.
+   * No-op when [targetTimeSec] is not ahead of the clock.
+   */
+  fun primeTo(targetTimeSec: Double, config: AIOrbConfig): Boolean {
+    if (!targetTimeSec.isFinite() || targetTimeSec <= simTimeSec) return false
+    val step = 1.0 / 60.0
+    // Hard bound so a pathological config can never stall the GL thread.
+    val maxSteps = ((targetTimeSec - simTimeSec) / step).toInt().coerceIn(1, MAX_PRIME_STEPS)
+    var taken = 0
+    while (simTimeSec < targetTimeSec && taken < maxSteps) {
+      step(step, config)
+      taken += 1
+    }
+    return taken > 0
+  }
+
   fun reset() {
     simTimeSec = 0.0
     pendingTimeSec = 0.0
@@ -288,6 +311,9 @@ class AIOrbMotionController {
      * Tilted 3D axis gives diagonal spatial motion across the orb face so rotation is immediately unmistakable.
      */
     const val BASE_CORE_ROTATION_DEG_PER_SEC = 26.0
+
+    /** Upper bound on prime sub-steps (~8s at 60Hz) so priming can never stall the GL thread. */
+    const val MAX_PRIME_STEPS = 480
     val CORE_ROTATION_AXIS: Vec3 = Vec3(0.14f, 0.98f, -0.14f).normalized()
 
     /**

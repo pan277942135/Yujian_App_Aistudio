@@ -128,6 +128,16 @@ data class AIOrbConfig(
    * recognition photo. Default `false` keeps the historical opaque output bit-for-bit identical.
    */
   val compositeOverExternalPhoto: Boolean = false,
+  /**
+   * Simulation seconds to fast-forward through before the first rendered frame.
+   *
+   * The kernel's Orb needs a few seconds of simulated motion before the fluid volume, resident
+   * ribbons and caustics reach their steady silhouette; a loop that only gets a handful of frames
+   * (for example because inference is hogging the CPU) would otherwise show the start-up state as if
+   * it were the finished look. Priming advances the same fixed sub-step integration without drawing,
+   * so the first visible frame is the settled Orb. `0.0` keeps the historical start-from-zero behaviour.
+   */
+  val primeSimTimeSec: Double = 0.0,
 ) {
   /** Effective core-rotation lock flag honoring both legacy switch and explicit RenderDebugMode. */
   val effectiveLockCoreRotation: Boolean
@@ -162,7 +172,8 @@ data class AIOrbConfig(
       appendLine("  \"bloom\": ${f(bloom)},")
       appendLine("  \"overallIntensity\": ${f(overallIntensity)},")
       appendLine("  \"quality\": \"${quality.name}\",")
-      appendLine("  \"compositeOverExternalPhoto\": $compositeOverExternalPhoto")
+      appendLine("  \"compositeOverExternalPhoto\": $compositeOverExternalPhoto,")
+      appendLine("  \"primeSimTimeSec\": $primeSimTimeSec")
       append("}")
     }
   }

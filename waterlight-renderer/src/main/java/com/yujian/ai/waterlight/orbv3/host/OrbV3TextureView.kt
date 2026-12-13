@@ -100,6 +100,9 @@ class OrbV3TextureView @JvmOverloads constructor(
 
     private var pendingPhoto: android.graphics.Bitmap? = null
 
+    /** Last photo handed in, kept so a viewport resize can re-fit the refraction source. */
+    private var uploadedSource: android.graphics.Bitmap? = null
+
     /**
      * Milliseconds between frames. Raise it to give the CPU back to competing work such as ONNX
      * inference; the Orb degrades in smoothness, never in correctness.
@@ -108,7 +111,12 @@ class OrbV3TextureView @JvmOverloads constructor(
     var frameIntervalMs: Long = FRAME_INTERVAL_MS
 
     private val scene = AIOrbScene(
-        initialConfig = initialConfig.copy(sceneMode = mode),
+        // G07: the recognition page can only afford a handful of frames (ONNX owns the CPU), so the
+        // simulation is primed to the settled state instead of presenting launch-frame 1.
+        initialConfig = initialConfig.copy(
+            sceneMode = mode,
+            primeSimTimeSec = initialConfig.primeSimTimeSec.takeIf { it > 0.0 } ?: PRIME_SIM_TIME_SEC,
+        ),
         assetManager = context.applicationContext.assets,
         onTelemetryUpdated = { telemetry ->
             latestTelemetry = telemetry
@@ -152,8 +160,41 @@ class OrbV3TextureView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * The kernel samples the refraction source with viewport UVs (`gl_FragCoord / viewportSize`),
+     * i.e. "whatever is behind this pixel". To refract the recognition photo faithfully the texture
+     * must therefore be the photo **cover-fitted to the viewport** and **vertically flipped**,
+     * because `GLUtils.texImage2D` uploads bitmap row 0 to `v = 0` (texture bottom) while the
+     * photo's row 0 is its top. Uploading the raw bitmap left the Orb refracting an upside-down,
+     * mis-scaled image, which is why the sphere read as a flat colour blob.
+     */
+    private fun buildRefractionSource(
+        bitmap: android.graphics.Bitmap,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): android.graphics.Bitmap {
+        if (viewWidth <= 0 || viewHeight <= 0) return bitmap
+        val out = android.graphics.Bitmap.createBitmap(viewWidth, viewHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val scale = maxOf(viewWidth.toFloat() / bitmap.width, viewHeight.toFloat() / bitmap.height)
+        val drawWidth = bitmap.width * scale
+        val drawHeight = bitmap.height * scale
+        val dst = android.graphics.RectF(
+            (viewWidth - drawWidth) / 2f,
+            (viewHeight - drawHeight) / 2f,
+            (viewWidth + drawWidth) / 2f,
+            (viewHeight + drawHeight) / 2f,
+        )
+        // Flip about the horizontal axis so the uploaded texture is upright in GL texture space.
+        canvas.save()
+        canvas.scale(1f, -1f, 0f, viewHeight.toFloat())
+        canvas.drawBitmap(bitmap, null, dst, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+        return out
+    }
+
     private fun uploadPendingPhoto() {
-        val bitmap = pendingPhoto ?: return
+        val source = pendingPhoto ?: return
         if (photoTextureId == 0) {
             val ids = IntArray(1)
             GLES30.glGenTextures(1, ids, 0)
@@ -164,11 +205,17 @@ class OrbV3TextureView @JvmOverloads constructor(
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        // Cover-fit to this viewport and flip once, then upload. Sampling then matches screen UVs.
+        val bitmap = buildRefractionSource(source, width, height)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, photoTextureId)
         android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         scene.externalPhotoTextureId = photoTextureId
         pendingPhoto = null
-        Log.i(TAG, "ORBV3_PHOTO_TEXTURE_UPLOADED id=$photoTextureId ${bitmap.width}x${bitmap.height}")
+        uploadedSource = source
+        Log.i(TAG, "ORBV3_PHOTO_TEXTURE_UPLOADED id=$photoTextureId src=${source.width}x${source.height} " +
+            "fitted=${bitmap.width}x${bitmap.height}")
     }
 
     /** Releases the ES3 context, the window surface and the GL thread. Terminal. */
@@ -203,6 +250,11 @@ class OrbV3TextureView @JvmOverloads constructor(
             lastWidth = width
             lastHeight = height
             scene.onSurfaceChanged(null, width, height)
+            // The refraction source is fitted to the viewport, so a resize invalidates it.
+            if (uploadedSource != null) {
+                pendingPhoto = uploadedSource
+                uploadPendingPhoto()
+            }
         }
         scene.onDrawFrame(null)
         volumeTextureId = scene.volumeTextureId
@@ -325,6 +377,13 @@ class OrbV3TextureView @JvmOverloads constructor(
     private companion object {
         const val TAG = "OrbV3TextureView"
         const val FRAME_INTERVAL_MS = 16L
+        /**
+         * Simulation seconds fast-forwarded before the first frame. Chosen off-beat (not a whole
+         * multiple of the fluid / caustics periods) so the primed Orb does not sit on a repeating
+         * phase boundary. The whole point is that the settled silhouette — fluid bowl, meniscus,
+         * caustics and the five resident ribbons — exists on frame one.
+         */
+        const val PRIME_SIM_TIME_SEC = 6.5
         /** `EGL_OPENGL_ES3_BIT_KHR` (0x0040); not exposed by android.opengl.EGL14. */
         const val EGL_OPENGL_ES3_BIT = 0x40
     }
