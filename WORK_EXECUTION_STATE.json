@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING",
+  "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING",
   "status": "RUNNING",
-  "source_sha": "c343147a661ff291e11e20615a317cbaa59ffd75",
-  "checkpoint_updated_at": "2026-12-13T10:51:22+08:00",
-  "next_action": "Admission #65 passed, but Android CI workflow_run #91 showed request=true and KF00_MATRIX_REQUIRED=true while android-runtime remained skipped because the upstream KVM preflight summary is intentionally skipped and the job's implicit success() blocked downstream. Fix c343147a661ff291e11e20615a317cbaa59ffd75 adds always() plus an explicit successful-build check. This state-sync commit carries [kf00-visual-runtime-after-admission]; wait for its CONTROL_PLANE_ADMISSION to pass, then require android-runtime to expand and capture KF00 1080x2400 plus 32 responsive/stress profiles; keep recognition-frozen regression required. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "source_sha": "f92c0119f1a45c6e598aa1cb51ee63deb19ea7be",
+  "checkpoint_updated_at": "2026-12-13T11:45:06+08:00",
+  "next_action": "Record runtime run #95 as a failed exact-head attempt. After this state sync passes CONTROL_PLANE_ADMISSION, rerun Android CI with the KF00 1080x2400 profile accepted and concise gate logs exposed. Diagnose all FAIL_TEST and FAIL_EVIDENCE causes; do not mark KF00 visual PASS until the production 1080x2400 screenshot and responsive evidence are captured and reviewed. KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,9 +23,9 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "c343147a661ff291e11e20615a317cbaa59ffd75",
+    "exact_head": "f92c0119f1a45c6e598aa1cb51ee63deb19ea7be",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_MARKER_COMMITTED_ADMISSION_PENDING"
+    "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -914,7 +914,7 @@
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "baseline_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
       "kf00_product_sha": "f20e9565770695f9e121956d9549c13779a38520",
-      "kf00_status": "IMPLEMENTED_TEST_EXPECTATION_FIXED_ANDROID_CI_AND_RUNTIME_VISUAL_PENDING",
+      "kf00_status": "IMPLEMENTED_REQUIRED_RUNTIME_GATES_FAIL_DIAGNOSTICS_AND_KF00_VISUAL_PENDING",
       "kf00_local_static_checks": {
         "kf00_asset_verifier": "PASS",
         "kf01_asset_verifier": "PASS",
@@ -984,8 +984,60 @@
           "admission": "PENDING_SOURCE_SHA_RESYNC",
           "reason": "source_sha and current_work.exact_head must advance from 302827bc to c343147a after workflow-only gate correction",
           "control_plane_scope": "Synchronize the exact source pointer and preserve all existing audit evidence and blockers."
+        },
+        {
+          "runtime_run_id": 49058537677,
+          "runtime_run_number": 95,
+          "request_head_sha": "e1c4cbe1504fcd39653d23e2bedd216e79a883ce",
+          "admission_run_id": 49058509048,
+          "admission": "CONTROL_PLANE_ADMISSION=PASS",
+          "build": "PASS",
+          "android_runtime": "FAIL_REQUIRED_MATRIX",
+          "gates": {
+            "normal-home-v1": "FAIL_TEST",
+            "recognition-frozen": "FAIL_TEST",
+            "camera-runtime-v1": "FAIL_TEST",
+            "empty-home-v2": "FAIL_EVIDENCE",
+            "data-sanitization": "PASS",
+            "login-v2": "FAIL_TEST",
+            "fish-guide-v1": "FAIL_TEST",
+            "gemini-home-v2": "BLOCKED_INFRA",
+            "runtime-parity": "NOT_RUN_OPTIONAL"
+          },
+          "visual_evidence": "NOT_GENERATED",
+          "classification": "KF00_VISUAL_GATE_BLOCKED_NO_VISUAL_PASS",
+          "findings": [
+            "android.yml preflight required physical size 1080x1920 for every matrix item; gemini-home-v2 emulator was 1080x2400 and failed before harness startup.",
+            "instrumentation failure and evidence logs were stored only in workflow artifacts and were not surfaced in job logs, so FAIL_TEST and FAIL_EVIDENCE root causes require diagnostic export."
+          ]
         }
-      ]
+      ],
+      "kf00_latest_runtime_attempt": {
+        "runtime_run_id": 49058537677,
+        "runtime_run_number": 95,
+        "request_head_sha": "e1c4cbe1504fcd39653d23e2bedd216e79a883ce",
+        "admission_run_id": 49058509048,
+        "admission": "CONTROL_PLANE_ADMISSION=PASS",
+        "build": "PASS",
+        "android_runtime": "FAIL_REQUIRED_MATRIX",
+        "gates": {
+          "normal-home-v1": "FAIL_TEST",
+          "recognition-frozen": "FAIL_TEST",
+          "camera-runtime-v1": "FAIL_TEST",
+          "empty-home-v2": "FAIL_EVIDENCE",
+          "data-sanitization": "PASS",
+          "login-v2": "FAIL_TEST",
+          "fish-guide-v1": "FAIL_TEST",
+          "gemini-home-v2": "BLOCKED_INFRA",
+          "runtime-parity": "NOT_RUN_OPTIONAL"
+        },
+        "visual_evidence": "NOT_GENERATED",
+        "classification": "KF00_VISUAL_GATE_BLOCKED_NO_VISUAL_PASS",
+        "findings": [
+          "android.yml preflight required physical size 1080x1920 for every matrix item; gemini-home-v2 emulator was 1080x2400 and failed before harness startup.",
+          "instrumentation failure and evidence logs were stored only in workflow artifacts and were not surfaced in job logs, so FAIL_TEST and FAIL_EVIDENCE root causes require diagnostic export."
+        ]
+      }
     }
   }
 }
