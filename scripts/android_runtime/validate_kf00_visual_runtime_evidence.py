@@ -157,8 +157,15 @@ def validate_carousel(compose_dir: Path) -> None:
     if {case.get("catch_count") for case in cases} != {0, 1, 2, 3, 10}:
         fail("carousel 0/1/2/3/10-record coverage is incomplete")
     for case in cases:
+        catch_count = case.get("catch_count")
+        if catch_count == 0:
+            if case.get("page_count") != 0 or case.get("interaction") != "EMPTY_STATE_PASS":
+                fail("zero-catch carousel did not report the finite empty-state contract")
+            if case.get("current_catch_id") is not None:
+                fail("zero-catch carousel unexpectedly selected a catch")
+            continue
         if case.get("click_mapping") != "PASS" or case.get("finite_previous_next_mapping") != "PASS":
-            fail(f"carousel mapping failed for count={case.get('catch_count')}")
+            fail(f"carousel mapping failed for count={catch_count}")
 
 
 def main() -> None:
