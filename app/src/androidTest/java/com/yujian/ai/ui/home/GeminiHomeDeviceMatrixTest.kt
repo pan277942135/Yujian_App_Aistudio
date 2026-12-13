@@ -874,7 +874,7 @@ class GeminiHomeDeviceMatrixTest {
             wmSize.close()
         }
         fun parseSize(label: String): Pair<Int, Int>? =
-            Regex("""(?m)^$label size:\\s*(\\d+)x(\\d+)\\s*$""")
+            Regex("""(?m)^$label size:\s*(\d+)x(\d+)\s*$""")
                 .find(wmSizeOutput)
                 ?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
 
