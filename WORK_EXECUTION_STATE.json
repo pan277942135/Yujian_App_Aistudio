@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "stage": "KF00_ANDROID_CI_RERUN_AND_RUNTIME_VISUAL_PENDING",
   "status": "RUNNING",
-  "source_sha": "f20e9565770695f9e121956d9549c13779a38520",
-  "checkpoint_updated_at": "2026-12-13T04:20:25+08:00",
-  "next_action": "Run exact-head Android CI for f20e9565770695f9e121956d9549c13779a38520 and capture KF00 production runtime screenshots; proceed to KF01 only after the KF00 phase gate passes.",
+  "source_sha": "fd5f72d1cbac41317ebfee0adb452277d7e3450d",
+  "checkpoint_updated_at": "2026-12-13T08:33:02+08:00",
+  "next_action": "Confirm CONTROL_PLANE_ADMISSION=PASS for the synchronized source; then dispatch exact-head Android CI with KF00 visual runtime enabled and capture the native 1080x2400 screenshot plus responsive evidence. KF01 stays NOT_STARTED_PENDING_KF00_PHASE_GATE.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -23,7 +23,7 @@
     "id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "phase": "P6",
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-    "exact_head": "f20e9565770695f9e121956d9549c13779a38520",
+    "exact_head": "fd5f72d1cbac41317ebfee0adb452277d7e3450d",
     "status": "RUNNING",
     "stage": "KF00_ANDROID_CI_RERUN_AND_RUNTIME_VISUAL_PENDING"
   },
