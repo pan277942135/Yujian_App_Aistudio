@@ -58,10 +58,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /** Constraint-window evidence is Compose simulation and is reported separately from device captures. */
-@RunWith(AndroidJUnit4::class)
 /** Freeze the scene clock in geometry-only Compose tests; runtime motion has its own evidence test. */
 private fun frozenResponsiveMotionState() = HomeMotionState()
 
+@RunWith(AndroidJUnit4::class)
 class GeminiNormalHomeResponsiveTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
