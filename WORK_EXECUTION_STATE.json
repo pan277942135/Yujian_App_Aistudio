@@ -9,11 +9,11 @@
   "base_sha": "bc7849f0c026ba70ec1b61ea20200e9004ac72ed",
   "phase": "P6",
   "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
-  "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING",
+  "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED",
   "status": "RUNNING",
   "source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
-  "checkpoint_updated_at": "2026-12-13T11:49:23+08:00",
-  "next_action": "Synchronize the source baseline to the user-authored P0-05 commit f5f53e29 (19 recognition/evidence files), preserving that implementation unchanged. First require CONTROL_PLANE_ADMISSION=PASS for this state checkpoint, then revalidate the exact current code with Android CI/runtime evidence. Diagnose failures without weakening gates. Continue KF00 only; KF01 remains NOT_STARTED_PENDING_KF00_PHASE_GATE.",
+  "checkpoint_updated_at": "2026-12-13T11:55:52+08:00",
+  "next_action": "CONTROL_PLANE_ADMISSION passed on checkpoint 915bbc2f with source baseline f5f53e29. This state-only Main update requests the required Android runtime matrix using [kf00-visual-runtime-after-admission]. Await the exact-head build/runtime evidence, inspect diagnostic logs and production screenshots, and do not claim visual or functional PASS until required gates pass. KF01 remains not started.",
   "dependencies": [
     "KF00_ASSET_AUTHORITY_CLEANUP_NH07_V1",
     "YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1"
@@ -25,7 +25,7 @@
     "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
     "exact_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
     "status": "RUNNING",
-    "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_ADMISSION_PENDING"
+    "stage": "KF00_RUNTIME_DIAGNOSTIC_EXPORT_REQUESTED"
   },
   "requested_task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
   "requested_task_title": "CodeX｜KF00 V2.1 × KF01 V2.3 冻结高保真生产视觉对齐 × 响应式几何校准 × 现有组件复用 × 功能零回归 Goal V1.0",
@@ -1078,6 +1078,29 @@
           },
           "android_ci_revalidation_run_id": 49063232991,
           "runtime_status": "PENDING",
+          "visual_pass": "NOT_CLAIMED",
+          "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
+        }
+      ],
+      "admission_history": [
+        {
+          "recorded_at": "2026-12-13T11:55:52+08:00",
+          "commit_sha": "915bbc2f07ebca454707b3fd7f41c52910ffbfd1",
+          "admission_run_id": 49063473922,
+          "result": "CONTROL_PLANE_ADMISSION=PASS",
+          "source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+          "current_work_exact_head": "f5f53e29e3caa93ca34f204702f01144906c280a",
+          "scope": "state-only baseline synchronization; no product files changed"
+        }
+      ],
+      "runtime_dispatches": [
+        {
+          "recorded_at": "2026-12-13T11:55:52+08:00",
+          "trigger_marker": "[kf00-visual-runtime-after-admission]",
+          "admission_run_id": 49063473922,
+          "request_commit_head": "915bbc2f07ebca454707b3fd7f41c52910ffbfd1",
+          "target_source_sha": "f5f53e29e3caa93ca34f204702f01144906c280a",
+          "runtime_run_status": "PENDING",
           "visual_pass": "NOT_CLAIMED",
           "kf01_status": "NOT_STARTED_PENDING_KF00_PHASE_GATE"
         }
