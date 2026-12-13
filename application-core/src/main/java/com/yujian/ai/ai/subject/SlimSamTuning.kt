@@ -27,6 +27,7 @@ import java.util.Properties
  * - `memory_pattern`     : keep ORT memory-pattern preallocation (default false).
  * - `preprocess_v2`      : bulk-row, band-parallel pixel preprocessing.
  * - `vision_thread_cap`  : upper bound for the vision encoder intra-op thread count (1..8).
+ * - `vision_thread_override`: exact vision encoder thread count (1..8) for the 2/4/6 A/B.
  * - `strict_abort_result`: a native run that was terminated/cancelled is never recorded as PASS.
  */
 internal data class SlimSamTuning(
@@ -42,10 +43,20 @@ internal data class SlimSamTuning(
     val preprocessV2: Boolean = true,
     val visionThreadCap: Int = 6,
     val strictAbortResult: Boolean = true,
+    /**
+     * Exact Vision Encoder intra-op thread count for the P1-04 experiment.
+     *
+     * [visionThreadCap] is only an upper bound applied to `processors / 2`, so on an 8-core device
+     * a cap of 6 still resolves to 4 and "6 threads" is unreachable. An explicit override is the
+     * only way to run the 2 / 4 / 6 comparison the experiment requires. `null` keeps the policy
+     * calculation, which is what production uses.
+     */
+    val visionThreadOverride: Int? = null,
 ) {
     fun describe(): String =
         "xnnpack=$xnnpack cpu_arena=$cpuArena memory_pattern=$memoryPattern " +
             "preprocess_v2=$preprocessV2 vision_thread_cap=$visionThreadCap " +
+            "vision_thread_override=${visionThreadOverride ?: "POLICY"} " +
             "strict_abort_result=$strictAbortResult"
 
     companion object {
@@ -72,6 +83,8 @@ internal data class SlimSamTuning(
                 visionThreadCap = properties.getProperty("vision_thread_cap")
                     ?.trim()?.toIntOrNull()?.coerceIn(1, 8) ?: defaults.visionThreadCap,
                 strictAbortResult = bool("strict_abort_result", defaults.strictAbortResult),
+                visionThreadOverride = properties.getProperty("vision_thread_override")
+                    ?.trim()?.toIntOrNull()?.coerceIn(1, 8),
             )
             Log.i(TAG, "SLIMSAM_TUNING_SOURCE=override_file tuning=${tuning.describe()}")
             return tuning

@@ -571,16 +571,30 @@ class RecognitionSessionEvidenceRecorder(
     fun recordMaskArtifact(
         source: File, bitmap: Bitmap, expectedSha256: String,
         sceneIdentity: RecognitionSceneIdentity,
+        /**
+         * Bytes already read (and already hashed) by the caller for the same file. Reusing them
+         * avoids re-reading the PNG a third time for this evidence write while keeping the
+         * SHA re-computation and the [expectedSha256] match, so the artifact stays verifiable.
+         */
+        preloadedBytes: ByteArray? = null,
+        /** Alpha plane already extracted by the caller for this bitmap; identical values. */
+        preloadedAlpha: ByteArray? = null,
     ): Boolean {
         if (!source.isFile || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
-        val bytes = source.readBytes()
+        val bytes = preloadedBytes ?: source.readBytes()
         val actualSha = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         if (!actualSha.equals(expectedSha256, ignoreCase = true)) return false
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val pixelCount = bitmap.width * bitmap.height
         val histogram = IntArray(256)
-        pixels.forEach { histogram[it ushr 24]++ }
+        val alpha = preloadedAlpha
+        if (alpha != null && alpha.size == pixelCount) {
+            for (value in alpha) histogram[value.toInt() and 0xff]++
+        } else {
+            val pixels = IntArray(pixelCount)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            pixels.forEach { histogram[it ushr 24]++ }
+        }
         synchronized(pixelFileLock) {
             val attempt = synchronized(lock) {
                 if (activeIdentity?.matches(sceneIdentity) == true) activeAttempt else null
@@ -592,7 +606,7 @@ class RecognitionSessionEvidenceRecorder(
                     .put("width", bitmap.width).put("height", bitmap.height)
                     .put("alphaMin", histogram.indexOfFirst { it > 0 })
                     .put("alphaMax", histogram.indexOfLast { it > 0 })
-                    .put("alphaNonZeroCount", pixels.size - histogram[0])
+                    .put("alphaNonZeroCount", pixelCount - histogram[0])
                     .put("alphaAbove36Count", histogram.slice(37..255).sum())
                     .put("alphaAbove128Count", histogram.slice(129..255).sum())
                     .put("alphaAt128Count", histogram[128])

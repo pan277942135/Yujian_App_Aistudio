@@ -51,6 +51,7 @@ import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.ai.RecognitionAttemptDeadline
 import com.yujian.ai.ai.ProductionRecognitionResult
 import com.yujian.ai.ai.subject.FastFishSubjectSegmenter
+import com.yujian.ai.ai.subject.SlimSamRuntimeState
 import com.yujian.ai.ai.subject.FishSubjectPreviewEngine
 import com.yujian.ai.ai.subject.FishSubjectModelManager
 import com.yujian.ai.ai.subject.SubjectModelState
@@ -220,6 +221,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val slimSamRuntime = remember(context) { (context as YujianApplication).slimSamRuntimeManager }
     val slimSamRuntimeState by slimSamRuntime.state.collectAsState()
     val recognitionPipeline = remember { FishRecognitionPipeline(context) }
+    // P1-01: build Detector Session and Classifier interpreter while the user is still on the
+    // home screen instead of inside the first recognition. Deliberately gated on the SlimSAM
+    // preload reaching a terminal state: with all three model initialisations running at once the
+    // measured result on a 4-vCPU device was an ANR ("failed to complete startup", 83% kernel),
+    // so the two lighter runtimes start only after the heavy one has settled.
+    LaunchedEffect(recognitionPipeline, slimSamRuntimeState.state) {
+        val slimSamSettled = when (slimSamRuntimeState.state) {
+            SlimSamRuntimeState.READY,
+            SlimSamRuntimeState.DEGRADED,
+            SlimSamRuntimeState.DEGRADED_POISONED,
+            SlimSamRuntimeState.CLOSED,
+            -> true
+            else -> false
+        }
+        if (slimSamSettled) recognitionPipeline.startPrewarm(scope)
+    }
     val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
     val fastSubjectSegmenter = remember { FastFishSubjectSegmenter() }
     val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }

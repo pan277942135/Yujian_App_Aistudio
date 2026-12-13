@@ -52,7 +52,9 @@ dependencies {
     api(project(":recognition-domain"))
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
+    // P1-02 A/B hook: production default stays 1.29.0. Build the 1.31.1 candidate with
+    // -PyujianOrtVersion=1.31.1 into a separate APK; never load both natives in one process.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:${project.providers.gradleProperty("yujianOrtVersion").getOrElse("1.29.0")}")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

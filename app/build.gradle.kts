@@ -117,7 +117,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
+    // P1-02 A/B hook: production default stays 1.29.0. Build the 1.31.1 candidate with
+    // -PyujianOrtVersion=1.31.1 into a separate APK; never load both natives in one process.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:${project.providers.gradleProperty("yujianOrtVersion").getOrElse("1.29.0")}")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 

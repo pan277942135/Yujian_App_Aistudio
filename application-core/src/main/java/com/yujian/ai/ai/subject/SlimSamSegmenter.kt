@@ -69,7 +69,13 @@ class SlimSamSegmenter(
     private val tuning = SlimSamTuning.load(context)
     private val threadAllocation = RecognitionModelThreadPolicy.allocate(
         visionThreadCap = tuning.visionThreadCap,
-    )
+    ).let { allocation ->
+        // P1-04: `vision_thread_cap` alone cannot express "exactly 6" on an 8-core device, because
+        // the policy takes `processors / 2`. The experiment therefore needs an explicit override;
+        // when it is absent the policy result is used unchanged.
+        val override = tuning.visionThreadOverride
+        if (override == null) allocation else allocation.copy(visionEncoderThreads = override)
+    }
 
     private val visionSessionOptionsDelegate = lazy {
         createSessionOptions(model = "vision")
@@ -1306,6 +1312,7 @@ class SlimSamSegmenter(
             deadlineGuard?.throwIfExpired()
             operationJob.ensureActive()
 
+            val readbackStartedNs = SystemClock.elapsedRealtimeNanos()
             val embTensor = result["image_embeddings"].get() as OnnxTensor
             val posTensor = result["image_positional_embeddings"].get() as OnnxTensor
             val expectedEmbeddingShape = longArrayOf(1, 256, 64, 64)
@@ -1317,6 +1324,16 @@ class SlimSamSegmenter(
             }
             val embValues = embTensor.floatBuffer
             val posValues = posTensor.floatBuffer
+            // P1-05: the output readback is measured on its own so encoder time stays comparable
+            // with the pure OrtSession.run boundary above and does not silently absorb the copy.
+            val readbackEndedNs = SystemClock.elapsedRealtimeNanos()
+            recordTiming(
+                identity, "ENCODER_OUTPUT_READBACK", "ENCODER_OUTPUT_READBACK_END",
+                readbackStartedNs, readbackEndedNs, "PASS",
+                executionBoundary = "OnnxTensor.floatBuffer",
+                modelSha256 = visionModelSha256,
+                sampleMemory = false,
+            )
             val outputHashes: Pair<String, String>? = if (identity != null) {
                 timeEncoderStage(identity, "OUTPUT_VALIDATE_AND_SHA256") {
                     RecognitionTensorContentHash.sha256AndRequireFinite(
@@ -2127,7 +2144,15 @@ class SlimSamSegmenter(
         const val VISION_INPUT_SCHEMA_HASH = "be8ebb75a0fd5d253e00ba0628d7b14b4117ea2d39f093bc2ff088cbb20c2047"
         val VISION_INPUT_SHAPE = listOf(1, 3, 1024, 1024)
         const val MODEL_VERSION = "cce23c7b+cb90b279-v1"
-        const val ORT_VERSION = "1.29.0"
+        /**
+     * ORT version stamped into every SlimSAM runtime event.
+     *
+     * Kept as a constant rather than read reflectively: the runtime class reports its own version,
+     * but a mismatch here is exactly the kind of silent label drift an A/B must not have. When
+     * building the P1-02 candidate (`-PyujianOrtVersion=1.31.1`), change this single line in the
+     * same commit so the recorded `ortVersion` matches the native library that actually ran.
+     */
+    const val ORT_VERSION = "1.29.0"
         const val PREPROCESSING_VERSION = "hf-sam-pixel-center-bilinear-rgb1024-v1"
         const val SLIMSAM_OUTPUT_VALIDATION_VERSION = "slimsam-output-validation-v1"
         const val EMBEDDING_CACHE_BYTES = 8L * 1024L * 1024L

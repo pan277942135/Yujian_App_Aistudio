@@ -262,10 +262,14 @@ class RecognitionSubjectAttemptRunner(
                 image.bitmap.width, image.bitmap.height)) return null
         if (image.photoIdentity != null && metadata.photoIdentity != image.photoIdentity) return null
         val maskFile = java.io.File(result.bitmapPath ?: return null)
-        val actualMaskSha256 = RecognitionMaskIntegrity.sha256File(maskFile) ?: return null
+        // P1-06: read the emitted PNG once, then hash and decode those same bytes. The previous
+        // path hashed the file and decoded it separately, so the Result-only verification read the
+        // Mask twice.
+        val maskBytes = runCatching { maskFile.readBytes() }.getOrNull() ?: return null
+        val actualMaskSha256 = RecognitionMaskIntegrity.sha256Bytes(maskBytes) ?: return null
         if (!RecognitionMaskIntegrity.matches(result.maskSha256, metadata.maskSha256, actualMaskSha256)) return null
-        val bitmap = BitmapFactory.decodeFile(
-            maskFile.absolutePath,
+        val bitmap = BitmapFactory.decodeByteArray(
+            maskBytes, 0, maskBytes.size,
             android.graphics.BitmapFactory.Options().apply { inScaled = false },
         ) ?: return null
         try {

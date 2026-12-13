@@ -965,11 +965,15 @@ fun RecognitionProcessingScene(
         }
         val maskDecodeStartedNs = SystemClock.elapsedRealtimeNanos()
         recordSlimSamTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_START", maskDecodeStartedNs, maskDecodeStartedNs, "STARTED")
-        val loaded = withContext(Dispatchers.IO) {
-            BitmapFactory.decodeFile(
-                result.bitmapPath,
-                BitmapFactory.Options().apply { inScaled = false },
-            )
+        // One read of the emitted PNG feeds both the decode and the SHA-256 below. The file used to
+        // be read three times on this path (decode, SHA, Evidence), and the alpha plane was then
+        // walked twice more (contour extraction and the Evidence histogram).
+        val maskFile = java.io.File(requireNotNull(result.bitmapPath))
+        val maskBytes = withContext(Dispatchers.IO) {
+            runCatching { maskFile.readBytes() }.getOrNull()
+        }
+        val loaded = if (maskBytes == null) null else withContext(Dispatchers.Default) {
+            BitmapFactory.decodeByteArray(maskBytes, 0, maskBytes.size, BitmapFactory.Options().apply { inScaled = false })
         }
         val maskDecodeEndedNs = SystemClock.elapsedRealtimeNanos()
         recordSlimSamTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_END", maskDecodeStartedNs, maskDecodeEndedNs,
@@ -996,16 +1000,20 @@ fun RecognitionProcessingScene(
             maskBitmapDecodeStatus = "DECODED"
             val maskShaStartedNs = SystemClock.elapsedRealtimeNanos()
             recordSlimSamTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_START", maskShaStartedNs, maskShaStartedNs, "STARTED")
-            val actualMaskSha256 = withContext(Dispatchers.IO) {
-                RecognitionMaskIntegrity.sha256File(java.io.File(requireNotNull(result.bitmapPath)))
+            val actualMaskSha256 = withContext(Dispatchers.Default) {
+                RecognitionMaskIntegrity.sha256Bytes(requireNotNull(maskBytes))
             }
             val maskShaEndedNs = SystemClock.elapsedRealtimeNanos()
             recordSlimSamTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_END", maskShaStartedNs, maskShaEndedNs,
                 if (actualMaskSha256 == null) "FAILED" else "PASS")
             maskFileSha256 = actualMaskSha256
+            val alphaPlane = withContext(Dispatchers.Default) {
+                RecognitionMaskContourExtractor.extractAlpha(loaded)
+            }
             val maskArtifactRecorded = if (actualMaskSha256 != null) withContext(Dispatchers.IO) {
                 recognitionEvidenceRecorder?.recordMaskArtifact(
-                    java.io.File(requireNotNull(result.bitmapPath)), loaded, actualMaskSha256, sceneIdentity,
+                    maskFile, loaded, actualMaskSha256, sceneIdentity,
+                    preloadedBytes = maskBytes, preloadedAlpha = alphaPlane,
                 ) == true
             } else false
             Log.i(LOG_TAG, "MASK_ARTIFACT_RECORDED=$maskArtifactRecorded sha256=${actualMaskSha256 ?: "NOT_AVAILABLE"}")
@@ -1054,7 +1062,11 @@ fun RecognitionProcessingScene(
             val contourExtraction = if (maskShapeValid) {
                 try {
                     withContext(Dispatchers.Default) {
-                        RecognitionMaskContourExtractor.extract(loaded)
+                        // Same alpha plane that was hashed as Evidence above; the binary gate, the
+                        // largest-connected-component step and the boundary trace still run here so
+                        // this remains an independent verification of the emitted Mask, not a reuse
+                        // of the segmenter's own contour result.
+                        RecognitionMaskContourExtractor.extract(loaded.width, loaded.height, alphaPlane)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

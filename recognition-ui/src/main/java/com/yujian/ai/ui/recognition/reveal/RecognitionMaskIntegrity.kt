@@ -22,6 +22,17 @@ object RecognitionMaskIntegrity {
         digest.digest().joinToString("") { "%02x".format(it) }
     }.getOrNull()
 
+    /**
+     * Hashes bytes the caller already holds for the same file.
+     *
+     * Produces the identical digest as [sha256File] because the digest is computed over the file
+     * contents, not over a decode of them; callers use it to hash the PNG they are about to decode
+     * without reading the file a second time.
+     */
+    fun sha256Bytes(bytes: ByteArray): String? = runCatching {
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
     fun matches(declaredSha256: String, geometrySha256: String?, fileSha256: String?): Boolean =
         declaredSha256.matches(Regex("(?i)^[a-f0-9]{64}$")) &&
             geometrySha256 == declaredSha256 && fileSha256 == declaredSha256

@@ -160,6 +160,31 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
 
     private val session: OrtSession get() = sessionLazy.value
 
+    /**
+     * Builds the Detector OrtSession before the first photo so the first recognition does not pay
+     * asset verification plus session construction inside the detector budget.
+     *
+     * Idempotent by construction: [sessionLazy] is a synchronized lazy, so a concurrent [detect]
+     * either waits for this creation or reuses the created session. It never creates a second
+     * Session and never closes the existing one.
+     *
+     * Callers must run this off the main thread. Returns the construction cost in milliseconds,
+     * or -1 when construction failed; the failure is left unconsumed so the next real [detect]
+     * raises the same typed [RecognitionStageFailureException] it would have raised without warmup.
+     */
+    fun warmUpSession(): Long {
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
+        return try {
+            session
+            val durationMs = android.os.SystemClock.uptimeMillis() - startedAtMs
+            Log.i("FishDetectorEngine", "DETECTOR_PREWARM status=READY duration_ms=$durationMs session_id=$modelSessionId")
+            durationMs
+        } catch (error: Throwable) {
+            Log.w("FishDetectorEngine", "DETECTOR_PREWARM status=FAILED session_id=$modelSessionId", error)
+            -1L
+        }
+    }
+
     suspend fun detect(
         bitmap: Bitmap,
         deadline: RecognitionAttemptDeadline? = null,

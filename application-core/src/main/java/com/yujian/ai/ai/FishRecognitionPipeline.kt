@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.yujian.ai.model.RecognitionPrediction
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,6 +32,14 @@ data class ProductionRecognitionResult(
 }
 
 class FishRecognitionPipeline(context: Context) : AutoCloseable {
+    /**
+     * Explicit prewarm lifecycle. A recognition request that arrives while LOADING joins the
+     * existing job through the same synchronized session slots instead of creating a second
+     * Session; READY reuses the created runtime; FAILED keeps the original lazy failure path;
+     * RELEASED (only after [close]) never rebuilds.
+     */
+    enum class PrewarmState { NOT_STARTED, LOADING, READY, FAILED, RELEASED }
+
     private val detector = FishDetectorEngine(context)
     private val classifierRunMutex = Mutex()
     private val classifierSessions = RecognitionTfliteSessionSlot(
@@ -35,6 +47,69 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         safeToReplace = FishRecognitionEngine::isSafeToReplaceSession,
     )
     @Volatile private var closed = false
+    private val prewarmLock = Any()
+    @Volatile private var prewarmStatus = PrewarmState.NOT_STARTED
+    @Volatile private var prewarmJob: Job? = null
+
+    fun prewarmState(): PrewarmState = if (closed) PrewarmState.RELEASED else prewarmStatus
+
+    /**
+     * Creates the Detector OrtSession and the Classifier TFLite interpreter ahead of the first
+     * photo. Both were previously built lazily on the first recognition, so the first photo paid
+     * asset verification plus interpreter construction.
+     *
+     * Must be invoked from a background dispatcher; this method itself never blocks the caller.
+     * Calling it again while LOADING returns the in-flight job rather than starting a second one,
+     * which is what keeps prewarm and a real recognition from competing for the same models.
+     */
+    fun startPrewarm(scope: CoroutineScope): Job? = synchronized(prewarmLock) {
+        if (closed) return@synchronized null
+        when (prewarmStatus) {
+            PrewarmState.READY, PrewarmState.LOADING -> return@synchronized prewarmJob
+            PrewarmState.FAILED -> return@synchronized null
+            PrewarmState.NOT_STARTED, PrewarmState.RELEASED -> Unit
+        }
+        prewarmStatus = PrewarmState.LOADING
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
+        Log.i(TAG, "PREWARM_START thread=${Thread.currentThread().name}")
+        val job = scope.launch(Dispatchers.IO) {
+            var detectorMs = -1L
+            var classifierMs = -1L
+            var failure: Throwable? = null
+            try {
+                detectorMs = detector.warmUpSession()
+                val classifierStartedAtMs = android.os.SystemClock.uptimeMillis()
+                classifierRunMutex.withLock { classifierSessions.current() }
+                classifierMs = android.os.SystemClock.uptimeMillis() - classifierStartedAtMs
+                if (detectorMs < 0L) failure = IllegalStateException("DETECTOR_PREWARM_FAILED")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                failure = error
+            } finally {
+                synchronized(prewarmLock) {
+                    prewarmStatus = if (failure == null && !closed) PrewarmState.READY else PrewarmState.FAILED
+                }
+                val totalMs = android.os.SystemClock.uptimeMillis() - startedAtMs
+                if (failure == null) {
+                    Log.i(
+                        TAG,
+                        "PREWARM_END status=READY detector_ms=$detectorMs classifier_ms=$classifierMs " +
+                            "total_ms=$totalMs thread=${Thread.currentThread().name}",
+                    )
+                } else {
+                    Log.w(
+                        TAG,
+                        "PREWARM_END status=FAILED detector_ms=$detectorMs classifier_ms=$classifierMs " +
+                            "total_ms=$totalMs error=${failure.message}",
+                        failure,
+                    )
+                }
+            }
+        }
+        prewarmJob = job
+        job
+    }
 
     suspend fun recognize(bitmap: Bitmap): ProductionRecognitionResult =
         recognize(bitmap, onProgress = {})
@@ -271,6 +346,10 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         closed = true
         detector.close()
         classifierSessions.close()
+    }
+
+    private companion object {
+        const val TAG = "FishRecognitionPipeline"
     }
 
     private fun validateClassifierReceipts(
