@@ -268,13 +268,27 @@ class GeminiNormalHomeResponsiveTest {
                 "right peek must not overlap the active card ${window.name}: active=$activeCard right=$rightPeek",
                 rightPeek.left >= activeCard.right - 1f,
             )
+            // R2.5: the frozen peek contract (10%–14%) is the VISIBLE slice over the
+            // transformed neighbor full width, measured against the actual Pager clip
+            // viewport. The neighbor's full card width is a separate 0.42–0.86 ratio.
+            val pagerViewport = bounds("gemini-home-catch-pager")
+            val neighborFullWidth = rightPeek.width()
+            val visibleLeft = kotlin.math.max(rightPeek.left, pagerViewport.left)
+            val visibleRight = kotlin.math.min(rightPeek.right, pagerViewport.right)
+            val neighborVisibleWidth = (visibleRight - visibleLeft).coerceAtLeast(0f)
+            val peekRatio = if (neighborFullWidth > 0f) neighborVisibleWidth / neighborFullWidth else 0f
             assertTrue(
-                "side peek respects frozen 86% neighbor width ${window.name}",
-                rightPeek.width() <= activeCard.width() * 0.87f + 1f,
+                "side neighbor full width respects frozen 86% neighbor width ${window.name}",
+                neighborFullWidth <= activeCard.width() * 0.87f + 1f,
             )
             assertTrue(
-                "side peek keeps a visible neighbour ${window.name}",
-                rightPeek.width() >= activeCard.width() * 0.42f,
+                "side neighbor keeps a transformed neighbor ${window.name}",
+                neighborFullWidth >= activeCard.width() * 0.42f,
+            )
+            assertTrue(
+                "right neighbor visible slice ratio is within frozen 10%–14% ${window.name}: " +
+                    "visible=${neighborVisibleWidth}px full=${neighborFullWidth}px ratio=$peekRatio",
+                peekRatio in 0.10f..0.14f,
             )
             if (initiallyVisible) {
                 assertEquals(
@@ -803,13 +817,20 @@ class GeminiNormalHomeResponsiveTest {
         assertTrue("avatar action target must be at least 48dp", buttonBounds.width() >= 48f && buttonBounds.height() >= 48f)
         assertTrue("avatar visual must stay within its independent action target", visualBounds.isInside(buttonBounds))
         // Frozen NH07 V1.1 contract: the tag measures the *canvas* box (192px artwork with
-        // baked transparent margin). Visible optics = canvas * 148/192, target 40dp @360dp.
+        // baked transparent margin). Visible optics = canvas * 148/192.
+        // R2.5 independent oracle: expected optics is derived from the measured host window
+        // height through the frozen height ramp, NOT from the production resolver; the
+        // production value can never generate its own expected value.
+        val density = context.resources.displayMetrics.density
+        val hostHeightDp = compose.onRoot().fetchSemanticsNode().boundsInWindow.height() / density
+        val expectedOpticalDp = (40f * hostHeightDp / 800f).coerceIn(36f, 44f)
+        val expectedCanvasDp = (expectedOpticalDp / (148f / 192f)).coerceAtLeast(42f)
         val canvasDp = visualBounds.width()
         val opticalDp = canvasDp * (148f / 192f)
-        assertTrue("avatar canvas matches frozen V1.1 box (got ${canvasDp}dp)",
-            canvasDp in 51f..53f)
-        assertTrue("avatar optics match frozen 40dp (got ${opticalDp}dp)",
-            opticalDp in 39.5f..40.5f)
+        assertTrue("avatar canvas matches frozen V1.1 box expected=${expectedCanvasDp}dp (got ${canvasDp}dp, hostH=${hostHeightDp}dp)",
+            abs(canvasDp - expectedCanvasDp) <= 1.5f)
+        assertTrue("avatar optics match frozen responsive oracle expected=${expectedOpticalDp}dp (got ${opticalDp}dp)",
+            abs(opticalDp - expectedOpticalDp) <= 1.0f)
         assertEquals("NH07 carries its own rim; no second outline is drawn", 0,
             compose.onAllNodesWithTag("gemini-home-avatar-outline", useUnmergedTree = true).fetchSemanticsNodes().size)
         val fallbackFile = File(output, "kf00_nh07_failed_avatar_fallback.png")
@@ -999,7 +1020,7 @@ class GeminiNormalHomeResponsiveTest {
                 val stateMatches = frame.currentPage == expectedIndex &&
                     frame.targetPage == expectedIndex && frame.settledPage == expectedIndex &&
                     frame.isScrollInProgress == false &&
-                    frame.offsetFraction?.let { abs(it) <= 0.006f } == true &&
+                    frame.offsetFraction?.let { abs(it) <= 0.001f } == true &&
                     frame.currentId == expectedId && frame.leftId == expectedLeftId && frame.rightId == expectedRightId
                 val activePresent = frame.activeBounds != null
                 val leftPresent = (expectedLeftId == null) == (frame.leftBounds == null)

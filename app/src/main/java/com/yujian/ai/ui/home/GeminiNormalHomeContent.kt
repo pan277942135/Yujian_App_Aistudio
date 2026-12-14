@@ -211,9 +211,11 @@ internal fun GeminiNormalHomeContent(
 
             Column(
                 modifier = Modifier.fillMaxSize()
-                    // P0-02: bottom safe area is consumed exactly once, by the footer via the
-                    // geometry spec. Applying it here as well lifted the Orb and shrank the card.
-                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end)
+                    // P0-03 R2.5: the system bottom inset is consumed exactly once,
+                    // by this content wrapper. The Footer's trailing padding is a
+                    // static visual breathing room and does not re-add the inset.
+                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end,
+                        bottom = safeInsets.bottom)
                     .testTag("gemini-home-content"),
             ) {
                 GeminiTopSection(
@@ -600,19 +602,17 @@ private fun GeminiMiddleSection(
         val baseTrailingGap = (configuredTrailingGap.value - cardShiftUp).coerceAtLeast(0f).dp
         val availableCardHeight = (maxHeight - baseLeadingGap - headerHeight - headerGap - baseTrailingGap)
             .coerceAtLeast(0.dp)
-        // Compute against the actual height left after Top and Footer have
-        // been measured by the parent Column. Keep the ratio when reducing.
-        val cardHeight = if (layoutSpec.contentFirstSizing) {
-            geminiHomeResolvedCardHeight(
-                desiredCardHeightDp = desiredCardHeight.value,
-                availableCardHeightDp = availableCardHeight.value,
-                minReadableCardHeightDp = layoutSpec.minReadableCardHeight.value,
-            ).dp
-        } else if (availableCardHeight >= layoutSpec.minReadableCardHeight) {
-            minOf(desiredCardHeight, availableCardHeight)
-        } else {
-            desiredCardHeight
-        }
+        // P0-01 R2.5 JOINT SOLVE: width and height scale together against the
+        // actual height left after Top and Footer are measured by the parent
+        // Column, so the frozen 247:293 aspect survives an available-height
+        // reduction. The width is never a fixed spec value while the height is
+        // independently compressed. If the scaled card would drop below the
+        // minimum readable height, the card keeps that height and narrows
+        // proportionally; the scroll policy then handles the overflow.
+        val minReadableH = layoutSpec.minReadableCardHeight.value
+        val jointScale = minOf(1f, availableCardHeight.value / desiredCardHeight.value)
+            .coerceAtLeast(minReadableH / desiredCardHeight.value)
+        val cardHeight = desiredCardHeight * jointScale
         // B-05: weighted surplus split (0.42/0.58) instead of the legacy even addition.
         // P0-07: weights come from the geometry spec, measurement comes from Compose.
         val surplusSplit = if (layoutSpec.contentFirstSizing) {
@@ -628,8 +628,10 @@ private fun GeminiMiddleSection(
         val leadingGap = baseLeadingGap + surplusSplit.first.dp
         val trailingGap = baseTrailingGap + surplusSplit.second.dp
         val outerSlack = surplusSplit.third.dp
-        // P0-01: the Pager page width is the geometry contract, never a height-derived guess.
-        val cardWidth = geometry.carousel.mainCardWidthDp.dp
+        // P0-01: card width follows the same joint scale as the card height; the
+        // Pager page size is the joint geometry contract, never a height-derived
+        // guess or an independent fixed spec value.
+        val cardWidth = desiredCardWidth * jointScale
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
         // P0-03: the spec's scroll policy is a real consumer of the layout branch.
         val needsScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL ||
@@ -850,6 +852,11 @@ private fun GeminiCatchCarousel(
         }
     }
     val pagerPageWidthPx = with(LocalDensity.current) { cardWidth.toPx() }
+    // CorrectionTrigger only: how far an at-rest residual may drift before the
+    // production snap fires. Density-aware, not a fixed 6px across all devices.
+    // FinalAcceptance (the residual the settled Pager must satisfy) is a frozen
+    // test contract restored independently; the two must not be widened together.
+    val correctionTriggerPx = with(LocalDensity.current) { 2.dp.toPx() }
     LaunchedEffect(pagerState, records, pagerPageWidthPx) {
         snapshotFlow {
             GeminiHomePagerSnapObservation(
@@ -865,10 +872,10 @@ private fun GeminiCatchCarousel(
                 observed.settledPage == observed.currentPage
             val subpixelResidual = abs(observed.offsetFraction) * pagerPageWidthPx
             if (atRestOnCurrentPage && observed.currentPage in records.indices &&
-                subpixelResidual in 0.01f..6f
+                subpixelResidual in 0.01f..correctionTriggerPx
             ) {
                 // Content padding + density rounding can leave a residual beyond one physical
-                // pixel; snap whenever the at-rest residual is under ~2dp (6px @3x).
+                // pixel; snap whenever the at-rest residual is inside the trigger band.
                 pagerState.scrollToPage(observed.currentPage)
             }
         }
@@ -891,7 +898,7 @@ private fun GeminiCatchCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth().height(cardHeight)
+            modifier = Modifier.width(trackWidth).height(cardHeight)
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = 1, columnCount = pageCount)
                     stateDescription = activeId?.let {

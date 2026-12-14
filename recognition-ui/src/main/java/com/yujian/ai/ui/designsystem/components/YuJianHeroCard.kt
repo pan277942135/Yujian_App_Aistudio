@@ -60,6 +60,7 @@ enum class YuJianHeroMaterial {
  * card, a single 16dp rounded clip for every visible layer and a native hairline border.
  */
 internal const val YuJianHeroKf00GradientCoverage = 0.34f
+private val YuJianHeroKf00CornerRadius = 16.dp
 private val YuJianHeroKf00BorderWidth = 1.dp
 private val YuJianHeroKf00BorderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f)
 
@@ -115,7 +116,10 @@ fun YuJianHeroCard(
     val footerTagModifier = footerTag?.let { Modifier.testTag(it) } ?: Modifier
     val height = heightOverride ?: if (variant == YuJianHeroVariant.HOME) HomeHeroHeight else DetailHeroHeight
     val nativeMaterial = material == YuJianHeroMaterial.KF00_NATIVE
-    val shape = RoundedCornerShape(cornerRadius)
+    // KF00_NATIVE owns its frozen 16dp radius internally; the caller-supplied
+    // cornerRadius only governs the legacy decoration path (KF01 zero regression).
+    val shape = if (nativeMaterial) RoundedCornerShape(YuJianHeroKf00CornerRadius)
+        else RoundedCornerShape(cornerRadius)
     Box(modifier = modifier.fillMaxWidth().height(height).then(interactionModifier).then(tagModifier)) {
         // KF00 V2.1 B never stretches the legacy PNG shadow across the unclipped card box:
         // it either uses no decoration at all (native material) or the unchanged legacy path.

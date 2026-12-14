@@ -379,7 +379,9 @@ internal fun resolveGeminiHomeGeometry(
         ),
         bottomSafe = GeminiHomeBottomSafeGeometry(
             bottomInsetDp = bottomInsetDp,
-            trailingPaddingDp = bottomInsetDp.coerceAtLeast(4f),
+            // R2.5: static minimum visual trailing padding. The system inset is
+            // consumed once by the content wrapper; the Footer must not echo it.
+            trailingPaddingDp = 4f,
         ),
         gapPolicy = GeminiHomeGapPolicy(),
         scrollPolicy = scrollPolicy,
