@@ -2617,6 +2617,13 @@ fun RecognitionProcessingScene(
             recognitionAttemptId = recognitionAttemptId.orEmpty(),
             imageId = image.imageId,
             photoSha256 = image.photoSha256,
+            glyphIdentity = finishedResult?.takeIf { it.ready }?.prediction?.top1?.let { top1 ->
+                WaterWorldGlyphSpeciesIdentity(
+                    classIndex = top1.classIndex,
+                    speciesKey = top1.speciesKey,
+                    displayNameZh = top1.speciesName,
+                )
+            },
             waterWorldOrbPresented = waterWorldOrbPresented,
             onWaterWorldOrbPresented = { payload ->
                 waterWorldOrbPresented = true
@@ -3728,6 +3735,7 @@ private fun RecognitionPhoto(
     recognitionAttemptId: String,
     imageId: String,
     photoSha256: String,
+    glyphIdentity: WaterWorldGlyphSpeciesIdentity?,
     waterWorldOrbPresented: Boolean,
     onWaterWorldOrbPresented: (Map<String, Any?>) -> Unit,
     onWaterWorldOrbLegacyRestored: (Map<String, Any?>) -> Unit,
@@ -3941,13 +3949,7 @@ private fun RecognitionPhoto(
                     attemptId = sceneIdentity.attemptId,
                     imageId = sceneIdentity.imageId,
                     photoSha256 = sceneIdentity.photoSha256.orEmpty(),
-                    glyphIdentity = finishedResult?.takeIf { it.ready }?.prediction?.top1?.let { top1 ->
-                        WaterWorldGlyphSpeciesIdentity(
-                            classIndex = top1.classIndex,
-                            speciesKey = top1.speciesKey,
-                            displayNameZh = top1.speciesName,
-                        )
-                    },
+                    glyphIdentity = glyphIdentity,
                     geometryVersion = waterLightFrame.geometryVersion,
                     attemptEvidenceDirectory = recognitionEvidenceRecorder?.activeAttemptDirectory(),
                     onLegacyFallbackRequired = onWaterWorldOrbLegacyRestored,
