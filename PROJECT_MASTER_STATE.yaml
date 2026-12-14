@@ -152,16 +152,16 @@ runtime_gates:
     debug_const_failed_candidate_sha: 7830a8b5aa2364a0ad5513c338c5900cb69dfb89
     debug_const_failed_android_ci_run_id: 49212813813
     debug_const_failed_android_ci_result: FAIL_COMPILE_DEBUG_CONST_INITIALIZER
-    previous_candidate_sha: 7830a8b5aa2364a0ad5513c338c5900cb69dfb89
-    previous_candidate_android_ci_run_id: 49212813813
-    previous_candidate_android_ci_status: IN_PROGRESS
+    buildconfig_string_failure_candidate_sha: 7830a8b5aa2364a0ad5513c338c5900cb69dfb89
+    buildconfig_string_failure_android_ci_run_id: 49212813813
+    buildconfig_string_failure_status: FAIL_COMPILE_BUILD_REVISION_CONST
     previous_product_commit_admission_run_id: 49214029718
     previous_product_commit_admission_status: QUEUED
     previous_failed_candidate_sha: 60b08ea016ebfe06eb632c77f816ae1a0d79bb7f
     previous_failed_android_ci_run_id: 49210494063
     previous_failed_android_ci_result: FAIL_COMPILE_GENERATED_BUILD_CONFIG_CONST_INITIALIZER
-    previous_product_commit_admission_run_id: 49212370177
-    previous_product_commit_admission_result: FAIL_SOURCE_SYNC_PENDING_BEFORE_STATE_CHECKPOINT
+    prior_product_commit_admission_run_id: 49212370177
+    prior_product_commit_admission_result: FAIL_SOURCE_SYNC_PENDING_BEFORE_STATE_CHECKPOINT
     chatgpt_round_01_review: PENDING
     user_device_validation: DEFERRED_UNTIL_ROUND_04
     earlier_exact_head_admission:
