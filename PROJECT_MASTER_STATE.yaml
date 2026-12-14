@@ -182,14 +182,14 @@ runtime_gates:
       mediapipe_tasks_vision: 1.3.0
       round_01_chatgpt_review: PASS_STATIC_SOURCE_REVIEW
       round_01_android_ci: PENDING_EXACT_CHECKPOINT_AFTER_GRADLE_DSL_FIX
-      round_01_prior_android_ci_run_id: 49332232179
-      round_01_prior_android_ci_result: FAIL_GRADLE_KOTLIN_DSL_UNRESOLVED_JAVA_NIO
-      round_01_prior_android_ci_head_sha: aeabbc446aef67e01dace3d9431d2e640938ff15
+      round_01_prior_gradle_dsl_ci_run_id: 49332232179
+      round_01_prior_gradle_dsl_ci_result: FAIL_GRADLE_KOTLIN_DSL_UNRESOLVED_JAVA_NIO
+      round_01_prior_gradle_dsl_ci_head_sha: aeabbc446aef67e01dace3d9431d2e640938ff15
       round_01_gradle_dsl_fix_source_sha: bb5d19372a2898dbe8be5b3966f2068f16e71286
       previous_exact_head_admission: PASS_RUN_49332232263_HEAD_aeabbc4_SUPERSEDED_BY_SOURCE_FIX
-      round_01_prior_android_ci_run_id: 49330152097
-      round_01_prior_android_ci_result: FAIL_PREBUILD_LAKE_GLASS_LICENSE_FILE_COUNT_EXPECTED_5
-      round_01_prior_android_ci_head_sha: bbb7ef2167a8d4fac3c0ca113fbdb6a9154cb501
+      round_01_prior_license_layout_ci_run_id: 49330152097
+      round_01_prior_license_layout_ci_result: FAIL_PREBUILD_LAKE_GLASS_LICENSE_FILE_COUNT_EXPECTED_5
+      round_01_prior_license_layout_ci_head_sha: bbb7ef2167a8d4fac3c0ca113fbdb6a9154cb501
       round_01_license_layout_fix_source_sha: 8cd03361fa32267c86b89a703520fc8562e27854
       feature_matrix: UNCHANGED_EXISTING_RECOGNITION_AND_RESULT_JOURNEYS
       api36_runtime: NOT_RUN

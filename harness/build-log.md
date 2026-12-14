@@ -999,3 +999,6 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Exact-head Admission Run [49332232263](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49332232263) passed for aeabbc4; it is historical after the subsequent code fix.
 - Source commit bb5d19372a2898dbe8be5b3966f2068f16e71286 adds explicit NIO imports and keeps atomic model materialization, exact size/SHA checks, and license layout unchanged. The follow-up state checkpoint synchronizes source provenance; exact-head Admission and Android CI are pending.
 - No production segmentation path changed. SlimSAM remains authoritative, MagicTouch is not yet instantiated, six-second performance is unproven, and API36/Huawei runtime has not run.
+
+
+- Checkpoint follow-up found duplicate YAML keys for the two historical Round 01 CI failures. The state-only correction assigns distinct license-layout and Gradle-DSL attempt keys, then revalidates Project Master before another exact-head Admission. The duplicate-key issue is metadata-only; no product source changed.
