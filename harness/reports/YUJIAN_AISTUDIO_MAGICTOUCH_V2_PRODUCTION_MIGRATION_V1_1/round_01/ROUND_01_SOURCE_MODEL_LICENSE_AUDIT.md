@@ -6,6 +6,8 @@
 **Benchmark source audited:** `31353b716d344d316e1a25371cac418b7a719c4d`  
 **Round 01 result:** G02 source/model contract PASS; G03 license and dependency record PASS. APK packaging verification is delegated to exact-source Android CI.
 
+**First exact-checkpoint CI attempt:** Run `49330152097` materialized and verified the exact task asset, then stopped at the pre-build Lake Glass packaging verifier because the two newly added root-level `.txt` license copies violated that existing verifier’s requirement to retain exactly five root-level license texts. The license contents and notices are preserved; this follow-up places both MagicTouch-related copies under `third_party/licenses/magictouch/` and reruns the unchanged verifier plus exact-source Android CI.
+
 ## 1. Model identity and extraction
 
 The exact `.task` bytes were extracted from the specified Benchmark commit. The repository stores those raw bytes as four chunks under `build-support/magictouch-assets/`; `scripts/materialize_magictouch_model_asset.py` joins them without transformation into `app/src/main/assets/models/magic_touch_v2_int8.task` before Android validation and APK assembly. The reconstructed file is git-ignored; the raw checked-in chunks are the source of truth.
@@ -53,7 +55,7 @@ Sources reviewed: [official Interactive Segmenter Android docs](https://develope
 
 - The embedded task manifest identifies Apache 2.0.
 - MediaPipe maintainer HarishPermal confirmed the exact model SHA above, including pretrained weights, is Apache-2.0 and that unchanged commercial Android redistribution is allowed. The response requests keeping the license and attribution/NOTICE. Source: [google-ai-edge/mediapipe issue #6400](https://github.com/google-ai-edge/mediapipe/issues/6400).
-- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
+- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/magictouch/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/licenses/magictouch/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
 - No root `NOTICE` file exists at the v1.3.0 tag. Model, SDK, source version, and attribution are recorded in `third_party/NOTICE.md`.
 - No separate commercial redistribution restriction was found for the unchanged exact-SHA model. This is a source-license audit; product counsel review is outside this technical gate.
 
