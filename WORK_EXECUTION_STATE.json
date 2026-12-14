@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_01_CONTINUOUS_RENDER_FIX_EXACT_CI_PENDING",
+  "stage": "ROUND_01_FAILURE_PATH_FIX_EXACT_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "144f11d12bcce1b69604a5b1777243db130d5aa5",
-  "checkpoint_updated_at": "2026-12-14T13:33:26+08:00",
-  "next_action": "Run exact-head control-plane admission and complete Android CI for Round 01 source 144f11d12bcce1b69604a5b1777243db130d5aa5. Review the live-render correction, module tests, debug APK build, AndroidTest compilation, packaged asset identity checks, and lint. Keep Round 01 open until ChatGPT review PASS; do not start Round 02 or request user device installation before Round 04.",
+  "source_sha": "9aa90c47ed5798dfc931eee55d1459c18f677b79",
+  "checkpoint_updated_at": "2026-12-14T13:43:11+08:00",
+  "next_action": "Run exact-Main control-plane admission and complete Android CI for Round 01 source 9aa90c47ed5798dfc931eee55d1459c18f677b79. Review the live-render and fail-closed photo/GL error corrections, renderer/UI unit tests, Debug APK packaging, AndroidTest compilation, asset identity checks, and lint. Keep Round 01 open until ChatGPT review PASS; do not start Round 02 or request device installation before Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "144f11d12bcce1b69604a5b1777243db130d5aa5",
+    "exact_head": "9aa90c47ed5798dfc931eee55d1459c18f677b79",
     "status": "RUNNING",
-    "stage": "ROUND_01_CONTINUOUS_RENDER_FIX_EXACT_CI_PENDING"
+    "stage": "ROUND_01_FAILURE_PATH_FIX_EXACT_CI_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
@@ -3130,9 +3130,9 @@
     "rerun_status": "SUPERSEDED_BY_LATER_EXACT_SOURCE_REPAIRS"
   },
   "active_round": {
-    "code_commit_sha": "144f11d12bcce1b69604a5b1777243db130d5aa5",
-    "android_ci_run_id": 49220055692,
-    "android_ci_status": "PENDING_EXACT_HEAD_CI",
-    "chatgpt_review": "PENDING_REVIEW_AFTER_LIVE_RENDER_FIX"
+    "code_commit_sha": "9aa90c47ed5798dfc931eee55d1459c18f677b79",
+    "android_ci_run_id": 49221398222,
+    "android_ci_status": "PENDING_PRE_CHECKPOINT_RUN; exact checkpoint run required",
+    "chatgpt_review": "PENDING_FINAL_EXACT_HEAD_CI_AND_REVIEW"
   }
 }
