@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_02_EXACT_HEAD_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37",
-  "checkpoint_updated_at": "2026-12-14T15:05:23+08:00",
-  "next_action": "Run control-plane admission and Android CI on the exact Round 02 checkpoint. Review recognition-runtime, waterlight-renderer, recognition-ui and app test results, lint, APK build and static checks. Keep device validation deferred until Round 04. After CI evidence, ChatGPT reviews Round 02; only PASS permits Round 03.",
+  "source_sha": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
+  "checkpoint_updated_at": "2026-12-14T15:19:26+08:00",
+  "next_action": "Run control-plane admission and Android CI on the exact Round 02 fix checkpoint. The first Android CI attempt failed at recognition-runtime tests and recognition-ui compile; the compile import and test expectations were corrected without weakening production gates. Local Gradle tests remain NOT_RUN because the Gradle 9.3.1 distribution download is network-blocked. After exact-checkpoint CI passes, ChatGPT reviews Round 02; only PASS permits Round 03. Device validation remains deferred until Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37",
+    "exact_head": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
     "status": "RUNNING",
     "stage": "ROUND_02_EXACT_HEAD_CI_PENDING"
   },
@@ -3098,7 +3098,7 @@
     },
     "round_02": {
       "round": "ROUND_02",
-      "source_sha": "bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37",
+      "source_sha": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
       "parent_sha": "ffdc2a24ed1f14fd5f2942196aed8ed60ced0eca",
       "scope": "KF06-KF14 real Mask contour/FishPath render, gold peak stability and Orb return proof",
       "changed_files": [
@@ -3110,11 +3110,11 @@
         "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionControllerFailureStateTest.kt",
         "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/RecognitionP0ClosureUnitTest.kt",
         "recognition-runtime/src/test/java/com/yujian/ai/ui/waterlight/core/Stage04ArrivalPathWithoutMaskTest.kt",
-        "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionFishFocus.kt",
         "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionContourViewportGeometry.kt",
+        "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/RecognitionFishFocus.kt",
         "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
-        "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionFullFlowOrchestrationIntegrationTest.kt",
         "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionContourViewportGeometryTest.kt",
+        "recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionFullFlowOrchestrationIntegrationTest.kt",
         "waterlight-renderer/src/main/java/com/yujian/ai/ui/recognition/Stage045EnergyStreamGlOverlay.kt",
         "waterlight-renderer/src/test/java/com/yujian/ai/ui/recognition/Stage045FishContourGeometryTest.kt"
       ],
@@ -3136,14 +3136,17 @@
       ],
       "local_checks": {
         "git_diff_check": "PASS",
-        "unit_tests": "NOT_RUN: Gradle 9.3.1 Wrapper download failed with java.net.SocketException: Network is unreachable.",
-        "lint_and_apk": "PENDING_GITHUB_ACTIONS_EXACT_HEAD"
+        "local_unit_tests": "NOT_RUN: Gradle 9.3.1 Wrapper download failed with java.net.SocketException: Network is unreachable.",
+        "android_ci_run_49232385278": "FAIL: 4 recognition-runtime assertions plus 3 recognition-ui compile errors; fixed in b932c662cb3dd99e0ef37b958395058c42be7fe3.",
+        "lint_and_apk": "PENDING_GITHUB_ACTIONS_EXACT_CHECKPOINT"
       },
       "github_actions": {
-        "status": "PENDING_EXACT_CHECKPOINT_RUN",
-        "run_id": null
+        "status": "RETRY_PENDING_EXACT_CHECKPOINT",
+        "failed_android_ci_run_id": 49232385278,
+        "fix_source_android_ci_run_id": 49234025162,
+        "control_plane_admission_on_source_commit": "FAIL_STALE_STATE_POINTER; state checkpoint updated to source SHA before retry"
       },
-      "chatgpt_code_review": "PENDING_EXACT_CI_AND_REVIEW",
+      "chatgpt_code_review": "PENDING_EXACT_CHECKPOINT_CI_AND_REVIEW",
       "device_validation": "DEFERRED_UNTIL_ROUND_04"
     }
   },
@@ -3183,13 +3186,13 @@
   },
   "active_round": {
     "round": "ROUND_02",
-    "code_commit_sha": "bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37",
+    "code_commit_sha": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
     "base_sha": "ffdc2a24ed1f14fd5f2942196aed8ed60ced0eca",
-    "android_ci_run_id": null,
-    "android_ci_status": "PENDING_EXACT_CHECKPOINT_RUN",
+    "android_ci_run_id": 49234025162,
+    "android_ci_status": "IN_PROGRESS_SOURCE_COMMIT; EXACT_CHECKPOINT_RERUN_PENDING",
     "local_unit_tests": "NOT_RUN_GRADLE_WRAPPER_NETWORK_UNREACHABLE",
     "diff_check": "PASS",
-    "chatgpt_review": "PENDING_EXACT_HEAD_CI_AND_REVIEW",
+    "chatgpt_review": "PENDING_EXACT_CHECKPOINT_CI_AND_REVIEW",
     "user_device_validation": "DEFERRED_UNTIL_ROUND_04"
   }
 }
