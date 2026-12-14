@@ -1,0 +1,47 @@
+{
+  "generated_from": "static contract + code path audit",
+  "runtime_capture": "BLOCKED_INFRA (/dev/kvm absent, no emulator on this host)",
+  "states": [
+    {
+      "auth": "GUEST",
+      "visual": "GUEST_DEFAULT",
+      "resource": "drawable-nodpi/nh07_default_avatar_3x_192.png",
+      "testTag": "gemini-home-avatar-guest",
+      "click": "onLoginClick",
+      "changed_this_round": true
+    },
+    {
+      "auth": "REAL",
+      "visual": "PROFILE_IMAGE",
+      "resource": "remote avatar (RemoteImage, Crop, CircleShape)",
+      "testTag": "gemini-home-remote-avatar",
+      "click": "onProfileClick",
+      "changed_this_round": false
+    },
+    {
+      "auth": "REAL",
+      "visual": "PROFILE_LOADING",
+      "resource": "NH07 + 6dp 加载指示点",
+      "testTag": "gemini-home-avatar-nh07",
+      "click": "onProfileClick",
+      "changed_this_round": true
+    },
+    {
+      "auth": "REAL",
+      "visual": "PROFILE_DEFAULT",
+      "resource": "drawable-nodpi/nh07_default_avatar_3x_192.png",
+      "testTag": "gemini-home-avatar-nh07",
+      "click": "onProfileClick",
+      "changed_this_round": true
+    }
+  ],
+  "layout": {
+    "visual_box_dp": "geminiHomeAvatarVisualSize(safeWidth) ∈ [38,42]",
+    "nh07_optical_ratio": 0.7708,
+    "nh07_optical_dp_at_42": {
+      "value": 32.37,
+      "note": "NH07 母图自带白边与透明留白；本轮未放大尺寸，作为候选待真机确认"
+    },
+    "touch_target": "max(48dp, visual)"
+  }
+}

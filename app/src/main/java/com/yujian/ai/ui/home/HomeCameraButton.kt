@@ -62,6 +62,14 @@ internal fun HomeCameraButton(
     visualSize: Dp? = null,
     touchTargetSize: Dp? = null,
     allowVisualOverflow: Boolean = false,
+    /**
+     * KF00 V2.1 B: optical (visible sphere) diameter / artwork box diameter.
+     *
+     * Defaults to 1f so every other caller keeps its existing transition geometry; KF00
+     * passes the measured frozen-WebP ratio instead of treating the transparent canvas
+     * as the sphere diameter.
+     */
+    opticalRatio: Float = 1f,
 ) {
     val scope = rememberCoroutineScope()
     val activationJob = remember { arrayOfNulls<Job>(1) }
@@ -75,6 +83,7 @@ internal fun HomeCameraButton(
     val context = LocalContext.current
     val view = LocalView.current
     val resolvedSize = visualSize ?: CaptureVisualTokens.ButtonDiameterDp.dp
+    val resolvedOpticalDiameterDp = resolvedSize.value * opticalRatio.coerceIn(0.1f, 1f)
     val guideStore = remember(context) { RecognitionFirstCaptureGuideStore(context) }
     fun prewarmProvider() {
         if (!guideStore.isCompleted()) return
@@ -98,7 +107,7 @@ internal fun HomeCameraButton(
     }
     fun activate() {
         if (CaptureNavigationTransition.active.value) return
-        CaptureNavigationTransition.homeDiameterDp = resolvedSize.value
+        CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
         CaptureNavigationTransition.begin()
         if (guideStore.isCompleted()) prewarmProvider()
         activationJob[0] = scope.launch {
@@ -145,7 +154,7 @@ internal fun HomeCameraButton(
             .onGloballyPositioned {
             val bounds = it.boundsInWindow()
             CaptureNavigationTransition.homeCenter = bounds.center
-            CaptureNavigationTransition.homeDiameterDp = resolvedSize.value
+            CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
         },
         enabled = enabled,
         motionEnabled = active,

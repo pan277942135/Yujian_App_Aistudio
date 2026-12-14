@@ -88,6 +88,7 @@ import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.Kf00Kf01FrozenGlobalBackground
 import com.yujian.ai.ui.designsystem.components.YuJianHeroCard
 import com.yujian.ai.ui.designsystem.components.YuJianHeroDecoration
+import com.yujian.ai.ui.designsystem.components.YuJianHeroMaterial
 import com.yujian.ai.ui.designsystem.components.YuJianHeroVariant
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import java.util.Locale
@@ -117,6 +118,9 @@ internal val GeminiHomeTextLineCount = SemanticsPropertyKey<Int>("GeminiHomeText
 internal val GeminiHomeTextLastLineCharacterCount = SemanticsPropertyKey<Int>("GeminiHomeTextLastLineCharacterCount")
 internal val GeminiHomeTextLineRanges = SemanticsPropertyKey<String>("GeminiHomeTextLineRanges")
 internal val GeminiHomeImageLoadStatus = SemanticsPropertyKey<String>("GeminiHomeImageLoadStatus")
+
+/** Journal of the drawable actually rendered by the KF00 avatar slot. */
+internal val GeminiHomeAvatarResourceKey = SemanticsPropertyKey<String>("GeminiHomeAvatarResourceKey")
 internal val GeminiHomePagerCurrentPage = SemanticsPropertyKey<Int>("GeminiHomePagerCurrentPage")
 internal val GeminiHomePagerTargetPage = SemanticsPropertyKey<Int>("GeminiHomePagerTargetPage")
 internal val GeminiHomePagerSettledPage = SemanticsPropertyKey<Int>("GeminiHomePagerSettledPage")
@@ -173,8 +177,11 @@ internal fun GeminiNormalHomeContent(
             )
         }
         val avatarSize = geminiHomeAvatarVisualSize(safeWidth.value).dp
+        val cameraOpticalSize = geminiHomeOrbOpticalSize(safeWidth.value, safeHeight.value).dp
         val cameraVisualSize = geminiHomeCameraVisualSize(safeWidth.value, safeHeight.value).dp
-        val cameraTouchSize = cameraVisualSize.coerceIn(72.dp, 88.dp)
+        // KF00 V2.1 B: the touch container must cover the whole visible sphere, so it can no
+        // longer be clamped below the artwork box (72..88dp produced a ~70dp sphere).
+        val cameraTouchSize = cameraVisualSize.coerceAtLeast(GeminiHomeOrbMinTouchDp.dp)
 
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().testTag("gemini-layer-bg-scenic-group")) {
@@ -242,6 +249,7 @@ internal fun GeminiNormalHomeContent(
                     motionState = motionState,
                     runtimeAssets = runtimeAssets,
                     cameraVisualSize = cameraVisualSize,
+                    cameraOpticalSize = cameraOpticalSize,
                     cameraTouchSize = cameraTouchSize,
                     layoutSpec = layoutSpec,
                     layoutVariant = layoutVariant,
@@ -371,32 +379,28 @@ private fun GeminiAvatarButton(
                 .testTag("gemini-home-avatar-visual")
                 .captureGeminiHomeBounds("gemini-home-avatar-visual"),
         ) {
-            if (avatarState == NormalHomeAvatarState.GUEST_DEFAULT) {
-                val guestBitmap = guestAvatar
-                if (guestBitmap != null) {
-                    Image(
-                        bitmap = guestBitmap.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-guest"),
-                        contentScale = ContentScale.Fit,
+            // KF00 V2.1 B: DEFAULT / LOADING / FAILURE and the guest appearance all render the
+            // frozen NH07 default avatar. The previous guest branch drew the low-fidelity
+            // `normal_home_runtime_v1/avatar/guest_avatar.png` silhouette (and a generic
+            // `Icons.Default.Person` while decoding), which is the artifact seen on the
+            // HUAWEI failure screenshots. Guest identity, state description and the login
+            // click behaviour are unchanged; only the default visual is unified on NH07.
+            Image(
+                painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize()
+                    .testTag(
+                        if (avatarState == NormalHomeAvatarState.GUEST_DEFAULT) {
+                            "gemini-home-avatar-guest"
+                        } else {
+                            "gemini-home-avatar-nh07"
+                        },
                     )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = GeminiHomeVisualNavy.copy(alpha = 0.62f),
-                        modifier = Modifier.align(Alignment.Center).size(24.dp)
-                            .testTag("gemini-home-guest-avatar-loading-placeholder"),
-                    )
-                }
-            } else {
-                Image(
-                    painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-nh07"),
-                    contentScale = ContentScale.Fit,
-                )
-            }
+                    .semantics {
+                        this[GeminiHomeAvatarResourceKey] = "nh07_default_avatar_3x_192"
+                    },
+                contentScale = ContentScale.Fit,
+            )
             if (avatarState == NormalHomeAvatarState.PROFILE_LOADING ||
                 avatarState == NormalHomeAvatarState.PROFILE_IMAGE
             ) {
@@ -1031,11 +1035,12 @@ private fun GeminiCatchCard(
         onClick = onClick,
         semanticsTag = if (isActive) "gemini-home-catch-card-${item.id}" else "gemini-home-catch-neighbor-${item.id}",
         footerTag = "gemini-home-catch-footer-${item.id}",
-        decoration = YuJianHeroDecoration(
-            shadow = runtimeAssets?.fishCardShadow?.asImageBitmap(),
-            gradient = runtimeAssets?.fishCardGradient?.asImageBitmap(),
-            outline = runtimeAssets?.fishCardOutline?.asImageBitmap(),
-        ),
+        // KF00 V2.1 B: the legacy PNG shadow/gradient/outline were stretched with FillBounds
+        // outside the rounded clip, which produced colour bands, square corners and material
+        // seams. The HOME surface now uses the continuous native material instead; the frozen
+        // PNG assets stay on the bundle for provenance but are no longer drawn here.
+        material = YuJianHeroMaterial.KF00_NATIVE,
+        decoration = YuJianHeroDecoration(),
         footerContent = {
             Column(
                 modifier = Modifier.fillMaxWidth()
@@ -1178,6 +1183,7 @@ private fun GeminiFooterSection(
     motionState: HomeMotionState,
     runtimeAssets: GeminiNormalHomeRuntimeAssets?,
     cameraVisualSize: Dp,
+    cameraOpticalSize: Dp,
     cameraTouchSize: Dp,
     layoutSpec: GeminiHomeLayoutSpec,
     layoutVariant: GeminiHomeLayoutVariant,
@@ -1254,6 +1260,11 @@ private fun GeminiFooterSection(
                 visualSize = cameraVisualSize,
                 touchTargetSize = cameraTouchSize,
                 allowVisualOverflow = true,
+                opticalRatio = if (cameraVisualSize.value > 0f) {
+                    (cameraOpticalSize.value / cameraVisualSize.value).coerceIn(0.1f, 1f)
+                } else {
+                    1f
+                },
             )
         } else {
             // Show the approved camera art while runtime motion masks decode.

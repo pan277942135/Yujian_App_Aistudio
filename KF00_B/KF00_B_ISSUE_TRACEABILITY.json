@@ -1,0 +1,67 @@
+{
+  "goal": "YUJIAN_KF00_V2_1_PRODUCTION_VISUAL_QUALITY_B_V1",
+  "baseline_analyzed_sha": "19112e5ea57a1f817be582e60999e6bdbccc9b80",
+  "branch_base_sha": "bb5643d",
+  "issues": [
+    {
+      "id": "B-01",
+      "title": "真机默认头像视觉不正确",
+      "device_symptom": "KF00 首页头像显示低精度剪影（圆形底 + 通用人形），非冻结 NH07 插画",
+      "prod_code": "GeminiNormalHomeContent.kt → GeminiAvatarButton",
+      "frozen_target": "NH07 = drawable-nodpi/nh07_default_avatar_3x_192.png（母图 SHA 12ec5fc8…）",
+      "root_cause": "CONFIRMED：GUEST_DEFAULT 分支绘制 assets/normal_home_runtime_v1/avatar/guest_avatar.png（2.2KB 通用剪影），且解码中回退 Icons.Default.Person；两条路径都绕过了 NH07",
+      "files": [
+        "app/src/main/java/com/yujian/ai/ui/home/GeminiNormalHomeContent.kt"
+      ],
+      "acceptance": "GUEST/DEFAULT/LOADING/FAILURE 四态渲染资源均为 nh07_default_avatar_3x_192；REAL 仍为 RemoteImage",
+      "status": "FIXED_IN_BRANCH"
+    },
+    {
+      "id": "B-02",
+      "title": "拍照识鱼 Orb 可见球体过小",
+      "device_symptom": "球体实际直径约 70dp，明显小于冻结构图",
+      "prod_code": "GeminiHomeAdaptiveLayoutPolicy.geminiHomeCameraVisualSize / GeminiFooterSection / HomeCameraButton",
+      "frozen_target": "360×800dp 可见球体 98dp ±2dp",
+      "root_cause": "CONFIRMED：85dp 是画布盒；冻结 WebP 384×384 画布内不透明球体仅 322×318（透明边距 16.1%），且 cameraTouchSize 被 coerceIn(72..88) 二次压缩，父布局也没有为球体预留空间",
+      "files": [
+        "app/src/main/java/com/yujian/ai/ui/home/GeminiHomeAdaptiveLayoutPolicy.kt",
+        "app/src/main/java/com/yujian/ai/ui/home/GeminiNormalHomeContent.kt",
+        "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt"
+      ],
+      "acceptance": "光学直径 98dp@360×800；触摸盒 ≥ 画布盒且 ≥48dp；转场 homeDiameterDp 使用光学直径",
+      "status": "FIXED_IN_BRANCH"
+    },
+    {
+      "id": "B-03",
+      "title": "鱼获卡片异常色带 / 直角残留 / 材质不连续",
+      "device_symptom": "卡片四周出现色带与直角，照片与卡片底层融合差",
+      "prod_code": "GeminiCatchCard → YuJianHeroCard(decoration=PNG)",
+      "frozen_target": "统一 16dp 圆角裁切、连续底层材质、原生 1dp 边框、底部渐变 34%",
+      "root_cause": "CONFIRMED：shadow/gradient/outline 三张 PNG 以 ContentScale.FillBounds 绘制，shadow 与 outline 位于圆角裁切容器**之外**，渐变 PNG 被整体拉伸",
+      "files": [
+        "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianHeroCard.kt",
+        "app/src/main/java/com/yujian/ai/ui/home/GeminiNormalHomeContent.kt"
+      ],
+      "acceptance": "HOME 走 KF00_NATIVE：连续底层 + 34% 原生渐变 + 原生边框，全部在同一个 clip 内；DETAIL 保持 LEGACY 默认值不变",
+      "status": "FIXED_IN_BRANCH"
+    },
+    {
+      "id": "B-04",
+      "title": "轮播侧露比例不足 / 宽度口径不一致",
+      "root_cause": "HYPOTHESIS_PENDING：trackWidth = safeWidth.coerceAtMost(560.dp)，与实际内容容器（440/480dp）不一致",
+      "status": "NOT_IMPLEMENTED_THIS_ROUND"
+    },
+    {
+      "id": "B-05",
+      "title": "统计区/最近鱼获/拍照入口大块留白",
+      "root_cause": "HYPOTHESIS_PENDING：surplus 平均分配",
+      "status": "NOT_IMPLEMENTED_THIS_ROUND"
+    },
+    {
+      "id": "B-06",
+      "title": "16 组响应式矩阵 / 真实 APK 截图证据",
+      "root_cause": "BLOCKED_INFRA：本机无 /dev/kvm，无法运行模拟器；按 AGENTS.md 不启用 TCG 长跑",
+      "status": "BLOCKED_INFRA"
+    }
+  ]
+}
