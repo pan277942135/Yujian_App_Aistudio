@@ -65,6 +65,10 @@ Sources reviewed: [official Interactive Segmenter Android docs](https://develope
 
 The app now pins `com.google.mediapipe:tasks-vision:1.3.0` and `.task` no-compress packaging. The dependency and 30,525,312-byte model asset are inert candidates: this round does not instantiate MediaPipe or change the recognition route.
 
+### Android API compatibility boundary
+
+The upstream v1.3.0 release notes raise MediaPipe Tasks Android `minSdkVersion` from 24 to 28 to match the API 28 native JNI libraries; the current Android setup guide also lists API 28 as its minimum. The app's existing `minSdk` remains 24. The app manifest therefore overrides only the library manifest check so the inert candidate can be packaged without raising the app's installation floor. This is not evidence that MagicTouch can run below API 28. Before any production routing is enabled, Round 02/03 must gate all MagicTouch class loading and runtime creation on `SDK_INT >= 28`, preserve SlimSAM on API 24–27, and add a focused selector/guard test. API 24–27 MagicTouch inference remains unsupported and unverified.
+
 ```mermaid
 flowchart TB
     A[PhotoSession image] --> B[FishRecognitionPipeline]
@@ -94,7 +98,7 @@ The result remains subject to existing production acceptance and geometry checks
 
 ## 6. Source changes and gate disposition
 
-- Added the exact `.task` asset, identity manifest, pinned MediaPipe dependency, uncompressed asset rule, license copies, attribution, and source/APK verifier.
+- Added the exact `.task` asset, identity manifest, pinned MediaPipe dependency, uncompressed asset rule, license copies, attribution, source/APK verifier, and package-only API compatibility override. The app `minSdk` remains 24; the override does not enable MagicTouch inference below API 28.
 - No production inference route, Screen, Mask, Detector, Classifier, Result, Orb, WaterLight, or 13-stage clock logic changed.
 - **G01:** PASS, exact-head Admission Run `49323067914`.
 - **G02:** PASS for exact model bytes and documented public input/prompt/output interface. Internal per-operator encoder timing remains intentionally unclaimed.
