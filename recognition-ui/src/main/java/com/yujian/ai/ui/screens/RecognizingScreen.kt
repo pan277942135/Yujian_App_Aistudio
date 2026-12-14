@@ -3580,7 +3580,9 @@ private fun RecognitionPhoto(
                     photoTransform = transform,
                     orbCenterPx = orbCenter,
                     orbCoreDiameterPx = orbRadiusPx * 2f,
-                    renderingActive = phase == RecognitionPhase.RESULT || phase == RecognitionPhase.FAILURE,
+                    // Water World is the live Orb while recognition is in progress too; do not
+                    // freeze its fish and residents after the first fallback handoff frame.
+                    renderingActive = true,
                     sessionId = recognitionSessionId,
                     attemptId = recognitionAttemptId,
                     photoSha256 = photoSha256,

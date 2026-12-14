@@ -882,3 +882,8 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. Round 02 
 - Source audit: AI-Orb-Demo Main is `16a1105362936244c812aa861aacec27f41fd699`, one commit beyond task-pinned `da0e3ce155172a981507ede1b6a073b550ba3a44`. The later high-fidelity commit changes CoreFluidShaders, WaterWorldMesh, fish motion/shader logic and static renderer diagnostics. Round 01 remains on the explicitly pinned V2.1 renderer/assets; its Glyph/T0 changes are not connected.
 
 Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK has been produced or delivered; Huawei validation remains deferred until Round 04.
+
+## 2026-12-14 — Round 01 reviewer correction: keep Water World motion live
+- Source review of exact Main checkpoint `66332a68606528c0f72457d429331967f6c63e1d` found `RecognizingScreen` enabled Water World frame scheduling only for `RESULT`/`FAILURE`. During recognition, the host stopped after its first successful swap, freezing the four-fish and Resident scene while the Orb remained visible.
+- Changed the production call to keep the migrated renderer active while the recognition photo canvas is mounted. This is a renderer lifecycle correction only; detector, classifier, recognition state machine, and Result business logic are unchanged.
+- `git diff --check` passes. Exact-head Android CI for the preceding checkpoint is run `49218929379`; this correction still requires its own exact-head CI and ChatGPT re-review. No user APK installation is requested.
