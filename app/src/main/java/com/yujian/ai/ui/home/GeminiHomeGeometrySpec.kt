@@ -38,6 +38,9 @@ internal data class GeminiHomeViewportGeometry(
 internal data class GeminiHomeSafeAreaGeometry(
     val topInsetDp: Float,
     val bottomInsetDp: Float,
+    val startInsetDp: Float,
+    val endInsetDp: Float,
+    val safeWidthDp: Float,
     val usableHeightDp: Float,
 )
 
@@ -62,11 +65,9 @@ internal data class GeminiHomeHeaderGeometry(
     val heightDp: Float,
     val logo: GeminiHomeLogoGeometry,
     val avatar: GeminiHomeAvatarGeometry,
-    val brandToStatsGapDp: Float,
 )
 
 internal data class GeminiHomeStatisticsGeometry(
-    val columnWidthDp: Float,
     val valueFontSizeDp: Float,
     val labelFontSizeDp: Float,
     val dividerHeightDp: Float,
@@ -98,7 +99,6 @@ internal data class GeminiHomeOrbGeometry(
     val opticalDp: Float,
     val artworkDp: Float,
     val touchDp: Float,
-    val ctaGapDp: Float,
 )
 
 internal data class GeminiHomeBottomSafeGeometry(
@@ -124,7 +124,7 @@ internal data class GeminiHomeGeometrySpec(
     val carousel: GeminiHomeCarouselGeometry,
     val orb: GeminiHomeOrbGeometry,
     val bottomSafe: GeminiHomeBottomSafeGeometry,
-    val vertical: GeminiHomeVerticalGeometry,
+    val gapPolicy: GeminiHomeGapPolicy,
     val scrollPolicy: GeminiHomeScrollPolicy,
     val layoutSpec: GeminiHomeLayoutSpec,
 )
@@ -148,12 +148,6 @@ internal const val GeminiHomeNeighborVisibleRatioTarget = 0.12f
 internal const val GeminiHomeNeighborVisibleRatioMin = 0.10f
 internal const val GeminiHomeNeighborVisibleRatioMax = 0.14f
 
-/** R2.3 B-05: surplus space is distributed by weight, never evenly. */
-private const val GAP_WEIGHT_HEADER_STATS = 0.20f
-private const val GAP_WEIGHT_STATS_TITLE = 0.16f
-private const val GAP_WEIGHT_TITLE_CARD = 0.14f
-private const val GAP_WEIGHT_CARD_CTA = 0.28f
-private const val GAP_WEIGHT_CTA_ORB = 0.22f
 
 internal fun geminiHomeWidthClass(widthDp: Float): GeminiHomeWidthClass = when {
     widthDp < 360f -> GeminiHomeWidthClass.COMPACT
@@ -210,113 +204,123 @@ internal fun geminiHomeNeighborCardWidthForVisibleRatio(
     return measured.coerceIn(mainCardWidthDp * 0.42f, mainCardWidthDp * 0.82f)
 }
 
-/** Splits surplus into weighted gaps so the CTA never drifts away from the orb. */
-internal fun geminiHomeWeightedGaps(surplusDp: Float): FloatArray {
-    val surplus = surplusDp.coerceAtLeast(0f)
-    return floatArrayOf(
-        surplus * GAP_WEIGHT_HEADER_STATS,
-        surplus * GAP_WEIGHT_STATS_TITLE,
-        surplus * GAP_WEIGHT_TITLE_CARD,
-        surplus * GAP_WEIGHT_CARD_CTA,
-        surplus * GAP_WEIGHT_CTA_ORB,
-    )
+/** B-05 gap policy: the spec owns the weights, the layout owns the measurement. */
+internal data class GeminiHomeGapPolicy(
+    val leadingWeight: Float = 0.42f,
+    val trailingWeight: Float = 0.58f,
+    val maxSideGapDp: Float = 28f,
+)
+
+/**
+ * B-05: surplus height is split by weight (42% leading / 58% trailing) with a per-side cap;
+ * the remainder is reported as outer slack instead of being silently dropped.
+ */
+internal fun geminiHomeWeightedSurplusSplit(
+    middleHeightDp: Float,
+    contentHeightDp: Float,
+    policy: GeminiHomeGapPolicy = GeminiHomeGapPolicy(),
+): Triple<Float, Float, Float> {
+    require(middleHeightDp >= 0f && contentHeightDp >= 0f)
+    val surplus = (middleHeightDp - contentHeightDp).coerceAtLeast(0f)
+    if (surplus <= 0f) return Triple(0f, 0f, 0f)
+    val leading = minOf(surplus * policy.leadingWeight, policy.maxSideGapDp)
+    val trailing = minOf(surplus * policy.trailingWeight, policy.maxSideGapDp)
+    return Triple(leading, trailing, surplus - leading - trailing)
 }
 
 /**
- * Single geometry entry point for the Normal Home surface.
+ * Single production geometry entry point for the Normal Home surface.
  *
- * @param parentContentWidthDp the *measured* width of the content container, not the window.
+ * Insets are subtracted exactly once, here. Callers must pass the *window* size and the
+ * four safe-drawing insets; passing an already-inset-subtracted size would double-shrink
+ * the page. Avatar/orb reference optics use the full window height, as the frozen design
+ * defines them against the complete viewport, not against the inset-reduced content box.
  */
 internal fun resolveGeminiHomeGeometry(
-    safeWidthDp: Float,
-    safeHeightDp: Float,
-    fontScale: Float,
-    density: Float,
+    windowWidthDp: Float,
+    windowHeightDp: Float,
+    startInsetDp: Float,
+    endInsetDp: Float,
     topInsetDp: Float,
     bottomInsetDp: Float,
+    fontScale: Float,
+    density: Float,
     parentContentWidthDp: Float,
     layoutVariant: GeminiHomeLayoutVariant = GeminiHomeLayoutVariant.ADAPTIVE_V2,
 ): GeminiHomeGeometrySpec {
-    require(safeWidthDp > 0f && safeHeightDp > 0f)
+    require(windowWidthDp > 0f && windowHeightDp > 0f)
     require(fontScale > 0f && density > 0f)
     require(parentContentWidthDp > 0f)
 
-    val contentWidth = minOf(safeWidthDp, parentContentWidthDp, 560f)
-    val usableHeight = (safeHeightDp - topInsetDp - bottomInsetDp).coerceAtLeast(1f)
-    val widthClass = geminiHomeWidthClass(safeWidthDp)
+    // Single, authoritative inset subtraction.
+    val safeWidth = (windowWidthDp - startInsetDp - endInsetDp).coerceAtLeast(1f)
+    val safeHeight = (windowHeightDp - topInsetDp - bottomInsetDp).coerceAtLeast(1f)
+    val contentWidth = minOf(safeWidth, parentContentWidthDp, 560f)
+    val usableHeight = safeHeight
+
+    val widthClass = geminiHomeWidthClass(safeWidth)
     val heightClass = geminiHomeHeightClass(usableHeight)
     val layoutSpec = resolveGeminiHomeLayoutSpec(
-        safeWidthDp = safeWidthDp,
-        safeHeightDp = safeHeightDp,
+        safeWidthDp = safeWidth,
+        safeHeightDp = safeHeight,
         fontScale = fontScale,
         variant = layoutVariant,
     )
 
-    val avatarOptical = geminiHomeAvatarOpticalDp(safeWidthDp, usableHeight)
+    // Reference optics are defined against the complete viewport (frozen design rule).
+    val avatarOptical = geminiHomeAvatarOpticalDp(safeWidth, windowHeightDp)
     val avatarCanvas = geminiHomeAvatarCanvasDp(avatarOptical)
     val avatarTouch = geminiHomeAvatarTouchDp(avatarCanvas)
-    val headerHorizontal = (safeWidthDp * (32f / 360f)).coerceIn(24f, 40f)
-    val logoWidth = (safeWidthDp * (76f / 360f)).coerceIn(66f, 76f)
+    val headerHorizontal = (safeWidth * (32f / 360f)).coerceIn(24f, 40f)
+    val logoWidth = (safeWidth * (76f / 360f)).coerceIn(66f, 76f)
     val logoHeight = 27f
     val headerHeight = maxOf(avatarTouch, logoHeight) + 2f
 
     val trackWidth = contentWidth
     val pageSpacing = (trackWidth * 0.025f).coerceIn(8f, 12f)
-    // Solve the main card width from the peek contract instead of picking a fraction:
-    // track = main + 2*spacing + 2*visible, visible = 0.12 * neighbor, neighbor = 0.86 * main.
     val peekFactor = GeminiHomeNeighborVisibleRatioTarget * 0.86f
     val mainCardWidth = minOf(
         (trackWidth - 2f * pageSpacing) / (1f + 2f * peekFactor),
         layoutSpec.maxCardWidth.value,
         trackWidth * 0.82f,
     )
-    // When the card width is capped, the leftover gutter would inflate the peek. Keep the
-    // pager track only as wide as the peek contract allows and letterbox the remainder.
-    val peekTrackWidth = minOf(
-        trackWidth,
-        mainCardWidth * (1f + 2f * peekFactor) + 2f * pageSpacing,
-    )
+    val peekTrackWidth = minOf(trackWidth, mainCardWidth * (1f + 2f * peekFactor) + 2f * pageSpacing)
     val neighborWidth = geminiHomeNeighborCardWidthForVisibleRatio(
-        trackWidthDp = trackWidth,
+        trackWidthDp = peekTrackWidth,
         mainCardWidthDp = mainCardWidth,
         pageSpacingDp = pageSpacing,
     )
     val exposed = ((peekTrackWidth - mainCardWidth) / 2f - pageSpacing).coerceAtLeast(0f)
     val visible = minOf(exposed, neighborWidth)
     val visibleRatio = if (neighborWidth > 0f) visible / neighborWidth else 0f
+    val cardHeight = (mainCardWidth / GeminiHomeCardAspect).coerceAtMost(layoutSpec.maxCardHeight.value)
 
-    val cardHeight = (mainCardWidth / GeminiHomeCardAspect)
-        .coerceAtMost(layoutSpec.maxCardHeight.value)
-
-    val orbOptical = geminiHomeOrbOpticalSize(safeWidthDp, safeHeightDp)
+    val orbOptical = geminiHomeOrbOpticalSize(safeWidth, windowHeightDp)
     val orbArtwork = geminiHomeOrbArtworkSize(orbOptical)
     val orbTouch = maxOf(GeminiHomeOrbMinTouchDp, orbArtwork + 6f)
 
-    val statsValueFont = (usableHeight * 0.035f).coerceIn(20f, 28f)
-    val statsLabelFont = (usableHeight * 0.0175f).coerceIn(12f, 14f)
-    val statsColumn = (contentWidth - 2f) / 3f
+    val statsValueFont = (safeHeight * 0.035f).coerceIn(20f, 28f)
+    val statsLabelFont = (safeHeight * 0.0175f).coerceIn(12f, 14f)
 
-    val requiredHeight = headerHeight + cardHeight + orbArtwork + avatarTouch * 0.4f +
-        120f
-    val scrollPolicy = if (requiredHeight > usableHeight) {
+    // Scroll policy from real minimum content, no unexplained fixed total.
+    val minContentHeight = headerHeight + layoutSpec.minReadableCardHeight.value +
+        orbArtwork + orbTouch * 0.2f
+    val scrollPolicy = if (minContentHeight > usableHeight) {
         GeminiHomeScrollPolicy.SCROLL
     } else {
         GeminiHomeScrollPolicy.FIXED
     }
 
-    val surplus = (usableHeight - requiredHeight).coerceAtLeast(0f)
-    val gaps = geminiHomeWeightedGaps(surplus)
-
     return GeminiHomeGeometrySpec(
         viewport = GeminiHomeViewportGeometry(
-            widthDp = safeWidthDp,
-            heightDp = safeHeightDp,
+            widthDp = safeWidth,
+            heightDp = safeHeight,
             contentWidthDp = contentWidth,
             widthClass = widthClass,
             heightClass = heightClass,
             fontScaleClass = geminiHomeFontScaleClass(fontScale),
             fontScale = fontScale,
-            orientation = if (safeWidthDp > safeHeightDp) {
+            orientation = if (safeWidth > safeHeight) {
                 GeminiHomeOrientation.LANDSCAPE
             } else {
                 GeminiHomeOrientation.PORTRAIT
@@ -326,6 +330,9 @@ internal fun resolveGeminiHomeGeometry(
         safeArea = GeminiHomeSafeAreaGeometry(
             topInsetDp = topInsetDp,
             bottomInsetDp = bottomInsetDp,
+            startInsetDp = startInsetDp,
+            endInsetDp = endInsetDp,
+            safeWidthDp = safeWidth,
             usableHeightDp = usableHeight,
         ),
         header = GeminiHomeHeaderGeometry(
@@ -342,10 +349,8 @@ internal fun resolveGeminiHomeGeometry(
                 touchDp = avatarTouch,
                 horizontalInsetDp = headerHorizontal,
             ),
-            brandToStatsGapDp = gaps[0],
         ),
         statistics = GeminiHomeStatisticsGeometry(
-            columnWidthDp = statsColumn,
             valueFontSizeDp = statsValueFont,
             labelFontSizeDp = statsLabelFont,
             dividerHeightDp = 26f,
@@ -371,37 +376,13 @@ internal fun resolveGeminiHomeGeometry(
             opticalDp = orbOptical,
             artworkDp = orbArtwork,
             touchDp = orbTouch,
-            ctaGapDp = gaps[4],
         ),
         bottomSafe = GeminiHomeBottomSafeGeometry(
             bottomInsetDp = bottomInsetDp,
-            trailingPaddingDp = gaps[3].coerceAtLeast(4f),
+            trailingPaddingDp = bottomInsetDp.coerceAtLeast(4f),
         ),
-        vertical = GeminiHomeVerticalGeometry(
-            headerToStatsGapDp = gaps[0],
-            statsToTitleGapDp = gaps[1],
-            titleToCardGapDp = gaps[2],
-            cardToCtaGapDp = gaps[3],
-            ctaToOrbGapDp = gaps[4],
-            surplusDp = surplus,
-        ),
+        gapPolicy = GeminiHomeGapPolicy(),
         scrollPolicy = scrollPolicy,
         layoutSpec = layoutSpec,
     )
-}
-
-/**
- * R2.3 B-05: surplus height inside the middle section is split by weight (0.42 leading /
- * 0.58 trailing) and capped, so a tall screen gains breathing room without tearing the
- * CTA away from the orb or leaving one large blank band. Never an even 50/50 split.
- */
-internal fun geminiHomeWeightedSurplusSplit(
-    middleHeightDp: Float,
-    contentHeightDp: Float,
-    maxGapDp: Float = 28f,
-): Pair<Float, Float> {
-    require(middleHeightDp >= 0f && contentHeightDp >= 0f)
-    val surplus = (middleHeightDp - contentHeightDp).coerceAtLeast(0f) / 2f
-    if (surplus <= 0f) return 0f to 0f
-    return minOf(surplus * 0.42f, maxGapDp) to minOf(surplus * 0.58f, maxGapDp)
 }

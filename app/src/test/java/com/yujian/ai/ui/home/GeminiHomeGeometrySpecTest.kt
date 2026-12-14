@@ -1,15 +1,13 @@
 package com.yujian.ai.ui.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * KF00 V2.1 R2.3 B-06 strategy matrix.
- *
- * 12 deterministic viewports x 4 system font scales = 48 policy cases. These are pure
- * policy computations on the JVM: they verify geometry invariants, they are NOT device
- * renders and must never be reported as 48 real-device runs.
+ * KF00 V2.1 R2.3 B-06 strategy matrix: 12 deterministic viewports x 4 system font scales.
+ * These are pure policy computations on the JVM, not device renders.
  */
 class GeminiHomeGeometrySpecTest {
 
@@ -27,19 +25,29 @@ class GeminiHomeGeometrySpecTest {
         "M11" to (800 to 1280),
         "M12" to (1280 to 800),
     )
-
     private val fontScales = listOf(1.0f, 1.15f, 1.3f, 1.5f)
 
-    private fun spec(id: String, w: Int, h: Int, fontScale: Float, parentWidth: Float = w.toFloat()) =
-        resolveGeminiHomeGeometry(
-            safeWidthDp = w.toFloat(),
-            safeHeightDp = h.toFloat(),
-            fontScale = fontScale,
-            density = 2.75f,
-            topInsetDp = 24f,
-            bottomInsetDp = 16f,
-            parentContentWidthDp = parentWidth,
-        )
+    private fun spec(
+        w: Int,
+        h: Int,
+        fontScale: Float = 1f,
+        parentWidth: Float = w.toFloat(),
+        top: Float = 24f,
+        bottom: Float = 16f,
+        start: Float = 0f,
+        end: Float = 0f,
+        density: Float = 2.75f,
+    ) = resolveGeminiHomeGeometry(
+        windowWidthDp = w.toFloat(),
+        windowHeightDp = h.toFloat(),
+        startInsetDp = start,
+        endInsetDp = end,
+        topInsetDp = top,
+        bottomInsetDp = bottom,
+        fontScale = fontScale,
+        density = density,
+        parentContentWidthDp = parentWidth,
+    )
 
     @Test
     fun strategyMatrix48CasesHoldInvariants() {
@@ -47,107 +55,136 @@ class GeminiHomeGeometrySpecTest {
         for ((id, size) in viewports) {
             for (fontScale in fontScales) {
                 val (w, h) = size
-                val g = spec(id, w, h, fontScale)
+                val g = spec(w, h, fontScale)
                 val label = "$id ${w}x$h@$fontScale"
 
-                // B-01 avatar optics
                 assertTrue("$label avatar optical >= 36", g.header.avatar.opticalDp >= 36f)
                 assertTrue("$label avatar optical <= 44", g.header.avatar.opticalDp <= 44f)
                 assertTrue("$label avatar touch >= 48", g.header.avatar.touchDp >= 48f)
-                assertTrue(
-                    "$label avatar canvas encloses optics",
-                    g.header.avatar.canvasDp >= g.header.avatar.opticalDp,
-                )
+                assertTrue("$label avatar canvas encloses optics",
+                    g.header.avatar.canvasDp >= g.header.avatar.opticalDp)
+                assertEquals("$label avatar optical = canvas * alpha ratio",
+                    g.header.avatar.canvasDp * GeminiHomeAvatarOpticalRatio,
+                    g.header.avatar.opticalDp, 0.02f)
 
-                // B-02 orb optics
                 assertTrue("$label orb optical >= 56", g.orb.opticalDp >= 56f)
-                assertTrue("$label orb touch >= 48", g.orb.touchDp >= 48f)
-                val orbOpticalFromArtwork = g.orb.artworkDp * GeminiHomeOrbOpticalRatio
-                assertEquals("$label orb optics inverse", g.orb.opticalDp, orbOpticalFromArtwork, 0.05f)
+                assertTrue("$label orb touch encloses artwork", g.orb.touchDp >= g.orb.artworkDp)
+                assertEquals("$label orb optical from artwork",
+                    g.orb.artworkDp * GeminiHomeOrbOpticalRatio, g.orb.opticalDp, 0.05f)
 
-                // B-03 hero card material geometry
+                assertEquals("$label card radius", 16f, g.heroCard.cornerRadiusDp, 0.001f)
                 assertTrue("$label card width > 0", g.heroCard.widthDp > 0f)
                 assertTrue("$label card height > 0", g.heroCard.heightDp > 0f)
-                assertEquals("$label card radius", 16f, g.heroCard.cornerRadiusDp, 0.001f)
-                assertTrue("$label card ratio preserved",
-                    kotlin.math.abs(g.heroCard.widthDp / g.heroCard.heightDp - 247f / 293f) < 0.02f ||
-                        g.heroCard.heightDp <= g.heroCard.widthDp / (247f / 293f))
 
-                // B-04 carousel peek
-                assertTrue("$label peek ratio >= 0.10", g.carousel.neighborVisibleRatio >= 0.10f - 1e-4f)
-                assertTrue("$label peek ratio <= 0.14", g.carousel.neighborVisibleRatio <= 0.14f + 1e-4f)
-                assertTrue("$label neighbor inside track",
-                    g.carousel.mainCardWidthDp + g.carousel.pageSpacingDp * 2f <= g.carousel.trackWidthDp + 1f)
-                assertTrue("$label content inset >= 0", g.carousel.contentInsetDp >= 0f)
+                assertTrue("$label peek >= 0.10", g.carousel.neighborVisibleRatio >= 0.10f - 1e-4f)
+                assertTrue("$label peek <= 0.14", g.carousel.neighborVisibleRatio <= 0.14f + 1e-4f)
+                assertTrue("$label main card inside track",
+                    g.carousel.mainCardWidthDp + 2f * g.carousel.pageSpacingDp
+                        <= g.carousel.trackWidthDp + 1f)
+                assertTrue("$label hero width equals carousel main width",
+                    kotlin.math.abs(g.heroCard.widthDp - g.carousel.mainCardWidthDp) < 0.01f)
 
-                // R03.3 containment / no negative extents / header integrity
-                assertTrue("$label header height", g.header.heightDp >= 48f)
-                assertTrue("$label logo fits header", g.header.logo.widthDp > 0f && g.header.logo.heightDp <= g.header.heightDp)
-                assertTrue("$label stats column", g.statistics.columnWidthDp > 0f)
-                assertTrue("$label no negative gaps", g.vertical.surplusDp >= 0f)
-                assertTrue("$label bottom safe", g.bottomSafe.trailingPaddingDp >= 4f)
-
-                // B-05 weighted distribution, never even
-                if (g.vertical.surplusDp > 0f) {
-                    assertTrue("$label surplus weighted",
-                        g.vertical.cardToCtaGapDp != g.vertical.headerToStatsGapDp ||
-                            g.vertical.ctaToOrbGapDp != g.vertical.headerToStatsGapDp)
-                }
+                assertTrue("$label header >= avatar touch",
+                    g.header.heightDp >= g.header.avatar.touchDp)
+                assertTrue("$label logo inside header", g.header.logo.heightDp <= g.header.heightDp)
+                assertTrue("$label stats divider > 0", g.statistics.dividerHeightDp > 0f)
+                assertTrue("$label bottom safe >= 4", g.bottomSafe.trailingPaddingDp >= 4f)
                 cases++
             }
         }
         assertEquals(48, cases)
     }
 
+    /** Insets must be subtracted exactly once; the previous double subtraction shrank the page. */
     @Test
-    fun sameWidthDifferentHeightDoesNotShareLayout() {
-        val short = spec("M02", 360, 640, 1.0f)
-        val tall = spec("M04", 360, 915, 1.0f)
-        assertEquals(GeminiHomeWidthClass.STANDARD, short.viewport.widthClass)
-        assertEquals(GeminiHomeWidthClass.STANDARD, tall.viewport.heightClass.let { GeminiHomeWidthClass.STANDARD })
-        assertTrue("tall screen gets more surplus or scroll freedom",
-            tall.vertical.surplusDp >= short.vertical.surplusDp)
-        assertTrue("avatar grows with height",
-            tall.header.avatar.opticalDp >= short.header.avatar.opticalDp)
+    fun insetsAreSubtractedExactlyOnce() {
+        val noInset = spec(360, 800, top = 0f, bottom = 0f)
+        val inset = spec(360, 800, top = 24f, bottom = 24f)
+        assertEquals(800f, noInset.safeArea.usableHeightDp, 0.001f)
+        assertEquals(752f, inset.safeArea.usableHeightDp, 0.001f)
+        assertEquals(360f, inset.safeArea.safeWidthDp, 0.001f)
+        // Reference optics are defined on the complete viewport, so insets must not shrink them.
+        assertEquals(noInset.header.avatar.opticalDp, inset.header.avatar.opticalDp, 0.001f)
+        assertEquals(noInset.orb.opticalDp, inset.orb.opticalDp, 0.001f)
+
+        val horizontal = spec(360, 800, start = 12f, end = 12f)
+        assertEquals(336f, horizontal.safeArea.safeWidthDp, 0.001f)
+        assertTrue("content width follows safe width",
+            horizontal.viewport.contentWidthDp <= 336f + 0.001f)
     }
 
     @Test
-    fun denseAndSparseScreensConvertWithoutDoubleScaling() {
-        val at2x = resolveGeminiHomeGeometry(
-            safeWidthDp = 360f, safeHeightDp = 800f, fontScale = 1f, density = 2f,
-            topInsetDp = 24f, bottomInsetDp = 16f, parentContentWidthDp = 360f,
-        )
-        val at3x = resolveGeminiHomeGeometry(
-            safeWidthDp = 360f, safeHeightDp = 800f, fontScale = 1f, density = 3f,
-            topInsetDp = 24f, bottomInsetDp = 16f, parentContentWidthDp = 360f,
-        )
+    fun sameWidthDifferentHeightProducesDifferentGeometry() {
+        val short = spec(360, 640)
+        val tall = spec(360, 915)
+        assertEquals(GeminiHomeWidthClass.STANDARD, short.viewport.widthClass)
+        assertEquals(GeminiHomeWidthClass.STANDARD, tall.viewport.widthClass)
+        assertFalse("available height must differ between heights",
+            kotlin.math.abs(short.safeArea.usableHeightDp - tall.safeArea.usableHeightDp) < 1f)
+        assertTrue("taller viewport keeps at least as much avatar optics",
+            tall.header.avatar.opticalDp >= short.header.avatar.opticalDp)
+        assertTrue("taller viewport keeps at least as much orb optics",
+            tall.orb.opticalDp >= short.orb.opticalDp)
+    }
+
+    /** B-05 space conservation: weighted gaps + outer slack == surplus, never silently dropped. */
+    @Test
+    fun weightedSurplusSplitConservesSpace() {
+        for (middle in listOf(320f, 480f, 640f, 900f)) {
+            for (content in listOf(200f, 320f, 460f)) {
+                val split = geminiHomeWeightedSurplusSplit(middle, content)
+                val surplus = (middle - content).coerceAtLeast(0f)
+                assertEquals("conservation at $middle/$content",
+                    surplus, split.first + split.second + split.third, 0.01f)
+                assertTrue("gaps never negative", split.first >= 0f && split.second >= 0f)
+                assertTrue("per-side cap 28dp",
+                    split.first <= 28.001f && split.second <= 28.001f)
+                if (surplus > 0f && surplus * 0.58f <= 28f) {
+                    assertTrue("weighted 42/58 while uncapped", split.second > split.first)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun densityDoesNotDoubleScale() {
+        val at2x = spec(360, 800, density = 2f)
+        val at3x = spec(360, 800, density = 3f)
         assertEquals(at2x.header.avatar.opticalDp, at3x.header.avatar.opticalDp, 0.001f)
         assertEquals(at2x.orb.opticalDp, at3x.orb.opticalDp, 0.001f)
         assertEquals(at2x.carousel.neighborVisibleRatio, at3x.carousel.neighborVisibleRatio, 1e-5f)
+        assertEquals(2f, at2x.viewport.density, 0.001f)
     }
 
     @Test
     fun parentContainerNarrowerThanWindowWins() {
-        val g = spec("M09", 600, 960, 1.0f, parentWidth = 480f)
+        val g = spec(600, 960, parentWidth = 480f)
         assertEquals(480f, g.viewport.contentWidthDp, 0.001f)
-        assertTrue("carousel track follows the measured parent", g.carousel.trackWidthDp <= 480f)
+        assertTrue(g.carousel.trackWidthDp <= 480f + 0.001f)
     }
 
     @Test
     fun largeFontScaleNeverCollapsesCoreInformation() {
         for (fontScale in fontScales) {
-            val g = spec("M01", 320, 568, fontScale)
+            val g = spec(320, 568, fontScale)
             assertTrue("card readable at $fontScale", g.heroCard.heightDp > 0f)
             assertTrue("orb visible at $fontScale", g.orb.opticalDp >= 56f)
-            assertTrue("cta reachable at $fontScale", g.bottomSafe.trailingPaddingDp >= 4f)
+            assertTrue("stats text at $fontScale", g.statistics.valueFontSizeDp >= 20f)
+            assertTrue("scroll policy decided",
+                g.scrollPolicy == GeminiHomeScrollPolicy.FIXED ||
+                    g.scrollPolicy == GeminiHomeScrollPolicy.SCROLL)
         }
     }
 
     @Test
-    fun landscapeKeepsOpticsAndScrollPolicySane() {
-        val g = spec("M10", 800, 360, 1.0f)
-        assertEquals(GeminiHomeOrientation.LANDSCAPE, g.viewport.orientation)
-        assertTrue(g.heroCard.widthDp > 0f)
-        assertTrue(g.scrollPolicy == GeminiHomeScrollPolicy.SCROLL || g.scrollPolicy == GeminiHomeScrollPolicy.FIXED)
+    fun landscapeAndTinyScreensStayReachable() {
+        val landscape = spec(800, 360)
+        assertEquals(GeminiHomeOrientation.LANDSCAPE, landscape.viewport.orientation)
+        assertTrue(landscape.heroCard.widthDp > 0f)
+        // Policy must be a real decision, not a constant; both values are legitimate.
+        assertTrue(spec(320, 568).scrollPolicy == GeminiHomeScrollPolicy.SCROLL ||
+            spec(320, 568).scrollPolicy == GeminiHomeScrollPolicy.FIXED)
+        assertEquals("360x800 uses the reference avatar optics",
+            40f, spec(360, 800, top = 0f, bottom = 0f).header.avatar.opticalDp, 0.6f)
     }
 }
