@@ -155,6 +155,7 @@ private class WaterWorldProductionTextureView(
     @Volatile private var hostResumed = false
     @Volatile private var renderingActive = true
     @Volatile private var assetsReady = false
+    @Volatile private var terminalRenderFailure = false
     @Volatile private var photoBitmap: Bitmap? = null
     @Volatile private var photoCropRect: Rect? = null
     private var stagedScene: WaterWorldAssetStaging.StagedScene? = null
@@ -209,7 +210,7 @@ private class WaterWorldProductionTextureView(
                 ))
                 glHandler.post(::tryInitializeScene)
             } catch (failure: Throwable) {
-                if (!released.get()) emitFailure("ASSET_STAGE_${failure.javaClass.simpleName}")
+                if (!released.get()) failTerminal("ASSET_STAGE_${failure.javaClass.simpleName}")
             }
         }
     }
@@ -260,6 +261,7 @@ private class WaterWorldProductionTextureView(
         surfaceHeight = height
         glHandler.post {
             try {
+                if (assetsReady) terminalRenderFailure = false
                 createEgl(surfaceTexture)
                 tryInitializeScene()
                 scheduleFrame()
@@ -359,7 +361,7 @@ private class WaterWorldProductionTextureView(
     }
 
     private fun tryInitializeScene() {
-        if (!assetsReady || eglContext == EGL14.EGL_NO_CONTEXT || sceneReady || released.get()) return
+        if (!assetsReady || eglContext == EGL14.EGL_NO_CONTEXT || sceneReady || released.get() || terminalRenderFailure) return
         try {
             val staged = checkNotNull(stagedScene)
             val candidate = WaterWorldStaticRenderer(
@@ -403,7 +405,7 @@ private class WaterWorldProductionTextureView(
             ))
             scheduleFrame()
         } catch (failure: Throwable) {
-            emitFailure("SCENE_INIT_${failure.javaClass.simpleName}")
+            failTerminal("SCENE_INIT_${failure.javaClass.simpleName}")
             renderer?.release()
             renderer = null
             sceneReady = false
@@ -413,10 +415,10 @@ private class WaterWorldProductionTextureView(
     private val frameLoop = object : Runnable {
         override fun run() {
             renderLoopQueued = false
-            if (!hostResumed || released.get() || eglContext == EGL14.EGL_NO_CONTEXT) return
+            if (!hostResumed || released.get() || terminalRenderFailure || eglContext == EGL14.EGL_NO_CONTEXT) return
             if (!renderingActive && firstFrameReported.get()) return
             try {
-        tryInitializeScene()
+                tryInitializeScene()
                 val activeRenderer = renderer ?: return scheduleFrame(100L)
                 if (photoTextureId == 0) {
                     if (uploadPhotoTexture()) {
@@ -429,7 +431,8 @@ private class WaterWorldProductionTextureView(
                 coreReady = activeRenderer.isCoreVolumeReady
                 if (!coreReady) {
                     if (activeRenderer.coreVolumeLifecycleState == com.example.orb.v3.CoreVolumeLifecycleState.CORE_VOLUME_ERROR) {
-                        emitFailure("CORE_VOLUME_${activeRenderer.coreVolumeStatusMessage.take(96)}")
+                        failTerminal("CORE_VOLUME_${activeRenderer.coreVolumeStatusMessage.take(96)}")
+                        return
                     }
                     clearTransparentSurface()
                     check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "EGL_SWAP_BUFFERS_FAILED" }
@@ -472,21 +475,20 @@ private class WaterWorldProductionTextureView(
                     ))
                     val presentedSurface = surfaceTextureRef
                     Handler(context.mainLooper).post {
-                        if (!released.get() && presentedSurface != null && surfaceTextureRef === presentedSurface) {
+                        if (!released.get() && firstFrameReported.get() && presentedSurface != null && surfaceTextureRef === presentedSurface) {
                             onFirstFramePresented(suppressionPayload)
                         }
                     }
                 }
                 scheduleFrame(FRAME_INTERVAL_MS)
             } catch (failure: Throwable) {
-                emitFailure("FRAME_${failure.javaClass.simpleName}")
-                scheduleFrame(250L)
+                failTerminal("FRAME_${failure.javaClass.simpleName}")
             }
         }
     }
 
     private fun scheduleFrame(delayMs: Long = 0L) {
-        if (!hostResumed || released.get() || renderLoopQueued || (!renderingActive && firstFrameReported.get())) return
+        if (!hostResumed || released.get() || terminalRenderFailure || renderLoopQueued || (!renderingActive && firstFrameReported.get())) return
         renderLoopQueued = true
         glHandler.postDelayed(frameLoop, delayMs)
     }
@@ -600,6 +602,13 @@ private class WaterWorldProductionTextureView(
             lastFailureAtNs = now
             emit("TAB3_RENDER_FAILURE", mapOf("errorCode" to errorCode))
         }
+    }
+
+    private fun failTerminal(errorCode: String) {
+        terminalRenderFailure = true
+        val wasPresented = firstFrameReported.get()
+        emitFailure(errorCode)
+        if (wasPresented) notifyLegacyFallbackRequired("RENDER_FAILURE:$errorCode")
     }
 
     private fun notifyLegacyFallbackRequired(reason: String) {
