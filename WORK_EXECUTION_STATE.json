@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
   "status": "RUNNING",
-  "source_sha": "27d0578150f60c587903301dcc4f61df6d980618",
-  "checkpoint_updated_at": "2026-12-14T23:59:59+08:00",
-  "next_action": "Round 04 software closure remains PASS/device-pending. MagicTouch G01 exact-head Admission passed (Run 49323067914 at 7f5b272d1b2c). Complete exact-source Android CI and the Round 01 review for the model asset/license candidate; then continue Round 02. Keep the single Huawei acceptance deferred until both goals close.",
+  "source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
+  "checkpoint_updated_at": "2026-12-14T21:45:00+08:00",
+  "next_action": "Validate the post-fix state checkpoint; rerun exact-head Control Plane Admission and Android CI. The prior CI failure was the existing Lake Glass exact-five-license-file invariant, now preserved by keeping MagicTouch license texts under third_party/licenses/magictouch/.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -2855,12 +2855,12 @@
       "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
       "phase": "P6",
       "status": "RUNNING",
-      "stage": "ROUND_01_SOURCE_MODEL_LICENSE_AUDIT_PASS_CI_PENDING",
-      "source_sha": "708506cf9a0d0fa7d7d5840f9a99b7b38607f9d9",
+      "stage": "ROUND_01_LICENSE_LAYOUT_FIX_CI_PENDING",
+      "source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
       "control_plane_revision": "27d0578150f60c587903301dcc4f61df6d980618",
       "base_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-      "checkpoint_updated_at": "2026-12-14T23:59:59+08:00",
-      "next_action": "Run exact-source Android CI on the Round 01 model/SDK/license candidate; verify packaged task SHA and ZIP_STORED mode, then continue Round 02 after CI and review pass.",
+      "checkpoint_updated_at": "2026-12-14T21:45:00+08:00",
+      "next_action": "Run exact-checkpoint Admission and Android CI for source 8cd03361fa32267c86b89a703520fc8562e27854; require all Android gates and the packaged MagicTouch identity/ZIP_STORED checks before starting Round 02.",
       "dependencies": [
         "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
       ],
@@ -2871,9 +2871,9 @@
         "id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
         "phase": "P6",
         "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
-        "exact_head": "708506cf9a0d0fa7d7d5840f9a99b7b38607f9d9",
+        "exact_head": "8cd03361fa32267c86b89a703520fc8562e27854",
         "status": "RUNNING",
-        "stage": "ROUND_01_SOURCE_MODEL_LICENSE_AUDIT_PASS_CI_PENDING"
+        "stage": "ROUND_01_LICENSE_LAYOUT_FIX_CI_PENDING"
       },
       "requested_task_title": "DB｜MagicTouch V2 × SlimSAM 生产分割引擎替代 × Detector Prompt 联动 × 六秒识鱼闭环 Goal V1.1",
       "goal_registration": {
@@ -2913,8 +2913,8 @@
         "benchmark_repository": "pan277942135/Fish-Segmentation-Benchmark-Demo",
         "benchmark_baseline_sha": "31353b716d344d316e1a25371cac418b7a719c4d",
         "round_01": {
-          "status": "SOURCE_MODEL_LICENSE_AUDIT_PASS_CI_PENDING",
-          "source_sha": "708506cf9a0d0fa7d7d5840f9a99b7b38607f9d9",
+          "status": "LICENSE_LAYOUT_FIX_SUBMITTED_CI_PENDING",
+          "source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
           "report": "harness/reports/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1/round_01/ROUND_01_SOURCE_MODEL_LICENSE_AUDIT.md",
           "model_asset_sha256": "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03",
           "model_asset_bytes": 30525312,
@@ -2923,16 +2923,29 @@
           "source_model_sha_and_contract": "PASS",
           "license_notice_and_dependency": "PASS",
           "chatgpt_source_review": "PASS_STATIC_SOURCE_REVIEW",
-          "android_ci": "PENDING_EXACT_CHECKPOINT",
+          "android_ci": "PENDING_EXACT_STATE_CHECKPOINT",
           "api36_runtime": "NOT_RUN",
           "huawei_acceptance": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE",
           "production_route": "UNCHANGED_SLIMSAM_AUTHORITATIVE_MAGIC_TOUCH_DISABLED",
-          "six_second_target": "NOT_PROVEN"
+          "six_second_target": "NOT_PROVEN",
+          "prior_android_ci_run_id": 49330152097,
+          "prior_android_ci_result": "FAIL_PREBUILD_LAKE_GLASS_LICENSE_FILE_COUNT_EXPECTED_5",
+          "prior_android_ci_head_sha": "bbb7ef2167a8d4fac3c0ca113fbdb6a9154cb501",
+          "license_layout_fix_source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
+          "android_ci_head_sha": "PENDING_STATE_CHECKPOINT"
         },
         "six_second_target": "NOT_PROVEN",
         "api36_runtime": "NOT_RUN",
         "huawei_acceptance": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE",
-        "production_code_or_model_asset_changed_before_g01": false
+        "production_code_or_model_asset_changed_before_g01": false,
+        "checkpoint_admission_retry": {
+          "failed_run_id": 49330152068,
+          "failed_head_sha": "bbb7ef2167a8d4fac3c0ca113fbdb6a9154cb501",
+          "failure": "STALE_GLOBAL_WORK_EXECUTION_STATE_SOURCE_SHA",
+          "prior_source_sha": "27d0578150f60c587903301dcc4f61df6d980618",
+          "synchronized_source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
+          "disposition": "SOURCE_POINTER_SYNCHRONIZED_AFTER_CODE_FIX; EXACT_HEAD_RETRY_PENDING"
+        }
       }
     }
   ],
