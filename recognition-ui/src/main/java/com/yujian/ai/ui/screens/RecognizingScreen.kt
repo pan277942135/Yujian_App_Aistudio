@@ -2582,6 +2582,11 @@ fun RecognitionProcessingScene(
                 recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_LEGACY_SUPPRESSED", payload)
                 Log.i("Tab3WaterWorld", "TAB3_ORB_LEGACY_SUPPRESSED $payload")
             },
+            onWaterWorldOrbLegacyRestored = { payload ->
+                waterWorldOrbPresented = false
+                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_LEGACY_RESTORED", payload)
+                Log.w("Tab3WaterWorld", "TAB3_ORB_LEGACY_RESTORED $payload")
+            },
             onWaterWorldDiagnostic = { event, payload ->
                 recognitionEvidenceRecorder?.recordGateDiagnostic(event, payload)
             },
@@ -3372,6 +3377,7 @@ private fun RecognitionPhoto(
     photoSha256: String,
     waterWorldOrbPresented: Boolean,
     onWaterWorldOrbPresented: (Map<String, Any?>) -> Unit,
+    onWaterWorldOrbLegacyRestored: (Map<String, Any?>) -> Unit,
     onWaterWorldDiagnostic: (String, Map<String, Any?>) -> Unit,
     photoContentVersion: Long,
     photoIdentity: com.yujian.ai.recognition.domain.PhotoIdentity? = null,
@@ -3579,7 +3585,7 @@ private fun RecognitionPhoto(
                     attemptId = recognitionAttemptId,
                     photoSha256 = photoSha256,
                     modifier = Modifier.fillMaxSize(),
-                    onLegacyFallbackRequired = { waterWorldOrbPresented = false },
+                    onLegacyFallbackRequired = onWaterWorldOrbLegacyRestored,
                     onFirstFramePresented = onWaterWorldOrbPresented,
                     onDiagnostic = onWaterWorldDiagnostic,
                 )
