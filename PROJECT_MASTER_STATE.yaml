@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
+  execution_baseline_sha: 60b08ea016ebfe06eb632c77f816ae1a0d79bb7f
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,15 +134,18 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
-    admission: CONTROL_PLANE_ADMISSION=FAIL_RUN_49208936154_SOURCE_DRIFT_STATE_SYNC_PENDING
+    sha: 60b08ea016ebfe06eb632c77f816ae1a0d79bb7f
+    admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
     previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
     previous_slimSam_task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
     previous_slimSam_admission: PASS_RUN_49113502714
-    android_ci_run_id: 49208936112
-    android_ci_status: IN_PROGRESS
+    superseded_round01_candidate_sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
+    superseded_round01_ci_run_id: 49208936112
+    superseded_round01_ci_result: FAIL_COMPILE_UNUSED_TAB2_EXIF_DEPENDENCY
+    android_ci_run_id: 49210342391
+    android_ci_status: PENDING
     chatgpt_round_01_review: PENDING
     user_device_validation: DEFERRED_UNTIL_ROUND_04
     earlier_exact_head_admission:
@@ -265,9 +268,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: 94eebaedb5128c6ceef3a759085fa5f47510c835
+  exact_head: 60b08ea016ebfe06eb632c77f816ae1a0d79bb7f
   status: RUNNING
-  stage: ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW
+  stage: ROUND_01_COMPILE_RECOVERY_CI_REVIEW_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE

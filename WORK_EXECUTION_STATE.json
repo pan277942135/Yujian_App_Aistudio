@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW",
   "status": "RUNNING",
-  "source_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
-  "checkpoint_updated_at": "2026-12-14T12:15:00+08:00",
-  "next_action": "Wait for exact-source Android CI run 49208936112; review the Round 01 source diff and CI evidence. Do not start Round 02 without ChatGPT PASS. Do not ask the user to install or test until Round 04 is complete.",
+  "source_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+  "checkpoint_updated_at": "2026-12-14T12:35:00+08:00",
+  "next_action": "Wait for exact-source Android CI run 49210342391 after the focused compile fix; inspect module tests, APK/lint and compile outcomes, then complete the Round 01 ChatGPT code review. Do not start Round 02 before PASS; no user install or test before Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+    "exact_head": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
     "status": "RUNNING",
     "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW"
   },
@@ -2955,16 +2955,17 @@
       "run_id": 49208936154,
       "head_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
       "result": "CONTROL_PLANE_ADMISSION=FAIL",
-      "cause": "WORK_EXECUTION_STATE_SOURCE_PROVENANCE: production/source changes followed previous source_sha b3593bb2ae1ea0afd3b20bf3823baa230408a586; exact-source state synchronization and revalidation required."
+      "cause": "WORK_EXECUTION_STATE_SOURCE_PROVENANCE required exact-source synchronization after Round 01 source changes; retained as the initial admission failure."
     },
     "active_round": {
       "round": "ROUND_01",
-      "code_commit_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+      "code_commit_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
       "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
-      "android_ci_run_id": 49208936112,
-      "android_ci_status": "IN_PROGRESS",
-      "chatgpt_review": "PENDING",
-      "user_device_validation": "DEFERRED_UNTIL_ROUND_04"
+      "android_ci_run_id": 49210342391,
+      "android_ci_status": "PENDING",
+      "chatgpt_review": "PENDING_AFTER_CI",
+      "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
+      "superseded_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835"
     },
     "round_order": [
       {
@@ -2992,6 +2993,16 @@
         "scope": "single Huawei end-to-end install/validation after Round 04",
         "status": "WAIT_FOR_ROUND_04_AND_FINAL_CHATGPT_REVIEW"
       }
-    ]
+    ],
+    "round_01_compile_recovery": {
+      "failed_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+      "github_actions_run_id": 49208936112,
+      "status": "FAIL_COMPILE",
+      "first_error": "waterlight-renderer:compileDebugKotlin failed because the unused Tab2WaterWorldSceneRenderer closure referenced androidx.exifinterface.media.ExifInterface, which was not an implementation dependency of this module.",
+      "fix_commit_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+      "change": "Removed the unused alternate Tab2WaterWorldSceneRenderer and its isolated PhotoSourceDecoder; did not change Gradle dependencies or versions.",
+      "rerun_id": 49210342391,
+      "rerun_status": "PENDING"
+    }
   }
 }

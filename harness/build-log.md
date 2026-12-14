@@ -831,3 +831,10 @@
 - Push-triggered control-plane-admission run `49208936154` failed only because WORK_EXECUTION_STATE still referenced the prior SlimSAM source `b3593bb`; it reported production/source drift and requires an exact-source state checkpoint. Failure is retained.
 - Android CI run `49208936112` for the Round 01 product commit was in progress at checkpoint; no build/test result is inferred. Local `./gradlew --version` is NOT_RUN because wrapper download of Gradle 9.3.1 failed with `java.net.SocketException: Network is unreachable`.
 - Work and Project Master are being synchronized to the existing V1.4 26KF task without changing model, detector, classifier or business logic. The prior SlimSAM P1 blockers/evidence remain preserved as deferred history.
+
+
+## 2026-12-14 — Round 01 focused CI compile recovery
+
+- Android CI run `49208936112` for candidate `94eebaedb5128c6ceef3a759085fa5f47510c835` reached `:waterlight-renderer:compileDebugKotlin` and failed on `PhotoSourceDecoder.kt` unresolved `ExifInterface`; no test suite result or APK was produced after that compile error.
+- Root cause was an unused copied Tab2 renderer source closure, outside Round 01 production scope. Source commit `60b08ea016ebfe06eb632c77f816ae1a0d79bb7f` removes only `Tab2WaterWorldSceneRenderer.kt` and its isolated `PhotoSourceDecoder.kt`; no Gradle dependency/version or model/business code was changed.
+- Work and Project Master source pointers now target `60b08ea016ebfe06eb632c77f816ae1a0d79bb7f`; exact-source Android CI run `49210342391` is pending. ChatGPT Round 01 review remains pending; no later round has started and no device test has been requested.
