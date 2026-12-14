@@ -132,6 +132,8 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionResultNavigationReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffConsumer
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultProductionEvidenceWriter
 import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultDeliveryContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionVisualGateFailureDisposition
+import com.yujian.ai.ui.recognition.reveal.RecognitionVisualGateFailureRoutePolicy
 import com.yujian.ai.ui.screens.RecognizingScreen
 import com.yujian.ai.ui.screens.RecognitionSubjectAttemptRunner
 import com.yujian.ai.ui.waterlight.core.RecognitionProgressDisplayMode
@@ -1453,15 +1455,67 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     LaunchedEffect(lastVisualGateFailure, currentRoute, diagnosticDisplayMode) {
         val (failedAttemptId, failureCode) = lastVisualGateFailure ?: return@LaunchedEffect
-        if (currentRoute != "recognizing" || activeRecognitionAttemptId != failedAttemptId) return@LaunchedEffect
         if (diagnosticDisplayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) return@LaunchedEffect
-        val sid = recognitionSessionId ?: return@LaunchedEffect
-        val readyResult = revealSessionStore.snapshot
-            ?.takeIf { it.matches(RecognitionRevealKey(sid, failedAttemptId)) }
-            ?.productionResult
-            ?.takeIf { it.ready }
-            ?: return@LaunchedEffect
-        deliverVisualGateStaticFallback(readyResult, failedAttemptId, failureCode)
+        when (
+            RecognitionVisualGateFailureRoutePolicy.resolve(
+                currentRoute = currentRoute,
+                activeAttemptId = activeRecognitionAttemptId,
+                failedAttemptId = failedAttemptId,
+            )
+        ) {
+            RecognitionVisualGateFailureDisposition.IGNORE -> return@LaunchedEffect
+            RecognitionVisualGateFailureDisposition.RELEASE_MOUNTED_RESULT -> {
+                val sid = recognitionSessionId
+                val matchingSnapshot = sid?.let { sessionId ->
+                    revealSessionStore.snapshot?.takeIf {
+                        it.matches(RecognitionRevealKey(sessionId, failedAttemptId))
+                    }
+                }
+                val t0WasAccepted = waterWorldGlyphT0Accepted
+                val orbHostWasMounted = waterWorldOrbHostState?.attemptId == failedAttemptId
+                waterWorldGlyphRuntimeFailed = true
+                waterWorldGlyphT0Accepted = false
+                if (orbHostWasMounted) waterWorldOrbHostState = null
+                val handoffState = matchingSnapshot?.handoffState
+                val completedSubstages = handoffState?.completedSubstages
+                    ?.map { it.contractId }
+                    .orEmpty()
+                recognitionEvidenceRecorder.recordGateDiagnostic(
+                    "TAB3_VISUAL_GATE_FAILED_AFTER_RESULT_HOST_MOUNT",
+                    mapOf(
+                        "sessionId" to sid,
+                        "attemptId" to failedAttemptId,
+                        "failureCode" to failureCode,
+                        "route" to currentRoute,
+                        "stage" to diagnosticPlaybackController.currentStage.name,
+                        "t0WasAccepted" to t0WasAccepted,
+                        "orbHostWasMounted" to orbHostWasMounted,
+                        "orbHostReleased" to (orbHostWasMounted && waterWorldOrbHostState == null),
+                        "resultReady" to (matchingSnapshot?.productionResult?.ready == true),
+                        "resultHandoffStatus" to handoffState?.transactionStatus?.name,
+                        "completedResultSubstages" to completedSubstages,
+                        "resultNavigationRequested" to false,
+                    ),
+                )
+                Log.w(
+                    "RecognitionRevealHandoff",
+                    "TAB3_VISUAL_GATE_FAILED_AFTER_RESULT_HOST_MOUNT session=$sid " +
+                        "attempt=$failedAttemptId failureCode=$failureCode " +
+                        "stage=${diagnosticPlaybackController.currentStage.name} " +
+                        "t0WasAccepted=$t0WasAccepted orbHostReleased=$orbHostWasMounted " +
+                        "resultHandoffStatus=${handoffState?.transactionStatus?.name ?: "MISSING"}",
+                )
+            }
+            RecognitionVisualGateFailureDisposition.STATIC_FALLBACK_BEFORE_RESULT -> {
+                val sid = recognitionSessionId ?: return@LaunchedEffect
+                val readyResult = revealSessionStore.snapshot
+                    ?.takeIf { it.matches(RecognitionRevealKey(sid, failedAttemptId)) }
+                    ?.productionResult
+                    ?.takeIf { it.ready }
+                    ?: return@LaunchedEffect
+                deliverVisualGateStaticFallback(readyResult, failedAttemptId, failureCode)
+            }
+        }
     }
 
     fun deliverRecognitionAttempt(result: ProductionRecognitionResult, attemptId: String) {

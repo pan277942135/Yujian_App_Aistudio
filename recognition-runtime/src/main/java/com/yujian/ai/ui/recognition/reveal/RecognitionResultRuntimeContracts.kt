@@ -6,6 +6,30 @@ import com.yujian.ai.ui.waterlight.core.RecognitionFishPathSnapshot
 import com.yujian.ai.ui.waterlight.core.WaterLightPathGeometry
 import com.yujian.ai.ui.waterlight.core.WaterLightPathPoint
 
+/** Selects bounded recovery based on the route that owns the matching recognition attempt. */
+enum class RecognitionVisualGateFailureDisposition {
+    IGNORE,
+    STATIC_FALLBACK_BEFORE_RESULT,
+    RELEASE_MOUNTED_RESULT,
+}
+
+object RecognitionVisualGateFailureRoutePolicy {
+    fun resolve(
+        currentRoute: String?,
+        activeAttemptId: String?,
+        failedAttemptId: String?,
+    ): RecognitionVisualGateFailureDisposition {
+        if (failedAttemptId.isNullOrBlank() || failedAttemptId != activeAttemptId) {
+            return RecognitionVisualGateFailureDisposition.IGNORE
+        }
+        return when (currentRoute) {
+            "recognizing" -> RecognitionVisualGateFailureDisposition.STATIC_FALLBACK_BEFORE_RESULT
+            "result" -> RecognitionVisualGateFailureDisposition.RELEASE_MOUNTED_RESULT
+            else -> RecognitionVisualGateFailureDisposition.IGNORE
+        }
+    }
+}
+
 /** Business milestones produced from measured Result UI and consumed by the shared scene runtime. */
 enum class ResultHandoffSubstage {
     NAME_STABLE,
