@@ -518,7 +518,8 @@ class Stage04ArrivalPathWithoutMaskTest {
         )
         assertEquals(EnergyFeedback.ABSORB, absorbEvent.feedback)
         assertTrue(fixture.controller.recordEnergyEventWithReason(absorbFrame.sceneFrame, absorbEvent).accepted)
-        assertEquals(RecognitionSceneStage.CONTOUR_A, fixture.controller.currentSceneStage(2_200L))
+        // The route may not leave PATH_TO_FISH until its exact FishPath snapshot is committed.
+        assertEquals(RecognitionSceneStage.PATH_TO_FISH, fixture.controller.currentSceneStage(2_200L))
 
         val snapshotFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
         val pathSnapshot = requireNotNull(
@@ -740,7 +741,9 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
         assertFalse(fixture.controller.orbReturnComplete())
-        assertFalse(fixture.controller.resultVisualReady(4_000L))
+        // The host is ready to mount at ORB_RETURN; the transition remains blocked until the
+        // Result-host render receipt and matching RETURN EnergyEvent are accepted.
+        assertTrue(fixture.controller.resultVisualReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
@@ -751,8 +754,8 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL, RecognitionSceneStage.ORB_TO_NAME))
     }
 
-    /** A timed-out render stays pending; the clock alone cannot make Result visually ready. */
-    @Test fun directResultModeTimeoutKeepsResultBlockedUntilRealReturnEvidence() {
+    /** A timed-out render stays pending; Result-host mount readiness stays independent of it. */
+    @Test fun directResultModeTimeoutKeepsReturnStageBlockedUntilRealEvidence() {
         val fixture = stage04ReadyFixture()
         fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         fixture.controller.updateModelJoin(
@@ -794,16 +797,18 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertFalse(fixture.controller.orbReturnComplete())
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
         assertFalse(fixture.controller.orbReturnComplete())
-        assertFalse(fixture.controller.resultVisualReady(2_600L))
+        // resultVisualReady means the Result host may mount so it can draw the return path;
+        // it does not mean the ORB_RETURN render/event pair has completed.
+        assertTrue(fixture.controller.resultVisualReady(2_600L))
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
-        assertFalse(fixture.controller.resultVisualReady(4_000L))
+        assertTrue(fixture.controller.resultVisualReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
     }
 
     /** A missing timeout callback also cannot create a return receipt or complete the scene. */
-    @Test fun directResultModeRemainsBlockedWhenReturnReceiptNeverArrives() {
+    @Test fun directResultModeRemainsAtReturnStageWhenReturnReceiptNeverArrives() {
         val fixture = stage04ReadyFixture()
         fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         fixture.controller.updateModelJoin(
@@ -838,7 +843,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertFalse(fixture.controller.orbReturnComplete())
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_600L))
         assertFalse(fixture.controller.orbReturnComplete())
-        assertFalse(fixture.controller.resultVisualReady(3_600L))
+        assertTrue(fixture.controller.resultVisualReady(3_600L))
         // DIRECT mode still holds the reveal-transition stages back.
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))

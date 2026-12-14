@@ -111,6 +111,7 @@ import com.yujian.ai.ui.recognition.PhotoShockwaveTransform
 import com.yujian.ai.ui.recognition.RecognitionAmbientField
 import com.yujian.ai.ui.recognition.photoShockwaveTransform
 import com.yujian.ai.ui.recognition.RecognitionContourSegment
+import com.yujian.ai.ui.recognition.recognitionContourToViewportGeometry
 import com.yujian.ai.ui.recognition.RecognitionMaskContourExtractor
 import com.yujian.ai.ui.recognition.RecognitionFishFocus
 import com.yujian.ai.ui.recognition.buildRecognitionContourPath
