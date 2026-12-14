@@ -36,9 +36,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -105,6 +107,8 @@ import com.yujian.ai.ui.screens.LegalDocumentScreen
 import com.yujian.ai.media.RecognitionImageStore
 import com.yujian.ai.ui.screens.RecognitionIssueScreen
 import com.yujian.ai.ui.screens.RecognitionResultScreen
+import com.example.waterworld.host.WaterWorldProductionOrb
+import com.example.waterworld.host.WaterWorldProductionOrbHostState
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceIdentity
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExporter
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
@@ -120,6 +124,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealSessionStore
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.matches
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionGate
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
@@ -167,6 +172,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -188,15 +194,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             monotonicClockMs = { SystemClock.uptimeMillis() },
             gateIdentityProvider = { gateId -> gateIdentityProviderRef.get()?.invoke(gateId) },
         ).also { controller ->
-            // DIRECT_RESULT_MODE_V1: pause only the orb-disassembly / particle-glyph reveal
-            // transition; the Result page shows the real classifier name directly. Diagnostic step
-            // playback keeps the LEGACY 13-stage chain so engineers can still inspect every stage.
+            // Production keeps the Water World GL host above NavHost, so Result can mount early
+            // for RETURN while the same renderer and stage controller continue through KF20.
             controller.setResultDeliveryMode(
-                if (productionAutoPlayback) {
-                    com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1
-                } else {
-                    com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL
-                },
+                com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL,
             )
         }
     }
@@ -311,6 +312,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var activeRecognitionAttemptId by remember(revealSessionStore) {
         mutableStateOf(revealSessionStore.snapshot?.recognitionAttemptId)
     }
+    var waterWorldOrbHostState by remember(revealSessionStore) {
+        mutableStateOf<WaterWorldProductionOrbHostState?>(null)
+    }
+    var waterWorldGlyphStage by remember(activeRecognitionAttemptId) {
+        mutableStateOf(RecognitionSceneStage.PHOTO_STABLE)
+    }
+    var waterWorldGlyphT0Accepted by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
+    var waterWorldGlyphRuntimeFailed by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
     val gateDeadlineTracker = remember(activeRecognitionAttemptId) {
         activeRecognitionAttemptId?.let(::RecognitionGateDeadlineTracker)
     }
@@ -885,6 +894,27 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var correctionPromptVisible by remember { mutableStateOf(false) }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val externalGlyphRuntimeVisible = currentRoute == "result" &&
+        waterWorldGlyphT0Accepted && !waterWorldGlyphRuntimeFailed &&
+        waterWorldGlyphStage in setOf(
+            RecognitionSceneStage.ORB_TO_NAME,
+            RecognitionSceneStage.SPECIES_NAME_REVEAL,
+        )
+    val externalGlyphRuntimeOwnsName = currentRoute == "result" &&
+        waterWorldOrbHostState?.attemptId == activeRecognitionAttemptId && !waterWorldGlyphRuntimeFailed &&
+        waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE
+    LaunchedEffect(activeRecognitionAttemptId, currentRoute, waterWorldOrbHostState?.attemptId) {
+        val host = waterWorldOrbHostState ?: return@LaunchedEffect
+        if (host.attemptId != activeRecognitionAttemptId || currentRoute !in setOf("recognizing", "result")) {
+            waterWorldOrbHostState = null
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            withFrameNanos { }
+            val nextStage = diagnosticPlaybackController.currentStage
+            if (nextStage != waterWorldGlyphStage) waterWorldGlyphStage = nextStage
+        }
+    }
     var pendingMediaCatchId by remember { mutableStateOf<String?>(null) }
     val memoryMediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(30),
@@ -1046,7 +1076,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 imageId = selected.imageId,
                 photoSha256 = selected.photoSha256,
             ),
-            directResultMode = productionAutoPlayback,
+            directResultMode = false,
         )
         revealSessionStore.beginAttempt(
             requireNotNull(recognitionSessionId),
@@ -2357,6 +2387,28 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             Log.i("RecognitionRevealHandoff", "RESULT_HANDOFF_${if (accepted) "ACCEPTED" else "REJECTED"} phase=CALLBACK attempt=$activeAttempt route=$currentRoute reason=${if (accepted) "NONE" else "NAVIGATION_NOT_ACCEPTED"}")
                             accepted
                         },
+                        onProductionGlyphReadinessAccepted = { readiness ->
+                            val sessionId = recognitionSessionId
+                            val activeAttempt = attemptId
+                            sessionId != null && activeAttempt != null && activeRecognitionAttemptId == activeAttempt &&
+                                revealSessionStore.recordProductionGlyphReadiness(
+                                    RecognitionRevealKey(sessionId, activeAttempt),
+                                    readiness,
+                                )
+                        },
+                        onWaterWorldOrbHostUpdate = { next ->
+                            val current = waterWorldOrbHostState
+                            val sameRendererInputs = current != null && current.bitmap === next.bitmap &&
+                                current.photoTransform == next.photoTransform &&
+                                current.orbCenterPx == next.orbCenterPx &&
+                                current.orbCoreDiameterPx == next.orbCoreDiameterPx &&
+                                current.sessionId == next.sessionId && current.attemptId == next.attemptId &&
+                                current.imageId == next.imageId && current.photoSha256 == next.photoSha256 &&
+                                current.glyphIdentity == next.glyphIdentity &&
+                                current.geometryVersion == next.geometryVersion &&
+                                current.attemptEvidenceDirectory == next.attemptEvidenceDirectory
+                            if (!sameRendererInputs) waterWorldOrbHostState = next
+                        },
                         onVisualGateFallback = { result, failureCode ->
                             val activeAttempt = attemptId
                             if (activeAttempt != null) {
@@ -2540,7 +2592,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                     } else {
                         RecognitionResultScreen(
-                            directStaticResult = productionAutoPlayback,
+                            directStaticResult = false,
+                            externalGlyphRuntimeVisible = externalGlyphRuntimeVisible,
+                            externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
                             onDirectResultFormDrawn = { receipt ->
                                 val accepted = revealSessionStore.markDirectResultFormDrawn(
                                     resultSnapshot.key,
@@ -3033,6 +3087,55 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 composable("user_agreement") {
                     LegalDocumentScreen(title = "用户协议", isPrivacyPolicy = false, onBack = { nav.popBackStack() })
                 }
+            }
+            val orbHost = waterWorldOrbHostState?.takeIf {
+                it.sessionId == recognitionSessionId && it.attemptId == activeRecognitionAttemptId &&
+                    it.imageId == sessionImage?.imageId && it.photoSha256 == sessionImage?.photoSha256 &&
+                    currentRoute in setOf("recognizing", "result")
+            }
+            orbHost?.let { host ->
+                val renderOrbScene = currentRoute == "recognizing" || externalGlyphRuntimeVisible
+                WaterWorldProductionOrb(
+                    bitmap = host.bitmap,
+                    photoTransform = host.photoTransform,
+                    orbCenterPx = host.orbCenterPx,
+                    orbCoreDiameterPx = host.orbCoreDiameterPx,
+                    // Keep asset staging, source capture, and the shared GL context alive across
+                    // the early Result navigation; the renderer is hidden until its Glyph stage.
+                    renderingActive = true,
+                    sessionId = host.sessionId,
+                    attemptId = host.attemptId,
+                    imageId = host.imageId,
+                    photoSha256 = host.photoSha256,
+                    glyphIdentity = host.glyphIdentity,
+                    glyphSceneStage = waterWorldGlyphStage.name,
+                    glyphGeometryVersion = host.geometryVersion,
+                    glyphAttemptEvidenceDirectory = host.attemptEvidenceDirectory,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = if (renderOrbScene) 1f else 0f
+                    },
+                    onLegacyFallbackRequired = host.onLegacyFallbackRequired,
+                    onFirstFramePresented = host.onFirstFramePresented,
+                    onDiagnostic = host.onDiagnostic,
+                    onGlyphRuntimeEvent = { event, payload ->
+                        val eventMatchesHost = payload["sessionId"] == host.sessionId &&
+                            payload["attemptId"] == host.attemptId && payload["imageId"] == host.imageId &&
+                            payload["photoSha256"] == host.photoSha256
+                        if (eventMatchesHost) {
+                            when {
+                                event == "TAB3_GLYPH_T0_SURFACE_PROOF_ACCEPTED" -> {
+                                    waterWorldGlyphT0Accepted = true
+                                    waterWorldGlyphRuntimeFailed = false
+                                }
+                                event.endsWith("_FAILURE") -> {
+                                    waterWorldGlyphRuntimeFailed = true
+                                    waterWorldGlyphT0Accepted = false
+                                }
+                            }
+                        }
+                        host.onGlyphRuntimeEvent(event, payload)
+                    },
+                )
             }
             CaptureEntryButtonHandoff()
             if (guestRegistrationPromptVisible) {

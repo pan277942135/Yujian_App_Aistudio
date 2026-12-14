@@ -35,6 +35,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphPathDescriptor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
 import com.yujian.ai.ui.recognition.reveal.RecognitionHandoffTransactionStatus
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionProcessingPhotoSnapshot
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffConsumer
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
@@ -110,6 +111,64 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     @After
     fun tearDownMainThreadSeam() {
         RecognitionResultHandoffConsumer.isMainThread = { android.os.Looper.myLooper() == android.os.Looper.getMainLooper() }
+    }
+
+    @Test
+    fun processingGlyphPixelCopyProofIsStoredForTheSameClassifierAttempt() {
+        val h = TestHarness()
+        h.startSessionAndCommitPhotoFirstFrame()
+        val result = h.productionResult()
+        assertNotNull(h.store.recordClassifierResult(h.key, result, inferenceAsset = null, highConfidenceResult = true))
+
+        val descriptor = RecognitionGlyphPathDescriptor(
+            identity = h.sceneIdentity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            pathId = "glyph-mask:${"d".repeat(64)}",
+            geometryVersion = h.geometryVersion,
+            expectedCharacterCount = 2,
+            builtCharacterCount = 2,
+            contourCount = 6,
+            totalPathLengthPx = 312f,
+            bounds = RecognitionGlyphBounds(0f, 0f, 180f, 76f),
+        )
+        val surfaceProof = RecognitionGlyphSurfaceProofReceipt(
+            identity = h.sceneIdentity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            pathId = descriptor.pathId,
+            renderer = RecognitionGlyphSurfaceProofReceipt.RENDERER,
+            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            checkpointId = RecognitionGlyphSurfaceProofReceipt.CHECKPOINT_ID,
+            frameSequence = 45L,
+            geometryVersion = h.geometryVersion,
+            drawPassSequence = 45L,
+            pixelCopyPngSha256 = "e".repeat(64),
+            width = 720,
+            height = 720,
+            visiblePixelCount = 30_000L,
+            distinctColorBucketCount = 18,
+            observedAtUptimeMs = h.nowMs + 200L,
+        )
+        val readiness = RecognitionGlyphReadiness(
+            speciesResultReady = true,
+            glyphPathReady = true,
+            glyphRevealRendered = true,
+            nameStable = true,
+            descriptor = descriptor,
+            surfaceProofReceipt = surfaceProof,
+        )
+
+        assertTrue(h.store.recordProductionGlyphReadiness(h.key, readiness))
+        assertEquals(readiness, h.store.snapshot?.resultHandoffState?.glyphReadiness)
+        assertFalse(h.store.recordProductionGlyphReadiness(
+            h.key.copy(recognitionAttemptId = "stale-attempt"),
+            readiness,
+        ))
+        assertFalse(h.store.recordProductionGlyphReadiness(
+            h.key,
+            readiness.copy(surfaceProofReceipt = surfaceProof.copy(renderer = "GL_SWAP_ONLY")),
+        ))
     }
 
     private class TestHarness(

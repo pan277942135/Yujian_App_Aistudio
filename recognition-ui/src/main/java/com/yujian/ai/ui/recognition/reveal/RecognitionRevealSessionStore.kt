@@ -870,6 +870,43 @@ class RecognitionRevealSessionStore : ViewModel() {
         return updated.revealDecision
     }
 
+    /**
+     * Carries the Processing-owned GLES Glyph proof into the immutable Result handoff state.
+     * This runs before navigation; a draw callback or an unverified GL swap cannot seed Result.
+     */
+    @Synchronized
+    fun recordProductionGlyphReadiness(
+        key: RecognitionRevealKey,
+        readiness: RecognitionGlyphReadiness,
+    ): Boolean {
+        val current = snapshot?.takeIf { it.matches(key) } ?: return false
+        val image = current.image ?: return false
+        val prediction = current.prediction ?: return false
+        val top1 = prediction.top1
+        val expectedIdentity = RecognitionSceneIdentity(
+            sessionId = key.recognitionSessionId,
+            attemptId = key.recognitionAttemptId,
+            imageId = image.imageId,
+            photoSha256 = image.photoSha256,
+            photoContentVersion = image.photoIdentity?.photoContentVersion ?: 0L,
+            photoIdentity = image.photoIdentity,
+        )
+        val expectedName = resultSpeciesDisplayName(top1.speciesName)
+        if (!RecognitionGlyphReadinessContract.isNameStableClaim(
+                expectedIdentity,
+                top1.speciesKey,
+                expectedName,
+                readiness,
+            )
+        ) return false
+        val existing = current.resultHandoffState.glyphReadiness
+        if (existing.nameStable && existing != readiness) return false
+        snapshot = current.copy(
+            resultHandoffState = current.resultHandoffState.copy(glyphReadiness = readiness),
+        )
+        return true
+    }
+
     private fun classifierReceiptIdentityMatches(
         key: RecognitionRevealKey,
         image: SelectedImage,

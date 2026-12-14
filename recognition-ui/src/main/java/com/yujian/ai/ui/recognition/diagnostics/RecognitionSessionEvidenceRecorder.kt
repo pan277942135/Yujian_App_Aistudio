@@ -1033,6 +1033,10 @@ class RecognitionSessionEvidenceRecorder(
                 destMask.parentFile?.mkdirs()
                 sourceMask.copyTo(destMask, overwrite = true)
             }
+            val glyphEvidence = copyGlyphRuntimeEvidence(attempt.directory, stagingDirectory)
+            if (glyphEvidence.omitted.isNotEmpty()) {
+                degradedReasons += "GLYPH_RUNTIME_EVIDENCE_OMITTED:${glyphEvidence.omitted.size}"
+            }
             val finalDiagnostics = diagnostics()
             val refreshedSummary = synchronized(lock) { summaryJson() }
             refreshedSummary.put("droppedSampleCaptureCount", summary.optLong("droppedSampleCaptureCount") + droppedSamples)
@@ -1043,6 +1047,9 @@ class RecognitionSessionEvidenceRecorder(
                 .put("checkpointMissingCount", checkpointStatusCount(checkpointIndex, "MISSING"))
                 .put("checkpointNotReachedCount", checkpointStatusCount(checkpointIndex, "NOT_REACHED"))
                 .put("checkpointCaptureFailedCount", checkpointStatusCount(checkpointIndex, "CAPTURE_FAILED"))
+                .put("glyphRuntimeEvidenceFileCount", glyphEvidence.copied.size)
+                .put("glyphRuntimeEvidenceBytes", glyphEvidence.bytes)
+                .put("glyphRuntimeEvidenceOmittedCount", glyphEvidence.omitted.size)
             RecognitionEvidenceExportSnapshot(
                 attemptDirectory = attempt.directory,
                 identity = identity,
@@ -1053,6 +1060,66 @@ class RecognitionSessionEvidenceRecorder(
                 degradedReasons = (degradedReasons + finalDiagnostics.incompleteReasons).distinct(),
             )
         }
+    }
+
+    private data class GlyphEvidenceCopyResult(
+        val copied: List<String>,
+        val omitted: List<String>,
+        val bytes: Long,
+    )
+
+    /** Copies bounded renderer manifests/logs plus only the three named surface proof PNGs. */
+    private fun copyGlyphRuntimeEvidence(attemptDirectory: File, stagingDirectory: File): GlyphEvidenceCopyResult {
+        val sourceRoot = File(attemptDirectory, "transition/glyph_runtime")
+        if (!sourceRoot.isDirectory) return GlyphEvidenceCopyResult(emptyList(), emptyList(), 0L)
+        val proofImages = setOf(
+            "t0_surface_proof.png",
+            "orb_dissolve_surface_proof.png",
+            "glyph_name_stable_surface_proof.png",
+        )
+        val manifest = JSONObject()
+        val copied = JSONArray()
+        val omitted = JSONArray()
+        var totalBytes = 0L
+        val copiedPaths = mutableListOf<String>()
+        val omittedPaths = mutableListOf<String>()
+        sourceRoot.walkTopDown().filter(File::isFile).sortedBy { it.absolutePath }.forEach { source ->
+            val relative = source.relativeTo(attemptDirectory).invariantSeparatorsPath
+            val fileName = source.name
+            val extension = fileName.substringAfterLast('.', "").lowercase()
+            val isProofImage = fileName in proofImages
+            val isRuntimeRecord = extension in setOf("json", "jsonl", "csv", "md", "txt")
+            if (!isProofImage && !isRuntimeRecord) return@forEach
+            val size = source.length()
+            val perFileLimit = if (isProofImage) MAX_GLYPH_PROOF_IMAGE_BYTES else MAX_GLYPH_RUNTIME_RECORD_BYTES
+            val canonicalSource = runCatching { source.canonicalFile }.getOrNull()
+            if (canonicalSource == null || !canonicalSource.path.startsWith(sourceRoot.canonicalPath + File.separator)) {
+                omittedPaths += relative
+                omitted.put(JSONObject().put("path", relative).put("reason", "PATH_OUTSIDE_GLYPH_RUNTIME_ROOT"))
+                return@forEach
+            }
+            if (size > perFileLimit || totalBytes + size > MAX_GLYPH_RUNTIME_EXPORT_BYTES) {
+                omittedPaths += relative
+                omitted.put(JSONObject().put("path", relative).put("bytes", size).put("reason", "GLYPH_RUNTIME_EVIDENCE_SIZE_CAP"))
+                return@forEach
+            }
+            val target = File(stagingDirectory, relative)
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = true)
+            totalBytes += size
+            copiedPaths += relative
+            copied.put(JSONObject().put("path", relative).put("bytes", size).put("sha256", target.sha256()))
+        }
+        manifest.put("schemaVersion", 1)
+            .put("source", "active_attempt/transition/glyph_runtime")
+            .put("maxBytes", MAX_GLYPH_RUNTIME_EXPORT_BYTES)
+            .put("copiedBytes", totalBytes)
+            .put("copied", copied)
+            .put("omitted", omitted)
+        val destinationManifest = File(stagingDirectory, "transition/glyph_runtime/evidence_copy_manifest.json")
+        destinationManifest.parentFile?.mkdirs()
+        destinationManifest.writeText(manifest.toString(2) + "\n", Charsets.UTF_8)
+        return GlyphEvidenceCopyResult(copiedPaths, omittedPaths, totalBytes)
     }
 
     fun diagnostics(): RecognitionEvidenceQueueDiagnostics = eventSink?.diagnostics()
@@ -1750,6 +1817,9 @@ class RecognitionSessionEvidenceRecorder(
         // Full-resolution WebP checkpoints and optional lossless PNG captures are
         // copied on disk, not retained as Bitmaps. The former 24 MiB cap dropped valid captures.
         const val MAX_EXPORT_FRAMES_BYTES = 128L * 1024L * 1024L
+        const val MAX_GLYPH_RUNTIME_EXPORT_BYTES = 24L * 1024L * 1024L
+        const val MAX_GLYPH_RUNTIME_RECORD_BYTES = 4L * 1024L * 1024L
+        const val MAX_GLYPH_PROOF_IMAGE_BYTES = 8L * 1024L * 1024L
         const val MAX_RETAINED_SLIM_SAM_EVENTS = 8_192
     }
 }

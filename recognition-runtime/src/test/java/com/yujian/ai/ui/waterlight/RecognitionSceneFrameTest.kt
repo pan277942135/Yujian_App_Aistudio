@@ -5,6 +5,7 @@ import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneCoordinator
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
+import com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneTimelineProjection
 import com.yujian.ai.ui.waterlight.core.SceneGeometryState
 import com.yujian.ai.ui.waterlight.core.SceneMotionCoordinator
@@ -206,6 +207,7 @@ class RecognitionSceneFrameTest {
 
     @Test fun resultHandoffAndFramesCarryTheExactControllerStageAndIdentity() {
         val playback = SceneMotionCoordinator()
+        playback.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         playback.beginNewSession(identity, debugBuild = true, nowMs = 0L)
         playback.markPhotoFirstFramePresented(identity, 1L)
         playback.updateModelJoin(

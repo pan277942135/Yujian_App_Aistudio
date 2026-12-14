@@ -8,6 +8,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphDrawReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionFramePresentedReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphPathDescriptor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
 import com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage
 import com.yujian.ai.ui.recognition.reveal.ResultStableReadiness
@@ -15,6 +16,7 @@ import com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
+import com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode
 import com.yujian.ai.ui.waterlight.core.SceneMaskState
 import com.yujian.ai.ui.waterlight.core.SceneMotionCoordinator
 import com.yujian.ai.ui.waterlight.core.WaterLightEnergy
@@ -336,8 +338,73 @@ class ProductionAutoFixesP0Test {
     }
 
     @Test
+    fun r03_resultVisualReadyWaitsForCurrentAttemptGlyphPixelCopyProof() {
+        val controller = SceneMotionCoordinator()
+        controller.beginNewSession(identity, debugBuild = false, nowMs = 0L)
+        controller.markPhotoFirstFramePresented(identity, 100L)
+        controller.updateModelJoin(
+            detectorReady = true,
+            classifierReady = true,
+            slimSamTerminal = true,
+            maskTrusted = false,
+            contourValid = false,
+            contourClosed = false,
+            currentIdentity = identity,
+        )
+        controller.onRevealDecisionReady(identity)
+        controller.onOrbAnchorAvailable(true, identity)
+        controller.beginStepPreview(RecognitionSceneStage.SPECIES_NAME_REVEAL, 200L)
+
+        val descriptor = RecognitionGlyphPathDescriptor(
+            identity = identity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            pathId = "glyph:current-attempt",
+            geometryVersion = 17L,
+            expectedCharacterCount = 2,
+            builtCharacterCount = 2,
+            contourCount = 6,
+            totalPathLengthPx = 312f,
+            bounds = com.yujian.ai.ui.recognition.reveal.RecognitionGlyphBounds(0f, 0f, 180f, 76f),
+        )
+        val pathReady = RecognitionGlyphReadiness(
+            speciesResultReady = true,
+            glyphPathReady = true,
+            descriptor = descriptor,
+        )
+        controller.onGlyphPathReady(pathReady, identity)
+        assertFalse(controller.resultVisualReady(5_000L))
+
+        val proof = RecognitionGlyphSurfaceProofReceipt(
+            identity = identity,
+            speciesKey = descriptor.speciesKey,
+            speciesName = descriptor.speciesName,
+            pathId = descriptor.pathId,
+            renderer = RecognitionGlyphSurfaceProofReceipt.RENDERER,
+            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            checkpointId = RecognitionGlyphSurfaceProofReceipt.CHECKPOINT_ID,
+            frameSequence = 8L,
+            geometryVersion = descriptor.geometryVersion,
+            drawPassSequence = 8L,
+            pixelCopyPngSha256 = "f".repeat(64),
+            width = 480,
+            height = 480,
+            visiblePixelCount = 12_000L,
+            distinctColorBucketCount = 9,
+            observedAtUptimeMs = 4_500L,
+        )
+        val rendered = pathReady.copy(glyphRevealRendered = true, surfaceProofReceipt = proof)
+        assertTrue(controller.onGlyphRevealRendered(rendered, identity))
+        assertFalse(controller.resultVisualReady(5_000L))
+        assertTrue(controller.onGlyphVisualStable(proof, identity))
+        assertTrue(controller.resultVisualReady(5_000L))
+        assertTrue(controller.resultVisualReady(5_001L))
+    }
+
+    @Test
     fun p0_6_resultVisualReadyWaitsForFishPathSnapshotWhenMaskIsTrusted() {
         val controller = SceneMotionCoordinator()
+        controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         controller.beginNewSession(identity, debugBuild = false, nowMs = 0L)
         controller.markPhotoFirstFramePresented(identity, 0L)
         controller.onPhotoTransformAvailable(true, identity, geometryVersion = 21L)

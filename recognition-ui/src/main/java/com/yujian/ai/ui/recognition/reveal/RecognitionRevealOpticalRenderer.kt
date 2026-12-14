@@ -71,6 +71,8 @@ fun RecognitionRevealOpticalOverlay(
     onResidueRenderComplete: ((RecognitionResidueRenderReceipt) -> Boolean)? = null,
     /** Read-only diagnostics: emitted once when the ORB_RETURN receipt gate is reached but blocked. */
     onOrbReturnReceiptPrecheck: ((Map<String, Any?>) -> Unit)? = null,
+    /** False while the persistent Water World GLES renderer owns this same Orb layer. */
+    drawProcessingOrbCore: Boolean = true,
 ) {
     val frame = frameState.value
     val sourceBitmap = bitmap ?: return
@@ -649,7 +651,7 @@ fun RecognitionRevealOpticalOverlay(
         }
     }
     val orbDiameterPx = handoff.processingOrbCoreDiameterPx
-    if (frame.drawOpticalLayer && orbCenter != null && orbDiameterPx > 1f &&
+    if (drawProcessingOrbCore && frame.drawOpticalLayer && orbCenter != null && orbDiameterPx > 1f &&
         (frame.stage == RecognitionSceneStage.ORB_RETURN ||
             frame.stage == RecognitionSceneStage.ORB_TO_NAME && activeRevealGeometry != null)
     ) {

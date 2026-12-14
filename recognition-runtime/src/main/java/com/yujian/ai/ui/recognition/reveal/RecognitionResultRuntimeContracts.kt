@@ -243,6 +243,53 @@ data class RecognitionFramePresentedReceipt(
         geometryVersion == expectedGeometryVersion && drawPassSequence == expectedDrawPassSequence
 }
 
+/**
+ * Android PixelCopy proof for the GLES Glyph Runtime. A TextureView swap is not a platform
+ * presentation receipt, so the controller accepts this only after a decoded, nonblank surface
+ * image has been copied and hashed for the active Attempt.
+ */
+data class RecognitionGlyphSurfaceProofReceipt(
+    val identity: RecognitionSceneIdentity,
+    val speciesKey: String,
+    val speciesName: String,
+    val pathId: String,
+    val renderer: String,
+    val stage: RecognitionSceneStage,
+    val checkpointId: String,
+    val frameSequence: Long,
+    val geometryVersion: Long,
+    val drawPassSequence: Long,
+    val pixelCopyPngSha256: String,
+    val width: Int,
+    val height: Int,
+    val visiblePixelCount: Long,
+    val distinctColorBucketCount: Int,
+    val observedAtUptimeMs: Long,
+) {
+    fun isValid(): Boolean = identity.sessionId.isNotBlank() && identity.attemptId.isNotBlank() &&
+        identity.imageId.isNotBlank() && speciesKey.isNotBlank() && speciesName.isNotBlank() &&
+        pathId.isNotBlank() && renderer == RENDERER && stage == RecognitionSceneStage.SPECIES_NAME_REVEAL &&
+        checkpointId == CHECKPOINT_ID && frameSequence > 0L && geometryVersion > 0L &&
+        drawPassSequence > 0L && pixelCopyPngSha256.matches(Regex("(?i)^[a-f0-9]{64}$")) &&
+        width > 0 && height > 0 && visiblePixelCount > 0L && distinctColorBucketCount > 1 &&
+        observedAtUptimeMs > 0L
+
+    fun matches(
+        expectedIdentity: RecognitionSceneIdentity,
+        expectedSpeciesKey: String,
+        expectedSpeciesName: String,
+        expectedPathId: String,
+        expectedGeometryVersion: Long,
+    ): Boolean = isValid() && identity == expectedIdentity && speciesKey == expectedSpeciesKey &&
+        speciesName == expectedSpeciesName && pathId == expectedPathId &&
+        geometryVersion == expectedGeometryVersion
+
+    companion object {
+        const val RENDERER = "WATER_WORLD_ORB_GLYPH"
+        const val CHECKPOINT_ID = "KF20"
+    }
+}
+
 data class RecognitionGlyphReadiness(
     val speciesResultReady: Boolean = false,
     val glyphPathReady: Boolean = false,
@@ -251,6 +298,7 @@ data class RecognitionGlyphReadiness(
     val descriptor: RecognitionGlyphPathDescriptor? = null,
     val renderReceipt: RecognitionGlyphDrawReceipt? = null,
     val framePresentedReceipt: RecognitionFramePresentedReceipt? = null,
+    val surfaceProofReceipt: RecognitionGlyphSurfaceProofReceipt? = null,
 )
 
 object RecognitionGlyphReadinessContract {
@@ -275,6 +323,16 @@ object RecognitionGlyphReadinessContract {
         val readiness = state ?: return false
         if (!isPathReady(identity, speciesKey, speciesName, readiness) || !readiness.glyphRevealRendered) return false
         val descriptor = readiness.descriptor ?: return false
+        val surfaceProof = readiness.surfaceProofReceipt
+        if (surfaceProof != null) {
+            return surfaceProof.matches(
+                expectedIdentity = identity,
+                expectedSpeciesKey = speciesKey,
+                expectedSpeciesName = speciesName,
+                expectedPathId = descriptor.pathId,
+                expectedGeometryVersion = descriptor.geometryVersion,
+            )
+        }
         val receipt = readiness.renderReceipt ?: return false
         val frameReceipt = readiness.framePresentedReceipt ?: return false
         return frameReceipt.matches(

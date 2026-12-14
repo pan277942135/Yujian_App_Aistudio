@@ -202,6 +202,8 @@ data class RecognitionResultOpticalLayerModel(
     val productionResult: ProductionRecognitionResult?,
     val revealHandoff: RecognitionRevealHandoff?,
     val subjectResult: FishSubjectResult,
+    val externalGlyphRuntimeVisible: Boolean = false,
+    val externalGlyphRuntimeOwnsName: Boolean = false,
 )
 
 data class RecognitionResultOpticalLayerActions(
@@ -484,6 +486,7 @@ fun RecognitionResultOpticalLayer(
             fallbackOrbReturnPathSegments = fallbackReturnPathSegments,
             frameState = revealFrameState,
             holdPhotoUntilHeroReady = !heroRenderReady,
+            drawProcessingOrbCore = !externalGlyphRuntimeVisible,
             material = resultHost.material,
             energyEvent = resultEnergyEvent,
             waterLightFrame = resultFrame,
@@ -656,6 +659,8 @@ data class RecognitionResultDecisionContentModel(
     val resultInfoAlpha: Float,
     val resultInfoTranslationY: Dp,
     val resultInfoDrawPassSequence: AtomicLong,
+    val externalGlyphRuntimeVisible: Boolean = false,
+    val externalGlyphRuntimeOwnsName: Boolean = false,
     val diagnosticFrame: RecognitionSceneFrame?,
     val resultSceneHandoffAccepted: Boolean,
     val resultGeometryReady: Boolean,
@@ -738,7 +743,7 @@ fun RecognitionResultDecisionContent(
                             holdNameUntilHandoff = shouldHoldSpeciesNameUntilHandoff(
                                 revealAlreadyPlayed = revealAlreadyPlayed,
                                 revealHandoff = revealHandoff,
-                            ),
+                            ) || externalGlyphRuntimeOwnsName,
                             onTitleBounds = actions.onTitleBounds,
                             glyphSceneIdentity = resultSceneIdentity,
                             glyphSpeciesKey = prediction.top1.speciesKey,
@@ -786,7 +791,7 @@ fun RecognitionResultDecisionContent(
                                     }
                                 }
                             },
-                            onGlyphPathReady = { descriptor ->
+                            onGlyphPathReady = if (externalGlyphRuntimeOwnsName) null else { descriptor ->
                                 val expectedName = resultSpeciesDisplayName(prediction.top1.speciesName)
                                 val speciesResultReady = resultSnapshot != null && resultSnapshot.key == revealHandoff?.key &&
                                     resultSnapshot.resultDataReady &&
