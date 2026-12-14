@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Single admission entrypoint for Aistudio Work and Control Plane changes."""
 from __future__ import annotations
-import argparse,os,subprocess,sys
+import argparse,json,os,subprocess,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def run(label,args):
@@ -9,6 +9,28 @@ def run(label,args):
     return subprocess.run(args,cwd=ROOT).returncode==0
 def branch_name():
     return os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.check_output(["git","rev-parse","--abbrev-ref","HEAD"],cwd=ROOT,text=True).strip()
+SCOPED_ADMISSION_FILE = "harness/SCOPED_BRANCH_ADMISSION.json"
+
+
+def scoped_branch_admission(branch):
+    """Owner-authorized, goal-scoped branch admission; never admits writes to main."""
+    try:
+        document = json.loads((ROOT / SCOPED_ADMISSION_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    entries = document.get("branches")
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("branch") == branch and entry.get("status") == "ACTIVE":
+            if entry.get("main_writes") != "FORBIDDEN":
+                return None
+            return entry
+    return None
+
+
 def validate_main_owned_state():
     """Require the canonical dynamic state files on Main."""
     required = ("PROJECT_MASTER_STATE.yaml", "WORK_EXECUTION_STATE.json")
@@ -37,6 +59,15 @@ def main():
         ok &= run("PROJECT_MASTER_STATE",["python","scripts/validate_project_master_state.py"])
         ok &= run("WORK_EXECUTION_STATE",["python","scripts/validate_work_execution_state.py"])
         print("mode=CANONICAL_MAIN branch=main")
+        print("CONTROL_PLANE_ADMISSION="+("PASS" if ok else "FAIL"))
+        return 0 if ok else 1
+    entry = scoped_branch_admission(branch)
+    if entry:
+        scope = ",".join(entry.get("task_scope") or [])
+        print(f"mode=EXPLICIT_SCOPED_BRANCH_ADMISSION branch={branch}")
+        print(f"goal={entry.get('goal')} task_scope={scope}")
+        print("main_writes=FORBIDDEN merge=PR_AFTER_ALL_GATES_AND_PHYSICAL_ACCEPTANCE")
+        print(f"authority={SCOPED_ADMISSION_FILE} authorized_by={entry.get('authorized_by')}")
         print("CONTROL_PLANE_ADMISSION="+("PASS" if ok else "FAIL"))
         return 0 if ok else 1
     print("MAINLINE_ONLY=FAIL product implementation Work must run on main", file=sys.stderr)

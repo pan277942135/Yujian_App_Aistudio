@@ -1,0 +1,35 @@
+{
+  "schema": "SCOPED_PRODUCT_BRANCH_ADMISSION_V1",
+  "rule": "Main remains the canonical product line. A branch listed here with status ACTIVE may receive scoped Work commits and CI builds for its declared Goal only. No entry permits writes to main; every entry must merge through a pull request after all gates and physical device acceptance.",
+  "authorized_by": "repository owner pan277942135",
+  "authorization_reference": "2026-12-14 explicit owner instruction: KF00 V2.1 home optimisation must be developed on an independent branch (B-01..B-08), verified by the owner on HUAWEI CMS-AL20, and merged only through a PR.",
+  "branches": [
+    {
+      "branch": "codex/kf00-v2.1-visual-quality-b-v1",
+      "goal": "YUJIAN_KF00_V2_1_PRODUCTION_VISUAL_QUALITY_B_V1",
+      "task_scope": [
+        "B-01",
+        "B-02",
+        "B-03",
+        "B-04",
+        "B-05",
+        "B-06",
+        "B-07",
+        "B-08"
+      ],
+      "status": "ACTIVE",
+      "main_writes": "FORBIDDEN",
+      "merge_requires": [
+        "all required exact-head gates green",
+        "owner physical acceptance on HUAWEI CMS-AL20 (Android 16 / API 36)",
+        "pull request to main"
+      ],
+      "forbidden_targets": [
+        "main",
+        "any branch outside this Goal scope"
+      ],
+      "expires_on": "2026-12-31",
+      "authorized_by": "repository owner pan277942135"
+    }
+  ]
+}
