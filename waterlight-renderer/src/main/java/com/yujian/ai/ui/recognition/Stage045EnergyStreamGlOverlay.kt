@@ -20,6 +20,8 @@ import com.yujian.ai.ui.identify.DisplayRect
 import com.yujian.ai.ui.waterlight.core.EnergyEvent
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.RecognitionEnergyPathRenderReceipt
+import com.yujian.ai.ui.waterlight.core.RecognitionContourRenderReceipt
+import com.yujian.ai.ui.waterlight.core.RecognitionFishGoldRenderReceipt
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 import com.yujian.ai.ui.waterlight.core.WaterLightFrame
@@ -28,11 +30,13 @@ import com.yujian.ai.ui.waterlight.core.WaterLightPathPoint
 import com.yujian.ai.ui.waterlight.renderer.GL_FLOAT_BYTES
 import com.yujian.ai.ui.waterlight.renderer.GlBloomPipeline
 import com.yujian.ai.ui.waterlight.renderer.GlBloomExecution
+import com.yujian.ai.ui.waterlight.renderer.GlFrameExecution
 import com.yujian.ai.ui.waterlight.renderer.RenderPassStatus
 import com.yujian.ai.ui.waterlight.renderer.GlSceneRenderer
 import com.yujian.ai.ui.waterlight.renderer.GlShaderUtil
 import com.yujian.ai.ui.waterlight.renderer.TransparentGlTextureView
 import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -55,6 +59,13 @@ internal data class Stage045GlFrame(
     val releasePath: WaterLightPathGeometry?,
     val arrivalPath: WaterLightPathGeometry?,
     val fishPath: WaterLightPathGeometry?,
+    val fishContour: List<WaterLightPathGeometry>,
+    val fishContourProgress: Float,
+    val fishPathId: String?,
+    val fishPathHash: String?,
+    val maskSha256: String?,
+    val maskVersion: Long?,
+    val contourGoldStrength: Float,
     val releaseProgress: Float,
     val arrivalProgress: Float,
     val perimeterCoverage: Float,
@@ -67,6 +78,25 @@ internal data class Stage045GlFrame(
     val geometryVersion: Long = 0L,
     val identity: RecognitionSceneIdentity,
     val energyEvent: EnergyEvent?,
+)
+
+internal data class Stage045FishContourDrawEvidence(
+    val frameSequence: Long,
+    val drawCallCount: Int,
+    val drawStartedAtUptimeMs: Long,
+    val drawCompletedAtUptimeMs: Long,
+    val renderThreadName: String,
+    val surfaceWidthPx: Int,
+    val surfaceHeightPx: Int,
+    val glVendor: String,
+    val glRenderer: String,
+    val glVersion: String,
+    val fishPathHash: String,
+    val contourDrawn: Boolean,
+    val goldCoreDrawn: Boolean,
+    val softGlowDrawn: Boolean,
+    val outerHaloDrawn: Boolean,
+    val glintDrawn: Boolean,
 )
 
 internal fun stage045CompositeSucceeded(execution: GlBloomExecution, skipBlur: Boolean): Boolean =
@@ -111,6 +141,115 @@ internal fun stage045FishArrivalPulse(
     }
 }
 
+internal fun stage045ContourTargetProgress(stage: RecognitionSceneStage): Float? = when (stage) {
+    RecognitionSceneStage.CONTOUR_A -> 1f / 3f
+    RecognitionSceneStage.CONTOUR_B -> 2f / 3f
+    RecognitionSceneStage.CONTOUR_C -> 1f
+    else -> null
+}
+
+/** Samples the supplied, Mask-derived Bezier loop by arc length for the current GL draw. */
+internal fun stage045ContourPolyline(
+    segments: List<WaterLightPathGeometry>,
+    revealProgress: Float,
+    samplesPerSegment: Int = 6,
+): List<WaterLightPathPoint> {
+    if (segments.size < 3 || segments.any { !it.isValid() } || samplesPerSegment < 2) return emptyList()
+    fun near(a: WaterLightPathPoint, b: WaterLightPathPoint) =
+        hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) <= 1.5
+    if (!near(segments.first().start, segments.last().end) || segments.zipWithNext().any { (a, b) ->
+            !near(a.end, b.start)
+        }
+    ) return emptyList()
+    val sampled = ArrayList<WaterLightPathPoint>(segments.size * samplesPerSegment + 1)
+    segments.forEachIndexed { segmentIndex, segment ->
+        for (step in 0..samplesPerSegment) {
+            if (segmentIndex > 0 && step == 0) continue
+            val t = step.toFloat() / samplesPerSegment
+            val u = 1f - t
+            val point = WaterLightPathPoint(
+                u * u * u * segment.start.x + 3f * u * u * t * segment.control1.x +
+                    3f * u * t * t * segment.control2.x + t * t * t * segment.end.x,
+                u * u * u * segment.start.y + 3f * u * u * t * segment.control1.y +
+                    3f * u * t * t * segment.control2.y + t * t * t * segment.end.y,
+            )
+            if (sampled.lastOrNull()?.let { near(it, point) } != true) sampled += point
+        }
+    }
+    if (sampled.size < 4 || !near(sampled.first(), sampled.last())) return emptyList()
+    val progress = revealProgress.coerceIn(0f, 1f)
+    if (progress <= 0f) return emptyList()
+    if (progress >= .9999f) return sampled
+    var totalLength = 0.0
+    val lengths = DoubleArray(sampled.lastIndex)
+    for (index in 0 until sampled.lastIndex) {
+        val a = sampled[index]
+        val b = sampled[index + 1]
+        val length = hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
+        lengths[index] = length
+        totalLength += length
+    }
+    if (totalLength <= 0.0) return emptyList()
+    val targetLength = totalLength * progress
+    val result = ArrayList<WaterLightPathPoint>(sampled.size)
+    result += sampled.first()
+    var consumed = 0.0
+    for (index in lengths.indices) {
+        val length = lengths[index]
+        if (consumed + length <= targetLength) {
+            result += sampled[index + 1]
+            consumed += length
+            continue
+        }
+        val ratio = ((targetLength - consumed) / length).toFloat().coerceIn(0f, 1f)
+        val a = sampled[index]
+        val b = sampled[index + 1]
+        result += WaterLightPathPoint(a.x + (b.x - a.x) * ratio, a.y + (b.y - a.y) * ratio)
+        break
+    }
+    return result.takeIf { it.size >= 2 }.orEmpty()
+}
+
+internal fun stage045FishContourRibbonVertices(
+    points: List<WaterLightPathPoint>,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    widthPx: Float,
+    colorMix: Float,
+    vertexAlpha: Float,
+    phase: Float,
+): FloatArray {
+    if (points.size < 2 || viewportWidthPx <= 1f || viewportHeightPx <= 1f || widthPx <= 0f) return floatArrayOf()
+    val out = ArrayList<Float>(points.size * 16)
+    points.indices.forEach { index ->
+        val prev = points[(index - 1).coerceAtLeast(0)]
+        val next = points[(index + 1).coerceAtMost(points.lastIndex)]
+        val dx = next.x - prev.x
+        val dy = next.y - prev.y
+        val length = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(.0001f)
+        val nx = -dy / length
+        val ny = dx / length
+        val point = points[index]
+        val halfWidth = widthPx * .5f
+        val u = index.toFloat() / points.lastIndex.coerceAtLeast(1)
+        fun emit(offset: Float, v: Float) {
+            val x = point.x + nx * offset
+            val y = point.y + ny * offset
+            out += ((x / viewportWidthPx) * 2f - 1f)
+            out += (1f - (y / viewportHeightPx) * 2f)
+            out += u
+            out += v
+            out += colorMix.coerceIn(0f, 1f)
+            out += vertexAlpha.coerceIn(0f, 1f)
+            out += phase
+            out += 1f
+        }
+        emit(-halfWidth, -1f)
+        emit(halfWidth, 1f)
+    }
+    return out.toFloatArray()
+}
+
 /**
  * Unified GLES20 + 1/4-Res Bloom overlay for Stage 04-05 (KF01 -> KF02 -> KF03 -> KF04):
  * - KF01: Continuous upward mist plume + twin cyan/gold ribbons from Orb to Photo bottom contact + contact flare
@@ -135,6 +274,16 @@ fun Stage045EnergyStreamGlOverlay(
     lowPerformance: Boolean,
     onFirstFramePresented: () -> Unit,
     onEnergyPathRenderComplete: (EnergyEvent, RecognitionEnergyPathRenderReceipt) -> Unit = { _, _ -> },
+    fishContour: List<WaterLightPathGeometry> = emptyList(),
+    fishContourProgress: Float = 0f,
+    fishPathId: String? = null,
+    fishPathHash: String? = null,
+    maskSha256: String? = null,
+    maskVersion: Long? = null,
+    contourGoldStrength: Float = 0f,
+    onFishContourFramePresented: () -> Unit = {},
+    onContourRenderComplete: (RecognitionContourRenderReceipt) -> Unit = {},
+    onFishGoldRenderFrame: (RecognitionFishGoldRenderReceipt) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scene = waterLightFrame.sceneFrame
@@ -153,6 +302,9 @@ fun Stage045EnergyStreamGlOverlay(
     val renderer = remember { Stage045GlRenderer() }
     val latestFirstFramePresented = rememberUpdatedState(onFirstFramePresented)
     val latestEnergyPathRenderComplete = rememberUpdatedState(onEnergyPathRenderComplete)
+    val latestFishContourFramePresented = rememberUpdatedState(onFishContourFramePresented)
+    val latestContourRenderComplete = rememberUpdatedState(onContourRenderComplete)
+    val latestFishGoldRenderFrame = rememberUpdatedState(onFishGoldRenderFrame)
     val presentedActiveFrame = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val textureView = remember(context) {
         TransparentGlTextureView(
@@ -162,6 +314,79 @@ fun Stage045EnergyStreamGlOverlay(
             renderer = renderer,
             onFirstFramePresented = {},
             onFrameSwapped = { renderedFrame, sequence ->
+                val contourEvidence = renderer.takeFishContourDrawEvidence(renderedFrame, sequence)
+                if (contourEvidence != null && contourEvidence.contourDrawn) {
+                    latestFishContourFramePresented.value()
+                    val presentedAt = SystemClock.uptimeMillis()
+                    val contourTarget = stage045ContourTargetProgress(renderedFrame.stage)
+                    if (contourTarget != null && renderedFrame.stageProgress >= .999f &&
+                        renderedFrame.fishContourProgress + .0001f >= contourTarget
+                    ) {
+                        latestContourRenderComplete.value(
+                            RecognitionContourRenderReceipt(
+                                identity = renderedFrame.identity,
+                                stage = renderedFrame.stage,
+                                maskSha256 = renderedFrame.maskSha256.orEmpty(),
+                                maskVersion = renderedFrame.maskVersion ?: -1L,
+                                geometryVersion = renderedFrame.geometryVersion,
+                                fishPathId = renderedFrame.fishPathId.orEmpty(),
+                                stageProgress = renderedFrame.stageProgress,
+                                renderedContourProgress = renderedFrame.fishContourProgress,
+                                contourStrokeDrawn = true,
+                                drawPassSequence = sequence,
+                                fishPathHash = contourEvidence.fishPathHash,
+                                renderer = "STAGE045_GLES_RENDERER",
+                                drawCallId = "${renderedFrame.attemptId}:${renderedFrame.stage.name}:$sequence:fish-contour",
+                                frameId = sequence,
+                                renderThreadName = contourEvidence.renderThreadName,
+                                drawStartedAtUptimeMs = contourEvidence.drawStartedAtUptimeMs,
+                                drawCompletedAtUptimeMs = contourEvidence.drawCompletedAtUptimeMs,
+                                presentedAtUptimeMs = presentedAt,
+                                surfaceWidthPx = contourEvidence.surfaceWidthPx,
+                                surfaceHeightPx = contourEvidence.surfaceHeightPx,
+                                glVendor = contourEvidence.glVendor,
+                                glRenderer = contourEvidence.glRenderer,
+                                glVersion = contourEvidence.glVersion,
+                                gpuSubmitted = true,
+                                drawCallCount = contourEvidence.drawCallCount,
+                            ),
+                        )
+                    }
+                    if (renderedFrame.stage == RecognitionSceneStage.FISH_GOLD_PEAK) {
+                        latestFishGoldRenderFrame.value(
+                            RecognitionFishGoldRenderReceipt(
+                                identity = renderedFrame.identity,
+                                stage = renderedFrame.stage,
+                                maskSha256 = renderedFrame.maskSha256.orEmpty(),
+                                maskVersion = renderedFrame.maskVersion ?: -1L,
+                                geometryVersion = renderedFrame.geometryVersion,
+                                fishPathId = renderedFrame.fishPathId.orEmpty(),
+                                renderedProgress = renderedFrame.stageProgress,
+                                contourDrawn = contourEvidence.contourDrawn,
+                                goldCoreDrawn = contourEvidence.goldCoreDrawn,
+                                softGlowDrawn = contourEvidence.softGlowDrawn,
+                                outerHaloDrawn = contourEvidence.outerHaloDrawn,
+                                glintDrawn = contourEvidence.glintDrawn,
+                                drawPassSequence = sequence,
+                                fishPathHash = contourEvidence.fishPathHash,
+                                renderer = "STAGE045_GLES_RENDERER",
+                                drawCallId = "${renderedFrame.attemptId}:${renderedFrame.stage.name}:$sequence:fish-gold",
+                                frameId = sequence,
+                                renderThreadName = contourEvidence.renderThreadName,
+                                drawStartedAtUptimeMs = contourEvidence.drawStartedAtUptimeMs,
+                                drawCompletedAtUptimeMs = contourEvidence.drawCompletedAtUptimeMs,
+                                presentedAtUptimeMs = presentedAt,
+                                surfaceWidthPx = contourEvidence.surfaceWidthPx,
+                                surfaceHeightPx = contourEvidence.surfaceHeightPx,
+                                glVendor = contourEvidence.glVendor,
+                                glRenderer = contourEvidence.glRenderer,
+                                glVersion = contourEvidence.glVersion,
+                                gpuSubmitted = true,
+                                drawCallCount = contourEvidence.drawCallCount,
+                            ),
+                        )
+                    }
+                }
                 val isPreWarmStage = renderedFrame.stage == RecognitionSceneStage.PHOTO_STABLE ||
                     renderedFrame.stage == RecognitionSceneStage.ORB_WAKE
                 if (!isPreWarmStage && renderedFrame.globalOpacity > 0.001f) {
@@ -276,6 +501,13 @@ fun Stage045EnergyStreamGlOverlay(
         releasePath = if (isPreWarm) null else releasePath,
         arrivalPath = if (isPreWarm) null else arrivalPath,
         fishPath = if (isPreWarm) null else fishPath,
+        fishContour = if (isPreWarm) emptyList() else fishContour,
+        fishContourProgress = if (isPreWarm) 0f else fishContourProgress.coerceIn(0f, 1f),
+        fishPathId = if (isPreWarm) null else fishPathId,
+        fishPathHash = if (isPreWarm) null else fishPathHash,
+        maskSha256 = if (isPreWarm) null else maskSha256,
+        maskVersion = if (isPreWarm) null else maskVersion,
+        contourGoldStrength = if (isPreWarm) 0f else contourGoldStrength.coerceIn(0f, 1f),
         releaseProgress = if (isPreWarm) 0f else releaseProgress,
         arrivalProgress = if (isPreWarm) 0f else arrivalProgress,
         perimeterCoverage = if (isPreWarm) 0f else perimeterCoverage,
@@ -338,6 +570,14 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
     private var fboH = 1
     private var softwareRenderer = false
     private var pipelineWarmed = false
+    private var activeFrameSequence = 0L
+    private var fishContourDrawForFrame: Stage045FishContourDrawEvidence? = null
+    private val fishContourDrawForSwap = ConcurrentHashMap<Long, Stage045FishContourDrawEvidence>()
+    private var glVendor = ""
+    private var glRenderer = ""
+    private var glVersion = ""
+    private var lastFishContourFailureKey: String? = null
+    private var lastFishContourFailureAtMs = 0L
 
     private var perimProg = 0
     private var streamProg = 0
@@ -365,8 +605,12 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
     private var uDropAlpha = -1
 
     override fun onSurfaceCreated() {
+        fishContourDrawForSwap.clear()
+        glVendor = GLES20.glGetString(GLES20.GL_VENDOR).orEmpty()
+        glRenderer = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
+        glVersion = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
         softwareRenderer = com.yujian.ai.ui.waterlight.renderer.isSoftwareGlRenderer(
-            GLES20.glGetString(GLES20.GL_RENDERER),
+            glRenderer,
         )
         pipelineWarmed = false
         quadVbo = GlShaderUtil.createQuadVbo()
@@ -408,6 +652,31 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
     override fun onSurfaceChanged(width: Int, height: Int) {
         surfaceW = width.coerceAtLeast(1)
         surfaceH = height.coerceAtLeast(1)
+    }
+
+    override fun onDrawFrameWithResult(frame: Stage045GlFrame, frameSequence: Long): GlFrameExecution {
+        activeFrameSequence = frameSequence
+        fishContourDrawForFrame = null
+        val success = onDrawFrame(frame)
+        if (success) {
+            fishContourDrawForFrame?.let { fishContourDrawForSwap[frameSequence] = it }
+            for (staleSequence in fishContourDrawForSwap.keys) {
+                if (staleSequence < frameSequence - 4L) fishContourDrawForSwap.remove(staleSequence)
+            }
+        }
+        return GlFrameExecution(
+            drawStatus = if (success) RenderPassStatus.PASS else RenderPassStatus.FAIL,
+            failureReason = if (success) null else "STAGE045_FRAME_PIPELINE_FAILED",
+        )
+    }
+
+    fun takeFishContourDrawEvidence(frame: Stage045GlFrame, frameSequence: Long): Stage045FishContourDrawEvidence? {
+        val evidence = fishContourDrawForSwap.remove(frameSequence) ?: return null
+        if (evidence.frameSequence != frameSequence || evidence.fishPathHash != frame.fishPathHash ||
+            frame.fishContour.isEmpty() || frame.fishPathId.isNullOrBlank() || frame.maskSha256.isNullOrBlank() ||
+            frame.maskVersion == null || frame.maskVersion < 0L
+        ) return null
+        return evidence
     }
 
     override fun onDrawFrame(frame: Stage045GlFrame): Boolean {
@@ -541,6 +810,14 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
             }
         }
 
+        GLES20.glBlendFuncSeparate(
+            GLES20.GL_ONE,
+            GLES20.GL_ONE_MINUS_SRC_ALPHA,
+            GLES20.GL_ONE,
+            GLES20.GL_ONE_MINUS_SRC_ALPHA,
+        )
+        drawFishContour(frame, timeSec, vpW, vpH)
+
         // =========================================================================
         // PASS 2 & 3: 1/4-Res Bloom Blur + Premultiplied Composite to TextureView
         // =========================================================================
@@ -572,6 +849,109 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
         }
         GLES20.glViewport(0, 0, surfaceW, surfaceH)
         return succeeded
+    }
+
+    private fun drawFishContour(frame: Stage045GlFrame, timeSec: Float, vpW: Float, vpH: Float) {
+        val target = stage045ContourTargetProgress(frame.stage)
+        val inContourScene = target != null || frame.stage == RecognitionSceneStage.FISH_GOLD_PEAK ||
+            frame.stage == RecognitionSceneStage.ORB_RETURN
+        if (!inContourScene || frame.fishContour.isEmpty() || frame.fishContourProgress <= 0f ||
+            frame.fishPathId.isNullOrBlank() || frame.maskSha256.isNullOrBlank() ||
+            frame.maskVersion == null || frame.maskVersion < 0L ||
+            frame.fishPathHash?.matches(Regex("(?i)^[a-f0-9]{64}$")) != true
+        ) return
+        val preexistingGlErrors = drainGlErrors()
+        if (preexistingGlErrors.isNotEmpty()) {
+            Log.e(
+                "Stage045EnergyGl",
+                "FISH_CONTOUR_GL_STATE_DIRTY attemptId=${frame.attemptId} stage=${frame.stage.name} " +
+                    "frameSequence=$activeFrameSequence errors=${preexistingGlErrors.joinToString { "0x${it.toString(16)}" }} " +
+                    "renderer=$glRenderer",
+            )
+            return
+        }
+        val points = stage045ContourPolyline(frame.fishContour, frame.fishContourProgress)
+        if (points.size < 2) return
+        val drawStartedAt = SystemClock.uptimeMillis()
+        val strength = frame.contourGoldStrength.coerceIn(0f, 1f)
+        val underDrawn = drawFishContourPass(points, vpW, vpH, 5.0f * frame.density, .18f, .30f + .25f * strength, 1.1f)
+        val outerHaloDrawn = drawFishContourPass(points, vpW, vpH, 12f * frame.density, .78f, .08f + .20f * strength, 2.2f)
+        val softGlowDrawn = drawFishContourPass(points, vpW, vpH, 7f * frame.density, .86f, .14f + .26f * strength, 3.1f)
+        val goldCoreDrawn = drawFishContourPass(points, vpW, vpH, 2.5f * frame.density, .96f, .42f + .50f * strength, 4.3f)
+        val glintPoints = contourArc(points, (timeSec * .16f) % 1f, .085f)
+        val glintDrawn = drawFishContourPass(
+            glintPoints, vpW, vpH, 1.6f * frame.density, 1f, .35f + .50f * strength, 5.7f,
+        )
+        val drawCompletedAt = SystemClock.uptimeMillis()
+        val drawCallCount = listOf(underDrawn, outerHaloDrawn, softGlowDrawn, goldCoreDrawn, glintDrawn).count { it }
+        if (drawCallCount > 0) {
+            fishContourDrawForFrame = Stage045FishContourDrawEvidence(
+                frameSequence = activeFrameSequence,
+                drawCallCount = drawCallCount,
+                drawStartedAtUptimeMs = drawStartedAt,
+                drawCompletedAtUptimeMs = drawCompletedAt,
+                renderThreadName = Thread.currentThread().name,
+                surfaceWidthPx = surfaceW,
+                surfaceHeightPx = surfaceH,
+                glVendor = glVendor,
+                glRenderer = glRenderer,
+                glVersion = glVersion,
+                fishPathHash = frame.fishPathHash,
+                contourDrawn = goldCoreDrawn,
+                goldCoreDrawn = goldCoreDrawn,
+                softGlowDrawn = softGlowDrawn,
+                outerHaloDrawn = outerHaloDrawn,
+                glintDrawn = glintDrawn,
+            )
+        } else {
+            val key = "${frame.attemptId}:${frame.stage.name}:${frame.maskSha256}:${frame.geometryVersion}"
+            val now = SystemClock.uptimeMillis()
+            if (key != lastFishContourFailureKey || now - lastFishContourFailureAtMs >= 5_000L) {
+                lastFishContourFailureKey = key
+                lastFishContourFailureAtMs = now
+                Log.e(
+                    "Stage045EnergyGl",
+                    "FISH_CONTOUR_GL_DRAW_FAILED attemptId=${frame.attemptId} stage=${frame.stage.name} " +
+                        "maskSha256=${frame.maskSha256} fishPathId=${frame.fishPathId} " +
+                        "geometryVersion=${frame.geometryVersion} frameSequence=$activeFrameSequence " +
+                        "drawCallCount=0 renderer=$glRenderer",
+                )
+            }
+        }
+    }
+
+    private fun drawFishContourPass(
+        points: List<WaterLightPathPoint>,
+        vpW: Float,
+        vpH: Float,
+        widthPx: Float,
+        colorMix: Float,
+        alpha: Float,
+        phase: Float,
+    ): Boolean {
+        val vertices = stage045FishContourRibbonVertices(
+            points, vpW, vpH, widthPx, colorMix, alpha, phase,
+        )
+        if (vertices.isEmpty()) return false
+        drawStripBatch(streamProg, uStreamTime, uStreamAlpha, vertices, phase, 1f)
+        return drainGlErrors().isEmpty()
+    }
+
+    private fun drainGlErrors(): List<Int> {
+        val errors = mutableListOf<Int>()
+        repeat(16) {
+            val error = GLES20.glGetError()
+            if (error == GLES20.GL_NO_ERROR) return errors
+            errors += error
+        }
+        return errors
+    }
+
+    private fun contourArc(points: List<WaterLightPathPoint>, phase: Float, ratio: Float): List<WaterLightPathPoint> {
+        if (points.size < 3) return emptyList()
+        val span = (points.size * ratio).toInt().coerceAtLeast(2)
+        val start = (phase.coerceIn(0f, 1f) * (points.size - 1)).toInt().coerceIn(0, points.lastIndex)
+        return List(span + 1) { offset -> points[(start + offset) % points.size] }
     }
 
     private fun logPreflightFailure(frame: Stage045GlFrame, reason: String) {

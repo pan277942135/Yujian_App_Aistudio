@@ -499,7 +499,7 @@ class RecognitionP0ClosureUnitTest {
                     maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
                     fishPathId = snap.fishPathId, stageProgress = 1f, renderedContourProgress = 2f / 3f,
                     contourStrokeDrawn = true, drawPassSequence = 1L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
                 identity1,
             ),
         )
@@ -510,7 +510,7 @@ class RecognitionP0ClosureUnitTest {
                     maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
                     fishPathId = snap.fishPathId, stageProgress = 1f, renderedContourProgress = 1f / 3f,
                     contourStrokeDrawn = true, drawPassSequence = 1L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
                 identity1,
             ),
         )
@@ -523,7 +523,7 @@ class RecognitionP0ClosureUnitTest {
                     maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
                     fishPathId = snap.fishPathId, stageProgress = 1f, renderedContourProgress = 2f / 3f,
                     contourStrokeDrawn = true, drawPassSequence = 2L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
                 identity1,
             ),
         )
@@ -536,7 +536,7 @@ class RecognitionP0ClosureUnitTest {
                     maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
                     fishPathId = snap.fishPathId, stageProgress = 1f, renderedContourProgress = 1f,
                     contourStrokeDrawn = true, drawPassSequence = 3L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
                 identity1,
             ),
         )
@@ -557,11 +557,24 @@ class RecognitionP0ClosureUnitTest {
                     fishPathId = snap.fishPathId, renderedProgress = 1f,
                     contourDrawn = true, goldCoreDrawn = true, softGlowDrawn = true,
                     outerHaloDrawn = true, glintDrawn = true, drawPassSequence = 4L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
                 identity1,
             ),
         )
-        // At 3_500ms (only 500ms elapsed since FISH_GOLD_PEAK entered at 3_000ms) -> must STAY in FISH_GOLD_PEAK
+        for (frameIndex in 1L..4L) {
+            now = 3_050L + frameIndex * 100L
+            assertTrue(controller.onFishGoldRenderComplete(
+                RecognitionFishGoldRenderReceipt(
+                    identity = identity1, stage = RecognitionSceneStage.FISH_GOLD_PEAK,
+                    maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
+                    fishPathId = snap.fishPathId, renderedProgress = 1f,
+                    contourDrawn = true, goldCoreDrawn = true, softGlowDrawn = true,
+                    outerHaloDrawn = true, glintDrawn = true, drawPassSequence = 4L + frameIndex,
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
+                identity1,
+            ))
+        }
+        // At 3_500ms, 500ms into the Gold stage, the scene remains in FISH_GOLD_PEAK.
         now = 3_500L
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, controller.currentSceneStage(now))
         assertFalse(controller.fishStabilitySnapshot().stable)
@@ -572,13 +585,21 @@ class RecognitionP0ClosureUnitTest {
         val afterDrift = controller.fishStabilitySnapshot()
         assertEquals(1, afterDrift.resetCount)
         assertFalse(afterDrift.stable)
-        // At 4_200ms (only 500ms since reset at 3_700ms) -> still in FISH_GOLD_PEAK!
-        now = 4_200L
-        assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, controller.currentSceneStage(now))
-        assertFalse(controller.fishStabilitySnapshot().stable)
-
-        // At 4_750ms (>= 1000ms uninterrupted after reset at 3_700ms) -> advances to ORB_RETURN!
-        now = 4_750L
+        // Resume proof only with new presented GL frames; stale frames cannot complete stability.
+        for (frameIndex in 0L..10L) {
+            now = 3_700L + frameIndex * 100L
+            assertTrue(controller.onFishGoldRenderComplete(
+                RecognitionFishGoldRenderReceipt(
+                    identity = identity1, stage = RecognitionSceneStage.FISH_GOLD_PEAK,
+                    maskSha256 = maskSha1, maskVersion = 4L, geometryVersion = 10L,
+                    fishPathId = snap.fishPathId, renderedProgress = 1f,
+                    contourDrawn = true, goldCoreDrawn = true, softGlowDrawn = true,
+                    outerHaloDrawn = true, glintDrawn = true, drawPassSequence = 5L + frameIndex,
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), now),
+                identity1,
+            ))
+        }
+        now = 4_700L
         assertEquals(RecognitionSceneStage.ORB_RETURN, controller.currentSceneStage(now))
         val completedStability = controller.fishStabilitySnapshot()
         assertTrue(completedStability.stable)
@@ -851,6 +872,48 @@ class RecognitionP0ClosureUnitTest {
         maskVersion: Long,
         pStar: WaterLightPathPoint,
     ): String = "waterlight:${id.sessionId}:${id.attemptId}:${id.imageId}:${id.photoContentVersion}:$geometryVersion:mask:${maskSha.take(16)}:$maskVersion:${"%.6f".format(java.util.Locale.US, pStar.x)}:${"%.6f".format(java.util.Locale.US, pStar.y)}"
+
+    private fun RecognitionContourRenderReceipt.withVerifiedGlEvidence(
+        fishPathHash: String,
+        presentedAtUptimeMs: Long,
+    ) = copy(
+        fishPathHash = fishPathHash,
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${identity.attemptId}:${stage.name}:$drawPassSequence:test-contour",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 2L,
+        drawCompletedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 1L,
+        presentedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L),
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
+    )
+
+    private fun RecognitionFishGoldRenderReceipt.withVerifiedGlEvidence(
+        fishPathHash: String,
+        presentedAtUptimeMs: Long,
+    ) = copy(
+        fishPathHash = fishPathHash,
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${identity.attemptId}:${stage.name}:$drawPassSequence:test-gold",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 2L,
+        drawCompletedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 1L,
+        presentedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L),
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
+    )
 
     private fun buildFishPathSnapshot(
         id: RecognitionSceneIdentity,

@@ -560,7 +560,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
                     maskSha256 = h.maskSha, maskVersion = h.maskVersion, geometryVersion = h.geometryVersion,
                     fishPathId = fishPath.fishPathId, stageProgress = 1f, renderedContourProgress = 1f / 3f,
                     contourStrokeDrawn = true, drawPassSequence = 10L,
-                ),
+                ).withVerifiedGlEvidence(fishPath.calculateContentSha256(), h.nowMs),
                 h.sceneIdentity,
             ),
         )
@@ -573,7 +573,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
                     maskSha256 = h.maskSha, maskVersion = h.maskVersion, geometryVersion = h.geometryVersion,
                     fishPathId = fishPath.fishPathId, stageProgress = 1f, renderedContourProgress = 2f / 3f,
                     contourStrokeDrawn = true, drawPassSequence = 11L,
-                ),
+                ).withVerifiedGlEvidence(fishPath.calculateContentSha256(), h.nowMs),
                 h.sceneIdentity,
             ),
         )
@@ -586,7 +586,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
                     maskSha256 = h.maskSha, maskVersion = h.maskVersion, geometryVersion = h.geometryVersion,
                     fishPathId = fishPath.fishPathId, stageProgress = 1f, renderedContourProgress = 1f,
                     contourStrokeDrawn = true, drawPassSequence = 12L,
-                ),
+                ).withVerifiedGlEvidence(fishPath.calculateContentSha256(), h.nowMs),
                 h.sceneIdentity,
             ),
         )
@@ -595,22 +595,30 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         h.controller.playProductionTimeline(h.nowMs, h.nowMs)
         h.nowMs += 500L
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, h.controller.currentSceneStage(h.nowMs))
-        assertTrue(
-            h.controller.onFishGoldRenderComplete(
-                RecognitionFishGoldRenderReceipt(
+        val goldStageStartedAt = h.nowMs
+        for (frameIndex in 0L..10L) {
+            h.nowMs = goldStageStartedAt + frameIndex * 100L
+            assertTrue(
+                h.controller.onFishGoldRenderComplete(
+                    RecognitionFishGoldRenderReceipt(
                     identity = h.sceneIdentity, stage = RecognitionSceneStage.FISH_GOLD_PEAK,
                     maskSha256 = h.maskSha, maskVersion = h.maskVersion, geometryVersion = h.geometryVersion,
-                    fishPathId = fishPath.fishPathId, renderedProgress = 1f,
+                    fishPathId = fishPath.fishPathId, renderedProgress = frameIndex / 10f,
                     contourDrawn = true, goldCoreDrawn = true, softGlowDrawn = true,
-                    outerHaloDrawn = true, glintDrawn = true, drawPassSequence = 13L,
+                    outerHaloDrawn = true, glintDrawn = true, drawPassSequence = 13L + frameIndex,
+                    ).withVerifiedGlEvidence(fishPath.calculateContentSha256(), h.nowMs),
+                    h.sceneIdentity,
                 ),
-                h.sceneIdentity,
-            ),
-        )
-        h.nowMs += 600L
-        assertEquals("Must remain in FISH_GOLD_PEAK before 1000ms", RecognitionSceneStage.FISH_GOLD_PEAK, h.controller.currentSceneStage(h.nowMs))
-        h.nowMs += 450L
-        assertEquals("Must advance to ORB_RETURN after 1000ms stability", RecognitionSceneStage.ORB_RETURN, h.controller.currentSceneStage(h.nowMs))
+            )
+            if (frameIndex < 10L) {
+                assertEquals(
+                    "Must remain in FISH_GOLD_PEAK until the presented stability window completes",
+                    RecognitionSceneStage.FISH_GOLD_PEAK,
+                    h.controller.currentSceneStage(h.nowMs),
+                )
+            }
+        }
+        assertEquals("Must advance only after a full presented 1000ms window", RecognitionSceneStage.ORB_RETURN, h.controller.currentSceneStage(h.nowMs))
         assertTrue(h.controller.fishStabilitySnapshot().stable)
 
         // Atomic ResultSnapshot commit + Result navigation + attachment
@@ -1087,26 +1095,36 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
                 RecognitionContourRenderReceipt(
                     h.sceneIdentity, RecognitionSceneStage.CONTOUR_C, h.maskSha, h.maskVersion,
                     h.geometryVersion, snap.fishPathId, 1f, 1f, true, 1L,
-                ),
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), h.nowMs),
                 h.sceneIdentity,
             ),
         )
         h.controller.playProductionTimeline(h.nowMs, h.nowMs)
         h.nowMs += 500L
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, h.controller.currentSceneStage(h.nowMs))
-        assertTrue(
-            h.controller.onFishGoldRenderComplete(
+        val goldStartedAt = h.nowMs
+        for (frameIndex in 0L..6L) {
+            h.nowMs = goldStartedAt + frameIndex * 100L
+            assertTrue(h.controller.onFishGoldRenderComplete(
                 RecognitionFishGoldRenderReceipt(
                     h.sceneIdentity, RecognitionSceneStage.FISH_GOLD_PEAK, h.maskSha, h.maskVersion,
-                    h.geometryVersion, snap.fishPathId, 1f, true, true, true, true, true, 2L,
-                ),
+                    h.geometryVersion, snap.fishPathId, frameIndex / 10f, true, true, true, true, true, 2L + frameIndex,
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), h.nowMs),
                 h.sceneIdentity,
-            ),
-        )
-        h.nowMs += 700L
+            ))
+        }
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, h.controller.currentSceneStage(h.nowMs))
         assertTrue(h.controller.notifyFishStabilityDrift(h.nowMs, h.sceneIdentity))
-        h.nowMs += 500L
+        for (frameIndex in 0L..5L) {
+            h.nowMs = goldStartedAt + 600L + frameIndex * 100L
+            assertTrue(h.controller.onFishGoldRenderComplete(
+                RecognitionFishGoldRenderReceipt(
+                    h.sceneIdentity, RecognitionSceneStage.FISH_GOLD_PEAK, h.maskSha, h.maskVersion,
+                    h.geometryVersion, snap.fishPathId, frameIndex / 10f, true, true, true, true, true, 9L + frameIndex,
+                ).withVerifiedGlEvidence(snap.calculateContentSha256(), h.nowMs),
+                h.sceneIdentity,
+            ))
+        }
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, h.controller.currentSceneStage(h.nowMs))
         assertEquals(1, h.controller.fishStabilitySnapshot().resetCount)
     }
@@ -1528,6 +1546,48 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         )
         assertEquals(handoff, second)
     }
+
+    private fun RecognitionContourRenderReceipt.withVerifiedGlEvidence(
+        fishPathHash: String,
+        presentedAtUptimeMs: Long,
+    ) = copy(
+        fishPathHash = fishPathHash,
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${identity.attemptId}:${stage.name}:$drawPassSequence:test-contour",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 2L,
+        drawCompletedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 1L,
+        presentedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L),
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
+    )
+
+    private fun RecognitionFishGoldRenderReceipt.withVerifiedGlEvidence(
+        fishPathHash: String,
+        presentedAtUptimeMs: Long,
+    ) = copy(
+        fishPathHash = fishPathHash,
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${identity.attemptId}:${stage.name}:$drawPassSequence:test-gold",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 2L,
+        drawCompletedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L) - 1L,
+        presentedAtUptimeMs = presentedAtUptimeMs.coerceAtLeast(0L),
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
+    )
 
     private companion object {
         fun allocateStubBitmap(): Bitmap {

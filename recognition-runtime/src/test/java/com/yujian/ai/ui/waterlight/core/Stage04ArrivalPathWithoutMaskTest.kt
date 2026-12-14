@@ -552,24 +552,28 @@ class Stage04ArrivalPathWithoutMaskTest {
             fixture.identity,
         ))
         assertEquals(RecognitionSceneStage.FISH_GOLD_PEAK, fixture.controller.currentSceneStage(3_550L))
-        assertTrue(fixture.controller.onFishGoldRenderComplete(
-            RecognitionFishGoldRenderReceipt(
-                identity = fixture.identity,
-                stage = RecognitionSceneStage.FISH_GOLD_PEAK,
-                maskSha256 = maskSha,
-                maskVersion = maskVersion,
-                geometryVersion = fixture.geometryVersion,
-                fishPathId = fishPathId,
-                renderedProgress = 1f,
-                contourDrawn = true,
-                goldCoreDrawn = true,
-                softGlowDrawn = true,
-                outerHaloDrawn = true,
-                glintDrawn = true,
-                drawPassSequence = 5L,
-            ),
-            fixture.identity,
-        ))
+        for (frameIndex in 0L..10L) {
+            val presentedAt = 3_550L + frameIndex * 100L
+            assertTrue(fixture.controller.onFishGoldRenderComplete(
+                goldReceipt(
+                    fixture = fixture,
+                    maskSha = maskSha,
+                    maskVersion = maskVersion,
+                    fishPathId = fishPathId,
+                    drawPassSequence = 5L + frameIndex,
+                    presentedAtUptimeMs = presentedAt,
+                    renderedProgress = frameIndex / 10f,
+                ),
+                fixture.identity,
+            ))
+            if (frameIndex < 10L) {
+                assertEquals(
+                    RecognitionSceneStage.FISH_GOLD_PEAK,
+                    fixture.controller.currentSceneStage(presentedAt),
+                )
+            }
+        }
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_550L))
         val glyphDescriptor = RecognitionGlyphPathDescriptor(
             identity = fixture.identity,
             speciesKey = "yellow_catfish",
@@ -656,7 +660,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertEquals(6_000L, RecognitionSceneStage.entries.sumOf { it.minimumVisibleMs })
     }
 
-    @Test fun returnRenderTimeoutIsDegradedSuccessButNeverShortensOrbReturnVisibleFloor() {
+    @Test fun returnRenderTimeoutNeverSynthesizesReceiptOrAdvancesStage() {
         val fixture = stage04ReadyFixture()
         fixture.controller.updateModelJoin(
             detectorReady = true,
@@ -692,21 +696,13 @@ class Stage04ArrivalPathWithoutMaskTest {
         ))
         assertFalse(fixture.controller.isFailed())
         assertNull(fixture.controller.lastGateFailureCode())
-        assertFalse(fixture.controller.degradedOrbReturnCompletionRecorded())
-
-        // Still inside the ORB_RETURN visible floor: no synthetic completion may be emitted.
+        // Timeout evidence does not replace either half of the required render + EnergyEvent pair.
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_300L))
         assertFalse(fixture.controller.orbReturnComplete())
-        assertFalse(fixture.controller.degradedOrbReturnCompletionRecorded())
-
-        // After the floor, the committed orb-only route is finalized without inventing geometry.
-        assertEquals(RecognitionSceneStage.ORB_TO_NAME, fixture.controller.currentSceneStage(2_600L))
-        assertTrue(fixture.controller.orbReturnComplete())
-        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
-        val receipt = requireNotNull(fixture.controller.orbReturnRenderReceiptSnapshot())
-        assertEquals(route.pathId, receipt.pathId)
-        assertEquals(route.geometryVersion, receipt.pathGeometryVersion)
-        assertEquals(resultGeometryVersion, receipt.resultGeometryVersion)
+        assertNull(fixture.controller.orbReturnRenderReceiptSnapshot())
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+        assertFalse(fixture.controller.orbReturnComplete())
     }
 
     @Test fun directResultModeHoldsAtOrbReturnAndSkipsGlyphRevealStages() {
@@ -740,10 +736,11 @@ class Stage04ArrivalPathWithoutMaskTest {
             geometryVersions = setOf(resultGeometryVersion),
         )
 
-        // Even well past the ORB_RETURN visible floor and with a committed receipt, DIRECT mode
-        // must hold at ORB_RETURN (the stage resultVisualReady / production handoff key off).
+        // Direct-result mode cannot report visual readiness until the actual return pair is accepted.
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertFalse(fixture.controller.resultVisualReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
@@ -754,16 +751,8 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL, RecognitionSceneStage.ORB_TO_NAME))
     }
 
-    /**
-     * Production DIRECT_RESULT_MODE_V1 path with a timed-out RETURN_RENDER receipt.
-     *
-     * Regression guard: the deadline tracker satisfies RETURN_RENDER via markDegradedSatisfied and
-     * the App only propagates it through onGateFailure, which returns false and is *not* treated as
-     * delivered. If the degraded window is never armed the scene stays on ORB_RETURN forever and
-     * resultVisualReady never flips, which is exactly what the field Evidence showed
-     * (ORB_RETURN BLOCKED at t+17.3s, no further stage events for 10.3s).
-     */
-    @Test fun directResultModeFinalizesDegradedOrbReturnAndBecomesVisualReady() {
+    /** A timed-out render stays pending; the clock alone cannot make Result visually ready. */
+    @Test fun directResultModeTimeoutKeepsResultBlockedUntilRealReturnEvidence() {
         val fixture = stage04ReadyFixture()
         fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         fixture.controller.updateModelJoin(
@@ -802,31 +791,19 @@ class Stage04ArrivalPathWithoutMaskTest {
             ),
         )
         assertFalse(fixture.controller.isFailed())
-        assertTrue(fixture.controller.degradedOrbReturnWindowArmed())
-
-        // Still inside the ORB_RETURN visible floor: the degraded receipt may not be synthesized yet.
         assertFalse(fixture.controller.orbReturnComplete())
-
-        // After the floor the degraded completion must land and keep DIRECT mode pinned on ORB_RETURN.
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
-        assertTrue(fixture.controller.orbReturnComplete())
-        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
-        // This is the field failure: ORB_RETURN must now satisfy resultVisualReady so the result
-        // handoff can navigate instead of hanging on "recognizing".
-        assertTrue(fixture.controller.resultVisualReady(2_600L))
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertFalse(fixture.controller.resultVisualReady(2_600L))
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
-        assertTrue(fixture.controller.resultVisualReady(4_000L))
+        assertFalse(fixture.controller.resultVisualReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
     }
 
-    /**
-     * Field regression: the render receipt never arrives and `onGateFailure` is never observed by
-     * the controller (the deadline tracker already flipped RETURN_RENDER to degraded-SATISFIED on
-     * its own thread). The controller must self-heal instead of pinning on ORB_RETURN forever.
-     */
-    @Test fun directResultModeSelfHealsWhenDegradedFailureCallbackIsNeverDelivered() {
+    /** A missing timeout callback also cannot create a return receipt or complete the scene. */
+    @Test fun directResultModeRemainsBlockedWhenReturnReceiptNeverArrives() {
         val fixture = stage04ReadyFixture()
         fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         fixture.controller.updateModelJoin(
@@ -856,19 +833,12 @@ class Stage04ArrivalPathWithoutMaskTest {
         )
 
         // NOTE: onGateFailure is deliberately never called here.
-        assertFalse(fixture.controller.degradedOrbReturnWindowArmed())
         assertFalse(fixture.controller.orbReturnComplete())
-
-        // Still inside the RETURN_RENDER spec timeout: no synthesis.
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_400L))
         assertFalse(fixture.controller.orbReturnComplete())
-
-        // Past the spec timeout the controller must arm by itself and complete the degraded receipt.
         assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_600L))
-        assertTrue(fixture.controller.degradedOrbReturnWindowArmed())
-        assertTrue(fixture.controller.orbReturnComplete())
-        assertTrue(fixture.controller.degradedOrbReturnCompletionRecorded())
-        assertTrue(fixture.controller.resultVisualReady(3_600L))
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertFalse(fixture.controller.resultVisualReady(3_600L))
         // DIRECT mode still holds the reveal-transition stages back.
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
@@ -1031,5 +1001,59 @@ class Stage04ArrivalPathWithoutMaskTest {
         renderedContourProgress = renderedProgress,
         contourStrokeDrawn = true,
         drawPassSequence = drawPassSequence,
+        fishPathHash = requireNotNull(fixture.controller.fishPathSnapshotContentHash()),
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${fixture.identity.attemptId}:${stage.name}:$drawPassSequence:test-contour",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = nowMs,
+        drawCompletedAtUptimeMs = nowMs + 1L,
+        presentedAtUptimeMs = nowMs + 2L,
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
+    )
+
+    private fun goldReceipt(
+        fixture: Fixture,
+        maskSha: String,
+        maskVersion: Long,
+        fishPathId: String,
+        drawPassSequence: Long,
+        presentedAtUptimeMs: Long,
+        renderedProgress: Float,
+    ) = RecognitionFishGoldRenderReceipt(
+        identity = fixture.identity,
+        stage = RecognitionSceneStage.FISH_GOLD_PEAK,
+        maskSha256 = maskSha,
+        maskVersion = maskVersion,
+        geometryVersion = fixture.geometryVersion,
+        fishPathId = fishPathId,
+        renderedProgress = renderedProgress,
+        contourDrawn = true,
+        goldCoreDrawn = true,
+        softGlowDrawn = true,
+        outerHaloDrawn = true,
+        glintDrawn = true,
+        drawPassSequence = drawPassSequence,
+        fishPathHash = requireNotNull(fixture.controller.fishPathSnapshotContentHash()),
+        renderer = "STAGE045_GLES_RENDERER",
+        drawCallId = "${fixture.identity.attemptId}:FISH_GOLD_PEAK:$drawPassSequence:test-gold",
+        frameId = drawPassSequence,
+        renderThreadName = "Stage045EnergyGlThread",
+        drawStartedAtUptimeMs = presentedAtUptimeMs,
+        drawCompletedAtUptimeMs = presentedAtUptimeMs,
+        presentedAtUptimeMs = presentedAtUptimeMs,
+        surfaceWidthPx = 1080,
+        surfaceHeightPx = 2400,
+        glVendor = "test-vendor",
+        glRenderer = "test-renderer",
+        glVersion = "OpenGL ES 3.2 test",
+        gpuSubmitted = true,
+        drawCallCount = 5,
     )
 }

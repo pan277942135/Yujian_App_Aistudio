@@ -173,6 +173,7 @@ import com.yujian.ai.ui.waterlight.renderer.OrbResidentFilamentMotionV1
 import com.yujian.ai.ui.recognition.processingOrbMotionFrame
 import com.yujian.ai.ui.recognition.RecognitionVisualStateController
 import com.yujian.ai.ui.recognition.recognitionMaskContourRevealProgress
+import com.yujian.ai.ui.recognition.recognitionFishGoldStrength
 import com.yujian.ai.ui.recognition.reveal.RecognitionProcessingPhotoSnapshot
 import com.yujian.ai.ui.recognition.reveal.RecognitionGeometryTrustState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPolicy
@@ -2504,6 +2505,7 @@ fun RecognitionProcessingScene(
             }
         }
         var stage045GlPresented by remember(sceneKey) { mutableStateOf(false) }
+        var stage045ContourPresented by remember(sceneKey) { mutableStateOf(false) }
         var cachedFishPath by remember(sceneIdentity.attemptId, waterLightFrame.geometryVersion) {
             mutableStateOf<WaterLightPathGeometry?>(null)
         }
@@ -2516,6 +2518,29 @@ fun RecognitionProcessingScene(
             }
         }
         val activeFishPath = liveFishPath ?: cachedFishPath
+        val committedFishPathSnapshot = energyProducerSnapshot?.fishPathSnapshot?.takeIf {
+            controller.fishPathSnapshotReady() && controller.fishPathBindingCommitReceiptId()?.isNotBlank() == true
+        }
+        val viewportFishContour = remember(
+            sceneIdentity.attemptId,
+            waterLightFrame.geometryVersion,
+            subjectResult?.maskSha256,
+            contour,
+            photoFlowPlan?.targetTransform,
+        ) {
+            photoFlowPlan?.targetTransform?.let { transform ->
+                recognitionContourToViewportGeometry(contour, transform)
+            }.orEmpty()
+        }
+        val stage045ContourRendererActive =
+            waterLightFrame.sceneFrame.stage in setOf(
+                RecognitionSceneStage.CONTOUR_A,
+                RecognitionSceneStage.CONTOUR_B,
+                RecognitionSceneStage.CONTOUR_C,
+                RecognitionSceneStage.FISH_GOLD_PEAK,
+                RecognitionSceneStage.ORB_RETURN,
+            ) && committedFishPathSnapshot != null && viewportFishContour.isNotEmpty() &&
+                energyPathLedger.releasePath(waterLightFrame)?.isValid() == true
         if (image != null && photoFlowPlan != null) RecognitionPhoto(
             waterLightFrame = waterLightFrame,
             waterLightEngine = waterLightEngine,
@@ -2598,6 +2623,7 @@ fun RecognitionProcessingScene(
             maskRevealProgress = maskContourRevealProgress,
             trustedMask = trustedSubjectMask,
             stage045GlPresented = stage045GlPresented,
+            stage045ContourPresented = stage045ContourPresented || stage045ContourRendererActive,
             suppressLegacyPerimeterOverlay = photoFlowPlan != null && producerOrbGeometry != null &&
                 waterLightFrame.sceneFrame.isIdentityValid &&
                 (1f - orbPresentationCompletion.coerceIn(0f, 1f)) > 0.001f &&
@@ -2732,6 +2758,17 @@ fun RecognitionProcessingScene(
                 arrivalPath = energyPathLedger.perimeterArrivalPath(waterLightFrame)?.geometry,
                 energyEvent = energyProducerEvent,
                 fishPath = activeFishPath,
+                fishContour = viewportFishContour,
+                fishContourProgress = maskContourRevealProgress,
+                fishPathId = committedFishPathSnapshot?.fishPathId,
+                fishPathHash = committedFishPathSnapshot?.calculateContentSha256(),
+                maskSha256 = subjectResult?.maskSha256,
+                maskVersion = subjectResult?.maskSha256?.takeIf(String::isNotBlank)
+                    ?.let(RecognitionMaskIntegrity::versionFromSha256),
+                contourGoldStrength = recognitionFishGoldStrength(
+                    waterLightFrame.sceneFrame,
+                    motionPolicy.reduceMotion,
+                ),
                 viewportWidthPx = viewportWidthPx,
                 viewportHeightPx = viewportHeightPx,
                 globalOpacity = 1f - orbPresentationCompletion.coerceIn(0f, 1f),
@@ -2739,6 +2776,86 @@ fun RecognitionProcessingScene(
                 onFirstFramePresented = { stage045GlPresented = true },
                 onEnergyPathRenderComplete = { event, receipt ->
                     controller.onEnergyPathRenderComplete(event, receipt, sceneIdentity)
+                },
+                onFishContourFramePresented = { stage045ContourPresented = true },
+                onContourRenderComplete = { receipt ->
+                    val accepted = controller.onContourRenderComplete(receipt, sceneIdentity)
+                    val eventName = when (receipt.stage) {
+                        RecognitionSceneStage.CONTOUR_A -> "CONTOUR_A_DRAWN"
+                        RecognitionSceneStage.CONTOUR_B -> "CONTOUR_B_DRAWN"
+                        RecognitionSceneStage.CONTOUR_C -> "CONTOUR_C_DRAWN"
+                        else -> "CONTOUR_RENDER_REJECTED"
+                    }
+                    val evidence = mapOf(
+                        "sessionId" to sceneIdentity.sessionId,
+                        "attemptId" to sceneIdentity.attemptId,
+                        "photoSha256" to sceneIdentity.photoSha256,
+                        "eventSequence" to receipt.frameId,
+                        "stage" to receipt.stage.name,
+                        "component" to receipt.renderer,
+                        "geometryVersion" to receipt.geometryVersion,
+                        "maskSha256" to receipt.maskSha256,
+                        "fishPathHash" to receipt.fishPathHash,
+                        "modelIdentity" to SlimSamSegmenter.MODEL_VERSION,
+                        "monotonicTimestampMs" to receipt.presentedAtUptimeMs,
+                        "drawCallId" to receipt.drawCallId,
+                        "frameId" to receipt.frameId,
+                        "renderThread" to receipt.renderThreadName,
+                        "glVendor" to receipt.glVendor,
+                        "glRenderer" to receipt.glRenderer,
+                        "glVersion" to receipt.glVersion,
+                        "surfaceWidthPx" to receipt.surfaceWidthPx,
+                        "surfaceHeightPx" to receipt.surfaceHeightPx,
+                        "gpuSubmitted" to receipt.gpuSubmitted,
+                        "drawCallCount" to receipt.drawCallCount,
+                        "result" to if (accepted) "ACCEPTED" else "REJECTED",
+                        "failureReason" to if (accepted) null else "CONTROLLER_RECEIPT_REJECTED",
+                    )
+                    recognitionEvidenceRecorder?.recordGateDiagnostic(
+                        if (accepted) eventName else "${eventName}_REJECTED",
+                        evidence,
+                    )
+                    Log.i("RecognitionFishRender", "${if (accepted) eventName else "${eventName}_REJECTED"} $evidence")
+                },
+                onFishGoldRenderFrame = { receipt ->
+                    val stableBefore = controller.fishStabilitySnapshot().stable
+                    val accepted = controller.onFishGoldRenderComplete(receipt, sceneIdentity)
+                    val stability = controller.fishStabilitySnapshot()
+                    if (accepted && !stableBefore && stability.stable) {
+                        recognitionEvidenceRecorder?.recordGateDiagnostic(
+                            "FISH_GOLD_STABLE",
+                            mapOf(
+                                "sessionId" to sceneIdentity.sessionId,
+                                "attemptId" to sceneIdentity.attemptId,
+                                "photoSha256" to sceneIdentity.photoSha256,
+                                "eventSequence" to receipt.frameId,
+                                "stage" to receipt.stage.name,
+                                "component" to receipt.renderer,
+                                "geometryVersion" to receipt.geometryVersion,
+                                "maskSha256" to receipt.maskSha256,
+                                "fishPathHash" to receipt.fishPathHash,
+                                "modelIdentity" to SlimSamSegmenter.MODEL_VERSION,
+                                "monotonicTimestampMs" to receipt.presentedAtUptimeMs,
+                                "stableStartedAtUptimeMs" to stability.startedAtMs,
+                                "stableCompletedAtUptimeMs" to stability.completedAtMs,
+                                "stableDurationMs" to stability.requiredDurationMs,
+                                "drawCallId" to receipt.drawCallId,
+                                "frameId" to receipt.frameId,
+                                "renderThread" to receipt.renderThreadName,
+                                "glVendor" to receipt.glVendor,
+                                "glRenderer" to receipt.glRenderer,
+                                "glVersion" to receipt.glVersion,
+                                "surfaceWidthPx" to receipt.surfaceWidthPx,
+                                "surfaceHeightPx" to receipt.surfaceHeightPx,
+                                "gpuSubmitted" to receipt.gpuSubmitted,
+                                "drawCallCount" to receipt.drawCallCount,
+                                "result" to "ACCEPTED",
+                                "failureReason" to null,
+                            ),
+                        )
+                        Log.i("RecognitionFishRender", "FISH_GOLD_STABLE attemptId=${sceneIdentity.attemptId} " +
+                            "fishPathHash=${receipt.fishPathHash} frameId=${receipt.frameId} durationMs=${stability.requiredDurationMs}")
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -3387,6 +3504,7 @@ private fun RecognitionPhoto(
     maskRevealProgress: Float,
     trustedMask: Boolean,
     stage045GlPresented: Boolean = false,
+    stage045ContourPresented: Boolean = false,
     suppressLegacyPerimeterOverlay: Boolean = false,
     onGoldRenderComplete: ((RecognitionFishGoldRenderReceipt) -> Boolean)? = null,
     onContourRenderComplete: ((RecognitionContourRenderReceipt) -> Boolean)? = null,
@@ -3680,6 +3798,8 @@ private fun RecognitionPhoto(
                 energyEvent = energyEvent,
                 material = waterHosts.getValue(WaterLightHost.CONTOUR).material,
                 contourPhotoSpace = true,
+                externalContourRendererOwnsStroke = stage045ContourPresented,
+                emitCanvasRenderReceipts = false,
             )
         }
         // P0 V1.0 — no user-visible compositor/layer debug label in the recognition page.

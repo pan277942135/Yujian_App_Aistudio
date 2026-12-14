@@ -82,7 +82,7 @@ data class RecognitionSceneIdentity(
         )
 }
 
-/** Receipt emitted only after the final trusted Mask contour and Gold layers were drawn. */
+/** Per-frame receipt emitted after trusted Mask contour and Gold layers were drawn and EGL-presented. */
 data class RecognitionFishGoldRenderReceipt(
     val identity: RecognitionSceneIdentity,
     val stage: RecognitionSceneStage,
@@ -97,6 +97,21 @@ data class RecognitionFishGoldRenderReceipt(
     val outerHaloDrawn: Boolean,
     val glintDrawn: Boolean,
     val drawPassSequence: Long,
+    val fishPathHash: String = "",
+    val renderer: String = "UNVERIFIED",
+    val drawCallId: String = "",
+    val frameId: Long = 0L,
+    val renderThreadName: String = "",
+    val drawStartedAtUptimeMs: Long = -1L,
+    val drawCompletedAtUptimeMs: Long = -1L,
+    val presentedAtUptimeMs: Long = -1L,
+    val surfaceWidthPx: Int = 0,
+    val surfaceHeightPx: Int = 0,
+    val glVendor: String = "",
+    val glRenderer: String = "",
+    val glVersion: String = "",
+    val gpuSubmitted: Boolean = false,
+    val drawCallCount: Int = 0,
 )
 
 object RecognitionFishGoldRenderContract {
@@ -112,9 +127,17 @@ object RecognitionFishGoldRenderContract {
         receipt.maskVersion == maskVersion && maskVersion >= 0L &&
         receipt.geometryVersion == geometryVersion && geometryVersion > 0L &&
         receipt.fishPathId == fishPathId && fishPathId.isNotBlank() &&
-        receipt.renderedProgress.isFinite() && receipt.renderedProgress >= .999f &&
+        receipt.renderedProgress.isFinite() && receipt.renderedProgress in 0f..1f &&
         receipt.contourDrawn && receipt.goldCoreDrawn && receipt.softGlowDrawn &&
-        receipt.outerHaloDrawn && receipt.glintDrawn && receipt.drawPassSequence > 0L
+        receipt.outerHaloDrawn && receipt.glintDrawn && receipt.drawPassSequence > 0L &&
+        receipt.renderer == "STAGE045_GLES_RENDERER" && receipt.drawCallId.isNotBlank() &&
+        receipt.frameId == receipt.drawPassSequence && receipt.renderThreadName == "Stage045EnergyGlThread" &&
+        receipt.drawStartedAtUptimeMs >= 0L && receipt.drawCompletedAtUptimeMs >= receipt.drawStartedAtUptimeMs &&
+        receipt.presentedAtUptimeMs >= receipt.drawCompletedAtUptimeMs &&
+        receipt.surfaceWidthPx > 0 && receipt.surfaceHeightPx > 0 && receipt.gpuSubmitted &&
+        receipt.glVendor.isNotBlank() && receipt.glRenderer.isNotBlank() && receipt.glVersion.isNotBlank() &&
+        receipt.drawCallCount == 5 &&
+        receipt.fishPathHash.matches(Regex("(?i)^[a-f0-9]{64}$"))
 }
 
 /** A GL route receipt is published only after the matching event path was drawn and EGL swapped. */
@@ -284,6 +307,21 @@ data class RecognitionContourRenderReceipt(
     val renderedContourProgress: Float,
     val contourStrokeDrawn: Boolean,
     val drawPassSequence: Long,
+    val fishPathHash: String = "",
+    val renderer: String = "UNVERIFIED",
+    val drawCallId: String = "",
+    val frameId: Long = 0L,
+    val renderThreadName: String = "",
+    val drawStartedAtUptimeMs: Long = -1L,
+    val drawCompletedAtUptimeMs: Long = -1L,
+    val presentedAtUptimeMs: Long = -1L,
+    val surfaceWidthPx: Int = 0,
+    val surfaceHeightPx: Int = 0,
+    val glVendor: String = "",
+    val glRenderer: String = "",
+    val glVersion: String = "",
+    val gpuSubmitted: Boolean = false,
+    val drawCallCount: Int = 0,
 )
 
 object RecognitionContourRenderContract {
@@ -302,7 +340,15 @@ object RecognitionContourRenderContract {
             receipt.geometryVersion > 0L && receipt.fishPathId.isNotBlank() &&
             receipt.stageProgress.isFinite() && receipt.stageProgress >= .999f &&
             receipt.renderedContourProgress.isFinite() && receipt.renderedContourProgress + .0001f >= target &&
-            receipt.contourStrokeDrawn && receipt.drawPassSequence > 0L
+            receipt.contourStrokeDrawn && receipt.drawPassSequence > 0L &&
+            receipt.renderer == "STAGE045_GLES_RENDERER" && receipt.drawCallId.isNotBlank() &&
+            receipt.frameId == receipt.drawPassSequence && receipt.renderThreadName == "Stage045EnergyGlThread" &&
+            receipt.drawStartedAtUptimeMs >= 0L && receipt.drawCompletedAtUptimeMs >= receipt.drawStartedAtUptimeMs &&
+            receipt.presentedAtUptimeMs >= receipt.drawCompletedAtUptimeMs &&
+            receipt.surfaceWidthPx > 0 && receipt.surfaceHeightPx > 0 && receipt.gpuSubmitted &&
+            receipt.glVendor.isNotBlank() && receipt.glRenderer.isNotBlank() && receipt.glVersion.isNotBlank() &&
+            receipt.drawCallCount == 5 &&
+            receipt.fishPathHash.matches(Regex("(?i)^[a-f0-9]{64}$"))
     }
 }
 

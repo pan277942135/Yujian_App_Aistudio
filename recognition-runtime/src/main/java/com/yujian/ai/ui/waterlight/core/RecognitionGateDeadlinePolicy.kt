@@ -163,9 +163,10 @@ object RecognitionGateDeadlinePolicyV1 {
         gate(RecognitionGateId.ORB_ONLY_RETURN_PATH, 1_500, 1, "ORB_ONLY_BRANCH_CONFIRMED", "ORB_ONLY_RETURN_PATH_READY", "ORB_ONLY_RETURN_PATH_TIMEOUT", dependsOn = setOf(RecognitionGateId.REVEAL_DECISION), category = RecognitionGateCategory.OPTIONAL),
         gate(RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)),
         gate(RecognitionGateId.FISH_GOLD_RENDER, 1_500, 2, "KF13_ENTERED", "FISH_GOLD_RENDERED", "FISH_GOLD_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.PATH_BOUND)),
-        // RETURN is a render-synchronization Gate, not recognition correctness. Its timeout is
-        // degraded success so a late Canvas receipt can no longer turn a valid fish result into
-        // a failed attempt after the 5-8s presentation budget.
+        // RETURN's 800ms deadline is diagnostic-only for the shared scene clock: the timer may
+        // mark this Gate degraded so it cannot abort active recognition work, but controller
+        // advancement still requires the exact Result-host path draw receipt AND matching
+        // accepted RETURN EnergyEvent. This Gate timeout never fabricates either proof.
         gate(
             RecognitionGateId.RETURN_RENDER, 800, 0,
             "KF14_ORB_RETURN_ENTERED", "RETURN_RENDERED", "RETURN_RENDER_TIMEOUT",

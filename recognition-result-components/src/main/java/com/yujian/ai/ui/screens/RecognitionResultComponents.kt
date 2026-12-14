@@ -404,6 +404,38 @@ fun RecognitionResultOpticalLayer(
                 if (receipt?.accepted == true) {
                     if (event.feedback == EnergyFeedback.RETURN) returnEnergyEventAccepted = true
                     recognitionEvidenceRecorder?.recordGateDiagnostic("EVENT_ACCEPTED", eventEvidence)
+                    if (event.feedback == EnergyFeedback.RETURN && activeController != null &&
+                        activeController.orbReturnComplete()
+                    ) {
+                        val renderReceipt = activeController.orbReturnRenderReceiptSnapshot()
+                        val returnEvidence = mapOf(
+                            "sessionId" to event.sessionId,
+                            "attemptId" to event.attemptId,
+                            "photoSha256" to event.photoSha256,
+                            "stage" to event.stage.name,
+                            "eventId" to event.eventId,
+                            "eventSequence" to event.eventSequence,
+                            "fishPathHash" to activeController.fishPathSnapshotContentHash(),
+                            "pathBindingReceiptId" to activeController.fishPathBindingCommitReceiptId(),
+                            "pathId" to event.pathId,
+                            "renderReceiptSequence" to renderReceipt?.drawPassSequence,
+                            "renderPathId" to renderReceipt?.pathId,
+                            "renderGeometryVersion" to renderReceipt?.resultGeometryVersion,
+                            "renderedProgress" to renderReceipt?.renderedProgress,
+                            "renderedSegmentCount" to renderReceipt?.renderedSegmentCount,
+                            "renderThread" to "Main",
+                            "monotonicTimestampMs" to android.os.SystemClock.uptimeMillis(),
+                            "result" to "ACCEPTED",
+                            "failureReason" to null,
+                        )
+                        recognitionEvidenceRecorder?.recordGateDiagnostic("ORB_RETURN_ACCEPTED", returnEvidence)
+                        recognitionEvidenceRecorder?.recordOrbRuntime(
+                            fileName = "waterlight_paths.jsonl",
+                            type = "ORB_RETURN_ACCEPTED",
+                            payload = returnEvidence,
+                        )
+                        Log.i("RecognitionResultHandoff", "ORB_RETURN_ACCEPTED $returnEvidence")
+                    }
                     recognitionEvidenceRecorder?.recordEnergyEvent(
                         event = event,
                         accepted = true,
