@@ -227,7 +227,7 @@ private class WaterWorldProductionTextureView(
                 }
                 scheduleFrame()
             } catch (failure: Throwable) {
-                emitFailure("PHOTO_TEXTURE_${failure.javaClass.simpleName}")
+                failTerminal("PHOTO_TEXTURE_UPLOAD_${failure.javaClass.simpleName}")
             }
         }
     }
@@ -266,7 +266,7 @@ private class WaterWorldProductionTextureView(
                 tryInitializeScene()
                 scheduleFrame()
             } catch (failure: Throwable) {
-                emitFailure("GL_CONTEXT_${failure.javaClass.simpleName}")
+                failTerminal("GL_CONTEXT_${failure.javaClass.simpleName}")
                 releaseEgl()
             }
         }
@@ -513,7 +513,10 @@ private class WaterWorldProductionTextureView(
 
     private fun uploadPhotoTexture(): Boolean {
         val bitmap = photoBitmap ?: return false
-        if (bitmap.isRecycled) return false
+        if (bitmap.isRecycled) {
+            failTerminal("PHOTO_BITMAP_RECYCLED")
+            return false
+        }
         val crop = photoCropRect ?: return false
         val validCrop = Rect(crop).apply {
             left = left.coerceIn(0, bitmap.width - 1)
@@ -537,7 +540,15 @@ private class WaterWorldProductionTextureView(
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
             GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, cropBitmap, 0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
-            return GLES30.glGetError() == GLES30.GL_NO_ERROR
+            val glError = GLES30.glGetError()
+            if (glError != GLES30.GL_NO_ERROR) {
+                failTerminal("PHOTO_TEXTURE_GL_ERROR_0x${glError.toString(16)}")
+                return false
+            }
+            return true
+        } catch (failure: Throwable) {
+            failTerminal("PHOTO_TEXTURE_UPLOAD_${failure.javaClass.simpleName}")
+            return false
         } finally {
             if (cropBitmap !== bitmap) cropBitmap.recycle()
         }

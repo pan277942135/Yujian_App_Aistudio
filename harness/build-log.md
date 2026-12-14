@@ -887,3 +887,8 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Source review of exact Main checkpoint `66332a68606528c0f72457d429331967f6c63e1d` found `RecognizingScreen` enabled Water World frame scheduling only for `RESULT`/`FAILURE`. During recognition, the host stopped after its first successful swap, freezing the four-fish and Resident scene while the Orb remained visible.
 - Changed the production call to keep the migrated renderer active while the recognition photo canvas is mounted. This is a renderer lifecycle correction only; detector, classifier, recognition state machine, and Result business logic are unchanged.
 - `git diff --check` passes. Exact-head Android CI for the preceding checkpoint is run `49218929379`; this correction still requires its own exact-head CI and ChatGPT re-review. No user APK installation is requested.
+
+## 2026-12-14 — Round 01 reviewer correction: fail closed on photo and GL upload errors
+- Review found that a recycled photo bitmap or a non-zero `glGetError()` made `uploadPhotoTexture()` return false without a `TAB3_RENDER_FAILURE`; the frame loop could retry indefinitely. A thrown photo update error also did not restore the legacy Orb if the Water World frame had already replaced it.
+- The renderer now records a terminal failure with a specific photo/GL error code, restoring the legacy Orb after any presented Water World frame. Surface initialization errors also use the same fallback path. No bitmap bytes are logged.
+- `git diff --check` passes. Exact-head Android CI `49220389724` was pending at the time of this correction and will be superseded by the new source checkpoint; no final Round 01 test or build result is claimed yet.
