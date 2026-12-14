@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "7b058b0533e3389554ad709a0c092e317442cacd",
+  "control_plane_revision": "27d0578150f60c587903301dcc4f61df6d980618",
   "base_branch": "main",
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
   "status": "RUNNING",
-  "source_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-  "checkpoint_updated_at": "2026-12-14T23:03:05+08:00",
-  "next_action": "Record Round 04 exact-source CI and ChatGPT review, pass state synchronization Admission, then begin the authorized MagicTouch V2 phase-0 admission. Preserve one final combined Huawei CMS-AL20 acceptance after both software closures; API36 runtime remains not run.",
+  "source_sha": "27d0578150f60c587903301dcc4f61df6d980618",
+  "checkpoint_updated_at": "2026-12-14T23:29:46+08:00",
+  "next_action": "Run exact-head Control Plane Admission on this checkpoint. Start MagicTouch Round 01 model/source/license audit only after G01 PASS; do not change production inference code or assets before PASS.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -2849,6 +2849,74 @@
         "product_baseline_sha"
       ],
       "preservation_note": "The previously active SlimSAM P1 task and its evidence remain in evidence.p1_delivery and related evidence fields. It was not closed or deleted; this four-round 26KF task is now the active Main work."
+    },
+    {
+      "work_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
+      "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
+      "phase": "P6",
+      "status": "RUNNING",
+      "stage": "P0_STATIC_REGISTRATION_COMPLETE_EXACT_HEAD_ADMISSION_PENDING",
+      "source_sha": "27d0578150f60c587903301dcc4f61df6d980618",
+      "control_plane_revision": "27d0578150f60c587903301dcc4f61df6d980618",
+      "base_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
+      "checkpoint_updated_at": "2026-12-14T23:29:46+08:00",
+      "next_action": "Pass G01 exact-head Admission on the synchronized Main state checkpoint; then audit the actual Benchmark model/source/license and production dependency before any inference-code changes.",
+      "dependencies": [
+        "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
+      ],
+      "blockers": [
+        "G01_EXACT_HEAD_ADMISSION_PENDING"
+      ],
+      "current_work": {
+        "id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
+        "phase": "P6",
+        "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
+        "exact_head": "27d0578150f60c587903301dcc4f61df6d980618",
+        "status": "RUNNING",
+        "stage": "P0_STATIC_REGISTRATION_COMPLETE_EXACT_HEAD_ADMISSION_PENDING"
+      },
+      "requested_task_title": "DB｜MagicTouch V2 × SlimSAM 生产分割引擎替代 × Detector Prompt 联动 × 六秒识鱼闭环 Goal V1.1",
+      "goal_registration": {
+        "status": "REGISTERED_NOT_YET_ADMITTED",
+        "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
+        "task_contract_file": "harness/task_contracts/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1.md",
+        "task_contract_sha256": "b55dfa9dabee1b3ee00133fde05e8e10683f3855900a69a63a4f1016197cecfc",
+        "task_contract_bytes": 30154,
+        "static_control_plane_commit": "27d0578150f60c587903301dcc4f61df6d980618",
+        "phase": "P6",
+        "dependencies": [
+          "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
+        ],
+        "contract_refs": [
+          "FC-recognition_flow_v1_2",
+          "FC-recognition_result_v1",
+          "ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1",
+          "ANDROID-RUNTIME-HARNESS",
+          "MODEL-RECOGNITION",
+          "RECOGNITION-13-STAGE-TIMING-6000MS-V1",
+          "RECOGNITION-VISUAL-HANDOFF-ADDENDUM-V1",
+          "AI-ORB-WATERLIGHT-WEB-ANDROID-LIFECYCLE-V3",
+          "STATE-EVIDENCE-PROVENANCE",
+          "G-YUJIAN-AISTUDIO-MAGICTOUCH-V2-PRODUCTION-MIGRATION-V1-1"
+        ],
+        "feature_matrix": "UNCHANGED; the existing recognition and result journeys cover this migration; no route or feature behavior was added."
+      },
+      "goal_admission": {
+        "status": "PENDING_STATE_CHECKPOINT",
+        "required_gate": "G01",
+        "implementation_gate": "BLOCKED_UNTIL_PASS",
+        "github_run_id": null
+      },
+      "evidence": {
+        "historical_production_audit_baseline_sha": "ffdc2a24ed1f14fd5f2942196aed8ed60ced0eca",
+        "benchmark_repository": "pan277942135/Fish-Segmentation-Benchmark-Demo",
+        "benchmark_baseline_sha": "31353b716d344d316e1a25371cac418b7a719c4d",
+        "round_01": "NOT_STARTED",
+        "six_second_target": "NOT_PROVEN",
+        "api36_runtime": "NOT_RUN",
+        "huawei_acceptance": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE",
+        "production_code_or_model_asset_changed_before_g01": false
+      }
     }
   ],
   "evidence": {
@@ -3199,7 +3267,13 @@
       "intermediate_apk_artifact_id": 16768750323,
       "intermediate_apk_sha256": "de7af55622635dae41e399f75731047637f711f167f8b2ce9aab8ceddccc143a",
       "intermediate_apk_bytes": 212348385,
-      "final_user_device_test": "DEFERRED_AFTER_MAGICTOUCH"
+      "final_user_device_test": "DEFERRED_AFTER_MAGICTOUCH",
+      "pre_magic_touch_state_admission": {
+        "result": "CONTROL_PLANE_ADMISSION=PASS",
+        "github_run_id": 49317904569,
+        "github_run_head_sha": "a1b2c344cd64af16307f871d92d4eb79b7ba0393",
+        "scope": "R04 state checkpoint before MagicTouch static registration; historical for R04 and not MagicTouch G01"
+      }
     }
   },
   "round_01_compile_fix_02": {
