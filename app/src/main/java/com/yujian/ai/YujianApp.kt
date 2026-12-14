@@ -1477,7 +1477,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 waterWorldGlyphRuntimeFailed = true
                 waterWorldGlyphT0Accepted = false
                 if (orbHostWasMounted) waterWorldOrbHostState = null
-                val handoffState = matchingSnapshot?.handoffState
+                val handoffState = matchingSnapshot?.resultHandoffState
                 val completedSubstages = handoffState?.completedSubstages
                     ?.map { it.contractId }
                     .orEmpty()
