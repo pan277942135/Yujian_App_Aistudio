@@ -8,6 +8,8 @@
 
 **First exact-checkpoint CI attempt:** Run `49330152097` materialized and verified the exact task asset, then stopped at the pre-build Lake Glass packaging verifier because the two newly added root-level `.txt` license copies violated that existing verifier’s requirement to retain exactly five root-level license texts. The license contents and notices are preserved; this follow-up places both MagicTouch-related copies under `third_party/licenses/magictouch/` and reruns the unchanged verifier plus exact-source Android CI.
 
+**Second exact-checkpoint CI attempt:** Admission Run `49332232263` passed on checkpoint `aeabbc446aef67e01dace3d9431d2e640938ff15`; Android CI Run `49332232179` then failed during Gradle Kotlin DSL script compilation because `java.nio.file` was resolved as an accessor rather than imported classes. No module test bodies, APK, lint, or runtime gate completed. The follow-up adds explicit `java.nio.file.Files` and `StandardCopyOption` imports; exact-source CI remains the deciding gate.
+
 ## 1. Model identity and extraction
 
 The exact `.task` bytes were extracted from the specified Benchmark commit. The repository stores those raw bytes as four chunks under `build-support/magictouch-assets/`; `scripts/materialize_magictouch_model_asset.py` joins them without transformation into `app/src/main/assets/models/magic_touch_v2_int8.task` before Android validation and APK assembly. The reconstructed file is git-ignored; the raw checked-in chunks are the source of truth.
