@@ -901,3 +901,11 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Review found that a recycled photo bitmap or a non-zero `glGetError()` made `uploadPhotoTexture()` return false without a `TAB3_RENDER_FAILURE`; the frame loop could retry indefinitely. A thrown photo update error also did not restore the legacy Orb if the Water World frame had already replaced it.
 - The renderer now records a terminal failure with a specific photo/GL error code, restoring the legacy Orb after any presented Water World frame. Surface initialization errors also use the same fallback path. No bitmap bytes are logged.
 - `git diff --check` passes. Exact-head Android CI `49220389724` was pending at the time of this correction and will be superseded by the new source checkpoint; no final Round 01 test or build result is claimed yet.
+
+
+## 2026-12-14 — Round 02 bounded RETURN fallback: exact CI and ChatGPT review PASS
+
+- Main checkpoint `d2dca2561138b291e7183d60d39252a79cada93e` retains product source `ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa` unchanged. Exact-checkpoint Android CI Run [49258486908](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258486908) and Control Plane Admission Run [49258487006](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258487006) both passed.
+- Eight source-module unit-test tasks, camera runtime harness contract tests, Debug assemble, AndroidTest APK compile, packaged asset/model/alpha checks, lint, Release Kotlin compilation, and APK artifact creation passed. Internal APK SHA-256: `4a5061a2c72cfe8bb5e09eb1c6cf2edb675e1b58e8509a4598aa5db9674f0af2` (212270930 bytes); not delivered for user installation.
+- ChatGPT code review: `REVIEW_PASS`. The real Mask/FishPath/receipt/event identity chain is enforced; gold frames precede Orb return; host mount is not completion; missing receipt causes bounded static Result fallback without synthetic success; stale/late receipt and event cannot advance the terminated Attempt. Existing classifier result is preserved.
+- API36 and physical-device jobs were skipped and remain `NOT_RUN`; one Huawei acceptance is deferred until after Round 04. Round 03 is now the active development stage.

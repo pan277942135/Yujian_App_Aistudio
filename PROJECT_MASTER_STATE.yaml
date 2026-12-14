@@ -135,7 +135,7 @@ runtime_gates:
 
   exact_head:
     sha: ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa
-    admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
+    admission: CONTROL_PLANE_ADMISSION=PASS_RUN_49258487006
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
     previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
@@ -146,7 +146,13 @@ runtime_gates:
     superseded_round01_ci_result: FAIL_COMPILE_UNUSED_TAB2_EXIF_DEPENDENCY
     android_ci_run_id: 49217894126
     android_ci_status: CANCELLED_BY_SURFACE_TEXTURE_RELEASE_FIX
-    final_exact_main_ci: PENDING_AFTER_STATE_CHECKPOINT
+    final_exact_main_ci: PASS_RUN_49258486908_CHECKPOINT_d2dca2561138b291e7183d60d39252a79cada93e
+    final_exact_main_admission: PASS_RUN_49258487006_CHECKPOINT_d2dca2561138b291e7183d60d39252a79cada93e
+    round02_internal_apk_sha256: 4a5061a2c72cfe8bb5e09eb1c6cf2edb675e1b58e8509a4598aa5db9674f0af2
+    round02_internal_apk_bytes: 212270930
+    round02_internal_apk_artifact_id: 16739000675
+    api36_runtime: NOT_RUN_SKIPPED_INFRASTRUCTURE
+    huawei_device: DEFERRED_UNTIL_ROUND_04
     source_main_audit:
       task_pinned_baseline: da0e3ce155172a981507ede1b6a073b550ba3a44
       latest_main_head: 16a1105362936244c812aa861aacec27f41fd699
@@ -304,7 +310,7 @@ current_work:
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   exact_head: ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa
   status: RUNNING
-  stage: ROUND_02_RETURN_TIMEOUT_FIX_EXACT_CI_PENDING
+  stage: ROUND_03_GLYPH_RUNTIME_IMPLEMENTATION_IN_PROGRESS
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -388,9 +394,13 @@ protected_invariants:
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_02_REVIEW
+  owner: ChatGPT
+  status: COMPLETED_PASS
+  action: Round 02 source ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa passed exact-checkpoint Android CI 49258486908 and Admission 49258487006 on d2dca2561138b291e7183d60d39252a79cada93e; ChatGPT reviewed same-Attempt Mask/FishPath/return receipts, gold-before-return ordering, and bounded no-receipt static fallback and returned REVIEW_PASS.
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
   owner: Work
   status: READY
-  action: Run the exact-Main checkpoint CI for Round 02 source ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa, then complete the ChatGPT code review of same-Attempt Mask/FishPath/render receipts, ordered gold/Orb return, and bounded no-receipt fallback. Only a review PASS permits Round 03. Keep intermediate APKs internal and defer Huawei installation until Round 04.
+  action: Continue Round 03 from Main checkpoint d2dca2561138b291e7183d60d39252a79cada93e. Audit and port the existing uncommitted Glyph Runtime candidate without modifying its source worktree; implement automatic Orb disassembly and real classifier-backed Chinese Glyphs for all 15 SpeciesIdentity values, run affected-module checks, and submit exact-source evidence for ChatGPT review. Keep device validation deferred until Round 04.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED

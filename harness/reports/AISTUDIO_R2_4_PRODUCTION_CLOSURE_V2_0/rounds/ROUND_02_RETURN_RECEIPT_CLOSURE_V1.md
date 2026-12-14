@@ -1,13 +1,13 @@
 # Round 02 — Return Receipt and Bounded Fallback
 
-## Status at checkpoint preparation
+## Final status after exact-checkpoint CI and ChatGPT review
 
 | Gate | State |
 |---|---|
 | Product implementation | `IMPLEMENTED` |
-| Exact-source Android CI | `PENDING` |
-| Control-plane state validation | `PASS` on source checkpoint `ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa`; exact state checkpoint Admission pending |
-| ChatGPT code review | `PENDING` |
+| Exact-source Android CI | `PASS` — Android CI Run [49258486908](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258486908) on checkpoint `d2dca2561138b291e7183d60d39252a79cada93e` |
+| Control-plane state validation | `PASS` — Admission Run [49258487006](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258487006) on exact checkpoint `d2dca2561138b291e7183d60d39252a79cada93e` |
+| ChatGPT code review | `PASS` — no known blocking logic defect found for Round 02 scope |
 | API 36 runtime / Huawei validation | `NOT_RUN` / deferred until Round 04 |
 
 ## Source and reused evidence
@@ -18,7 +18,7 @@
 - Previous Round 02 product source: `b932c662cb3dd99e0ef37b958395058c42be7fe3`.
 - At `b932c66`, Android CI Run [49234025162](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49234025162) completed successfully.
 - At `88ee37a`, whose product sources, tests, assets, and build configuration match `b932c66` while the two commits only synchronize control-plane state, Android CI Run [49234514877](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49234514877) and Admission Run [49234514991](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49234514991) both passed. These runs are reused only as baseline evidence; they do not validate the new fix.
-- The exact-source final checkpoint run is pending. No APK is being handed to the user in this round.
+- The final Main checkpoint is `d2dca2561138b291e7183d60d39252a79cada93e`; it is a state/evidence checkpoint whose product source ancestor is `ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa`. Exact-checkpoint Android CI and Admission both passed. The CI APK remains an internal build artifact and is not handed to the user in this round.
 
 ## Root cause and change
 
@@ -67,9 +67,17 @@ No model, detector, classifier, SlimSAM asset/threshold, frozen visual asset, or
 
 | Path | Source/test evidence | Current verdict |
 |---|---|---|
-| Normal return | `fullRevealRequiresRealMaskClosedContourAndBoundPStarThroughOrbReturn` binds Mask SHA/version and normalized PStar to the FishPath snapshot, traverses contour A/B/C and 11 presented gold frames, then accepts the Result-canvas return receipt followed by the matching RETURN energy event. `fullRevealReturnConsumesTheProcessingLedgerSnapshotAndRejectsDefaultOrStaleIdentity` rejects an unbound/default or stale Attempt path before accepting the exact snapshot-bound pair. | Implemented; CI pending |
-| Late / cross-Attempt | After timeout, a late receipt and late RETURN event are rejected; the normal-path test also rejects a cross-Attempt receipt. | Implemented; CI pending |
-| No receipt | 800 ms gate timeout terminates at `ORB_RETURN`, leaves `orbReturnComplete=false`, emits no receipt, and uses static fallback with the original ready result. The Result transaction remains `RESULT_ATTACHED`, with no completed substages and no stable-scene claim. | Implemented; CI pending |
+| Normal return | `fullRevealRequiresRealMaskClosedContourAndBoundPStarThroughOrbReturn` binds Mask SHA/version and normalized PStar to the FishPath snapshot, traverses contour A/B/C and 11 presented gold frames, then accepts the Result-canvas return receipt followed by the matching RETURN energy event. `fullRevealReturnConsumesTheProcessingLedgerSnapshotAndRejectsDefaultOrStaleIdentity` rejects an unbound/default or stale Attempt path before accepting the exact snapshot-bound pair. | Implemented; CI PASS |
+| Late / cross-Attempt | After timeout, a late receipt and late RETURN event are rejected; the normal-path test also rejects a cross-Attempt receipt. | Implemented; CI PASS |
+| No receipt | 800 ms gate timeout terminates at `ORB_RETURN`, leaves `orbReturnComplete=false`, emits no receipt, and uses static fallback with the original ready result. The Result transaction remains `RESULT_ATTACHED`, with no completed substages and no stable-scene claim. | Implemented; CI PASS |
+
+## ChatGPT code review — PASS
+
+1. **Same-Attempt contour and return binding:** the accepted Mask identity, version/SHA, normalized PStar, derived FishPath snapshot, geometry versions and render receipts remain tied to the active `RecognitionSceneIdentity`. The controller rejects stale identity/path data; the normal-path tests exercise the true Mask/FishPath route.
+2. **Order and handoff meaning:** the full-reveal test traverses contour A/B/C and presented gold frames before Orb return, then requires the Result-canvas receipt and matching RETURN energy event. `resultHostMountReady` only permits early host mounting; it does not set `orbReturnComplete` or complete the Result transaction.
+3. **Bounded failure:** the 800 ms `RETURN_RENDER` deadline now terminates the visual attempt at `ORB_RETURN` into the existing static-Result fallback, preserving the ready classifier result. No receipt or energy event is synthesized; late receipt and late RETURN event are rejected. The fallback integration test confirms the transaction remains attached/incomplete.
+
+No known blocking code issue remains for this round. Device/API36 visual runtime is not claimed and remains `NOT_RUN` until the one Round 04 Huawei acceptance. Round 02 is eligible to advance to Round 03.
 
 ## Checks and limits
 
@@ -77,9 +85,13 @@ No model, detector, classifier, SlimSAM asset/threshold, frozen visual asset, or
 - Control Plane Admission on pre-fix Main `88ee37aa...`: PASS locally; prior exact-Main Admission Run `49234514991`: PASS.
 - Local Project Master, Feature Matrix, Phase/Task, Unified Contract, and Work State validators: PASS before the source checkpoint was pushed.
 - Local JVM tests: `NOT_RUN`. JDK 21 is present, but no system Gradle is installed and the Gradle 9.3.1 wrapper cache contains only a zero-byte `.part` file from the earlier network-blocked download. The download was not retried.
-- Exact-source Android CI and Admission after the fix: pending the final Main state checkpoint.
+- Exact-source Android CI: PASS, Run [49258486908](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258486908), checkpoint `d2dca2561138b291e7183d60d39252a79cada93e`.
+- Exact-source Control Plane Admission: PASS, Run [49258487006](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49258487006), same checkpoint.
+- Eight source-module unit-test tasks passed: recognition-domain, recognition-runtime, application-core, waterlight-renderer, recognition-ui, recognition-result-components, recognition-result-ui, app. Camera runtime harness contract tests, Debug assemble, AndroidTest APK compile, package/model checks, lint, Release Kotlin compile, and artifact preparation/upload also passed. Aggregate individual test count is not exposed in the run summary and is not inferred.
+- The CI produced an internal Debug APK (212,270,930 bytes; SHA-256 `4a5061a2c72cfe8bb5e09eb1c6cf2edb675e1b58e8509a4598aa5db9674f0af2`; debug artifact `16739000675`) from the same checkpoint. It is internal validation only; no user delivery.
+- API36/KVM preflight, API36 smoke, runtime visuals, and physical-device jobs were skipped. They are `NOT_RUN`, not PASS.
 - API 36 runtime, Huawei run, screenshots, runtime Evidence ZIP: `NOT_RUN`, intentionally deferred until Round 04.
 
 ## Review disposition
 
-The changes are submitted for ChatGPT Round 02 code review after the exact-source Actions run. CI success will establish build/test evidence only; it will not claim device, visual, or full 26KF runtime acceptance. `ROUND_02_DEVICE_VALIDATION_PENDING` remains in force until the single Round 04 Huawei validation.
+The code review is `PASS`; the exact-source software build and unit suites are `CI_PASS`. Round 02 is `REVIEW_PASS`; Round 03 may begin. The whole Goal remains open, and the single Huawei device validation remains deferred until after Round 04.
