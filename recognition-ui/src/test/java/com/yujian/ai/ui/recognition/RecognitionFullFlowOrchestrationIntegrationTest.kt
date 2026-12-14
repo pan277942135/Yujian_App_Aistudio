@@ -34,6 +34,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphDrawReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphPathDescriptor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionHandoffTransactionStatus
 import com.yujian.ai.ui.recognition.reveal.RecognitionProcessingPhotoSnapshot
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffConsumer
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
@@ -1509,7 +1510,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     )
 
     @Test
-    fun visualGateFailureDegradesToStaticResultWithoutFishPath() {
+    fun returnRenderTimeoutDegradesToStaticResultWithoutMaskOrFakeSuccess() {
         val h = TestHarness(
             sessionId = "s-fallback",
             attemptId = "att-fallback",
@@ -1517,16 +1518,21 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             photoSha = "f".repeat(64),
         )
         h.startSessionAndCommitPhotoFirstFrame()
-        // Simulate a visual gate failure (e.g. RELEASE_RENDER_TIMEOUT) while SlimSAM/FishPath never ran.
-        assertTrue(h.controller.onGateFailure(RecognitionGateId.RELEASE_RENDER, "RELEASE_RENDER_TIMEOUT", h.nowMs + 1_500L))
+        // Simulate the bounded RETURN_RENDER deadline while SlimSAM/FishPath never ran.
+        h.controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, h.nowMs + 100L)
+        assertTrue(h.controller.onGateFailure(
+            RecognitionGateId.RETURN_RENDER,
+            "RETURN_RENDER_TIMEOUT",
+            h.nowMs + 1_500L,
+        ))
         assertTrue(h.controller.isFailed())
-        assertEquals("RELEASE_RENDER_TIMEOUT", h.controller.lastGateFailureCode())
+        assertEquals("RETURN_RENDER_TIMEOUT", h.controller.lastGateFailureCode())
 
         val result = h.productionResult()
         val handoff = h.store.completeAttemptWithStaticFallback(
             key = h.key,
             result = result,
-            failureCode = "RELEASE_RENDER_TIMEOUT",
+            failureCode = "RETURN_RENDER_TIMEOUT",
             handoffTimestampUptimeMs = h.nowMs + 1_600L,
         )
         assertNotNull(handoff)
@@ -1536,12 +1542,19 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         assertEquals(RecognitionOutcome.STATIC_RESULT, h.store.snapshot?.committedResultSnapshot?.recognitionOutcome)
         assertTrue(h.store.requestResultNavigation(h.key, h.nowMs + 1_610L))
         assertTrue(h.store.navigationAccepted(h.key))
+        assertTrue(h.store.markResultAttached(h.key, h.nowMs + 1_620L))
+        assertEquals(
+            RecognitionHandoffTransactionStatus.RESULT_ATTACHED,
+            h.store.snapshot?.resultHandoffState?.transactionStatus,
+        )
+        assertTrue(h.store.snapshot?.resultHandoffState?.completedSubstages.orEmpty().isEmpty())
+        assertFalse(h.store.snapshot?.resultHandoffState?.resultSceneStable == true)
 
         // Idempotent repeat call returns the same committed STATIC_RESULT handoff.
         val second = h.store.completeAttemptWithStaticFallback(
             key = h.key,
             result = result,
-            failureCode = "RELEASE_RENDER_TIMEOUT",
+            failureCode = "RETURN_RENDER_TIMEOUT",
             handoffTimestampUptimeMs = h.nowMs + 1_620L,
         )
         assertEquals(handoff, second)

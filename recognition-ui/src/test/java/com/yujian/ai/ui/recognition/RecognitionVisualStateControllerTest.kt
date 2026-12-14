@@ -180,9 +180,9 @@ class RecognitionVisualStateControllerTest {
 
         controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 200L)
         assertEquals(SceneGeometryState.PENDING, controller.modelGates.geometry)
-        assertTrue(controller.resultVisualReady(200L))
+        assertTrue(controller.resultHostMountReady(200L))
         controller.beginStepPreview(RecognitionSceneStage.ORB_TO_NAME, 201L)
-        assertFalse(controller.resultVisualReady(201L))
+        assertFalse(controller.resultHostMountReady(201L))
 
         controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 202L)
         controller.updateModelJoin(
@@ -194,7 +194,7 @@ class RecognitionVisualStateControllerTest {
             contourClosed = false,
             currentIdentity = identity,
         )
-        assertFalse(controller.resultVisualReady(202L))
+        assertFalse(controller.resultHostMountReady(202L))
     }
 
     @Test fun explicitUntrustedMaskTerminalAllowsOrbOnlyJoinButPendingMaskDoesNot() {
@@ -214,7 +214,7 @@ class RecognitionVisualStateControllerTest {
         controller.onOrbAnchorAvailable(true, identity)
         assertEquals(SceneMaskState.PENDING, controller.modelGates.slimSam)
         controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 200L)
-        assertFalse(controller.resultVisualReady(200L))
+        assertFalse(controller.resultHostMountReady(200L))
 
         controller.updateModelJoin(
             detectorReady = true,
@@ -227,7 +227,7 @@ class RecognitionVisualStateControllerTest {
             currentIdentity = identity,
         )
         assertEquals(SceneMaskState.FAILED, controller.modelGates.slimSam)
-        assertTrue(controller.resultVisualReady(201L))
+        assertTrue(controller.resultHostMountReady(201L))
     }
 
     @Test fun failureIsTechnicalAndLateModelReadinessCannotNavigateFromStageThirteen() {
@@ -249,7 +249,7 @@ class RecognitionVisualStateControllerTest {
         controller.onRevealDecisionReady(identity)
         controller.onOrbAnchorAvailable(true, identity)
         assertEquals(SceneRunState.FAILED, controller.modelGates.runState)
-        assertFalse(controller.resultVisualReady(30_000L))
+        assertFalse(controller.resultHostMountReady(30_000L))
         assertEquals(RecognitionSceneStage.RESIDUE_SETTLE, controller.currentSceneStage(30_000L))
         assertEquals(null, controller.advanceToNextStage(30_000L))
     }
@@ -262,7 +262,7 @@ class RecognitionVisualStateControllerTest {
         controller.setResultGeometryState(SceneGeometryState.INVALID, 600L, identity)
         assertEquals(SceneGeometryState.INVALID, controller.modelGates.geometry)
         assertFalse(controller.modelGates.waitingReason == "RESULT_GEOMETRY_INVALID")
-        assertFalse(controller.resultVisualReady(700L))
+        assertFalse(controller.resultHostMountReady(700L))
     }
 
     @Test fun aNewAttemptInvalidatesThePreviousIdentityAndItsEvents() {

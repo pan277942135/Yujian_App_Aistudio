@@ -394,7 +394,7 @@ class ProductionAutoFixesP0Test {
 
         controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 600L)
         assertFalse(controller.fishPathSnapshotReady())
-        assertFalse(controller.resultVisualReady(600L))
+        assertFalse(controller.resultHostMountReady(600L))
 
         val orbRelease = WaterLightPathGeometryFactory.between(WaterLightPathPoint(10f, 10f), WaterLightPathPoint(50f, 50f), seed = 1)!!
         val perimeterBranch = WaterLightPathGeometryFactory.between(WaterLightPathPoint(50f, 50f), WaterLightPathPoint(80f, 80f), seed = 2)!!
@@ -435,6 +435,6 @@ class ProductionAutoFixesP0Test {
         ).isValid())
         assertTrue(controller.onFishPathSnapshot(snapshot, identity))
         assertTrue(controller.fishPathSnapshotReady())
-        assertTrue(controller.resultVisualReady(600L))
+        assertTrue(controller.resultHostMountReady(600L))
     }
 }

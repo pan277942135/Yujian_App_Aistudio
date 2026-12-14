@@ -1285,7 +1285,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
         val visualReady = saved.revealDecision == RecognitionRevealDecisionState.STATIC_RESULT ||
             (diagnosticDisplayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                diagnosticPlaybackController.resultVisualReady(handoffNowMs))
+                diagnosticPlaybackController.resultHostMountReady(handoffNowMs))
         if (!visualReady) {
             Log.i(
                 "RecognitionRevealHandoff",

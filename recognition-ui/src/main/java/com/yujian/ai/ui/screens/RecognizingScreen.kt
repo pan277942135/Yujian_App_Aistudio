@@ -1567,7 +1567,7 @@ fun RecognitionProcessingScene(
                 val fishPathReady = latestRevealDecision.value != RecognitionRevealDecisionState.FISH_FOCUS_READY ||
                     controller.fishPathSnapshotReady()
                 if (nextSceneStage == RecognitionSceneStage.ORB_RETURN && latestFinishedResult.value?.ready == true &&
-                    controller.resultVisualReady(visualNowMs) && fishPathReady && !delivered &&
+                    controller.resultHostMountReady(visualNowMs) && fishPathReady && !delivered &&
                     !handoffDispatchGate.hasAttempted() && !diagnosticStepDisplayState.value) {
                     // The adaptive beats and real model result are both ready. Result
                     // continues from this same controller frame at ORB_RETURN.
@@ -1831,7 +1831,7 @@ fun RecognitionProcessingScene(
             diagnosticSceneFrame.stage != RecognitionSceneStage.ORB_RETURN ||
             finishedResult == null || diagnosticHandoffDelivered) return@LaunchedEffect
         val result = requireNotNull(finishedResult)
-        if (result.ready && (!controller.resultVisualReady(visualNowMs) ||
+        if (result.ready && (!controller.resultHostMountReady(visualNowMs) ||
                 diagnosticSceneFrame.identity != sceneIdentity ||
                 sceneIdentity.sessionId != recognitionSessionId ||
                 sceneIdentity.attemptId != recognitionAttemptId ||

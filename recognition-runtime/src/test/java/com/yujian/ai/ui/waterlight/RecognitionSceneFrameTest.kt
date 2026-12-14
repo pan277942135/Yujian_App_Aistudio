@@ -220,13 +220,13 @@ class RecognitionSceneFrameTest {
         playback.onRevealDecisionReady(identity)
         playback.onOrbAnchorAvailable(true, identity)
         playback.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 2L)
-        assertTrue(playback.resultVisualReady(2L))
+        assertTrue(playback.resultHostMountReady(2L))
         val frame = playback.currentFrame(identity, 200L, 15L)
         assertEquals(RecognitionSceneStage.ORB_RETURN, frame.stage)
         assertEquals(identity, frame.identity)
         assertEquals(15L, frame.geometryVersion)
         playback.beginStepPreview(RecognitionSceneStage.ORB_TO_NAME, 201L)
-        assertFalse(playback.resultVisualReady(201L))
+        assertFalse(playback.resultHostMountReady(201L))
     }
 
     @Test fun resultHandoffEventsRejectStaleAttemptAndPrematureHostAttachment() {
