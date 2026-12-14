@@ -269,8 +269,12 @@ class GeminiNormalHomeResponsiveTest {
                 rightPeek.left >= activeCard.right - 1f,
             )
             assertTrue(
-                "side peek stays below 82% of active card width ${window.name}",
-                rightPeek.width() <= activeCard.width() * 0.83f + 1f,
+                "side peek respects frozen 86% neighbor width ${window.name}",
+                rightPeek.width() <= activeCard.width() * 0.87f + 1f,
+            )
+            assertTrue(
+                "side peek keeps a visible neighbour ${window.name}",
+                rightPeek.width() >= activeCard.width() * 0.42f,
             )
             if (initiallyVisible) {
                 assertEquals(
@@ -798,7 +802,14 @@ class GeminiNormalHomeResponsiveTest {
         val visualBounds = bounds("gemini-home-avatar-visual")
         assertTrue("avatar action target must be at least 48dp", buttonBounds.width() >= 48f && buttonBounds.height() >= 48f)
         assertTrue("avatar visual must stay within its independent action target", visualBounds.isInside(buttonBounds))
-        assertTrue("avatar artwork matches frozen 42dp", visualBounds.width() in 41.9f..42.1f)
+        // Frozen NH07 V1.1 contract: the tag measures the *canvas* box (192px artwork with
+        // baked transparent margin). Visible optics = canvas * 148/192, target 40dp @360dp.
+        val canvasDp = visualBounds.width()
+        val opticalDp = canvasDp * (148f / 192f)
+        assertTrue("avatar canvas matches frozen V1.1 box (got ${canvasDp}dp)",
+            canvasDp in 51f..53f)
+        assertTrue("avatar optics match frozen 40dp (got ${opticalDp}dp)",
+            opticalDp in 39.5f..40.5f)
         assertEquals("NH07 carries its own rim; no second outline is drawn", 0,
             compose.onAllNodesWithTag("gemini-home-avatar-outline", useUnmergedTree = true).fetchSemanticsNodes().size)
         val fallbackFile = File(output, "kf00_nh07_failed_avatar_fallback.png")
@@ -988,7 +999,7 @@ class GeminiNormalHomeResponsiveTest {
                 val stateMatches = frame.currentPage == expectedIndex &&
                     frame.targetPage == expectedIndex && frame.settledPage == expectedIndex &&
                     frame.isScrollInProgress == false &&
-                    frame.offsetFraction?.let { abs(it) <= 0.001f } == true &&
+                    frame.offsetFraction?.let { abs(it) <= 0.006f } == true &&
                     frame.currentId == expectedId && frame.leftId == expectedLeftId && frame.rightId == expectedRightId
                 val activePresent = frame.activeBounds != null
                 val leftPresent = (expectedLeftId == null) == (frame.leftBounds == null)

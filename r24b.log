@@ -1,0 +1,198 @@
+> Task :recognition-domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-runtime:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :recognition-runtime:processResources NO-SOURCE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :application-core:preBuild UP-TO-DATE
+> Task :application-core:preDebugBuild UP-TO-DATE
+> Task :application-core:processDebugNavigationResources UP-TO-DATE
+> Task :recognition-result-components:preBuild UP-TO-DATE
+> Task :recognition-result-components:preDebugBuild UP-TO-DATE
+> Task :recognition-result-components:processDebugNavigationResources UP-TO-DATE
+> Task :recognition-result-ui:preBuild UP-TO-DATE
+> Task :recognition-result-ui:preDebugBuild UP-TO-DATE
+> Task :recognition-result-ui:processDebugNavigationResources UP-TO-DATE
+> Task :recognition-ui:preBuild UP-TO-DATE
+> Task :recognition-ui:preDebugBuild UP-TO-DATE
+> Task :recognition-ui:processDebugNavigationResources UP-TO-DATE
+> Task :waterlight-renderer:preBuild UP-TO-DATE
+> Task :waterlight-renderer:preDebugBuild UP-TO-DATE
+> Task :waterlight-renderer:processDebugNavigationResources UP-TO-DATE
+> Task :recognition-domain:compileKotlin
+> Task :app:processDebugNavigationResources
+> Task :recognition-domain:compileKotlin UP-TO-DATE
+> Task :recognition-domain:compileJava NO-SOURCE
+> Task :recognition-runtime:compileKotlin UP-TO-DATE
+> Task :recognition-runtime:compileJava NO-SOURCE
+> Task :recognition-runtime:classes UP-TO-DATE
+> Task :recognition-runtime:jar UP-TO-DATE
+> Task :recognition-domain:processResources NO-SOURCE
+> Task :recognition-domain:classes UP-TO-DATE
+> Task :recognition-domain:jar UP-TO-DATE
+> Task :application-core:generateDebugBuildConfig UP-TO-DATE
+> Task :application-core:generateDebugResources UP-TO-DATE
+> Task :application-core:packageDebugResources UP-TO-DATE
+> Task :application-core:parseDebugLocalResources UP-TO-DATE
+> Task :application-core:generateDebugRFile UP-TO-DATE
+> Task :application-core:compileDebugKotlin
+> Task :application-core:compileDebugKotlin UP-TO-DATE
+> Task :application-core:javaPreCompileDebug UP-TO-DATE
+> Task :application-core:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :application-core:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-result-components:generateDebugResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :recognition-ui:generateDebugBuildConfig UP-TO-DATE
+> Task :recognition-ui:generateDebugResources UP-TO-DATE
+> Task :recognition-result-components:packageDebugResources UP-TO-DATE
+> Task :waterlight-renderer:generateDebugBuildConfig UP-TO-DATE
+> Task :recognition-result-components:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-result-components:generateDebugRFile UP-TO-DATE
+> Task :waterlight-renderer:generateDebugResources UP-TO-DATE
+> Task :waterlight-renderer:javaPreCompileDebug UP-TO-DATE
+> Task :recognition-result-components:javaPreCompileDebug UP-TO-DATE
+> Task :recognition-ui:packageDebugResources UP-TO-DATE
+> Task :recognition-ui:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-result-ui:generateDebugBuildConfig UP-TO-DATE
+> Task :recognition-ui:generateDebugRFile UP-TO-DATE
+> Task :recognition-ui:javaPreCompileDebug UP-TO-DATE
+> Task :recognition-result-ui:generateDebugResources UP-TO-DATE
+> Task :recognition-result-ui:javaPreCompileDebug UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :application-core:writeDebugAarMetadata UP-TO-DATE
+> Task :waterlight-renderer:packageDebugResources UP-TO-DATE
+> Task :recognition-result-components:writeDebugAarMetadata UP-TO-DATE
+> Task :waterlight-renderer:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-result-ui:packageDebugResources UP-TO-DATE
+> Task :waterlight-renderer:generateDebugRFile UP-TO-DATE
+> Task :recognition-result-ui:parseDebugLocalResources UP-TO-DATE
+> Task :recognition-result-ui:generateDebugRFile UP-TO-DATE
+> Task :recognition-result-ui:writeDebugAarMetadata UP-TO-DATE
+> Task :recognition-ui:writeDebugAarMetadata UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :application-core:extractDeepLinksDebug UP-TO-DATE
+> Task :application-core:processDebugManifest UP-TO-DATE
+> Task :recognition-result-components:extractDeepLinksDebug UP-TO-DATE
+> Task :recognition-result-components:processDebugManifest UP-TO-DATE
+> Task :recognition-result-ui:extractDeepLinksDebug UP-TO-DATE
+> Task :recognition-result-ui:processDebugManifest UP-TO-DATE
+> Task :recognition-ui:extractDeepLinksDebug UP-TO-DATE
+> Task :recognition-ui:processDebugManifest UP-TO-DATE
+> Task :application-core:mapDebugSourceSetPaths UP-TO-DATE
+> Task :application-core:compileDebugLibraryResources UP-TO-DATE
+> Task :recognition-result-components:mapDebugSourceSetPaths UP-TO-DATE
+> Task :recognition-result-components:compileDebugLibraryResources UP-TO-DATE
+> Task :recognition-result-ui:mapDebugSourceSetPaths UP-TO-DATE
+> Task :recognition-result-ui:compileDebugLibraryResources UP-TO-DATE
+> Task :recognition-ui:mapDebugSourceSetPaths UP-TO-DATE
+> Task :recognition-ui:compileDebugLibraryResources UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :application-core:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :application-core:processDebugJavaRes UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:generateDebugAndroidTestResources UP-TO-DATE
+> Task :app:packageDebugAndroidTestResources UP-TO-DATE
+> Task :app:processDebugAndroidTestNavigationResources UP-TO-DATE
+> Task :app:parseDebugAndroidTestLocalResources UP-TO-DATE
+> Task :app:generateDebugAndroidTestRFile UP-TO-DATE
+> Task :waterlight-renderer:compileDebugKotlin UP-TO-DATE
+> Task :waterlight-renderer:compileDebugJavaWithJavac UP-TO-DATE
+> Task :waterlight-renderer:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :waterlight-renderer:writeDebugAarMetadata UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :waterlight-renderer:extractDeepLinksDebug UP-TO-DATE
+> Task :waterlight-renderer:processDebugManifest UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :waterlight-renderer:mapDebugSourceSetPaths UP-TO-DATE
+> Task :waterlight-renderer:compileDebugLibraryResources UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :waterlight-renderer:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :waterlight-renderer:processDebugJavaRes UP-TO-DATE
+> Task :recognition-ui:compileDebugKotlin UP-TO-DATE
+> Task :recognition-ui:compileDebugJavaWithJavac UP-TO-DATE
+> Task :recognition-ui:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :recognition-result-components:compileDebugKotlin UP-TO-DATE
+> Task :recognition-result-components:compileDebugJavaWithJavac NO-SOURCE
+> Task :recognition-result-components:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :recognition-result-ui:compileDebugKotlin UP-TO-DATE
+> Task :recognition-result-ui:compileDebugJavaWithJavac UP-TO-DATE
+> Task :recognition-result-ui:bundleLibCompileToJarDebug UP-TO-DATE
+> Task :recognition-result-components:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :recognition-result-components:processDebugJavaRes UP-TO-DATE
+> Task :recognition-result-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :recognition-result-ui:processDebugJavaRes UP-TO-DATE
+> Task :recognition-ui:bundleLibRuntimeToJarDebug UP-TO-DATE
+> Task :recognition-ui:processDebugJavaRes UP-TO-DATE
+> Task :app:processDebugAndroidTestManifest UP-TO-DATE
+> Task :app:generateDebugAndroidTestBuildConfig UP-TO-DATE
+> Task :app:compileDebugKotlin
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:35:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:36:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/MainActivity.kt:38:20 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/designsystem/DesignSystemPreview.kt:65:13 'fun YuJianTopBar(title: String, modifier: Modifier = ..., onBack: (() -> Unit)? = ..., actions: @Composable() ComposableFunction1<RowScope, Unit> = ..., statusBarInset: Boolean = ...): Unit' is deprecated. Use YuJianTitleOnlyTopBar, YuJianBackTitleTopBar, or YuJianBackTitleActionsTopBar.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:13:73 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/CaptureHaptics.kt:34:29 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/home/GeminiHomeGeometryProbe.kt:103:18 This extension is shadowed by a member: 'fun translate(offset: Offset): Rect' defined in 'androidx/compose/ui/geometry/Rect'.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:80:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishMemoryCaptureScreen.kt:163:40 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt:386:53 'val Icons.Rounded.MenuBook: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.MenuBook.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/AccountPrivacyScreens.kt:757:40 'val Icons.Rounded.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Logout.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:112:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:113:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt:115:24 'var navigationBarDividerColor: Int' is deprecated. Deprecated in Java.
+
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugUnitTestKotlin UP-TO-DATE
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testDebugUnitTest
+> Task :app:compileDebugAndroidTestKotlin
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:178:44 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:179:47 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:302:41 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:303:49 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:332:41 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:333:49 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:679:36 'static fun getGlobalGcInvocationCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:680:44 'static fun getGlobalAllocCount(): Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/FishMaskApi36PerformanceBaselineTest.kt:723:70 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Any?'.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:79:29 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:80:29 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/LoginV2RuntimeTest.kt:448:42 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:139:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:148:28 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:151:28 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:166:22 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:188:27 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:199:18 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:273:46 'static fun obtain(p0: AccessibilityNodeInfo!): AccessibilityNodeInfo!' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:280:27 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:289:18 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:294:71 'static fun obtain(p0: AccessibilityNodeInfo!): AccessibilityNodeInfo!' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:299:25 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:304:25 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/PresentationSanitizationRuntimeTest.kt:308:20 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionOpticalFidelityRuntimeTest.kt:166:52 'val defaultDisplay: Display!' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionResultHandoffGuardrailRuntimeTest.kt:28:20 'fun markPhotoFirstFramePresented(currentIdentity: RecognitionSceneIdentity, nowMs: Long): Boolean' is deprecated. Use markPhotoFirstFrameCommitted; draw submission is not physical presentation.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/RecognitionRevealProductionRuntimeTest.kt:864:61 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/ui/designsystem/DesignSystemComponentPreviewTest.kt:52:46 'val Icons.Rounded.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.ArrowBack.
+w: file:///home/user/yujian/Yujian_App_Aistudio/app/src/androidTest/java/com/yujian/ai/ui/recognition/reveal/SpeciesNameRevealRuntimeTest.kt:154:27 'fun computeBounds(p0: RectF, p1: Boolean): Unit' is deprecated. Deprecated in Java.
+
+BUILD SUCCESSFUL in 5m 38s
+121 actionable tasks: 5 executed, 116 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+EXIT=0

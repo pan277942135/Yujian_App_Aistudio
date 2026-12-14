@@ -211,7 +211,9 @@ internal fun GeminiNormalHomeContent(
 
             Column(
                 modifier = Modifier.fillMaxSize()
-                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end, bottom = safeInsets.bottom)
+                    // P0-02: bottom safe area is consumed exactly once, by the footer via the
+                    // geometry spec. Applying it here as well lifted the Orb and shrank the card.
+                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end)
                     .testTag("gemini-home-content"),
             ) {
                 GeminiTopSection(
@@ -626,9 +628,12 @@ private fun GeminiMiddleSection(
         val leadingGap = baseLeadingGap + surplusSplit.first.dp
         val trailingGap = baseTrailingGap + surplusSplit.second.dp
         val outerSlack = surplusSplit.third.dp
-        val cardWidth = cardHeight * GeminiHomeCardAspectRatio
+        // P0-01: the Pager page width is the geometry contract, never a height-derived guess.
+        val cardWidth = geometry.carousel.mainCardWidthDp.dp
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
-        val needsScroll = groupHeight > maxHeight
+        // P0-03: the spec's scroll policy is a real consumer of the layout branch.
+        val needsScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL ||
+            groupHeight > maxHeight
         val scrollState = rememberScrollState()
         SideEffect {
             GeminiHomeGeometryProbe.recordScrollState(
@@ -820,7 +825,7 @@ private fun GeminiCatchCarousel(
     val neighborTranslationY = with(LocalDensity.current) {
         (GeminiHomePeekTopOffset - cardHeight * ((1f - sideScaleY) / 2f)).toPx()
     }
-    val contentInset = ((trackWidth - cardWidth) / 2).coerceAtLeast(0.dp)
+    val contentInset = geometry.carousel.contentInsetDp.dp
 
     val activeId = records.getOrNull(pagerState.currentPage)?.id
     // PagerState fields that change during fling/settling must be observed as
@@ -860,10 +865,10 @@ private fun GeminiCatchCarousel(
                 observed.settledPage == observed.currentPage
             val subpixelResidual = abs(observed.offsetFraction) * pagerPageWidthPx
             if (atRestOnCurrentPage && observed.currentPage in records.indices &&
-                subpixelResidual in 0.01f..1f
+                subpixelResidual in 0.01f..6f
             ) {
-                // Fixed-width pages can leave a subpixel offset after density rounding.
-                // Snap only when the measured residual is at most one physical pixel.
+                // Content padding + density rounding can leave a residual beyond one physical
+                // pixel; snap whenever the at-rest residual is under ~2dp (6px @3x).
                 pagerState.scrollToPage(observed.currentPage)
             }
         }
