@@ -283,15 +283,23 @@ private class WaterWorldProductionTextureView(
 
     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
         hostResumed = false
+        if (released.get()) {
+            if (surfaceTextureRef === surfaceTexture) surfaceTextureRef = null
+            // The host is already releasing; let TextureView release this SurfaceTexture.
+            return true
+        }
         notifyLegacyFallbackRequired("SURFACE_DESTROYED")
         glHandler.removeCallbacks(frameLoop)
         renderLoopQueued = false
-        surfaceTextureRef = null
         val cleanupPosted = glHandler.post {
             releaseEgl()
             runCatching { surfaceTexture.release() }
+            if (surfaceTextureRef === surfaceTexture) surfaceTextureRef = null
         }
-        if (!cleanupPosted) runCatching { surfaceTexture.release() }
+        if (!cleanupPosted) {
+            runCatching { surfaceTexture.release() }
+            if (surfaceTextureRef === surfaceTexture) surfaceTextureRef = null
+        }
         // TextureView callbacks run on the UI thread. Release asynchronously and retain ownership
         // here so a slow GL teardown cannot block photo/recognition state transitions.
         return false
@@ -303,10 +311,20 @@ private class WaterWorldProductionTextureView(
         if (!released.compareAndSet(false, true)) return
         hostResumed = false
         stagingExecutor.shutdownNow()
-        glHandler.post {
-            glHandler.removeCallbacksAndMessages(null)
+        glHandler.removeCallbacks(frameLoop)
+        val cleanupPosted = glHandler.post {
+            glHandler.removeCallbacks(frameLoop)
             releaseEgl()
+            val texture = surfaceTextureRef
+            surfaceTextureRef = null
+            runCatching { texture?.release() }
             emit("TAB3_HOST_RELEASED", mapOf("frameSequence" to frameSequence))
+            glThread.quitSafely()
+        }
+        if (!cleanupPosted) {
+            val texture = surfaceTextureRef
+            surfaceTextureRef = null
+            runCatching { texture?.release() }
             glThread.quitSafely()
         }
     }
