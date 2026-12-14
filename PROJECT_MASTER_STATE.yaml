@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 72937f424a50fc72f851f80a979f55826fc8cd88
+  execution_baseline_sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,16 +134,17 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 72937f424a50fc72f851f80a979f55826fc8cd88
+    sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
     round_03:
-      source_sha: 72937f424a50fc72f851f80a979f55826fc8cd88
+      source_sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
       parent_sha: 6603b21610ede91d2f5709f6fbb64c3386fcbabb
-      android_ci_run_id: 49274263462
-      android_ci_status: IN_PROGRESS_EXACT_FIX_SOURCE
+      android_ci_run_id: 49276095182
+      android_ci_status: IN_PROGRESS_GLYPH_EVENT_SCOPE_FIX
       local_gradle: NOT_RUN_NETWORK_BLOCKED
-      prior_compile_failure_run_id: 49271693709
-      prior_compile_failure_source_sha: e1c26310b6721fe2c5c5c89b6703c1cd63eb7445
-      admission_before_source_sync_run_id: 49274263430
+      prior_compile_failure_run_id: 49274263462
+      prior_compile_failure_source_sha: 72937f424a50fc72f851f80a979f55826fc8cd88
+      prior_compile_failure_summary: RECOGNITION_UI_CALLBACK_OUTSIDE_OWNING_SCENE_SCOPE
+      admission_before_source_sync_run_id: 49276095191
       admission_before_source_sync_status: FAIL_SOURCE_SYNC_PENDING_EXPECTED
     admission: CONTROL_PLANE_ADMISSION=PASS_RUN_49258487006
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
@@ -318,7 +319,7 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: 72937f424a50fc72f851f80a979f55826fc8cd88
+  exact_head: 4a892d990518fd19aac78acd4adbc381ab24b7d5
   status: RUNNING
   stage: ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW
 blockers:
@@ -410,11 +411,11 @@ next_actions:
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
   owner: Work
   status: IN_PROGRESS
-  action: Round 03 fix source 72937f424a50fc72f851f80a979f55826fc8cd88 is committed to Main and Android CI run 49274263462 is running on the exact source. The prior exact-source Admission run 49274915649 failed solely because no Project Master next_action had status READY. Add a READY action for the Round 03 ChatGPT code review, synchronize that state-only correction, then rerun Admission without rerunning Android CI. Submit exact diff/test evidence for review before Round 04; Huawei validation remains deferred until Round 04.
+  action: Round 03 source 4a892d990518fd19aac78acd4adbc381ab24b7d5 moves the Glyph runtime event state machine into RecognitionProcessingScene, its owning scope, and makes RecognitionPhoto forward the callback. Android CI run 49276095182 is running on this exact source. The prior source run 49274263462 failed at recognition-ui compilation because the handler referenced state outside its composable scope; dependent tests/build/lint were skipped. Synchronize source pointers and pass exact-source Admission, then submit the source and CI evidence for ChatGPT review before Round 04. Huawei validation remains deferred.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_CHATGPT_REVIEW
   owner: ChatGPT
   status: READY
-  action: Review the Round 03 production Glyph Runtime source after exact Android CI run 49274263462 completes. Check 15 classifier-backed SpeciesIdentity mappings, continuous Orb host ownership across early Result mount, strict attempt-scoped PixelCopy receipts, Result readiness persistence, and evidence export. Return REVIEW_PASS or specific blocking findings; do not authorize Round 04 until PASS.
+  action: Review the Round 03 production Glyph Runtime source after exact Android CI run 49276095182 completes. Check 15 classifier-backed SpeciesIdentity mappings, continuous Orb host ownership across early Result mount, strict attempt-scoped PixelCopy receipts, Result readiness persistence, and evidence export. Return REVIEW_PASS or specific blocking findings; do not authorize Round 04 until PASS.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED

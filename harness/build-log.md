@@ -930,3 +930,10 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Exact-source Admission run 49274915649 on checkpoint 391614f439703346a6da28a6caad265254c73ba4 reached Project Master validation and failed on its sole reported condition: `at least one next_action must be READY`. The Round 03 product/source pointers were synchronized; this is a control-plane queue-state issue, not a product-code failure.
 - Added a READY action for the required Round 03 ChatGPT source review, which remains gated on exact Android CI run 49274263462. This metadata-only correction does not change product inputs and does not justify rerunning Android CI.
 - Next: commit the state-only correction with CI skipped, dispatch Admission against the new exact checkpoint, and review the unchanged product source once run 49274263462 completes.
+
+## 2026-12-14 — Round 03 Glyph handler scope fix
+
+- Android CI run 49274263462 on source 72937f424a50fc72f851f80a979f55826fc8cd88 resolved the Water World renderer compile errors but then failed at `:recognition-ui:compileDebugKotlin`: the Glyph runtime event handler had been nested in `RecognitionPhoto` while reading and updating `RecognitionProcessingScene` state (`sceneIdentity`, controller, evidence recorder, readiness and dissolve acceptance).
+- Source commit 4a892d990518fd19aac78acd4adbc381ab24b7d5 moves the unchanged identity/species/path/proof acceptance state machine to the owning `RecognitionProcessingScene` call site and passes it into `RecognitionPhoto`; the photo composable now forwards the callback into the persistent Orb host. Local Git blob identity matches the pushed file, and `git diff --check` passes.
+- Exact-source Android CI Run 49276095182 is in progress. Push Admission Run 49276095191 failed before source-pointer sync as expected; previous state-checkpoint Admission 49275455766 passed. State-only synchronization and a single exact-source Admission rerun are next.
+- Local Gradle remains `NOT_RUN_NETWORK_BLOCKED`; no repeated download was attempted. API36 and Huawei runtime remain `NOT_RUN`/deferred to Round 04. No intermediate APK is delivered.
