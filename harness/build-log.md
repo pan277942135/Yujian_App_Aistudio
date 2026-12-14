@@ -1,5 +1,14 @@
 # Branch-local Work Build Log
 
+## 2026-12-14 — Round 02 RETURN timeout bounded fallback
+
+- Refreshed canonical `main` at `88ee37aa44b57b8346393bc77a21617392e7514a`; verified the previous Round 02 source `b932c662cb3dd99e0ef37b958395058c42be7fe3` and current checkpoint product inputs match. Reused Android CI Run `49234514877` and Admission Run `49234514991` only as baseline evidence; Android CI Run `49234025162` is the prior exact product-source result. None of these runs validates the new patch.
+- Root cause: the RETURN_RENDER deadline recorded `RETURN_RENDER_TIMEOUT` without advancing the controller to a terminal failure, so a missing Result-canvas receipt could hold the production attempt at `ORB_RETURN` without bound. The prior direct-result regression test asserted that indefinite wait.
+- Product source `ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa` now terminates only the matching `ORB_RETURN` timeout into the existing static-result fallback. It emits no synthetic draw receipt or RETURN event; terminal-attempt late receipts/events are rejected. The Result-host readiness API is named `resultHostMountReady` and remains explicitly distinct from RETURN completion and Result transaction completion.
+- Added/updated normal, stale-Attempt, late receipt/event, no-receipt timeout, and no-Mask static-result/attached-but-incomplete transaction assertions. `git diff --check` and pre-fix exact-Main local control-plane Admission passed. Local Gradle tests are `NOT_RUN`: no system Gradle is installed; Gradle 9.3.1 cache has only a zero-byte `.part` from the prior network-blocked download. No repeat download was attempted.
+- Exact-source Android CI and Admission for the final state checkpoint: pending. Device/API36 evidence remains `NOT_RUN`, deferred to Round 04. No intermediate APK is being delivered.
+- Next action: run the one exact-Main checkpoint workflow, inspect its module test/build/lint outcomes, then perform the Round 02 code review. Only `REVIEW_PASS` permits Round 03.
+
 ## 2026-10-27 — W4 exact-SHA evidence-state and browser-gate correction
 
 - Work: `YUJIAN_PAGE_FREEZE_PIPELINE_W4_TEST_EVIDENCE_V1`; branch `work/w4-test-evidence-v1`; code candidate `9767f39723cf635cc964e85142d7ef3140e29e90`; Main `42ad0d3fef23ea6576fd43dee781d253dcc11251`.

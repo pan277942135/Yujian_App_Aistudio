@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_02_EXACT_HEAD_CI_PENDING",
+  "stage": "ROUND_02_RETURN_TIMEOUT_FIX_EXACT_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
-  "checkpoint_updated_at": "2026-12-14T15:19:26+08:00",
-  "next_action": "Run control-plane admission and Android CI on the exact Round 02 fix checkpoint. The first Android CI attempt failed at recognition-runtime tests and recognition-ui compile; the compile import and test expectations were corrected without weakening production gates. Local Gradle tests remain NOT_RUN because the Gradle 9.3.1 distribution download is network-blocked. After exact-checkpoint CI passes, ChatGPT reviews Round 02; only PASS permits Round 03. Device validation remains deferred until Round 04.",
+  "source_sha": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",
+  "checkpoint_updated_at": "2026-12-14T17:48:07+08:00",
+  "next_action": "Run one final Main checkpoint Android CI for product source ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa; reuse baseline CI 49234514877 and Admission 49234514991 only for unchanged inputs at b932c662cb3dd99e0ef37b958395058c42be7fe3. Then ChatGPT reviews Round 02; only REVIEW_PASS permits Round 03. Local Gradle tests are NOT_RUN because the Gradle 9.3.1 wrapper archive is an empty .part file after the prior blocked download; no repeated download attempted. Device validation is deferred until Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "b932c662cb3dd99e0ef37b958395058c42be7fe3",
+    "exact_head": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",
     "status": "RUNNING",
-    "stage": "ROUND_02_EXACT_HEAD_CI_PENDING"
+    "stage": "ROUND_02_RETURN_TIMEOUT_FIX_EXACT_CI_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
