@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 9aa90c47ed5798dfc931eee55d1459c18f677b79
+  execution_baseline_sha: bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 9aa90c47ed5798dfc931eee55d1459c18f677b79
+    sha: bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37
     admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
@@ -168,7 +168,11 @@ runtime_gates:
     previous_failed_android_ci_result: FAIL_COMPILE_GENERATED_BUILD_CONFIG_CONST_INITIALIZER
     prior_product_commit_admission_run_id: 49212370177
     prior_product_commit_admission_result: FAIL_SOURCE_SYNC_PENDING_BEFORE_STATE_CHECKPOINT
-    chatgpt_round_01_review: PENDING
+    chatgpt_round_01_review: PASS
+    chatgpt_round_02_review: PENDING_EXACT_CI_AND_CHATGPT_REVIEW
+    round_02_parent_sha: ffdc2a24ed1f14fd5f2942196aed8ed60ced0eca
+    round_02_android_ci_run_id: PENDING
+    round_02_android_ci_status: PENDING_EXACT_CHECKPOINT_RUN
     user_device_validation: DEFERRED_UNTIL_ROUND_04
     earlier_exact_head_admission:
       sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
@@ -290,9 +294,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: 9aa90c47ed5798dfc931eee55d1459c18f677b79
+  exact_head: bf3c4ac2de91c0bdb2eee59f5d430db33c4b0e37
   status: RUNNING
-  stage: ROUND_01_FAILURE_PATH_FIX_EXACT_CI_PENDING
+  stage: ROUND_02_EXACT_HEAD_CI_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
