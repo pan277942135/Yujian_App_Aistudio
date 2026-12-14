@@ -174,9 +174,26 @@ internal fun GeminiNormalHomeContent(
                 exactM01Exception = exactM01Exception,
             )
         }
-        val avatarSize = geminiHomeAvatarVisualSize(safeWidth.value).dp
-        val cameraOpticalSize = geminiHomeOrbOpticalSize(safeWidth.value, safeHeight.value).dp
-        val cameraVisualSize = geminiHomeCameraVisualSize(safeWidth.value, safeHeight.value).dp
+        // KF00 V2.1 R2.3: one geometry spec drives avatar, orb and carousel geometry.
+        val homeDensity = LocalDensity.current
+        val homeGeometry = remember(
+            safeWidth, safeHeight, layoutSpec, contentMaxWidth, safeInsets,
+            homeDensity.fontScale, homeDensity.density, layoutVariant,
+        ) {
+            resolveGeminiHomeGeometry(
+                safeWidthDp = safeWidth.value,
+                safeHeightDp = safeHeight.value,
+                fontScale = homeDensity.fontScale,
+                density = homeDensity.density,
+                topInsetDp = safeInsets.top.value,
+                bottomInsetDp = safeInsets.bottom.value,
+                parentContentWidthDp = minOf(safeWidth.value, contentMaxWidth.value),
+                layoutVariant = layoutVariant,
+            )
+        }
+        val avatarSize = homeGeometry.header.avatar.canvasDp.dp
+        val cameraOpticalSize = homeGeometry.orb.opticalDp.dp
+        val cameraVisualSize = homeGeometry.orb.artworkDp.dp
         // KF00 V2.1 B: the touch container must cover the whole visible sphere, so it can no
         // longer be clamped below the artwork box (72..88dp produced a ~70dp sphere).
         val cameraTouchSize = cameraVisualSize.coerceAtLeast(GeminiHomeOrbMinTouchDp.dp)
@@ -233,6 +250,7 @@ internal fun GeminiNormalHomeContent(
                     layoutSpec = layoutSpec,
                     layoutVariant = layoutVariant,
                     initialSelectedCatchId = initialSelectedCatchId,
+                    contentMaxWidth = contentMaxWidth,
                     onCatchesClick = onCatchesClick,
                     onCatchClick = onCatchClick,
                 )
@@ -526,6 +544,7 @@ private fun GeminiMiddleSection(
     layoutSpec: GeminiHomeLayoutSpec,
     layoutVariant: GeminiHomeLayoutVariant,
     initialSelectedCatchId: String?,
+    contentMaxWidth: Dp,
     onCatchesClick: () -> Unit,
     onCatchClick: (String) -> Unit,
 ) {
@@ -549,7 +568,8 @@ private fun GeminiMiddleSection(
         0.dp
     }
     val headerGap = rawHeaderGap.coerceAtLeast(0f).dp
-    val trackWidth = safeWidth.coerceAtMost(560.dp)
+    // Measured content container width (not the window): the pager's only geometry input.
+    val trackWidth = minOf(safeWidth, contentMaxWidth).coerceAtMost(560.dp)
     val desiredCardWidth = geminiHomeCardWidth(trackWidth.value, layoutSpec).dp
     val desiredCardHeight = (desiredCardWidth / GeminiHomeCardAspectRatio)
         .coerceAtMost(layoutSpec.maxCardHeight)
@@ -583,16 +603,18 @@ private fun GeminiMiddleSection(
         } else {
             desiredCardHeight
         }
-        val surplusGapAddition = if (layoutSpec.contentFirstSizing) {
-            geminiHomeEqualSurplusGapAddition(
+        // B-05: weighted surplus split (0.42/0.58) instead of the legacy even addition.
+        val surplusSplit = if (layoutSpec.contentFirstSizing) {
+            geminiHomeWeightedSurplusSplit(
                 middleHeightDp = maxHeight.value,
-                contentHeightDp = headerHeight.value + headerGap.value + cardHeight.value,
-                baseGapBeforeDp = baseLeadingGap.value,
-                baseGapAfterDp = baseTrailingGap.value,
-            ).dp
-        } else 0.dp
-        val leadingGap = baseLeadingGap + surplusGapAddition
-        val trailingGap = baseTrailingGap + surplusGapAddition
+                contentHeightDp = headerHeight.value + headerGap.value + cardHeight.value +
+                    baseLeadingGap.value + baseTrailingGap.value,
+            )
+        } else {
+            0f to 0f
+        }
+        val leadingGap = baseLeadingGap + surplusSplit.first.dp
+        val trailingGap = baseTrailingGap + surplusSplit.second.dp
         val cardWidth = cardHeight * GeminiHomeCardAspectRatio
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
         val needsScroll = groupHeight > maxHeight
@@ -662,6 +684,7 @@ private fun GeminiMiddleSection(
                     runtimeAssets = runtimeAssets,
                     layoutVariant = layoutVariant,
                     initialSelectedCatchId = initialSelectedCatchId,
+                    contentMaxWidth = contentMaxWidth,
                     onCatchClick = onCatchClick,
                 )
             }
@@ -761,6 +784,7 @@ private fun GeminiCatchCarousel(
     runtimeAssets: GeminiNormalHomeRuntimeAssets?,
     layoutVariant: GeminiHomeLayoutVariant,
     initialSelectedCatchId: String?,
+    contentMaxWidth: Dp,
     onCatchClick: (String) -> Unit,
 ) {
     val pageCount = records.size
@@ -770,10 +794,15 @@ private fun GeminiCatchCarousel(
             .takeIf { initialSelectedCatchId != null && it >= 0 } ?: 0
     }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
-    val trackWidth = safeWidth.coerceAtMost(560.dp)
+    // B-04: measured content container width, never the window width.
+    val trackWidth = minOf(safeWidth, contentMaxWidth).coerceAtMost(560.dp)
     val pageSpacing = clampDp(trackWidth.value * 0.025f, 8f, 12f)
     val neighborWidth = (if (layoutVariant == GeminiHomeLayoutVariant.ADAPTIVE_V2) {
-        geminiHomeNeighborWidthAdaptiveV2(trackWidth.value, cardWidth.value, pageSpacing.value)
+        geminiHomeNeighborCardWidthForVisibleRatio(
+            trackWidthDp = trackWidth.value,
+            mainCardWidthDp = cardWidth.value,
+            pageSpacingDp = pageSpacing.value,
+        )
     } else {
         geminiHomeNeighborWidth(trackWidth.value, cardWidth.value, pageSpacing.value)
     }).dp

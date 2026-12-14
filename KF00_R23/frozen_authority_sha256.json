@@ -1,0 +1,14 @@
+{
+  "design/high-fidelity/kf00-home-v2.1/design/kf00_layout.json": "9e4cd0aed487712a34c16e70684dd00a184046fec1a98abbffb018cd98dd7d76",
+  "design/high-fidelity/kf00-home-v2.1/design/responsive_rules.json": "3626dd50c96b69ebdcaeefbb027e615e39b4ff261a8f7b90966e6eb7922e1ac0",
+  "design/high-fidelity/kf00-home-v2.1/design/dimension_tokens.json": "MISSING",
+  "design/high-fidelity/kf00-home-v2.1/android-handoff/integration_spec.md": "66e386e307b5373bb277ccc6d2c4e67650b5770d468c1b912a625ff0df1e05d5",
+  "design/high-fidelity/kf00-home-v2.1/asset_mapping.json": "MISSING",
+  "design/high-fidelity/kf00-home-v2.1/source/source_asset_manifest.json": "972c92748a086987f71dbf7cf014203a8afb5043e78a4bc0955f6912adbeea2f",
+  "design/pages/home/normal_home/07_avatar_states/README.md": "a2108226ef0382fb583b1fc2acb39e79cd52e5b26eafc8ddd1ce15247537b325",
+  "design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1_1.json": "6027675557f1f577317ac3aa431ebd96d02f8628df141171b417c3432c23e021",
+  "design/pages/home/normal_home/Page_Resource_Binding_V1.json": "b7f47f53113b4a3cf668b551ae9033a135ed7fc87b6e19465445b6276fb26d9c",
+  "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2",
+  "recognition-ui/src/main/res/drawable-nodpi/ai_orb_camera_activated_v1.webp": "f8114d5d6d1b2211ce3527e849b07ed9434d8d102f88b247bac28aa2eaea870a",
+  "KF00_B/orb_optical_geometry.json": "94b29f83278b6c4fd1b554fd2babaea3ffa558edfee80bbe53fba29d94061139"
+}
