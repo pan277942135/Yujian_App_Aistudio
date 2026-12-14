@@ -854,3 +854,10 @@
 - The previous photo Orb overlay paused its GL loop during model inference. The Water World host now retains first-frame readiness and freezes after the first frame while inference is active, then resumes animation for RESULT/FAILURE; detector/classifier/SlimSAM code and state flow remain untouched.
 - TextureView destroy/release no longer blocks the UI thread on CountDownLatch. EGL/SurfaceTexture cleanup runs asynchronously. Renderer ownership is assigned before initialization so partial GL initialization failures can release allocated resources; first-frame callbacks are tied to the still-active SurfaceTexture.
 - Added a CPU unit assertion for the authored Orb geometry mapping. Exact-source Android CI run `49214029685` is queued; the prior candidate run `49212813813` was active when this correction was committed. No device validation or intermediate APK handoff occurred.
+
+
+## 2026-12-14 — Round 01 generated DEBUG flag compile fix
+
+- Exact source candidate `7830a8b5aa2364a0ad5513c338c5900cb69dfb89` in Android CI run `49212813813` compiled past `BUILD_REVISION` but still failed at `BuildConfig.kt:8:32`: Kotlin does not accept AGP-generated Java `BuildConfig.DEBUG` as a `const` initializer either. Unit tests and all build/package steps were skipped.
+- Code commit `f6f70a32025b9b33a88ee9bbeb913a603278e04f` changes only the compatibility alias from `const val DEBUG` to `val DEBUG` and restores the file's final newline. The generated BuildConfig source and project versions remain unchanged.
+- Exact-source Android CI run `49214571115` is pending. Round 01 remains active; no intermediate APK is delivered and no user installation is requested.
