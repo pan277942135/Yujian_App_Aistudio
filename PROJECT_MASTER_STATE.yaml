@@ -410,12 +410,12 @@ next_actions:
   action: Round 02 source ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa passed exact-checkpoint Android CI 49258486908 and Admission 49258487006 on d2dca2561138b291e7183d60d39252a79cada93e; ChatGPT reviewed same-Attempt Mask/FishPath/return receipts, gold-before-return ordering, and bounded no-receipt static fallback and returned REVIEW_PASS.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
   owner: Work
-  status: IN_PROGRESS
-  action: Round 03 source 4a892d990518fd19aac78acd4adbc381ab24b7d5 moves the Glyph runtime event state machine into RecognitionProcessingScene, its owning scope, and makes RecognitionPhoto forward the callback. Android CI run 49276095182 is running on this exact source. The prior source run 49274263462 failed at recognition-ui compilation because the handler referenced state outside its composable scope; dependent tests/build/lint were skipped. Synchronize source pointers and pass exact-source Admission, then submit the source and CI evidence for ChatGPT review before Round 04. Huawei validation remains deferred.
+  status: READY
+  action: Synchronize product source ace2d96790639ffedcdea7f15d3357875b74c92d and Android CI run 49279830986 PASS into the state-only checkpoint, then run exact-source Control Plane Admission on that checkpoint. Do not rerun Android CI for this metadata-only commit. Round 04 remains blocked on ChatGPT REVIEW_PASS.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_CHATGPT_REVIEW
   owner: ChatGPT
-  status: READY
-  action: Review the Round 03 production Glyph Runtime source after exact Android CI run 49276095182 completes. Check 15 classifier-backed SpeciesIdentity mappings, continuous Orb host ownership across early Result mount, strict attempt-scoped PixelCopy receipts, Result readiness persistence, and evidence export. Return REVIEW_PASS or specific blocking findings; do not authorize Round 04 until PASS.
+  status: WAITING
+  action: Review Round 03 only after exact-source Admission passes. Check 15 classifier-backed SpeciesIdentity mappings, continuous Orb host ownership across early Result mount, attempt-scoped PixelCopy receipts, Result readiness persistence, runtime failure fallback, and evidence export. Return REVIEW_PASS or blocking findings; do not authorize Round 04 until PASS.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED

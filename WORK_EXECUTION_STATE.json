@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW",
+  "stage": "ROUND_03_IMPLEMENTED_CI_PASS_AWAITING_EXACT_ADMISSION_AND_CHATGPT_REVIEW",
   "status": "VALIDATING",
-  "source_sha": "4a892d990518fd19aac78acd4adbc381ab24b7d5",
-  "checkpoint_updated_at": "2026-12-14T19:31:43.286+08:00",
-  "next_action": "Round 03 source 4a892d990518fd19aac78acd4adbc381ab24b7d5 moves the Glyph runtime event state machine into RecognitionProcessingScene, its owning scope, and makes RecognitionPhoto forward the callback. Exact-source Android CI run 49276095182 is in progress. The prior source run 49274263462 failed at recognition-ui compilation because the event handler was nested in RecognitionPhoto but referenced RecognitionProcessingScene state; its later tests/build/lint were skipped. Synchronize source pointers, run exact-source Admission, then complete ChatGPT source review after CI. Continue Round 04 only after REVIEW_PASS; keep API36/Huawei validation deferred.",
+  "source_sha": "ace2d96790639ffedcdea7f15d3357875b74c92d",
+  "checkpoint_updated_at": "2026-12-14T20:12:46+08:00",
+  "next_action": "Round 03 product source ace2d96790639ffedcdea7f15d3357875b74c92d passed exact-source Android CI run 49279830986. Synchronize this source/CI evidence in a state-only checkpoint, run exact-source Control Plane Admission on that checkpoint, then complete ChatGPT source review. Round 04 remains gated on REVIEW_PASS; Huawei validation remains deferred until Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "4a892d990518fd19aac78acd4adbc381ab24b7d5",
+    "exact_head": "ace2d96790639ffedcdea7f15d3357875b74c92d",
     "status": "VALIDATING",
-    "stage": "ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW"
+    "stage": "ROUND_03_IMPLEMENTED_CI_PASS_AWAITING_EXACT_ADMISSION_AND_CHATGPT_REVIEW"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜四轮连续开发 V1.3｜复用当前绿证据 × 当轮快速修测 × ChatGPT 逐轮审核 × 最终一次华为验收",
@@ -3163,6 +3163,30 @@
       "pre_sync_admission_status": "FAIL_SOURCE_SYNC_PENDING_EXPECTED",
       "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
       "huawei_device": "DEFERRED_UNTIL_ROUND_04"
+    },
+    "round_03_latest_candidate": {
+      "source_sha": "ace2d96790639ffedcdea7f15d3357875b74c92d",
+      "parent_sha": "f36c874ac4262c6a98b314d7233eb299ac4579c9",
+      "scope": "Round 03 production Glyph Runtime with explicit child host inputs, same-Attempt evidence directory propagation, and failed Glyph host release on static Result fallback.",
+      "changed_files_in_final_fix": 2,
+      "android_ci_run_id": 49279830986,
+      "android_ci_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49279830986",
+      "android_ci_status": "PASS",
+      "tests": "all source module unit-test task group PASS; Camera runtime harness contract tests PASS; :app:lintDebug PASS; :app:assembleDebug PASS; :app:assembleDebugAndroidTest PASS; Release Kotlin compile PASS.",
+      "packaged_apk_sha256": "cf498cc5a3ae149a2de99945fad06914e7068f6673047d79f64a2b670e05edd5",
+      "packaged_apk_provenance": "FULL_SURFACE_APK_BUNDLE_PASS; Build SHA ace2d96790639ffedcdea7f15d3357875b74c92d; internal CI artifact only, not delivered for user installation.",
+      "artifacts": {
+        "debug_artifact_id": 16747519638,
+        "debug_artifact_zip_bytes": 207467588,
+        "debug_artifact_zip_sha256": "51ea70bae225b959933678df850a52485727a950b66a27ba67523bdd68c6e28e",
+        "full_surface_artifact_id": 16749362052,
+        "full_surface_artifact_zip_bytes": 207467890,
+        "full_surface_artifact_zip_sha256": "ba45637222b85511063901dce76c66c324e20e72734fc5203902f6acfc6ae337",
+        "compiler_diagnostics_artifact_id": 16749027209
+      },
+      "local_gradle": "NOT_RUN_NETWORK_BLOCKED",
+      "api36_runtime": "NOT_RUN_SKIPPED",
+      "huawei_device": "DEFERRED_UNTIL_ROUND_04"
     }
   },
   "round_01_compile_fix_02": {
@@ -3201,20 +3225,36 @@
   },
   "active_round": {
     "round": "ROUND_03",
-    "code_commit_sha": "4a892d990518fd19aac78acd4adbc381ab24b7d5",
+    "code_commit_sha": "ace2d96790639ffedcdea7f15d3357875b74c92d",
     "base_sha": "6603b21610ede91d2f5709f6fbb64c3386fcbabb",
-    "android_ci_run_id": 49276095182,
-    "android_ci_status": "IN_PROGRESS_GLYPH_EVENT_SCOPE_FIX",
-    "admission_before_source_sync_run_id": 49276095191,
+    "android_ci_run_id": 49279830986,
+    "android_ci_status": "PASS",
+    "android_ci_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49279830986",
+    "admission_before_source_sync_run_id": 49279831100,
     "admission_before_source_sync_status": "FAIL_SOURCE_SYNC_PENDING_EXPECTED",
-    "targeted_tests": "Local Gradle NOT_RUN_NETWORK_BLOCKED; Android CI run 49276095182 in progress at exact source. Prior run 49274263462 failed only at recognition-ui compilation; dependent tests/build/lint were skipped.",
-    "chatgpt_review": "PENDING_EXACT_SOURCE_CI_AND_CODE_AUDIT",
+    "exact_source_admission": "PENDING_STATE_CHECKPOINT",
+    "targeted_tests": "GitHub Android CI PASS: all source-module unit test task group, Camera runtime harness contract tests, Debug APK, AndroidTest APK compile, packaged asset/tensor/raster checks, Android lint, Release Kotlin compile. Local Gradle NOT_RUN_NETWORK_BLOCKED.",
+    "chatgpt_review": "WAITING_EXACT_SOURCE_ADMISSION_AND_CODE_AUDIT",
     "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
-    "admission_state_checkpoint_run_id": 49275455766,
-    "admission_state_checkpoint_status": "PASS_PREVIOUS_EXACT_SOURCE_CHECKPOINT",
-    "prior_compile_failure_run_id": 49274263462,
-    "prior_compile_failure_source_sha": "72937f424a50fc72f851f80a979f55826fc8cd88",
-    "prior_compile_failure_summary": "recognition-ui compile unresolved Glyph handler references because the callback was nested in RecognitionPhoto while using RecognitionProcessingScene state"
+    "prior_compile_failures": [
+      {
+        "run_id": 49276095182,
+        "source_sha": "4a892d990518fd19aac78acd4adbc381ab24b7d5",
+        "summary": "recognition-ui compilation failed because RecognitionPhoto referenced RecognitionProcessingScene-owned finishedResult, sceneIdentity, and Evidence recorder."
+      },
+      {
+        "run_id": 49278105682,
+        "source_sha": "f36c874ac4262c6a98b314d7233eb299ac4579c9",
+        "summary": "recognition-ui compilation still had unresolved sceneIdentity and recognitionEvidenceRecorder references in RecognitionPhoto; dependent tests/build/lint were skipped."
+      }
+    ],
+    "current_fix_summary": "ace2d967 passes session/attempt/image/photo hash and Evidence directory into RecognitionPhoto explicitly, and releases the failed persistent Glyph host when static Result fallback commits.",
+    "previous_compile_failure_run_id": 49278105682,
+    "previous_compile_failure_source_sha": "f36c874ac4262c6a98b314d7233eb299ac4579c9",
+    "previous_compile_failure_summary": "RecognitionPhoto host construction referenced parent RecognitionProcessingScene sceneIdentity and Evidence state outside the child scope; the current commit passes those host inputs explicitly.",
+    "pre_sync_admission_run_id": 49279831100,
+    "prior_admission_state_checkpoint_run_id": 49275455766,
+    "prior_admission_state_checkpoint_status": "PASS_PREVIOUS_EXACT_SOURCE_CHECKPOINT"
   },
   "round_02_review": {
     "product_source_sha": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",
