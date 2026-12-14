@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW",
   "status": "VALIDATING",
-  "source_sha": "e1c26310b6721fe2c5c5c89b6703c1cd63eb7445",
-  "checkpoint_updated_at": "2026-12-14T19:07:40+08:00",
-  "next_action": "Round 03 production source e1c26310b6721fe2c5c5c89b6703c1cd63eb7445 is committed to Main. Reuse its in-progress Android CI run 49271693709; synchronize only the Work/Project exact-source pointers, run exact-source Admission, then complete the ChatGPT code review. Continue Round 04 only after REVIEW_PASS. Keep Huawei device validation deferred until Round 04.",
+  "source_sha": "72937f424a50fc72f851f80a979f55826fc8cd88",
+  "checkpoint_updated_at": "2026-12-14T19:21:50.454+08:00",
+  "next_action": "Round 03 compile-fix source 72937f424a50fc72f851f80a979f55826fc8cd88 is committed to Main. Reuse exact-source Android CI run 49274263462; synchronize Work/Project pointers, dispatch exact-source Admission, then complete the Round 03 ChatGPT code review. The prior e1c2631 CI run 49271693709 failed at waterlight-renderer compilation because mask-render timing fields were referenced but absent; 72937f424a50fc72f851f80a979f55826fc8cd88 adds request-scoped monotonic timing around the actual mask draw. Continue Round 04 only after REVIEW_PASS. Keep API36/Huawei validation deferred to Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "e1c26310b6721fe2c5c5c89b6703c1cd63eb7445",
+    "exact_head": "72937f424a50fc72f851f80a979f55826fc8cd88",
     "status": "VALIDATING",
     "stage": "ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW"
   },
@@ -3201,14 +3201,14 @@
   },
   "active_round": {
     "round": "ROUND_03",
-    "code_commit_sha": "e1c26310b6721fe2c5c5c89b6703c1cd63eb7445",
+    "code_commit_sha": "72937f424a50fc72f851f80a979f55826fc8cd88",
     "base_sha": "6603b21610ede91d2f5709f6fbb64c3386fcbabb",
-    "android_ci_run_id": 49271693709,
-    "android_ci_status": "IN_PROGRESS_SOURCE_COMMIT",
-    "admission_before_source_sync_run_id": 49271693661,
+    "android_ci_run_id": 49274263462,
+    "android_ci_status": "IN_PROGRESS_EXACT_FIX_SOURCE",
+    "admission_before_source_sync_run_id": 49274263430,
     "admission_before_source_sync_status": "FAIL_SOURCE_SYNC_PENDING_EXPECTED",
-    "targeted_tests": "LOCAL_NOT_RUN_NETWORK_BLOCKED; exact-source Android CI in progress",
-    "chatgpt_review": "PENDING_EXACT_SOURCE_CI_AND_CODE_AUDIT",
+    "targeted_tests": "Local Gradle NOT_RUN_NETWORK_BLOCKED; Android CI run 49274263462 in progress at exact fix source. Prior source run 49271693709 failed renderer compile; tests/build/lint after compile were skipped.",
+    "chatgpt_review": "PENDING_EXACT_FIX_SOURCE_CI_AND_CODE_AUDIT",
     "user_device_validation": "DEFERRED_UNTIL_ROUND_04"
   },
   "round_02_review": {

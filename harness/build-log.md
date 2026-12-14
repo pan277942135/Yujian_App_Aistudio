@@ -917,3 +917,10 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Static whitespace check `git diff --cached --check` passed. Local Gradle tests/compile are `NOT_RUN_NETWORK_BLOCKED`: Gradle Wrapper 9.3.1 download failed with `java.net.SocketException: Network is unreachable`; no repeated download attempt was made.
 - GitHub Android CI run `49271693709` is running on exact product source `e1c2631`. The push-triggered Control Plane Admission run `49271693661` failed because Work/Project exact-source pointers still referenced Round 02; this pre-sync failure is retained. A state-only checkpoint is synchronizing those pointers before the required Admission rerun.
 - API36 emulator and Huawei runtime remain `NOT_RUN`/deferred. No intermediate APK was delivered. Round 03 ChatGPT review remains pending exact CI and source audit.
+
+## 2026-12-14 — Round 03 mask-render timing compile fix
+
+- The first exact-source Android CI run on `e1c26310b6721fe2c5c5c89b6703c1cd63eb7445` (Run `49271693709`) failed at `:waterlight-renderer:compileDebugKotlin` because production code referenced `maskRenderStartNs` / `maskRenderEndNs` without fields on `TransitionMaskCaptureRequest`. Unit tests completed before the renderer compile failure; later renderer-dependent tests, assemble, lint, and APK stages were skipped.
+- Fix source `${source}` adds request-scoped monotonic timestamps around the actual `drawMask()` call; the existing PBO event and source Evidence fields now consume those measured values. GL failure handling remains fail-closed.
+- Exact-source Android CI Run `${ciRun}` is in progress. The push Admission Run `${preSyncAdmission}` failed before the Work/Project pointer sync, matching the pre-sync condition; a state-only checkpoint will update exact-source pointers before dispatching Admission.
+- Local Gradle remains `NOT_RUN_NETWORK_BLOCKED`; no repeat download was attempted. API36 and Huawei runtime remain `NOT_RUN`/deferred to Round 04. No intermediate APK is delivered. Round 03 review awaits CI and source audit.
