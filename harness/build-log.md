@@ -846,3 +846,11 @@
 - Source commit `7830a8b5aa2364a0ad5513c338c5900cb69dfb89` changes only the compatibility alias to a read-only `val`; it preserves exact-source identity via the generated BuildConfig field and adds no dependency/version/model/recognition-business change.
 - Android CI run `49212370169` is the exact-source rerun and remains pending. The push-triggered Admission run `49212370177` reported expected source-pointer drift before the state-only checkpoint; it is retained as a pre-checkpoint result.
 - Round 01 remains in progress. No Round 02 work has started; no intermediate APK is delivered and Huawei validation stays deferred until Round 04.
+
+
+## 2026-12-14 — Round 01 production geometry and lifecycle corrections
+
+- Source review found that the initial host hard-coded a 300dp square at a fixed screen offset. It did not follow the production recognition page's existing live Orb center/diameter. Commit `14432312f2d1b18e0d46826b18b11120eef8a181` now derives the scene viewport from the authored sphere-to-canvas ratio and the current recognition geometry, and maps the current photo transform into the refractive crop.
+- The previous photo Orb overlay paused its GL loop during model inference. The Water World host now retains first-frame readiness and freezes after the first frame while inference is active, then resumes animation for RESULT/FAILURE; detector/classifier/SlimSAM code and state flow remain untouched.
+- TextureView destroy/release no longer blocks the UI thread on CountDownLatch. EGL/SurfaceTexture cleanup runs asynchronously. Renderer ownership is assigned before initialization so partial GL initialization failures can release allocated resources; first-frame callbacks are tied to the still-active SurfaceTexture.
+- Added a CPU unit assertion for the authored Orb geometry mapping. Exact-source Android CI run `49214029685` is queued; the prior candidate run `49212813813` was active when this correction was committed. No device validation or intermediate APK handoff occurred.
