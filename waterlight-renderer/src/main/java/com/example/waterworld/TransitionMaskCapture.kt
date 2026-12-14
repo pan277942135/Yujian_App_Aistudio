@@ -54,6 +54,10 @@ internal data class TransitionMaskCaptureRequest(
     val captureSequence: Long = 0L,
 ) {
     @Volatile var gpuCaptureMetadata: TransitionMaskGpuCaptureMetadata? = null
+    @Volatile var maskRenderStartNs: Long = 0L
+        internal set
+    @Volatile var maskRenderEndNs: Long = 0L
+        internal set
 
     enum class MaskType {
         SOURCE_ALPHA_MASK,
@@ -488,7 +492,12 @@ internal class TransitionMaskCapture {
         GLES30.glColorMask(true, true, true, true)
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        drawMask()
+        request.maskRenderStartNs = System.nanoTime()
+        try {
+            drawMask()
+        } finally {
+            request.maskRenderEndNs = System.nanoTime()
+        }
         val drawError = GLES30.glGetError()
         check(drawError == GLES30.GL_NO_ERROR) {
             "Mask capture GL error: 0x${drawError.toString(16)}"
