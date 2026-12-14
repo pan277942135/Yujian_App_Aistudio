@@ -1403,6 +1403,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             inferenceAsset = revealSessionStore.snapshot?.inferenceAsset,
             handoffTimestampUptimeMs = nowMs,
         ) ?: return false
+        if (waterWorldOrbHostState?.attemptId == attemptId) {
+            recognitionEvidenceRecorder.recordGateDiagnostic(
+                "TAB3_GLYPH_RUNTIME_RELEASED_FOR_STATIC_RESULT",
+                mapOf("attemptId" to attemptId, "failureCode" to failureCode),
+            )
+            waterWorldOrbHostState = null
+        }
+        waterWorldGlyphT0Accepted = false
         recognitionEvidenceRecorder.recordGateDiagnostic(
             "VISUAL_GATE_DEGRADED_TO_STATIC_RESULT",
             mapOf(
