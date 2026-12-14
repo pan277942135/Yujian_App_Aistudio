@@ -1002,3 +1002,8 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 
 
 - Checkpoint follow-up found duplicate YAML keys for the two historical Round 01 CI failures. The state-only correction assigns distinct license-layout and Gradle-DSL attempt keys, then revalidates Project Master before another exact-head Admission. The duplicate-key issue is metadata-only; no product source changed.
+
+## 2026-12-14 — Round 01 state-key correction; exact-head rerun
+
+- Admission Run [49334080496](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49334080496) failed Project Master parsing because historical license-layout and Gradle-DSL CI attempts used duplicate YAML keys. The keys are now distinct; local Project Master and Work state validators pass on checkpoint c85630ac700451b674f54cdfcbf0cc41c0ee94b5.
+- The follow-up checkpoint triggers a fresh exact-head Admission and Android CI. Round 01 remains pending until both complete and the package hash/compression verifier passes.
