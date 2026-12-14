@@ -838,3 +838,11 @@
 - Android CI run `49208936112` for candidate `94eebaedb5128c6ceef3a759085fa5f47510c835` reached `:waterlight-renderer:compileDebugKotlin` and failed on `PhotoSourceDecoder.kt` unresolved `ExifInterface`; no test suite result or APK was produced after that compile error.
 - Root cause was an unused copied Tab2 renderer source closure, outside Round 01 production scope. Source commit `60b08ea016ebfe06eb632c77f816ae1a0d79bb7f` removes only `Tab2WaterWorldSceneRenderer.kt` and its isolated `PhotoSourceDecoder.kt`; no Gradle dependency/version or model/business code was changed.
 - Work and Project Master source pointers now target `60b08ea016ebfe06eb632c77f816ae1a0d79bb7f`; exact-source Android CI run `49210342391` is pending. ChatGPT Round 01 review remains pending; no later round has started and no device test has been requested.
+
+
+## 2026-12-14 — Round 01 generated BuildConfig compile fix
+
+- Exact-source Android CI run `49210494063` on candidate `60b08ea016ebfe06eb632c77f816ae1a0d79bb7f` passed resource/model/module-contract gates, then failed in `:waterlight-renderer:compileDebugKotlin`: Kotlin rejected `const val BUILD_REVISION = com.yujian.ai.waterlight.BuildConfig.SOURCE_REVISION` because the AGP generated field is not a Kotlin compile-time constant. Unit suites and all later build steps were skipped; no APK was produced.
+- Source commit `7830a8b5aa2364a0ad5513c338c5900cb69dfb89` changes only the compatibility alias to a read-only `val`; it preserves exact-source identity via the generated BuildConfig field and adds no dependency/version/model/recognition-business change.
+- Android CI run `49212370169` is the exact-source rerun and remains pending. The push-triggered Admission run `49212370177` reported expected source-pointer drift before the state-only checkpoint; it is retained as a pre-checkpoint result.
+- Round 01 remains in progress. No Round 02 work has started; no intermediate APK is delivered and Huawei validation stays deferred until Round 04.

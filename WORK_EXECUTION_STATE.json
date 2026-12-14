@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW",
+  "stage": "ROUND_01_GENERATED_BUILD_CONFIG_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
-  "checkpoint_updated_at": "2026-12-14T12:35:00+08:00",
-  "next_action": "Wait for exact-source Android CI run 49210342391 after the focused compile fix; inspect module tests, APK/lint and compile outcomes, then complete the Round 01 ChatGPT code review. Do not start Round 02 before PASS; no user install or test before Round 04.",
+  "source_sha": "7830a8b5aa2364a0ad5513c338c5900cb69dfb89",
+  "checkpoint_updated_at": "2026-12-14T12:28:21+08:00",
+  "next_action": "Inspect exact-source Android CI run 49212370169 after fixing the generated BuildConfig constant compile error; record tests, APK, lint, and SHA results, then complete ChatGPT Round 01 source review. Do not start Round 02 before PASS; no user install or test before Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+    "exact_head": "7830a8b5aa2364a0ad5513c338c5900cb69dfb89",
     "status": "RUNNING",
-    "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW"
+    "stage": "ROUND_01_GENERATED_BUILD_CONFIG_CI_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
@@ -2959,13 +2959,15 @@
     },
     "active_round": {
       "round": "ROUND_01",
-      "code_commit_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+      "code_commit_sha": "7830a8b5aa2364a0ad5513c338c5900cb69dfb89",
       "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
-      "android_ci_run_id": 49210342391,
+      "android_ci_run_id": 49212370169,
       "android_ci_status": "PENDING",
       "chatgpt_review": "PENDING_AFTER_CI",
       "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
-      "superseded_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835"
+      "superseded_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+      "previous_failed_candidate_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+      "previous_failed_ci_run_id": 49210494063
     },
     "round_order": [
       {
@@ -3004,5 +3006,17 @@
       "rerun_id": 49210342391,
       "rerun_status": "PENDING"
     }
+  },
+  "round_01_compile_fix_02": {
+    "failed_candidate_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
+    "github_actions_run_id": 49210494063,
+    "status": "FAIL_COMPILE",
+    "first_error": "waterlight-renderer/src/main/java/com/example/BuildConfig.kt: const BUILD_REVISION referenced generated AGP BuildConfig.SOURCE_REVISION; Kotlin rejected it as a non-constant initializer.",
+    "fix_commit_sha": "7830a8b5aa2364a0ad5513c338c5900cb69dfb89",
+    "change": "Changed the compatibility alias from const val to val; generated SOURCE_REVISION remains exact-source stamped. No dependency/version/model/business changes.",
+    "rerun_id": 49212370169,
+    "rerun_status": "PENDING",
+    "control_plane_product_commit_admission_run_id": 49212370177,
+    "control_plane_result": "FAIL_SOURCE_SYNC_PENDING_BEFORE_STATE_CHECKPOINT"
   }
 }
