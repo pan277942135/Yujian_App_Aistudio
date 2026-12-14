@@ -118,7 +118,6 @@ import com.yujian.ai.ui.recognition.RecognitionFishFocusLevel
 import com.yujian.ai.ui.recognition.RecognitionMotionPolicy
 import com.yujian.ai.ui.recognition.RecognitionMotionTraceSample
 import com.yujian.ai.ui.recognition.RecognitionPerimeterShaderOverlay
-import com.yujian.ai.ui.recognition.OrbV3PhotoCompositeOverlay
 import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
 import com.yujian.ai.ui.designsystem.components.aiorb.OrbRenderIsolationMode
 import com.yujian.ai.ui.designsystem.components.aiorb.orbDebugIsolationModeWithHostPriority
@@ -199,6 +198,7 @@ import com.yujian.ai.ui.recognition.interpolateRecognitionPhotoTransform
 import com.yujian.ai.ui.recognition.RecognitionStepDiagnosticControls
 import com.yujian.ai.ui.recognition.OrbStage02VisualEvidenceExport
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
+import com.example.waterworld.host.WaterWorldProductionOrb
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionAndroidFramePresentation
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionPlatformFrameSignal
 import com.yujian.ai.ui.recognition.reveal.RecognitionFramePresentedReceipt
@@ -397,6 +397,7 @@ fun RecognitionProcessingScene(
     ) {
         "${image?.imageId.orEmpty()}|${image?.photoSha256.orEmpty()}|${recognitionSessionId.orEmpty()}|${recognitionAttemptId.orEmpty()}"
     }
+    var waterWorldOrbPresented by remember(sceneKey) { mutableStateOf(false) }
     val debugBudgetContext = androidx.compose.ui.platform.LocalContext.current
     val attemptDeadline = remember(sceneKey, recognitionAttemptDeadline) {
         // Debug-only budget override: a 4-6 vCPU x86 emulator needs far longer than the 60 s
@@ -2575,6 +2576,15 @@ fun RecognitionProcessingScene(
             recognitionAttemptId = recognitionAttemptId.orEmpty(),
             imageId = image.imageId,
             photoSha256 = image.photoSha256,
+            waterWorldOrbPresented = waterWorldOrbPresented,
+            onWaterWorldOrbPresented = { payload ->
+                waterWorldOrbPresented = true
+                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_LEGACY_SUPPRESSED", payload)
+                Log.i("Tab3WaterWorld", "TAB3_ORB_LEGACY_SUPPRESSED $payload")
+            },
+            onWaterWorldDiagnostic = { event, payload ->
+                recognitionEvidenceRecorder?.recordGateDiagnostic(event, payload)
+            },
             photoContentVersion = image.photoIdentity?.photoContentVersion ?: 0L,
             photoIdentity = image.photoIdentity,
             maskSha256 = subjectResult?.maskSha256.orEmpty(),
@@ -2819,7 +2829,7 @@ fun RecognitionProcessingScene(
                     "orbLifeState=${orbLifeState.name} " +
                     "r06RendererMode=${OrbFilamentRendererMode.ORB_V1_CANDIDATE.name}")
             }
-            AIOrbCore(
+            if (!waterWorldOrbPresented) AIOrbCore(
                 state = aiOrbProcessingState(orbEntranceMs, capture != null, motionPolicy.reduceMotion, orbPresentationCompletion),
                 coreSize = core,
                 entranceElapsedMs = orbEntranceMs,
@@ -3360,6 +3370,9 @@ private fun RecognitionPhoto(
     recognitionAttemptId: String,
     imageId: String,
     photoSha256: String,
+    waterWorldOrbPresented: Boolean,
+    onWaterWorldOrbPresented: (Map<String, Any?>) -> Unit,
+    onWaterWorldDiagnostic: (String, Map<String, Any?>) -> Unit,
     photoContentVersion: Long,
     photoIdentity: com.yujian.ai.recognition.domain.PhotoIdentity? = null,
     maskSha256: String,
@@ -3433,9 +3446,6 @@ private fun RecognitionPhoto(
     val additiveClipPath = remember { Path() }
     var selectedLayerMode by remember(bitmap, motionSessionKey) { mutableStateOf(RecognitionLayerMode.FULL) }
     val layerMode = selectedLayerMode
-    // G06 kill-switch: the Orb V3 composite layer can be dropped without touching any shader or the
-    // recognition pipeline, so a visual regression never blocks the core identification flow.
-    val orbV3CompositeEnabled = true
     var viewportBounds by remember(bitmap, motionSessionKey) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
 
     val settledOrbCenter = Offset(photoFlowPlan.statusCenterXPx, photoFlowPlan.orbCenterYPx)
@@ -3558,24 +3568,16 @@ private fun RecognitionPhoto(
                     contentDescription = "正在识别的鱼获照片"
                 },
             )
-            // G06: Orb V3 (volume core + double-wall glass + 5 Residents + caustics + bloom) composited
-            // above the photo with premultiplied alpha. Own ES3 context; the ES2 photo layer is untouched.
-            // Sized to the Orb's own footprint instead of the whole screen: a full-screen volume raymarch
-            // competed with SlimSAM inference and pushed the encoder past its guard.
-            if (bitmap != null && orbV3CompositeEnabled) {
-                // SlimSAM gets the CPU first. While inference is in flight the render loop is stopped
-                // outright: the TextureView keeps presenting its last frame (the Orb stays visible and
-                // static), but zero GL work competes with ONNX. Rendering resumes when the phase settles.
-                val orbInferenceBusy = phase != RecognitionPhase.RESULT &&
-                    phase != RecognitionPhase.FAILURE
-                OrbV3PhotoCompositeOverlay(
+            if (bitmap != null) {
+                WaterWorldProductionOrb(
                     bitmap = bitmap,
-                    renderingActive = !orbInferenceBusy,
-                    frameIntervalMs = 33L,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = 150.dp)
-                        .size(300.dp),
+                    photoTransform = photoFlowPlan.targetTransform,
+                    sessionId = recognitionSessionId,
+                    attemptId = recognitionAttemptId,
+                    photoSha256 = photoSha256,
+                    modifier = Modifier.fillMaxSize(),
+                    onFirstFramePresented = onWaterWorldOrbPresented,
+                    onDiagnostic = onWaterWorldDiagnostic,
                 )
             }
             if (pathReady && (!BuildConfig.DEBUG || layerMode == RecognitionLayerMode.PHOTO_GLES_AMBIENT || layerMode == RecognitionLayerMode.FULL)) RecognitionAmbientField(
