@@ -2632,6 +2632,225 @@ fun RecognitionProcessingScene(
                 recognitionEvidenceRecorder?.recordGateDiagnostic(event, payload)
             },
             onWaterWorldOrbHostUpdate = onWaterWorldOrbHostUpdate,
+            onGlyphRuntimeEvent = { event, payload ->
+                val evidencePayload = payload + mapOf(
+                    "eventName" to event,
+                    "eventObservedAtUptimeMs" to SystemClock.uptimeMillis(),
+                )
+                recognitionEvidenceRecorder?.recordGateDiagnostic(event, evidencePayload)
+                recognitionEvidenceRecorder?.recordOrbRuntime("glyph_runtime.jsonl", event, evidencePayload)
+                val activePayload = payload["sessionId"] == sceneIdentity.sessionId &&
+                    payload["attemptId"] == sceneIdentity.attemptId &&
+                    payload["imageId"] == sceneIdentity.imageId &&
+                    payload["photoSha256"] == sceneIdentity.photoSha256
+                if (!activePayload) {
+                    recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_EVENT_STALE_IDENTITY", mapOf(
+                        "eventName" to event,
+                        "expectedSessionId" to sceneIdentity.sessionId,
+                        "expectedAttemptId" to sceneIdentity.attemptId,
+                        "expectedImageId" to sceneIdentity.imageId,
+                        "eventSessionId" to payload["sessionId"],
+                        "eventAttemptId" to payload["attemptId"],
+                        "eventImageId" to payload["imageId"],
+                        "errorCode" to "SESSION_ATTEMPT_PHOTO_IDENTITY_MISMATCH",
+                    ))
+                } else {
+                    val top1 = finishedResult?.takeIf { it.ready }?.prediction?.top1
+                    val eventClassIndex = (payload["classIndex"] as? Number)?.toInt()
+                    val eventSpeciesKey = payload["speciesKey"] as? String
+                    val eventSpeciesName = (payload["displayNameZh"] ?: payload["speciesName"]) as? String
+                    val speciesMatches = top1 != null && eventClassIndex == top1.classIndex &&
+                        eventSpeciesKey == top1.speciesKey && eventSpeciesName == top1.speciesName
+                    when {
+                        event == "TAB3_GLYPH_PATH_READY" && speciesMatches -> {
+                            val rawBounds = payload["glyphBounds"] as? Map<*, *>
+                            fun number(name: String): Float? = (rawBounds?.get(name) as? Number)?.toFloat()
+                            val pathId = payload["glyphPathId"] as? String
+                                ?: payload["glyphMaskIdentitySha256"] as? String
+                            val geometryVersion = (payload["glyphGeometryVersion"] as? Number)?.toLong() ?: 0L
+                            val descriptor = if (rawBounds != null && pathId != null) RecognitionGlyphPathDescriptor(
+                                identity = sceneIdentity,
+                                speciesKey = requireNotNull(top1).speciesKey,
+                                speciesName = requireNotNull(top1).speciesName,
+                                pathId = pathId,
+                                geometryVersion = geometryVersion,
+                                expectedCharacterCount = (payload["expectedCharacterCount"] as? Number)?.toInt() ?: 0,
+                                builtCharacterCount = (payload["builtCharacterCount"] as? Number)?.toInt() ?: 0,
+                                contourCount = (payload["contourCount"] as? Number)?.toInt() ?: 0,
+                                totalPathLengthPx = (payload["totalPathLengthPx"] as? Number)?.toFloat() ?: 0f,
+                                bounds = RecognitionGlyphBounds(
+                                    left = number("left") ?: Float.NaN,
+                                    top = number("top") ?: Float.NaN,
+                                    right = number("right") ?: Float.NaN,
+                                    bottom = number("bottom") ?: Float.NaN,
+                                ),
+                            ) else null
+                            if (descriptor != null && descriptor.matches(sceneIdentity, top1!!.speciesKey, top1.speciesName)) {
+                                val readiness = RecognitionGlyphReadiness(
+                                    speciesResultReady = true,
+                                    glyphPathReady = true,
+                                    descriptor = descriptor,
+                                )
+                                controller.onGlyphPathReady(readiness, sceneIdentity)
+                                productionGlyphReadiness = readiness
+                                orbCoreDissolveSurfaceAccepted = false
+                            } else {
+                                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_PATH_REJECTED", mapOf(
+                                    "attemptId" to sceneIdentity.attemptId,
+                                    "classIndex" to eventClassIndex,
+                                    "speciesKey" to eventSpeciesKey,
+                                    "geometryVersion" to geometryVersion,
+                                    "pathId" to pathId,
+                                    "errorCode" to "GLYPH_PATH_DESCRIPTOR_INVALID",
+                                ))
+                            }
+                        }
+                        event == "TAB3_GLYPH_ORB_DISSOLVE_SURFACE_PROOF" && speciesMatches -> {
+                            val descriptor = productionGlyphReadiness.descriptor
+                            val pathId = payload["glyphPathId"] as? String
+                            val frameId = (payload["frameSequence"] as? Number)?.toLong() ?: 0L
+                            val receipt = RecognitionOrbCoreDissolveReceipt(
+                                identity = sceneIdentity,
+                                stage = RecognitionSceneStage.ORB_TO_NAME,
+                                horizontalStretchProgress = (payload["horizontalStretchProgress"] as? Number)?.toFloat() ?: 0f,
+                                coreAlpha = (payload["coreAlpha"] as? Number)?.toFloat() ?: 1f,
+                                drawPassSequence = (payload["drawPassSequence"] as? Number)?.toLong() ?: frameId,
+                            )
+                            val accepted = descriptor != null && descriptor.pathId == pathId &&
+                                descriptor.geometryVersion == (payload["geometryVersion"] as? Number)?.toLong() &&
+                                controller.onOrbCoreDissolveRendered(receipt)
+                            orbCoreDissolveSurfaceAccepted = accepted
+                            if (!accepted) recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_ORB_DISSOLVE_REJECTED", mapOf(
+                                "attemptId" to sceneIdentity.attemptId,
+                                "pathId" to pathId,
+                                "frameSequence" to frameId,
+                                "stage" to controller.currentStage.name,
+                                "errorCode" to "ORB_DISSOLVE_SURFACE_PROOF_CONTROLLER_REJECTED",
+                            ))
+                        }
+                        event == "TAB3_GLYPH_NAME_STABLE_SURFACE_PROOF" && speciesMatches -> {
+                            val descriptor = productionGlyphReadiness.descriptor
+                            val pathId = payload["glyphPathId"] as? String
+                            val proof = descriptor?.takeIf { it.pathId == pathId }?.let {
+                                RecognitionGlyphSurfaceProofReceipt(
+                                    identity = sceneIdentity,
+                                    speciesKey = top1!!.speciesKey,
+                                    speciesName = top1.speciesName,
+                                    pathId = it.pathId,
+                                    renderer = payload["renderer"] as? String ?: "",
+                                    stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+                                    checkpointId = payload["checkpointId"] as? String ?: "",
+                                    frameSequence = (payload["frameSequence"] as? Number)?.toLong() ?: 0L,
+                                    geometryVersion = (payload["geometryVersion"] as? Number)?.toLong() ?: 0L,
+                                    drawPassSequence = (payload["drawPassSequence"] as? Number)?.toLong() ?: 0L,
+                                    pixelCopyPngSha256 = payload["pixelCopyPngSha256"] as? String ?: "",
+                                    width = (payload["surfaceWidth"] as? Number)?.toInt() ?: 0,
+                                    height = (payload["surfaceHeight"] as? Number)?.toInt() ?: 0,
+                                    visiblePixelCount = (payload["visiblePixelCount"] as? Number)?.toLong() ?: 0L,
+                                    distinctColorBucketCount = (payload["distinctColorBucketCount"] as? Number)?.toInt() ?: 0,
+                                    observedAtUptimeMs = (payload["observedAtUptimeMs"] as? Number)?.toLong() ?: 0L,
+                                )
+                            }
+                            val proofMatchesActive = proof?.let { candidate ->
+                                descriptor != null && candidate.matches(
+                                    expectedIdentity = sceneIdentity,
+                                    expectedSpeciesKey = descriptor.speciesKey,
+                                    expectedSpeciesName = descriptor.speciesName,
+                                    expectedPathId = descriptor.pathId,
+                                    expectedGeometryVersion = descriptor.geometryVersion,
+                                )
+                            } == true
+                            if (proofMatchesActive && orbCoreDissolveSurfaceAccepted &&
+                                controller.currentStage == RecognitionSceneStage.SPECIES_NAME_REVEAL
+                            ) {
+                                val validProof = requireNotNull(proof)
+                                val renderedReadiness = productionGlyphReadiness.copy(
+                                    glyphRevealRendered = true,
+                                    nameStable = false,
+                                    renderReceipt = null,
+                                    framePresentedReceipt = null,
+                                    surfaceProofReceipt = validProof,
+                                )
+                                val renderAccepted = controller.onGlyphRevealRendered(renderedReadiness, sceneIdentity)
+                                val controllerStableAccepted = renderAccepted &&
+                                    controller.onGlyphVisualStable(validProof, sceneIdentity)
+                                val stableReadiness = renderedReadiness.copy(nameStable = true)
+                                val sessionStoreAccepted = if (controllerStableAccepted) {
+                                    runCatching {
+                                        currentProductionGlyphReadinessCallback.value?.invoke(stableReadiness) ?: true
+                                    }.getOrElse { failure ->
+                                        recognitionEvidenceRecorder?.recordGateDiagnostic(
+                                            "TAB3_GLYPH_NAME_STABLE_STORE_FAILURE",
+                                            mapOf(
+                                                "sessionId" to sceneIdentity.sessionId,
+                                                "attemptId" to sceneIdentity.attemptId,
+                                                "imageId" to sceneIdentity.imageId,
+                                                "errorCode" to failure.javaClass.simpleName,
+                                            ),
+                                        )
+                                        false
+                                    }
+                                } else false
+                                if (controllerStableAccepted && sessionStoreAccepted) {
+                                    productionGlyphReadiness = stableReadiness
+                                    Log.i(
+                                        LOG_TAG,
+                                        "TAB3_GLYPH_NAME_STABLE_ACCEPTED attempt=${sceneIdentity.attemptId} " +
+                                            "pathId=${descriptor?.pathId} frame=${validProof.frameSequence} " +
+                                            "sha256=${validProof.pixelCopyPngSha256} " +
+                                            "sessionStoreAccepted=${currentProductionGlyphReadinessCallback.value != null}",
+                                    )
+                                    recognitionEvidenceRecorder?.recordGateDiagnostic(
+                                        "TAB3_GLYPH_NAME_STABLE_HANDOFF_STORED",
+                                        mapOf(
+                                            "sessionId" to sceneIdentity.sessionId,
+                                            "attemptId" to sceneIdentity.attemptId,
+                                            "imageId" to sceneIdentity.imageId,
+                                            "photoSha256" to sceneIdentity.photoSha256,
+                                            "pathId" to descriptor?.pathId,
+                                            "geometryVersion" to descriptor?.geometryVersion,
+                                            "frameSequence" to validProof.frameSequence,
+                                            "pixelCopyPngSha256" to validProof.pixelCopyPngSha256,
+                                            "sessionStoreCallbackPresent" to
+                                                (currentProductionGlyphReadinessCallback.value != null),
+                                        ),
+                                    )
+                                } else {
+                                    recognitionEvidenceRecorder?.recordGateDiagnostic(
+                                        "TAB3_GLYPH_NAME_STABLE_REJECTED",
+                                        mapOf(
+                                            "attemptId" to sceneIdentity.attemptId,
+                                            "imageId" to sceneIdentity.imageId,
+                                            "photoSha256" to sceneIdentity.photoSha256,
+                                            "stage" to controller.currentStage.name,
+                                            "pathId" to descriptor?.pathId,
+                                            "frameSequence" to validProof.frameSequence,
+                                            "renderReceiptAccepted" to renderAccepted,
+                                            "controllerStableReceiptAccepted" to controllerStableAccepted,
+                                            "sessionStoreAccepted" to if (controllerStableAccepted) {
+                                                sessionStoreAccepted
+                                            } else null,
+                                            "errorCode" to if (!controllerStableAccepted) {
+                                                "GLYPH_SURFACE_PROOF_CONTROLLER_REJECTED"
+                                            } else "GLYPH_READINESS_SESSION_STORE_REJECTED",
+                                        ),
+                                    )
+                                }
+                            } else {
+                                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_NAME_STABLE_REJECTED", mapOf(
+                                    "attemptId" to sceneIdentity.attemptId,
+                                    "pathId" to pathId,
+                                    "frameSequence" to proof?.frameSequence,
+                                    "orbDissolveSurfaceAccepted" to orbCoreDissolveSurfaceAccepted,
+                                    "activeStage" to controller.currentStage.name,
+                                    "identityPathProofMatches" to proofMatchesActive,
+                                    "errorCode" to "GLYPH_SURFACE_PROOF_INVALID_OR_DISSOLVE_MISSING_OR_LATE",
+                                ))
+                            }
+                        }
+                    }
+                }
+            },
             photoContentVersion = image.photoIdentity?.photoContentVersion ?: 0L,
             photoIdentity = image.photoIdentity,
             maskSha256 = subjectResult?.maskSha256.orEmpty(),
@@ -3514,6 +3733,7 @@ private fun RecognitionPhoto(
     onWaterWorldOrbLegacyRestored: (Map<String, Any?>) -> Unit,
     onWaterWorldDiagnostic: (String, Map<String, Any?>) -> Unit,
     onWaterWorldOrbHostUpdate: ((WaterWorldProductionOrbHostState) -> Unit)?,
+    onGlyphRuntimeEvent: (String, Map<String, Any?>) -> Unit,
     photoContentVersion: Long,
     photoIdentity: com.yujian.ai.recognition.domain.PhotoIdentity? = null,
     maskSha256: String,
@@ -3733,225 +3953,7 @@ private fun RecognitionPhoto(
                     onLegacyFallbackRequired = onWaterWorldOrbLegacyRestored,
                     onFirstFramePresented = onWaterWorldOrbPresented,
                     onDiagnostic = onWaterWorldDiagnostic,
-                    onGlyphRuntimeEvent = { event, payload ->
-                        val evidencePayload = payload + mapOf(
-                            "eventName" to event,
-                            "eventObservedAtUptimeMs" to SystemClock.uptimeMillis(),
-                        )
-                        recognitionEvidenceRecorder?.recordGateDiagnostic(event, evidencePayload)
-                        recognitionEvidenceRecorder?.recordOrbRuntime("glyph_runtime.jsonl", event, evidencePayload)
-                        val activePayload = payload["sessionId"] == sceneIdentity.sessionId &&
-                            payload["attemptId"] == sceneIdentity.attemptId &&
-                            payload["imageId"] == sceneIdentity.imageId &&
-                            payload["photoSha256"] == sceneIdentity.photoSha256
-                        if (!activePayload) {
-                            recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_EVENT_STALE_IDENTITY", mapOf(
-                                "eventName" to event,
-                                "expectedSessionId" to sceneIdentity.sessionId,
-                                "expectedAttemptId" to sceneIdentity.attemptId,
-                                "expectedImageId" to sceneIdentity.imageId,
-                                "eventSessionId" to payload["sessionId"],
-                                "eventAttemptId" to payload["attemptId"],
-                                "eventImageId" to payload["imageId"],
-                                "errorCode" to "SESSION_ATTEMPT_PHOTO_IDENTITY_MISMATCH",
-                            ))
-                        } else {
-                            val top1 = finishedResult?.takeIf { it.ready }?.prediction?.top1
-                            val eventClassIndex = (payload["classIndex"] as? Number)?.toInt()
-                            val eventSpeciesKey = payload["speciesKey"] as? String
-                            val eventSpeciesName = (payload["displayNameZh"] ?: payload["speciesName"]) as? String
-                            val speciesMatches = top1 != null && eventClassIndex == top1.classIndex &&
-                                eventSpeciesKey == top1.speciesKey && eventSpeciesName == top1.speciesName
-                            when {
-                                event == "TAB3_GLYPH_PATH_READY" && speciesMatches -> {
-                                    val rawBounds = payload["glyphBounds"] as? Map<*, *>
-                                    fun number(name: String): Float? = (rawBounds?.get(name) as? Number)?.toFloat()
-                                    val pathId = payload["glyphPathId"] as? String
-                                        ?: payload["glyphMaskIdentitySha256"] as? String
-                                    val geometryVersion = (payload["glyphGeometryVersion"] as? Number)?.toLong() ?: 0L
-                                    val descriptor = if (rawBounds != null && pathId != null) RecognitionGlyphPathDescriptor(
-                                        identity = sceneIdentity,
-                                        speciesKey = requireNotNull(top1).speciesKey,
-                                        speciesName = requireNotNull(top1).speciesName,
-                                        pathId = pathId,
-                                        geometryVersion = geometryVersion,
-                                        expectedCharacterCount = (payload["expectedCharacterCount"] as? Number)?.toInt() ?: 0,
-                                        builtCharacterCount = (payload["builtCharacterCount"] as? Number)?.toInt() ?: 0,
-                                        contourCount = (payload["contourCount"] as? Number)?.toInt() ?: 0,
-                                        totalPathLengthPx = (payload["totalPathLengthPx"] as? Number)?.toFloat() ?: 0f,
-                                        bounds = RecognitionGlyphBounds(
-                                            left = number("left") ?: Float.NaN,
-                                            top = number("top") ?: Float.NaN,
-                                            right = number("right") ?: Float.NaN,
-                                            bottom = number("bottom") ?: Float.NaN,
-                                        ),
-                                    ) else null
-                                    if (descriptor != null && descriptor.matches(sceneIdentity, top1!!.speciesKey, top1.speciesName)) {
-                                        val readiness = RecognitionGlyphReadiness(
-                                            speciesResultReady = true,
-                                            glyphPathReady = true,
-                                            descriptor = descriptor,
-                                        )
-                                        controller.onGlyphPathReady(readiness, sceneIdentity)
-                                        productionGlyphReadiness = readiness
-                                        orbCoreDissolveSurfaceAccepted = false
-                                    } else {
-                                        recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_PATH_REJECTED", mapOf(
-                                            "attemptId" to sceneIdentity.attemptId,
-                                            "classIndex" to eventClassIndex,
-                                            "speciesKey" to eventSpeciesKey,
-                                            "geometryVersion" to geometryVersion,
-                                            "pathId" to pathId,
-                                            "errorCode" to "GLYPH_PATH_DESCRIPTOR_INVALID",
-                                        ))
-                                    }
-                                }
-                                event == "TAB3_GLYPH_ORB_DISSOLVE_SURFACE_PROOF" && speciesMatches -> {
-                                    val descriptor = productionGlyphReadiness.descriptor
-                                    val pathId = payload["glyphPathId"] as? String
-                                    val frameId = (payload["frameSequence"] as? Number)?.toLong() ?: 0L
-                                    val receipt = RecognitionOrbCoreDissolveReceipt(
-                                        identity = sceneIdentity,
-                                        stage = RecognitionSceneStage.ORB_TO_NAME,
-                                        horizontalStretchProgress = (payload["horizontalStretchProgress"] as? Number)?.toFloat() ?: 0f,
-                                        coreAlpha = (payload["coreAlpha"] as? Number)?.toFloat() ?: 1f,
-                                        drawPassSequence = (payload["drawPassSequence"] as? Number)?.toLong() ?: frameId,
-                                    )
-                                    val accepted = descriptor != null && descriptor.pathId == pathId &&
-                                        descriptor.geometryVersion == (payload["geometryVersion"] as? Number)?.toLong() &&
-                                        controller.onOrbCoreDissolveRendered(receipt)
-                                    orbCoreDissolveSurfaceAccepted = accepted
-                                    if (!accepted) recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_ORB_DISSOLVE_REJECTED", mapOf(
-                                        "attemptId" to sceneIdentity.attemptId,
-                                        "pathId" to pathId,
-                                        "frameSequence" to frameId,
-                                        "stage" to controller.currentStage.name,
-                                        "errorCode" to "ORB_DISSOLVE_SURFACE_PROOF_CONTROLLER_REJECTED",
-                                    ))
-                                }
-                                event == "TAB3_GLYPH_NAME_STABLE_SURFACE_PROOF" && speciesMatches -> {
-                                    val descriptor = productionGlyphReadiness.descriptor
-                                    val pathId = payload["glyphPathId"] as? String
-                                    val proof = descriptor?.takeIf { it.pathId == pathId }?.let {
-                                        RecognitionGlyphSurfaceProofReceipt(
-                                            identity = sceneIdentity,
-                                            speciesKey = top1!!.speciesKey,
-                                            speciesName = top1.speciesName,
-                                            pathId = it.pathId,
-                                            renderer = payload["renderer"] as? String ?: "",
-                                            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
-                                            checkpointId = payload["checkpointId"] as? String ?: "",
-                                            frameSequence = (payload["frameSequence"] as? Number)?.toLong() ?: 0L,
-                                            geometryVersion = (payload["geometryVersion"] as? Number)?.toLong() ?: 0L,
-                                            drawPassSequence = (payload["drawPassSequence"] as? Number)?.toLong() ?: 0L,
-                                            pixelCopyPngSha256 = payload["pixelCopyPngSha256"] as? String ?: "",
-                                            width = (payload["surfaceWidth"] as? Number)?.toInt() ?: 0,
-                                            height = (payload["surfaceHeight"] as? Number)?.toInt() ?: 0,
-                                            visiblePixelCount = (payload["visiblePixelCount"] as? Number)?.toLong() ?: 0L,
-                                            distinctColorBucketCount = (payload["distinctColorBucketCount"] as? Number)?.toInt() ?: 0,
-                                            observedAtUptimeMs = (payload["observedAtUptimeMs"] as? Number)?.toLong() ?: 0L,
-                                        )
-                                    }
-                                    val proofMatchesActive = proof?.let { candidate ->
-                                        descriptor != null && candidate.matches(
-                                            expectedIdentity = sceneIdentity,
-                                            expectedSpeciesKey = descriptor.speciesKey,
-                                            expectedSpeciesName = descriptor.speciesName,
-                                            expectedPathId = descriptor.pathId,
-                                            expectedGeometryVersion = descriptor.geometryVersion,
-                                        )
-                                    } == true
-                                    if (proofMatchesActive && orbCoreDissolveSurfaceAccepted &&
-                                        controller.currentStage == RecognitionSceneStage.SPECIES_NAME_REVEAL
-                                    ) {
-                                        val validProof = requireNotNull(proof)
-                                        val renderedReadiness = productionGlyphReadiness.copy(
-                                            glyphRevealRendered = true,
-                                            nameStable = false,
-                                            renderReceipt = null,
-                                            framePresentedReceipt = null,
-                                            surfaceProofReceipt = validProof,
-                                        )
-                                        val renderAccepted = controller.onGlyphRevealRendered(renderedReadiness, sceneIdentity)
-                                        val controllerStableAccepted = renderAccepted &&
-                                            controller.onGlyphVisualStable(validProof, sceneIdentity)
-                                        val stableReadiness = renderedReadiness.copy(nameStable = true)
-                                        val sessionStoreAccepted = if (controllerStableAccepted) {
-                                            runCatching {
-                                                currentProductionGlyphReadinessCallback.value?.invoke(stableReadiness) ?: true
-                                            }.getOrElse { failure ->
-                                                recognitionEvidenceRecorder?.recordGateDiagnostic(
-                                                    "TAB3_GLYPH_NAME_STABLE_STORE_FAILURE",
-                                                    mapOf(
-                                                        "sessionId" to sceneIdentity.sessionId,
-                                                        "attemptId" to sceneIdentity.attemptId,
-                                                        "imageId" to sceneIdentity.imageId,
-                                                        "errorCode" to failure.javaClass.simpleName,
-                                                    ),
-                                                )
-                                                false
-                                            }
-                                        } else false
-                                        if (controllerStableAccepted && sessionStoreAccepted) {
-                                            productionGlyphReadiness = stableReadiness
-                                            Log.i(
-                                                LOG_TAG,
-                                                "TAB3_GLYPH_NAME_STABLE_ACCEPTED attempt=${sceneIdentity.attemptId} " +
-                                                    "pathId=${descriptor?.pathId} frame=${validProof.frameSequence} " +
-                                                    "sha256=${validProof.pixelCopyPngSha256} " +
-                                                    "sessionStoreAccepted=${currentProductionGlyphReadinessCallback.value != null}",
-                                            )
-                                            recognitionEvidenceRecorder?.recordGateDiagnostic(
-                                                "TAB3_GLYPH_NAME_STABLE_HANDOFF_STORED",
-                                                mapOf(
-                                                    "sessionId" to sceneIdentity.sessionId,
-                                                    "attemptId" to sceneIdentity.attemptId,
-                                                    "imageId" to sceneIdentity.imageId,
-                                                    "photoSha256" to sceneIdentity.photoSha256,
-                                                    "pathId" to descriptor?.pathId,
-                                                    "geometryVersion" to descriptor?.geometryVersion,
-                                                    "frameSequence" to validProof.frameSequence,
-                                                    "pixelCopyPngSha256" to validProof.pixelCopyPngSha256,
-                                                    "sessionStoreCallbackPresent" to
-                                                        (currentProductionGlyphReadinessCallback.value != null),
-                                                ),
-                                            )
-                                        } else {
-                                            recognitionEvidenceRecorder?.recordGateDiagnostic(
-                                                "TAB3_GLYPH_NAME_STABLE_REJECTED",
-                                                mapOf(
-                                                    "attemptId" to sceneIdentity.attemptId,
-                                                    "imageId" to sceneIdentity.imageId,
-                                                    "photoSha256" to sceneIdentity.photoSha256,
-                                                    "stage" to controller.currentStage.name,
-                                                    "pathId" to descriptor?.pathId,
-                                                    "frameSequence" to validProof.frameSequence,
-                                                    "renderReceiptAccepted" to renderAccepted,
-                                                    "controllerStableReceiptAccepted" to controllerStableAccepted,
-                                                    "sessionStoreAccepted" to if (controllerStableAccepted) {
-                                                        sessionStoreAccepted
-                                                    } else null,
-                                                    "errorCode" to if (!controllerStableAccepted) {
-                                                        "GLYPH_SURFACE_PROOF_CONTROLLER_REJECTED"
-                                                    } else "GLYPH_READINESS_SESSION_STORE_REJECTED",
-                                                ),
-                                            )
-                                        }
-                                    } else {
-                                        recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_GLYPH_NAME_STABLE_REJECTED", mapOf(
-                                            "attemptId" to sceneIdentity.attemptId,
-                                            "pathId" to pathId,
-                                            "frameSequence" to proof?.frameSequence,
-                                            "orbDissolveSurfaceAccepted" to orbCoreDissolveSurfaceAccepted,
-                                            "activeStage" to controller.currentStage.name,
-                                            "identityPathProofMatches" to proofMatchesActive,
-                                            "errorCode" to "GLYPH_SURFACE_PROOF_INVALID_OR_DISSOLVE_MISSING_OR_LATE",
-                                        ))
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    onGlyphRuntimeEvent = onGlyphRuntimeEvent,
                 ))
                 }
             }
