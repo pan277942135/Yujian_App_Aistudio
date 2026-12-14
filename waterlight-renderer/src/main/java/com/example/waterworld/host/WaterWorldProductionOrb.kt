@@ -56,6 +56,7 @@ fun WaterWorldProductionOrb(
     attemptId: String,
     photoSha256: String,
     modifier: Modifier = Modifier,
+    onLegacyFallbackRequired: (Map<String, Any?>) -> Unit,
     onFirstFramePresented: (Map<String, Any?>) -> Unit,
     onDiagnostic: (String, Map<String, Any?>) -> Unit,
 ) {
@@ -70,6 +71,7 @@ fun WaterWorldProductionOrb(
     }
     val latestFirstFrame = rememberUpdatedState(onFirstFramePresented)
     val latestDiagnostic = rememberUpdatedState(onDiagnostic)
+    val latestLegacyFallback = rememberUpdatedState(onLegacyFallbackRequired)
     val identityKey = "$sessionId|$attemptId|$photoSha256"
     val view = remember(context, identityKey) {
         WaterWorldProductionTextureView(
@@ -77,11 +79,11 @@ fun WaterWorldProductionOrb(
             sessionId = sessionId,
             attemptId = attemptId,
             photoSha256 = photoSha256,
+            onLegacyFallbackRequired = { payload -> latestLegacyFallback.value(payload) },
             onFirstFramePresented = { payload -> latestFirstFrame.value(payload) },
             onDiagnostic = { event, payload -> latestDiagnostic.value(event, payload) },
         )
     }
-
     Box(modifier) {
         AndroidView(
             factory = { view },
@@ -130,6 +132,7 @@ private class WaterWorldProductionTextureView(
     private val sessionId: String,
     private val attemptId: String,
     private val photoSha256: String,
+    private val onLegacyFallbackRequired: (Map<String, Any?>) -> Unit,
     private val onFirstFramePresented: (Map<String, Any?>) -> Unit,
     private val onDiagnostic: (String, Map<String, Any?>) -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
@@ -181,6 +184,7 @@ private class WaterWorldProductionTextureView(
             "assetRoot" to WaterWorldAssetStaging.DEFAULT_ASSET_ROOT_PATH,
             "stagingState" to "STARTED",
         ))
+        notifyLegacyFallbackRequired("HOST_INITIALIZING")
         stagingExecutor.execute {
             try {
                 val staged = WaterWorldAssetStaging.stageAndLoad(context, isCancelled = { released.get() })
@@ -257,6 +261,7 @@ private class WaterWorldProductionTextureView(
 
     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
         hostResumed = false
+        notifyLegacyFallbackRequired("SURFACE_DESTROYED")
         val completed = CountDownLatch(1)
         glHandler.post {
             releaseEgl()
@@ -331,6 +336,9 @@ private class WaterWorldProductionTextureView(
             "eglMajor" to major[0], "eglMinor" to minor[0],
             "alphaBits" to alphaBits[0], "surfaceWidth" to surfaceWidth, "surfaceHeight" to surfaceHeight,
         ))
+        clearTransparentSurface()
+        check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "EGL_INITIAL_TRANSPARENT_SWAP_FAILED" }
+        emit("TAB3_TRANSPARENT_SURFACE_READY", mapOf("outsideOrbAlpha" to 0, "transparentFrameSequence" to frameSequence))
         if (uploadPhotoTexture()) emitPhotoTextureBound()
     }
 
@@ -441,7 +449,7 @@ private class WaterWorldProductionTextureView(
                         "coreVolumeReady" to coreReady,
                     ))
                 }
-                if (coreReady && firstFrameReported.compareAndSet(false, true)) {
+                if (hostResumed && !released.get() && coreReady && firstFrameReported.compareAndSet(false, true)) {
                     val suppressionPayload = diagnosticPayload(mapOf(
                         "trigger" to "RGBA_FRAME_SWAPPED_AFTER_FOUR_FISH_AND_FIVE_RESIDENTS_READY",
                     ))
@@ -568,6 +576,18 @@ private class WaterWorldProductionTextureView(
             lastFailureCode = errorCode
             lastFailureAtNs = now
             emit("TAB3_RENDER_FAILURE", mapOf("errorCode" to errorCode))
+        }
+    }
+
+    private fun notifyLegacyFallbackRequired(reason: String) {
+        if (released.get()) return
+        firstFrameReported.set(false)
+        val event = "TAB3_ORB_LEGACY_RESTORED"
+        val payload = diagnosticPayload(mapOf("reason" to reason, "fallbackRequired" to true))
+        Log.i(TAG, "$event $payload")
+        onDiagnostic(event, payload)
+        Handler(context.mainLooper).post {
+            if (!released.get()) onLegacyFallbackRequired(payload)
         }
     }
 

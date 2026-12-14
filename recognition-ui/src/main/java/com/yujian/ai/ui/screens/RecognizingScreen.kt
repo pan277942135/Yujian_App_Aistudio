@@ -3576,6 +3576,7 @@ private fun RecognitionPhoto(
                     attemptId = recognitionAttemptId,
                     photoSha256 = photoSha256,
                     modifier = Modifier.fillMaxSize(),
+                    onLegacyFallbackRequired = { waterWorldOrbPresented = false },
                     onFirstFramePresented = onWaterWorldOrbPresented,
                     onDiagnostic = onWaterWorldDiagnostic,
                 )
