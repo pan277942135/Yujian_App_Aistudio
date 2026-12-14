@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -735,7 +736,7 @@ class GeminiNormalHomeResponsiveTest {
             sha256Hex(it.readBytes())
         }
         assertEquals("frozen NH07 runtime asset hash", "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2", nh07Hash)
-        assertEquals("independent Guest asset hash", "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b", guestHash)
+        assertEquals("legacy Guest asset bytes must stay untouched", "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b", guestHash)
         val output = File(requireNotNull(context.getExternalFilesDir(null)), "nh01-gemini-v3/avatar")
             .apply { mkdirs() }
         val userAvatar = avatarFixture(context.cacheDir, "gemini-user-a.png", android.graphics.Color.MAGENTA)
@@ -805,17 +806,27 @@ class GeminiNormalHomeResponsiveTest {
 
         auth.value = AvatarProfile(isLoggedIn = false, avatarUrl = null)
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("gemini-home-avatar-guest", useUnmergedTree = true)
+            compose.onAllNodesWithTag("gemini-home-avatar-nh07", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0, compose.onAllNodesWithTag("gemini-home-remote-avatar", useUnmergedTree = true)
             .fetchSemanticsNodes().size)
-        compose.onNodeWithTag("gemini-home-avatar-guest", useUnmergedTree = true).assertIsDisplayed()
-        assertEquals("Guest never falls back to NH07", 0,
+        compose.onNodeWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("Avatar Contract V1.1: guest renders the same frozen NH07 asset", 1,
             compose.onAllNodesWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("the independent guest artwork must no longer be drawn at runtime", 0,
+            compose.onAllNodesWithTag("gemini-home-avatar-guest", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
+            .assertContentDescriptionEquals("登录或注册")
+        assertEquals(
+            "guest must stay announced as a visitor avatar",
+            "访客头像",
+            compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
         val guest = compose.onNodeWithTag("gemini-home-avatar-visual", useUnmergedTree = true)
             .captureToImage().asAndroidBitmap()
-        val guestFile = File(output, "kf00_independent_guest_avatar.png")
+        val guestFile = File(output, "kf00_guest_nh07_unified_avatar.png")
         guestFile.outputStream().use { assertTrue(guest.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
             .assertHasClickAction().performClick()
@@ -827,11 +838,12 @@ class GeminiNormalHomeResponsiveTest {
         val report = JSONObject().apply {
             put("schema", "KF00_NH07_AVATAR_TRANSITION_REPORT_V1")
             put("mode", "COMPOSE_CONSTRAINT_SIMULATION")
-            put("avatar_visual_contract", "NH07_DEFAULT_AVATAR_V1")
+            put("avatar_visual_contract", "NH07_UNIFIED_FIVE_STATE_VISUAL_CONTRACT_V1_1")
             put("avatar_visual_source", "NH07_RUNTIME_RESOURCE")
+            put("nh07_resource_name", "nh07_default_avatar_3x_192")
             put("nh07_runtime_sha256", nh07Hash)
-            put("guest_asset_source", "normal_home_runtime_v1/avatar/guest_avatar.png")
-            put("guest_asset_sha256", guestHash)
+            put("guest_visual_source", "NH07_RUNTIME_RESOURCE")
+            put("legacy_guest_asset_retained", "normal_home_runtime_v1/avatar/guest_avatar.png")
             put("legacy_avatar_asset_retained", "drawable/normal_home_default_avatar_v2.png")
             put("legacy_avatar_asset_sha256", "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528")
             put("avatar_visual_crop", "FIT_PRESERVE_ALPHA_NO_ADDITIONAL_RING")
@@ -839,7 +851,9 @@ class GeminiNormalHomeResponsiveTest {
             put("avatar_button_bounds_dp", buttonBounds.toJson())
             put("user_avatar_load", "PASS")
             put("user_avatar_failure_fallback", "NH07_PASS")
-            put("guest_avatar_independent_asset", "PASS")
+            put("legacy_guest_asset_sha256", guestHash)
+            put("guest_avatar_nh07_unified", "PASS")
+            put("legacy_guest_asset_runtime_role", "HISTORICAL_NOT_NORMAL_HOME_RUNTIME")
             put("account_switch_clears_previous_avatar", "PASS")
             put("logout_clears_previous_avatar", "PASS")
             put("guest_click", "LOGIN_PASS")

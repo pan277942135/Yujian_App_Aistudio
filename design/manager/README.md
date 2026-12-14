@@ -237,7 +237,7 @@ NH01 继续通过原有 `multi_screen_static_hifi` 入口使用自己的冻结�
 
 ## NH07 高清母图
 
-「有数据首页」→「NH07 · 头像状态」现提供已 SHA-256 校验的 **1254×1254 原始 RGBA PNG** 预览：点击可在 Design Manager 中放大，Esc / 关闭按钮返回；原图链接保留原始分辨率。该资产是 Design Source，不改 Android 运行时资源。请以 `design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1.json` 的 SHA 为准。
+「有数据首页」→「NH07 · 头像状态」现提供已 SHA-256 校验的 **1254×1254 原始 RGBA PNG** 预览：点击可在 Design Manager 中放大，Esc / 关闭按钮返回；原图链接保留原始分辨率。该资产是 Design Source，不改 Android 运行时资源。请以 `design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1_1.json` 的 SHA 为准。
 
 ## 图标系统 V0.1 · 全局小图标盘点
 - 公共一级菜单：`#shared/icon_library_v0_1`，默认收起。

@@ -1,0 +1,160 @@
+{
+  "version": "1.1",
+  "id": "normal_home_avatar_fallback_nh07_v1_1",
+  "scope": "NORMAL_HOME_ALL_NON_REAL_AVATAR_STATES",
+  "status": "VISUAL_CONTRACT_FROZEN__ANDROID_IMPLEMENTED",
+  "supersedes": "avatar_asset_manifest_v1.json",
+  "supersedes_note": "V1 记录保留为历史，不覆盖；V1 的 GUEST 独立资源条目仅历史有效。",
+  "frozen_by": "USER_DECISION_2026-12-14",
+  "design_contract": "design/pages/home/normal_home/07_avatar_states/README.md#v1_1",
+  "source": {
+    "kind": "HIGH_RES_STANDALONE_FROM_APPROVED_NH07_DESIGN",
+    "dimensions": [
+      1254,
+      1254
+    ],
+    "sha256": "12ec5fc8c1a08723ea461edf327870df19b7dfe309587b18b6de28c9f701b643",
+    "note": "Exact registered 1254x1254 approved independent mother PNG is now stored at source.path; not enlarged from 192px, and not byte-identical to the in-situ NH01 104px raster.",
+    "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_master_1254.png",
+    "bytes": 1255352,
+    "format": "PNG",
+    "channels": "RGBA",
+    "role": "IMMUTABLE_HIGH_RES_DESIGN_MASTER"
+  },
+  "reference": {
+    "path": "design/system/core_visual_v1/reference/normal_home_v1.png",
+    "sha256": "6ab9d3348b4a9a7e77ddca3a06235b4991798a309bd3512cc6fb9ea7aeb1d377",
+    "reference_canvas": [
+      1080,
+      1920
+    ],
+    "visual_circle_diameter_reference_px": 92
+  },
+  "exports": [
+    {
+      "scale": "1x",
+      "width": 64,
+      "height": 64,
+      "format": "PNG",
+      "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_1x_64.png",
+      "bytes": 1311,
+      "sha256": "8fe5772bd85cfb55a9d607ecb1dd2e8f5510bb9c54870de7e2a254b0293a908b"
+    },
+    {
+      "scale": "2x",
+      "width": 128,
+      "height": 128,
+      "format": "PNG",
+      "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_2x_128.png",
+      "bytes": 2386,
+      "sha256": "0d2c0c29e957e899c0c94dff2a3cdfff1da62c25b8b38296ec6f9788ec08f860"
+    },
+    {
+      "scale": "3x",
+      "width": 192,
+      "height": 192,
+      "format": "PNG",
+      "path": "design/pages/home/normal_home/07_avatar_states/assets/nh07_default_avatar_3x_192.png",
+      "bytes": 4101,
+      "sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2"
+    }
+  ],
+  "pixel_policy": {
+    "background": "TRANSPARENT",
+    "format_note": "PNG indexed palette with alpha transparency, sRGB",
+    "shape": "CIRCULAR_WITH_BAKED_WHITE_RIM",
+    "container": "No additional white ring",
+    "tap_target_min_dp": 48,
+    "states_share_one_asset": true,
+    "loading_hint": "LOW_CONTRAST_ONLY_NO_BADGE_NO_RED_DOT"
+  },
+  "states": {
+    "REAL": "PROFILE_MEDIA_AFTER_SUCCESS",
+    "DEFAULT": "NH07",
+    "LOADING": "NH07_WITH_SUBTLE_PROGRESS",
+    "FAILURE": "NH07",
+    "GUEST": "NH07"
+  },
+  "state_matrix": [
+    {
+      "state": "GUEST",
+      "conditions": "not signed in",
+      "visual": "NH07",
+      "effect": "none",
+      "tap": "LOGIN_OR_REGISTER",
+      "a11y": "访客头像"
+    },
+    {
+      "state": "DEFAULT",
+      "conditions": "signed in, avatar URL missing/blank",
+      "visual": "NH07",
+      "effect": "none",
+      "tap": "PROFILE",
+      "a11y": "默认头像"
+    },
+    {
+      "state": "LOADING",
+      "conditions": "signed in, remote avatar decoding",
+      "visual": "NH07",
+      "effect": "LOW_CONTRAST_HINT_OVERLAY",
+      "tap": "PROFILE",
+      "a11y": "头像加载中"
+    },
+    {
+      "state": "FAILURE",
+      "conditions": "signed in, network or decode failure",
+      "visual": "NH07",
+      "effect": "none",
+      "tap": "PROFILE",
+      "a11y": "默认头像"
+    },
+    {
+      "state": "REAL",
+      "conditions": "signed in, remote avatar decoded",
+      "visual": "PROFILE_MEDIA",
+      "effect": "none",
+      "tap": "PROFILE",
+      "a11y": "用户头像"
+    }
+  ],
+  "runtime_binding": {
+    "platform": "Android",
+    "module": "app",
+    "drawable": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
+    "drawable_sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2",
+    "contract_file": "app/src/main/java/com/yujian/ai/ui/home/NormalHomeAvatarContract.kt",
+    "renderer": "app/src/main/java/com/yujian/ai/ui/home/GeminiNormalHomeContent.kt#GeminiAvatarButton",
+    "state_fn": "normalHomeAvatarState",
+    "visual_fn": "normalHomeAvatarVisual",
+    "resource_name_constant": "NormalHomeAvatarFallbackResourceName",
+    "identity_states_unchanged": [
+      "GUEST_DEFAULT",
+      "PROFILE_DEFAULT",
+      "PROFILE_LOADING",
+      "PROFILE_IMAGE"
+    ],
+    "status": "IMPLEMENTED"
+  },
+  "legacy_assets": [
+    {
+      "path": "app/src/main/assets/normal_home_runtime_v1/avatar/guest_avatar.png",
+      "sha256": "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b",
+      "role": "HISTORICAL_NOT_NORMAL_HOME_SIGNED_SURFACE_RUNTIME",
+      "note": "字节不变；空首页冻结路径与其它页面引用不受 V1.1 影响；不得未经全仓引用检查删除。"
+    },
+    {
+      "path": "app/src/main/res/drawable-nodpi/normal_home_default_avatar_v2.png",
+      "sha256": "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528",
+      "role": "SUPERSEDED_HISTORY_ONLY"
+    }
+  ],
+  "guardrails": {
+    "nh01_frozen_page_unchanged": true,
+    "shared_profile_avatar_unchanged": true,
+    "no_extra_white_ring": true,
+    "tap_target_min_dp": 48,
+    "guest_must_not_request_remote_avatar": true,
+    "logout_must_clear_previous_avatar": true,
+    "identity_and_a11y_semantics_not_unified": true
+  }
+}

@@ -32,8 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -207,7 +205,6 @@ internal fun GeminiNormalHomeContent(
                     resolveImageUrl = resolveImageUrl,
                     accessToken = accessToken,
                     avatarSize = avatarSize,
-                    guestAvatar = runtimeAssets?.guestAvatar,
                     brandToStatsGap = layoutSpec.brandToStatsGap ?: clampDp(safeHeight.value * 0.042f, 18f, 34f),
                     onLoginClick = onLoginClick,
                     onProfileClick = onProfileClick,
@@ -266,7 +263,6 @@ private fun GeminiTopSection(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
-    guestAvatar: android.graphics.Bitmap?,
     brandToStatsGap: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -308,7 +304,6 @@ private fun GeminiTopSection(
                 resolveImageUrl = resolveImageUrl,
                 accessToken = accessToken,
                 avatarSize = avatarSize,
-                guestAvatar = guestAvatar,
                 touchTargetSize = avatarTargetSize,
                 onLoginClick = onLoginClick,
                 onProfileClick = onProfileClick,
@@ -336,7 +331,6 @@ private fun GeminiAvatarButton(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
-    guestAvatar: android.graphics.Bitmap?,
     touchTargetSize: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -344,14 +338,12 @@ private fun GeminiAvatarButton(
     val resolvedUrl = if (isLoggedIn) resolveImageUrl(avatarUrl)?.takeIf(String::isNotBlank) else null
     val loadResult = remember(isLoggedIn, resolvedUrl, accessToken) { mutableStateOf<Boolean?>(null) }
     val avatarState = normalHomeAvatarState(isLoggedIn, resolvedUrl, loadResult.value)
-    val description = if (isLoggedIn) "个人中心" else "登录或注册"
-    val click = if (isLoggedIn) onProfileClick else onLoginClick
-    val stateLabel = when (avatarState) {
-        NormalHomeAvatarState.GUEST_DEFAULT -> "访客头像"
-        NormalHomeAvatarState.PROFILE_DEFAULT -> "默认头像"
-        NormalHomeAvatarState.PROFILE_LOADING -> "头像加载中"
-        NormalHomeAvatarState.PROFILE_IMAGE -> "用户头像"
+    val description = normalHomeAvatarContentDescription(isLoggedIn)
+    val click = when (normalHomeAvatarAction(isLoggedIn)) {
+        NormalHomeAvatarAction.LOGIN -> onLoginClick
+        NormalHomeAvatarAction.PROFILE -> onProfileClick
     }
+    val stateLabel = normalHomeAvatarStateDescription(avatarState)
 
     Box(
         modifier = Modifier.size(touchTargetSize)
@@ -371,25 +363,10 @@ private fun GeminiAvatarButton(
                 .testTag("gemini-home-avatar-visual")
                 .captureGeminiHomeBounds("gemini-home-avatar-visual"),
         ) {
-            if (avatarState == NormalHomeAvatarState.GUEST_DEFAULT) {
-                val guestBitmap = guestAvatar
-                if (guestBitmap != null) {
-                    Image(
-                        bitmap = guestBitmap.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-guest"),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = GeminiHomeVisualNavy.copy(alpha = 0.62f),
-                        modifier = Modifier.align(Alignment.Center).size(24.dp)
-                            .testTag("gemini-home-guest-avatar-loading-placeholder"),
-                    )
-                }
-            } else {
+            // Avatar Contract V1.1: GUEST / DEFAULT / LOADING / FAILURE all render the
+            // frozen NH07 asset; only a successfully decoded profile photo replaces it.
+            val avatarVisual = normalHomeAvatarVisual(avatarState)
+            if (normalHomeAvatarUsesNh07(avatarVisual)) {
                 Image(
                     painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
                     contentDescription = null,
@@ -415,9 +392,10 @@ private fun GeminiAvatarButton(
             }
             if (avatarState == NormalHomeAvatarState.PROFILE_LOADING) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(6.dp)
-                        .background(Color.White.copy(alpha = 0.9f), CircleShape)
-                        .border(1.dp, GeminiHomeVisualNavy.copy(alpha = 0.42f), CircleShape)
+                    Modifier.align(Alignment.BottomEnd).padding(3.dp).size(5.dp)
+                        // Low-contrast hint only: no badge, no red dot, no extra white ring
+                        // around the NH07 artwork's own baked rim.
+                        .background(GeminiHomeVisualNavy.copy(alpha = 0.30f), CircleShape)
                         .testTag("gemini-home-avatar-loading-indicator"),
                 )
             }
