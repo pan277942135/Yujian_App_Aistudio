@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
+  execution_baseline_sha: 83512af969439987409144ff342887604e6547dc
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,19 +134,26 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
+    sha: 83512af969439987409144ff342887604e6547dc
     round_03:
-      source_sha: 4a892d990518fd19aac78acd4adbc381ab24b7d5
-      parent_sha: 6603b21610ede91d2f5709f6fbb64c3386fcbabb
-      android_ci_run_id: 49276095182
-      android_ci_status: IN_PROGRESS_GLYPH_EVENT_SCOPE_FIX
+      source_sha: 83512af969439987409144ff342887604e6547dc
+      parent_sha: b7d9d6bdd83983378553747beb072038ca1ea6c9
+      android_ci_run_id: 49289794500
+      android_ci_status: PASS
+      android_ci_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49289794500
+      changed_source_commits: 74cfb5339db4ef13b50ecc3d42bcc49ad9acc46e,b7d9d6bdd83983378553747beb072038ca1ea6c9,83512af969439987409144ff342887604e6547dc
       local_gradle: NOT_RUN_NETWORK_BLOCKED
+      ci_scope: module_unit_tests, camera_harness_contract_tests, debug_apk, android_test_compile, asset_model_raster_checks, lint, release_kotlin_compile
+      api36_runtime: NOT_RUN_SKIPPED
       prior_compile_failure_run_id: 49274263462
       prior_compile_failure_source_sha: 72937f424a50fc72f851f80a979f55826fc8cd88
       prior_compile_failure_summary: RECOGNITION_UI_CALLBACK_OUTSIDE_OWNING_SCENE_SCOPE
-      admission_before_source_sync_run_id: 49276095191
-      admission_before_source_sync_status: FAIL_SOURCE_SYNC_PENDING_EXPECTED
-    admission: CONTROL_PLANE_ADMISSION=PASS_RUN_49258487006
+      admission_before_source_sync_run_id: 49289794335
+      admission_before_source_sync_status: FAIL_STALE_SOURCE_POINTER
+      exact_source_admission: PENDING_STATE_CHECKPOINT
+      chatgpt_review: WAITING_EXACT_SOURCE_ADMISSION
+      user_device_validation: DEFERRED_UNTIL_ROUND_04
+    admission: CONTROL_PLANE_ADMISSION=PENDING_STATE_CHECKPOINT
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
     previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
@@ -319,9 +326,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: 4a892d990518fd19aac78acd4adbc381ab24b7d5
-  status: RUNNING
-  stage: ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW
+  exact_head: 83512af969439987409144ff342887604e6547dc
+  status: VALIDATING
+  stage: ROUND_03_CI_PASS_EXACT_ADMISSION_PENDING_CHATGPT_REVIEW
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -411,7 +418,7 @@ next_actions:
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
   owner: Work
   status: READY
-  action: Synchronize product source ace2d96790639ffedcdea7f15d3357875b74c92d and Android CI run 49279830986 PASS into the state-only checkpoint, then run exact-source Control Plane Admission on that checkpoint. Do not rerun Android CI for this metadata-only commit. Round 04 remains blocked on ChatGPT REVIEW_PASS.
+  action: Synchronize latest Round 03 product source 83512af969439987409144ff342887604e6547dc and exact-source Android CI run 49289794500 PASS into the state-only checkpoint, then run Control Plane Admission on that checkpoint. Do not rerun Android CI for this metadata-only commit. Round 04 remains blocked on ChatGPT REVIEW_PASS.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_CHATGPT_REVIEW
   owner: ChatGPT
   status: WAITING
