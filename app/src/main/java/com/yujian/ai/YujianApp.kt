@@ -721,6 +721,31 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     DisposableEffect(diagnosticPlaybackController, recognitionEvidenceRecorder, gateDeadlineTracker) {
         fun onGateStageEvent(event: RecognitionSceneStageEvent) {
             recognitionEvidenceRecorder.recordStageEvent(event)
+            if (event.action == RecognitionSceneStageEventAction.ENTERED &&
+                event.stage == RecognitionSceneStage.ORB_RETURN
+            ) {
+                val path = revealSessionStore.snapshot?.fishPathSnapshot
+                recognitionEvidenceRecorder.recordGateDiagnostic(
+                    "ORB_RETURN_STARTED",
+                    mapOf(
+                        "sessionId" to event.sessionId,
+                        "attemptId" to event.attemptId,
+                        "photoSha256" to gateIdentity()?.photoIdentityHash,
+                        "eventSequence" to event.eventSequence,
+                        "monotonicTimestampMs" to SystemClock.uptimeMillis(),
+                        "sceneElapsedMs" to event.sceneElapsedMs,
+                        "stageElapsedMs" to event.stageElapsedMs,
+                        "fishPathId" to path?.fishPathId,
+                        "fishPathHash" to path?.calculateContentSha256(),
+                        "maskSha256" to path?.maskSha256,
+                        "maskVersion" to path?.maskVersion,
+                        "geometryVersion" to path?.geometryVersion,
+                        "pathBindingReceiptId" to diagnosticPlaybackController.fishPathBindingCommitReceiptId(),
+                        "modelWaitingReason" to event.modelGates.waitingReason,
+                        "result" to "STARTED",
+                    ),
+                )
+            }
             val tracker = gateDeadlineTracker ?: return
             val activeAttempt = activeRecognitionAttemptId ?: return
             if (event.attemptId != activeAttempt) return
@@ -2187,16 +2212,56 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     )
                                     val accepted = committedReceipt != null
                                     if (accepted) {
+                                        val commitReceipt = requireNotNull(committedReceipt)
+                                        val commitEvidence = mapOf<String, Any?>(
+                                            "sessionId" to sessionId,
+                                            "attemptId" to attemptId,
+                                            "photoId" to pathSnapshot.imageId,
+                                            "photoSha256" to pathSnapshot.photoSha256,
+                                            "photoContentVersion" to pathSnapshot.photoContentVersion,
+                                            "maskSha256" to pathSnapshot.maskSha256,
+                                            "maskVersion" to pathSnapshot.maskVersion,
+                                            "geometryVersion" to pathSnapshot.geometryVersion,
+                                            "fishPathId" to pathSnapshot.fishPathId,
+                                            "fishPathHash" to contentHash,
+                                            "pathBindingReceiptId" to commitReceipt.receiptId,
+                                            "commitAuthority" to commitReceipt.commitAuthority,
+                                            "committedAtUptimeMs" to commitReceipt.committedAtUptimeMs,
+                                            "modelIdentity" to pathSnapshot.modelVersion,
+                                            "controllerPrepared" to controllerPrepared,
+                                            "storePrepared" to storePrepared,
+                                            "controllerCommitted" to diagnosticPlaybackController.fishPathSnapshotReady(),
+                                            "storeBindingState" to revealSessionStore.snapshot?.fishPathSnapshotBindingState?.name,
+                                            "result" to "ACCEPTED",
+                                            "failureReason" to null,
+                                        )
+                                        recognitionEvidenceRecorder.recordOrbRuntime(
+                                            fileName = "waterlight_paths.jsonl",
+                                            type = "FISHPATH_COMMITTED",
+                                            payload = commitEvidence,
+                                        )
+                                        recognitionEvidenceRecorder.recordGateDiagnostic(
+                                            "FISHPATH_COMMITTED",
+                                            commitEvidence,
+                                        )
+                                        android.util.Log.i(
+                                            "RecognitionFishPath",
+                                            "FISHPATH_COMMITTED sessionId=$sessionId attemptId=$attemptId " +
+                                                "fishPathId=${pathSnapshot.fishPathId} fishPathHash=$contentHash " +
+                                                "maskSha256=${pathSnapshot.maskSha256} maskVersion=${pathSnapshot.maskVersion} " +
+                                                "geometryVersion=${pathSnapshot.geometryVersion} " +
+                                                "receiptId=${commitReceipt.receiptId} at=${commitReceipt.committedAtUptimeMs}",
+                                        )
                                         satisfyRecognitionGate(
                                             RecognitionGateId.PATH_BOUND,
-                                            sourceEventId = requireNotNull(committedReceipt).receiptId,
+                                            sourceEventId = commitReceipt.receiptId,
                                             stageId = RecognitionSceneStage.PATH_TO_FISH.name,
                                             kfId = "KF10",
                                             geometryVersion = pathSnapshot.geometryVersion,
                                             contentHash = contentHash,
                                             snapshotId = pathSnapshot.fishPathId,
                                             snapshotContentHash = contentHash,
-                                            eventTimestampUptimeMs = requireNotNull(committedReceipt).committedAtUptimeMs,
+                                            eventTimestampUptimeMs = commitReceipt.committedAtUptimeMs,
                                         )
                                     } else {
                                         failRecognitionGate(RecognitionGateId.PATH_BOUND, "PATH_BIND_PREPARE_OR_COMMIT_REJECTED")

@@ -406,6 +406,8 @@ fun RecognitionFishFocus(
     energyEvent: EnergyEvent? = null,
     material: WaterLightMaterialProfile = WaterLightMaterialProfile.CONTOUR,
     contourPhotoSpace: Boolean = false,
+    externalContourRendererOwnsStroke: Boolean = false,
+    emitCanvasRenderReceipts: Boolean = true,
     maskVersion: Long = -1L,
     fishPathId: String? = null,
     onGoldRenderComplete: ((RecognitionFishGoldRenderReceipt) -> Boolean)? = null,
@@ -532,7 +534,7 @@ fun RecognitionFishFocus(
             var softGlowDrawn = false
             var goldCoreDrawn = false
             var glintDrawn = false
-            if (pathToDraw != null) {
+            if (pathToDraw != null && !externalContourRendererOwnsStroke) {
                 // Gold Halo, width scales with the real Mask contour bounds.
                 if (outerHaloAlpha > 0.005f) {
                     outerHaloDrawn = drawLocalContourBlur(
@@ -644,7 +646,7 @@ fun RecognitionFishFocus(
                 RecognitionSceneStage.CONTOUR_C -> 1f
                 else -> null
             }
-            if (activeScene != null && contourTargetProgress != null &&
+            if (emitCanvasRenderReceipts && activeScene != null && contourTargetProgress != null &&
                 activeScene.stageProgress >= .999f && growthProgress + .0001f >= contourTargetProgress &&
                 pathToDraw != null && goldCoreDrawn && maskSha256.isNotBlank() && maskVersion >= 0L &&
                 !fishPathId.isNullOrBlank() && contourReceiptStagesAccepted.add(activeScene.stage)
@@ -665,7 +667,7 @@ fun RecognitionFishFocus(
                     contourReceiptStagesAccepted.remove(activeScene.stage)
                 }
             }
-            if (activeScene?.stage == RecognitionSceneStage.FISH_GOLD_PEAK &&
+            if (emitCanvasRenderReceipts && activeScene?.stage == RecognitionSceneStage.FISH_GOLD_PEAK &&
                 activeScene.stageProgress >= .999f && growthProgress >= .999f && pathToDraw != null &&
                 goldCoreDrawn && softGlowDrawn && outerHaloDrawn && glintDrawn &&
                 maskSha256.isNotBlank() && maskVersion >= 0L && !fishPathId.isNullOrBlank() &&

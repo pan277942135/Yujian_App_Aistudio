@@ -67,6 +67,7 @@ class RecognitionControllerFailureStateTest {
         assertFalse(delivered)
         assertFalse(controller.isFailed())
         assertNull(controller.lastGateFailureCode())
-        assertFalse(controller.degradedOrbReturnCompletionRecorded())
+        assertFalse(controller.orbReturnComplete())
+        assertNull(controller.orbReturnRenderReceiptSnapshot())
     }
 }

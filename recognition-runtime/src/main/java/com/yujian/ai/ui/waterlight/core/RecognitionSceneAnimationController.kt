@@ -164,41 +164,21 @@ class RecognitionSceneAnimationController(
     fun isFailed(): Boolean = failed
     fun lastGateFailureCode(): String? = lastGateFailureCode
 
-    /**
-     * Arms the degraded ORB_RETURN completion window.
-     *
-     * Two independent producers must both land here, because the deadline tracker takes the
-     * DEGRADED_SATISFY path (`markDegradedSatisfied`) for [RecognitionGateId.RETURN_RENDER] and
-     * therefore never reaches [onGateFailure]. Relying on the failure callback alone left the
-     * window unarmed and pinned the scene on ORB_RETURN indefinitely.
-     */
-    fun armDegradedOrbReturnCompletion(nowMs: Long) {
-        if (failed || currentStage != RecognitionSceneStage.ORB_RETURN) return
-        if (degradedReturnEligibleAfterMs != null || orbReturnRenderReceipt != null) return
-        // Never complete before the configured ORB_RETURN visible floor.
-        val visibleFloor = minimum(RecognitionSceneStage.ORB_RETURN)
-        val started = stageStartedAtMs
-        degradedReturnEligibleAfterMs = if (started == UNSET) {
-            nowMs + visibleFloor
-        } else {
-            maxOf(nowMs, started + visibleFloor)
-        }
-    }
-
-    /** True when the degraded ORB_RETURN window has been armed (observability for Evidence). */
-    fun degradedOrbReturnWindowArmed(): Boolean = degradedReturnEligibleAfterMs != null
-
     /** A blocking Gate failure terminates the current production attempt; it never advances it. */
     fun onGateFailure(gateId: RecognitionGateId?, failureCode: String, nowMs: Long): Boolean {
         if (failureCode.isBlank() || failed) return false
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
         if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
-        if (gateId == RecognitionGateId.RETURN_RENDER &&
-            (failureCode == "RETURN_RENDER_TIMEOUT" || spec?.degradeOnTimeout == true)
-        ) {
-            // Render-sync timeout is degraded success. Never complete it before the configured
-            // ORB_RETURN visible floor; the scene will finalize it on the next sampled frame.
-            armDegradedOrbReturnCompletion(nowMs)
+        if (gateId == RecognitionGateId.RETURN_RENDER && failureCode == "RETURN_RENDER_TIMEOUT") {
+            // Keep the scene blocked until both the real Result-host path receipt and its matching
+            // accepted EnergyEvent arrive. A timeout records the missing proof; it never creates it.
+            emitStageEvent(
+                action = RecognitionSceneStageEventAction.BLOCKED,
+                stage = currentStage,
+                nowMs = nowMs,
+                progress = stageProgress(nowMs),
+                waitingReason = "WAITING_FOR_RETURN_RENDER_RECEIPT",
+            )
             return false
         }
         if (spec?.degradeOnTimeout == true && failureCode == "GATE_RECEIPT_INVALID") {
@@ -271,6 +251,7 @@ class RecognitionSceneAnimationController(
     private var activeFishContactPathId: String? = null
     private var fishContactPathId: String? = null
     private var fishPathSnapshot: RecognitionSnapshot? = null
+    private var fishPathBindingCommitReceiptId: String? = null
     private var preparedFishPathSnapshot: RecognitionSnapshot? = null
     private var orbOnlyReturnPathSnapshot: RecognitionOrbOnlyReturnPathSnapshot? = null
     private var revealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH
@@ -283,10 +264,11 @@ class RecognitionSceneAnimationController(
     private var fishStabilityCompletedAtMs: Long? = null
     private var fishStabilityResetCount: Int = 0
     private var fishStabilitySignature: String? = null
+    private var fishGoldLastFrameSequence: Long = 0L
+    private var fishGoldLastPresentedAtMs: Long? = null
     private var orbReturnComplete = false
+    private var orbReturnEventAccepted = false
     private var orbReturnRenderReceipt: RecognitionOrbReturnRenderReceipt? = null
-    private var degradedReturnEligibleAfterMs: Long? = null
-    private var degradedReturnCompletionRecorded = false
     private var orbToGlyphComplete = false
     private var orbCoreDissolveReceipt: RecognitionOrbCoreDissolveReceipt? = null
     private var glyphRevealComplete = false
@@ -312,6 +294,9 @@ class RecognitionSceneAnimationController(
         signature = fishStabilitySignature,
         requiredDurationMs = minimum(RecognitionSceneStage.FISH_GOLD_PEAK),
     )
+
+    fun fishPathBindingCommitReceiptId(): String? = fishPathBindingCommitReceiptId
+    fun fishPathSnapshotContentHash(): String? = fishPathSnapshot?.calculateContentSha256()
 
     fun onMaskRunning(currentIdentity: RecognitionSceneIdentity? = null): Boolean {
         if (!isCurrent(currentIdentity) || maskTerminalCommitted) return false
@@ -986,7 +971,33 @@ class RecognitionSceneAnimationController(
                 receipt = receipt,
             )
         ) return false
-        fishGoldComplete = true
+        val pathSnapshot = fishPathSnapshot ?: return false
+        val pathHash = pathSnapshot.calculateContentSha256()
+        if (receipt.fishPathHash != pathHash || receipt.drawPassSequence <= fishGoldLastFrameSequence) return false
+        val presentedAt = receipt.presentedAtUptimeMs
+        val currentSignature = computeFishStabilitySignature() ?: return false
+        val wasComplete = fishGoldComplete
+        val priorPresentedAt = fishGoldLastPresentedAtMs
+        val hadGap = priorPresentedAt != null && presentedAt - priorPresentedAt > FISH_GOLD_MAX_FRAME_GAP_MS
+        if (priorPresentedAt == null || hadGap || fishStabilitySignature != currentSignature) {
+            val stageStart = stageStartedAtMs.takeIf { it != UNSET }
+            val frameIsAtStageStart = stageStart != null && presentedAt >= stageStart &&
+                presentedAt - stageStart <= FISH_GOLD_FIRST_FRAME_GRACE_MS
+            fishStabilityStartedAtMs = if (frameIsAtStageStart) stageStart else presentedAt
+            fishStabilityCompletedAtMs = null
+            fishStabilitySignature = currentSignature
+            fishStabilityResetCount += if (priorPresentedAt != null) 1 else 0
+            fishGoldComplete = false
+        }
+        fishGoldLastFrameSequence = receipt.drawPassSequence
+        fishGoldLastPresentedAtMs = presentedAt
+        val stableStartedAt = fishStabilityStartedAtMs ?: presentedAt
+        if (receipt.renderedProgress >= .999f && presentedAt - stableStartedAt >= minimum(RecognitionSceneStage.FISH_GOLD_PEAK)) {
+            if (fishStabilityCompletedAtMs == null) fishStabilityCompletedAtMs = presentedAt
+            fishGoldComplete = true
+        }
+        if (!fishGoldComplete) return true
+        if (wasComplete) return true
         emitGateProducerReceipt(
             RecognitionGateId.FISH_GOLD_RENDER,
             sourceEvent = "FISH_GOLD_RENDER_RECEIPT:${receipt.drawPassSequence}",
@@ -1012,7 +1023,9 @@ class RecognitionSceneAnimationController(
         val activePathId = activeFishContactPathId ?: return false
         if (!maskTrusted || !contourValid || !contourClosed || receipt.maskSha256 != activeMaskSha ||
             receipt.maskVersion != activeMaskVersion || receipt.geometryVersion != activeGeometryVersion ||
-            receipt.fishPathId != activePathId || receipt.drawPassSequence <= lastContourDrawPassSequence
+            receipt.fishPathId != activePathId || receipt.drawPassSequence <= lastContourDrawPassSequence ||
+            receipt.fishPathHash != fishPathSnapshot?.calculateContentSha256() ||
+            fishPathBindingCommitReceiptId.isNullOrBlank()
         ) return false
         contourRenderReceipts[receipt.stage] = receipt
         lastContourDrawPassSequence = receipt.drawPassSequence
@@ -1525,8 +1538,12 @@ class RecognitionSceneAnimationController(
             EnergyFeedback.ABSORB -> if (maskTrusted && event.source == EnergyAnchor.PHOTO_PATH &&
                 event.target == EnergyAnchor.FISH_CONTOUR
             ) contourValid = true
-            EnergyFeedback.RETURN -> orbReturnComplete = event.stage == RecognitionSceneStage.ORB_RETURN &&
-                event.target == EnergyAnchor.ORB_CORE && event.source in setOf(EnergyAnchor.FISH_CONTOUR, EnergyAnchor.PHOTO_PERIMETER)
+            EnergyFeedback.RETURN -> {
+                orbReturnEventAccepted = event.stage == RecognitionSceneStage.ORB_RETURN &&
+                    event.target == EnergyAnchor.ORB_CORE &&
+                    event.source in setOf(EnergyAnchor.FISH_CONTOUR, EnergyAnchor.PHOTO_PERIMETER)
+                orbReturnComplete = orbReturnEventAccepted && orbReturnRenderReceipt != null
+            }
             EnergyFeedback.TRANSLATE -> Unit
             EnergyFeedback.REVEAL -> Unit
             EnergyFeedback.SETTLE -> Unit // Optical completion requires a Canvas render receipt.
@@ -1695,6 +1712,7 @@ class RecognitionSceneAnimationController(
         ) return false
         if (fishPathSnapshot != null && fishPathSnapshot != candidate) return false
         fishPathSnapshot = candidate
+        fishPathBindingCommitReceiptId = receipt.receiptId
         preparedFishPathSnapshot = null
         bumpEventSequence()
         return true
@@ -1709,7 +1727,10 @@ class RecognitionSceneAnimationController(
         val candidate = preparedFishPathSnapshot ?: fishPathSnapshot ?: return false
         if (candidate.calculateContentSha256() != receipt.identity.pathSnapshotContentHash) return false
         preparedFishPathSnapshot = null
-        if (fishPathSnapshot == candidate) fishPathSnapshot = null
+        if (fishPathSnapshot == candidate) {
+            fishPathSnapshot = null
+            fishPathBindingCommitReceiptId = null
+        }
         return true
     }
 
@@ -1783,6 +1804,7 @@ class RecognitionSceneAnimationController(
         if (previous != null && receipt.drawPassSequence <= previous.drawPassSequence) return false
         orbReturnRenderReceipt = receipt
         bumpEventSequence()
+        orbReturnComplete = orbReturnEventAccepted
         emitGateProducerReceipt(
             RecognitionGateId.RETURN_RENDER,
             sourceEvent = "ORB_RETURN_RENDER_RECEIPT:${receipt.drawPassSequence}",
@@ -1802,66 +1824,6 @@ class RecognitionSceneAnimationController(
     fun orbReturnRenderReceiptSnapshot(): RecognitionOrbReturnRenderReceipt? = orbReturnRenderReceipt
 
     fun orbReturnComplete(): Boolean = orbReturnComplete
-
-    fun degradedOrbReturnCompletionRecorded(): Boolean = degradedReturnCompletionRecorded
-
-    /**
-     * Finalizes a late/missing Canvas receipt after the ORB_RETURN visible floor.
-     * The route identity is still taken from the committed fish path (or orb-only path), so the
-     * degraded completion does not invent a new geometry or mask identity.
-     */
-    private fun maybeFinalizeDegradedOrbReturn(nowMs: Long) {
-        if (currentStage != RecognitionSceneStage.ORB_RETURN || orbReturnRenderReceipt != null) return
-        val eligibleAfterMs = degradedReturnEligibleAfterMs ?: return
-        if (nowMs < eligibleAfterMs) return
-        val active = identity ?: return
-        val geometryVersion = resultGeometryVersions.maxOrNull().takeIf { it != null && it > 0L } ?: return
-        val sequence = (orbReturnRenderReceipt?.drawPassSequence ?: 0L) + 1L
-        val snapshot = fishPathSnapshot?.takeIf {
-            revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY && it.isValid()
-        }
-        val orbOnly = orbOnlyReturnPathSnapshot?.takeIf {
-            revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY && it.isValid()
-        }
-        orbReturnRenderReceipt = when {
-            snapshot != null -> RecognitionOrbReturnRenderReceipt(
-                identity = active,
-                stage = RecognitionSceneStage.ORB_RETURN,
-                pathId = snapshot.returnPathId,
-                maskSha256 = snapshot.maskSha256,
-                maskVersion = snapshot.maskVersion,
-                pathGeometryVersion = snapshot.geometryVersion,
-                resultGeometryVersion = geometryVersion,
-                pathGeometry = snapshot.returnPathSegments.firstOrNull(),
-                pathSegments = snapshot.returnPathSegments,
-                renderedSegmentCount = snapshot.returnPathSegments.size,
-                renderedProgress = 1f,
-                renderedPathLength = (snapshot.returnPathSegments.size + 1).toFloat(),
-                pathCanvasSubmitted = true,
-                drawPassSequence = sequence,
-            )
-            orbOnly != null -> RecognitionOrbReturnRenderReceipt(
-                identity = active,
-                stage = RecognitionSceneStage.ORB_RETURN,
-                pathId = orbOnly.pathId,
-                maskSha256 = null,
-                maskVersion = null,
-                pathGeometryVersion = orbOnly.geometryVersion,
-                resultGeometryVersion = geometryVersion,
-                pathGeometry = orbOnly.segment,
-                pathSegments = emptyList(),
-                renderedSegmentCount = 1,
-                renderedProgress = 1f,
-                renderedPathLength = 2f,
-                pathCanvasSubmitted = true,
-                drawPassSequence = sequence,
-            )
-            else -> return
-        }
-        orbReturnComplete = true
-        degradedReturnCompletionRecorded = true
-        bumpEventSequence()
-    }
 
     /** Samples and advances at most one event-gated stage. MANUAL never advances here. */
     fun currentSceneStage(
@@ -1883,19 +1845,6 @@ class RecognitionSceneAnimationController(
         val progress = stageProgress(nowMs)
         val required = if (diagnosticAuto) maxOf(DIAGNOSTIC_STEP_DURATION_MS, minimum(currentStage)) else minimum(currentStage)
         if (elapsed < required) return currentStage
-        // Self-heal: RETURN_RENDER is DEGRADED_SATISFY, so the deadline tracker flips it to
-        // SATISFIED inside markDegradedSatisfied and the App may observe it through paths that do
-        // not reach onGateFailure (dedup, propagation ordering, controller already terminal). If
-        // the render receipt is still missing once the spec timeout has elapsed, arm the degraded
-        // window from here as well so the scene can never pin on ORB_RETURN forever.
-        if (currentStage == RecognitionSceneStage.ORB_RETURN &&
-            orbReturnRenderReceipt == null &&
-            degradedReturnEligibleAfterMs == null &&
-            elapsed >= RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.RETURN_RENDER).timeoutMs
-        ) {
-            armDegradedOrbReturnCompletion(nowMs)
-        }
-        maybeFinalizeDegradedOrbReturn(nowMs)
         if (!canAdvance(currentStage, successfulRevealAllowed)) {
             val nextWaitReason = waitingReason() ?: modelGates.waitingReason ?: "WAITING_FOR_STAGE_EVENT_OR_MODEL_GATE"
             if (stageGateWaitStartedAtMs == null || stageGateWaitReason != nextWaitReason) {
@@ -1947,12 +1896,12 @@ class RecognitionSceneAnimationController(
         autoStartedAtMs = nowMs.takeIf { diagnosticAuto }
         previewCompleted = false
         if (next == RecognitionSceneStage.FISH_GOLD_PEAK) {
-            fishStabilityStartedAtMs = nowMs
+            fishStabilityStartedAtMs = null
             fishStabilityCompletedAtMs = null
             fishStabilitySignature = computeFishStabilitySignature()
-            if (minimum(RecognitionSceneStage.FISH_GOLD_PEAK) <= 0L && fishStabilitySignature != null) {
-                fishStabilityCompletedAtMs = nowMs
-            }
+            fishGoldLastFrameSequence = 0L
+            fishGoldLastPresentedAtMs = null
+            fishGoldComplete = minimum(RecognitionSceneStage.FISH_GOLD_PEAK) <= 0L
         }
         emitStageEvent(
             action = RecognitionSceneStageEventAction.ENTERED,
@@ -2307,24 +2256,23 @@ class RecognitionSceneAnimationController(
             perimeterArrivalPathReady && perimeterArrivalPresented
         RecognitionSceneStage.PATH_TO_FISH -> detectorReady && photoTransformReady && classifierReady &&
             slimSamTerminal && revealDecisionReady && when (revealDecisionState) {
-                RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted &&
-                    (fishContactPathReady || fishPathSnapshot != null)
+                RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted && hasCommittedFishPathBinding()
                 RecognitionRevealDecisionState.ORB_ONLY_READY -> true
                 else -> false
             }
         RecognitionSceneStage.CONTOUR_A -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
         RecognitionSceneStage.CONTOUR_B -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
         RecognitionSceneStage.CONTOUR_C -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
         RecognitionSceneStage.FISH_GOLD_PEAK -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
             maskTrusted && contourValid && contourClosed &&
-            fishGoldComplete && classifierReady && revealDecisionReady &&
+            hasCommittedFishPathBinding() && fishGoldComplete && classifierReady && revealDecisionReady &&
             (mode == ScenePlaybackMode.MANUAL || fishStabilityCompletedAtMs != null)
         RecognitionSceneStage.ORB_RETURN -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
-            (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY || fishPathSnapshot != null) &&
+            (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY || hasCommittedFishPathBinding()) &&
             orbReturnRenderReceipt != null && orbReturnComplete && orbAnchorReady
         RecognitionSceneStage.ORB_TO_NAME -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
@@ -2347,6 +2295,17 @@ class RecognitionSceneAnimationController(
 
     private fun hasContourReceipt(stage: RecognitionSceneStage): Boolean =
         contourRenderReceipts[stage]?.let(RecognitionContourRenderContract::isComplete) == true
+
+    private fun hasCommittedFishPathBinding(): Boolean {
+        val active = identity ?: return false
+        val path = fishPathSnapshot ?: return false
+        val receiptId = fishPathBindingCommitReceiptId ?: return false
+        return receiptId.isNotBlank() && path.isValid() && path.sessionId == active.sessionId &&
+            path.attemptId == active.attemptId && path.imageId == active.imageId &&
+            path.photoSha256 == active.photoSha256 && path.maskSha256 == activeMaskSha256 &&
+            path.maskVersion == activeMaskVersion && path.geometryVersion == activeMaskGeometryVersion &&
+            path.fishPathId == activeFishContactPathId && path.calculateContentSha256().matches(Regex("(?i)^[a-f0-9]{64}$"))
+    }
 
     private fun next(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): RecognitionSceneStage = when (stage) {
         RecognitionSceneStage.PHOTO_STABLE -> RecognitionSceneStage.ORB_WAKE
@@ -2489,7 +2448,11 @@ class RecognitionSceneAnimationController(
                         !fishContactPathReady -> "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
                         else -> "MASK_GEOMETRY_INVALID"
                     }
-                    RecognitionSceneStage.ORB_RETURN -> "WAITING_FOR_RETURN_RENDER_RECEIPT_OR_COMPLETION"
+                    RecognitionSceneStage.ORB_RETURN -> when {
+                        orbReturnRenderReceipt == null -> "WAITING_FOR_RETURN_RENDER_RECEIPT"
+                        !orbReturnEventAccepted -> "WAITING_FOR_RETURN_ENERGY_EVENT"
+                        else -> "WAITING_FOR_ORB_ANCHOR_OR_STAGE_FLOOR"
+                    }
                     RecognitionSceneStage.ORB_TO_NAME -> "WAITING_FOR_ORB_TO_GLYPH_COMPLETION"
                     RecognitionSceneStage.SPECIES_NAME_REVEAL -> "WAITING_FOR_GLYPH_REVEAL_COMPLETION"
                     RecognitionSceneStage.RESIDUE_SETTLE -> "WAITING_FOR_RESIDUE_SETTLE_COMPLETION"
@@ -2521,8 +2484,10 @@ class RecognitionSceneAnimationController(
         val maskVer = activeMaskVersion ?: return null
         val geomVer = activeMaskGeometryVersion ?: return null
         val pathId = activeFishContactPathId ?: return null
+        val pathSnapshot = fishPathSnapshot?.takeIf { it.isValid() && hasCommittedFishPathBinding() } ?: return null
         if (!maskTrusted || !contourValid || !contourClosed || activePhotoGeometryVersion != geomVer) return null
-        return "${active.attemptId}|$maskSha|$maskVer|$geomVer|$pathId"
+        return "${active.sessionId}|${active.attemptId}|${active.imageId}|${active.photoSha256.orEmpty()}|" +
+            "$maskSha|$maskVer|$geomVer|$pathId|${pathSnapshot.calculateContentSha256()}"
     }
 
     private fun resetFishStabilityWindow(nowMs: Long) {
@@ -2531,36 +2496,29 @@ class RecognitionSceneAnimationController(
         fishStabilityCompletedAtMs = null
         fishStabilitySignature = computeFishStabilitySignature()
         fishStabilityResetCount += 1
+        fishGoldLastFrameSequence = 0L
+        fishGoldLastPresentedAtMs = null
+        fishGoldComplete = false
     }
 
     private fun updateFishStabilityWindow(nowMs: Long) {
         val currentSig = computeFishStabilitySignature()
-        if (currentSig == null) {
+        val lastPresentedAt = fishGoldLastPresentedAtMs
+        if (currentSig == null || lastPresentedAt == null ||
+            nowMs < lastPresentedAt || nowMs - lastPresentedAt > FISH_GOLD_MAX_FRAME_GAP_MS
+        ) {
             if (fishStabilityStartedAtMs != null || fishStabilityCompletedAtMs != null) {
                 fishStabilityResetCount += 1
             }
             fishStabilityStartedAtMs = null
             fishStabilityCompletedAtMs = null
             fishStabilitySignature = null
+            fishGoldLastFrameSequence = 0L
+            fishGoldLastPresentedAtMs = null
+            fishGoldComplete = false
             return
         }
-        if (fishStabilityStartedAtMs == null || fishStabilitySignature != currentSig) {
-            if (fishStabilityStartedAtMs != null && fishStabilitySignature != currentSig) {
-                fishStabilityResetCount += 1
-            }
-            fishStabilityStartedAtMs = nowMs
-            fishStabilityCompletedAtMs = null
-            fishStabilitySignature = currentSig
-        }
-        val started = fishStabilityStartedAtMs ?: return
-        val required = minimum(RecognitionSceneStage.FISH_GOLD_PEAK)
-        if ((nowMs - started) >= required) {
-            if (fishStabilityCompletedAtMs == null) {
-                fishStabilityCompletedAtMs = nowMs
-            }
-        } else {
-            fishStabilityCompletedAtMs = null
-        }
+        if (fishStabilitySignature != currentSig) resetFishStabilityWindow(nowMs)
     }
 
     /** Public trigger for geometry/identity stability drift during Stage 09 FISH_GOLD_PEAK. */
@@ -2593,16 +2551,21 @@ class RecognitionSceneAnimationController(
         acceptedGlyphPathReceiptKey = null
         fishContactPathId = null
         fishPathSnapshot = null
+        fishPathBindingCommitReceiptId = null
         preparedFishPathSnapshot = null
         fishContactPathReady = false
         fishPathBindingStatus = RecognitionFishPathBindingStatus.WAITING_FOR_PHOTO_GEOMETRY
         contourRenderReceipts.clear()
         lastContourDrawPassSequence = 0L
         fishGoldComplete = false
+        fishStabilityStartedAtMs = null
+        fishStabilityCompletedAtMs = null
+        fishStabilitySignature = null
+        fishGoldLastFrameSequence = 0L
+        fishGoldLastPresentedAtMs = null
         orbReturnComplete = false
+        orbReturnEventAccepted = false
         orbReturnRenderReceipt = null
-        degradedReturnEligibleAfterMs = null
-        degradedReturnCompletionRecorded = false
         orbToGlyphComplete = false
         orbCoreDissolveReceipt = null
         glyphRevealComplete = false
@@ -2686,6 +2649,7 @@ class RecognitionSceneAnimationController(
         activeFishContactPathId = null
         fishContactPathId = null
         fishPathSnapshot = null
+        fishPathBindingCommitReceiptId = null
         preparedFishPathSnapshot = null
         orbOnlyReturnPathSnapshot = null
         revealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH
@@ -2699,10 +2663,11 @@ class RecognitionSceneAnimationController(
         fishStabilityCompletedAtMs = null
         fishStabilityResetCount = 0
         fishStabilitySignature = null
+        fishGoldLastFrameSequence = 0L
+        fishGoldLastPresentedAtMs = null
         orbReturnComplete = false
+        orbReturnEventAccepted = false
         orbReturnRenderReceipt = null
-        degradedReturnEligibleAfterMs = null
-        degradedReturnCompletionRecorded = false
         orbToGlyphComplete = false
         orbCoreDissolveReceipt = null
         glyphRevealComplete = false
@@ -2908,6 +2873,8 @@ class RecognitionSceneAnimationController(
         const val PATH_TO_FISH_MIN_MS = 125L
         const val CONTOUR_STAGE_MIN_MS = 450L
         const val GOLD_PEAK_HOLD_MS = 1_000L
+        const val FISH_GOLD_MAX_FRAME_GAP_MS = 150L
+        const val FISH_GOLD_FIRST_FRAME_GRACE_MS = 50L
         const val ORB_RETURN_MIN_MS = 350L
         const val ORB_TO_NAME_MIN_MS = 850L
         const val NAME_REVEAL_MIN_MS = 800L
