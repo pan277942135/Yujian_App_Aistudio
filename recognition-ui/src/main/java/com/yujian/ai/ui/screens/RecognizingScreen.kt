@@ -3571,7 +3571,10 @@ private fun RecognitionPhoto(
             if (bitmap != null) {
                 WaterWorldProductionOrb(
                     bitmap = bitmap,
-                    photoTransform = photoFlowPlan.targetTransform,
+                    photoTransform = transform,
+                    orbCenterPx = orbCenter,
+                    orbCoreDiameterPx = orbRadiusPx * 2f,
+                    renderingActive = phase == RecognitionPhase.RESULT || phase == RecognitionPhase.FAILURE,
                     sessionId = recognitionSessionId,
                     attemptId = recognitionAttemptId,
                     photoSha256 = photoSha256,

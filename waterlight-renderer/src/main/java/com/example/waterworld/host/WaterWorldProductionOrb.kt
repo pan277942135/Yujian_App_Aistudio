@@ -22,8 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
@@ -31,15 +31,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
 import com.example.waterworld.WaterWorldAssetStaging
 import com.example.waterworld.WaterWorldMotionEvaluator
 import com.example.waterworld.WaterWorldStaticRenderer
 import com.example.waterworld.WaterWorldRenderGraph
 import com.yujian.ai.ui.identify.RecognitionImageTransform
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -52,6 +49,9 @@ private const val UPSTREAM_SOURCE_COMMIT = "da0e3ce155172a981507ede1b6a073b550ba
 fun WaterWorldProductionOrb(
     bitmap: Bitmap,
     photoTransform: RecognitionImageTransform,
+    orbCenterPx: Offset,
+    orbCoreDiameterPx: Float,
+    renderingActive: Boolean,
     sessionId: String,
     attemptId: String,
     photoSha256: String,
@@ -63,11 +63,16 @@ fun WaterWorldProductionOrb(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
-    val sidePx = with(density) { 300.dp.toPx() }
-    val centerX = photoTransform.viewportWidthPx / 2f
-    val centerY = photoTransform.viewportHeightPx / 2f + with(density) { 150.dp.toPx() }
-    val photoCrop = remember(bitmap, photoTransform, sidePx, centerX, centerY) {
-        cropUnderlay(bitmap, photoTransform, centerX, centerY, sidePx)
+    val sceneSidePx = WaterWorldCompositeAlpha.sceneSideForOrbCoreDiameter(orbCoreDiameterPx)
+    val sceneSize = with(density) { sceneSidePx.toDp() }
+    val sceneLeft = with(density) {
+        WaterWorldCompositeAlpha.sceneOriginXForOrbCenter(orbCenterPx.x, sceneSidePx).toDp()
+    }
+    val sceneTop = with(density) {
+        WaterWorldCompositeAlpha.sceneOriginYForOrbCenter(orbCenterPx.y, sceneSidePx).toDp()
+    }
+    val photoCrop = remember(bitmap, photoTransform, sceneSidePx, orbCenterPx) {
+        cropUnderlay(bitmap, photoTransform, orbCenterPx.x, orbCenterPx.y, sceneSidePx)
     }
     val latestFirstFrame = rememberUpdatedState(onFirstFramePresented)
     val latestDiagnostic = rememberUpdatedState(onDiagnostic)
@@ -87,8 +92,11 @@ fun WaterWorldProductionOrb(
     Box(modifier) {
         AndroidView(
             factory = { view },
-            modifier = Modifier.align(Alignment.Center).offset(y = 150.dp).size(300.dp),
-            update = { it.submitPhoto(bitmap, photoCrop) },
+            modifier = Modifier.offset(x = sceneLeft, y = sceneTop).size(sceneSize),
+            update = {
+                it.submitPhoto(bitmap, photoCrop)
+                it.setRenderingActive(renderingActive)
+            },
         )
     }
 
@@ -145,11 +153,12 @@ private class WaterWorldProductionTextureView(
     private val firstFrameReported = AtomicBoolean(false)
 
     @Volatile private var hostResumed = false
+    @Volatile private var renderingActive = true
     @Volatile private var assetsReady = false
     @Volatile private var photoBitmap: Bitmap? = null
     @Volatile private var photoCropRect: Rect? = null
     private var stagedScene: WaterWorldAssetStaging.StagedScene? = null
-    private var surfaceTextureRef: SurfaceTexture? = null
+    @Volatile private var surfaceTextureRef: SurfaceTexture? = null
     private var surface: Surface? = null
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -233,6 +242,17 @@ private class WaterWorldProductionTextureView(
         }
     }
 
+    fun setRenderingActive(active: Boolean) {
+        renderingActive = active
+        glHandler.post {
+            if (active) scheduleFrame()
+            else {
+                glHandler.removeCallbacks(frameLoop)
+                renderLoopQueued = false
+            }
+        }
+    }
+
     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
         if (released.get()) return
         surfaceTextureRef = surfaceTexture
@@ -262,18 +282,17 @@ private class WaterWorldProductionTextureView(
     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
         hostResumed = false
         notifyLegacyFallbackRequired("SURFACE_DESTROYED")
-        val completed = CountDownLatch(1)
-        glHandler.post {
-            releaseEgl()
-            completed.countDown()
-        }
-        val stopped = runCatching { completed.await(2, TimeUnit.SECONDS) }.getOrDefault(false)
+        glHandler.removeCallbacks(frameLoop)
+        renderLoopQueued = false
         surfaceTextureRef = null
-        if (!stopped) {
-            glHandler.post { runCatching { surfaceTexture.release() } }
-            return false
+        val cleanupPosted = glHandler.post {
+            releaseEgl()
+            runCatching { surfaceTexture.release() }
         }
-        return true
+        if (!cleanupPosted) runCatching { surfaceTexture.release() }
+        // TextureView callbacks run on the UI thread. Release asynchronously and retain ownership
+        // here so a slow GL teardown cannot block photo/recognition state transitions.
+        return false
     }
 
     override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
@@ -282,15 +301,12 @@ private class WaterWorldProductionTextureView(
         if (!released.compareAndSet(false, true)) return
         hostResumed = false
         stagingExecutor.shutdownNow()
-        val completed = CountDownLatch(1)
         glHandler.post {
             glHandler.removeCallbacksAndMessages(null)
             releaseEgl()
-            completed.countDown()
+            emit("TAB3_HOST_RELEASED", mapOf("frameSequence" to frameSequence))
+            glThread.quitSafely()
         }
-        runCatching { completed.await(3, TimeUnit.SECONDS) }
-        glThread.quitSafely()
-        emit("TAB3_HOST_RELEASED", mapOf("frameSequence" to frameSequence))
     }
 
     private fun createEgl(texture: SurfaceTexture) {
@@ -346,16 +362,16 @@ private class WaterWorldProductionTextureView(
         if (!assetsReady || eglContext == EGL14.EGL_NO_CONTEXT || sceneReady || released.get()) return
         try {
             val staged = checkNotNull(stagedScene)
-            renderer = WaterWorldStaticRenderer(
+            val candidate = WaterWorldStaticRenderer(
                 root = staged.rootDir,
                 assetManager = context.assets,
                 backdropMode = WaterWorldStaticRenderer.BackdropMode.TRANSPARENT_COMPOSITE,
                 stagedMotionProfile = staged.profile,
                 transitionRuntimeEnabled = false,
-            ).also { candidate ->
-                candidate.initialize(staged.scene)
-                if (photoTextureId > 0) candidate.setExternalPhotoTexture(photoTextureId)
-            }
+            )
+            renderer = candidate
+            candidate.initialize(staged.scene)
+            if (photoTextureId > 0) candidate.setExternalPhotoTexture(photoTextureId)
             val readiness = checkNotNull(renderer).productionSceneReadiness()
             fishCount = readiness.fishObjectCount
             residentCount = readiness.residentGroupCount
@@ -398,6 +414,7 @@ private class WaterWorldProductionTextureView(
         override fun run() {
             renderLoopQueued = false
             if (!hostResumed || released.get() || eglContext == EGL14.EGL_NO_CONTEXT) return
+            if (!renderingActive && firstFrameReported.get()) return
             try {
         tryInitializeScene()
                 val activeRenderer = renderer ?: return scheduleFrame(100L)
@@ -453,8 +470,11 @@ private class WaterWorldProductionTextureView(
                     val suppressionPayload = diagnosticPayload(mapOf(
                         "trigger" to "RGBA_FRAME_SWAPPED_AFTER_FOUR_FISH_AND_FIVE_RESIDENTS_READY",
                     ))
+                    val presentedSurface = surfaceTextureRef
                     Handler(context.mainLooper).post {
-                        if (!released.get()) onFirstFramePresented(suppressionPayload)
+                        if (!released.get() && presentedSurface != null && surfaceTextureRef === presentedSurface) {
+                            onFirstFramePresented(suppressionPayload)
+                        }
                     }
                 }
                 scheduleFrame(FRAME_INTERVAL_MS)
@@ -466,7 +486,7 @@ private class WaterWorldProductionTextureView(
     }
 
     private fun scheduleFrame(delayMs: Long = 0L) {
-        if (!hostResumed || released.get() || renderLoopQueued) return
+        if (!hostResumed || released.get() || renderLoopQueued || (!renderingActive && firstFrameReported.get())) return
         renderLoopQueued = true
         glHandler.postDelayed(frameLoop, delayMs)
     }
@@ -529,7 +549,10 @@ private class WaterWorldProductionTextureView(
         GLES30.glUniform1i(GLES30.glGetUniformLocation(compositeProgram, "uScene"), 0)
         GLES30.glUniform2f(GLES30.glGetUniformLocation(compositeProgram, "uCenter"), center[0], center[1])
         GLES30.glUniform1f(GLES30.glGetUniformLocation(compositeProgram, "uSphereRadius"), radius)
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(compositeProgram, "uCanvasSize"), 1254f)
+        GLES30.glUniform1f(
+            GLES30.glGetUniformLocation(compositeProgram, "uCanvasSize"),
+            WaterWorldCompositeAlpha.SCENE_CANVAS_SIZE_PX,
+        )
         GLES30.glBindVertexArray(0)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)

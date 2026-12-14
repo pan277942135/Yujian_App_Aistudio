@@ -8,6 +8,17 @@ class WaterWorldCompositeAlphaTest {
     private val sphereRadiusPx = 422.3f
 
     @Test
+    fun sceneSphereUsesRequestedProductionOrbGeometry() {
+        val diameter = 112f
+        val sceneSide = WaterWorldCompositeAlpha.sceneSideForOrbCoreDiameter(diameter)
+        assertEquals(diameter, sceneSide * WaterWorldCompositeAlpha.SPHERE_DIAMETER_RATIO, 0.001f)
+        assertEquals(283f, WaterWorldCompositeAlpha.sceneOriginXForOrbCenter(283f, 200f) +
+            200f * WaterWorldCompositeAlpha.SPHERE_CENTER_X_RATIO, 0.001f)
+        assertEquals(200f, WaterWorldCompositeAlpha.sceneOriginYForOrbCenter(200f, 200f) +
+            200f * WaterWorldCompositeAlpha.SPHERE_CENTER_Y_RATIO, 0.001f)
+    }
+
+    @Test
     fun sphereInteriorIsOpaqueForPhotoRefraction() {
         assertEquals(1f, WaterWorldCompositeAlpha.alpha(0f, 0f, sphereRadiusPx), 0f)
         assertEquals(1f, WaterWorldCompositeAlpha.alpha(sphereRadiusPx - 30f, 0f, sphereRadiusPx), 0f)
