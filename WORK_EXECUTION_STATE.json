@@ -12,8 +12,8 @@
   "stage": "ROUND_03_IMPLEMENTED_AWAITING_EXACT_SOURCE_CI_AND_CHATGPT_REVIEW",
   "status": "VALIDATING",
   "source_sha": "72937f424a50fc72f851f80a979f55826fc8cd88",
-  "checkpoint_updated_at": "2026-12-14T19:21:50.454+08:00",
-  "next_action": "Round 03 compile-fix source 72937f424a50fc72f851f80a979f55826fc8cd88 is committed to Main. Reuse exact-source Android CI run 49274263462; synchronize Work/Project pointers, dispatch exact-source Admission, then complete the Round 03 ChatGPT code review. The prior e1c2631 CI run 49271693709 failed at waterlight-renderer compilation because mask-render timing fields were referenced but absent; 72937f424a50fc72f851f80a979f55826fc8cd88 adds request-scoped monotonic timing around the actual mask draw. Continue Round 04 only after REVIEW_PASS. Keep API36/Huawei validation deferred to Round 04.",
+  "checkpoint_updated_at": "2026-12-14T19:25:33.625+08:00",
+  "next_action": "Round 03 source 72937f424a50fc72f851f80a979f55826fc8cd88 remains under exact-source Android CI run 49274263462. Exact Admission run 49274915649 failed only because Project Master requires at least one READY next_action; add the explicit Round 03 ChatGPT review action as READY, then rerun exact-source Admission. Do not rerun Android CI for this control-plane-only correction. Complete ChatGPT review only after exact CI evidence is available; continue Round 04 only after REVIEW_PASS. Keep API36/Huawei validation deferred to Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -3207,9 +3207,11 @@
     "android_ci_status": "IN_PROGRESS_EXACT_FIX_SOURCE",
     "admission_before_source_sync_run_id": 49274263430,
     "admission_before_source_sync_status": "FAIL_SOURCE_SYNC_PENDING_EXPECTED",
-    "targeted_tests": "Local Gradle NOT_RUN_NETWORK_BLOCKED; Android CI run 49274263462 in progress at exact fix source. Prior source run 49271693709 failed renderer compile; tests/build/lint after compile were skipped.",
+    "targeted_tests": "Local Gradle NOT_RUN_NETWORK_BLOCKED; Android CI run 49274263462 in progress at exact source. Admission run 49274915649 failed solely on Project Master next_action readiness; no product-code check failed.",
     "chatgpt_review": "PENDING_EXACT_FIX_SOURCE_CI_AND_CODE_AUDIT",
-    "user_device_validation": "DEFERRED_UNTIL_ROUND_04"
+    "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
+    "admission_state_checkpoint_run_id": 49274915649,
+    "admission_state_checkpoint_status": "FAIL_PROJECT_MASTER_NO_READY_NEXT_ACTION"
   },
   "round_02_review": {
     "product_source_sha": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",

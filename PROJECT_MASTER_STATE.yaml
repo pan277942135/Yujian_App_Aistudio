@@ -410,7 +410,11 @@ next_actions:
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
   owner: Work
   status: IN_PROGRESS
-  action: Round 03 fix source 72937f424a50fc72f851f80a979f55826fc8cd88 is committed to Main; Android CI run 49274263462 is running on this exact source. The prior source run 49271693709 failed at renderer compilation because mask-render timing fields were referenced but absent; the fix adds request-scoped monotonic timing around the actual mask draw. The push Admission run 49274263430 failed before the source-pointer checkpoint as expected. Synchronize pointers, dispatch exact-source Admission, then submit the exact diff/test evidence for ChatGPT review before Round 04. Huawei validation remains deferred until Round 04.
+  action: Round 03 fix source 72937f424a50fc72f851f80a979f55826fc8cd88 is committed to Main and Android CI run 49274263462 is running on the exact source. The prior exact-source Admission run 49274915649 failed solely because no Project Master next_action had status READY. Add a READY action for the Round 03 ChatGPT code review, synchronize that state-only correction, then rerun Admission without rerunning Android CI. Submit exact diff/test evidence for review before Round 04; Huawei validation remains deferred until Round 04.
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_CHATGPT_REVIEW
+  owner: ChatGPT
+  status: READY
+  action: Review the Round 03 production Glyph Runtime source after exact Android CI run 49274263462 completes. Check 15 classifier-backed SpeciesIdentity mappings, continuous Orb host ownership across early Result mount, strict attempt-scoped PixelCopy receipts, Result readiness persistence, and evidence export. Return REVIEW_PASS or specific blocking findings; do not authorize Round 04 until PASS.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED

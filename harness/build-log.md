@@ -924,3 +924,9 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Fix source `${source}` adds request-scoped monotonic timestamps around the actual `drawMask()` call; the existing PBO event and source Evidence fields now consume those measured values. GL failure handling remains fail-closed.
 - Exact-source Android CI Run `${ciRun}` is in progress. The push Admission Run `${preSyncAdmission}` failed before the Work/Project pointer sync, matching the pre-sync condition; a state-only checkpoint will update exact-source pointers before dispatching Admission.
 - Local Gradle remains `NOT_RUN_NETWORK_BLOCKED`; no repeat download was attempted. API36 and Huawei runtime remain `NOT_RUN`/deferred to Round 04. No intermediate APK is delivered. Round 03 review awaits CI and source audit.
+
+## 2026-12-14 — Round 03 Admission queue-state correction
+
+- Exact-source Admission run 49274915649 on checkpoint 391614f439703346a6da28a6caad265254c73ba4 reached Project Master validation and failed on its sole reported condition: `at least one next_action must be READY`. The Round 03 product/source pointers were synchronized; this is a control-plane queue-state issue, not a product-code failure.
+- Added a READY action for the required Round 03 ChatGPT source review, which remains gated on exact Android CI run 49274263462. This metadata-only correction does not change product inputs and does not justify rerunning Android CI.
+- Next: commit the state-only correction with CI skipped, dispatch Admission against the new exact checkpoint, and review the unchanged product source once run 49274263462 completes.
