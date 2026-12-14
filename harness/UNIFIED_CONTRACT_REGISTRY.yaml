@@ -3346,6 +3346,43 @@ gate_contracts:
     - evidence
     - apk_provenance
     exact_sha_required: true
+  G-YUJIAN-AISTUDIO-MAGICTOUCH-V2-PRODUCTION-MIGRATION-V1-1:
+    purpose: Exact-head production migration from SlimSAM to MagicTouch V2 INT8 using the real Detector Prompt, strict Mask and FishPath validation, same-Attempt parallel Classifier scheduling, complete lifecycle and Evidence provenance, six-second end-to-end timing, and zero regression across the existing 13-stage Result journey. Huawei acceptance remains a single final user-side gate after software closure.
+    contract_refs:
+    - FC-recognition_flow_v1_2
+    - FC-recognition_result_v1
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - MODEL-RECOGNITION
+    - RECOGNITION-13-STAGE-TIMING-6000MS-V1
+    - RECOGNITION-VISUAL-HANDOFF-ADDENDUM-V1
+    - AI-ORB-WATERLIGHT-WEB-ANDROID-LIFECYCLE-V3
+    - STATE-EVIDENCE-PROVENANCE
+    acceptance_domains:
+    - model_asset_integrity
+    - model_license_and_attribution
+    - pinned_runtime_dependency
+    - input_output_contract
+    - runtime_lifecycle
+    - bitmap_ownership
+    - detector_prompt_mapping
+    - coordinate_and_exif_mapping
+    - mask_geometry_and_quality
+    - fishpath_handoff
+    - session_attempt_isolation
+    - parallel_join
+    - six_second_stage_timing
+    - backend_and_fallback_provenance
+    - memory
+    - visual_and_result_invariance
+    - evidence
+    - build
+    - unit_test
+    - lint
+    - api36_runtime
+    - android_test_compile
+    - apk_provenance
+    exact_sha_required: true
   G-ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1:
     purpose: Exact-head local SlimSAM BBOX-to-mask implementation, immutable model/license provenance, verified
       ONNX signatures and CPU smoke, photo preprocessing/coordinate mapping, real-photo outputs, session lifecycle
@@ -4072,6 +4109,20 @@ task_contract_bindings:
     - G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1
     gate_id: G-YUJIAN-SLIMSAM-P1-PERFORMANCE-OPTIMIZATION-V1
     phase: P6
+  YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1:
+    contract_refs:
+    - FC-recognition_flow_v1_2
+    - FC-recognition_result_v1
+    - ANDROID-SLIMSAM-PIXEL-SEGMENTATION-V1
+    - ANDROID-RUNTIME-HARNESS
+    - MODEL-RECOGNITION
+    - RECOGNITION-13-STAGE-TIMING-6000MS-V1
+    - RECOGNITION-VISUAL-HANDOFF-ADDENDUM-V1
+    - AI-ORB-WATERLIGHT-WEB-ANDROID-LIFECYCLE-V3
+    - STATE-EVIDENCE-PROVENANCE
+    - G-YUJIAN-AISTUDIO-MAGICTOUCH-V2-PRODUCTION-MIGRATION-V1-1
+    gate_id: G-YUJIAN-AISTUDIO-MAGICTOUCH-V2-PRODUCTION-MIGRATION-V1-1
+    phase: P6
   YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
     contract_refs:
     - FC-home_normal_v1
@@ -4498,9 +4549,9 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 94
-  gate_count: 50
+  task_count: 95
+  gate_count: 51
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
-  last_synced_feature_matrix_sha: a7290748ba443eb65fa8393161c3880beb035c99
-  last_synced_phase_task_state_machine_sha: ccaa19c50b2997352a181e64ffc25b5672bd2c87
+  last_synced_feature_matrix_sha: c192f92315a2b9a0458ff5790227d1168d742023
+  last_synced_phase_task_state_machine_sha: 4854fb877c5124bb62f945db3edbd555522643cc
   last_synced_experience_registry_sha: 79b8b0ddb162336ec0bb00ddca101952de6d1f43
