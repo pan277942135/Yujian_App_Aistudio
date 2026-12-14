@@ -79,6 +79,70 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs.useLegacyPackaging = true
     }
+
+    // MediaPipe resolves the Interactive Segmenter bundle through Android assets.
+    // Keep .task entries uncompressed so AssetManager.openFd can mmap the model.
+    androidResources {
+        noCompress += "task"
+    }
+}
+
+val magicTouchTaskBundle = layout.projectDirectory.file(
+    "src/main/assets/models/magic_touch_v2_int8.task",
+).asFile
+val magicTouchTaskParts = (0..3).map { index ->
+    rootProject.file("build-support/magictouch-assets/magic_touch_v2_int8.task.part-%02d".format(index))
+}
+val materializeMagicTouchTaskBundle by tasks.registering {
+    group = "build setup"
+    description = "Reassembles and verifies the pinned MagicTouch V2 task asset."
+    inputs.files(magicTouchTaskParts)
+    outputs.file(magicTouchTaskBundle)
+    outputs.upToDateWhen { false }
+    doLast {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var totalBytes = 0L
+        val temporary = java.nio.file.Files.createTempFile(
+            magicTouchTaskBundle.parentFile.toPath(),
+            "magic-touch-v2-",
+            ".task",
+        )
+        try {
+            java.nio.file.Files.newOutputStream(temporary).buffered().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                magicTouchTaskParts.forEach { part ->
+                    check(part.isFile) { "Missing pinned MagicTouch model part: ${part.path}" }
+                    part.inputStream().buffered().use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            digest.update(buffer, 0, count)
+                            totalBytes += count
+                        }
+                    }
+                }
+            }
+            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+            check(totalBytes == 30_525_312L) {
+                "MagicTouch model byte count mismatch: $totalBytes"
+            }
+            check(actualSha == "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03") {
+                "MagicTouch model SHA-256 mismatch: $actualSha"
+            }
+            java.nio.file.Files.move(
+                temporary,
+                magicTouchTaskBundle.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } finally {
+            java.nio.file.Files.deleteIfExists(temporary)
+        }
+    }
+}
+tasks.named("preBuild").configure {
+    dependsOn(materializeMagicTouchTaskBundle)
 }
 
 secrets {
@@ -110,6 +174,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.google.android.gms:play-services-base:18.10.1")
+    // Round 01 candidate asset only; production routing remains SlimSAM until later gates pass.
+    implementation("com.google.mediapipe:tasks-vision:1.3.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.animation:animation")

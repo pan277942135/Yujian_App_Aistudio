@@ -2,6 +2,8 @@
 # See app/src/main/assets/MODEL_ASSET_README.md
 app/src/androidTest/assets/detector/golden_cases.json
 app/src/androidTest/assets/detector/golden/
+# Reconstructed from pinned raw source chunks before Android asset verification/build.
+/app/src/main/assets/models/magic_touch_v2_int8.task
 
 # Local Gradle and QA outputs.
 .gradle/
