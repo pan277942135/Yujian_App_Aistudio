@@ -1473,6 +1473,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 }
                 val t0WasAccepted = waterWorldGlyphT0Accepted
                 val orbHostWasMounted = waterWorldOrbHostState?.attemptId == failedAttemptId
+                if (!orbHostWasMounted) return@LaunchedEffect
                 waterWorldGlyphRuntimeFailed = true
                 waterWorldGlyphT0Accepted = false
                 if (orbHostWasMounted) waterWorldOrbHostState = null
