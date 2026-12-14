@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_01_BUILD_CONFIG_ALIAS_FIX_CI_PENDING",
+  "stage": "ROUND_01_FINAL_SOURCE_SYNC_AND_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "f6f70a32025b9b33a88ee9bbeb913a603278e04f",
-  "checkpoint_updated_at": "2026-12-14T12:51:00+08:00",
-  "next_action": "Run exact-source Android CI 49214571115 after converting the AGP-generated DEBUG compatibility alias to a read-only property. The prior candidate failed at waterlight-renderer compileDebugKotlin before tests/APK. Review the new full-module tests, build, lint and APK results; stay in Round 01 until ChatGPT review PASS, with Huawei install deferred until Round 04.",
+  "source_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
+  "checkpoint_updated_at": "2026-12-14T13:12:00+08:00",
+  "next_action": "Run exact-Main control-plane admission and Android CI after synchronizing this checkpoint to Round 01 code source bb5643d905f4f3783b4ede319b107adb4da53c64. Review the exact-head module tests, debug APK packaging, static checks and lint. Keep Round 01 open until ChatGPT code review PASS; do not begin Round 02 or request device installation before Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "f6f70a32025b9b33a88ee9bbeb913a603278e04f",
+    "exact_head": "bb5643d905f4f3783b4ede319b107adb4da53c64",
     "status": "RUNNING",
-    "stage": "ROUND_01_BUILD_CONFIG_ALIAS_FIX_CI_PENDING"
+    "stage": "ROUND_01_FINAL_SOURCE_SYNC_AND_CI_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
@@ -2959,11 +2959,11 @@
     },
     "active_round": {
       "round": "ROUND_01",
-      "code_commit_sha": "f6f70a32025b9b33a88ee9bbeb913a603278e04f",
+      "code_commit_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
       "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
-      "android_ci_run_id": 49214571115,
-      "android_ci_status": "PENDING",
-      "chatgpt_review": "PENDING_AFTER_CI",
+      "android_ci_run_id": 49216921819,
+      "android_ci_status": "PENDING_PRE_CHECKPOINT_CODE_SOURCE_RUN; final exact-Main run follows state checkpoint",
+      "chatgpt_review": "PENDING_FINAL_EXACT_MAIN_CI",
       "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
       "superseded_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
       "previous_failed_candidate_sha": "60b08ea016ebfe06eb632c77f816ae1a0d79bb7f",
@@ -3007,6 +3007,60 @@
       "change": "Removed the unused alternate Tab2WaterWorldSceneRenderer and its isolated PhotoSourceDecoder; did not change Gradle dependencies or versions.",
       "rerun_id": 49210342391,
       "rerun_status": "PENDING"
+    },
+    "round_01_asset_provenance_repair": {
+      "detected_on_sha": "b8969d7eeb34caa7b91d902832ee9e94877e6155",
+      "fix_commit_sha": "35db35296f907e59e713ade741ca2e6ab3b9e429",
+      "source_repository": "pan277942135/AI-Orb-Demo",
+      "source_commit": "da0e3ce155172a981507ede1b6a073b550ba3a44",
+      "verified_manifest_file_count": 73,
+      "verified_tree_sha256": "984dd3fa088c5351cc8baafdda05da8566d548d0f4c96fb9ff1f201b4112626d",
+      "restored_files": [
+        "01_REUSED_ASSETS/01_BACKGROUND/background.png",
+        "01_REUSED_ASSETS/04_WATER/waterbed.png",
+        "01_REUSED_ASSETS/05_FISH/fish_01.png",
+        "01_REUSED_ASSETS/05_FISH/fish_02.png",
+        "01_REUSED_ASSETS/06_PLANTS/plant_left/plant_left.png",
+        "01_REUSED_ASSETS/06_PLANTS/plant_right/plant_right.png"
+      ],
+      "asset_bytes_and_sha256": "all 73 entries match source_provenance.json"
+    },
+    "round_01_exact_ci_history": [
+      {
+        "run_id": 49214798373,
+        "head_sha": "b8969d7eeb34caa7b91d902832ee9e94877e6155",
+        "result": "FAIL_COMPILE",
+        "error": "RecognizingScreen.kt:3582:50 val cannot be reassigned; unit-test compilation failed before APK/lint steps."
+      },
+      {
+        "run_id": 49215937759,
+        "head_sha": "35db35296f907e59e713ade741ca2e6ab3b9e429",
+        "result": "FAIL_COMPILE",
+        "error": "Same RecognitionPhoto fallback callback attempted to assign a read-only parameter."
+      },
+      {
+        "run_id": 49216225479,
+        "head_sha": "5d8ddfb3363e8871f553e59a8eac53300e91bb5b",
+        "status_at_checkpoint": "IN_PROGRESS_UNIT_TESTS",
+        "scope": "Validates the owning-state callback fix; not the latest terminal renderer-failure fallback commit."
+      },
+      {
+        "run_id": 49216921819,
+        "head_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
+        "status": "PENDING",
+        "scope": "Pre-state-checkpoint exact-code run; final exact-Main run must use the checkpoint head."
+      }
+    ],
+    "round_01_latest_admission_failure": {
+      "run_id": 49216921890,
+      "head_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
+      "result": "FAIL_SOURCE_SYNC_PENDING",
+      "reason": "Project/Work source pointers still referenced f6f70a3 after later code and six-asset provenance repairs; this checkpoint synchronizes them."
+    },
+    "local_gradle_test": {
+      "status": "NOT_RUN_NETWORK_BLOCKED",
+      "command": "./gradlew :recognition-ui:testDebugUnitTest --no-daemon",
+      "reason": "Gradle Wrapper could not download Gradle 9.3.1: java.net.SocketException: Network is unreachable. Exact-source CI is the required build/test path."
     }
   },
   "round_01_compile_fix_02": {
@@ -3041,6 +3095,6 @@
     "fix_commit_sha": "f6f70a32025b9b33a88ee9bbeb913a603278e04f",
     "change": "Changed DEBUG compatibility alias from const val to val and added the missing final newline. The generated value and project build configuration are unchanged.",
     "rerun_android_ci_run_id": 49214571115,
-    "rerun_status": "PENDING"
+    "rerun_status": "SUPERSEDED_BY_LATER_EXACT_SOURCE_REPAIRS"
   }
 }

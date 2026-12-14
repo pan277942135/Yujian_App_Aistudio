@@ -861,3 +861,14 @@
 - Exact source candidate `7830a8b5aa2364a0ad5513c338c5900cb69dfb89` in Android CI run `49212813813` compiled past `BUILD_REVISION` but still failed at `BuildConfig.kt:8:32`: Kotlin does not accept AGP-generated Java `BuildConfig.DEBUG` as a `const` initializer either. Unit tests and all build/package steps were skipped.
 - Code commit `f6f70a32025b9b33a88ee9bbeb913a603278e04f` changes only the compatibility alias from `const val DEBUG` to `val DEBUG` and restores the file's final newline. The generated BuildConfig source and project versions remain unchanged.
 - Exact-source Android CI run `49214571115` is pending. Round 01 remains active; no intermediate APK is delivered and no user installation is requested.
+
+
+## 2026-12-14 — Round 01 source integrity and handoff revalidation
+
+- Android CI run `49214798373` on `b8969d7eeb34caa7b91d902832ee9e94877e6155` reached `:recognition-ui:compileDebugKotlin` and failed because the production host's legacy-fallback lambda wrote to a read-only `RecognitionPhoto` parameter. Unit tests, APK packaging, and lint did not run.
+- Restored six truncated production textures from the locked AI-Orb-Demo source closure. Commit `35db35296f907e59e713ade741ca2e6ab3b9e429` now matches all 73 entries in `source_provenance.json`, including tree SHA-256 `984dd3fa088c5351cc8baafdda05da8566d548d0f4c96fb9ff1f201b4112626d`.
+- Commit `5d8ddfb3363e8871f553e59a8eac53300e91bb5b` routes legacy Orb restoration through the owning Compose state and records `TAB3_ORB_LEGACY_RESTORED`. Run `49215937759` confirmed the prior compile failure on the asset-corrected source. Run `49216225479` was still executing unit-test compilation when this checkpoint was prepared.
+- Review added a terminal-render-failure fallback and stale first-frame callback guard in commit `bb5643d905f4f3783b4ede319b107adb4da53c64`. After state synchronization, a new exact-Main admission and Android CI run must validate this final Round 01 source. No APK has been produced or delivered.
+- Local `./gradlew :recognition-ui:testDebugUnitTest --no-daemon` is `NOT_RUN_NETWORK_BLOCKED`: the wrapper download for Gradle 9.3.1 failed with `Network is unreachable`. No Huawei/device runtime or user installation was performed.
+
+Round 01 remains active pending exact-Main CI and ChatGPT code review. Round 02 has not started.
