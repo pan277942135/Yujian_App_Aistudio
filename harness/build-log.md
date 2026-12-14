@@ -872,3 +872,13 @@
 - Local `./gradlew :recognition-ui:testDebugUnitTest --no-daemon` is `NOT_RUN_NETWORK_BLOCKED`: the wrapper download for Gradle 9.3.1 failed with `Network is unreachable`. No Huawei/device runtime or user installation was performed.
 
 Round 01 remains active pending exact-Main CI and ChatGPT code review. Round 02 has not started.
+
+
+## 2026-12-14 — Round 01 SurfaceTexture ownership correction
+
+- Code review found a teardown race: the SurfaceTexture destruction callback queued EGL/SurfaceTexture cleanup, while host release removed all Handler callbacks and could discard that queued release. A late destroy callback after host release also returned `false` without assigning ownership to TextureView.
+- Commit `e3e6344a024f6dc9bd8babfcfff3d8e3e044db64` now removes only the frame-loop callback, lets queued cleanup run, releases the active SurfaceTexture during GL-thread teardown, and returns `true` when TextureView should release a surface after the host has already been released.
+- Local diff whitespace check passes. The prior Main checkpoint Android CI run `49217894126` was cancelled by this source correction; it produced no test or APK conclusion. The next state checkpoint will trigger exact-Main Admission and Android CI.
+- Source audit: AI-Orb-Demo Main is `16a1105362936244c812aa861aacec27f41fd699`, one commit beyond task-pinned `da0e3ce155172a981507ede1b6a073b550ba3a44`. The later high-fidelity commit changes CoreFluidShaders, WaterWorldMesh, fish motion/shader logic and static renderer diagnostics. Round 01 remains on the explicitly pinned V2.1 renderer/assets; its Glyph/T0 changes are not connected.
+
+Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK has been produced or delivered; Huawei validation remains deferred until Round 04.

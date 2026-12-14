@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_01_FINAL_SOURCE_SYNC_AND_CI_PENDING",
+  "stage": "ROUND_01_SURFACE_TEXTURE_RELEASE_FIX_EXACT_CI_PENDING",
   "status": "RUNNING",
-  "source_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
-  "checkpoint_updated_at": "2026-12-14T13:12:00+08:00",
-  "next_action": "Run exact-Main control-plane admission and Android CI after synchronizing this checkpoint to Round 01 code source bb5643d905f4f3783b4ede319b107adb4da53c64. Review the exact-head module tests, debug APK packaging, static checks and lint. Keep Round 01 open until ChatGPT code review PASS; do not begin Round 02 or request device installation before Round 04.",
+  "source_sha": "e3e6344a024f6dc9bd8babfcfff3d8e3e044db64",
+  "checkpoint_updated_at": "2026-12-14T13:19:00+08:00",
+  "next_action": "Run exact-Main control-plane admission and Android CI after synchronizing to Round 01 source e3e6344a024f6dc9bd8babfcfff3d8e3e044db64. Review module unit tests, debug APK, AndroidTest compile, packaged asset identity checks and lint. Keep Round 01 open until ChatGPT review PASS; do not start Round 02 or request user device installation before Round 04.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -25,9 +25,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "bb5643d905f4f3783b4ede319b107adb4da53c64",
+    "exact_head": "e3e6344a024f6dc9bd8babfcfff3d8e3e044db64",
     "status": "RUNNING",
-    "stage": "ROUND_01_FINAL_SOURCE_SYNC_AND_CI_PENDING"
+    "stage": "ROUND_01_SURFACE_TEXTURE_RELEASE_FIX_EXACT_CI_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
@@ -2959,10 +2959,10 @@
     },
     "active_round": {
       "round": "ROUND_01",
-      "code_commit_sha": "bb5643d905f4f3783b4ede319b107adb4da53c64",
+      "code_commit_sha": "e3e6344a024f6dc9bd8babfcfff3d8e3e044db64",
       "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
-      "android_ci_run_id": 49216921819,
-      "android_ci_status": "PENDING_PRE_CHECKPOINT_CODE_SOURCE_RUN; final exact-Main run follows state checkpoint",
+      "android_ci_run_id": 49217894126,
+      "android_ci_status": "CANCELLED_BY_SURFACE_TEXTURE_RELEASE_FIX; final exact-Main CI follows this state checkpoint",
       "chatgpt_review": "PENDING_FINAL_EXACT_MAIN_CI",
       "user_device_validation": "DEFERRED_UNTIL_ROUND_04",
       "superseded_candidate_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
@@ -3061,6 +3061,38 @@
       "status": "NOT_RUN_NETWORK_BLOCKED",
       "command": "./gradlew :recognition-ui:testDebugUnitTest --no-daemon",
       "reason": "Gradle Wrapper could not download Gradle 9.3.1: java.net.SocketException: Network is unreachable. Exact-source CI is the required build/test path."
+    },
+    "round_01_surface_texture_lifecycle_fix": {
+      "code_commit_sha": "e3e6344a024f6dc9bd8babfcfff3d8e3e044db64",
+      "fixes": [
+        "Do not remove all queued GL callbacks while a SurfaceTexture destruction cleanup may be pending.",
+        "Release the active SurfaceTexture on the GL thread during host teardown.",
+        "When TextureView destruction arrives after host release, return true so TextureView owns release."
+      ],
+      "local_static_check": "git diff --check PASS",
+      "exact_ci_status": "PENDING_AFTER_STATE_CHECKPOINT"
+    },
+    "round_01_source_main_audit": {
+      "source_repository": "pan277942135/AI-Orb-Demo",
+      "task_pinned_baseline": "da0e3ce155172a981507ede1b6a073b550ba3a44",
+      "latest_main_head": "16a1105362936244c812aa861aacec27f41fd699",
+      "ahead_by": 1,
+      "later_commit_title": "Implement Tab 3 V2 high fidelity closure",
+      "decision": "Use the explicitly pinned V2.1 source baseline and its asset provenance for Round 01. The later Main commit was audited; its transition/Glyph/T0 changes were not connected in Round 01.",
+      "source_delta_files_reviewed": [
+        "CoreFluidShaders.kt",
+        "WaterWorldMesh.kt",
+        "WaterWorldMotionEvaluator.kt",
+        "WaterWorldMotionProfile.kt",
+        "WaterWorldShaders.kt",
+        "WaterWorldStaticRenderer.kt"
+      ]
+    },
+    "round_01_pre_surface_fix_ci": {
+      "run_id": 49217894126,
+      "head_sha": "d9d149ce0273b9bbae1bda8bac204c6bd474b98e",
+      "result": "CANCELLED_BY_SURFACE_TEXTURE_RELEASE_FIX",
+      "note": "No test/build/APK conclusion; final exact-Main CI must use the next control-plane checkpoint."
     }
   },
   "round_01_compile_fix_02": {

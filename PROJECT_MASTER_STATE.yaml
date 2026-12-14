@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: bb5643d905f4f3783b4ede319b107adb4da53c64
+  execution_baseline_sha: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: bb5643d905f4f3783b4ede319b107adb4da53c64
+    sha: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
     admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
@@ -144,14 +144,14 @@ runtime_gates:
     superseded_round01_candidate_sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
     superseded_round01_ci_run_id: 49208936112
     superseded_round01_ci_result: FAIL_COMPILE_UNUSED_TAB2_EXIF_DEPENDENCY
-    android_ci_run_id: 49216921819
-    android_ci_status: PENDING_PRE_CHECKPOINT_CODE_SOURCE_RUN
+    android_ci_run_id: 49217894126
+    android_ci_status: CANCELLED_BY_SURFACE_TEXTURE_RELEASE_FIX
     final_exact_main_ci: PENDING_AFTER_STATE_CHECKPOINT
-    pre_checkpoint_admission_failure:
-      run_id: 49216921890
-      head_sha: bb5643d905f4f3783b4ede319b107adb4da53c64
-      result: FAIL_SOURCE_SYNC_PENDING
-      resolution: This checkpoint updates the Work and Project pointers to the repaired Round 01 source.
+    source_main_audit:
+      task_pinned_baseline: da0e3ce155172a981507ede1b6a073b550ba3a44
+      latest_main_head: 16a1105362936244c812aa861aacec27f41fd699
+      ahead_by: 1
+      decision: Use the pinned baseline for Round 01; do not connect later Glyph/T0 changes.
     previous_candidate_sha: 14432312f2d1b18e0d46826b18b11120eef8a181
     previous_candidate_android_ci_run_id: 49214029685
     previous_candidate_android_ci_status: IN_PROGRESS
@@ -290,9 +290,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: bb5643d905f4f3783b4ede319b107adb4da53c64
+  exact_head: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
   status: RUNNING
-  stage: ROUND_01_FINAL_SOURCE_SYNC_AND_CI_PENDING
+  stage: ROUND_01_SURFACE_TEXTURE_RELEASE_FIX_EXACT_CI_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
