@@ -1,52 +1,36 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
+  "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
   "control_plane_revision": "7b058b0533e3389554ad709a0c092e317442cacd",
   "base_branch": "main",
-  "base_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+  "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
-  "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-  "stage": "P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE",
-  "status": "BLOCKED",
-  "source_sha": "b3593bb2ae1ea0afd3b20bf3823baa230408a586",
-  "checkpoint_updated_at": "2026-12-14T07:53:06+08:00",
-  "next_action": "Attach an ARM64 phone and run P0 end to end on the CI-built APK for this exact commit: cold start, home first frame and interactivity, logcat PREWARM_START/DETECTOR_PREWARM/PREWARM_END, two consecutive recognitions of the same real fish photo, real Mask -> FishPath -> subject drawing -> Result -> save -> read back, then Native Heap / PSS / session count / stage timings and an Evidence ZIP whose build_info.json shows ortVersionIdentity=MATCH. A live process is not startup success, and kernel CPU share alone does not exclude other ANR causes. Do not start P2 or P3 before P0 evidence exists.",
-  "dependencies": [
-    "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
-  ],
+  "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+  "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW",
+  "status": "RUNNING",
+  "source_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+  "checkpoint_updated_at": "2026-12-14T12:15:00+08:00",
+  "next_action": "Wait for exact-source Android CI run 49208936112; review the Round 01 source diff and CI evidence. Do not start Round 02 without ChatGPT PASS. Do not ask the user to install or test until Round 04 is complete.",
+  "dependencies": [],
   "blockers": [
-    {
-      "id": "ARM64_DEVICE_NOT_AVAILABLE",
-      "severity": "INFRASTRUCTURE",
-      "status": "WAITING",
-      "area": "SLIMSAM_PERFORMANCE_MEASUREMENT",
-      "condition": "No ARM64 runtime exists in this environment. The only attached device is emulator-5554 (x86_64), which cannot reach the app main screen: the app stops on its own startup-diagnostics page and the system launcher ANRs ('Pixel Launcher isn't responding', half_watchdog blocked 15s on InputManagerService).",
-      "affected_items": [
-        "P1-01",
-        "P1-02",
-        "P1-03",
-        "P1-04",
-        "P1-05",
-        "P1-06",
-        "P1-07"
-      ],
-      "independent_work_may_continue": false,
-      "resolution": "User-owned Huawei CMS-AL20 / Android 16 acceptance run. Emulator figures are not substitutable for it."
-    }
+    "B010",
+    "B011",
+    "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
+    "HUAWEI_DEVICE_VALIDATION_DEFERRED_TO_ROUND_04"
   ],
   "current_work": {
-    "id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
+    "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
-    "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-    "exact_head": "b3593bb2ae1ea0afd3b20bf3823baa230408a586",
-    "status": "BLOCKED",
-    "stage": "P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE"
+    "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+    "exact_head": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+    "status": "RUNNING",
+    "stage": "ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW"
   },
-  "requested_task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
-  "requested_task_title": "渔见 AI P1 性能专项优化 × SlimSAM 原生推理提速 × 识别链路启动优化 × Mask 交接优化 Goal V1.0",
+  "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+  "requested_task_title": "Work｜Yujian_App_Aistudio × AI-Orb-Demo Tab3 生产视觉迁移 × 四轮连续开发与逐轮审核 V1.2",
   "deferred_work": [
     {
       "work_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
@@ -2824,6 +2808,47 @@
         }
       },
       "resume_entry": "Restore by copying deferred_work[0] back to the top-level Work fields; no KF00/KF01 design or production file was modified during the switch."
+    },
+    {
+      "work_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
+      "task_id": "YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1",
+      "phase": "P6",
+      "status": "DEFERRED_BY_EXPLICIT_CURRENT_TASK",
+      "stage": "P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE",
+      "source_sha": "b3593bb2ae1ea0afd3b20bf3823baa230408a586",
+      "base_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
+      "blockers": [
+        {
+          "id": "ARM64_DEVICE_NOT_AVAILABLE",
+          "severity": "INFRASTRUCTURE",
+          "status": "WAITING",
+          "area": "SLIMSAM_PERFORMANCE_MEASUREMENT",
+          "condition": "No ARM64 runtime exists in this environment. The only attached device is emulator-5554 (x86_64), which cannot reach the app main screen: the app stops on its own startup-diagnostics page and the system launcher ANRs ('Pixel Launcher isn't responding', half_watchdog blocked 15s on InputManagerService).",
+          "affected_items": [
+            "P1-01",
+            "P1-02",
+            "P1-03",
+            "P1-04",
+            "P1-05",
+            "P1-06",
+            "P1-07"
+          ],
+          "independent_work_may_continue": false,
+          "resolution": "User-owned Huawei CMS-AL20 / Android 16 acceptance run. Emulator figures are not substitutable for it."
+        }
+      ],
+      "evidence_refs": [
+        "control_plane_switch",
+        "device_environment",
+        "frozen_constraints",
+        "next_round_order",
+        "p1_delivery",
+        "parallel_wip_branches",
+        "preserved_history",
+        "product_baseline_note",
+        "product_baseline_sha"
+      ],
+      "preservation_note": "The previously active SlimSAM P1 task and its evidence remain in evidence.p1_delivery and related evidence fields. It was not closed or deleted; this four-round 26KF task is now the active Main work."
     }
   ],
   "evidence": {
@@ -2923,6 +2948,50 @@
       "no speculative model swap",
       "no further prewarm gating changes",
       "Tab3 water world orb correction and auto glyph dissolution remain separate production work"
+    ],
+    "active_task_contract": "harness/task_contracts/YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4.md",
+    "user_round_protocol": "Round 01 -> ChatGPT review -> Round 02 -> ChatGPT review -> Round 03 -> ChatGPT review -> Round 04 -> final review; one user Huawei install after Round 04 only.",
+    "previous_admission_failure": {
+      "run_id": 49208936154,
+      "head_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+      "result": "CONTROL_PLANE_ADMISSION=FAIL",
+      "cause": "WORK_EXECUTION_STATE_SOURCE_PROVENANCE: production/source changes followed previous source_sha b3593bb2ae1ea0afd3b20bf3823baa230408a586; exact-source state synchronization and revalidation required."
+    },
+    "active_round": {
+      "round": "ROUND_01",
+      "code_commit_sha": "94eebaedb5128c6ceef3a759085fa5f47510c835",
+      "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
+      "android_ci_run_id": 49208936112,
+      "android_ci_status": "IN_PROGRESS",
+      "chatgpt_review": "PENDING",
+      "user_device_validation": "DEFERRED_UNTIL_ROUND_04"
+    },
+    "round_order": [
+      {
+        "round": "ROUND_01",
+        "scope": "Tab3 four-fish Water World Orb migration and single-Orb alpha composite",
+        "status": "CODE_COMMITTED_CHATGPT_REVIEW_PENDING"
+      },
+      {
+        "round": "ROUND_02",
+        "scope": "KF06-KF14 real FishPath, contour, gold-light peak, Orb energy return",
+        "status": "WAIT_FOR_ROUND_01_CHATGPT_PASS"
+      },
+      {
+        "round": "ROUND_03",
+        "scope": "real Glyph Runtime, 15 SpeciesIdentity Chinese names, automatic dissolve and text formation",
+        "status": "WAIT_FOR_ROUND_02_CHATGPT_PASS"
+      },
+      {
+        "round": "ROUND_04",
+        "scope": "KF21-KF25, Glyph close, Result handoff/form/save/readback",
+        "status": "WAIT_FOR_ROUND_03_CHATGPT_PASS"
+      },
+      {
+        "round": "FINAL_DEVICE_VALIDATION",
+        "scope": "single Huawei end-to-end install/validation after Round 04",
+        "status": "WAIT_FOR_ROUND_04_AND_FINAL_CHATGPT_REVIEW"
+      }
     ]
   }
 }

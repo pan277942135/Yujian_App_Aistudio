@@ -822,3 +822,12 @@
 - Build: :application-core:compileDebugKotlin and :app:assembleDebug BUILD SUCCESSFUL. Unit tests 299 collected with 298 pass; the single failure is still the pre-existing Windows-without-sh case in RecognitionEvidenceZipExporterTest. Local APK 202719597 bytes SHA256 0818257F2813936EC8D3866F6F64884309B8577D70E16DC708533BF8EA2B863D carries BuildConfig.SOURCE_REVISION=LOCAL_UNVERIFIED and therefore is not admissible as exact-head evidence.
 - P0 not executed: adb reports zero attached devices (the emulator is shut down and no ARM64 hardware is connected). A live process was never treated as startup success in the previous round, and kernel CPU share alone will not be used to exclude other ANR causes.
 - Frozen constraints recorded in Work state: no model input-size change, no speculative model swap and no further prewarm gating before P0-P3 data exists; Tab3 water world orb correction and automatic glyph dissolution remain separate production work and are not advanced by this checkpoint.
+
+
+## 2026-12-14 — Tab3 four-round closure activated; Round 01 source sync pending
+
+- User-directed active scope is the four-round Yujian_App_Aistudio × AI-Orb-Demo Tab3 closure, with a ChatGPT code review between rounds and one Huawei install only after Round 04. Existing registered task contract `YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4` is reused; no static registry/task graph was changed.
+- Round 01 production source commit is `94eebaedb5128c6ceef3a759085fa5f47510c835`, based on requested Aistudio baseline `be5b8a3d27dc48a02a60ea53a84d4e514d075033`; source Orb repo commit is `da0e3ce155172a981507ede1b6a073b550ba3a44`.
+- Push-triggered control-plane-admission run `49208936154` failed only because WORK_EXECUTION_STATE still referenced the prior SlimSAM source `b3593bb`; it reported production/source drift and requires an exact-source state checkpoint. Failure is retained.
+- Android CI run `49208936112` for the Round 01 product commit was in progress at checkpoint; no build/test result is inferred. Local `./gradlew --version` is NOT_RUN because wrapper download of Gradle 9.3.1 failed with `java.net.SocketException: Network is unreachable`.
+- Work and Project Master are being synchronized to the existing V1.4 26KF task without changing model, detector, classifier or business logic. The prior SlimSAM P1 blockers/evidence remain preserved as deferred history.

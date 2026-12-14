@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
+  execution_baseline_sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,10 +134,17 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
-    admission: CONTROL_PLANE_ADMISSION=PASS
-    task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
-    scope: SLIMSAM_NATIVE_INFERENCE_AND_STARTUP_AND_MASK_HANDOFF_PERFORMANCE
+    sha: 94eebaedb5128c6ceef3a759085fa5f47510c835
+    admission: CONTROL_PLANE_ADMISSION=FAIL_RUN_49208936154_SOURCE_DRIFT_STATE_SYNC_PENDING
+    task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
+    scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
+    previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
+    previous_slimSam_task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
+    previous_slimSam_admission: PASS_RUN_49113502714
+    android_ci_run_id: 49208936112
+    android_ci_status: IN_PROGRESS
+    chatgpt_round_01_review: PENDING
+    user_device_validation: DEFERRED_UNTIL_ROUND_04
     earlier_exact_head_admission:
       sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
       admission: CONTROL_PLANE_ADMISSION=PASS
@@ -255,12 +262,12 @@ apk_and_evidence:
     bytes: 5222378
     execution: COMPILED_NOT_EXECUTED
 current_work:
-  id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
+  id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
-  task_id: YUJIAN_SLIMSAM_P1_PERFORMANCE_OPTIMIZATION_V1
-  exact_head: b3593bb2ae1ea0afd3b20bf3823baa230408a586
-  status: BLOCKED
-  stage: P1_08_ORT_IDENTITY_LANDED_P0_AWAITING_DEVICE
+  task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
+  exact_head: 94eebaedb5128c6ceef3a759085fa5f47510c835
+  status: RUNNING
+  stage: ROUND_01_TAB3_FOUR_FISH_ORB_IMPLEMENTATION_REVIEW
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -343,6 +350,10 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_01
+  owner: Work
+  status: READY
+  action: Complete Round 01 CI and ChatGPT source review; only after PASS proceed to Round 02. Keep all intermediate APKs internal and defer Huawei installation until Round 04.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED
@@ -373,17 +384,17 @@ next_actions:
   action: Run scripts/validate_control_plane_admission.py on the post-asset Main checkpoint, record its exact SHA and hosted Admission result, and preserve all seven existing project blockers.
 - id: YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1_ADMISSION
   owner: Work
-  status: RUNNING
+  status: WAITING
   action: Sync the KF00 probe source to Work and Project Master, preserve Admission failure 49098969006, then rerun exact-Main Admission; do not proceed until PASS.
 - id: RUN_CMS_AL20_DEVICE_QA
   owner: User
-  status: READY
+  status: WAITING
   action: Install the exact-source APK with SHA-256 bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a; run
     harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md on HUAWEI CMS-AL20 / Android 16 and
     return original Result Evidence ZIP plus observations.
 - id: RUN_R2_5_SLIMSAM_MASK_COARSE_FISHPATH_DEVICE_E2E
   owner: User
-  status: READY
+  status: WAITING
   action: Install /workspace/aistudio-delivery/r2_5-slimSam-business-app-debug.apk (SHA-256 462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d)
     on HUAWEI CMS-AL20 / Android 16; execute the production App picker, contour-visible, Result edit/save/readback, ZIP export/open,
     and Mask-unavailable path; return the original device evidence.
