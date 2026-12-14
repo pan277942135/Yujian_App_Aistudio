@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
+  execution_baseline_sha: 144f11d12bcce1b69604a5b1777243db130d5aa5
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
+    sha: 144f11d12bcce1b69604a5b1777243db130d5aa5
     admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
@@ -290,9 +290,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: e3e6344a024f6dc9bd8babfcfff3d8e3e044db64
+  exact_head: 144f11d12bcce1b69604a5b1777243db130d5aa5
   status: RUNNING
-  stage: ROUND_01_SURFACE_TEXTURE_RELEASE_FIX_EXACT_CI_PENDING
+  stage: ROUND_01_CONTINUOUS_RENDER_FIX_EXACT_CI_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
