@@ -1,0 +1,77 @@
+{
+  "source": {
+    "orb_webp": "recognition-ui/src/main/res/drawable-nodpi/ai_orb_camera_activated_v1.webp",
+    "orb_sha256": "f8114d5d6d1b2211ce3527e849b07ed9434d8d102f88b247bac28aa2eaea870a",
+    "orb_canvas_px": [
+      384,
+      384
+    ],
+    "orb_optical_bbox_px": [
+      31,
+      34,
+      353,
+      352
+    ],
+    "orb_optical_size_px": [
+      322,
+      318
+    ]
+  },
+  "ratio": {
+    "optical_over_canvas": 0.838542
+  },
+  "contract": {
+    "reference_viewport": "360x800dp",
+    "target_optical_dp": 98,
+    "tolerance_dp": 2,
+    "min_touch_dp": 48
+  },
+  "derived": {
+    "360x800": {
+      "optical_dp": 98.0,
+      "artwork_box_dp": 116.87
+    },
+    "393x780": {
+      "optical_dp": 97.5,
+      "artwork_box_dp": 116.273
+    },
+    "320x568": {
+      "optical_dp": 71.0,
+      "artwork_box_dp": 84.671
+    },
+    "393x432(short)": {
+      "optical_dp": 56.0,
+      "artwork_box_dp": 66.783
+    },
+    "560x928(cap)": {
+      "optical_dp": 98.0,
+      "artwork_box_dp": 116.87
+    }
+  },
+  "before_after": {
+    "before_artwork_box_dp": 85.0,
+    "before_optical_dp": 71.28,
+    "after_artwork_box_dp_360x800": 116.87,
+    "after_optical_dp": 98.0
+  },
+  "avatar": {
+    "nh07_resource": "app/src/main/res/drawable-nodpi/nh07_default_avatar_3x_192.png",
+    "nh07_sha256": "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2",
+    "canvas_px": [
+      192,
+      192
+    ],
+    "optical_bbox_px": [
+      22,
+      21,
+      170,
+      168
+    ],
+    "optical_size_px": [
+      148,
+      147
+    ],
+    "optical_ratio": 0.770833
+  },
+  "note": "Compose runtime screenshots are BLOCKED_INFRA on this host (/dev/kvm absent); values above are static measurements of the frozen assets plus the deterministic policy function."
+}
