@@ -10,7 +10,7 @@ state_control:
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
-  control_plane_revision: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+  control_plane_revision: 27d0578150f60c587903301dcc4f61df6d980618
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -166,7 +166,19 @@ runtime_gates:
       intermediate_apk_bytes: 212348385
       intermediate_artifact_id: 16768750323
       user_device_acceptance: DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE_AFTER_MAGICTOUCH
-    admission: CONTROL_PLANE_ADMISSION=PENDING_STATE_CHECKPOINT
+    magictouch_v2_production_migration:
+      task_id: YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1
+      task_contract_sha256: b55dfa9dabee1b3ee00133fde05e8e10683f3855900a69a63a4f1016197cecfc
+      task_contract_bytes: 30154
+      static_control_plane_commit: 27d0578150f60c587903301dcc4f61df6d980618
+      registration_status: REGISTERED_NOT_YET_ADMITTED
+      g01_admission: PENDING_STATE_CHECKPOINT
+      implementation_status: NOT_STARTED
+      feature_matrix: UNCHANGED_EXISTING_RECOGNITION_AND_RESULT_JOURNEYS
+      api36_runtime: NOT_RUN
+      six_second_target: NOT_PROVEN
+      huawei_acceptance: DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE
+    admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_HEAD_POST_MAGICTOUCH_REGISTRATION_CHECKPOINT
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
     previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
@@ -438,8 +450,20 @@ next_actions:
   action: Reviewed Round 03 source 83512af969439987409144ff342887604e6547dc after exact-checkpoint Admission PASS. Verified 15 class-map identities, continuous same-Attempt Orb/GLES host ownership, PixelCopy identity/path/geometry binding, Result readiness persistence, runtime-failure release and Result fallback, and bounded Glyph evidence export. No blocking source finding; API36 runtime was not run and remains deferred.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_04_RESULT
   owner: Work
+  status: COMPLETED_SOFTWARE_PENDING_DEVICE
+  action: >-
+    Round 04 software closure is recorded at source f1083f379516f5895aef92327263f4acaa01da7d:
+    exact-source Android CI 49311114216 PASS and ChatGPT source review PASS. AndroidTest only compiled;
+    API36 was skipped. Preserve the intermediate APK internally and keep the one Huawei CMS-AL20
+    acceptance deferred until MagicTouch software closure.
+- id: MAGICTOUCH_V2_GOAL_G01_MAIN_ADMISSION
+  owner: Work
   status: READY
-  action: Complete KF21-KF25, Glyph close, Result handoff and interactive form, save and readback, and same-Attempt Evidence export. Reuse existing green R01-R03 checks, run only affected module checks, then obtain exact-source CI and ChatGPT review. Keep the single Huawei CMS-AL20 acceptance deferred until Round 04 closes.
+  action: Commit the synchronized Project Master and Work state checkpoint at the registered MagicTouch control-plane revision, then require exact-head G01 Control Plane Admission PASS before Round 01 or any production inference/model-asset changes.
+- id: MAGICTOUCH_V2_ROUND_01_ASSET_SOURCE_LICENSE_AUDIT
+  owner: Work
+  status: WAITING
+  action: After G01 PASS, inspect Benchmark commit 31353b716d344d316e1a25371cac418b7a719c4d and current production Main; verify the actual model bytes/SHA, inference and prompt contracts, license/NOTICE, pinned runtime dependency, and Encoder/Decoder separation feasibility. Do not change production recognition logic in Round 01.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED
