@@ -35,6 +35,11 @@ internal data class ResolvedHomeGeometry(
     val neighborVisibleWidthDp: Float,
     val neighborVisibleRatio: Float,
     val scrollRequired: Boolean,
+    /**
+     * Single authoritative scroll decision for the whole home column. Every consumer reads
+     * only this value; there is no second `groupHeight > maxHeight` or per-slice OR check.
+     */
+    val scrollPolicy: GeminiHomeScrollPolicy,
 )
 
 /** Frozen neighbor full-width ratio bounds, relative to the active card width. */
@@ -52,8 +57,16 @@ internal fun resolveResolvedHomeGeometry(
     neighborHeightFraction: Float,
     peekTopOffsetDp: Float,
     hasNeighbors: Boolean,
+    headerHeightDp: Float = 0f,
+    leadingGapDp: Float = 0f,
+    trailingGapDp: Float = 0f,
+    pageChromeHeightDp: Float = 0f,
+    pageHeightDp: Float = 0f,
+    frozenPolicyRequiresScroll: Boolean = false,
 ): ResolvedHomeGeometry {
     require(availableWidthDp > 0f && availableCardHeightDp >= 0f)
+    require(headerHeightDp >= 0f && leadingGapDp >= 0f && trailingGapDp >= 0f)
+    require(pageChromeHeightDp >= 0f && pageHeightDp >= 0f)
     val aspect = GeminiHomeCardAspect
     val targetPeek = GeminiHomeNeighborVisibleRatioTarget
 
@@ -114,6 +127,20 @@ internal fun resolveResolvedHomeGeometry(
     }
     val visibleRatio = if (hasNeighbors && neighborWidth > 0f) visibleWidth / neighborWidth else 0f
 
+    // Complete-column budget: Top/Footer chrome (measured by the parent Column as the space
+    // the Middle section did not receive) + this section's own header, gaps and the solved
+    // card. One comparison, one result, consumed by every layout branch.
+    val columnContentHeight = pageChromeHeightDp + headerHeightDp + leadingGapDp + trailingGapDp + height
+    val policy = if (
+        frozenPolicyRequiresScroll ||
+        scrollRequired ||
+        (pageHeightDp > 0f && columnContentHeight > pageHeightDp + 0.5f)
+    ) {
+        GeminiHomeScrollPolicy.SCROLL
+    } else {
+        GeminiHomeScrollPolicy.FIXED
+    }
+
     return ResolvedHomeGeometry(
         cardWidthDp = width,
         cardHeightDp = height,
@@ -128,5 +155,6 @@ internal fun resolveResolvedHomeGeometry(
         neighborVisibleWidthDp = visibleWidth,
         neighborVisibleRatio = visibleRatio,
         scrollRequired = scrollRequired,
+        scrollPolicy = policy,
     )
 }

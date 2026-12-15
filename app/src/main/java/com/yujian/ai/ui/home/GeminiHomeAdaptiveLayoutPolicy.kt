@@ -151,7 +151,7 @@ internal fun resolveGeminiHomeLayoutSpec(
     // the measured space left by the real Compose Top and Footer sections.
     val fontPressure = ((fontScale - 1f) / 0.5f).coerceIn(0f, 1f)
     val shortHeightPressure = ((620f - safeHeightDp) / 220f).coerceIn(0f, 1f)
-    val brandToStats = if (exactM01Exception && fontScale == 1f) 9f else maxOf(
+    val brandToStats = if (exactM01Exception && fontScale == 1f) 6f else maxOf(
         9f,
         safeHeightDp.times(0.035f).coerceIn(14f, 28f) - fontPressure * 3f - shortHeightPressure * 2f,
     )
@@ -178,7 +178,7 @@ internal fun resolveGeminiHomeLayoutSpec(
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 2f, 460f to 8f))
     val footerBottomLarge = if (exactM01Exception && fontScale == 1f) 0f else
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 2f, 460f to 6f))
-    val ctaCameraGap = if (exactM01Exception && fontScale == 1f) 6f else
+    val ctaCameraGap = if (exactM01Exception && fontScale == 1f) 4f else
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 6f, 460f to 11f))
 
     return GeminiHomeLayoutSpec(

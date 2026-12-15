@@ -60,7 +60,10 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
             exactM01Exception = true,
         )
 
-        assertEquals(9f, compact.brandToStatsGap!!.value, 0.001f)
+        // D1 space budget (R2.6 final closure): the two non-content gaps around the Stats
+        // strip and the CTA->orb seam were reclaimed for the HeroCard at 320x480dp. Only
+        // spacing changed; Stats height, the 48dp touch targets and the orb optics did not.
+        assertEquals(6f, compact.brandToStatsGap!!.value, 0.001f)
         assertEquals(12f, compact.statsToTitleGap!!.value, 0.001f)
         assertEquals(8f, compact.titleToCardGap.value, 0.001f)
         assertEquals(3f, compact.cardToFooterGap!!.value, 0.001f)
@@ -68,7 +71,7 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
         assertEquals(0f, compact.footerTopPadding.value, 0.001f)
         assertEquals(0f, compact.footerBottomPaddingSmallInset.value, 0.001f)
         assertEquals(0f, compact.footerBottomPaddingLargeInset.value, 0.001f)
-        assertEquals(6f, compact.ctaCameraGap.value, 0.001f)
+        assertEquals(4f, compact.ctaCameraGap.value, 0.001f)
 
         val nearbyShortScreen = resolveGeminiHomeLayoutSpec(
             safeWidthDp = 320f,

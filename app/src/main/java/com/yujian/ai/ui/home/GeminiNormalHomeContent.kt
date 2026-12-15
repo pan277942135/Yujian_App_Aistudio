@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredSizeIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -104,12 +105,6 @@ private const val GeminiHomeNeighborHeightFraction = 0.667f
 private const val GeminiHomePagerFinalAcceptanceFraction = 0.001f
 private const val GeminiHomePagerCorrectionMarginFraction = 0.0004f
 private const val GeminiHomePagerMaxCorrectionsPerRest = 2
-// The Pager centers a fixed-size page inside `trackWidth`. Compose converts the track,
-// the page and the content padding to pixels independently, so a rounded-down track can
-// clamp the last page ~1px short of its centre and the at-rest correction cannot scroll
-// any further (it is already at maxScrollOffset). One dp of slack per side makes the
-// centre reachable without moving the frozen peek ratio measurably.
-private const val GeminiHomePagerTrackRoundingSlackDp = 2f
 private val GeminiHomeVisualNavy = YuJianColors.NormalHomeNavy
 private val GeminiHomeStatisticsDivider = YuJianColors.NormalHomeAccentAqua
 
@@ -623,6 +618,15 @@ private fun GeminiMiddleSection(
             neighborHeightFraction = GeminiHomeNeighborHeightFraction,
             peekTopOffsetDp = 15f,
             hasNeighbors = records.size > 1,
+            // ScrollPolicy single source: the solver receives the measured Top/Footer chrome
+            // (the space this section did not get) and the frozen variant policy, then owns
+            // the only scroll decision. No caller-side OR chain remains.
+            headerHeightDp = headerHeight.value,
+            leadingGapDp = baseLeadingGap.value,
+            trailingGapDp = baseTrailingGap.value,
+            pageChromeHeightDp = (safeHeight - maxHeight).value.coerceAtLeast(0f),
+            pageHeightDp = safeHeight.value,
+            frozenPolicyRequiresScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
         )
         val cardHeight = resolved.cardHeightDp.dp
         // B-05: weighted surplus split (0.42/0.58) instead of the legacy even addition.
@@ -643,9 +647,8 @@ private fun GeminiMiddleSection(
         // P0-01: card width comes from the same joint solve as the card height.
         val cardWidth = resolved.cardWidthDp.dp
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
-        // P0-03: the spec's scroll policy is a real consumer of the layout branch.
-        val needsScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL ||
-            resolved.scrollRequired || groupHeight > maxHeight
+        // ScrollPolicy has exactly one producer (the solver) and one consumer (this branch).
+        val needsScroll = resolved.scrollPolicy == GeminiHomeScrollPolicy.SCROLL
         val scrollState = rememberScrollState()
         SideEffect {
             GeminiHomeGeometryProbe.recordScrollState(
@@ -931,8 +934,13 @@ private fun GeminiCatchCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
+            // D2: the parent Box is `fillMaxWidth()`, so its constraints pin the child to
+            // minWidth == maxWidth == availableWidth and a plain `width()` (or width()+slack)
+            // is overridden. `requiredWidth` makes the Pager viewport exactly the solved
+            // track width, so `contentInset = (track - card) / 2` really centres every page,
+            // including the last one, instead of being clamped by the parent.
             modifier = Modifier
-                .width(trackWidth + GeminiHomePagerTrackRoundingSlackDp.dp)
+                .requiredWidth(trackWidth)
                 .height(cardHeight)
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = 1, columnCount = pageCount)
@@ -1329,6 +1337,15 @@ private fun GeminiFooterSection(
             }
         }
         if (runtimeAssets != null) {
+            // D1 space budget: the frozen orb component keeps its visual size and its
+            // >= 48dp touch target, but the column slot is the artwork height instead of
+            // the (artwork + 6dp) touch box, so the 6dp of empty padding around the art is
+            // given back to the HeroCard. `allowVisualOverflow` lets the art paint into the
+            // reclaimed band, so nothing visible moves.
+            Box(
+                modifier = Modifier.height(cameraVisualSize).fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
             HomeCameraButton(
                 onClick = onIdentify,
                 modifier = Modifier.testTag("gemini-home-camera")
@@ -1344,6 +1361,7 @@ private fun GeminiFooterSection(
                     1f
                 },
             )
+            }
         } else {
             // Show the approved camera art while runtime motion masks decode.
             // No vector or hand-drawn fallback is used.
