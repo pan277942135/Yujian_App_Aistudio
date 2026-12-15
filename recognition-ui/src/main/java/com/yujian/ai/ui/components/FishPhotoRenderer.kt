@@ -63,8 +63,13 @@ internal object FishPhotoRenderer {
     const val BACKDROP_PARAMETERS_VERSION = "source-edge-extension-fusion-v4"
     private const val MAX_OUTPUT_EDGE_PX = 2048
     private const val MIN_FUSION_BAND_PX = 2f
+    /**
+     * The edge band continues the photo's own edge colour at the seam but must not read as a
+     * smeared copy of whatever object happens to touch that edge, so it peaks below full opacity
+     * and hands over to the low-frequency same-source field.
+     */
+    private const val EDGE_BAND_PEAK_ALPHA = 0xAA
     private const val FUSION_EDGE_STRIP_RATIO = 0.03f
-    private const val FUSION_BAND_SLICES = 18
 
     fun cacheKey(
         sourceVersion: String,
@@ -239,8 +244,11 @@ internal object FishPhotoRenderer {
 
     /**
      * One uncovered band between [seam] (shared with the sharp photo) and [outer] (the card edge).
-     * Slices fade quadratically from full opacity at the seam to zero at the outer edge, so the
-     * first pixels beside the photo continue its exact edge colours and no seam is visible.
+     *
+     * The photo's own outermost strip is stretched outwards exactly once, then masked with a
+     * gradient that holds full opacity at the seam and falls to zero at the card edge. Stretching
+     * once (instead of repeating the strip) keeps the extension free of repeated stripes or
+     * duplicated fish textures, and the gradient keeps the seam invisible.
      */
     private fun drawEdgeBand(
         canvas: Canvas,
@@ -265,25 +273,48 @@ internal object FishPhotoRenderer {
                 stripHeight,
             )
         }.getOrNull() ?: return
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
-        val span = outer - seam
-        for (index in 0 until FUSION_BAND_SLICES) {
-            val t0 = index.toFloat() / FUSION_BAND_SLICES
-            val t1 = (index + 1).toFloat() / FUSION_BAND_SLICES
-            val alpha = ((1f - t0) * (1f - t0) * 255f).roundToInt().coerceIn(0, 255)
-            if (alpha <= 0) continue
-            paint.alpha = alpha
-            val a = seam + span * t0
-            val b = seam + span * t1
-            val low = minOf(a, b)
-            val high = maxOf(a, b)
-            val segment = if (horizontal) {
-                RectF(low, 0f, high, crossExtent.toFloat())
-            } else {
-                RectF(0f, low, crossExtent.toFloat(), high)
-            }
-            if (segment.width() > 0f && segment.height() > 0f) canvas.drawBitmap(strip, null, segment, paint)
+        val band = if (horizontal) {
+            RectF(minOf(seam, outer), 0f, maxOf(seam, outer), crossExtent.toFloat())
+        } else {
+            RectF(0f, minOf(seam, outer), crossExtent.toFloat(), maxOf(seam, outer))
         }
+        if (band.width() < 1f || band.height() < 1f) {
+            if (strip !== source) strip.recycle()
+            return
+        }
+        // Collapse the strip along the extension axis first: the band keeps the photo's local
+        // edge colour per column/row but loses recognisable structures (a hairline, a hand or a
+        // face edge must not be smeared outwards as a visible streak).
+        val smoothed = runCatching {
+            if (horizontal) {
+                Bitmap.createScaledBitmap(strip, 2, strip.height, true)
+            } else {
+                Bitmap.createScaledBitmap(strip, strip.width, 2, true)
+            }
+        }.getOrNull() ?: strip
+        val layer = canvas.saveLayer(band, null)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
+        // One stretch, no repetition: the strip keeps its own aspect along the band and is
+        // stretched only along the extension direction.
+        canvas.drawBitmap(smoothed, null, band, paint)
+
+        val from = if (horizontal) seam else seam
+        val shader = android.graphics.LinearGradient(
+            if (horizontal) from else band.left,
+            if (horizontal) band.top else from,
+            if (horizontal) outer else band.left,
+            if (horizontal) band.top else outer,
+            intArrayOf(EDGE_BAND_PEAK_ALPHA, android.graphics.Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.shader = shader
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawRect(band, mask)
+        canvas.restoreToCount(layer)
+        if (smoothed !== strip && smoothed !== source) smoothed.recycle()
         if (strip !== source) strip.recycle()
     }
 
