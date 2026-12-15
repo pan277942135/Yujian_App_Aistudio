@@ -53,7 +53,7 @@ Sources reviewed: [official Interactive Segmenter Android docs](https://develope
 
 - The embedded task manifest identifies Apache 2.0.
 - MediaPipe maintainer HarishPermal confirmed the exact model SHA above, including pretrained weights, is Apache-2.0 and that unchanged commercial Android redistribution is allowed. The response requests keeping the license and attribution/NOTICE. Source: [google-ai-edge/mediapipe issue #6400](https://github.com/google-ai-edge/mediapipe/issues/6400).
-- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
+- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/magictouch/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
 - No root `NOTICE` file exists at the v1.3.0 tag. Model, SDK, source version, and attribution are recorded in `third_party/NOTICE.md`.
 - No separate commercial redistribution restriction was found for the unchanged exact-SHA model. This is a source-license audit; product counsel review is outside this technical gate.
 

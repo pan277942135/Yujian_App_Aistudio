@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.gestures.scroll
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
@@ -96,6 +98,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val GeminiHomeCardAspectRatio = 247f / 293f
 private const val GeminiHomeNeighborHeightFraction = 0.667f
+
+// Frozen acceptance contract: the settled Pager must report |offsetFraction| <= 0.001.
+// Production corrects to a tighter margin so a corrected rest position cannot land on the
+// acceptance edge, and it is capped per rest position so an unsnappable layout is reported
+// instead of being hidden by an unbounded correction loop.
+private const val GeminiHomePagerFinalAcceptanceFraction = 0.001f
+private const val GeminiHomePagerCorrectionMarginFraction = 0.0004f
+private const val GeminiHomePagerMaxCorrectionsPerRest = 2
 private val GeminiHomeVisualNavy = YuJianColors.NormalHomeNavy
 private val GeminiHomeStatisticsDivider = YuJianColors.NormalHomeAccentAqua
 
@@ -850,7 +860,18 @@ private fun GeminiCatchCarousel(
     // FinalAcceptance (the residual the settled Pager must satisfy) is a frozen
     // test contract restored independently; the two must not be widened together.
     val correctionTriggerPx = with(LocalDensity.current) { 2.dp.toPx() }
-    LaunchedEffect(pagerState, records, pagerPageWidthPx) {
+    val effectivePageStepPx = with(LocalDensity.current) { (cardWidth + pageSpacing).toPx() }
+    val finalAcceptancePx =
+        (GeminiHomePagerFinalAcceptanceFraction - GeminiHomePagerCorrectionMarginFraction) *
+            effectivePageStepPx
+    LaunchedEffect(pagerState, records, pagerPageWidthPx, effectivePageStepPx) {
+        // Bounded residual-nulling correction. `scrollToPage(page)` re-snaps through the
+        // layout's own anchor, which is exactly where the contentPadding/spacing rounding
+        // residual comes from, so it can be a no-op. Scrolling by the measured residual
+        // nulls `currentPageOffsetFraction` directly; the loop is capped per (current,
+        // settled) rest position so a genuinely unsnappable layout cannot spin forever.
+        var correctionsForRest = 0
+        var restKey: Pair<Int, Int>? = null
         snapshotFlow {
             GeminiHomePagerSnapObservation(
                 currentPage = pagerState.currentPage,
@@ -863,14 +884,29 @@ private fun GeminiCatchCarousel(
             val atRestOnCurrentPage = !observed.isScrollInProgress &&
                 observed.targetPage == observed.currentPage &&
                 observed.settledPage == observed.currentPage
-            val subpixelResidual = abs(observed.offsetFraction) * pagerPageWidthPx
-            if (atRestOnCurrentPage && observed.currentPage in records.indices &&
-                subpixelResidual in 0.01f..correctionTriggerPx
-            ) {
-                // Content padding + density rounding can leave a residual beyond one physical
-                // pixel; snap whenever the at-rest residual is inside the trigger band.
-                pagerState.scrollToPage(observed.currentPage)
+            if (!atRestOnCurrentPage || observed.currentPage !in records.indices) {
+                return@collect
             }
+            val key = observed.currentPage to observed.settledPage
+            if (key != restKey) {
+                restKey = key
+                correctionsForRest = 0
+            }
+            val atRestResidualPx = abs(observed.offsetFraction) * effectivePageStepPx
+            if (atRestResidualPx <= finalAcceptancePx) {
+                return@collect
+            }
+            if (atRestResidualPx > correctionTriggerPx) {
+                // A residual this large is not rounding drift; leave it to the Pager itself
+                // instead of hiding a real layout defect with a correction.
+                return@collect
+            }
+            if (correctionsForRest >= GeminiHomePagerMaxCorrectionsPerRest) {
+                return@collect
+            }
+            correctionsForRest += 1
+            val deltaPx = -observed.offsetFraction * effectivePageStepPx
+            pagerState.scroll { scrollBy(deltaPx) }
         }
     }
     Box(
