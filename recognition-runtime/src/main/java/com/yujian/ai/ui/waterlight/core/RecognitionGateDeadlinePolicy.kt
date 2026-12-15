@@ -121,7 +121,7 @@ object RecognitionGateDeadlinePolicyV1 {
         gate(RecognitionGateId.ORB_ANCHOR, 1_500, 1, "ORB_WAKE_ENTERED", "ORB_ANCHOR_READY", "ORB_ANCHOR_TIMEOUT", dependsOn = setOf(RecognitionGateId.PROCESSING_GEOMETRY)),
         // RELEASE / PERIMETER_ARRIVAL are render-synchronization Gates produced by the GL overlay.
         // Their timeout must not abort a valid recognition attempt: the model chain (Classifier +
-        // SlimSAM) may still be running, and PART 4.2/4.5 forbid interrupting a running Mask.
+        // MagicTouch) may still be running, and PART 4.2/4.5 forbid interrupting a running Mask.
         // Degraded-satisfy keeps the visual chain moving; a real GPU receipt still wins when present.
         gate(
             RecognitionGateId.RELEASE_RENDER, 1_500, 2,

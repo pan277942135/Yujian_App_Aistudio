@@ -52,7 +52,7 @@ fun RecognitionStepDiagnosticControls(
     modelStatus: String,
     detectorStatus: String = "待机",
     classifierStatus: String = "待机",
-    slimSamStatus: String = "PENDING",
+    magicTouchStatus: String = "PENDING",
     maskStatus: String,
     geometryStatus: String = "PENDING",
     sceneStatus: String = "RUNNING",
@@ -287,7 +287,7 @@ fun RecognitionStepDiagnosticControls(
                             "Detector:$detectorStatus · Classifier:$classifierStatus",
                             color = Color(0xFF567577), fontSize = 8.sp, maxLines = 2,
                         )
-                        Text("SlimSAM:$slimSamStatus · $maskStatus", color = Color(0xFF567577), fontSize = 8.sp, maxLines = 2)
+                        Text("MagicTouch:$magicTouchStatus · $maskStatus", color = Color(0xFF567577), fontSize = 8.sp, maxLines = 2)
                         Text("Geometry:$geometryStatus · Scene:$sceneStatus", color = Color(0xFF567577), fontSize = 8.sp, maxLines = 2)
                     }
                     Canvas(Modifier.fillMaxWidth().height(10.dp)) {

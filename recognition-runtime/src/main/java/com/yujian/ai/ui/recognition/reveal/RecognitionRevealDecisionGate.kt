@@ -9,7 +9,7 @@ enum class RecognitionPStarPathState { PSTAR_PENDING, PSTAR_READY, PSTAR_TERMINA
 
 enum class RecognitionRevealDecisionState {
     WAITING_CLASSIFIER,
-    WAITING_SLIMSAM,
+    WAITING_MAGIC_TOUCH,
     WAITING_BOTH,
     WAITING_PSTAR_PATH,
     FISH_FOCUS_READY,
@@ -19,7 +19,7 @@ enum class RecognitionRevealDecisionState {
     CANCELLED,
 }
 
-/** The sole production join point for real Classifier and SlimSAM completion events. */
+/** The sole production join point for real Classifier and MagicTouch completion events. */
 object RecognitionRevealDecisionGate {
     fun pStarState(
         hasBoundPath: Boolean,
@@ -65,7 +65,7 @@ object RecognitionRevealDecisionGate {
             return if (subjectTerminal) RecognitionRevealDecisionState.WAITING_CLASSIFIER
             else RecognitionRevealDecisionState.WAITING_BOTH
         }
-        if (!subjectTerminal) return RecognitionRevealDecisionState.WAITING_SLIMSAM
+        if (!subjectTerminal) return RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH
         if (subject != SubjectStatus.READY || !maskTrusted || !contourValid) {
             return RecognitionRevealDecisionState.ORB_ONLY_READY
         }

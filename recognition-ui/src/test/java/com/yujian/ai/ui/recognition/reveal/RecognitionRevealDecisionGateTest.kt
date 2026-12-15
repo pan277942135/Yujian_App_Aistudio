@@ -41,11 +41,11 @@ class RecognitionRevealDecisionGateTest {
         )
     }
 
-    @Test fun classifierFirstWaitsForTrustedSlimSamThenChoosesFishFocus() {
+    @Test fun classifierFirstWaitsForTrustedMagicTouchThenChoosesFishFocus() {
         assertDecision(
             RecognitionClassifierTaskState.READY,
             SubjectStatus.PROCESSING,
-            expected = RecognitionRevealDecisionState.WAITING_SLIMSAM,
+            expected = RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH,
         )
         assertDecision(
             RecognitionClassifierTaskState.READY,
@@ -62,7 +62,7 @@ class RecognitionRevealDecisionGateTest {
         assertDecision(
             RecognitionClassifierTaskState.READY,
             SubjectStatus.PROCESSING,
-            expected = RecognitionRevealDecisionState.WAITING_SLIMSAM,
+            expected = RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH,
         )
         assertDecision(
             RecognitionClassifierTaskState.READY,
@@ -73,7 +73,7 @@ class RecognitionRevealDecisionGateTest {
         )
     }
 
-    @Test fun classifierFirstWithSlimSamFailureKeepsRealSpeciesOnOrbPath() {
+    @Test fun classifierFirstWithMagicTouchFailureKeepsRealSpeciesOnOrbPath() {
         assertDecision(
             RecognitionClassifierTaskState.READY,
             SubjectStatus.FAILED,
@@ -81,7 +81,7 @@ class RecognitionRevealDecisionGateTest {
         )
     }
 
-    @Test fun trustedSlimSamFirstWaitsForClassifier() {
+    @Test fun trustedMagicTouchFirstWaitsForClassifier() {
         assertDecision(
             RecognitionClassifierTaskState.WAITING,
             SubjectStatus.READY,
@@ -100,7 +100,7 @@ class RecognitionRevealDecisionGateTest {
         )
     }
 
-    @Test fun untrustedSlimSamFirstWaitsForClassifierThenChoosesOrbOnly() {
+    @Test fun untrustedMagicTouchFirstWaitsForClassifierThenChoosesOrbOnly() {
         assertDecision(
             RecognitionClassifierTaskState.WAITING,
             SubjectStatus.READY,
@@ -170,12 +170,12 @@ class RecognitionRevealDecisionGateTest {
         assertEquals(true, RecognitionRevealDecisionGate.isNavigable(decision))
     }
 
-    @Test fun processingIsNeverTreatedAsSlimSamFailureEvenAfterLongWait() {
+    @Test fun processingIsNeverTreatedAsMagicTouchFailureEvenAfterLongWait() {
         repeat(5) {
             assertDecision(
                 RecognitionClassifierTaskState.READY,
                 SubjectStatus.PROCESSING,
-                expected = RecognitionRevealDecisionState.WAITING_SLIMSAM,
+                expected = RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH,
             )
         }
         assertEquals(

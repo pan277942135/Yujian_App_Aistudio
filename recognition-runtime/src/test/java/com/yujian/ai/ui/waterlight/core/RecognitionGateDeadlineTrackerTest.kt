@@ -360,7 +360,7 @@ class RecognitionGateDeadlineTrackerTest {
     @Test fun deferredMaskContourPStarArmAtPathToFishAvoidsPrematureTimeoutAndUnlocksContourRender() {
         val tracker = RecognitionGateDeadlineTracker("a1")
         // Simulate early stages (PHOTO_STABLE / ORB_WAKE / ORB_RELEASE / PERIMETER_ARRIVAL) taking 3.5s
-        // after SlimSAM finishes: MASK_CONTOUR_PSTAR is NOT prematurely armed before PATH_TO_FISH.
+        // after MagicTouch finishes: MASK_CONTOUR_PSTAR is NOT prematurely armed before PATH_TO_FISH.
         tracker.setRuntimeContext(nowUptimeMs = 0L, autoPlayback = true, modelRunning = false)
         assertNull(tracker.snapshot(3_500L).firstFailure)
 

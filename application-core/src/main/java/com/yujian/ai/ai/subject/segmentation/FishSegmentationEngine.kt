@@ -1,8 +1,6 @@
 package com.yujian.ai.ai.subject.segmentation
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.os.Build
 import com.yujian.ai.ai.NormalizedFishBox
 
 /** Shared state for segmentation engines. This package deliberately has no MediaPipe types. */
@@ -15,7 +13,7 @@ enum class SegmentationEngineState {
     RELEASED,
 }
 
-enum class SegmentationEngineKind { MAGIC_TOUCH, SLIMSAM }
+enum class SegmentationEngineKind { MAGIC_TOUCH }
 
 data class SegmentationEngineCapabilities(
     val kind: SegmentationEngineKind,
@@ -187,37 +185,4 @@ interface FishSegmentationEngine {
     suspend fun segment(request: SegmentationRequest): SegmentationResult
     fun cancel(sessionId: String, attemptId: String): Boolean
     suspend fun release()
-}
-
-/** A failure is raised before any API 28 class name is resolved. */
-class MagicTouchApiUnsupportedException(apiLevel: Int) :
-    IllegalStateException("MAGICTOUCH_API_UNSUPPORTED:api=$apiLevel:minimum=28")
-
-/** API24-safe composition point. The production selector always returns the supplied SlimSAM engine. */
-class FishSegmentationRuntimeFactory(
-    private val apiLevel: Int = Build.VERSION.SDK_INT,
-    private val magicTouchLoader: (Context) -> FishSegmentationEngine = ::loadMagicTouchByReflection,
-) {
-    fun createProductionEngine(slimSamEngine: FishSegmentationEngine): FishSegmentationEngine = slimSamEngine
-
-    /** This explicit validation-only path is never used by the production recognition route. */
-    fun createMagicTouchValidationEngine(context: Context): FishSegmentationEngine {
-        if (!isMagicTouchSupported(apiLevel)) throw MagicTouchApiUnsupportedException(apiLevel)
-        return magicTouchLoader(context.applicationContext)
-    }
-
-    companion object {
-        private const val MAGIC_TOUCH_MIN_API = 28
-        private const val MAGIC_TOUCH_RUNTIME_CLASS = "com.yujian.ai.magictouch.runtime.MagicTouchSegmentationEngine"
-
-        @JvmStatic
-        fun isMagicTouchSupported(apiLevel: Int): Boolean = apiLevel >= MAGIC_TOUCH_MIN_API
-
-        fun loadMagicTouchByReflection(context: Context): FishSegmentationEngine {
-            val implementation = Class.forName(MAGIC_TOUCH_RUNTIME_CLASS, true, context.classLoader)
-            val instance = implementation.getConstructor(Context::class.java).newInstance(context)
-            return instance as? FishSegmentationEngine
-                ?: throw IllegalStateException("MAGICTOUCH_RUNTIME_INTERFACE_MISMATCH")
-        }
-    }
 }

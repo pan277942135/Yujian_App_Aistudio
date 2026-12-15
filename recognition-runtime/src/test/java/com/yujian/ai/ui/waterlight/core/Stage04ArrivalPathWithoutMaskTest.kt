@@ -111,17 +111,17 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertTrue(cornerFish.control2.x < photo.left + photo.width * .4f)
     }
 
-    @Test fun stage04ArrivalPathAndEventCompleteWhileSlimSamIsPendingThenOrbOnlySkipsContours() {
+    @Test fun stage04ArrivalPathAndEventCompleteWhileMagicTouchIsPendingThenOrbOnlySkipsContours() {
         val fixture = stage04ReadyFixture()
         assertEquals(RecognitionSceneStage.PATH_TO_FISH, fixture.controller.currentStage)
-        assertEquals(SceneMaskState.PENDING, fixture.controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.PENDING, fixture.controller.modelGates.magicTouch)
         assertNotNull(fixture.ledger.perimeterArrivalPath(fixture.arrivalFrame))
         assertNull(fixture.ledger.fishPath(fixture.arrivalFrame, "c".repeat(64), 9L, WaterLightPathPoint(.5f, .5f)))
 
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -148,7 +148,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -464,7 +464,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -671,7 +671,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -737,7 +737,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -785,7 +785,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         fixture.controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,

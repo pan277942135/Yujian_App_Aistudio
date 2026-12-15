@@ -36,7 +36,7 @@ object RecognitionDiagnosticExport {
             } catch (error: Exception) {
                 status = "LOGCAT_ERROR_${error.javaClass.simpleName}"
             }
-            val markers = listOf("Recognition", "SLIMSAM", "MASK_GATE", "GLES_", "PHOTO_", "RR09_", "VISUAL_STAGE", "COMPOSITOR_MODE", "GOLD_")
+            val markers = listOf("Recognition", "MAGIC_TOUCH", "MASK_GATE", "GLES_", "PHOTO_", "RR09_", "VISUAL_STAGE", "COMPOSITOR_MODE", "GOLD_")
             val lines = if (raw.exists()) raw.useLines { seq ->
                 seq.filter { line -> markers.any { line.contains(it, ignoreCase = true) } }.toList().takeLast(3000)
             } else emptyList()

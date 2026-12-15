@@ -63,7 +63,6 @@ class MainActivity : ComponentActivity() {
                 if (decor.viewTreeObserver.isAlive) {
                     decor.viewTreeObserver.removeOnPreDrawListener(this)
                 }
-                (application as? YujianApplication)?.slimSamRuntimeManager?.recordAppFirstFrame()
                 return true
             }
         }

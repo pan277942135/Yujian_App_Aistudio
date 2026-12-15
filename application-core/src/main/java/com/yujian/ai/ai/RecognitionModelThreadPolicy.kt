@@ -2,7 +2,7 @@ package com.yujian.ai.ai
 
 /**
  * Experimental intra-op worker allocation for recognition runtimes.
- * Detector and Classifier run in sequence; SlimSAM may start after detector output while
+ * Detector and Classifier run in sequence; MagicTouch may start after detector output while
  * classifier inference is still running. This candidate must be measured on the
  * API 36 runner; its presence and unit tests do not establish a performance improvement.
  * Runtime settings have a minimum of one worker per model, so devices exposing fewer than
@@ -21,7 +21,7 @@ internal object RecognitionModelThreadPolicy {
     fun allocate(
         availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
         // Historical behaviour capped the encoder at 4 workers. The cap is now supplied by
-        // SlimSamTuning so it can be A/B'd on device instead of being a silent constant.
+        // MagicTouchTuning so it can be A/B'd on device instead of being a silent constant.
         visionThreadCap: Int = 4,
     ): RecognitionModelThreadAllocation {
         val processors = availableProcessors.coerceAtLeast(1)

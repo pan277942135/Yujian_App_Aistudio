@@ -15,8 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
-import com.yujian.ai.ai.subject.SlimSamSegmenter
+import com.yujian.ai.magictouch.runtime.MagicTouchModelSpec
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -69,14 +68,6 @@ object RecognitionEvidenceZipExporter {
         recorder: RecognitionSessionEvidenceRecorder,
         flushTimeoutMs: Long = RecognitionSessionEvidenceRecorder.DEFAULT_FLUSH_TIMEOUT_MS,
         stage: String = "UNKNOWN",
-        /** Full SlimSAM runtime timing events; exported as logs/slimsam_timing.jsonl for perf root-cause. */
-        slimSamTimingEvents: List<SlimSamRuntimeEvent> = emptyList(),
-        /**
-         * Live provider for SlimSAM timing events. Used only when both [slimSamTimingEvents] and the
-         * recorder-side mirror are empty, so the file always reflects the session even if the
-         * Caller forgot to pass the snapshot.
-         */
-        slimSamTimingProvider: (() -> List<SlimSamRuntimeEvent>)? = null,
     ): RecognitionEvidenceZipExportResult = withContext(Dispatchers.IO) {
         check(BuildConfig.DEBUG) { "Evidence ZIP export is available only in Debug/QA builds" }
         val startedAt = SystemClock.elapsedRealtime()
@@ -123,66 +114,6 @@ object RecognitionEvidenceZipExporter {
                 tailAlignedUtf8Bytes(rawOrbTrace, MAX_ORB_TRACE_BYTES)
             }
             File(logsFolder, "orb_render_trace.jsonl").writeBytes(orbTraceBytes)
-
-            // Full SlimSAM stage timings (prewarm / cache / mutex / encoder / decoder / postprocess /
-            // PNG / SHA / contour / trust / pstar). Each row carries identity, model SHA, thread and
-            // HIT/MISS so per-stage root cause is auditable instead of a single opaque total.
-            //
-            // Source resolution order matters: an earlier revision wrote the file from the caller
-            // argument only, which produced an empty body and `FILE_NOT_CREATED` in
-            // reports/evidence_availability.json whenever the provider read returned empty at export
-            // time. Resolution is now argument -> recorder mirror -> live provider, and an empty
-            // result is reported explicitly instead of silently shipping a missing file.
-            runCatching {
-                val resolvedTimingEvents = resolveSlimSamTimingEvents(
-                    argument = slimSamTimingEvents,
-                    recorderSnapshot = { recorder.snapshotSlimSamTimingEvents() },
-                    provider = slimSamTimingProvider,
-                    degradedReasons = degradedReasons,
-                    activeIdentity = snapshot.identity,
-                )
-                if (isResultAttemptTimingMissing(stage, snapshot.identity, resolvedTimingEvents)) {
-                    // Keep the diagnostic export available, but never let a successful Result
-                    // package look complete when its own Attempt has no producer timing rows.
-                    degradedReasons += "SLIMSAM_TIMING_EMPTY"
-                    degradedReasons += "RESULT_ATTEMPT_TIMING_MISSING"
-                }
-                val timingLines = resolvedTimingEvents.map(::slimSamTimingJson).joinToString("\n")
-                File(logsFolder, "slimsam_timing.jsonl").writeText(timingLines, Charsets.UTF_8)
-
-                // R2.3: derive the performance reports from the same captured rows so the ZIP is
-                // self-explaining. These are pure arithmetic over real events; when a family is
-                // absent the report states NO_DATA rather than synthesising a zero.
-                val performanceFolder = File(stagingDir, "performance").apply { mkdirs() }
-                val maskTotalMs = summary.optLong("maskRuntimeTotalMs", 0L)
-                    .takeIf { it > 0L }?.toDouble()
-                val recognitionDurationMs = summary.optLong("recognitionDurationMs", 0L)
-                    .takeIf { it > 0L }
-                RecognitionSlimSamPerformanceReport.stageBreakdown(resolvedTimingEvents)
-                    .let { File(performanceFolder, "stage_breakdown.json").writeText(it.toString(2), Charsets.UTF_8) }
-                RecognitionSlimSamPerformanceReport.encoderDecoderAnalysis(resolvedTimingEvents)
-                    .let { File(performanceFolder, "encoder_decoder_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
-                RecognitionSlimSamPerformanceReport.mutexWaitAnalysis(resolvedTimingEvents)
-                    .let { File(performanceFolder, "mutex_wait_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
-                RecognitionSlimSamPerformanceReport.cacheAnalysis(resolvedTimingEvents)
-                    .let { File(performanceFolder, "cache_analysis.json").writeText(it.toString(2), Charsets.UTF_8) }
-                RecognitionSlimSamPerformanceReport.beforeAfterComparison(
-                    events = resolvedTimingEvents,
-                    currentMaskTotalMs = maskTotalMs,
-                    currentRecognitionDurationMs = recognitionDurationMs,
-                ).let { File(performanceFolder, "before_after_comparison.json").writeText(it.toString(2), Charsets.UTF_8) }
-                val measuredMaskDurations = resolvedTimingEvents
-                    .filter { it.stageName == "PHOTO_EMBEDDING" }
-                    .map { it.durationMs }
-                    .filter { it > 0.0 }
-                RecognitionSlimSamPerformanceReport.acceptanceTargets(
-                    events = resolvedTimingEvents,
-                    maskDurationsMs = listOfNotNull(maskTotalMs) + measuredMaskDurations,
-                    recognitionDurationsMs = listOfNotNull(recognitionDurationMs),
-                ).let { File(performanceFolder, "acceptance_targets.json").writeText(it.toString(2), Charsets.UTF_8) }
-            }.onFailure { failure ->
-                degradedReasons += "SLIMSAM_TIMING_EXPORT_FAILED:${failure.javaClass.simpleName}"
-            }
 
             // Anchor the logcat window to the attempt start when the recorder exposes a scene clock
             // offset; otherwise fall back to "last N lines" so the file is never empty.
@@ -236,7 +167,7 @@ object RecognitionEvidenceZipExporter {
                 Charsets.UTF_8,
             )
 
-            val unavailableEvidence = writeEvidenceAvailability(logsFolder, reportsFolder, File(stagingDir, "performance"))
+            val unavailableEvidence = writeEvidenceAvailability(logsFolder, reportsFolder)
             val uniqueDegraded = (reportDegraded + unavailableEvidence).distinct()
             if (unavailableEvidence.isNotEmpty()) {
                 val integrityFile = File(reportsFolder, "capture_integrity.json")
@@ -248,7 +179,7 @@ object RecognitionEvidenceZipExporter {
                         }.orEmpty() + unavailableEvidence).distinct(),
                     ))
                 integrityFile.writeText(integrity.toString(2), Charsets.UTF_8)
-                writeEvidenceAvailability(logsFolder, reportsFolder, File(stagingDir, "performance"))
+                writeEvidenceAvailability(logsFolder, reportsFolder)
             }
             val filesBeforeManifest = listFiles(stagingDir).filter { it.name != "manifest.json" }
             val integrityStatus = if (uniqueDegraded.isNotEmpty() ||
@@ -271,9 +202,8 @@ object RecognitionEvidenceZipExporter {
                     .put("installedApks", buildInfo.optJSONObject("installedApks") ?: JSONObject())
                     .put("buildType", BuildConfig.BUILD_TYPE)
                     .put("appVersion", BuildConfig.VERSION_NAME)
-                    .put("ortRuntimeVersion", SlimSamSegmenter.observedRuntimeVersion)
-                    .put("ortDeclaredVersion", SlimSamSegmenter.ORT_VERSION)
-                    .put("ortVersionIdentity", ortVersionIdentity())
+            .put("selectedSegmentationEngine", "MAGIC_TOUCH_V2")
+            .put("magicTouchModelSha256", MagicTouchModelSpec.MODEL_SHA256)
                     .put("deviceModel", Build.MODEL)
                     .put("androidVersion", Build.VERSION.RELEASE)
                     .put("apiLevel", Build.VERSION.SDK_INT)
@@ -470,6 +400,10 @@ object RecognitionEvidenceZipExporter {
         val reports = File(attemptDirectory, "reports")
         val modelRuntime = lastJsonLine(File(attemptDirectory, "logs/model_inference.jsonl"))
         val maskRuntime = lastJsonLine(File(attemptDirectory, "logs/mask_runtime.jsonl"))
+        val productionEvidence = lastEvent(
+            File(attemptDirectory, "logs/recognition_events.jsonl"),
+            "MAGICTOUCH_PRODUCTION_INFERENCE_ACCEPTED",
+        )
         val classifierContract = runCatching {
             context.assets.open("model_release_contract.json").use { input ->
                 JSONObject(input.readBytes().toString(Charsets.UTF_8))
@@ -495,9 +429,37 @@ object RecognitionEvidenceZipExporter {
             .put("classifierInputBitmapSize", modelRuntime.optJSONArray("classifierInputSize") ?: JSONArray().put("NOT_RECORDED"))
             .put("top1", recordedString(modelRuntime, "top1"))
             .put("confidence", modelRuntime.opt("confidence") ?: "NOT_RECORDED")
-            .put("slimSamStatus", recordedString(modelRuntime, "slimSamStatus"))
-            .put("slimSamVersion", "NOT_RECORDED")
-            .put("slimSamSha256", recordedString(modelRuntime, "slimSamModelSha256"))
+            .put("magicTouchStatus", recordedString(modelRuntime, "magicTouchStatus"))
+            .put("selectedEngine", productionEvidence.optString("selectedEngine", "MAGIC_TOUCH_V2"))
+            .put("productionInference", productionEvidence.optString("productionInference", "NOT_ACCEPTED"))
+            .put("promptSource", productionEvidence.optString("promptSource", "NOT_RECORDED"))
+            .put("detectorBbox", productionEvidence.optJSONArray("detectorBbox") ?: JSONArray().put("NOT_RECORDED"))
+            .put("promptCoordinateSpace", productionEvidence.optString("promptCoordinateSpace", "NOT_RECORDED"))
+            .put("promptPoints", productionEvidence.optJSONArray("promptPoints") ?: JSONArray())
+            .put("magicTouchVersion", MagicTouchModelSpec.MODEL_VERSION)
+            .put("magicTouchSha256", recordedString(modelRuntime, "magicTouchModelSha256"))
+            .put("maskWidth", productionEvidence.optInt("maskWidth", -1))
+            .put("maskHeight", productionEvidence.optInt("maskHeight", -1))
+            .put("floatMaskSha256", productionEvidence.optString("floatMaskSha256", "NOT_RECORDED"))
+            .put("maskSource", productionEvidence.optString("maskSource", "NOT_RECORDED"))
+            .put("maskQuality", productionEvidence.optString("maskQuality", "NOT_RECORDED"))
+            .put("maskCoverage", productionEvidence.opt("maskCoverage") ?: "NOT_RECORDED")
+            .put("contourClosed", productionEvidence.optBoolean("contourClosed", false))
+            .put("fishPathStatus", productionEvidence.optString("fishPathStatus", "NOT_RECORDED"))
+            .put("fishPathId", productionEvidence.optString("fishPathId", "NOT_RECORDED"))
+            .put("fallbackEngine", productionEvidence.optString("fallbackEngine", "NONE"))
+            .put("failureStage", productionEvidence.optString("failureStage", "NOT_RECORDED"))
+            .put("runtimeInitializeMs", productionEvidence.opt("runtimeInitializeMs") ?: "NOT_RECORDED")
+            .put("modelLoadMs", productionEvidence.opt("modelLoadMs") ?: "NOT_RECORDED")
+            .put("setImageMs", productionEvidence.opt("setImageMs") ?: "NOT_RECORDED")
+            .put("segmentMs", productionEvidence.opt("segmentMs") ?: "NOT_RECORDED")
+            .put("maskPostProcessMs", productionEvidence.opt("maskPostProcessMs") ?: "NOT_RECORDED")
+            .put("qualityGateMs", productionEvidence.opt("qualityGateMs") ?: "NOT_RECORDED")
+            .put("fishPathReadyElapsedMs", productionEvidence.opt("fishPathReadyElapsedMs") ?: "NOT_RECORDED")
+            .put("photoToFishPathMs", productionEvidence.opt("photoToFishPathMs") ?: "NOT_RECORDED")
+            .put("runtimeInstancesCreated", productionEvidence.opt("runtimeInstancesCreated") ?: "NOT_RECORDED")
+            .put("runtimeInstancesReleased", productionEvidence.opt("runtimeInstancesReleased") ?: "NOT_RECORDED")
+            .put("activeNativeCalls", productionEvidence.opt("activeNativeCalls") ?: "NOT_RECORDED")
             .put("maskStatus", recordedString(maskRuntime, "status"))
             .put("maskSha256", recordedString(maskRuntime, "maskSha256"))
             .put("maskVersion", maskRuntime.opt("maskVersion") ?: "NOT_RECORDED")
@@ -624,163 +586,13 @@ object RecognitionEvidenceZipExporter {
         return if (failures.isEmpty()) "COMPLETE" else "EVIDENCE_INCOMPLETE"
     }
 
-    /**
-     * Resolves the SlimSAM timing rows to export, trying every available source before giving up.
-     *
-     * Precedence: caller argument -> recorder mirror -> live provider. Each fallback appends an
-     * explicit degraded reason so a future Evidence ZIP can tell "timing never recorded" apart from
-     * "timing was dropped on the way to disk".
-     */
-    internal fun resolveSlimSamTimingEvents(
-        argument: List<SlimSamRuntimeEvent>,
-        recorderSnapshot: () -> List<SlimSamRuntimeEvent>,
-        provider: (() -> List<SlimSamRuntimeEvent>)?,
-        degradedReasons: MutableList<String>,
-        activeIdentity: RecognitionEvidenceIdentity? = null,
-    ): List<SlimSamRuntimeEvent> {
-        val fromArgument = argument.filterNot { it.eventName.isBlank() }
-        if (activeIdentity != null) {
-            val fromRecorder = runCatching { recorderSnapshot() }.getOrDefault(emptyList())
-                .filterNot { it.eventName.isBlank() }
-            val fromProvider = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
-                .filterNot { it.eventName.isBlank() }
-            val candidates = (fromArgument + fromRecorder + fromProvider).distinctBy(::slimSamTimingEventKey)
-            val attemptRows = candidates.filter { it.matchesAttempt(activeIdentity) }
-            val runtimeSessionRows = candidates.filter(::isUnscopedRuntimeSessionEvent)
-            val generation = attemptRows.mapNotNull { it.sessionGeneration }.maxOrNull()
-                ?: runtimeSessionRows.mapNotNull { it.sessionGeneration }.maxOrNull()
-            val accepted = (attemptRows + runtimeSessionRows.filter { it.sessionGeneration == generation })
-                .distinctBy(::slimSamTimingEventKey)
-                .sortedBy { it.startUptimeNs }
-            // A runtime journal may retain prior Attempts and Session generations. Filtering
-            // those rows is the normal identity boundary; it does not make the active Attempt's
-            // complete evidence degraded. Report a dropped row only when it claims Attempt scope
-            // without carrying a complete identity; complete prior Attempt rows are expected
-            // journal history and are safely excluded by the exact match above.
-            if (candidates.any { it.hasAttemptIdentity() && !it.hasCompleteAttemptIdentity() }) {
-                degradedReasons += "SLIMSAM_TIMING_CROSS_ATTEMPT_DROPPED"
-            }
-            when {
-                fromArgument.any { it.matchesAttempt(activeIdentity) } -> Unit
-                fromRecorder.any { it.matchesAttempt(activeIdentity) } ->
-                    degradedReasons += "SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"
-                fromProvider.any { it.matchesAttempt(activeIdentity) } ->
-                    degradedReasons += "SLIMSAM_TIMING_SOURCE:LIVE_PROVIDER"
-                accepted.isEmpty() -> degradedReasons += "SLIMSAM_TIMING_EMPTY"
-            }
-            return accepted
-        }
-        if (fromArgument.isNotEmpty()) return fromArgument
-        val fromRecorder = runCatching { recorderSnapshot() }.getOrDefault(emptyList()).filterNot { it.eventName.isBlank() }
-        if (fromRecorder.isNotEmpty()) {
-            degradedReasons += "SLIMSAM_TIMING_SOURCE:RECORDER_MIRROR"
-            return fromRecorder
-        }
-        val fromProvider = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
-            .filterNot { it.eventName.isBlank() }
-        if (fromProvider.isNotEmpty()) {
-            degradedReasons += "SLIMSAM_TIMING_SOURCE:LIVE_PROVIDER"
-            return fromProvider
-        }
-        degradedReasons += "SLIMSAM_TIMING_EMPTY"
-        return emptyList()
-    }
-
-    internal fun slimSamTimingJson(event: SlimSamRuntimeEvent): String {
-        val json = JSONObject()
-            .put("schemaVersion", 1)
-            .put("eventType", "SLIMSAM_STAGE_TIMING")
-            .put("eventScope", if (event.recognitionAttemptId.isBlank()) "RUNTIME_SESSION" else "ATTEMPT")
-            .put("sessionGeneration", event.sessionGeneration ?: JSONObject.NULL)
-            .put("eventName", event.eventName)
-            .put("stageName", event.stageName)
-            .put("startUptimeNs", event.startUptimeNs)
-            .put("endUptimeNs", event.endUptimeNs)
-            .put("durationMs", event.durationMs)
-            .put("result", event.result)
-            .put("errorCode", event.errorCode)
-            .put("threadName", event.threadName)
-            .put("recognitionSessionId", event.recognitionSessionId)
-            .put("recognitionAttemptId", event.recognitionAttemptId)
-            .put("imageId", event.imageId)
-            .put("photoSha256", event.photoSha256)
-            .put("modelSha256", event.modelSha256 ?: JSONObject.NULL)
-            .put("modelVersion", event.modelVersion)
-            .put("runOptionsId", event.runOptionsId ?: JSONObject.NULL)
-            .put("activeNativeRunCount", event.activeNativeRunCount ?: JSONObject.NULL)
-            .put("nodeName", event.nodeName ?: JSONObject.NULL)
-            .put("executionBoundary", event.executionBoundary ?: JSONObject.NULL)
-            .put("tensorMetadata", event.tensorMetadata ?: JSONObject.NULL)
-            .put("errorMessage", event.errorMessage ?: JSONObject.NULL)
-            .put("rootCause", event.rootCause ?: JSONObject.NULL)
-        return json.toString()
-    }
-
-    internal fun isResultAttemptTimingMissing(
-        stage: String,
-        identity: RecognitionEvidenceIdentity?,
-        events: List<SlimSamRuntimeEvent>,
-    ): Boolean {
-        if (!stage.equals("RESULT", ignoreCase = true)) return false
-        if (identity == null) return true
-        val attemptEvents = events.filter { it.matchesAttempt(identity) }
-        val encoderReady = attemptEvents.any {
-            (it.stageName == "VISION_ENCODER" && it.eventName == "VISION_ENCODER_END" && it.result == "PASS") ||
-                (it.stageName == "EMBEDDING_CACHE" && it.eventName == "EMBEDDING_CACHE_HIT" && it.result == "HIT")
-        }
-        val decoderReady = attemptEvents.any {
-            it.stageName == "MASK_DECODER" && it.eventName == "MASK_DECODER_END" && it.result == "PASS"
-        }
-        val maskReady = attemptEvents.any {
-            it.stageName == "SLIMSAM_RESULT" && it.eventName == "SLIMSAM_RESULT_READY" && it.result == "READY"
-        }
-        val trustedMaskReady = attemptEvents.any {
-            it.stageName == "TRUSTED_MASK" && it.eventName == "TRUSTED_MASK_READY" && it.result == "READY"
-        }
-        val uiAcceptedMask = attemptEvents.any {
-            it.stageName == "SLIMSAM_UI_RESULT" && it.eventName == "SLIMSAM_UI_RESULT_READY" && it.result == "READY"
-        }
-        return !(encoderReady && decoderReady && maskReady && trustedMaskReady && uiAcceptedMask)
-    }
-
-    private fun SlimSamRuntimeEvent.matchesAttempt(identity: RecognitionEvidenceIdentity): Boolean =
-        recognitionSessionId == identity.sessionId && recognitionAttemptId == identity.attemptId &&
-            imageId == identity.imageId && photoSha256 == identity.photoSha256
-
-    private fun SlimSamRuntimeEvent.hasAttemptIdentity(): Boolean =
-        recognitionSessionId.isNotBlank() || recognitionAttemptId.isNotBlank() ||
-            imageId.isNotBlank() || photoSha256.isNotBlank()
-
-    private fun SlimSamRuntimeEvent.hasCompleteAttemptIdentity(): Boolean =
-        recognitionSessionId.isNotBlank() && recognitionAttemptId.isNotBlank() &&
-            imageId.isNotBlank() && photoSha256.isNotBlank()
-
-    private fun isUnscopedRuntimeSessionEvent(event: SlimSamRuntimeEvent): Boolean =
-        event.recognitionSessionId.isBlank() && event.recognitionAttemptId.isBlank() &&
-            event.imageId.isBlank() && event.photoSha256.isBlank() &&
-            event.sessionGeneration != null && event.stageName in RUNTIME_SESSION_STAGE_NAMES
-
-    private fun slimSamTimingEventKey(event: SlimSamRuntimeEvent): String = listOf(
-        event.recognitionSessionId, event.recognitionAttemptId, event.imageId, event.photoSha256,
-        event.stageName, event.eventName, event.startUptimeNs, event.endUptimeNs,
-    ).joinToString("|")
-
-    private val RUNTIME_SESSION_STAGE_NAMES = setOf(
-        "ORT_INITIALIZATION",
-        "VISION_SESSION_CREATE",
-        "DECODER_SESSION_CREATE",
-        "DECODER_REAL_SMOKE_CHECK",
-    )
-
     internal fun writeEvidenceAvailability(
         logs: File,
         reports: File,
-        performance: File? = null,
     ): List<String> {
         val expected = buildList {
             listOf(
                 "recognition_events.jsonl", "orb_render_trace.jsonl", "model_inference.jsonl", "mask_runtime.jsonl",
-                "slimsam_timing.jsonl",
                 "waterlight_paths.jsonl", "result_handoff.jsonl", "stage_timeline.jsonl", "logcat.txt",
             ).forEach { add("logs/$it" to File(logs, it)) }
             listOf(
@@ -788,14 +600,6 @@ object RecognitionEvidenceZipExporter {
                 "resident_lifecycle_summary.json", "task_energy_summary.json", "capture_integrity.json",
                 "result_evidence_status.json",
             ).forEach { add("reports/$it" to File(reports, it)) }
-            // R2.3 performance reports. Listed so a regression in the derivation path is visible as
-            // UNAVAILABLE instead of silently shrinking the archive.
-            performance?.let { folder ->
-                listOf(
-                    "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
-                    "cache_analysis.json", "before_after_comparison.json", "acceptance_targets.json",
-                ).forEach { add("performance/$it" to File(folder, it)) }
-            }
         }
         val statuses = JSONObject()
         val unavailable = mutableListOf<String>()
@@ -916,26 +720,10 @@ object RecognitionEvidenceZipExporter {
             .put("buildType", BuildConfig.BUILD_TYPE)
             .put("appVersion", BuildConfig.VERSION_NAME)
             .put("buildTimestampUtc", BuildConfig.BUILD_TIMESTAMP_UTC)
-            .put("ortRuntimeVersion", SlimSamSegmenter.observedRuntimeVersion)
-            .put("ortDeclaredVersion", SlimSamSegmenter.ORT_VERSION)
-            .put("ortVersionIdentity", ortVersionIdentity())
+            .put("selectedSegmentationEngine", "MAGIC_TOUCH_V2")
+            .put("magicTouchModelSha256", MagicTouchModelSpec.MODEL_SHA256)
             .put("installedApks", JSONObject().put("base", installed.optJSONObject("base")).put("splits", splitArray))
             .put("modelAssets", if (assets.length() == 0) JSONObject().put("status", "NOT_RECORDED") else JSONObject().put("assets", assets))
-    }
-
-    /**
-     * Whether the ORT version that actually ran matches the one this APK declared.
-     *
-     * "UNRESOLVED" is a distinct outcome from "MISMATCH": it means no session had initialized ORT
-     * when the archive was written, so the ZIP cannot claim either version ran.
-     */
-    private fun ortVersionIdentity(): String {
-        val runtime = SlimSamSegmenter.observedRuntimeVersion
-        return when {
-            runtime == SlimSamSegmenter.ORT_VERSION_UNRESOLVED -> "UNRESOLVED"
-            runtime == SlimSamSegmenter.ORT_VERSION -> "MATCH"
-            else -> "MISMATCH"
-        }
     }
 
     private fun deviceInfoJson(context: Context): JSONObject {
@@ -955,10 +743,9 @@ object RecognitionEvidenceZipExporter {
      * Captures the tail of the process log.
      *
      * `-t N` without a time spec means "last N lines", and combined with `-d` on a busy device the
-     * buffer tail can land entirely before the recognition attempt started — the previous Evidence
-     * ZIP shipped a 30KB logcat containing zero `SlimSamTiming` lines while 1400+ frame events had
-     * been emitted. A time-bounded `-T "<datetime>.000"` window anchored to attempt start keeps the
-     * capture aligned with the session we actually want to audit.
+     * buffer tail can land entirely before the recognition attempt started. A time-bounded
+     * `-T "<datetime>.000"` window anchored to attempt start keeps the capture aligned with the
+     * session we actually want to audit.
      */
     private fun captureLogcat(
         pid: Int,
@@ -1134,6 +921,12 @@ object RecognitionEvidenceZipExporter {
             lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }.lastOrNull()
                 ?: JSONObject()
         }
+    }.getOrDefault(JSONObject())
+
+    private fun lastEvent(file: File, eventType: String): JSONObject = runCatching {
+        file.readLines().asReversed().firstNotNullOfOrNull { line ->
+            runCatching { JSONObject(line) }.getOrNull()?.takeIf { it.optString("eventType") == eventType }
+        } ?: JSONObject()
     }.getOrDefault(JSONObject())
 
     private fun recordedString(source: JSONObject?, key: String): String =

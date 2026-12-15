@@ -1,6 +1,5 @@
 package com.yujian.ai.ai
 
-import com.yujian.ai.ai.subject.allocateSlimSamPixelBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
@@ -32,10 +31,10 @@ class RecognitionModelExecutionReceiptTest {
     }
 
     @Test fun directByteBufferHashMatchesCanonicalFloatBufferHash() {
-        val bytes = allocateSlimSamPixelBuffer()
+        val elementCount = 3 * 1024 * 1024
+        val bytes = ByteBuffer.allocateDirect(elementCount * Float.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         val floats = bytes.asFloatBuffer()
         val values = floatArrayOf(1.25f, -2.5f, 0f, -0f, Float.MIN_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE)
-        val elementCount = 3 * 1024 * 1024
         for (index in 0 until elementCount) {
             floats.put(index, values[index % values.size])
         }

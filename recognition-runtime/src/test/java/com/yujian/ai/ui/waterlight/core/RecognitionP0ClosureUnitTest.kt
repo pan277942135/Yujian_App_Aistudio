@@ -237,11 +237,11 @@ class RecognitionP0ClosureUnitTest {
         controller.beginNewSession(identity1, debugBuild = false, nowMs = 1_000L)
         controller.markPhotoFirstFrameCommitted(identity1, 1_000L)
 
-        // T04: Classifier finishes first while SlimSAM is still running
+        // T04: Classifier finishes first while MagicTouch is still running
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = false,
+            magicTouchTerminal = false,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -252,13 +252,13 @@ class RecognitionP0ClosureUnitTest {
         val queriedStage = controller.currentSceneStage(clock)
         assertNotNull(queriedStage)
         assertEquals(RecognitionMaskTerminalState.RUNNING, controller.maskTerminalState())
-        assertEquals(SceneMaskState.PENDING, controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.PENDING, controller.modelGates.magicTouch)
 
-        // T05: SlimSAM READY commits Trusted Mask once (after updateModelJoin supplies SHA/version)
+        // T05: MagicTouch READY commits Trusted Mask once (after updateModelJoin supplies SHA/version)
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -277,7 +277,7 @@ class RecognitionP0ClosureUnitTest {
             ),
         )
         assertEquals(RecognitionMaskTerminalState.READY_TRUSTED, controller.maskTerminalState())
-        assertEquals(SceneMaskState.TRUSTED, controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.TRUSTED, controller.modelGates.magicTouch)
         // Conflicting second commit must be rejected
         assertFalse(
             controller.onMaskTerminal(
@@ -329,7 +329,7 @@ class RecognitionP0ClosureUnitTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -391,7 +391,7 @@ class RecognitionP0ClosureUnitTest {
         controller.markPhotoFirstFrameCommitted(identity1, 0L)
         controller.onPhotoTransformAvailable(true, identity1, geometryVersion = 10L, viewportIdentity = viewport1)
         controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = identity1, maskSha256 = maskSha1, maskVersion = 4L,
         )
@@ -477,7 +477,7 @@ class RecognitionP0ClosureUnitTest {
         controller.onPhotoTransformAvailable(true, identity1, geometryVersion = 10L, viewportIdentity = viewport1)
         controller.onOrbAnchorAvailable(true, identity1, geometryVersion = 10L, centerX = 540f, centerY = 1600f, radiusPx = 72f, viewportIdentity = viewport1)
         controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = identity1, maskSha256 = maskSha1, maskVersion = 4L,
         )
@@ -696,7 +696,7 @@ class RecognitionP0ClosureUnitTest {
 
     /**
      * Regression test for Live Bug #1 (stuck on ORB_RELEASE · Gate: [] with no fish contour drawing):
-     * 1. Classifier + SlimSAM complete early during ORB_RELEASE, repeatedly invoking onRevealDecision().
+     * 1. Classifier + MagicTouch complete early during ORB_RELEASE, repeatedly invoking onRevealDecision().
      * 2. Observational PIXELCOPY_CAPTURE times out inside RecognitionGateDeadlineTracker.
      * 3. RELEASE EnergyEvent + Stage045 GL onEnergyPathRenderComplete must NOT suffer EVENT_SEQUENCE_MISMATCH
      *    or GATE_EVENT_ORDER_INVALID, and stage must advance cleanly ORB_RELEASE -> PERIMETER_ARRIVAL -> PATH_TO_FISH -> CONTOUR_A.
@@ -750,7 +750,7 @@ class RecognitionP0ClosureUnitTest {
         // Models finish EARLY during ORB_RELEASE (exact screenshot state: "识别结果已就绪，正在呈现水光揭晓")
         now = 1_800L
         controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = identity1, maskSha256 = maskSha1, maskVersion = 4L,
         )

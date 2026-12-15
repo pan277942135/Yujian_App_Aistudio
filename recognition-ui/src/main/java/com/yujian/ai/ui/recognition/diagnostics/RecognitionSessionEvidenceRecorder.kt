@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Window
 import com.yujian.ai.recognition.ui.BuildConfig
-import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
 import com.yujian.ai.ui.waterlight.core.EnergyEvent
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason
@@ -117,7 +116,6 @@ class RecognitionSessionEvidenceRecorder(
             eventSink?.flush()
             eventSink?.dispose()
             activeIdentity = identity
-            slimSamTimingStore.beginAttempt(identity)
             activeAttempt = store.begin(identity)
             eventSink = RecognitionEvidenceEventSink(requireNotNull(activeAttempt).directory, clockMs)
             stageStatuses.clear()
@@ -298,7 +296,7 @@ class RecognitionSessionEvidenceRecorder(
                 "modelGates" to mapOf(
                     "detector" to modelGates.detector.name,
                     "classifier" to modelGates.classifier.name,
-                    "slimSam" to modelGates.slimSam.name,
+                    "magicTouch" to modelGates.magicTouch.name,
                     "mask" to modelGates.mask.name,
                     "geometry" to modelGates.geometry.name,
                     "waitingReason" to modelGates.waitingReason,
@@ -445,7 +443,7 @@ class RecognitionSessionEvidenceRecorder(
         sceneElapsedMs: Long,
         detectorStatus: String,
         classifierStatus: String,
-        slimSamStatus: String,
+        magicTouchStatus: String,
         maskStatus: String,
         waitingReason: String?,
         /**
@@ -466,7 +464,7 @@ class RecognitionSessionEvidenceRecorder(
                 "sceneElapsedMs" to sceneElapsedMs,
                 "detectorStatus" to detectorStatus,
                 "classifierStatus" to classifierStatus,
-                "slimSamStatus" to slimSamStatus,
+                "magicTouchStatus" to magicTouchStatus,
                 "maskStatus" to maskStatus,
                 "geometryVersion" to geometryVersion,
                 "waitingReason" to waitingReason,
@@ -567,7 +565,7 @@ class RecognitionSessionEvidenceRecorder(
         )
     }
 
-    /** Preserve the exact decoded SlimSAM PNG and its alpha distribution for postmortem QA. */
+    /** Preserve the exact decoded MagicTouch PNG and its alpha distribution for postmortem QA. */
     fun recordMaskArtifact(
         source: File, bitmap: Bitmap, expectedSha256: String,
         sceneIdentity: RecognitionSceneIdentity,
@@ -625,31 +623,6 @@ class RecognitionSessionEvidenceRecorder(
 
     fun recordGateDiagnostic(type: String, payload: Map<String, Any?>) {
         record(type, "recognition_events.jsonl", payload, RecognitionEvidencePriority.CRITICAL)
-    }
-
-    private val slimSamTimingStore = AttemptScopedSlimSamTimingStore()
-
-    /**
-     * Retains the SlimSAM stage timings on the recorder itself.
-     *
-     * The export path must not depend on a Compose provider lambda being non-empty: the previous
-     * field Evidence came back with `logs/slimsam_timing.jsonl = FILE_NOT_CREATED` because the
-     * provider resolved to its default `{ emptyList() }` at export time. Keeping a recorder-owned
-     * mirror means the perf data survives any recomposition or call-site wiring mistake.
-     */
-    fun recordSlimSamTimingEvents(events: List<SlimSamRuntimeEvent>) {
-        slimSamTimingStore.recordAll(events)
-    }
-
-    fun recordSlimSamTimingEvent(event: SlimSamRuntimeEvent): Boolean = slimSamTimingStore.record(event)
-
-    /** Recorder-owned SlimSAM timings, newest last. */
-    fun snapshotSlimSamTimingEvents(): List<SlimSamRuntimeEvent> = slimSamTimingStore.snapshot()
-
-    /** Record the timings when the provider is backed by a real runtime; merge is idempotent. */
-    fun captureSlimSamTimingEventsFrom(provider: (() -> List<SlimSamRuntimeEvent>)?) {
-        val events = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
-        recordSlimSamTimingEvents(events)
     }
 
     /** Stores a platform presentation-fence receipt only for the active Attempt identity. */
@@ -1820,6 +1793,6 @@ class RecognitionSessionEvidenceRecorder(
         const val MAX_GLYPH_RUNTIME_EXPORT_BYTES = 24L * 1024L * 1024L
         const val MAX_GLYPH_RUNTIME_RECORD_BYTES = 4L * 1024L * 1024L
         const val MAX_GLYPH_PROOF_IMAGE_BYTES = 8L * 1024L * 1024L
-        const val MAX_RETAINED_SLIM_SAM_EVENTS = 8_192
+        const val MAX_RETAINED_SEGMENTATION_EVENTS = 8_192
     }
 }

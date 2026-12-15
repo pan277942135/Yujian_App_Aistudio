@@ -558,7 +558,7 @@ fun RecognitionResultOpticalLayer(
                     productionResult != null -> "未通过"
                     else -> "等待"
                 },
-                slimSamStatus = diagnosticFrame?.modelGates?.slimSam?.name ?: "PENDING",
+                magicTouchStatus = diagnosticFrame?.modelGates?.magicTouch?.name ?: "PENDING",
                 maskStatus = when {
                     revealHandoff?.geometryTrustState == RecognitionGeometryTrustState.TRUSTED_MASK -> "Mask TRUSTED"
                     subjectResult.status == SubjectStatus.PROCESSING -> "Mask 计算中"
@@ -710,7 +710,7 @@ fun shouldHoldSpeciesNameUntilHandoff(
     if (revealAlreadyPlayed) return false
     return when (revealHandoff?.revealDecision) {
         RecognitionRevealDecisionState.WAITING_CLASSIFIER,
-        RecognitionRevealDecisionState.WAITING_SLIMSAM,
+        RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH,
         RecognitionRevealDecisionState.WAITING_BOTH,
         RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> true
         RecognitionRevealDecisionState.FISH_FOCUS_READY,

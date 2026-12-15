@@ -75,8 +75,7 @@ class RecognitionSnapshotCommitterTest {
             modelBundleIdentity = ModelBundleIdentity(
                 ModelIdentity("detector", "v1", "d".repeat(64)),
                 ModelIdentity("classifier", "v1", "e".repeat(64)),
-                ModelIdentity("vision", "v1", "f".repeat(64)),
-                ModelIdentity("decoder", "v1", "0".repeat(64)),
+                ModelIdentity("MAGIC_TOUCH_V2", "v2", "f".repeat(64)),
             ),
             detectorResult = DetectorResult("READY", detections),
             classifierResult = ClassifierResult(

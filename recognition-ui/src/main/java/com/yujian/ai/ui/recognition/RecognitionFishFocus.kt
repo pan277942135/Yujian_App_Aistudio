@@ -380,7 +380,7 @@ internal fun buildRecognitionContourPath(
 }
 
 /**
- * Draws the fish layer only from the current trusted SlimSAM contour.
+ * Draws the fish layer only from the current trusted MagicTouch contour.
  *
  * [subjectBitmap] is a borrowed, published Mask reference. This composable wraps
  * it for drawing but never recycles it; the producer cannot know when Compose
@@ -510,7 +510,7 @@ fun RecognitionFishFocus(
             val softGlowAlpha = opticalAlphas.softGlowAlpha
             val outerHaloAlpha = opticalAlphas.outerHaloAlpha
 
-            // Re-sample the original-photo pixels through SlimSAM's alpha mask. The
+            // Re-sample the original-photo pixels through MagicTouch's alpha mask. The
             // low-opacity channel warmth keeps scales, eye and fin texture intact.
             val roi = subjectBox.normalized()
             val roiTopLeft = transform.mapNormalized(roi.x1, roi.y1)

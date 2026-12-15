@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Verifies Work P0 V1.1 / T23 + Medium/Low confidence STATIC_RESULT contract:
  * STATIC_RESULT must commit immutably without fabricating FishPath/PStar, regardless
- * of whether SlimSAM finished (IDLE / TRUSTED / FAILED), while preserving ORB_ONLY strictness.
+ * of whether MagicTouch finished (IDLE / TRUSTED / FAILED), while preserving ORB_ONLY strictness.
  */
 class RecognitionStaticResultSnapshotTest {
     @Test
@@ -87,8 +87,7 @@ class RecognitionStaticResultSnapshotTest {
             modelBundleIdentity = ModelBundleIdentity(
                 detector = ModelIdentity("DET_FISH", "v1", "d".repeat(64)),
                 classifier = ModelIdentity("fish_classifier.tflite", "v1", "e".repeat(64)),
-                visionEncoder = ModelIdentity("slimsam_vision_encoder_qint8.onnx", "v1", "f".repeat(64)),
-                maskDecoder = ModelIdentity("slimsam_mask_decoder_qint8.onnx", "v1", "0".repeat(64)),
+                subjectSegmenter = ModelIdentity("magic_touch_v2_int8.task", "MAGIC_TOUCH_V2", "f".repeat(64)),
             ),
             detectorResult = DetectorResult("READY", listOf(DetectorDetection(.15f, .2f, .82f, .85f, .91f))),
             classifierResult = ClassifierResult(

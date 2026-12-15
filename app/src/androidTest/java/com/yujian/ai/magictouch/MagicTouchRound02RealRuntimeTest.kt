@@ -12,7 +12,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yujian.ai.ai.subject.segmentation.AndroidBitmapSegmentationInput
 import com.yujian.ai.ai.subject.segmentation.FishSegmentationEngine
-import com.yujian.ai.ai.subject.segmentation.FishSegmentationRuntimeFactory
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineDiagnostics
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineState
 import com.yujian.ai.ai.subject.segmentation.SegmentationInputMetadata
@@ -42,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.yujian.ai.BuildConfig
+import com.yujian.ai.magictouch.runtime.MagicTouchSegmentationEngine
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -59,8 +59,7 @@ class MagicTouchRound02RealRuntimeTest {
         val targetContext = instrumentation.targetContext
         assertNotEquals("Use the instrumentation APK context to exercise a missing model asset", targetContext.packageName, testContext.packageName)
 
-        val engine = FishSegmentationRuntimeFactory(apiLevel = Build.VERSION.SDK_INT)
-            .createMagicTouchValidationEngine(testContext)
+        val engine = MagicTouchSegmentationEngine(testContext)
         val firstFailure = runCatching { engine.initialize() }.exceptionOrNull()
         assertNotNull("Initialization must fail when the pinned model asset is absent", firstFailure)
         assertEquals(SegmentationEngineState.FAILED, engine.state)
@@ -90,8 +89,7 @@ class MagicTouchRound02RealRuntimeTest {
         val landscape = loadTargetAsset(targetContext, "landscape-fish", "test_catches/test_fish_02_yellow_catfish.jpg", landscapePrompt())
         val exifRotated = addExifRotation(targetContext, landscape)
         val fixtures = listOf(photoA, photoB, landscape, exifRotated)
-        val engine = FishSegmentationRuntimeFactory(apiLevel = Build.VERSION.SDK_INT)
-            .createMagicTouchValidationEngine(targetContext)
+        val engine = MagicTouchSegmentationEngine(targetContext)
 
         var initialized = false
         val maskRecords = JSONArray()

@@ -228,8 +228,8 @@ class RecognitionSceneAnimationController(
 
     private var detectorReady = false
     private var classifierReady = false
-    private var slimSamTerminal = false
-    private var slimSamFailed = false
+    private var magicTouchTerminal = false
+    private var magicTouchFailed = false
     private var maskTerminalState: RecognitionMaskTerminalState = RecognitionMaskTerminalState.PENDING
     private var maskTerminalCommitted = false
     private var maskTrusted = false
@@ -344,16 +344,16 @@ class RecognitionSceneAnimationController(
                 else -> SceneResourceState.WAITING
             },
             classifier = if (classifierReady) SceneResourceState.READY else if (failed) SceneResourceState.FAILED else SceneResourceState.WAITING,
-            slimSam = when {
+            magicTouch = when {
                 maskTrusted -> SceneMaskState.TRUSTED
-                slimSamFailed -> SceneMaskState.FAILED
-                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                magicTouchFailed -> SceneMaskState.FAILED
+                magicTouchTerminal -> SceneMaskState.UNTRUSTED
                 else -> SceneMaskState.PENDING
             },
             mask = when {
                 maskTrusted -> SceneMaskState.TRUSTED
-                slimSamFailed -> SceneMaskState.FAILED
-                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                magicTouchFailed -> SceneMaskState.FAILED
+                magicTouchTerminal -> SceneMaskState.UNTRUSTED
                 detectorReady -> SceneMaskState.PENDING
                 else -> SceneMaskState.NONE
             },
@@ -850,8 +850,8 @@ class RecognitionSceneAnimationController(
         }
         maskTerminalCommitted = true
         maskTerminalState = targetState
-        slimSamTerminal = true
-        slimSamFailed = targetState in setOf(
+        magicTouchTerminal = true
+        magicTouchFailed = targetState in setOf(
             RecognitionMaskTerminalState.FAILED,
             RecognitionMaskTerminalState.TIMED_OUT,
             RecognitionMaskTerminalState.CANCELLED,
@@ -867,7 +867,7 @@ class RecognitionSceneAnimationController(
             activeMaskSha256 != null && activeMaskVersion != null
         this.contourValid = maskTrusted && contourValid
         this.contourClosed = maskTrusted && contourClosed
-        if (!maskTrusted || slimSamFailed) emitGateProducerReceipt(
+        if (!maskTrusted || magicTouchFailed) emitGateProducerReceipt(
             RecognitionGateId.MASK_CONTOUR_PSTAR,
             sourceEvent = when (targetState) {
                 RecognitionMaskTerminalState.FAILED -> "MASK_FAILED_TERMINAL"
@@ -1609,11 +1609,11 @@ class RecognitionSceneAnimationController(
     fun updateModelJoin(
         detectorReady: Boolean,
         classifierReady: Boolean,
-        slimSamTerminal: Boolean,
+        magicTouchTerminal: Boolean,
         maskTrusted: Boolean,
         contourValid: Boolean,
         contourClosed: Boolean,
-        slimSamFailed: Boolean = false,
+        magicTouchFailed: Boolean = false,
         currentIdentity: RecognitionSceneIdentity? = null,
         maskSha256: String = "",
         maskVersion: Long = -1L,
@@ -1626,13 +1626,13 @@ class RecognitionSceneAnimationController(
         }
         val suppliedMaskSha = maskSha256.trim()
         val nextMaskSha = suppliedMaskSha.takeIf {
-            maskTrusted && slimSamTerminal && maskVersion >= 0L &&
+            maskTrusted && magicTouchTerminal && maskVersion >= 0L &&
                 it.matches(Regex("(?i)^[a-f0-9]{64}$"))
         }?.lowercase()
         val nextMaskVersion = nextMaskSha?.let { maskVersion }
         val proposedMaskState = when {
-            !slimSamTerminal -> if (detectorReady) RecognitionMaskTerminalState.RUNNING else RecognitionMaskTerminalState.PENDING
-            slimSamFailed -> RecognitionMaskTerminalState.FAILED
+            !magicTouchTerminal -> if (detectorReady) RecognitionMaskTerminalState.RUNNING else RecognitionMaskTerminalState.PENDING
+            magicTouchFailed -> RecognitionMaskTerminalState.FAILED
             maskTrusted && nextMaskSha != null && nextMaskVersion != null -> RecognitionMaskTerminalState.READY_TRUSTED
             else -> RecognitionMaskTerminalState.READY_UNTRUSTED
         }
@@ -1641,8 +1641,8 @@ class RecognitionSceneAnimationController(
             // conflicting asynchronous join update cannot overwrite the committed terminal state.
             return
         }
-        this.slimSamTerminal = slimSamTerminal
-        this.slimSamFailed = slimSamFailed && slimSamTerminal
+        this.magicTouchTerminal = magicTouchTerminal
+        this.magicTouchFailed = magicTouchFailed && magicTouchTerminal
         if (!maskTerminalCommitted) {
             maskTerminalState = proposedMaskState
         }
@@ -1652,7 +1652,7 @@ class RecognitionSceneAnimationController(
             invalidateMaskContactPath()
             resetFishStabilityWindow(currentReceiptTimestampMs())
         }
-        this.maskTrusted = maskTrusted && slimSamTerminal && nextMaskSha != null && nextMaskVersion != null
+        this.maskTrusted = maskTrusted && magicTouchTerminal && nextMaskSha != null && nextMaskVersion != null
         this.contourValid = this.maskTrusted && contourValid
         this.contourClosed = this.maskTrusted && contourClosed
     }
@@ -2034,7 +2034,7 @@ class RecognitionSceneAnimationController(
 
     /** Result host may mount at Stage 10 to draw RETURN; mount readiness is not RETURN completion. */
     fun resultHostMountReady(nowMs: Long): Boolean = !failed && photoFirstFrameCommitted &&
-        currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && slimSamTerminal &&
+        currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && magicTouchTerminal &&
         revealDecisionReady && orbAnchorReady &&
         (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
             (contourValid && fishPathSnapshot != null)) &&
@@ -2042,7 +2042,7 @@ class RecognitionSceneAnimationController(
 
     /** True only after the active Attempt's production Glyph is rendered and name-stable. */
     fun resultVisualReady(nowMs: Long): Boolean {
-        val commonReady = !failed && photoFirstFrameCommitted && classifierReady && slimSamTerminal &&
+        val commonReady = !failed && photoFirstFrameCommitted && classifierReady && magicTouchTerminal &&
             revealDecisionReady && orbAnchorReady &&
             (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
                 (contourValid && fishPathSnapshot != null))
@@ -2087,7 +2087,7 @@ class RecognitionSceneAnimationController(
             }
             RecognitionSceneStage.PATH_TO_FISH -> {
                 requireGate("detectorReady", detectorReady); requireGate("photoTransformReady", photoTransformReady)
-                requireGate("classifierReady", classifierReady); requireGate("slimSamTerminal", slimSamTerminal)
+                requireGate("classifierReady", classifierReady); requireGate("magicTouchTerminal", magicTouchTerminal)
                 requireGate("revealDecisionReady", revealDecisionReady)
                 requireGate("revealDecisionState", revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
                     revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY)
@@ -2133,8 +2133,8 @@ class RecognitionSceneAnimationController(
         return linkedMapOf(
             "stage" to currentStage.name, "stageElapsedMs" to stageElapsedMs(nowMs),
             "sceneElapsedMs" to sceneElapsedMs(nowMs), "minVisibleMs" to minimum(currentStage),
-            "modelTerminal" to (classifierReady && slimSamTerminal), "classifierReady" to classifierReady,
-            "slimSamTerminal" to slimSamTerminal, "revealDecisionReady" to revealDecisionReady,
+            "modelTerminal" to (classifierReady && magicTouchTerminal), "classifierReady" to classifierReady,
+            "magicTouchTerminal" to magicTouchTerminal, "revealDecisionReady" to revealDecisionReady,
             "revealDecisionState" to revealDecisionState.name, "maskTrusted" to maskTrusted,
             "contourValid" to contourValid, "contourClosed" to contourClosed,
             "photoGeometryVersion" to activePhotoGeometryVersion, "maskGeometryVersion" to activeMaskGeometryVersion,
@@ -2325,7 +2325,7 @@ class RecognitionSceneAnimationController(
         RecognitionSceneStage.PERIMETER_ARRIVAL -> detectorReady && photoTransformReady &&
             perimeterArrivalPathReady && perimeterArrivalPresented
         RecognitionSceneStage.PATH_TO_FISH -> detectorReady && photoTransformReady && classifierReady &&
-            slimSamTerminal && revealDecisionReady && when (revealDecisionState) {
+            magicTouchTerminal && revealDecisionReady && when (revealDecisionState) {
                 RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted && hasCommittedFishPathBinding()
                 RecognitionRevealDecisionState.ORB_ONLY_READY -> true
                 else -> false
@@ -2429,7 +2429,7 @@ class RecognitionSceneAnimationController(
                 !detectorReady -> "WAITING_FOR_DETECTOR_TARGET"
                 !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
                 !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                 revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> fishPathBindingStatus.name
                 revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT -> "WAITING_FOR_STATIC_RESULT_NAVIGATION"
                 !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
@@ -2442,7 +2442,7 @@ class RecognitionSceneAnimationController(
             RecognitionSceneStage.CONTOUR_C,
             RecognitionSceneStage.FISH_GOLD_PEAK -> when {
                 !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                 !maskTrusted -> "WAITING_FOR_TRUSTED_MASK"
                 !fishContactPathReady -> "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
                 !contourValid -> "WAITING_FOR_REAL_MASK_CONTOUR"
@@ -2452,7 +2452,7 @@ class RecognitionSceneAnimationController(
                 else -> null
             }
             RecognitionSceneStage.ORB_RETURN -> when {
-                !classifierReady || !slimSamTerminal -> "WAITING_FOR_MODEL_JOIN"
+                !classifierReady || !magicTouchTerminal -> "WAITING_FOR_MODEL_JOIN"
                 !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
                 !orbAnchorReady -> "WAITING_FOR_ORB_ANCHOR"
                 maskTrusted && !contourValid -> "WAITING_FOR_TRUSTED_CONTOUR"
@@ -2499,7 +2499,7 @@ class RecognitionSceneAnimationController(
                     }
                     RecognitionSceneStage.PATH_TO_FISH -> when {
                         !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                        !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                        !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                         revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> "WAITING_FOR_PSTAR_PATH"
                         revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT ->
                             "WAITING_FOR_STATIC_RESULT_NAVIGATION"
@@ -2689,8 +2689,8 @@ class RecognitionSceneAnimationController(
         resultSceneOwnerTransferReceiptId = null
         detectorReady = false
         classifierReady = false
-        slimSamTerminal = false
-        slimSamFailed = false
+        magicTouchTerminal = false
+        magicTouchFailed = false
         maskTerminalState = RecognitionMaskTerminalState.PENDING
         maskTerminalCommitted = false
         maskTrusted = false

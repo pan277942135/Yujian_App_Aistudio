@@ -359,7 +359,7 @@ class RecognitionResultContractsTest {
 
         listOf(
             RecognitionRevealDecisionState.WAITING_CLASSIFIER,
-            RecognitionRevealDecisionState.WAITING_SLIMSAM,
+            RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH,
             RecognitionRevealDecisionState.WAITING_BOTH,
             RecognitionRevealDecisionState.WAITING_PSTAR_PATH,
         ).forEach { waitingDecision ->

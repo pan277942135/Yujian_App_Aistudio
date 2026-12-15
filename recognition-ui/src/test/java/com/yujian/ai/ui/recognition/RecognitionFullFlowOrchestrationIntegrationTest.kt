@@ -12,7 +12,6 @@ import com.yujian.ai.ai.RecognitionModelTensorReceipt
 import com.yujian.ai.ai.RecognitionRuntimeModelIdentity
 import com.yujian.ai.ai.subject.FishSubjectQuality
 import com.yujian.ai.ai.subject.FishSubjectResult
-import com.yujian.ai.ai.subject.SlimSamSegmenter
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.RecognitionCandidate
 import com.yujian.ai.model.RecognitionPrediction
@@ -539,7 +538,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             controller.updateModelJoin(
                 detectorReady = true,
                 classifierReady = true,
-                slimSamTerminal = true,
+                magicTouchTerminal = true,
                 maskTrusted = true,
                 contourValid = true,
                 contourClosed = true,
@@ -877,6 +876,35 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     }
 
     @Test
+    fun untrustedMagicTouchSkipsFishPathButStillDeliversTheSpeciesResult() {
+        val h = TestHarness(attemptId = "attempt-mask-untrusted-result")
+        h.startSessionAndCommitPhotoFirstFrame()
+        val result = h.productionResult(confidence = .68f)
+        h.store.recordClassifierResult(h.key, result, inferenceAsset = null, highConfidenceResult = false)
+        h.store.updateSubject(
+            h.key,
+            FishSubjectResult(SubjectStatus.FAILED, errorCode = "MASK_UNTRUSTED"),
+            geometry = null,
+        )
+
+        assertEquals(RecognitionRevealDecisionState.STATIC_RESULT, h.store.revealDecisionFor(h.key))
+        val handoff = h.store.completeAttempt(
+            key = h.key,
+            result = result,
+            highConfidenceResult = false,
+            inferenceAsset = null,
+            handoffTimestampUptimeMs = h.nowMs + 100L,
+        )
+        assertNotNull("untrusted mask cannot block Result delivery", handoff)
+        assertEquals(RecognitionRevealEligibility.STATIC_RESULT, handoff!!.eligibility)
+        assertNull("untrusted mask must not create FishPath", handoff.fishPathSnapshot)
+        assertEquals("grass_carp", handoff.resultIdentity)
+        assertTrue(h.store.requestResultNavigation(h.key, h.nowMs + 110L))
+        assertTrue(h.store.navigationAccepted(h.key))
+        assertTrue(h.store.markResultAttached(h.key, h.nowMs + 120L))
+    }
+
+    @Test
     fun negative01_orbAnchorTimeRaceRejectedWhenMeasuredAfterAcceptOrWrongGeometry() {
         val h = TestHarness(attemptId = "attempt-neg01")
         h.startSessionAndCommitPhotoFirstFrame()
@@ -921,14 +949,14 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         val h = TestHarness(attemptId = "attempt-neg02")
         h.startSessionAndCommitPhotoFirstFrame()
         h.controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = false,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = false,
             maskTrusted = false, contourValid = false, contourClosed = false,
             currentIdentity = h.sceneIdentity,
         )
         h.nowMs += 500L
         h.controller.currentSceneStage(h.nowMs)
         assertEquals(RecognitionMaskTerminalState.RUNNING, h.controller.maskTerminalState())
-        assertEquals(SceneMaskState.PENDING, h.controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.PENDING, h.controller.modelGates.magicTouch)
     }
 
     @Test
@@ -947,10 +975,10 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             ),
         )
         assertEquals(RecognitionMaskTerminalState.TIMED_OUT, h.controller.maskTerminalState())
-        assertEquals(SceneMaskState.FAILED, h.controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.FAILED, h.controller.modelGates.magicTouch)
         val result = h.productionResult()
         h.store.recordClassifierResult(h.key, result, null, highConfidenceResult = true)
-        h.store.updateSubject(h.key, FishSubjectResult(SubjectStatus.FAILED, errorCode = "SLIMSAM_DECODER_TIMEOUT"), null)
+        h.store.updateSubject(h.key, FishSubjectResult(SubjectStatus.FAILED, errorCode = "MAGIC_TOUCH_DECODER_TIMEOUT"), null)
         assertEquals(RecognitionRevealDecisionState.ORB_ONLY_READY, h.store.revealDecisionFor(h.key))
     }
 
@@ -986,7 +1014,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             h.subjectGeometry(),
         )
         h.controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = h.sceneIdentity, maskSha256 = h.maskSha, maskVersion = h.maskVersion,
         )
@@ -1055,7 +1083,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             h.subjectGeometry(),
         )
         h.controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = h.sceneIdentity, maskSha256 = h.maskSha, maskVersion = h.maskVersion,
         )
@@ -1101,7 +1129,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         val photo = h.bindProcessingGeometryAndOrbAnchor()
         h.store.updateSubject(h.key, FishSubjectResult(SubjectStatus.READY, width = 256, height = 256, maskSha256 = h.maskSha), h.subjectGeometry())
         h.controller.updateModelJoin(
-            detectorReady = true, classifierReady = true, slimSamTerminal = true,
+            detectorReady = true, classifierReady = true, magicTouchTerminal = true,
             maskTrusted = true, contourValid = true, contourClosed = true,
             currentIdentity = h.sceneIdentity, maskSha256 = h.maskSha, maskVersion = h.maskVersion,
         )
@@ -1482,9 +1510,9 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             // Record FIRST_FAILURE + valid 26KF checkpoint matrix + honest NOT_RUN/UNAVAILABLE declarations
             val summaryJson = JSONObject()
                 .put("attemptId", "attempt-t28-failure")
-                .put("firstFailure", JSONObject().put("gateId", "MASK_CONTOUR_PSTAR").put("failureCode", "SLIMSAM_DECODER_TIMEOUT"))
+                .put("firstFailure", JSONObject().put("gateId", "MASK_CONTOUR_PSTAR").put("failureCode", "MAGIC_TOUCH_DECODER_TIMEOUT"))
                 .put("lastSuccessfulEvent", "PROCESSING_GEOMETRY_READY")
-                .put("firstFailedEvent", "SLIMSAM_DECODER_TIMEOUT")
+                .put("firstFailedEvent", "MAGIC_TOUCH_DECODER_TIMEOUT")
             File(sessionDir, "session_summary.json").writeText(summaryJson.toString(2), Charsets.UTF_8)
             val matrix = JSONArray()
             for (k in 0..25) {
@@ -1515,7 +1543,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
                 assertNotNull(zip.getEntry("manifest.json"))
                 val summaryEntry = zip.getEntry("session/session_summary.json")!!
                 val summaryContent = zip.getInputStream(summaryEntry).use { it.readBytes().toString(Charsets.UTF_8) }
-                assertTrue(summaryContent.contains("SLIMSAM_DECODER_TIMEOUT"))
+                assertTrue(summaryContent.contains("MAGIC_TOUCH_DECODER_TIMEOUT"))
                 val availabilityEntry = zip.getEntry("reports/evidence_availability.json")!!
                 val availability = JSONObject(zip.getInputStream(availabilityEntry).use { it.readBytes().toString(Charsets.UTF_8) })
                 assertEquals("NOT_RUN", availability.getJSONObject("files").getJSONObject("logs/model_inference.jsonl").getString("status"))
@@ -1577,7 +1605,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             photoSha = "f".repeat(64),
         )
         h.startSessionAndCommitPhotoFirstFrame()
-        // Simulate the bounded RETURN_RENDER deadline while SlimSAM/FishPath never ran.
+        // Simulate the bounded RETURN_RENDER deadline while MagicTouch/FishPath never ran.
         h.controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, h.nowMs + 100L)
         assertTrue(h.controller.onGateFailure(
             RecognitionGateId.RETURN_RENDER,

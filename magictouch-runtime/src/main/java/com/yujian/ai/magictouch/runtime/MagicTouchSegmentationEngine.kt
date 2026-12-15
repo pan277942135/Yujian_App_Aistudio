@@ -2,7 +2,6 @@ package com.yujian.ai.magictouch.runtime
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
@@ -14,7 +13,6 @@ import com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegment
 import com.google.mediapipe.tasks.vision.interactivesegmenter.Stroke
 import com.yujian.ai.ai.subject.segmentation.AndroidBitmapSegmentationInput
 import com.yujian.ai.ai.subject.segmentation.FishSegmentationEngine
-import com.yujian.ai.ai.subject.segmentation.MagicTouchApiUnsupportedException
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineCapabilities
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineDiagnostics
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineEvent
@@ -47,8 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * API28+ isolated MediaPipe InteractiveSegmenter runtime. The app reaches this implementation
- * only through FishSegmentationRuntimeFactory after its SDK guard succeeds.
+ * API28+ isolated MediaPipe InteractiveSegmenter runtime, owned once per app process.
  */
 class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
     private val appContext = context.applicationContext
@@ -100,6 +97,9 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
 
     override suspend fun initialize() {
         lifecycleMutex.withLock {
+            check(android.os.Build.VERSION.SDK_INT >= MAGIC_TOUCH_MIN_API) {
+                "MAGICTOUCH_UNSUPPORTED_API_LEVEL:${android.os.Build.VERSION.SDK_INT}:requires=$MAGIC_TOUCH_MIN_API"
+            }
             when (stateValue) {
                 SegmentationEngineState.READY -> return
                 SegmentationEngineState.FAILED -> error("MAGICTOUCH_INITIALIZATION_FAILED:${lastError.orEmpty()}")
@@ -111,9 +111,6 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
             setState(SegmentationEngineState.INITIALIZING)
             val totalStartNs = SystemClock.elapsedRealtimeNanos()
             try {
-                if (Build.VERSION.SDK_INT < MAGIC_TOUCH_MIN_API) {
-                    throw MagicTouchApiUnsupportedException(Build.VERSION.SDK_INT)
-                }
                 val verifyStartNs = SystemClock.elapsedRealtimeNanos()
                 val (assetBytes, assetSha) = withContext(Dispatchers.IO) { hashModelAsset() }
                 assetVerifyMs = elapsedMs(verifyStartNs)
@@ -147,7 +144,7 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
                 }
                 runtimeInitializeMs = elapsedMs(totalStartNs)
                 record("MODEL_LOAD", "INTERACTIVE_SEGMENTER_READY", loadStartNs, SystemClock.elapsedRealtimeNanos(), detail = MODEL_SHA256)
-                record("RUNTIME_INITIALIZATION", "RUNTIME_READY", totalStartNs, SystemClock.elapsedRealtimeNanos(), detail = "api=${Build.VERSION.SDK_INT}")
+                record("RUNTIME_INITIALIZATION", "RUNTIME_READY", totalStartNs, SystemClock.elapsedRealtimeNanos(), detail = "api_min=$MAGIC_TOUCH_MIN_API")
             } catch (error: Throwable) {
                 lastError = error.message ?: error::class.java.simpleName
                 synchronized(stateLock) {
@@ -480,10 +477,11 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
     private data class ActiveRequest(val identity: SegmentationRequestIdentity, val job: Job?)
 
     companion object {
-        const val MODEL_ASSET_PATH = "models/magic_touch_v2_int8.task"
-        const val MODEL_SHA256 = "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03"
-        const val MODEL_BYTES = 30_525_312L
-        const val MAGIC_TOUCH_MIN_API = 28
+        const val MODEL_ASSET_PATH = MagicTouchModelSpec.MODEL_ASSET_PATH
+        const val MODEL_VERSION = MagicTouchModelSpec.MODEL_VERSION
+        const val MODEL_SHA256 = MagicTouchModelSpec.MODEL_SHA256
+        const val MODEL_BYTES = MagicTouchModelSpec.MODEL_BYTES
+        const val MAGIC_TOUCH_MIN_API = MagicTouchModelSpec.MINIMUM_API
         private const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }

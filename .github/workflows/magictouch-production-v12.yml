@@ -1,0 +1,197 @@
+name: MagicTouch Production V1.2 APK
+
+on:
+  push:
+    branches: [codex/magictouch-handoff]
+    paths:
+      - ".github/workflows/magictouch-production-v12.yml"
+      - "app/**"
+      - "application-core/**"
+      - "magictouch-runtime/**"
+      - "recognition-domain/**"
+      - "recognition-runtime/**"
+      - "recognition-ui/**"
+      - "recognition-result-ui/**"
+      - "waterlight-renderer/**"
+      - "scripts/**"
+      - "build-support/magictouch-assets/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: magictouch-production-v12-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ${{ github.sha }}
+  YUJIAN_API_BASE_URL: https://81.71.1.11
+  YUJIAN_FISH_KNOWLEDGE_BASE_URL: https://81.71.1.11
+  YUJIAN_FEEDBACK_BASE_URL: https://81.71.1.11
+
+jobs:
+  build-and-deliver:
+    name: Build, verify, and upload ARM64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+
+      - name: Lock source SHA
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$SOURCE_SHA"
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_SHA=$actual" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Python and frozen asset verifier
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow==11.3.0
+
+      - name: Materialize and verify pinned MagicTouch model
+        run: |
+          python3 scripts/materialize_magictouch_model_asset.py
+          python3 scripts/verify_magictouch_model_asset.py
+
+      - name: Bootstrap frozen recognition assets
+        run: python3 scripts/bootstrap_android_recognition_assets.py
+
+      - name: Verify classifier tensor binding
+        run: python3 scripts/verify_classifier_tensor_binding.py
+
+      - name: Scan active production source for SlimSAM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if rg -n -i 'slim.?sam|assets/slimsam|SLIMSAM_TIMEOUT|FAST_PATH_DISABLED_NON_MODEL|FISHSEG_FAST_FALLBACK' \
+            app/src/main application-core/src/main magictouch-runtime/src/main recognition-ui/src/main \
+            recognition-runtime/src/main recognition-domain/src/main recognition-result-ui/src/main \
+            waterlight-renderer/src/main; then
+            echo "Active production source contains retired segmentation route text." >&2
+            exit 1
+          fi
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Run unit tests, lint, and compile Android tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export YUJIAN_AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          test -x "$YUJIAN_AAPT2"
+          gradle \
+            :recognition-domain:test \
+            :recognition-runtime:test \
+            :application-core:testDebugUnitTest \
+            :waterlight-renderer:testDebugUnitTest \
+            :recognition-ui:testDebugUnitTest \
+            :recognition-result-components:testDebugUnitTest \
+            :recognition-result-ui:testDebugUnitTest \
+            :magictouch-runtime:testDebugUnitTest \
+            :app:testDebugUnitTest \
+            :app:lintDebug \
+            :app:assembleDebugAndroidTest \
+            -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" \
+            --console=plain --stacktrace --no-daemon --max-workers=2
+
+      - name: Build exact-source Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export YUJIAN_AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          gradle :app:assembleDebug \
+            -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" \
+            --console=plain --stacktrace --no-daemon --max-workers=2
+
+      - name: Verify APK identity, manifest, native libraries, and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/verify_magictouch_model_asset.py --apk "$apk"
+          python3 scripts/verify_classifier_tensor_binding.py --apk "$apk"
+          python3 scripts/verify_magictouch_production_apk.py --apk "$apk" \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            --native-report build/magictouch-production-v12/arm64-native-libraries.txt \
+            --verification-report build/magictouch-production-v12/apk-verification.json
+
+      - name: Stage exact APK and provenance
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=build/magictouch-production-v12-apk
+          mkdir -p "$out"
+          cp app/build/outputs/apk/debug/app-debug.apk "$out/"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/"
+          cp build/magictouch-production-v12/arm64-native-libraries.txt "$out/"
+          cp build/magictouch-production-v12/apk-verification.json "$out/"
+          python3 - "$SOURCE_SHA" "$out/source-provenance.json" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          source_sha, destination = sys.argv[1:]
+          root = pathlib.Path('build/magictouch-production-v12-apk')
+          files = {}
+          for name in ('app-debug.apk', 'app-debug-androidTest.apk'):
+              data = (root / name).read_bytes()
+              files[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+          pathlib.Path(destination).write_text(json.dumps({
+              'source_sha': source_sha,
+              'branch': os.environ.get('GITHUB_REF_NAME'),
+              'status': 'MAGICTOUCH_PRODUCTION_INTEGRATION_BUILD_READY',
+              'apk_pair': files,
+          }, indent=2) + '\n')
+          PY
+          (cd "$out" && sha256sum app-debug.apk app-debug-androidTest.apk \
+            arm64-native-libraries.txt apk-verification.json source-provenance.json > SHA256SUMS)
+          apk_sha="$(sha256sum "$out/app-debug.apk" | cut -d' ' -f1)"
+          apk_bytes="$(stat -c '%s' "$out/app-debug.apk")"
+          echo "apk_sha=$apk_sha" >> "$GITHUB_OUTPUT"
+          echo "apk_bytes=$apk_bytes" >> "$GITHUB_OUTPUT"
+          {
+            echo "APK_SHA256=$apk_sha"
+            echo "APK_BYTES=$apk_bytes"
+            echo "ARTIFACT=MagicTouch-Production-V1.2-APK-$SOURCE_SHA"
+            echo "Huawei device acceptance and six-second performance are not verified by this hosted build."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload final APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MagicTouch-Production-V1.2-APK-${{ steps.source.outputs.sha }}
+          path: build/magictouch-production-v12-apk
+          if-no-files-found: error
+          retention-days: 60

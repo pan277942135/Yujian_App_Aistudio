@@ -40,6 +40,7 @@ dependencies {
     api(project(":application-core"))
     api(project(":recognition-domain"))
     api(project(":recognition-runtime"))
+    api(project(":magictouch-runtime"))
     api(project(":waterlight-renderer"))
 
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")

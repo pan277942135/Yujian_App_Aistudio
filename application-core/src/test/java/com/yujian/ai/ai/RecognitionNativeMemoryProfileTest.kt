@@ -12,7 +12,7 @@ class RecognitionNativeMemoryProfileTest {
             .put("schemaVersion", 1)
             .put("attemptId", "attempt")
             .put("modelRunId", "run-1")
-            .put("modelId", "SLIMSAM_ENCODER")
+            .put("modelId", "MAGIC_TOUCH_ENCODER")
             .put("stageId", "MASK")
             .put("sampledAtUptimeMs", 100L)
             .put("javaHeapUsedBytes", 123L)

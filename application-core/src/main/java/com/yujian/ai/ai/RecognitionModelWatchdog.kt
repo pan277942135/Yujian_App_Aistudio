@@ -82,7 +82,7 @@ object RecognitionModelWatchdog {
                     when (modelName) {
                         "DETECTOR" -> RecognitionAttemptFailureCode.DETECTOR_TIMEOUT
                         "CLASSIFIER" -> RecognitionAttemptFailureCode.CLASSIFIER_TIMEOUT
-                        "SLIMSAM" -> RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT
+                        "MAGIC_TOUCH" -> RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT
                         else -> RecognitionAttemptFailureCode.MODEL_INFERENCE_FAILED
                     }
                 } else RecognitionFailureCode.MODEL_INFERENCE_FAILED.name

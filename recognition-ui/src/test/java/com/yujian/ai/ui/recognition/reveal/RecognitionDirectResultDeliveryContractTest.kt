@@ -124,8 +124,7 @@ class RecognitionDirectResultDeliveryContractTest {
             modelBundleIdentity = ModelBundleIdentity(
                 ModelIdentity("detector", "v1", "d".repeat(64)),
                 ModelIdentity("classifier", "v1", "e".repeat(64)),
-                ModelIdentity("vision", "v1", "f".repeat(64)),
-                ModelIdentity("decoder", "v1", "0".repeat(64)),
+                ModelIdentity("magic_touch_v2_int8.task", "MAGIC_TOUCH_V2", "f".repeat(64)),
             ),
             detectorResult = DetectorResult("READY", listOf(DetectorDetection(.1f, .2f, .8f, .9f, .95f))),
             classifierResult = ClassifierResult(

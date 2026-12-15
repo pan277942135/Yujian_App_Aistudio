@@ -1,7 +1,7 @@
 package com.yujian.ai.ai
 
 /**
- * One monotonic deadline shared by Detector, Classifier and SlimSAM for a recognition attempt.
+ * One monotonic deadline shared by Detector, Classifier and MagicTouch for a recognition attempt.
  * Coroutine cancellation is cooperative: it cannot forcibly stop a synchronous native inference
  * already running. Callers must reject any late result after this deadline expires.
  */
@@ -30,7 +30,7 @@ data class RecognitionAttemptDeadline(
 object RecognitionAttemptFailureCode {
     const val DETECTOR_TIMEOUT = "DETECTOR_TIMEOUT"
     const val CLASSIFIER_TIMEOUT = "CLASSIFIER_TIMEOUT"
-    const val SLIMSAM_TIMEOUT = "SLIMSAM_TIMEOUT"
+    const val MAGIC_TOUCH_TIMEOUT = "MAGIC_TOUCH_TIMEOUT"
     const val MODEL_LOAD_FAILED = "MODEL_LOAD_FAILED"
     const val MODEL_INFERENCE_FAILED = "MODEL_INFERENCE_FAILED"
     const val NO_FISH_DETECTED = "NO_FISH_DETECTED"

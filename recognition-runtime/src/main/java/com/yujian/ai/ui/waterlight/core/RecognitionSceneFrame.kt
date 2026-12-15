@@ -58,7 +58,7 @@ enum class RecognitionFishPathBindingStatus {
 data class RecognitionSceneModelGates(
     val detector: SceneResourceState = SceneResourceState.WAITING,
     val classifier: SceneResourceState = SceneResourceState.WAITING,
-    val slimSam: SceneMaskState = SceneMaskState.PENDING,
+    val magicTouch: SceneMaskState = SceneMaskState.PENDING,
     val mask: SceneMaskState = SceneMaskState.NONE,
     val geometry: SceneGeometryState = SceneGeometryState.PENDING,
     val runState: SceneRunState = SceneRunState.RUNNING,

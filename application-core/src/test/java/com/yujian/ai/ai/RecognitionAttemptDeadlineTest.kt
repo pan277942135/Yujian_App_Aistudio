@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecognitionAttemptDeadlineTest {
-    @Test fun detectorClassifierAndSlimSamShareTheSameRemainingBudget() {
+    @Test fun detectorClassifierAndMagicTouchShareTheSameRemainingBudget() {
         val deadline = RecognitionAttemptDeadline(startedAtUptimeMs = 10_000L, timeoutMs = 60_000L)
         assertEquals(60_000L, deadline.remainingMs(10_000L))
         assertEquals(24_000L, deadline.remainingMs(46_000L))
@@ -25,7 +25,7 @@ class RecognitionAttemptDeadlineTest {
     @Test fun failureFamiliesRemainStableAcrossModelMaskGeometryAndAttemptBoundaries() {
         assertEquals("DETECTOR_TIMEOUT", RecognitionAttemptFailureCode.DETECTOR_TIMEOUT)
         assertEquals("CLASSIFIER_TIMEOUT", RecognitionAttemptFailureCode.CLASSIFIER_TIMEOUT)
-        assertEquals("SLIMSAM_TIMEOUT", RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT)
+        assertEquals("MAGIC_TOUCH_TIMEOUT", RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT)
         assertEquals("MODEL_LOAD_FAILED", RecognitionAttemptFailureCode.MODEL_LOAD_FAILED)
         assertEquals("MODEL_INFERENCE_FAILED", RecognitionAttemptFailureCode.MODEL_INFERENCE_FAILED)
         assertEquals("NO_FISH_DETECTED", RecognitionAttemptFailureCode.NO_FISH_DETECTED)
