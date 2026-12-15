@@ -159,6 +159,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Record Linux emulator prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=evidence/magictouch-round02/api24
+          mkdir -p "$evidence"
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then kvm=AVAILABLE; else kvm=UNAVAILABLE; fi
+          {
+            echo "KVM=$kvm"
+            ls -l /dev/kvm 2>&1 || true
+            "$ANDROID_HOME/emulator/emulator" -version 2>&1 || true
+            adb version 2>&1 || true
+          } | tee "$evidence/emulator-prerequisites.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=API24 emulator host::KVM=$kvm"
+
       - name: Download exact-source APK pair
         uses: actions/download-artifact@v4
         with:
@@ -173,11 +188,10 @@ jobs:
         with:
           api-level: 24
           arch: x86_64
-          target: google_apis
-          profile: pixel_2
+          target: default
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 900
           script: |
             set -euo pipefail
             mkdir -p evidence/magictouch-round02/api24
@@ -204,6 +218,20 @@ jobs:
             cp build/magictouch-round02-apk/source-provenance.json evidence/magictouch-round02/api24/
             exit "$instrument_status"
 
+      - name: Collect emulator boot diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          evidence=evidence/magictouch-round02/api24
+          mkdir -p "$evidence"
+          adb devices -l > "$evidence/adb-devices-final.txt" 2>&1
+          adb logcat -d > "$evidence/logcat-final.txt" 2>&1
+          avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+          find "$avd_home" -maxdepth 3 -type f \
+            \( -name 'config.ini' -o -name '*.log' -o -name 'emulator-user.ini' \) \
+            -print -exec cp --parents {} "$evidence/avd-diagnostics" \; 2>/dev/null
+
       - name: Upload API24 evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -219,6 +247,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
+      - name: Record Linux emulator prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=evidence/magictouch-round02/api28
+          mkdir -p "$evidence"
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then kvm=AVAILABLE; else kvm=UNAVAILABLE; fi
+          {
+            echo "KVM=$kvm"
+            ls -l /dev/kvm 2>&1 || true
+            "$ANDROID_HOME/emulator/emulator" -version 2>&1 || true
+            adb version 2>&1 || true
+          } | tee "$evidence/emulator-prerequisites.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=API28 emulator host::KVM=$kvm"
+
       - name: Download exact-source APK pair
         uses: actions/download-artifact@v4
         with:
@@ -233,11 +276,10 @@ jobs:
         with:
           api-level: 28
           arch: x86_64
-          target: google_apis
-          profile: pixel_2
+          target: default
           disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4
-          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 900
           script: |
             set -euo pipefail
             evidence=evidence/magictouch-round02/api28
@@ -274,6 +316,20 @@ jobs:
               instrument_status=1
             fi
             exit "$instrument_status"
+
+      - name: Collect emulator boot diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          evidence=evidence/magictouch-round02/api28
+          mkdir -p "$evidence"
+          adb devices -l > "$evidence/adb-devices-final.txt" 2>&1
+          adb logcat -d > "$evidence/logcat-final.txt" 2>&1
+          avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+          find "$avd_home" -maxdepth 3 -type f \
+            \( -name 'config.ini' -o -name '*.log' -o -name 'emulator-user.ini' \) \
+            -print -exec cp --parents {} "$evidence/avd-diagnostics" \; 2>/dev/null
 
       - name: Upload API28 inference and lifecycle evidence
         if: always()
