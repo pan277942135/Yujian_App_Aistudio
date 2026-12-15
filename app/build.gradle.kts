@@ -1,4 +1,6 @@
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import javax.imageio.ImageIO
@@ -102,13 +104,13 @@ val materializeMagicTouchTaskBundle by tasks.registering {
     doLast {
         val digest = MessageDigest.getInstance("SHA-256")
         var totalBytes = 0L
-        val temporary = java.nio.file.Files.createTempFile(
+        val temporary = Files.createTempFile(
             magicTouchTaskBundle.parentFile.toPath(),
             "magic-touch-v2-",
             ".task",
         )
         try {
-            java.nio.file.Files.newOutputStream(temporary).buffered().use { output ->
+            Files.newOutputStream(temporary).buffered().use { output ->
                 val buffer = ByteArray(64 * 1024)
                 magicTouchTaskParts.forEach { part ->
                     check(part.isFile) { "Missing pinned MagicTouch model part: ${part.path}" }
@@ -130,14 +132,14 @@ val materializeMagicTouchTaskBundle by tasks.registering {
             check(actualSha == "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03") {
                 "MagicTouch model SHA-256 mismatch: $actualSha"
             }
-            java.nio.file.Files.move(
+            Files.move(
                 temporary,
                 magicTouchTaskBundle.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
             )
         } finally {
-            java.nio.file.Files.deleteIfExists(temporary)
+            Files.deleteIfExists(temporary)
         }
     }
 }
