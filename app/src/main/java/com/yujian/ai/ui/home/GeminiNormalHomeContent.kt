@@ -104,6 +104,12 @@ private const val GeminiHomeNeighborHeightFraction = 0.667f
 private const val GeminiHomePagerFinalAcceptanceFraction = 0.001f
 private const val GeminiHomePagerCorrectionMarginFraction = 0.0004f
 private const val GeminiHomePagerMaxCorrectionsPerRest = 2
+// The Pager centers a fixed-size page inside `trackWidth`. Compose converts the track,
+// the page and the content padding to pixels independently, so a rounded-down track can
+// clamp the last page ~1px short of its centre and the at-rest correction cannot scroll
+// any further (it is already at maxScrollOffset). One dp of slack per side makes the
+// centre reachable without moving the frozen peek ratio measurably.
+private const val GeminiHomePagerTrackRoundingSlackDp = 2f
 private val GeminiHomeVisualNavy = YuJianColors.NormalHomeNavy
 private val GeminiHomeStatisticsDivider = YuJianColors.NormalHomeAccentAqua
 
@@ -925,7 +931,9 @@ private fun GeminiCatchCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.width(trackWidth).height(cardHeight)
+            modifier = Modifier
+                .width(trackWidth + GeminiHomePagerTrackRoundingSlackDp.dp)
+                .height(cardHeight)
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = 1, columnCount = pageCount)
                     stateDescription = activeId?.let {
