@@ -78,6 +78,72 @@ class GeminiNormalHomeResponsiveTest {
     }
 
     @Test
+    fun homeCatchPhotosFillCardWithSameSourceBackdropAndPreserveOriginalFrame() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = listOf(320 to 180, 180 to 320, 240 to 240).mapIndexed { index, (w, h) ->
+            val file = File(context.cacheDir, "kf00-photo-fusion-$index.png")
+            val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(android.graphics.Color.rgb(170, 190, 110))
+                file.outputStream().use { stream ->
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                }
+            } finally {
+                image.recycle()
+            }
+            file
+        }
+        val originals = files.map { it.readBytes() }
+        val records = files.mapIndexed { index, file ->
+            RemoteCatch(
+                id = "fusion-$index", imageUrl = file.absolutePath,
+                speciesId = "fusion-fixture", speciesName = "草鱼",
+                confidence = 0.9f, modelVersion = "photo-fusion-test",
+                capturedAt = "2026-10-15T08:00:00+08:00",
+                createdAt = "2026-10-15T08:00:00+08:00",
+            )
+        }
+        val selected = mutableStateOf(records.first())
+        try {
+            compose.setContent {
+                GeminiNormalHomeContent(
+                    statistics = CatchStatistics(totalCatches = 1, speciesCount = 1),
+                    recentCatches = listOf(selected.value),
+                    resolveImageUrl = { it }, accessToken = "",
+                    isLoggedIn = false, avatarUrl = null,
+                    onIdentify = {}, onLoginClick = {}, onSpeciesClick = {},
+                    onCatchesClick = {}, onProfileClick = {}, onCatchClick = {},
+                    motionState = frozenResponsiveMotionState(), runtimeAssets = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            records.forEachIndexed { index, record ->
+                compose.runOnIdle { selected.value = record }
+                compose.waitForIdle()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("home-evidence-backdrop-ready", useUnmergedTree = true)
+                        .fetchSemanticsNodes().size == 1 &&
+                        compose.onAllNodesWithTag("home-evidence-fit-foreground", useUnmergedTree = true)
+                            .fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithTag("home-evidence-fit-foreground", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                val pixels = compose.onNodeWithTag("gemini-home-catch-media-${record.id}", useUnmergedTree = true)
+                    .captureToImage().toPixelMap()
+                // Interior edge samples are outside the fitted photo for at least one
+                // aspect ratio. A bare navy card base cannot satisfy the green-channel check.
+                val top = pixels[pixels.width / 2, (pixels.height * 0.08f).toInt()]
+                val left = pixels[(pixels.width * 0.08f).toInt(), (pixels.height * 0.4f).toInt()]
+                assertTrue("source photo must fill top edge for ${record.id}", top.green > 0.45f)
+                assertTrue("source photo must fill left edge for ${record.id}", left.green > 0.45f)
+                assertTrue("archived photo changed for ${record.id}", originals[index].contentEquals(files[index].readBytes()))
+            }
+        } finally {
+            files.forEach { it.delete() }
+        }
+    }
+
+    @Test
     fun responsiveWindowAndFontScaleMatrixKeepsSectionsAndActionsUsable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val output = File(requireNotNull(context.getExternalFilesDir(null)), "nh01-gemini-v3/compose-simulation")

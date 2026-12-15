@@ -1228,6 +1228,9 @@ private fun GeminiCatchCard(
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = "${presentationSpeciesName(item.speciesName)} 鱼获照片",
                     contentScale = ContentScale.Fit,
+                    // RN Home uses full-bleed cover. Keep our frozen full-frame evidence
+                    // contract by filling the uncovered area with the same photo backdrop.
+                    preserveEvidenceWithFitBackdrop = true,
                     onLoadResult = { loaded ->
                         val status = if (loaded) "READY" else "FALLBACK"
                         imageLoadStatus.value = status
