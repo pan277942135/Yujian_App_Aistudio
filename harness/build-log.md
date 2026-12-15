@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 46115)
-Total output lines: 1017
-
 # Branch-local Work Build Log
 
 ## 2026-12-14 — Round 02 RETURN timeout bounded fallback
@@ -277,7 +274,480 @@ Total output lines: 1017
 
 ## 2026-11-23 — PR #346 API36 fail-closed AUTO implementation
 
-- Source commit `dfcd04b020a3e8efd32f09180850846eb5476e5d` changes only the Android workflow, the production AUTO instrumentation test harness, and the API36 smoke scripts; no recognition product/model/Mask/P-star/PathLedger/Orb GPU implementation was changed…21115 tokens truncated…f01 package is `design/high-fidelity/kf01-camera-v1.0/` and includes editable SVG, source manifest, Android/CameraX handoff, one master preview, eight responsive previews, six audit reports, deterministic renderer and verifier.
+- Source commit `dfcd04b020a3e8efd32f09180850846eb5476e5d` changes only the Android workflow, the production AUTO instrumentation test harness, and the API36 smoke scripts; no recognition product/model/Mask/P-star/PathLedger/Orb GPU implementation was changed.
+- The smoke validator requires exactly one target test start and normal completion, AndroidJUnitRunner final code `-1`, no crash/failure/skip/timeout, and the ordered real Result Runtime event chain through Stage10, three-segment RETURN, glyph draw receipt, stable name, and final Result scene. It also validates source SHA, model contract SHA, geometry/navigation/RETURN/handoff artifacts and the 6,000 ms stage-duration contract.
+- The requested script tests pass 3/3. Shell syntax, workflow YAML, inline Python, and diff checks pass. The memory analyzer fixture records separate encoder/decoder timings, RSS/PSS/Swap and LMK classification correctly.
+- API36 AVD requests 4096M RAM and 512M VM heap; KVM preflight and smoke require 5 GiB host `MemAvailable`. Runtime evidence collection includes host/emulator meminfo, dumpsys PSS/Native Heap, process RSS/Swap, GC/LMK, actual screenshots/video, timeline/navigation/geometry/RETURN/handoff reports, and SHA-256 hashes. A single workload is explicitly insufficient to diagnose a true memory leak.
+- The modified AndroidTest source has not been compiled or run locally. No local APK or emulator run occurred. The marked hosted exact-HEAD build, KVM check, API36 AUTO run and APK Pair are pending; Run `45032036762` is not accepted as PASS.
+
+### Minimal Admission after fail-closed implementation
+
+- `CONTROL_PLANE_ADMISSION=PASS` at state checkpoint `7d4882a9432ec247948cb32ecd26618541a86f64`. Control Plane Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, Control Plane Sync, Project Master State and Work Execution State all pass. Unified Contract reports `structural_errors=0` and one unchanged historical OPEN_GAP for the pre-migration `RecognitionResultScreen.kt` path; it is not blocking.
+- The final marker checkpoint changes only branch-local Work state/log files; the fail-closed implementation source remains `dfcd04b020a3e8efd32f09180850846eb5476e5d`. Pushing that checkpoint to the existing PR branch will trigger exact-HEAD build and API36 smoke.
+
+## 2026-11-23 — PR #346 API36 runner exit-2 checkpoint and visible fail-closed summary
+
+- Run `45106300573`, triggered at exact workflow HEAD `8301b4868f00476ed6f6ff2bc30e8286273d269c`, passed Android Build, KVM/acceleration, the configured host-memory headroom gate, exact APK Pair verification, and the standalone AVD config step asserting `hw.ramSize=4096M` and `hw.heapSize=512M`.
+- The production AUTO emulator-runner step then ended with runner exit code 2. Runtime artifact `14788427080`, SHA-256 `f0aaa9891a87ffda19f52146be08a389a48acc62090c2eddf867c4e3f4e93099`, uploaded, but its contents are inaccessible in this environment. Record this as `RUNNER_EXIT_2_UNCLASSIFIED`: API36 boot, Instrumentation start/completion, app PSS/RSS/Swap, SlimSAM timings, GC/Native Heap, LMK events, and business outcome are `NOT_CONFIRMED`. Do not assign BUSINESS_LOGIC_FAILURE, RESOURCE_EXHAUSTED, or PASS from the runner step alone.
+- Run `45106300573` APK Pair artifact `14788132404` has artifact SHA-256 `ecfa141aff887bcc47eb590412ba5b16a82d14a9fc87ad7176693c1569fb16f0`; KVM evidence artifact `14787935229` has SHA-256 `b72e62d7006e3f8073442a7d1ac3675ba0ba1f7cd238a7ceb079148f76e7bc78`. These artifacts belong to the earlier workflow HEAD and are not a final pair for the new source.
+- The approved Work V2 failure gate returned `ALLOW_FIRST_ATTEMPT`, then recorded this observed runner failure under issue `ef98c6d745afc159e5b6`. The hypothesis is limited to exposing runtime classification and available evidence before changing AVD, runner, or workload configuration.
+- Source commit `a9f597a4f3b5f2911e8962d2b138ace503fdbe4b` updates the existing Android workflow's `always()` summary step. Missing runtime results now produce an explicit fail-closed `INFRA_BLOCKED` record; result SHA is checked against the exact Build source; failed runner outcomes cannot retain AUTO pass; the job summary reports the gate states, failure/validation reason, instrumentation status, AVD/host-memory values, and APK hashes; and the evidence SHA list is regenerated before upload. Non-pass results emit a GitHub error annotation. No product/business/model code changed.
+- Local validation after the workflow change: requested AUTO validator tests pass 3/3 (normal pass, crash with process exit 0, missing completion); workflow YAML parses; both inline Python blocks compile; `git diff --check` passes. Latest source has not yet been built or executed on the hosted runner; API36 AUTO, exact-head APK Pair, and final evidence remain pending.
+- Admission passed on checkpoint `b21c416b28bb3e7f1310c23ffd5520a3a97680fa`: Registry, Feature Matrix, Phase/Task, Unified Contract structural validation, Control Plane Sync, Project Master State and Work Execution State pass; `structural_errors=0`; the one unchanged historical `RecognitionResultScreen.kt` OPEN_GAP remains non-blocking. This state-only update records the result; source code SHA remains `a9f597a4f3b5f2911e8962d2b138ace503fdbe4b`.
+
+## 2026-11-23 — PR #346 API36 summary finalizer hardening checkpoint
+
+- Prior exact-head Run `45110217717` on HEAD `6ad3eb6264abdb29f43924210422765ce7a7803a` passed Build, KVM, host memory, exact APK Pair verification, and AVD 4096M/512M prelaunch configuration. The smoke step ended, but summary finalization and exact-head enforcement failed. Runtime artifact `14790495872` (SHA-256 `2729c61d007bff9e659d7725e54f126df60cfc6935a8069e406ab44ab4d5febf`) is uploaded but inaccessible here; boot, Instrumentation, memory, LMK, and business outcome remain `NOT_CONFIRMED`.
+- Source commit `7119089573515c4f5e0699b72d057cec592eee3b` extracts summary finalization into a dedicated helper. It requires the runtime result's own exact source SHA and consistent Build/KVM/Boot/runner/AUTO gates; contradictions force `AUTO_SMOKE_PASS=false`. It preserves failure classification from the runtime script and captures host memory, AVD RAM/heap, exact APK SHA-256 values, and evidence hashes. No business/product/model modules changed.
+- Eight targeted API36 smoke/finalizer script tests pass, including normal success, Process crashed with exit code 0, missing target completion, source SHA omission, Boot contradiction, runner failure, and malformed memory evidence. Python compile, smoke shell syntax, YAML parse, five workflow inline-Python compile checks, and `git diff --check` pass. `actionlint` is not installed.
+- The exact APK Pair for source `7119089573515c4f5e0699b72d057cec592eee3b`, hosted API36 boot, Instrumentation, full Stage10–13.5 business chain, memory and LMK evidence, and final APK remain pending. Keep PR #346 Draft; no new PR.
+
+
+## 2026-11-23 — PR #346 V5 minimal state recovery checkpoint
+
+- Requested Work: `YUJIAN_P0_26KF_END_TO_END_RECOGNITION_CLOSURE_V5`; canonical state-machine task remains `YUJIAN_ANDROID_RECOGNITION_RUNTIME_ROOT_CAUSE_AND_FULL_FLOW_REPAIR_V2`, and the existing Work ID/PR #346 branch are retained.
+- Verified local and remote branch HEAD: `9325be29a5c907b73fa264e7532a51384037e645`. Branch history contains state-only checkpoint `da65a4f0` whose Work source SHA remained `7119089573515c4f5e0699b72d057cec592eee3b`; the latest implementation commit is `9325be29` and no state checkpoint for it existed. Updated only branch-local live state and this log; no control-plane or product code was changed.
+- Fixture A ZIP is present, 14,190,826 bytes, `unzip -t` passed, SHA-256 `19a01dcc9dd07e0b489b22ddae41cc763fed1fe6a03377cceef5e13616e1164d`. Its embedded device/build provenance is source SHA `3eb481c1f2ca4053fc58f87729f923fb70ef7f50`; the observations remain historical, not V5 runtime proof. Fixture B `YuJian_Recognition_Evidence_c2b6cc74040c.zip` was not found in current attachments/workspace. `285122.mp4` is unavailable because Sediment transfer exceeded 32 MiB.
+- The prior exact-head APK is a V1 baseline artifact at 9325 only (200,191,556 bytes, SHA-256 `642d9ea46ee0672addea6912be2a5be5e650d57ec7a5695e0d4a5043ca990df9`); it is not a final V5 deliverable. Local `/dev/kvm`, `adb`, and `emulator` are absent. No V5 tests, build, or runtime pass are claimed.
+- The initial Admission attempt found stale dynamic state (7119089… versus verified branch source 9325be…). This minimal state checkpoint updates the baseline; Admission must be rerun before any V5 tests or implementation. The historical Registry OPEN_GAP is left unchanged.
+
+
+### Admission result — V5 state checkpoint `06e357b93107539892898bf1c11ef4a0d078db01`
+
+- `CONTROL_PLANE_ADMISSION=PASS` on checkpoint `06e357b93107539892898bf1c11ef4a0d078db01` with code source baseline `9325be29a5c907b73fa264e7532a51384037e645`. Registry, Feature Matrix, Phase/Task, Unified Contract structural validation, Control Plane Sync, Project Master State, and Work Execution State pass. `structural_errors=0`; the single unchanged pre-migration Registry `OPEN_GAP` remains non-blocking.
+- Admission recovery is complete. Next stage: inspect the required production layers and add deterministic regression tests before each corresponding fix. No tests or product implementation ran before Admission passed.
+
+## 2026-11-23 — PR #346 V5 dual-path source and APK checkpoint
+
+- Product source commit `6102640437041159abc519b00249b7aedff0bb03` was pushed to the existing `fix/26kf-path-boundary-and-fish-gate-v1` branch. No PR was created, merged, closed, or marked ready.
+- All eight module test tasks are accounted for; available JUnit XML reports 540 tests with zero failures, errors, or skips. `:app:assembleDebugAndroidTest` and `:app:assembleDebug` both passed. The production AUTO Instrumentation was compiled but not executed in this environment.
+- Exact product-source Debug APK: 200,193,281 bytes, SHA-256 `5357ce7a0489c5d3b3abae64bf506d1eaf6e7e5810fb739f4098037f2e636aef`; packaged model trace reports the same `build_sha` as source commit 6102640. The APK Pair was built in one Gradle invocation.
+- Classifier, Detector, and SlimSAM encoder/decoder packaged model hashes passed verification. Local `/dev/kvm`, `adb`, and `emulator` are absent. A marked push triggered hosted validation, but the GitHub API query returned HTTP 403; KVM boot, AUTO, memory/LMK capture, and Stage10–13.5 device outcomes remain unconfirmed.
+- Fixture A ZIP is historical evidence at source SHA `3eb481c1f2ca4053fc58f87729f923fb70ef7f50`; it was not replayed against this source. Fixture B is absent and the MP4 transfer exceeds 32 MiB. No real-device replay is claimed.
+- This record accompanies a minimal branch-local dynamic-state checkpoint only. Static Registry/validator files are unchanged; the historical RecognitionResultScreen path remains a non-blocking `OPEN_GAP`.
+
+
+## 2026-11-24 — P0 17-findings remediation intake and baseline reconciliation
+
+- Requested Work: `YUJIAN_P0_SIX_CONTRACTS_17_FINDINGS_FIX_GATE_DEADLINE_APK_V1`. The existing PR #346 remains the only product branch; no new PR, merge, or Main modification was made. Live GitHub metadata confirms state DRAFT, head `babd6b3ad31ee02f70d74738a27d7f14cc6b5e10`, and base branch `fix/det-fish-v03-main-runtime-closure` at `6ec43662ef76c6ffee8530148098649496ab7fb1`. `refs/heads/fix/26kf-path-boundary-and-fish-gate-v1` and `refs/pull/346/head` agree.
+- The six frozen core contract hashes match the task's expected values. Existing audit inputs were read from the separately uploaded audit branch; the PR branch itself does not contain that audit archive. No contract or product source was modified in this intake checkpoint.
+- Initial `CONTROL_PLANE_ADMISSION` on `babd6b3ad31ee02f70d74738a27d7f14cc6b5e10` had static registry, feature matrix, phase/task, unified-contract structure, and sync pass (with one pre-existing non-blocking OPEN_GAP), but Project/Work state failed because it still recorded source `26f1b63...` and a stale PR base (`main@03db...`).
+- Branch-local state is reconciled to the observed PR metadata and source baseline while preserving prior V5 evidence/failures. The task attachment references a “second-part Gate timeout table” but contains no numeric table. This remains an open blocker for freezing Gate values; no values are inferred.
+- No product code or tests were changed/run in this intake checkpoint. Next: commit this state-only checkpoint, rerun Admission, then proceed with independent source-confirmed issues.
+
+
+## 2026-11-25 — Production Control & Identity Closure V2 intake and admission checkpoint
+
+- Requested Work: `YUJIAN_P0_PRODUCTION_CONTROL_IDENTITY_CLOSURE_V2`, mapped to the existing canonical P6 task `YUJIAN_ANDROID_RECOGNITION_RUNTIME_ROOT_CAUSE_AND_FULL_FLOW_REPAIR_V2`; PR #346 remains the only target. Current local/remote source branch and `refs/pull/346/head` are `316de1b705fb54ee7d6e2114259ec1f87773aedf`; `main` is `03db3692669847084d7e48fc3128f85cbf832af9`; PR base branch head remains `6ec43662ef76c6ffee8530148098649496ab7fb1`.
+- Git Remote write authorization was verified with a temporary probe ref, then the ref was deleted and absence confirmed. No token was read or logged. Existing untracked archive material was preserved.
+- Initial Control Plane Admission on source `316de1b` passed canonical registry, Feature Matrix, Phase/Task, Unified Contract structure, Control Plane Sync and Project Master State, but Work State failed because its `source_sha` remained `babd6b3` despite code changes through `316de1b`. The approved Work V2 failure gate allowed the first attempt and recorded failure `ac3bb2ad23dfa92e4d71`; this is a state reconciliation, not a product-code failure.
+- User supplied the frozen Gate Deadline values; they match `docs/contracts/yujian-ai-v2/12_NON_MODEL_GATE_DEADLINE_POLICY_V1.md`. The former missing-table blocker is removed. No alternate timeout values were inferred.
+- Historical commit `759e918332293a4ffaea479a57556386b7c41f1d` is absent from local Git objects, and `git fetch origin <SHA>` returned `upload-pack: not our ref`; its file-level preservation review remains blocked. No cherry-pick, reset, source edit, test, or PR mutation occurred before this checkpoint.
+- Current PR source and Pull Request refs were re-read and agree. Draft metadata is only last confirmed by the 2026-11-24 observation; this pass did not change the PR or query its live Draft state.
+- State-only reconciliation is committed before repeating Admission; current-source tests and all product changes remain pending.
+
+
+### Control Plane Admission — state checkpoint ad7e735948edb81839c1f769e00e0d458d0ed411
+
+- `CONTROL_PLANE_ADMISSION=PASS` for product source `316de1b705fb54ee7d6e2114259ec1f87773aedf`. Canonical Registry, Feature Matrix, Phase/Task State Machine, Unified Contract structure, Control Plane Sync, Project Master State and Work Execution State passed. `structural_errors=0`; one unchanged historical `RecognitionResultScreen.kt` path `OPEN_GAP` is non-blocking.
+- No product code or tests have run in this V2 Work yet. Proceeding to source call-chain root-cause tracing.
+
+
+## 2026-11-25 — PR #346 source `316de1b` baseline tests
+
+- Gradle 9.3.1 `test --no-daemon` completed successfully on product source `316de1b705fb54ee7d6e2114259ec1f87773aedf`. JUnit XML totals: 574 tests, 574 pass, 0 failures, 0 errors, 0 skipped. Module counts: app 126; application-core 62; recognition-domain 8; recognition-runtime 57; recognition-ui 237; recognition-result-ui 20; waterlight-renderer 64. `recognition-result-components` contains no test sources.
+- The initial run used cached Gradle 9.3.1 with Java proxy properties, JDK 17, Android SDK `/tmp/yujian-android-sdk`, a single `ANDROID_USER_HOME`, and a temporary SDK path in ignored `local.properties`. That file was restored and its SHA-256 verified as `00442ca5571017eaa602a8267c4b0c95b33f99e4ca945742a188352aeeaa2fe5`.
+- These are baseline results before this V2 Work's production edits. Final post-change tests must rerun with task execution forced and current source SHA.
+
+## 2026-11-25 — P0-2 V6 state-only Admission reconciliation
+
+- `git fetch origin` and `git ls-remote` verified `refs/heads/fix/26kf-path-boundary-and-fish-gate-v1` and `refs/pull/346/head` both at `316de1b705fb54ee7d6e2114259ec1f87773aedf`. PR page status was not re-queried; the last recorded Draft/open check is from 2026-11-24.
+- Updated only branch-local live state pointers to the verified `316de1b` source baseline and the active V6 checkpoint. Existing task history, blockers, runtime failures, and historical Registry OPEN_GAP remain intact.
+- The separate P0 integration patch is preserved in `/tmp/yujian-p0-2-integrated-v6.patch` (SHA256 `37ebcbdeb8b777ba67a85d2c9bff780622abaf136f6dfb2453b24f760f415ab7`), covers the original nine source/test files, and is excluded from this state-only change.
+- No unit tests, build, emulator run, APK, or business PASS is claimed at source `316de1b705fb54ee7d6e2114259ec1f87773aedf`. Fresh CONTROL_PLANE_ADMISSION on the committed and pushed state checkpoint is pending.
+
+## 2026-11-25 — PR #346 remote P0-2 merge and post-merge verification
+
+- Remote existing PR branch and `refs/pull/346/head` were both fetched at `57ccf1b30dfad4ec4fe049dd972a60f5cbfc64c5` after the local production implementation commit `5b1f28c2b0b47c078833b0559d861465e8931448` had been created. Main remained `03db3692669847084d7e48fc3128f85cbf832af9`. A no-force merge is being completed; no Main or PR metadata mutation is performed.
+- Remote integration commit metadata identifies P0-2 source `759e918332293a4ffaea479a57556386b7c41f1d`, its original parent, and original/integrated patch IDs. The integrated patch ID recorded remotely was verified; the original object is not reachable locally, so an exact original-commit tree comparison is unavailable. The remote P0-2 native lifecycle and memory safeguards are retained.
+- Post-merge Gradle 9.3.1 regression completed `BUILD SUCCESSFUL`: 604 JVM tests, 604 passed, 0 failures, 0 errors, 0 skipped. Module counts: app 126; application-core 78; recognition-domain 8; recognition-result-ui 20; recognition-runtime 71; recognition-ui 237; waterlight-renderer 64. Evidence: 116 JUnit XML files and `/tmp/yujian-build-diagnostics/postmerge-full.log`.
+- `:app:compileReleaseKotlin` passed in that same full Gradle invocation. `:app:assembleDebugAndroidTest` and `lint` remain blocked before source validation because dependencies could not be resolved from `dl.google.com` (DNS failure). No local KVM/adb/emulator is available, so no device-runtime or Instrumentation PASS is claimed. TFLite synchronous `Interpreter.run` hard native termination remains `HARD_NATIVE_TERMINATION_NOT_VERIFIED`; resources remain quarantined until actual native return.
+- Final merge commit, safe push, remote PR/source ref verification, hosted exact-HEAD CI, and final merged exact-HEAD APK build/delivery are pending.
+
+## 2026-11-25 — Exact-HEAD AndroidTest PATH_BOUND closure follow-up
+
+- Task `YUJIAN_P0_EXACT_HEAD_ANDROIDTEST_CALLBACK_CLOSURE_V1` started from local and remote PR #346 HEAD `cafc289c27d7b7fc80d8bbc76183e799f5d28ae9`. Remote `refs/pull/346/head` also matched. The user-specified Main baseline was `03db3692669847084d7e48fc3128f85cbf832af9`; remote Main had independently advanced to `bc89484ca79fe20c63c9c6e65b284f1ec3ac1863`. Main was not modified or merged.
+- Run `45575753918` / workflow #4212 is user-reported as Build FAILURE. The raw GitHub Actions logs could not be retrieved in this environment (GitHub web response 406; API tunnel 403; `GH_TOKEN` invalid and not retried). Source inspection verifies `RecognizingScreen.kt` requires the three-argument `(snapshot, prepareController, commitController)` callback, while the old AndroidTest used one argument and directly updated SessionStore. This is a source-verified defect; its exact correlation to the inaccessible CI error remains unverified.
+- `RecognitionRevealProductionRuntimeTest.kt` now uses the actual Controller prepare/commit callbacks, `RecognitionRevealSessionStore.prepareFishPathSnapshot` / `commitPreparedFishPathSnapshot`, one flow-scoped `RecognitionPathBindingCommitCoordinator`, abort/compensation callbacks, and records the exact Receipt objects received by Controller, Store, and Coordinator. On `onFinished` and Result Handoff it checks same Receipt object/ID and matching Session, Attempt, Photo ID/SHA, Path ID, Mask SHA/version, Geometry version, and Path content hash; Controller readiness and Store/Handoff snapshot equality are checked.
+- The repository-wide callsite audit found the production App already uses the shared coordinator. Remaining direct `updateFishPathSnapshot` calls are AndroidTest Store-specific order, identity, and frozen-handoff probes; no direct production bypass was found. Existing coordinator JVM tests cover prepare gating, store-failure compensation, idempotency, stale/conflicting identity and concurrent duplicate commits. The workflow already has `actions/upload-artifact` steps for the APK pair and installable Debug APK; no artifact or Release mechanism change was needed.
+- Forced Gradle 9.3.1 regression passed: 604/604 JVM tests, 0 failures/errors/skips; all 116 JUnit XML reports accounted for. `:app:compileReleaseKotlin` passed. Logs: `/tmp/yujian-build-diagnostics/cafc289c-forced-jvm-release.log`.
+- Post-fix `:app:assembleDebugAndroidTest` was blocked at `:app:processDebugAndroidTestManifest` before Kotlin compilation because AndroidX Test dependencies could not resolve from `dl.google.com` (temporary DNS failure). Post-fix `:app:lintDebug` was blocked before lint analysis because `lint-gradle:32.1.1` could not resolve from `dl.google.com`. Logs: `/tmp/yujian-build-diagnostics/cafc289c-androidtest-postfix.log` and `/tmp/yujian-build-diagnostics/cafc289c-lintDebug-postfix.log`.
+- No `/dev/kvm`, `adb`, or `emulator` exists; no Instrumentation, API36 runtime, or Stage10–13.5 AUTO run is claimed. TFLite hard native termination remains unverified. The final commit/push, hosted CI outcome, final exact-HEAD APK and hosted Artifact are pending.
+- No existing tracked file named or identified as a “Master Goal Contract” was found. To avoid creating a parallel contract, this execution is recorded in the existing Work Execution State and build log.
+
+## 2026-11-25 — Exact-HEAD AndroidTest PATH_BOUND closure delivery
+
+- Final source commit `4c328ab5e7c6d555c9575ebeffa2c815e6618baf` was pushed non-force to `fix/26kf-path-boundary-and-fish-gate-v1`; remote branch and `refs/pull/346/head` both resolve to this SHA. Remote Main remains `bc89484ca79fe20c63c9c6e65b284f1ec3ac1863`; no PR state or Main mutation.
+- The fix updates `RecognitionRevealProductionRuntimeTest.kt` to use the production three-argument callback, real Controller prepare/commit callbacks, SessionStore prepare/commit/abort and a single flow-scoped `RecognitionPathBindingCommitCoordinator`. Assertions require the same Receipt object and identity across Controller, Store and Coordinator at finish/handoff. These instrumentation assertions are source-present but AndroidTest did not compile or execute locally.
+- Forced JVM regression: 604/604 PASS, 0 failures/errors/skipped across 116 XML reports; `:app:compileReleaseKotlin` PASS. Post-fix AndroidTest compilation stopped before Kotlin compilation because AndroidX Test dependencies could not resolve from `dl.google.com`; `:app:lintDebug` stopped before analysis because `lint-gradle:32.1.1` could not resolve from the same host.
+- A Debug APK was built at `BUILD_SHA=4c328ab5e7c6d555c9575ebeffa2c815e6618baf` after the workflow-equivalent model asset bootstrap. `:app:assembleDebug` succeeded. APK: `/workspace/YuJian_Debug_4c328ab5.apk`; SHA256 `073756ef126d69d6e9878be48db7978c0d92d37709d068cb23391e792a8c61b0`; size 200382052 bytes; package `com.yujian.ai.uiv2`; version `2.3.3-orb-wake-v1.1-20261103` (code 6). `sha256sum -c`, `unzip -t`, `apksigner` v2, model/trace, launcher icon, Capture/Processing raster, and Orb asset checks PASS. Checksum and metadata are adjacent downloadable files.
+- Hosted exact-HEAD Actions status and Artifact are NOT_VERIFIED: Run 45575753918 belongs to prior SHA `cafc289c...`, and raw Actions access is unavailable. No `/dev/kvm` or emulator binary is present; API36 Instrumentation and full Stage10–13.5 AUTO were not run. TFLite hard termination and direct historical comparison of `759e918...` remain unverified.
+- This execution entry is written after the source push into the existing Work Execution State/build log; no parallel Master Goal Contract was found or created.
+
+## 2026-11-26T07:31:28Z — P0 GitHub Continuous Delivery Guard V1
+
+- Source commit: `189f6d85b02fdcbd41f431fdb58020a42f589dc3` (parent `52aca20a49be6ab0f01d0b635988209cd5d55da0`).
+- Local regression: 30/30 PASS; fixture push failure, bundle restore, safe rebase, divergence hold, CI continuation, secret filtering.
+- GitHub API/auth: proxy egress 403; account and push permission remain unverified. Actual push and Exact-HEAD CI pending.
+- Recovery checkpoint: `/workspace/goal_checkpoints/yujian_cddg_v1_20261126`.
+
+## 2026-11-26T07:35:17Z — CDDG state checkpoint validation correction
+
+- First state-only commit attempt was held by `validate_project_master_state.py`: runtime exact-head SHA drift.
+- Cause: `state_control.execution_baseline_sha` and `current_work.exact_head` advanced to the CDDG source commit while `runtime_gates.exact_head.sha` remained at the older baseline.
+- Corrected the pointer and clarified the 30 CDDG tests versus historical Android product regression. No source commit or remote operation was changed.
+
+## 2026-11-26T07:38:53Z — CDDG GitHub push and remote verification
+
+- `delivery_guard.py push-stage` completed with `PUSHED_AND_REMOTE_SHA_VERIFIED`; fast-forward remote SHA `e30d33bfeda90d77f462d1a3512eb1ac8b6f5b67`. Independent `git ls-remote` confirmed both the target branch and `refs/pull/346/head` at that SHA; `main` remained `bc89484ca79fe20c63c9c6e65b284f1ec3ac1863`.
+- This proves Git write access for the repository/branch. GitHub REST identity/permissions and Actions status remain unverified because API egress is blocked with proxy HTTP 403. The marked push is not treated as CI PASS. PR was not mutated; Draft is last known state.
+
+## 2026-11-26T07:46:21Z — CDDG CI-unavailable continuation fix
+
+- Commit `2362e097befb38136ed4d48975ad19e94276e836` fixes `record_ci`: only verified `PASS` clears `continue_research`; `FAIL`, `UNAVAILABLE`, and `PENDING` keep independent work enabled. Added regression coverage for unavailable and pending hosted CI.
+- `python -m unittest discover -s tools/work_execution_v2 -p 'test_*.py' -v`: 31/31 PASS; `py_compile` PASS. GitHub REST/Actions remain unverified due proxy HTTP 403; no CI PASS claimed.
+- State checkpoint sequencing note: validating `WORK_EXECUTION_STATE.json` before its state-only checkpoint commit reports the expected self-reference when `source_sha` equals the code HEAD (the file is already tracked there). Per the repository validator contract, the Work-state and full Admission checks run after the state-only commit, where the code SHA is its parent and later differences are state-only.
+
+## 2026-11-26T07:50:15Z — CDDG continuation fix push verification
+
+- `delivery_guard.py push-stage` pushed guard fix `2362e097befb38136ed4d48975ad19e94276e836` and state checkpoint `4da469384e1ef814488b75d979eff8ca3ac1df79` by ordinary fast-forward. Independent ref check matched both the target PR branch and `refs/pull/346/head`; `main` remained unchanged at `bc89484ca79fe20c63c9c6e65b284f1ec3ac1863`.
+- Work V2 unit suite: 31/31 PASS; Admission PASS. GitHub Actions status/REST account metadata remain UNAVAILABLE due proxy HTTP 403; `CI_RAW_EVIDENCE_UNAVAILABLE` retained.
+
+## 2026-11-26 — Classifier tensor binding P0 follow-up
+
+- Task `YUJIAN_P0_CLASSIFIER_TENSOR_RUNTIME_REGRESSION_FIX_V1` code commit `cf746e152e027e945494ddceee9f94ce63c7d8d3` was non-force pushed to PR #346's original branch after integrating remote `cc2cde46`.
+- Production binding now maps frozen logical `images` / `logits` to TFLite `serving_default_args_0` / `serving_default_output_0_output` for the exact model SHA, keeping shape, NCHW and FLOAT32 validation. CI checks both source model and APK FlatBuffer; AndroidTest adds real Interpreter and production engine calls.
+- JVM: 604/604 PASS, 0 failures/errors/skips (116 XML). Release Kotlin and Debug APK build PASS. Packaged model and FlatBuffer binding gate PASS.
+- AndroidTest compile blocked at `processDebugAndroidTestManifest` by dl.google.com DNS; Lint blocked by unavailable lint-gradle:32.1.1. No device runtime or final hosted CI PASS is claimed. Final checkpoint HEAD APK rebuild pending.
+
+## 2026-11-26 09:46 UTC — YuJian Master Goal V2.3 source and state checkpoint
+
+- Source commit `3cc0a443253ff357b429fb0e3620f2954e3ef8f2` was created by `delivery_guard.py` from PR source lock `2d8bacef09f79d20dde7e2a8587c1caab00432fa`. Master Goal status/iteration commit `af5fac3c86cb3ac2e03894f52fd8031d3010611d` records the exact source commit. Existing branch and PR #346 are the only delivery target; the pre-push remote branch and pull ref were both verified at `2d8bacef`, Main at `bc89484c`.
+- Local deterministic evidence: delivery Guard 31/31 PASS; `scripts/verify_classifier_tensor_binding.py` PASS against the unchanged frozen TFLite asset; API36 case parser/finalizer tests 20/20 PASS; sequential runner harness PASS as a control-flow test, with the deliberately simulated Test B crash correctly leaving `AUTO_SMOKE_PASS=false`; Android workflow YAML, Bash syntax, and whitespace checks PASS.
+- Production code now carries actual validated classifier Input/Output Receipts through the pipeline and verifies Session/Attempt/Photo/model/tensor identity before the SessionStore accepts a photo-identity-bound result. The API36 workflow runs the real classifier test and production reveal test separately, force-stops and checks the app between them, and fails closed on bad instrumentation events or process/LMK evidence. The model binary, frozen product contracts, Gate policy, and visual timing values were not changed.
+- Current-source Gradle/JVM regression, AndroidTest compile, Release Kotlin, lint, APK build, real TFLite `Interpreter.run()`, production `yellow_catfish` Top1, API36 boot, and exact-head GitHub CI remain PENDING. The local Gradle wrapper distribution cannot resolve `services.gradle.org`; this workspace has no Android SDK, KVM, adb, or emulator. Historical 604/604 and 574/574 tests are not claimed for V2.3.
+- This state-only checkpoint sets `source_sha=af5fac3c86cb3ac2e03894f52fd8031d3010611d`; Admission, ordinary fast-forward push to the original PR branch, remote ref verification, and exact-head CI/artifact review remain pending. No APK or hosted artifact is claimed.
+
+## 2026-11-26 — P0 V2 EXIF and API36 parser checkpoint
+
+- Source commit `db86f445e466b61349e615ffb90c3280b6d82ab1` reuses the production photo normalization entry in both API36 tests and scopes LMK classification to case PID/time. Raw JPEG SHA matches `a7ed3bb0...`; no APP1 or Orientation tag was observed.
+- Parser unit tests 17/17 and fake runner control-flow fixture passed. Hosted AndroidTest, real Classifier, AUTO, Result and APK remain pending. Run #4222 at `a1c9c4ae` is historical FAIL.
+- Delivery Guard push attempt was blocked by stale Work source state; its failure snapshot encountered a binary patch UTF-8 decoder error. This state checkpoint advances the tracked implementation baseline to `db86f445e466b61349e615ffb90c3280b6d82ab1` for Admission and ordinary push.
+
+## 2026-11-26 — P0 V2 classifier and hosted AUTO checkpoint
+
+- Source `719b9de3549797742393a49835309d9c8f013e58` adds classifier native event trace, raw EXIF Orientation evidence, and a hosted API36 Home/Picker/AUTO/Result instrumentation case. The original HUAWEI-only case remains separately available.
+- Local parser/finalizer tests 28/28 PASS, frozen TFLite metadata Gate PASS, fake runner fault path PASS; real device inference and complete AUTO evidence are NOT_RUN for this source. Run #4223 at 86065bcf is historical once this candidate is pushed.
+
+## 2026-11-26 — P0 V2 API36 failure classification checkpoint
+
+- Source `044e266c5e452348425ec1dea1d016db69239e4b` adds case PID/time scoped Java, Native, Assertion, expected cleanup, timeout, and infrastructure classifications. Parser/finalizer 34/34 PASS and fake runner failure remains FAIL. AndroidTest is pending for this source.
+- Historical #4223 at 86065bcf: build succeeded, API36 smoke failed in 4m05s; artifact 15125829938 ZIP digest 0403a61d7da607fb7a7f9526d0db1e78738124c914c56f28f5c5f2bcd1f8fb75. GitHub API is denied by current network policy and public web omits download; cause NOT_CONFIRMED. #4224 at eb2db5e is still running.
+
+## 2026-11-27 — P0 V3 Run #4225 root-cause source checkpoint
+
+- Source `5db2ba710037c45951defe687075bd5b38f5a800` fixes AndroidTest asset/storage separation, fail-fast AUTO failure evidence, direct SlimSAM input hashing and phase timing, API36 4-core config, memory windows and independent A/B/C failure reporting.
+- Local 44 CI Python tests, fake runner failure path, classifier metadata gate and source diff checks PASS. Focused Kotlin receipt tests reported 28 PASS by implementation agent; hosted A/B/C, encoder 60s benchmark, exact-head CI and APK are PENDING.
+- Run #4225 at `d1e72403` failed; user supplied artifact ID 15134616720 and digest 47fd3ff89fea6bb7fa21375f19a9a1a51320398da45cc2f53bac834f3d3e9b7c. GitHub API artifact download is blocked in this workspace.
+
+## 2026-11-27 — P0 V3 exact-head delivery gate checkpoint
+
+- Source `162318f2b7f483a4622ff0da77e52b2c8a849057` adds a CI Release job gated on build and API36 A/B/C success, validates APK and Evidence hashes, and verifies published assets. No Release was created at this checkpoint.
+
+## 2026-11-27 — API36 resource discovery checkpoint
+
+- Run #4226 built APK from ea803384 but failed before runtime-result.json; API36 step lasted 47 seconds and early-failure evidence artifact 15161108722 was 3.54 KB. Root log inaccessible from current workspace.
+- Source `3df38dc15e0e36ae70db0276d5251dc46cd39784` discovers exactly one online emulator if ANDROID_SERIAL is unset and records resource-check failure in runtime-result. 46 CI Python tests, YAML parse and diff check PASS.
+- Local production :app:compileDebugKotlin PASS; application-core 79, recognition-ui 237, app 126 JVM tests PASS, 0 fail/skip. Local AndroidTest compile blocked on uncached AndroidX dependencies.
+
+## 2026-11-27 — API36 visible failure annotation checkpoint
+
+- Run #4228 at fc6cd91e: build PASS, API36 smoke failed in 2m10s before runtime-result; evidence artifact 15162193629 only 3.54 KB. A/B/C NOT_STARTED, Release skipped.
+- Source `ca67fdf96eea3ad128add3d957efefdfc1149809` emits GitHub error annotations for resource/startup/verdict failure and preserves original failure reason through summary finalizer. 46 CI Python tests, YAML parse and diff check PASS.
+
+## 2026-11-27 — API36 actual resource mismatch checkpoint
+
+- Run #4229 at 2501ec1e: build PASS, API36 failed before A/B/C. Public annotation: `ValueError: hw.cpu.ncore, vm.heapSize, guest online CPUs, guest dalvik.vm.heapsize`. Release skipped.
+- Source `5775f08ff9774b418201be517a487ce8863dc45b` configures both heap keys and explicit emulator `-cores 4 -memory 4096`, checks config and actual guest 4 cores/512m. 48 Python CI tests and YAML parse PASS.
+
+## 2026-11-27 — Android emulator runner resource inputs checkpoint
+
+- Run #4230 at 12f276e7: build PASS, actual guest CPU 4 PASS, but API36 rejected config `hw.cpu.ncore`, hardware `vm.heapSize`, guest `dalvik.vm.heapsize`; A/B/C NOT_STARTED.
+- Inspection of upstream `reactivecircus/android-emulator-runner@v2` shows default `cores: 2` and config append behavior. Source `66a8d4a99ccb76734efb58a05aefb21bc7ffbb54` sets documented `cores: 4`, `ram-size: 4096M`, `heap-size: 512M` inputs, normalizes units, and treats guest CPU/heap as authoritative. 48 CI tests PASS.
+
+## 2026-11-27 — API36 guest Dalvik heap checkpoint
+
+- Run #4231 at 6b4e8122: build PASS, config and actual guest 4 CPU/RAM PASS, but guest `dalvik.vm.heapsize` mismatched 512m; A/B/C NOT_STARTED and Release skipped.
+- Source `7fcddc1e09e6b7f45e99bf3b518d30a24768a96a` passes `-prop dalvik.vm.heapsize=512m` before emulator boot and reports observed heap on failure. No post-boot property mutation. 49 CI Python tests PASS.
+
+## 2026-11-27 — API36 AVD VM heap semantics checkpoint
+
+- Run #4232 at bc908a69: build PASS, AVD config 4 CPU/4096M/512M PASS, guest CPU/RAM PASS, but API36 system image sets `dalvik.vm.heapsize=576m`; A/B/C NOT_STARTED due conflated checker.
+- Source `6d2b844808e2ba422b190cbf96d3a871686b8f24` keeps 512M AVD VM heap mandatory and records actual 576m Dalvik property as separate observation; removes ineffective boot `-prop`. 50 CI Python tests PASS, including wrong AVD heap fail.
+
+## 2026-11-27 — API36 Run #4233 business evidence failure
+
+- Run `45928328121` at workflow HEAD `7db0c3f424d5a16cab62fbac42038ecd293d4430`: build and AVD health/config passed; API36 smoke ran 22m40s, exited 2, and exact-head enforcement failed with `BUSINESS_EVIDENCE_VALIDATION_DID_NOT_COMPLETE`.
+- Runtime artifact `15169320466` is 15.8 MB with ZIP SHA256 `672313504c2e430b1236fadee74120746480c8e0939b0ed2df3438c6044ce6f5`; GitHub artifact download is blocked by API egress, so Test A/B/C results, encoder timing, and memory evidence are NOT_CONFIRMED.
+- `failure_gate.py` recorded the failed API36 A/B/C run as attempt 1 for `BUSINESS_EVIDENCE_VALIDATION_DID_NOT_COMPLETE`. Per-case diagnostics are added to the next CI summary/error annotations; no runtime root cause is claimed.
+- Local `scripts/ci/tests/test_validate_recognition_result_api36_smoke.py`: 12/12 PASS. Exact-head hosted rerun and production/runtime fix remain pending.
+
+## 2026-11-27 — API36 per-case diagnostics source commit
+
+- Guarded source commit `6b61c50ce3d02f033635c54738d0ff868ef06599` adds Test A/B/C failure phase/reason/root cause/exception/log excerpts to the Actions Step Summary and error annotations; runtime verdict logic and deadlines are unchanged.
+- `python3 scripts/ci/tests/test_validate_recognition_result_api36_smoke.py`: 12/12 PASS.
+- Run #4233 remains a failure on older source `7db0c3f`; this commit only makes the next exact-head run diagnosable. State checkpoint, Admission, push, runtime rerun and production fix are pending.
+
+## 2026-11-27 — API36 workflow trigger marker correction
+
+- Push of state checkpoint `9e600f981aab2737b60d3d1eada85ecc0acb79c0` was remote-verified and created workflow run `45953428564`. Workflow source confirms `recognition-result-api36-smoke` runs only when the head commit message contains `[recognition-result-api36-smoke]`; this checkpoint omitted it, so A/B/C did not run.
+- Adding a state-only trigger checkpoint with the required marker. This does not change product source; exact-head runtime remains NOT_RUN on the diagnostic source until the marked run executes.
+
+## 2026-11-27 — API36 Run #4236 evidence recovery checkpoint
+
+- Exact workflow HEAD `20405b160cb2ed5c589f1485b4b54b316dbee15a` passed source-module JVM tests, Debug APK assembly, AndroidTest compilation, packaged classifier/asset checks, lint, Release Kotlin, KVM preflight, AVD resource validation, and APK hash checks.
+- API36 smoke ran 12m38s and exited 2; final enforcement reported `BUSINESS_EVIDENCE_VALIDATION_DID_NOT_COMPLETE`. Existing artifact `15179468061` is 15 MB, SHA-256 `7bf6046d7d39aa229deac8b9b4357c09c1065ff89bd29386d2785ed9a223b765`. A/B/C outcomes and SlimSAM timing are `NOT_CONFIRMED`; no runtime PASS is claimed.
+- `failure_gate.py` recorded this distinct source observation as attempt 2. A temporary, marker-guarded workflow will retrieve the existing artifact with repository `actions:read` and emit sanitized A/B/C, failure-phase, and SlimSAM timing details. No artifact re-upload is requested.
+- Post-commit Admission initially rejected recovery workflow commit `d335f227` because the Work source baseline still referenced `6b61c50`; the workflow file is a scoped change after that SHA. Recording a state-only checkpoint at `d335f227` and rerunning Admission before any push.
+
+- State recovery: Work `source_sha` and Project Master execution baseline now point to recovery workflow source `d335f227`; the next commit contains only branch-local state and build-log files. Work-state validation and full Admission will run against that committed checkpoint before any push.
+
+- Run 45961309057 recovered Run 45953790013 artifact 15179468061 (15 MB, ZIP SHA256 7bf6046d7d39aa229deac8b9b4357c09c1065ff89bd29386d2785ed9a223b765). API36 cases: Test A real Classifier PASS; Test B production reveal FAIL at attempt_timeout_ms=60000 with SLIMSAM_TIMEOUT and CLASSIFIER_RESULT_WITHOUT_MASK; Test C home-picker AUTO FAIL with `System photo picker did not open`. These establish case outcomes, but B stage latency breakdown and C picker-launch/package cause are not yet verified.
+- Workflow source 7f83ef43 extends the actions:read recovery job with artifact inventory and allowlisted identity-redacted timing, timeout, memory, and picker activity extraction; its fixture passes. Product runtime code remains unchanged during evidence localization.
+
+- Run 45962682916 completed the second retained-artifact download, but its public Actions page exposed the three case annotations and not the step-summary body. Workflow source 5f00d377 now publishes the allowlisted, identity-redacted file inventory, timing events and ActivityTaskManager picker launch records directly as bounded GitHub notices. Its fixture passes; no product code or runtime deadline changed.
+
+## 2026-11-27 — Run #4236 retained timing and picker root-cause extraction
+
+- Guarded source-only diagnostic workflow commit `d37da0be693fcd1992ccac88f9839f4081f8c99f` adds compact, identity-redacted annotations from the existing Run 4236 artifact. It does not change product code or rerun the API36 runtime. Local recovery fixture, YAML parse, and `git diff --check` passed.
+- Existing Test A/B/C outcomes remain A PASS, B FAIL (`SLIMSAM_TIMEOUT` at the shared 60,000ms deadline, `CLASSIFIER_RESULT_WITHOUT_MASK`), C FAIL (`System photo picker did not open`). Retrieved stage timings show Vision Encoder total `52,352.72ms`, native ONNX run `47,340.97ms`, output finite scan `3,772.17ms`, output tensor SHA `904.55ms`, and Decoder execution count `0`. This identifies the encoder/validation path as exhausting the shared attempt budget before mask decoding; it does not authorize extending the deadline.
+- Runtime `intraOpThreads` and Test C ActivityTaskManager action/component are still awaiting annotation readback. No product fix or API36 retry has been made. State-only checkpoint, Admission, and ordinary fast-forward push are next.
+
+## 2026-11-27 — Fish-Mask performance Work source lock
+
+- Started YUJIAN_FISH_MASK_DEMO_PERFORMANCE_PORT_AND_API36_5S_ACCEPTANCE_V1 from exact local and remote PR source 16464298cd7ab90737f6b636b2377a8c53a66794; refs/pull/346/head matches. Main remains 21295d95c3213acbe0da1de8557dfdab6ad20ce7; PR base fix/det-fish-v03-main-runtime-closure is 6ec43662ef76c6ffee8530148098649496ab7fb1. Merge base with Main is 03db3692669847084d7e48fc3128f85cbf832af9; local-only and remote-only commits are zero.
+- Model SHA256: Encoder cce23c7b2e5d4f330932738fb67ba518e04b0d99ccdd1cccd22a7da4e01f2971; Decoder cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2; Classifier 29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18; Detector 98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1. ORT 1.29.0; TFLite 2.16.1.
+- Exact-source API36 run 45978437133 ended fail-closed and uploaded artifact 15190004423 (15.8 MB, SHA256 a88c70a9b5fcef0586760c58612953f861d64b87a9d1850e623e608f0e441bab). Case-level results are NOT_CONFIRMED. Task-specific fixed-photo performance baseline is NOT_RUN.
+- Local environment: Java 21.0.13; Android SDK at /tmp/yujian-android-sdk; adb exists outside PATH; emulator binary and /dev/kvm are absent. Gradle wrapper default lock under /home/agent/.gradle is unavailable. No build or test ran during source lock.
+- Existing dirty checkout /workspace/Yujian_App_PR346 remains at 63dd7c0 with five tracked modifications and 69 untracked status entries; it was not edited.
+- Initial Admission passed static control-plane and sync checks but failed Work Execution State provenance: saved source d37da0be lagged product source 16464298cd7ab90737f6b636b2377a8c53a66794. This state-only checkpoint records the active Work; no production source changed.
+
+## 2026-11-29 — YUJIAN_API36_V34_HEAP_CONTRACT_AND_FULL_RUNTIME_ACCEPTANCE source lock
+
+- Remote PR #346 head: `8653a972e7a45dcf6dad6f28b9beda13bd54f0f5`; Main: `21295d95c3213acbe0da1de8557dfdab6ad20ce7`; public PR page reports Draft with no merge time.
+- Run #4256 passed Hosted KVM/build, then failed before instrumentation because the old gate expected effective `vm.heapSize=512` and observed AOSP-normalized `576`; no business test started.
+- V3.3 three-attempt stale-profile issue remains exhausted. The V3.4 user contract authorizes a separate correction of the requested/effective value semantics; distinct Work V2 guard check returned ALLOW_FIRST_ATTEMPT.
+- V3.4 runtime acceptance: NOT_RUN.
+
+## 2026-11-29 — V3.4 requested/effective heap evidence gate
+
+- Source commit `03f3261d984a30d721e143d4138f27de0140cbb1` separates requested `vm.heapSize=512` from the actual generated `hardware-qemu.ini` effective value `576`; it rejects missing/stale profiles and binds the resource report to profile/config hashes plus guest API, ABI, CPU, RAM and Dalvik properties.
+- Targeted checks passed locally: 24 AVD/resource tests, 3 evidence-package tests, 15 finalizer tests, smoke-runner harness, shell syntax, workflow YAML parse, and `git diff --check`.
+- Hosted Android build, exact-head resource gate, production instrumentation, four/five-photo inference, Decoder/Mask, Native Poison recovery, Result 13.5, evidence ZIP and Debug APK are still `NOT_RUN` pending push and GitHub Actions.
+- PR #346 remained Draft/Open/Unmerged at the last public metadata check; remote branch was still c8 at the last fetch. Main was `21295d95c3213acbe0da1de8557dfdab6ad20ce7`.
+
+## 2026-11-29 — PHOTO_FIRST_FRAME Gate order and API36 preflight repair
+
+- Re-fetched PR #346 branch `fix/26kf-path-boundary-and-fish-gate-v1`: remote and local source baseline was `075e4c35f8a50d4bcbfb5d66cec90879ff7093a0`; PR base remained `6ec43662ef76c6ffee8530148098649496ab7fb1`; Main remained `21295d95c3213acbe0da1de8557dfdab6ad20ce7`.
+- Root cause confirmed in production callers: pre-frame geometry was cached by the controller but `YujianApp.onProcessingPhotoSnapshot` still armed `PROCESSING_GEOMETRY` before the `PHOTO_FIRST_FRAME` receipt. Removed that ARM path. The Gate now starts only from the callback reached after `markPhotoFirstFrameCommitted` and accepted PFF receipt. `PHOTO_STABLE` requires PFF plus geometry; `ORB_WAKE` requires geometry plus accepted, identity-bound anchor. Early Anchor measurements are cached and committed only after ORB_WAKE arms its Gate.
+- Product source commit: `3616382fe718360a794fcfdd668259c983116fa9`. Gate-order test class contains G01-G26; the full `recognition-runtime:test --rerun-tasks` result is 101/101 PASS. Seven API36 Python suites total 99/99 PASS. The shell smoke harness passed its fail-closed negative-control checks; this is not runtime evidence and its AUTO_SMOKE_PASS remains false.
+- API36 preflight now retains Python/Bash emulator-version probe argv, return code, stdout/stderr, timeout, binary identity/hash, sanitized environment fingerprint, and partial AVD configuration data. Resource checks distinguish not-collected fields from mismatches and remain fail-closed. The actual cause of hosted `emulator -version` exit 127 is still NOT_CONFIRMED pending a new hosted run.
+- Local `:app:compileDebugKotlin`, APK packaging, AndroidTest compile, lint, Release Kotlin and API36 execution are NOT_RUN/BLOCKED because this workspace has no Android SDK, ADB, Emulator or KVM. No HUAWEI CMS-AL20 is attached; physical GPU pixel acceptance and five-round device acceptance are NOT_RUN.
+- No Main/base/PR ref was changed. The code commit is local; Work State checkpoint, ordinary fast-forward push to the existing PR branch and exact-head GitHub Actions inspection are pending.
+- Guard/status correction: the canonical Work remains `BLOCKED` because `45cd7ad706826f20c96e` has three failed attempts for `EFFECTIVE_VM_HEAP_MISMATCH_576_VS_512`. That symptom was not retried and its ledger was preserved. The separately authorized PHOTO_FIRST_FRAME order and emulator-probe diagnostics fixes have their own existing issue keys and local fix evidence; the hosted push remains necessary to validate those distinct fixes.
+
+## 2026-11-29 — PFF Gate ordering / exact-head Run #4261 result
+
+- Product source `3616382fe718360a794fcfdd668259c983116fa9` and state checkpoints were pushed by ordinary fast-forward to PR #346's existing branch. Exact workflow HEAD: `c6689a7cbee802d94ce30656e8e20ed8a1c7a4eb`; PR #346 remains Draft/Open/Unmerged; Main and PR base are unchanged.
+- Exact-head GitHub Actions Run #4261 (`46243981070`) passed `api36-kvm-preflight-primary` and `api36-kvm-preflight-summary`, then failed `Unit tests (all source modules)` in build job `141286998804`. The available public metadata does not identify the failed Gradle module/spec. The failure was recorded under `API36_EXACT_HEAD_UNIT_TEST_GATE / ALL_SOURCE_MODULE_UNIT_TEST_TASK_FAILED` as failure ID `749479d4edc22cc044bc`, first attempt. No source repair or same-gate retry is selected until the failure is localized.
+- After the aggregate failure, Camera runtime harness, AndroidTest APK compile, Release Kotlin compile, Debug APK assembly/upload and all APK delivery steps were skipped. The smoke job skipped runner KVM/resource validation, exact APK download/hash verification and production AUTO instrumentation. Its early-failure reporting/packaging steps failed; the run artifact table contains no runtime Evidence ZIP. No API36 business execution is claimed.
+- Run-page artifact metadata only: `YuJian-NH01-P01-P03-resource-package`, artifact `15302997104`, 19.6 MB, SHA-256 `57510ccc85b253b7e49a368d0398defc49bc90ac29c70082fd87dc228158b079` (resource package, not APK); `YuJian-compiler-diagnostics-c6689a7cbee802d94ce30656e8e20ed8a1c7a4eb`, artifact `15303830167`, 229 KB, SHA-256 `17dcb8d58f159496697453d3e2745dd0fd616543a4431375e9aeea009c244d84`; `api36-kvm-preflight-ubuntu-24.04-c6689a7cbee802d94ce30656e8e20ed8a1c7a4eb`, artifact `15302872399`, 1.23 KB, SHA-256 `5d3be85c271b24113076f3af3a186d995892b131bc627a14b347486c20553f6f`.
+- Diagnostic artifact contents could not be fetched: GitHub CLI has no authenticated session, public artifact download URLs returned 404, and `api.github.com` access is denied by the active network proxy. Do not infer the failing test or change code based on the aggregate step alone.
+- Local evidence remains: `recognition-runtime` 101/101 JVM tests PASS (G01-G26); seven API36 Python suites 99/99 PASS; smoke harness negative controls PASS. These are not full regression or runtime acceptance. Local Android SDK/ADB/Emulator/KVM and the HUAWEI CMS-AL20 are unavailable. Current-source AUTO, real Mask/Fish Path, GPU pixels, Result 13.5, five-cycle run, APK and runtime Evidence ZIP are NOT_RUN/NOT_DELIVERED.
+- Canonical Work remains BLOCKED by exhausted failure `45cd7ad706826f20c96e` (three recorded `EFFECTIVE_VM_HEAP_MISMATCH_576_VS_512` attempts); that symptom was not retried. Main and PR base are unchanged.
+
+
+## 2026-11-30 — Mainline baseline finalization checkpoint
+
+- Main code snapshot `cea24b53556fb1c83a65fda8b6da671a75dc68ad` is remotely verified and tagged as `yujian-mainline-baseline-2026-11-30`; the annotated tag peels to that code snapshot.
+- Control Plane Admission Run #1727 and exact-head Android CI Run #4265 passed. CI built and uploaded the Debug artifact, passed source-module JVM tests, AndroidTest APK compilation, packaged classifier/model checks, lint, and Release Kotlin compilation. Main’s workflow condition did not run API36 business smoke.
+- GitHub lists artifact `15357455158` at 187 MB with archive digest `2fdb75090366b4e78bedf0ead40d02d5124ee48390aba82e8dc9bb93e6c752aa`. This is not the APK inner digest. APK byte size and SHA256 are unverified because authenticated Actions artifact read access is unavailable.
+- PR #346 remains Draft/Open at unchanged head `38097b5c5a72beb4fe5d3f9a5a24e6d970e63336`. No comment or closure was performed because the session has no authenticated GitHub API write access. The source branch remains preserved.
+- API36 business runtime and HUAWEI device acceptance remain `NOT_RUN`; the overall Work is `BLOCKED` only on external APK readback and PR administration. Historical blockers and execution ledgers are retained.
+
+
+## 2026-11-30 — V2.4 R1 task registration and Main source lock
+
+- User canceled the prior standalone V2.4 request and authorized `YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1`; the complete attached contract is checked in byte-identically at `harness/task_contracts/YUJIAN_26KF_SYSTEM_LEVEL_ROOT_CAUSE_CROSS_LAYER_RECOVERY_V2_4_R1.md` (SHA-256 `173ae6c2df64fa3a4ebcd16722af5e6708653462ded4fa7472f87e93b9ee879a`).
+- Main/source lock: local and `origin/main` both began at `e57371bb0263c59ee1c997ff6e1a98a3b0829fe0` with a clean tracked worktree; the latest Mainline code snapshot remains `cea24b53556fb1c83a65fda8b6da671a75dc68ad`. The read-only PR source branch ref remains `38097b5c5a72beb4fe5d3f9a5a24e6d970e63336`. Current PR metadata could not be refreshed because `gh auth status` reports an invalid configured token and `api.github.com` CONNECT returned 403; no PR operation was attempted.
+- R1 task/feature/phase/contract/gate bindings were registered in the Main control plane at `d6e72f406898ff9a969a939d8a3476aeb7efc79e`. Feature Matrix, Phase/Task Machine, Unified Contract and Control Plane Registry validators passed. Unified Contract reports one existing open path gap for `recognition_result_v1:runtime` (old app path).
+- The prior Work snapshot is retained in the Work-state history field and the existing `execution_v2` ledger remains unchanged at 25 issues. Failure ID `45cd7ad706826f20c96e` was not retried.
+- Fresh Control Plane Admission is pending the Main Work-state checkpoint. No production code or tests have been changed or run for R1 yet.
+
+
+## 2026-11-30 — R1 Result Runtime contract path correction
+
+- Work-state validation exposed a real contract-binding failure: Feature Matrix and Unified Contract referenced the removed `app/.../RecognitionResultScreen.kt`, while current source is `recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt`. The failure was recorded as `1b6e4cafc2663e722bc9` under `G-CONTROL-PLANE-ADMISSION`; one attempt, no retry of unrelated issue IDs.
+- Corrected both authorities and refreshed Feature Matrix blob SHA in control-plane commit `12bd86de0663b8c7519cdc98acca4890bdf90012`. Feature Matrix, Phase/Task Machine, Unified Contract (0 open gaps), Control Plane Registry and diff checks passed. The failure's `FIX_VERIFIED` record is for the path correction only; fresh Admission awaits this state checkpoint.
+- No production source or product tests have been changed/run.
+
+## 2026-11-30 — V2.4 R1 product repair, exact-H1 local regression, and APK
+
+- Product source commit H1: `44bfec941a08003fa005b45457c442172a08112f`, parent `12bd86de0663b8c7519cdc98acca4890bdf90012`. Main only; PR #346 refs, Mainline base branches, and model binaries were not modified.
+- Implemented bounded/idempotent result handoff, P* expiry scheduling at WAITING_PSTAR_PATH using the existing shared Attempt deadline, serialized safe SlimSAM poison recovery from `awaitReady`, and safe classifier-generation rotation only after native return/no active run/confirmed session close. No model, schema, Gate/deadline, Stage, or visual timing constants changed.
+- Exact-H1 Gradle build/test sequence completed `BUILD SUCCESSFUL` in 4m36s: eight source-module JVM test tasks, Debug APK assemble, AndroidTest APK compilation for application-core/waterlight-renderer/recognition-ui/app, app debug lint, and app Release Kotlin compile.
+- JUnit XML totals: recognition-domain 8/8; recognition-runtime 101/101; application-core 120/120; waterlight-renderer 64/64; recognition-ui 238/238; recognition-result-components NO-SOURCE (0); recognition-result-ui 20/20; app 126/126. Total 677 passed, 0 failed, 0 errors, 0 skipped.
+- Additional local checks passed: module boundary graph, packaged APK assets, classifier real TFLite tensor binding, capture/presentation assets, launcher icon, and Orb runtime asset. CI bootstrap created the build-scoped model snapshot needed by package verification; the tracked snapshot was restored after APK packaging. Frozen classifier and detector hashes were unchanged.
+- Debug APK: `/workspace/Yujian_P0_V2_4_R1_debug.apk`; SHA256 `d5311ed03eb47554b191af76401e2538b09bba379b4735ce6ac6e8654d43cb2d`; size 200196265 bytes; package `com.yujian.ai.uiv2`; versionCode 6; versionName `2.3.3-orb-wake-v1.1-20261103`; embedded build SHA H1.
+- API36/device runtime remains NOT_RUN: no emulator binary/system image and no connected ADB device; no HUAWEI CMS-AL20. Therefore AUTO flow, real SlimSAM Decoder/Mask/FishPath/Result 13.5, GPU pixels, memory profiling, five-cycle stability, and runtime Evidence ZIP are not claimed. TFLite hard native termination is NOT_VERIFIED; Encoder memory root cause remains UNKNOWN.
+- GitHub Actions API read is blocked by invalid configured token and proxy HTTP 403. Exact-head remote CI status is not verified. Ordinary Main fast-forward push will be attempted after state/document checkpoint validation.
+- Report/control-plane checkpoint H2: `0687ccc093187eb1f29784d56a91498d9bacffb1`. H3 commits only the final Work-state source provenance (`source_sha=H2`); H1 remains the product-code/APK source SHA. Remote Main push and exact-head GitHub Actions readback are still unverified.
+- H3 state checkpoint `0d414579593c5975a1fef3e1ee3fa1147aa6c91f` was pushed by ordinary fast-forward. `git ls-remote` verified origin/main at H3 and read-only `refs/pull/346/head` stayed `38097b5c5a72beb4fe5d3f9a5a24e6d970e63336`. No force push or PR mutation.
+
+## 2026-12-10 — Aistudio independent control plane and Android environment admission
+
+- Aistudio source lock captured 514 original paths (507 additions, 7 tracked modifications). Backup manifest/archive/patch SHA-256 values and all per-path dispositions are recorded in `WORK_EXECUTION_STATE.json` and `harness/reports/AISTUDIO_SOURCE_LOCK_DISPOSITION_20261210.csv`. Dynamic Project/Work state was archived as history and rebuilt from Aistudio commits; Yujian_App remains an external static governance/design reference at `38e7230dfe6e5409c511bd41386d5f3af3cf0d56`.
+- Aistudio control-plane revision: `0777dca80f5a52438cb0b88da3d48565fd1c2ebc`; Main base at task start: `86ba5a89327c615932ba575184a2ab11aba789fe`. WorkBuddy R2.3 implementation source remains preserved in Aistudio history; no protected production component was modified for environment setup.
+- The unique Admission entrypoint passed on source checkpoint `6c04d914942a855b730b297c8ac6f1222277b450`. Final state checkpoint Admission is rerun on its exact Main SHA before delivery.
+- Environment verification: OpenJDK 21.0.13, Gradle 9.3.1, Android Platform 35, Build Tools 35.0.0, Platform Tools 37.0.3, accepted SDK licenses, and PyYAML 6.0.3. NDK/CMake are not required by Gradle configuration. Gradle dependency refresh passed.
+- Exact-source Gradle results on Aistudio SHA `6c04d914942a855b730b297c8ac6f1222277b450`: `projects` listed 8 modules; `test` passed 777 tests with 0 failures/errors/skips; `:app:lintDebug` passed with 40 warnings and 0 errors; Debug APK and AndroidTest APK compilation passed. APK digests and byte sizes are in `harness/reports/AISTUDIO_ENV_BUILD_READINESS_V1/BUILD_REPORT.md`.
+- API36 runtime is `NOT_RUN_INFRA_UNAVAILABLE` because `/dev/kvm` is absent. No TCG emulator or real-device execution was claimed. Huawei CMS-AL20 / Android 16 remains user-side evidence. The environment completion marker is `AISTUDIO_CODEX_ENV_BUILD_READY_DEVICE_RUNTIME_PENDING`; environment publication remains `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`.
+- Next executable Work is `YUJIAN_SLIMSAM_PERFORMANCE_CLOSURE_R2_3` (P8), to verify outstanding R2.3 performance/test/device evidence without repeating its completed implementation.
+
+## 2026-12-10 — Aistudio R2.4 Goal registered; Phase 0 locked
+
+- Active Work: `YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0` on Aistudio `main`. The complete user Goal is preserved at `harness/task_contracts/YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0.md`; it is registered in the existing P8 Phase/Task State Machine and Unified Contract. The prior R2.3 implementation remains the baseline and is not being reimplemented.
+- Source lock: clean Aistudio Main `8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8`; Git tree `c1ed87fc431f1a3217c67a40c435e2ff797ca3d3`; 1,845 tracked files. Reproducible archive SHA-256 `814f5b7c90a1c90ce4417426e4453fd0522bbcdceeef5cb834baaad27ce933e9`, tree-manifest SHA-256 `2c60f8cb3bacdb43f83b32eaabf799cf739f21cd11aea4bedca0f4ff43c01d83`. Lock report: `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/PHASE0_SOURCE_LOCK.md`.
+- Static task/control revision: `72a5a08df80a308f0cc8b9da0c33679e8c0d3601`. Registry, Phase/Task State Machine (90 tasks), and Unified Contract (90 bindings, 49 gates, 0 gaps) pass. Active Work state points to this real Aistudio commit and awaits the exact-head Admission after the state checkpoint.
+- Phase 0 environment observation: connected/running; JDK 21.0.13, Gradle 9.3.1, Android Platform 35, Build Tools 35.0.0, ADB 37.0.3, PyYAML 6.0.3; NDK/CMake not declared by current Gradle files; `/dev/kvm` absent. Cloud environment draft revision 4 is saved, but the live source version is still the previous published version. Publication remains `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`.
+- The historical source `86ba5a89327c615932ba575184a2ab11aba789fe` is present in Aistudio history. The specified historical APK and Evidence ZIP are unavailable in the checkout, attachments, and Git history. No historical APK/device execution is claimed; Phase 1 will use executable source/component reproduction and retain that boundary.
+- No product source or behavior changed before Phase 1. The next gate is executable F01–F04 failure reproduction; all production fixes remain behind that gate.
+
+- R2.4 exact-head Admission completed after the static revision and state checkpoint were pushed to Main. `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS` on checkpoint `0180c4c57f2dd87d51483f3f2a1686300b4d0031`, with Work source `72a5a08df80a308f0cc8b9da0c33679e8c0d3601`; Registry, Feature Matrix, Phase/Task, Unified Contract, Project Master, Work State, source SHA provenance, and control-plane revision provenance all passed. No Android product tests or product code changes preceded this gate. Phase 1 F01–F04 reproduction is now active.
+
+- Saved Cloud environment draft revision 5 and read it back. Its only repository is `pan277942135/Yujian_App_Aistudio` at verified Main `6d078a7a1dd4ed742d7e32c489ef8d2e6ac623c7`; the R2.4 Phase 1 startup instructions replace the stale R2.3 handoff. The update reports `requires_publish=true`. A fresh environment status still reports the prior published source version as both active and latest-published, so the new draft remains unapplied and user publication is pending.
+
+## 2026-12-10 — R2.4 exact-source host acceptance and device handoff
+
+- Product source C10: `b21a97f718ead46c38c58ca2a316ad34a5d3acc1`. F01 Result delivery, F02 Attempt-scoped Timing wiring, and F03 queued Native admission/lifecycle repairs are recorded in C10. The failure-first report retains three historical-source red test XMLs; those prove L2 production-source reproduction only. Original historical APK/Evidence ZIP and API36 Runtime are unavailable.
+- Exact C10 host build completed on JDK 21.0.13 / Gradle 9.3.1 / Android Platform 35 / Build-Tools 35.0.0. All 317 Gradle actions succeeded: 787 JVM tests passed, 0 failed/errors/skipped; Debug Lint has 40 warnings and 0 errors; Debug and AndroidTest APKs assembled. AndroidTest was compiled, not executed.
+- Debug APK is 172,199,112 bytes, SHA-256 `69e3261c3a8b2185a2f1f715a9b402a1f019654785b94a789644a5fcbd81d4ae`; signer verification passed. AndroidTest APK is 4,664,093 bytes, SHA-256 `20d7464dc02d56004f555fcad6f9f2fb381a235eae4f395adbf3491a81303c55`. Both are tied to product source C10; model hashes and detailed command evidence are in `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/SOFTWARE_ACCEPTANCE_REPORT.md`.
+- The ZIP acceptance test exercises the production event journal, Attempt store, route resolver, and ZIP writer with a synthetic fixture; it is not a live ORT capture. Native gate queue tests do not run ORT `Session.run()`. Full UI save/readback, live Result/Processing/Issue Timing export, actual performance/memory targets, and independent software acceptance remain unverified. Goal status is `PARTIAL`; no software closure or device pass is claimed.
+- `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/DEVICE_QA_RUNBOOK.md` prepares exact APK identity and user-side CMS-AL20 checks. `/dev/kvm` is absent; API36 Runtime is `NOT_RUN_INFRA_UNAVAILABLE` and no TCG run was attempted.
+- Project/Work state now points to product source C10 with status `BLOCKED` on production acceptance and user device evidence. This state-only checkpoint cites C10 as source; current exact-state Admission and Main push are pending.
+
+- State checkpoint `92e0ae4c78849874a960cab2abfbc358262a3e92` was pushed to Aistudio Main by ordinary fast-forward after the unique Admission entrypoint passed. Registry (6 layers/42 static files), Feature Matrix (15 features/20 journeys/22 routes), Phase/Task (10 phases/90 tasks), Unified Contract (90 bindings/49 gates/0 gaps), Project Master, Work state, source provenance, and control-plane revision provenance all passed. Product source remains `b21a97f718ead46c38c58ca2a316ad34a5d3acc1`; API36/device and R2.4 full software closure remain pending.
+
+
+## 2026-12-10 — R2.4 exact-source build, independent review, and Admission revalidation
+
+- Product source is `2925d0dd1d1d14e61083c1e365bcdea4d25ec148` on Aistudio Main; `git fetch origin main` confirmed local and remote Main matched before this state update. The seven-file product diff is recorded in the preceding product commit; protected SlimSAM/model, Detector/Classifier, Mask quality, FishPath, frozen visual and security paths were preserved.
+- Exact-source host gates: Gradle 9.3.1 / JDK 21.0.13; `projects` lists 8 modules; 790 unit tests passed (0 failures/errors/skipped); lint passed with 40 warnings and 0 errors; Debug and AndroidTest APK assembly passed. AndroidTest was compiled only.
+- Debug APK: 172476782 bytes, SHA-256 `bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a`. AndroidTest APK: 5219560 bytes, SHA-256 `cb1bf9e0ef62d572b26358981a0532b625191e88639d5b0709acfca22b7fc14e`. APK source identity and model package trace are in `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/exact_2925_build_and_apk_trace.log`; Debug APK v2 signature verification passed.
+- Android CI run `48635207890` passed for exact product source `2925d0dd1d1d14e61083c1e365bcdea4d25ec148`. Control-plane run `48635207960` failed because Work state still cited prior source `fd91c071b4bde3fb2bb4bf8ba4e5fe6efb1b283e`; local validator identified product changes after that stale `source_sha`. This checkpoint advances Work/Project state to `2925d0dd1d1d14e61083c1e365bcdea4d25ec148` and requires fresh local and exact-head Admission.
+- Independent read-only software review is recorded in `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/software/INDEPENDENT_SOFTWARE_REVIEW.md`: no concrete defect found in the reviewed diff; host software evidence accepted; production acceptance withheld pending live ZIP/ORT/runtime/device/performance/memory evidence. Synthetic ZIP tests and compiled-only AndroidTest do not satisfy those gates.
+- `/dev/kvm` is absent; API36 runtime and AndroidTest execution remain `NOT_RUN_INFRA_UNAVAILABLE`. Huawei CMS-AL20 / Android 16 QA is user-pending. Environment draft revision 9 remains unpublished; `ENVIRONMENT_PUBLISH_PENDING_USER_ACTION`. Goal remains `BLOCKED` / partial; no production closure claim.
+
+
+## 2026-12-10 — R2.4 local and exact-head Admission PASS
+
+- After advancing Project Master and Work `source_sha` to `2925d0dd1d1d14e61083c1e365bcdea4d25ec148`, `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS` on state checkpoint `ad13798aec938c3c0369d5b109166e70ec69c00a`. The retained output is `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/ci/CONTROL_PLANE_ADMISSION_2925.log`; Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, Project Master, Work State and provenance gates all passed.
+- GitHub exact-head `control-plane-admission` run `48640500025` completed `success` on `ad13798aec938c3c0369d5b109166e70ec69c00a`. The Single control-plane admission, Canonical main promotion regression and Work checkpoint/contract alias regression steps all passed. Run URL: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48640500025.
+- The product source remains `2925d0dd1d1d14e61083c1e365bcdea4d25ec148`; no product code changed in the state checkpoint. Work remains BLOCKED only for production Runtime/device acceptance and user publication. API36 remains `NOT_RUN_INFRA_UNAVAILABLE`; Huawei CMS-AL20 QA and original APK-matched Runtime Evidence ZIP are pending.
+
+## 2026-12-11 — R2.5 model gate blocked; coordinate regression completed
+
+- Continued existing Work `YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0` on Aistudio `main`; no new Work ID or long-term Goal was created. Starting remote Main was `cbd98ef658165fee4ea3d8cc0cac96fbf46b7583`; product source commit is `ba117c58d278c4979d9e6c550a88f90cb36b9817`.
+- Resolved the existing Work binding in `harness/UNIFIED_CONTRACT_REGISTRY.yaml`: R2.4 production closure, Recognition Flow/Result, SlimSAM performance, Android SlimSAM pixel segmentation, Runtime Harness, State/Evidence Provenance, and the registered R2.4 gate. The R2.5 continuation adds no new task binding or control-plane architecture.
+- Reviewed Fishial's FPN + ResNet18 fish segmentation candidate at upstream commit `f43074efba44a7c833457d0ecf2b96a403e8283d`. The GitHub repository is MIT and its README links to a 416-input TorchScript checkpoint hosted on Google Cloud, but it does not explicitly grant use rights for that external weight or its training data. Android inference and held-out catch-photo behavior are unverified; the model was not downloaded or admitted. Aistudio has no registered licensed fish-photo/mask training corpus or 30-photo held-out set. Model state is `MODEL_BLOCKED`.
+- Removed the BBox superellipse generator that emitted a fixed `READY/GOOD` Mask and `0.85` IoU without image inference. The optional fast path now requires `modelAvailable == true`; that gate is false and absence returns `FAST_MODEL_UNAVAILABLE`. SlimSAM and Result contracts were not changed.
+- Added pure 256×256 aspect-preserving ROI letterbox geometry and tests for portrait/landscape transforms, odd padding, edge clipping, invalid ROIs, padding rejection, and round trips. This does not implement model preprocessing or inference.
+- Exact-source verification: `./gradlew test :app:lintDebug --console=plain` passed 791 tests (0 failures/errors/skipped); lint reported 40 warnings and 0 errors. Targeted `application-core` and `recognition-ui` unit-test tasks also passed.
+- R2.4 Debug APK and AndroidTest APK were preserved in `/tmp/aistudio-r2_4-preserved/`; byte sizes and SHA-256 values match the existing R2.4 evidence. Debug signer SHA-256 is `dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0`. No R2.5 APK assembly or device runtime was run. The R2.4 report tree still contains no original Runtime Evidence ZIP, so its Huawei QA remains open.
+- R2.5 remains BLOCKED on explicit weight/data rights or an authorized corpus/training resources and at least 30 disjoint catch photos. API36 remains `NOT_RUN_INFRA_UNAVAILABLE`; keep the experimental route off and do not issue an R2.5 candidate APK.
+- After the R2.5 product/state checkpoint, `python scripts/validate_control_plane_admission.py` passed on checkpoint `36e845af93cd021a0f7f7b7a9e41b89e07d99eaf`: Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, Project Master, Work State, source provenance, and control-plane revision provenance all passed. Exact-head GitHub Admission and Android CI await the ordinary Main push.
+- Ordinary push advanced Aistudio Main to state checkpoint `3cbb4dc99269ae12876963bd246c1a2377296615`; remote `git ls-remote` matched it. Local Admission passed on that checkpoint. GitHub exact-head Control Plane Admission run `48703388930` succeeded. Android CI run `48703389006` also succeeded on the same head, including unit tests, AndroidTest compilation, debug build, packaging checks, lint, and Release Kotlin compilation; all API36/physical-runtime jobs were skipped.
+- The existing Android CI workflow automatically assembled and uploaded its normal Debug APK artifact after the Main push. It is an automated build artifact, not a fish-model-qualified R2.5 candidate: the model/license/held-out gates remain blocked. The artifact was not downloaded, inspected as a candidate, or delivered. The separately preserved R2.4 APK remains the only APK retained for device QA.
+
+## 2026-12-11 — R2.5 SlimSAM Mask coarse FishPath business integration
+
+- Continued the existing `YUJIAN_AISTUDIO_P0_R2_4_AUTONOMOUS_PRODUCTION_CLOSURE_V2_0` Work on Aistudio Main; no new Work or Goal was created. Product source commit: `bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`, parent Main `26bdaab0ec752ca6753b942cf771fe8779c8c3d0`.
+- Added an optional closed coarse FishPath derived only from the same accepted SlimSAM Mask. It is bound to session/attempt/image/photo SHA/Mask SHA and active deadline, runs asynchronously, rejects Mask foreground at the photo edge, and cannot gate Result. Invalid, absent, expired, or stale input skips drawing. Detector, Classifier, SlimSAM weights/quality gate, existing precise FishPath, Result implementation, Orb, and waterlight were unchanged.
+- Exact-source command with `SOURCE_SHA=bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`: `./gradlew test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --console=plain` returned `BUILD SUCCESSFUL`; 795 JVM tests passed, 0 failures/errors/skips; lint had 40 warnings and 0 errors; Debug and AndroidTest APK packaging passed. AndroidTest was compiled only.
+- Targeted host Result/Mask regressions passed for untrusted Mask routing, Mask-free direct Result mode, interactive direct Result delivery, invalid/edge-truncated Mask rejection, and stale attempt binding. These checks do not prove the device App flow.
+- Debug APK source is embedded as `bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`: 172,709,747 bytes, SHA-256 `462a0a066fb22b328f1ac789107a685e7152de44e0756b46c9f94171ede0ba1d`; Android Debug certificate SHA-256 `dba629e10c963cb6791c79eb4dfbb5fb5ef103fcea99d4542fcb175d91d48df0`. AndroidTest APK is 5,222,378 bytes, SHA-256 `4b9047fc35b7f8aae2db8d0882a80a2dd31853a227f7959f080e7657501048a4`. Deliverables are under `/workspace/aistudio-delivery/`.
+- `bf254a7fba84b5e7858a5ecbb76f7f645a093ac1b32b9f98bd49c0666582cc3a` R2.4 Debug APK (172,476,782 bytes) remains separately preserved and hash-verified.
+- Current `adb devices -l` is empty; `/dev/kvm` and `/dev/bus/usb` are absent. No photo was processed through the real App entry; no contour screenshot or production Evidence ZIP exists. Mark `DEVICE_QA_PENDING`. The AndroidTest flow was updated to require a visible coarse contour before Result and to click/open the production ZIP after Result save/readback, but it is compiled only.
+- The R2.5 business APK consumes SlimSAM Mask and is not a lightweight-model speedup build. No Fishial weights were used and no new model was trained; lightweight-model speedup remains `NOT_IMPLEMENTED_NOT_VALIDATED` with its model/data gate separate from the business path.
+- Detailed report: `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/SLIMSAM_MASK_COARSE_FISHPATH_BUSINESS.md`. Next executable action is Huawei CMS-AL20 / Android 16 App-entry validation, including positive Mask, Mask-unavailable Result, save/readback, and opening the same-Attempt production ZIP.
+
+
+## 2026-12-11 — R2.5 exact-head Main CI 与设备派发回读
+
+- Main source / state head at verification: `f9346711b33baa26e5b798823116a1ca6c1ecfaa`. Product source remains `bc500518e29a1ebdb4d9ea1657c7c1b7b4c8faa0`; the later commits in that tree are state/report-only.
+- `python scripts/validate_control_plane_admission.py` returned `CONTROL_PLANE_ADMISSION=PASS` on `f9346711b33baa26e5b798823116a1ca6c1ecfaa`; the captured output is `harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/r2_5/CONTROL_PLANE_ADMISSION_f9346711b33baa26e5b798823116a1ca6c1ecfaa.log`. GitHub control-plane run `48715113760` and Android CI run `48715113693` both completed `success` on the same SHA.
+- Android CI passed full source-module unit tests, AndroidTest compilation, Debug packaging, Lint and Release Kotlin compile. Physical/API36 jobs on this push run were skipped.
+- The three exact-head workflow_dispatch build runs `48715141208`, `48719203274` and `48721325631` all completed their build job successfully. Their `recognition-result-handoff-api36-physical` job was `skipped` each time; no physical runner test or runtime ZIP was produced. The container still has no ADB device, KVM or USB node. This remains `DEVICE_QA_PENDING`, not device PASS.
+
+## 2026-12-12 — KF00 Admission scope classification and task registration
+
+- Main baseline: `e8b05e5bf2bd95bdae74bba3d816eb68aefeaf0c`. KF00 is registered as the current P3 task; KF01 remains unregistered. Static control-plane revision: `ff46dd97464e03e78b6930fdc8c2dcbd2c32fb2d`.
+- Unified Contract reported 42 local-reference gaps. All 42 resolve to 16 files present in Main; the cause was sparse checkout. Classification: 0 KF00-required, 42 KF00-non-required for this asset correction (2 valid NH01 historical-source references; 40 other-feature/route references), and 0 invalid/missing Main paths.
+- All seven project blockers were reviewed and retained unchanged in `PROJECT_MASTER_STATE.yaml`; they concern Android runtime/environment, historical evidence, R2.4/R2.5 acceptance or model rights, outside KF00 static asset admission.
+- The state checkpoint points to the real control-plane source revision and preserves the previous R2.5 pointer and evidence. Admission is pending; no KF00 design files were edited.
+
+
+## 2026-12-12 — KF00 exact-head Admission PASS
+
+- Local `python scripts/validate_control_plane_admission.py`: `CONTROL_PLANE_ADMISSION=PASS` on `901f5c2d3eb91bb972ba52cb3d9d07feda090510`.
+- GitHub control-plane admission run [48993311880](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/48993311880) completed `success` on the same exact Main SHA.
+- Work State now points to the KF00 design asset execution stage. The project-wide seven-blocker list remains unchanged; no design file was modified before the Admission gate passed.
+
+
+## 2026-12-13 — KF00 V2.1 asset gates and post-execution Admission
+
+- KF00 asset commit `f88fafd3701afcf1834212d6ab588766d77f17ea` is the current local and GitHub Main SHA; parent execution baseline was `9b803e59dfc107c1da6f676346386dbe48b01dc1`.
+- `python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py` returned `KF00_VERIFY=PASS`: legacy active references 0; NH07 master/runtime hashes match; Python and SVG sources agree; avatar state and FishRecord/Orb contracts pass; frozen background variants 5; responsive previews 8; complete checksum set 42 files.
+- KF00 G01–G11 asset and delivery evidence is recorded in `WORK_EXECUTION_STATE.json`. No Android production code, APK, KF01 asset, user photo, or project blocker changed.
+- The previous pre-execution Admission remains as history. The current exact-head Admission is pending a new state checkpoint because the asset commit changed paths after the previous `source_sha`. KF01 remains unregistered until that post-asset Admission returns PASS.
+
+
+## 2026-12-13 — KF00 post-asset Admission PASS and audit-log recovery
+
+- Exact Main checkpoint `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d` passed `python scripts/validate_control_plane_admission.py`: Registry, Feature Matrix, Phase/Task State Machine, Unified Contract, Project Master State, Work Execution State, source provenance and control-plane revision provenance all PASS. The seven unrelated project blockers remain unchanged. KF00 is recorded PASS; KF01 is still not registered and no KF01 assets were edited.
+- During state delivery, commit `9c1b1e4f86778de2b1ce1f8a1edda737c6fdb581` briefly contained a truncated build log. It was detected from the commit diff; the full file was restored from the preserved local stash and delivered by fast-forward commit `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d`. The restored blob matches the preserved copy; the diff from the prior KF00 Main source is only this task's appended audit lines. No history was rewritten. Admission was rerun after restoration and passed.
+- GitHub plugin query returned no hosted workflow run for checkpoint `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d`; no hosted exact-head run is claimed.
+
+
+## 2026-12-13 — KF01 formal task registration; Admission pending
+
+- KF00 completed with asset commit `f88fafd3701afcf1834212d6ab588766d77f17ea`, final state `52b04ad27cebd5d8d2dbc22b11d726ed245db06f`, and post-asset Admission PASS at `5798afe2a8bd0aedff34eee1e7dd12b6d4af232d`.
+- Registered `YUJIAN_KF01_CAMERA_LAYERED_ASSET_RESPONSIVE_DELIVERY_V1` in P3 and its Unified Contract binding. Task count is 92. The task depends on KF00; contracts bind the existing recognition flow, CameraX runtime handoff, responsive standard, shared Orb, and state provenance. Feature Matrix stayed unchanged because its existing recognition flow already includes the Capture surface and identify route.
+- Registration commit `ccaa19c50b2997352a181e64ffc25b5672bd2c87`; Unified Contract synchronization metadata commit / current control-plane baseline `f8ee2811f3e8981b07149f86cd93163fd2be334d`. The exact user task attachment SHA-256 is `1c1dced6016db471e3aa3d12ed734799b551b2bfbb9297a25465fa815fa63815d`.
+- Frozen Library source identities were verified before admission: KF01 V2.3 master SHA `ed53faec1441e63fc417695eb8a6813e3b8cc7ec67dff47dfdb425828328cd8c`; Camera Runtime reference SHA `4d10908b2215a24b1bf3098a67576e223e6891a37705c7d95840c58332b809a9` (tab in original filename preserved). Both matched the specified dimensions and hashes. This is source audit only; no KF01 target asset was edited.
+- The seven project blockers remain unchanged. KF01 Admission is pending; execution and asset modifications remain gated.
+
+
+## 2026-12-13 — KF01 Admission PASS; design asset execution authorized
+
+- Exact Main checkpoint `1d3b9630f6bcc71148602f8405b285ecb41eed89` passed the full local Admission entrypoint. Work source/control-plane revision is `f8ee2811f3e8981b07149f86cd93163fd2be334d`; registry has 92 tasks and Unified Contract has 0 structural errors/open gaps. Seven project blockers are preserved.
+- GitHub plugin returned no hosted workflow run for this state SHA; hosted exact-head CI is NOT_RUN and is not claimed.
+- KF01 asset execution is now active. The freeze master and Camera Runtime image have exact SHA/dimension verification. No Android production page/CameraX code, model, database, backend, APK, or KF00 asset is changed by this stage.
+
+
+## 2026-12-13 — KF01 V2.3 asset delivery and post-asset Admission checkpoint
+
+- KF01 asset Main commit `4c4d660e703e1a679668dda1adb8171a92e8d5a5`; the local branch fast-forwarded to the same SHA. The Kf01 package is `design/high-fidelity/kf01-camera-v1.0/` and includes editable SVG, source manifest, Android/CameraX handoff, one master preview, eight responsive previews, six audit reports, deterministic renderer and verifier.
 - `PYTHONDONTWRITEBYTECODE=1 python design/high-fidelity/kf01-camera-v1.0/tools/verify_assets.py` returned `KF01_VERIFY=PASS source_hashes=6 svg_files=5 responsive=8 repeatability=PASS sha256_files=42`. Renderer returned `KF01_RENDER=PASS previews=9 scale=3x`. The complete archive SHA256 is `12e97cfa70ce1e97c4ab5f00def5657571eda60cb69f3405392dc7b1b43beb6c` (21,699,236 bytes); GitHub plugin request size is limited to 16 MiB, so Main contains three binary parts and a reconstruction/hash manifest. Their concatenation was verified byte-for-byte against the full ZIP.
 - Scope checks: no Android production code changed, no APK built, no CameraX/device runtime acceptance claimed, and the seven global project blockers remain unchanged.
 - The first auto `control-plane-admission` run on the asset commit (`49006094594`) failed because the previous Work `source_sha=f8ee2811f3e8981b07149f86cd93163fd2be334d` predated the KF01 design files; static registry/feature/task/unified validators and the KF01 asset verifier themselves passed. `Android CI` run `49006094683` remained in progress at log time. The Work and Project baseline is advanced in this checkpoint; post-asset Admission remains pending until the new exact-head run completes.
@@ -545,3 +1015,12 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 - Upstream MediaPipe v1.3.0 release notes and setup docs require API 28 due to the native JNI libraries. Source commit `0a46ef2c1a3493f3ccf1b30a0b1b4d1541363d27` keeps app `minSdk=24` and adds a package-only `tools:overrideLibrary` for this still-inert candidate. It does not enable MagicTouch below API 28. Before production routing, runtime loading/creation must be guarded to API 28+ and API 24–27 must retain SlimSAM.
 - ChatGPT static source review: PASS for the narrow manifest change and explicit API boundary. Local `git diff --check`, Lake Glass packaging verifier, model materialization and exact model SHA/member/license verifier: PASS. Local Gradle manifest merge: NOT RUN because the wrapper could not download Gradle 9.3.1 (`Network is unreachable`). Hosted exact-head Admission and Android CI are pending the synchronized state checkpoint.
 - Work V1.3 remains software-closed at R04 (`f1083f3`, Android CI `49311114216` PASS); its API36 runtime was skipped and its one Huawei CMS-AL20 acceptance remains deferred until MagicTouch software closure. Round 02 has not started; six-second performance remains unproven.
+
+## 2026-12-15 — MagicTouch Round 01 API 24 packaging fix and local verification
+
+- Restored the truncated `WORK_EXECUTION_STATE.json` and `harness/build-log.md` from the intact source history while preserving the visible 8917 checkpoint updates. On the recovered 8917 baseline, Work State and Project Master validators passed; `PROJECT_MASTER_STATE.yaml` remains unchanged. After the isolated code commit, the Main-owned Work validator reports the expected source-pointer drift on this non-Main branch, so canonical Main pointers and Admission were not rewritten or spoofed. The Round 01 source fix is isolated on `codex/magictouch-handoff`.
+- Source commit `d4ba83c7d82e50bc68d5ef03a7a71632314edb2c` adds the package-only manifest override for `com.google.mediapipe.tasks.vision` and transitive `com.google.mediapipe.tasks.core`, whose AAR declares minSdk 28 and contains JNI libraries. App minSdk remains 24. MagicTouch remains disabled and SlimSAM remains the production segmentation path; no API 24–27 runtime route was changed.
+- Local checks on the source: `./gradlew test` passed 813 tests across 151 suites with 0 failures/errors/skips; `:app:lintDebug`, `:app:assembleDebug`, and `:app:assembleDebugAndroidTest` passed. AndroidTest was compiled only, not executed on a device. Control-plane Work and Project Master validators, JSON parsing, and `git diff --check` pass.
+- Workflow-equivalent recognition-asset bootstrap regenerated the local classifier snapshot, then the packaged APK checks passed: recognition assets, real TFLite tensor binding, and MagicTouch model identity. The `.task` asset is ZIP_STORED, 30,525,312 bytes, SHA-256 `38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03`. The APK remains minSdk 24 / targetSdk 35 and includes seven ARM64 shared libraries, including `libmediapipe_tasks_jni.so`.
+- Local Debug APK: `app/build/outputs/apk/debug/app-debug.apk`, 279,813,590 bytes, SHA-256 `b19442cfc2661efe2405c4b37960c89d166c70a856a802b58103f611e4f6f6b2`. AndroidTest APK compilation succeeded. `/dev/kvm` is unavailable; API36 runtime and device acceptance were not run.
+- Exact-head hosted Android CI is pending on the branch-local state checkpoint. Round 02 remains NOT_STARTED; the six-second performance target and Huawei acceptance are not claimed.
