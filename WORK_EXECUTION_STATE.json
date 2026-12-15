@@ -2855,17 +2855,18 @@
       "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
       "phase": "P6",
       "status": "RUNNING",
-      "stage": "ROUND_01_API24_PACKAGE_OVERRIDE_LOCAL_PASS_EXACT_CI_PENDING",
+      "stage": "ROUND_01_BUILD_CI_PASS_API28_RUNTIME_CLASSIFICATION_FAILURE_REVIEW_PENDING",
       "source_sha": "d4ba83c7d82e50bc68d5ef03a7a71632314edb2c",
       "control_plane_revision": "27d0578150f60c587903301dcc4f61df6d980618",
       "base_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-      "checkpoint_updated_at": "2026-12-15T03:27:49Z",
-      "next_action": "Push the recovery and source checkpoint only to codex/magictouch-handoff; dispatch exact-head Android CI with runtime parity, KF00 visual runtime, recognition handoff and API36 KVM preflight disabled. Record the result and stop after Round 01; do not start Round 02.",
+      "checkpoint_updated_at": "2026-12-15T04:45:46Z",
+      "next_action": "Review the six required API28 runtime-gate classifications using the GitHub Actions evidence when accessible; preserve minSdk 24 and the disabled MagicTouch route. Keep Round 02 NOT_STARTED until Round 01 runtime evidence is understood.",
       "dependencies": [
         "YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1"
       ],
       "blockers": [
-        "ROUND_01_EXACT_HEAD_ANDROID_CI_PENDING"
+        "SIX_REQUIRED_API28_RUNTIME_GATES_FAILED_CLASSIFICATION_DETAILS_PENDING_REVIEW",
+        "GITHUB_ACTIONS_ARTIFACT_AND_JOB_LOG_FETCH_RETURNED_HTTP_403"
       ],
       "current_work": {
         "id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
@@ -2873,7 +2874,7 @@
         "task_id": "YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1",
         "exact_head": "d4ba83c7d82e50bc68d5ef03a7a71632314edb2c",
         "status": "RUNNING",
-        "stage": "ROUND_01_API24_PACKAGE_OVERRIDE_LOCAL_PASS_EXACT_CI_PENDING"
+        "stage": "ROUND_01_BUILD_CI_PASS_API28_RUNTIME_CLASSIFICATION_FAILURE_REVIEW_PENDING"
       },
       "requested_task_title": "DB｜MagicTouch V2 × SlimSAM 生产分割引擎替代 × Detector Prompt 联动 × 六秒识鱼闭环 Goal V1.1",
       "goal_registration": {
@@ -2913,7 +2914,7 @@
         "benchmark_repository": "pan277942135/Fish-Segmentation-Benchmark-Demo",
         "benchmark_baseline_sha": "31353b716d344d316e1a25371cac418b7a719c4d",
         "round_01": {
-          "status": "LOCAL_VALIDATION_PASS_EXACT_HEAD_CI_PENDING",
+          "status": "LOCAL_VALIDATION_AND_CI_BUILD_PASS_API28_RUNTIME_CLASSIFICATION_REVIEW_PENDING",
           "source_sha": "d4ba83c7d82e50bc68d5ef03a7a71632314edb2c",
           "report": "harness/reports/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1/round_01/ROUND_01_SOURCE_MODEL_LICENSE_AUDIT.md",
           "model_asset_sha256": "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03",
@@ -2923,7 +2924,7 @@
           "source_model_sha_and_contract": "PASS",
           "license_notice_and_dependency": "PASS",
           "chatgpt_source_review": "PASS_STATIC_SOURCE_REVIEW_API_COMPATIBILITY_BOUNDARY",
-          "android_ci": "PENDING_EXACT_HEAD_CI_DISPATCH",
+          "android_ci": "OVERALL_WORKFLOW_FAIL; BUILD_JOB_PASS; SIX_REQUIRED_API28_RUNTIME_GATE_CLASSIFICATIONS_FAILED",
           "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE_NO_KVM",
           "huawei_acceptance": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE",
           "production_route": "UNCHANGED_SLIMSAM_AUTHORITATIVE_MAGIC_TOUCH_DISABLED",
@@ -2932,7 +2933,7 @@
           "prior_android_ci_result": "FAIL_GRADLE_KOTLIN_DSL_UNRESOLVED_JAVA_NIO",
           "prior_android_ci_head_sha": "aeabbc446aef67e01dace3d9431d2e640938ff15",
           "license_layout_fix_source_sha": "8cd03361fa32267c86b89a703520fc8562e27854",
-          "android_ci_head_sha": "PENDING_STATE_CHECKPOINT",
+          "android_ci_head_sha": "58f7b04ec181995d5d8888bf766419299b32c9c3",
           "gradle_dsl_fix_source_sha": "bb5d19372a2898dbe8be5b3966f2068f16e71286",
           "app_min_sdk": 24,
           "mediapipe_tasks_vision_min_sdk": 28,
@@ -2966,7 +2967,58 @@
             "zip_method": "STORED"
           },
           "arm64_native_packaging": "PASS_7_SO_INCLUDING_MEDIAPIPE_TASKS_JNI",
-          "round_02": "NOT_STARTED"
+          "round_02": "NOT_STARTED",
+          "android_ci_run_id": 49455430546,
+          "android_ci_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49455430546",
+          "android_ci_checkpoint_sha": "58f7b04ec181995d5d8888bf766419299b32c9c3",
+          "android_ci_code_source_sha": "d4ba83c7d82e50bc68d5ef03a7a71632314edb2c",
+          "workflow_dispatch_inputs": {
+            "run_runtime_parity": false,
+            "run_kf00_visual_runtime": false,
+            "runtime_backend": "github-hosted",
+            "run_recognition_result_handoff": false,
+            "api36_kvm_preflight_only": false
+          },
+          "ci_build_job": "PASS: source/runtime asset contracts; recognition bootstrap and classifier tensor-binding; source-module unit tests; Camera runtime harness contract tests; Debug APK assembly; AndroidTest APK compilation; packaged launcher/recognition/MagicTouch/tensor-binding/rasters/AI Orb/model-trace checks; Android lint; Release Kotlin compilation; artifact staging and uploads.",
+          "api28_required_runtime_gate_results": {
+            "normal-home-v1": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding emulator setup, APK Pair checks, unified harness, and runtime artifact upload succeeded.",
+            "recognition-frozen": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding unified harness succeeded.",
+            "camera-runtime-v1": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding unified harness succeeded.",
+            "empty-home-v2": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding unified harness succeeded.",
+            "login-v2": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding unified harness succeeded.",
+            "fish-guide-v1": "FAIL_RUNTIME_GATE_CLASSIFICATION; preceding unified harness succeeded.",
+            "data-sanitization": "PASS"
+          },
+          "optional_and_deferred_runtime_jobs": {
+            "runtime-parity": "DISPATCH_INPUT_FALSE; optional job steps skipped.",
+            "gemini-home-v2": "DISPATCH_INPUT_FALSE; optional job steps skipped.",
+            "api36_preflight_and_runtime": "SKIPPED_BY_DISPATCH_INPUTS",
+            "physical_device_handoff": "SKIPPED; no physical device execution claimed"
+          },
+          "runtime_gate_report_access": "The runtime evidence artifacts and failure-detail job logs were created, but gh run download and gh run view --log --job returned HTTP 403 from GitHub hosted artifact/log endpoints. Exact runtime_gate_result classifications and failure details are unavailable in this workspace; no underlying app behavior failure is inferred.",
+          "ci_artifacts": {
+            "runtime_apk_pair": {
+              "artifact_id": "16842046501",
+              "name": "YuJian-runtime-apks-58f7b04ec181995d5d8888bf766419299b32c9c3-MODEL_CROP_M1_v0.2"
+            },
+            "debug_apk": {
+              "artifact_id": "16842270688",
+              "name": "YuJian-debug-58f7b04ec181995d5d8888bf766419299b32c9c3-MODEL_CROP_M1_v0.2"
+            },
+            "compiler_diagnostics": {
+              "artifact_id": "16842296480",
+              "name": "YuJian-compiler-diagnostics-58f7b04ec181995d5d8888bf766419299b32c9c3"
+            },
+            "runtime_evidence_ids": {
+              "normal-home-v1": "16841227916",
+              "recognition-frozen": "16842184989",
+              "camera-runtime-v1": "16841413954",
+              "empty-home-v2": "16843925149",
+              "login-v2": "16843825871",
+              "data-sanitization": "16843662524",
+              "fish-guide-v1": "16844646577"
+            }
+          }
         },
         "six_second_target": "NOT_PROVEN",
         "api36_runtime": "NOT_RUN",
