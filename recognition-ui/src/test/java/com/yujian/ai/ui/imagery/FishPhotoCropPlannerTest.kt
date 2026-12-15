@@ -121,7 +121,7 @@ class FishPhotoCropPlannerTest {
         )
         val crop = requireNotNull(plan.cropRect)
         val fish = requireNotNull(plan.orientedBoundingBox)
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, plan.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, plan.mode)
         assertTrue(crop.contains(fish))
         assertTrue(crop.left >= 0f && crop.top >= 0f)
         assertTrue(crop.right <= 1200f && crop.bottom <= 900f)
@@ -153,7 +153,7 @@ class FishPhotoCropPlannerTest {
             val crop = requireNotNull(plan.cropRect) { "${fixture.name} unexpectedly used ${plan.fallbackReason}" }
             val fish = requireNotNull(plan.orientedBoundingBox)
 
-            assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, plan.mode)
+            assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, plan.mode)
             assertTrue("${fixture.name} BBox must be fully retained", crop.contains(fish))
             assertTrue(crop.left >= 0f && crop.top >= 0f)
             assertTrue(crop.right <= fixture.width && crop.bottom <= fixture.height)
@@ -228,7 +228,7 @@ class FishPhotoCropPlannerTest {
             2f,
             FishPhotoBoundingBox(NormalizedFishBox(0.1f, 0f, 0.55f, 0.6f), 0.9f),
         )
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, impossible.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, impossible.mode)
         assertNull(impossible.cropRect)
         assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, impossible.fallbackReason)
         assertEquals(listOf(12, 8, 4, 0), impossible.attemptedMarginLevels)
@@ -257,7 +257,7 @@ class FishPhotoCropPlannerTest {
             boundingBox = detection,
             displayConfidenceThreshold = 0.55f,
         )
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, configured.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, configured.mode)
         assertTrue(configured.retainsWholeBoundingBox)
     }
 
@@ -271,7 +271,7 @@ class FishPhotoCropPlannerTest {
             allowSubjectCrop = false,
         )
 
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, plan.mode)
+        assertEquals(FishPhotoDisplayMode.FALLBACK_SAFE_FUSION, plan.mode)
         assertEquals(FishPhotoFallbackReason.CROPPING_DISABLED, plan.fallbackReason)
         assertNull(plan.cropRect)
     }
@@ -301,7 +301,7 @@ class FishPhotoCropPlannerTest {
         assertEquals(FishPhotoFallbackReason.AMBIGUOUS_SUBJECT, ambiguous.fallbackReason)
         assertEquals(FishPhotoFallbackReason.UNREASONABLE_BBOX, tooSmall.fallbackReason)
         listOf(invalid, ambiguous, tooSmall).forEach {
-            assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, it.mode)
+            assertEquals(FishPhotoDisplayMode.FALLBACK_SAFE_FUSION, it.mode)
             assertNull(it.cropRect)
         }
     }
@@ -313,8 +313,8 @@ class FishPhotoCropPlannerTest {
         val landscape = FishPhotoCropPlanner.plan(1600, 900, targetAspect)
         assertEquals(targetAspect, portrait.cropRect?.aspectRatio ?: targetAspect, 0.0001f)
         assertEquals(targetAspect, landscape.cropRect?.aspectRatio ?: targetAspect, 0.0001f)
-        assertFalse(portrait.mode == FishPhotoDisplayMode.SUBJECT_CROP)
-        assertFalse(landscape.mode == FishPhotoDisplayMode.SUBJECT_CROP)
+        assertFalse(portrait.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL)
+        assertFalse(landscape.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL)
         assertNotNull(portrait)
     }
 

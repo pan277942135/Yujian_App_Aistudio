@@ -857,8 +857,12 @@ private fun GeminiCatchCarousel(
     val trackWidth = resolved.trackWidthDp.dp
     val pageSpacing = resolved.pageSpacingDp.dp
     val neighborWidth = resolved.neighborWidthDp.dp
-    val sideScaleX = resolved.neighborScaleX.coerceIn(0.10f, 1f)
-    val sideScaleY = resolved.neighborScaleY
+    // KF00 V2.1: one uniform side scale. The solved x/y scales differed by ~8%, which squashed
+    // the neighbour photo slightly. The horizontal scale is the one that carries the frozen
+    // 10%-14% peek contract, so it becomes the uniform value and the photo keeps its aspect.
+    val sideScaleUniform = resolved.neighborScaleX.coerceIn(0.10f, 1f)
+    val sideScaleX = sideScaleUniform
+    val sideScaleY = sideScaleUniform
     val neighborTranslationY = with(LocalDensity.current) {
         resolved.neighborTranslationYDp.dp.toPx()
     }

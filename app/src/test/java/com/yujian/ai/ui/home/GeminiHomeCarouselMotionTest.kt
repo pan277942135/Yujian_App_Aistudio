@@ -40,6 +40,17 @@ class GeminiHomeCarouselMotionTest {
     }
 
     @Test
+    fun sideCardScalesUniformlySoThePhotoIsNeverSquashed() {
+        // KF00 V2.1: the solved x/y neighbour scales differ, which squashed the photo. The
+        // production path feeds one uniform value into both axes; this pins that contract.
+        val uniform = 0.82f
+        listOf(0f, 0.25f, 0.5f, 0.75f, 1f, 1.7f, -0.4f).forEach { distance ->
+            val m = geminiHomeCardMotion(distance, sideScaleX = uniform, sideScaleY = uniform)
+            assertEquals("scale must stay uniform at distance $distance", m.scaleX, m.scaleY, 1e-5f)
+        }
+    }
+
+    @Test
     fun everyPropertyIsContinuousAndMonotonicAcrossTheDrag() {
         val samples = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map(::motion)
         samples.zipWithNext { nearer, farther ->

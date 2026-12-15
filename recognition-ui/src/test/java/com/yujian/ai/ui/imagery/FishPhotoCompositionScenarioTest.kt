@@ -63,7 +63,7 @@ class FishPhotoCompositionScenarioTest {
     fun p01_portraitNineSixteenKeepsHeadAndTail() {
         // Whole fish head-to-tail inside a 9:16 portrait shot.
         val p = plan(1080, 1920, box(0.24f, 0.22f, 0.76f, 0.80f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertFillsCardWithoutDistortion(requireNotNull(p.cropRect))
         assertContains(p, 1080, 1920)
     }
@@ -71,7 +71,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p01b_portraitShotWhoseFishIsTallerThanTheCardFallsBackInsteadOfCuttingTheTail() {
         val p = plan(1080, 1920, box(0.22f, 0.18f, 0.78f, 0.86f))
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
         assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
     }
 
@@ -80,14 +80,14 @@ class FishPhotoCompositionScenarioTest {
         // A fish spanning almost the whole 16:9 frame cannot be shown inside a 247:293 window
         // without either cutting it or distorting it, so the planner must fall back honestly.
         val p = plan(1920, 1080, box(0.03f, 0.38f, 0.97f, 0.62f))
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
         assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
     }
 
     @Test
     fun p03_landscapeFourThreeFindsASafeCrop() {
         val p = plan(1600, 1200, box(0.30f, 0.24f, 0.70f, 0.72f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertFillsCardWithoutDistortion(requireNotNull(p.cropRect))
         assertContains(p, 1600, 1200)
     }
@@ -95,7 +95,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p04_portraitThreeFourFillsNaturally() {
         val p = plan(1200, 1600, box(0.24f, 0.20f, 0.76f, 0.80f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertFillsCardWithoutDistortion(requireNotNull(p.cropRect))
         assertContains(p, 1200, 1600)
     }
@@ -103,7 +103,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p05_squareSourceStaysUndistorted() {
         val p = plan(1080, 1080, box(0.25f, 0.30f, 0.75f, 0.70f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertFillsCardWithoutDistortion(requireNotNull(p.cropRect))
         assertContains(p, 1080, 1080)
     }
@@ -111,7 +111,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p06_fishNearLeftEdgeIsNotCentredBlindly() {
         val p = plan(1600, 1200, box(0.02f, 0.30f, 0.42f, 0.74f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertContains(p, 1600, 1200)
         val crop = requireNotNull(p.cropRect)
         assertTrue("crop must be pulled to the left edge", crop.left <= 1f)
@@ -120,7 +120,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p07_fishNearRightEdgeShiftsTheCropWindow() {
         val p = plan(1600, 1200, box(0.58f, 0.30f, 0.98f, 0.74f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertContains(p, 1600, 1200)
         val crop = requireNotNull(p.cropRect)
         assertTrue("crop must be pulled to the right edge", crop.right >= 1599f)
@@ -130,14 +130,14 @@ class FishPhotoCompositionScenarioTest {
     fun p08_peopleAndFishStillProtectsTheFishFirst() {
         // The fish sits in the lower half of a people-and-fish shot; the crop must contain it.
         val p = plan(1080, 1440, box(0.18f, 0.46f, 0.86f, 0.92f))
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
         assertContains(p, 1080, 1440)
     }
 
     @Test
     fun p09_ultraWideFishFallsBackInsteadOfCuttingIt() {
         val p = plan(2400, 900, box(0.01f, 0.42f, 0.99f, 0.58f))
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
         assertNull(p.cropRect)
         assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
     }
@@ -145,7 +145,7 @@ class FishPhotoCompositionScenarioTest {
     @Test
     fun p10_ambiguousSubjectNeverGuesses() {
         val p = plan(1080, 1440, box(0.2f, 0.2f, 0.5f, 0.6f), ambiguous = true)
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, p.mode)
+        assertEquals(FishPhotoDisplayMode.FALLBACK_SAFE_FUSION, p.mode)
         assertEquals(FishPhotoFallbackReason.AMBIGUOUS_SUBJECT, p.fallbackReason)
     }
 
@@ -159,7 +159,7 @@ class FishPhotoCompositionScenarioTest {
         // The 0.65 presentation floor is a frozen contract and must not be relaxed.
         assertEquals(0.65f, FishPhotoCropPlanner.DISPLAY_CROP_CONFIDENCE_THRESHOLD, 1e-6f)
         assertEquals(
-            FishPhotoDisplayMode.SUBJECT_CROP,
+            FishPhotoDisplayMode.SUBJECT_SAFE_FILL,
             plan(1080, 1440, box(0.3f, 0.3f, 0.7f, 0.7f, confidence = 0.65f)).mode,
         )
     }
@@ -221,7 +221,7 @@ class FishPhotoCompositionScenarioTest {
                 exifOrientation = PhotoExifOrientation.ROTATE_90,
             ),
         )
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, plan.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, plan.mode)
         val oriented = requireNotNull(plan.orientedBoundingBox)
         // 90° rotation transposes the raw box into the displayed photo.
         assertEquals(0.42f * 1440f, oriented.left, 0.5f)

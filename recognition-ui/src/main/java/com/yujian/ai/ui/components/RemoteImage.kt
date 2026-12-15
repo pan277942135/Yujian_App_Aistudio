@@ -381,10 +381,12 @@ private fun SmartRemoteFishPhoto(
         }
         if (rendered != null) {
             Box(Modifier.fillMaxSize().testTag("home-evidence-backdrop-ready")) {
-                val imageTag = if (rendered.plan.mode == com.yujian.ai.ui.imagery.FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP) {
-                    "home-evidence-fit-foreground"
-                } else {
+                // Only a real subject-safe fill is tagged as a crop; keep and fallback both keep
+                // the frozen full-frame foreground tag consumed by the home evidence gate.
+                val imageTag = if (rendered.plan.mode == com.yujian.ai.ui.imagery.FishPhotoDisplayMode.SUBJECT_SAFE_FILL) {
                     "fish-photo-subject-crop"
+                } else {
+                    "home-evidence-fit-foreground"
                 }
                 Image(
                     bitmap = rendered.bitmap.asImageBitmap(),

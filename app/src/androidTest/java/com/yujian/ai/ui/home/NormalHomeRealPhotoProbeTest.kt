@@ -96,7 +96,7 @@ class NormalHomeRealPhotoProbeTest {
                 put("api", android.os.Build.VERSION.SDK_INT)
                 put("density_dpi", context.resources.displayMetrics.densityDpi)
                 put("font_scale", context.resources.configuration.fontScale)
-                put("render_mode", "FULL_FRAME_WITH_SOURCE_BACKDROP")
+                put("render_mode", "SUBJECT_SAFE_KEEP")
                 put("backdrop", "SAME_SOURCE_CPU_BLUR_PLUS_FULL_FIT")
                 put("source_unchanged", true)
                 put("record_navigation", "PASS")

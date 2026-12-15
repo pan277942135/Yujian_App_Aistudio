@@ -72,9 +72,22 @@ data class PhotoCropRect(
             right >= other.right - tolerance && bottom >= other.bottom - tolerance
 }
 
+/**
+ * KF00 V2.1 three-way presentation decision.
+ *
+ * The product rule is no longer "push every photo towards 100% fill". A photo is only filled when
+ * its [FishPhotoCropPlan.coverageSafe] clears the 80% contract; otherwise the whole fish wins and
+ * the renderer keeps the full frame with a natural same-source fusion band.
+ */
 enum class FishPhotoDisplayMode {
-    SUBJECT_CROP,
-    FULL_FRAME_WITH_SOURCE_BACKDROP,
+    /** CoverageSafe > 0.80: the clear photo can fill the whole card while keeping the fish intact. */
+    SUBJECT_SAFE_FILL,
+
+    /** CoverageSafe <= 0.80: filling would require cutting the fish, so the whole frame is kept. */
+    SUBJECT_SAFE_KEEP,
+
+    /** No trusted subject geometry: keep the original photo and never invent a subject box. */
+    FALLBACK_SAFE_FUSION,
 }
 
 enum class FishPhotoFallbackReason {
@@ -96,9 +109,23 @@ data class FishPhotoCropPlan(
     val attemptedMarginLevels: List<Int>,
     val fallbackReason: FishPhotoFallbackReason,
     val orientedBoundingBox: PhotoCropRect?,
+    /**
+     * CoverageSafe: share of the card that the *clear* original photo can occupy while the whole
+     * fish stays visible, un-stretched and un-cut. It is 1.0 whenever a subject-safe card-ratio
+     * window exists, and otherwise equals the plain fit share of the untouched photo.
+     */
+    val coverageSafe: Float = 0f,
+    /** The product threshold that was actually applied. Defaults to the frozen 0.80 contract. */
+    val coverageFillThreshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
 ) {
     val retainsWholeBoundingBox: Boolean
         get() = cropRect != null && orientedBoundingBox != null && cropRect.contains(orientedBoundingBox)
+
+    /** True when the plan decided that this photo deserves maximum clear-photo fill. */
+    val fillsCard: Boolean get() = mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL
+
+    /** True when the plan deliberately stopped chasing fill to protect the whole fish. */
+    val keepsWholeFrame: Boolean get() = mode == FishPhotoDisplayMode.SUBJECT_SAFE_KEEP
 }
 
 /**
@@ -107,6 +134,15 @@ data class FishPhotoCropPlan(
  */
 object FishPhotoCropPlanner {
     const val DISPLAY_CROP_CONFIDENCE_THRESHOLD = 0.65f
+
+    /**
+     * KF00 V2.1 product threshold.
+     *
+     * A photo whose CoverageSafe clears this value is filled to the card edge; a photo at or below
+     * it keeps the whole frame. 0.80 is a product decision, not a physical constant: it may be
+     * revisited later, but this round must run with 0.80 unless a caller overrides it explicitly.
+     */
+    const val COVERAGE_FILL_THRESHOLD = 0.80f
     const val ALGORITHM_VERSION = "fish-photo-bbox-safe-crop-v1"
     const val BBOX_COORDINATE_VERSION = "normalized-display-or-exif-v1"
 
@@ -147,24 +183,33 @@ object FishPhotoCropPlanner {
         primaryAmbiguous: Boolean = false,
         allowSubjectCrop: Boolean = true,
         displayConfidenceThreshold: Float = DISPLAY_CROP_CONFIDENCE_THRESHOLD,
+        coverageFillThreshold: Float = COVERAGE_FILL_THRESHOLD,
     ): FishPhotoCropPlan {
         require(sourceWidthPx > 0 && sourceHeightPx > 0)
         require(targetAspectRatio.isFinite() && targetAspectRatio > 0f)
         require(displayConfidenceThreshold.isFinite() && displayConfidenceThreshold in 0f..1f)
+        require(coverageFillThreshold.isFinite() && coverageFillThreshold in 0f..1f)
 
-        if (!allowSubjectCrop) return fallback(FishPhotoFallbackReason.CROPPING_DISABLED)
-        if (boundingBox == null) return fallback(FishPhotoFallbackReason.MISSING_BBOX)
-        if (primaryAmbiguous) return fallback(FishPhotoFallbackReason.AMBIGUOUS_SUBJECT)
+        val fitCoverage = fitCoverage(sourceWidthPx, sourceHeightPx, targetAspectRatio)
+        if (!allowSubjectCrop) {
+            return fallback(FishPhotoFallbackReason.CROPPING_DISABLED, null, fitCoverage, coverageFillThreshold)
+        }
+        if (boundingBox == null) {
+            return fallback(FishPhotoFallbackReason.MISSING_BBOX, null, fitCoverage, coverageFillThreshold)
+        }
+        if (primaryAmbiguous) {
+            return fallback(FishPhotoFallbackReason.AMBIGUOUS_SUBJECT, null, fitCoverage, coverageFillThreshold)
+        }
         if (!boundingBox.confidence.isFinite() || boundingBox.confidence !in 0f..1f ||
             boundingBox.confidence < displayConfidenceThreshold
         ) {
-            return fallback(FishPhotoFallbackReason.LOW_CONFIDENCE)
+            return fallback(FishPhotoFallbackReason.LOW_CONFIDENCE, null, fitCoverage, coverageFillThreshold)
         }
 
         val raw = boundingBox.box
         if (!raw.x1.isFinite() || !raw.y1.isFinite() || !raw.x2.isFinite() || !raw.y2.isFinite() ||
             raw.x1 < 0f || raw.y1 < 0f || raw.x2 > 1f || raw.y2 > 1f || raw.x1 >= raw.x2 || raw.y1 >= raw.y2
-        ) return fallback(FishPhotoFallbackReason.INVALID_BBOX)
+        ) return fallback(FishPhotoFallbackReason.INVALID_BBOX, null, fitCoverage, coverageFillThreshold)
 
         val displayedBox = when (boundingBox.coordinateSpace) {
             FishBoxCoordinateSpace.DISPLAY_ORIENTED -> raw
@@ -183,7 +228,7 @@ object FishPhotoCropPlanner {
         if (bbox.width < MIN_BOX_SIDE_PX || bbox.height < MIN_BOX_SIDE_PX ||
             areaRatio < MIN_BOX_AREA_RATIO || areaRatio > MAX_BOX_AREA_RATIO ||
             boxAspect > MAX_BOX_ASPECT_RATIO || boxAspect < 1f / MAX_BOX_ASPECT_RATIO
-        ) return fallback(FishPhotoFallbackReason.UNREASONABLE_BBOX, bbox)
+        ) return fallback(FishPhotoFallbackReason.UNREASONABLE_BBOX, bbox, fitCoverage, coverageFillThreshold)
 
         val attempted = mutableListOf<Int>()
 
@@ -218,23 +263,38 @@ object FishPhotoCropPlanner {
             val safeRect = PhotoCropRect(safeLeft, safeTop, safeRight, safeBottom)
             if (!crop.contains(bbox) || !crop.contains(safeRect)) continue
 
+            // A subject-safe card-ratio window exists, so the clear photo covers the whole card.
+            val coverage = 1f
+            val mode = if (coverage > coverageFillThreshold) {
+                FishPhotoDisplayMode.SUBJECT_SAFE_FILL
+            } else {
+                FishPhotoDisplayMode.SUBJECT_SAFE_KEEP
+            }
             return FishPhotoCropPlan(
-                mode = FishPhotoDisplayMode.SUBJECT_CROP,
+                mode = mode,
                 cropRect = crop,
                 marginLevelPercent = level,
                 attemptedMarginLevels = attempted.toList(),
                 fallbackReason = FishPhotoFallbackReason.NONE,
                 orientedBoundingBox = bbox,
+                coverageSafe = coverage,
+                coverageFillThreshold = coverageFillThreshold,
             )
         }
 
+        // Filling would need a card-ratio window that cuts the fish, so the rule stops here and
+        // the whole frame is kept. The untouched photo still covers `fitCoverage` of the card.
+        // Fill is only ever granted together with a real crop window, so a photo that cannot be
+        // contained always keeps the whole frame - even if its fit share happens to be high.
         return FishPhotoCropPlan(
-            mode = FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP,
+            mode = FishPhotoDisplayMode.SUBJECT_SAFE_KEEP,
             cropRect = null,
             marginLevelPercent = null,
             attemptedMarginLevels = attempted.toList(),
             fallbackReason = FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT,
             orientedBoundingBox = bbox,
+            coverageSafe = fitCoverage,
+            coverageFillThreshold = coverageFillThreshold,
         )
     }
 
@@ -285,12 +345,31 @@ object FishPhotoCropPlanner {
         PhotoExifOrientation.ROTATE_270 -> y to (1f - x)
     }
 
-    private fun fallback(reason: FishPhotoFallbackReason, bbox: PhotoCropRect? = null) = FishPhotoCropPlan(
-        mode = FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP,
+    /**
+     * Clear-photo share of the card for an untouched, un-cropped photo of the given aspect.
+     * Independent of the subject box: it is the "cover by fitting, not by cutting" baseline.
+     */
+    fun fitCoverage(sourceWidthPx: Int, sourceHeightPx: Int, targetAspectRatio: Float): Float {
+        if (sourceWidthPx <= 0 || sourceHeightPx <= 0) return 0f
+        if (!targetAspectRatio.isFinite() || targetAspectRatio <= 0f) return 0f
+        val photoAspect = sourceWidthPx.toFloat() / sourceHeightPx
+        val ratio = photoAspect / targetAspectRatio
+        return minOf(ratio, 1f / ratio).coerceIn(0f, 1f)
+    }
+
+    private fun fallback(
+        reason: FishPhotoFallbackReason,
+        bbox: PhotoCropRect? = null,
+        coverageSafe: Float = 0f,
+        coverageFillThreshold: Float = COVERAGE_FILL_THRESHOLD,
+    ) = FishPhotoCropPlan(
+        mode = FishPhotoDisplayMode.FALLBACK_SAFE_FUSION,
         cropRect = null,
         marginLevelPercent = null,
         attemptedMarginLevels = emptyList(),
         fallbackReason = reason,
         orientedBoundingBox = bbox,
+        coverageSafe = coverageSafe,
+        coverageFillThreshold = coverageFillThreshold,
     )
 }

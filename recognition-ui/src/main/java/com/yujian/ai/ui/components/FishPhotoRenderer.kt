@@ -79,6 +79,7 @@ internal object FishPhotoRenderer {
         primaryAmbiguous: Boolean,
         allowSubjectCrop: Boolean = true,
         displayConfidenceThreshold: Float = FishPhotoCropPlanner.DISPLAY_CROP_CONFIDENCE_THRESHOLD,
+        coverageFillThreshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
         sourceWidthPx: Int? = null,
         sourceHeightPx: Int? = null,
     ): String = buildString {
@@ -92,6 +93,7 @@ internal object FishPhotoRenderer {
         append("ambiguous=").append(primaryAmbiguous).append('|')
         append("crop=").append(allowSubjectCrop).append('|')
         append("confidenceThreshold=").append(displayConfidenceThreshold).append('|')
+        append("coverageFillThreshold=").append(coverageFillThreshold).append('|')
         append(boundingBox?.version ?: "no-bbox").append('|')
         append(boundingBox?.coordinateSpace?.name ?: "none").append('|')
         append(boundingBox?.exifOrientation?.value ?: 1).append('|')
@@ -108,6 +110,7 @@ internal object FishPhotoRenderer {
         primaryAmbiguous: Boolean = false,
         allowSubjectCrop: Boolean = true,
         displayConfidenceThreshold: Float = FishPhotoCropPlanner.DISPLAY_CROP_CONFIDENCE_THRESHOLD,
+        coverageFillThreshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
     ): RenderedFishPhoto {
         require(source.width > 0 && source.height > 0)
         val width = targetWidthPx.coerceAtLeast(1)
@@ -120,6 +123,7 @@ internal object FishPhotoRenderer {
             primaryAmbiguous,
             allowSubjectCrop,
             displayConfidenceThreshold,
+            coverageFillThreshold,
             source.width,
             source.height,
         )
@@ -132,10 +136,12 @@ internal object FishPhotoRenderer {
             primaryAmbiguous = primaryAmbiguous,
             allowSubjectCrop = allowSubjectCrop,
             displayConfidenceThreshold = displayConfidenceThreshold,
+            coverageFillThreshold = coverageFillThreshold,
         )
         Log.d(
             "FishPhotoCrop",
             "mode=${plan.mode}; reason=${plan.fallbackReason}; margin=${plan.marginLevelPercent}; " +
+                "coverageSafe=${plan.coverageSafe}; " +
                 "attempts=${plan.attemptedMarginLevels}; source=${source.width}x${source.height}; target=${width}x${height}",
         )
         val cached = FishPhotoDerivativeCache.get(key)
@@ -146,7 +152,7 @@ internal object FishPhotoRenderer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             isDither = true
         }
-        if (plan.mode == FishPhotoDisplayMode.SUBJECT_CROP && plan.cropRect != null) {
+        if (plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL && plan.cropRect != null) {
             val rect = plan.cropRect
             val scale = outputWidth.toFloat() / rect.width
             val matrix = Matrix().apply {
