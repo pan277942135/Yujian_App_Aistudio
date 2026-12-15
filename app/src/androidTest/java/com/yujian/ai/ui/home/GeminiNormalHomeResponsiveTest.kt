@@ -818,16 +818,18 @@ class GeminiNormalHomeResponsiveTest {
         assertTrue("avatar visual must stay within its independent action target", visualBounds.isInside(buttonBounds))
         // Frozen NH07 V1.1 contract: the tag measures the *canvas* box (192px artwork with
         // baked transparent margin). Visible optics = canvas * 148/192.
-        // R2.5 independent oracle: expected optics is derived from the measured host window
-        // height through the frozen height ramp, NOT from the production resolver; the
-        // production value can never generate its own expected value.
-        val density = context.resources.displayMetrics.density
-        val hostHeightDp = compose.onRoot().fetchSemanticsNode().boundsInWindow.height() / density
-        val expectedOpticalDp = (40f * hostHeightDp / 800f).coerceIn(36f, 44f)
+        // R2.6 independent oracle: this fixture composes the content inside a
+        // CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) with a
+        // requiredSize(390.dp, 844.dp) box. The expected geometry must be derived
+        // from that same fixture constant — NOT from the real emulator system density
+        // or the production resolver (which must not generate its own expected value).
+        val fixtureWidthDp = 390f
+        val fixtureHeightDp = 844f
+        val expectedOpticalDp = (40f * fixtureHeightDp / 800f).coerceIn(36f, 44f)
         val expectedCanvasDp = (expectedOpticalDp / (148f / 192f)).coerceAtLeast(42f)
         val canvasDp = visualBounds.width()
         val opticalDp = canvasDp * (148f / 192f)
-        assertTrue("avatar canvas matches frozen V1.1 box expected=${expectedCanvasDp}dp (got ${canvasDp}dp, hostH=${hostHeightDp}dp)",
+        assertTrue("avatar canvas matches frozen V1.1 box expected=${expectedCanvasDp}dp (got ${canvasDp}dp, fixture=${fixtureWidthDp}x${fixtureHeightDp}dp)",
             abs(canvasDp - expectedCanvasDp) <= 1.5f)
         assertTrue("avatar optics match frozen responsive oracle expected=${expectedOpticalDp}dp (got ${opticalDp}dp)",
             abs(opticalDp - expectedOpticalDp) <= 1.0f)

@@ -96,7 +96,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val GeminiHomeCardAspectRatio = 247f / 293f
 private const val GeminiHomeNeighborHeightFraction = 0.667f
-private val GeminiHomePeekTopOffset = 15.dp
 private val GeminiHomeVisualNavy = YuJianColors.NormalHomeNavy
 private val GeminiHomeStatisticsDivider = YuJianColors.NormalHomeAccentAqua
 
@@ -581,11 +580,6 @@ private fun GeminiMiddleSection(
         0.dp
     }
     val headerGap = rawHeaderGap.coerceAtLeast(0f).dp
-    // P0-06: the card width is the spec's carousel width — no second track computation.
-    val desiredCardWidth = geometry.heroCard.widthDp.dp
-    val desiredCardHeight = (desiredCardWidth / GeminiHomeCardAspectRatio)
-        .coerceAtMost(layoutSpec.maxCardHeight)
-
     BoxWithConstraints(modifier = modifier) {
         val adaptiveLayout = layoutSpec.topAlignMiddleGroup
         val configuredLeadingGap = layoutSpec.statsToTitleGap?.let {
@@ -602,17 +596,21 @@ private fun GeminiMiddleSection(
         val baseTrailingGap = (configuredTrailingGap.value - cardShiftUp).coerceAtLeast(0f).dp
         val availableCardHeight = (maxHeight - baseLeadingGap - headerHeight - headerGap - baseTrailingGap)
             .coerceAtLeast(0.dp)
-        // P0-01 R2.5 JOINT SOLVE: width and height scale together against the
-        // actual height left after Top and Footer are measured by the parent
-        // Column, so the frozen 247:293 aspect survives an available-height
-        // reduction. The width is never a fixed spec value while the height is
-        // independently compressed. If the scaled card would drop below the
-        // minimum readable height, the card keeps that height and narrows
-        // proportionally; the scroll policy then handles the overflow.
-        val minReadableH = layoutSpec.minReadableCardHeight.value
-        val jointScale = minOf(1f, availableCardHeight.value / desiredCardHeight.value)
-            .coerceAtLeast(minReadableH / desiredCardHeight.value)
-        val cardHeight = desiredCardHeight * jointScale
+
+        // P0-02 R2.6: the single measured geometry solver. After the MiddleSection
+        // measures the real remaining width/height, this one call produces the only
+        // final card/track/neighbor/inset geometry the Pager may consume.
+        val resolved = resolveResolvedHomeGeometry(
+            availableWidthDp = maxWidth.value,
+            availableCardHeightDp = availableCardHeight.value,
+            maxCardWidthDp = layoutSpec.maxCardWidth.value,
+            maxCardHeightDp = layoutSpec.maxCardHeight.value,
+            minReadableCardHeightDp = layoutSpec.minReadableCardHeight.value,
+            neighborHeightFraction = GeminiHomeNeighborHeightFraction,
+            peekTopOffsetDp = 15f,
+            hasNeighbors = records.size > 1,
+        )
+        val cardHeight = resolved.cardHeightDp.dp
         // B-05: weighted surplus split (0.42/0.58) instead of the legacy even addition.
         // P0-07: weights come from the geometry spec, measurement comes from Compose.
         val surplusSplit = if (layoutSpec.contentFirstSizing) {
@@ -628,14 +626,12 @@ private fun GeminiMiddleSection(
         val leadingGap = baseLeadingGap + surplusSplit.first.dp
         val trailingGap = baseTrailingGap + surplusSplit.second.dp
         val outerSlack = surplusSplit.third.dp
-        // P0-01: card width follows the same joint scale as the card height; the
-        // Pager page size is the joint geometry contract, never a height-derived
-        // guess or an independent fixed spec value.
-        val cardWidth = desiredCardWidth * jointScale
+        // P0-01: card width comes from the same joint solve as the card height.
+        val cardWidth = resolved.cardWidthDp.dp
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
         // P0-03: the spec's scroll policy is a real consumer of the layout branch.
         val needsScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL ||
-            groupHeight > maxHeight
+            resolved.scrollRequired || groupHeight > maxHeight
         val scrollState = rememberScrollState()
         SideEffect {
             GeminiHomeGeometryProbe.recordScrollState(
@@ -690,6 +686,7 @@ private fun GeminiMiddleSection(
             } else {
                 GeminiCatchCarousel(
                     geometry = geometry,
+                    resolved = resolved,
                     modifier = Modifier.offset(y = cardVerticalOffset).fillMaxWidth().height(cardHeight)
                         .testTag("gemini-home-carousel-track")
                         .captureGeminiHomeBounds("gemini-home-carousel-track"),
@@ -792,6 +789,7 @@ private fun GeminiSectionHeader(
 @Composable
 private fun GeminiCatchCarousel(
     geometry: GeminiHomeGeometrySpec,
+    resolved: ResolvedHomeGeometry,
     modifier: Modifier,
     records: List<RemoteCatch>,
     resolveImageUrl: (String?) -> String?,
@@ -812,22 +810,17 @@ private fun GeminiCatchCarousel(
             .takeIf { initialSelectedCatchId != null && it >= 0 } ?: 0
     }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
-    // P0-06: the pager consumes the geometry spec directly. ADAPTIVE_V2 uses the measured
-    // contract (track/peek solved from the parent width); the V3 comparison arm keeps its
-    // legacy formula so existing baseline captures stay reproducible.
-    val trackWidth = geometry.carousel.trackWidthDp.dp
-    val pageSpacing = geometry.carousel.pageSpacingDp.dp
-    val neighborWidth = (if (layoutVariant == GeminiHomeLayoutVariant.ADAPTIVE_V2) {
-        geometry.carousel.neighborCardWidthDp.dp
-    } else {
-        geminiHomeNeighborWidth(trackWidth.value, cardWidth.value, pageSpacing.value).dp
-    })
-    val sideScaleX = (neighborWidth / cardWidth).coerceIn(0.10f, 1f)
-    val sideScaleY = GeminiHomeNeighborHeightFraction
+    // P0-03 R2.6: the Pager consumes the single resolved geometry; it must not
+    // mix the pre-measurement spec.carousel values with the post-joint-scale card.
+    val trackWidth = resolved.trackWidthDp.dp
+    val pageSpacing = resolved.pageSpacingDp.dp
+    val neighborWidth = resolved.neighborWidthDp.dp
+    val sideScaleX = resolved.neighborScaleX.coerceIn(0.10f, 1f)
+    val sideScaleY = resolved.neighborScaleY
     val neighborTranslationY = with(LocalDensity.current) {
-        (GeminiHomePeekTopOffset - cardHeight * ((1f - sideScaleY) / 2f)).toPx()
+        resolved.neighborTranslationYDp.dp.toPx()
     }
-    val contentInset = geometry.carousel.contentInsetDp.dp
+    val contentInset = resolved.contentInsetStartDp.dp
 
     val activeId = records.getOrNull(pagerState.currentPage)?.id
     // PagerState fields that change during fling/settling must be observed as
