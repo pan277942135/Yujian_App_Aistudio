@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: magictouch-round02-${{ github.ref }}
-  cancel-in-progress: true
+  group: magictouch-round02-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 env:
   SOURCE_SHA: ${{ github.sha }}
@@ -221,6 +221,7 @@ jobs:
 
       - name: Collect emulator boot diagnostics
         if: always()
+        timeout-minutes: 1
         shell: bash
         run: |
           set +e
@@ -321,6 +322,7 @@ jobs:
 
       - name: Collect emulator boot diagnostics
         if: always()
+        timeout-minutes: 1
         shell: bash
         run: |
           set +e
