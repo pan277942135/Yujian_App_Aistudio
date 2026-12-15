@@ -2,7 +2,7 @@
 
 **Task:** `YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1`
 **Branch:** `codex/magictouch-handoff`
-**Status:** `SOURCE_AND_LOCAL_BUILD_PASS; EXACT_HEAD_CI_PENDING; DEVICE_QA_PENDING`
+**Status:** `SOURCE_AND_EXACT_HEAD_CI_PASS; APK_FILE_DIGEST_UNAVAILABLE; DEVICE_QA_PENDING`
 
 ## Production route
 
@@ -40,7 +40,11 @@ AndroidTest APK compilation passed. Instrumentation was **not executed**. The ex
 
 ## Exact-head CI
 
-Pending push of the source commit. The new workflow at `.github/workflows/magictouch-production-v12.yml` locks the checkout to `github.sha`, runs tests/lint/AndroidTest compilation and asset checks, builds the ARM64-capable Debug APK, verifies minSdk/signature/MediaPipe ARM64 libraries/SlimSAM removal, records SHA-256 and size, and uploads the APK pair and provenance. It has no emulator job. The exact Source SHA, GitHub run URL, artifact download URL, APK hash and byte count will be added after this one CI run completes.
+The exact-source workflow at `.github/workflows/magictouch-production-v12.yml` completed successfully on Source SHA `166c7b236072c0276d3e6372b525baef57efebdf`. Run [49513831358](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49513831358) has one job, `Build, verify, and upload ARM64 APK`; its source lock, asset checks, SlimSAM source scan, unit-test/lint/AndroidTest compile step, APK build and verification, provenance staging, and artifact upload all report success. No Emulator job is present or was run.
+
+- Artifact: `MagicTouch-Production-V1.2-APK-166c7b236072c0276d3e6372b525baef57efebdf` (ID `16865524608`). [Open the successful run and download the artifact](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49513831358). The API archive endpoint is [here](https://api.github.com/repos/pan277942135/Yujian_App_Aistudio/actions/artifacts/16865524608/zip).
+- GitHub reports the uploaded ZIP as **264,683,773 bytes**, SHA-256 **`9bb687c2310dd61d06a0dd22ed699be5765479d29be579d7d14e2244363bb2c7`**. These values identify the artifact archive, not the APK inside it.
+- The CI staging step succeeded and writes the APK SHA-256 and byte count into `source-provenance.json`, `SHA256SUMS`, and the Actions step summary. The GitHub API exposes the archive metadata but not those inner-file values. Fetching the artifact ZIP and job logs from GitHub's result-storage endpoint returned HTTP 403 in this environment, so the exact CI APK SHA-256 and APK byte count could not be independently retrieved here. The local APK hash below is from a different build and is not substituted for the CI APK hash.
 
 ## Evidence limits and status
 
