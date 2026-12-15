@@ -99,6 +99,8 @@ enum class FishPhotoFallbackReason {
     INVALID_BBOX,
     UNREASONABLE_BBOX,
     ASPECT_CANNOT_CONTAIN_SUBJECT,
+    /** KF00 V2.1: a safe window exists, but the applied threshold asked for more coverage. */
+    COVERAGE_BELOW_FILL_THRESHOLD,
 }
 
 data class FishPhotoCropPlan(
@@ -263,15 +265,23 @@ object FishPhotoCropPlanner {
             val safeRect = PhotoCropRect(safeLeft, safeTop, safeRight, safeBottom)
             if (!crop.contains(bbox) || !crop.contains(safeRect)) continue
 
-            // A subject-safe card-ratio window exists, so the clear photo covers the whole card.
+            // A subject-safe card-ratio window exists, so the clear photo would cover the whole
+            // card. Only hand that window to the renderer when the applied threshold accepts it.
             val coverage = 1f
-            val mode = if (coverage > coverageFillThreshold) {
-                FishPhotoDisplayMode.SUBJECT_SAFE_FILL
-            } else {
-                FishPhotoDisplayMode.SUBJECT_SAFE_KEEP
+            if (coverage <= coverageFillThreshold) {
+                return FishPhotoCropPlan(
+                    mode = FishPhotoDisplayMode.SUBJECT_SAFE_KEEP,
+                    cropRect = null,
+                    marginLevelPercent = null,
+                    attemptedMarginLevels = attempted.toList(),
+                    fallbackReason = FishPhotoFallbackReason.COVERAGE_BELOW_FILL_THRESHOLD,
+                    orientedBoundingBox = bbox,
+                    coverageSafe = coverage,
+                    coverageFillThreshold = coverageFillThreshold,
+                )
             }
             return FishPhotoCropPlan(
-                mode = mode,
+                mode = FishPhotoDisplayMode.SUBJECT_SAFE_FILL,
                 cropRect = crop,
                 marginLevelPercent = level,
                 attemptedMarginLevels = attempted.toList(),

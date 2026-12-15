@@ -97,8 +97,12 @@ class FishPhotoCoverageRoutingTest {
         // A containable subject always reaches coverage 1.0, so it fills for every sane threshold.
         val fill = plan(1600, 1200, NormalizedFishBox(0.30f, 0.30f, 0.70f, 0.70f))
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, fill.mode)
+        // A threshold nobody would raise still has to behave coherently: the safe window exists
+        // (coverage 1.0) but is refused, and a keep decision never ships a crop window.
         val absurd = plan(1600, 1200, NormalizedFishBox(0.30f, 0.30f, 0.70f, 0.70f), threshold = 1f)
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, absurd.mode)
+        assertEquals(1f, absurd.coverageSafe, 1e-6f)
+        assertEquals(FishPhotoFallbackReason.COVERAGE_BELOW_FILL_THRESHOLD, absurd.fallbackReason)
         assertNull("a keep decision never ships a crop window", absurd.cropRect)
     }
 
