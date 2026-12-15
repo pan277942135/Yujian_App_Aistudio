@@ -10,8 +10,8 @@ package com.yujian.ai.ui.home
  * transform and the clip viewport. No other production path may recompute a second
  * card width, track width, neighbor width or content inset.
  *
- * Joint solve (frozen 247:293 aspect):
- *   A = 247 / 293
+ * Joint solve (frozen 247:293 aspect, overridable for the KF00 V2.2 555:744 hero):
+ *   A = cardAspect
  *   W = min(Wcap, Hcap·A, Havailable·A, trackConstraintW)
  *   H = W / A
  *
@@ -63,11 +63,18 @@ internal fun resolveResolvedHomeGeometry(
     pageChromeHeightDp: Float = 0f,
     pageHeightDp: Float = 0f,
     frozenPolicyRequiresScroll: Boolean = false,
+    /**
+     * KF00 V2.2: the Aqua Glass hero is 555:744 (0.745968). The solver stays single-source: it
+     * receives the aspect instead of growing a second implementation. Defaults to the frozen
+     * 247:293 card so every existing caller is untouched.
+     */
+    cardAspect: Float = GeminiHomeCardAspect,
 ): ResolvedHomeGeometry {
     require(availableWidthDp > 0f && availableCardHeightDp >= 0f)
     require(headerHeightDp >= 0f && leadingGapDp >= 0f && trailingGapDp >= 0f)
     require(pageChromeHeightDp >= 0f && pageHeightDp >= 0f)
-    val aspect = GeminiHomeCardAspect
+    require(cardAspect.isFinite() && cardAspect > 0f)
+    val aspect = cardAspect
     val targetPeek = GeminiHomeNeighborVisibleRatioTarget
 
     val minReadableWidthDp = minReadableCardHeightDp * aspect

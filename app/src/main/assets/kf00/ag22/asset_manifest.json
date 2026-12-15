@@ -1,0 +1,514 @@
+{
+ "manifest_version": "KF00_AQUA_GLASS_V22_CLEAN_HOME_ASSET_MANIFEST_V1",
+ "source_pack": "KF00_Aqua_Glass_V2_2_FINAL_Resource_Pack.zip",
+ "source_pack_sha256": "f8d00ca8a894ca233db590308f20e7ecb5f77ccda6f7775ed9903d4eceed57fa",
+ "pack_integrity": "PACK_INTEGRITY_PASS 239/239 (12_TOOLS/validate_pack.py)",
+ "frozen_by": "KF00_AQUA_GLASS_V22_CLEAN_HOME_IMPLEMENTATION_V1",
+ "derived_assets": 0,
+ "note": "all entries are byte-identical copies of the frozen pack; no recompression, no recolour, no crop",
+ "assets": [
+  {
+   "source_path": "02_BRAND/kf00_brand_waterstroke_v22.png",
+   "role": "refined cyan matte stroke",
+   "sha256": "5be0cc462a8410eca886436723ac686cea53174e0f738965b12d51885dc2e2c1",
+   "bytes": 8363,
+   "size_px": [
+    195,
+    43
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_brand_stroke",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_brand_stroke.png"
+  },
+  {
+   "source_path": "02_BRAND/kf00_brand_wordmark_v21.png",
+   "role": "retained wordmark",
+   "sha256": "02bb3e5919eb102384bcec7d069de8b9578d2469e8c76c22fe7de3c87d3f358f",
+   "bytes": 8138,
+   "size_px": [
+    163,
+    74
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_brand_wordmark",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_brand_wordmark.png"
+  },
+  {
+   "source_path": "03_BACKGROUND/kf00_clean_plate_candidate.webp",
+   "role": "static fallback only",
+   "sha256": "5d148f42a434f747eff3863f646b8a4f2382e5d96ca4b6346077e7def9c7a175",
+   "bytes": 198038,
+   "size_px": [
+    841,
+    1870
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_clean_plate",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_clean_plate.webp"
+  },
+  {
+   "source_path": "03_BACKGROUND/layers/field_static_rgb.png",
+   "role": "uField raw data",
+   "sha256": "7fb502224857e3fc32c8358853e54d70ec31efe6c02d1cc035393eb7a44cced4",
+   "bytes": 368273,
+   "size_px": [
+    841,
+    1870
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_field",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_field.png"
+  },
+  {
+   "source_path": "03_BACKGROUND/layers/flow_normal_atlas.png",
+   "role": "uNormals raw data",
+   "sha256": "e06fb200aa23cee152d720da66d59a30bb9d2be8f46234e60e2043e8f102a14f",
+   "bytes": 105291,
+   "size_px": [
+    1263,
+    1870
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_flow_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_flow_normal.png"
+  },
+  {
+   "source_path": "03_BACKGROUND/layers/flow_residual_atlas.png",
+   "role": "uFlow raw data",
+   "sha256": "251fb322807b368426c0f5c95da042cf0222be264099cba328ce95703326c5fc",
+   "bytes": 81783,
+   "size_px": [
+    1263,
+    1870
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_flow_residual",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_flow_residual.png"
+  },
+  {
+   "source_path": "03_BACKGROUND/layers/sun_add_rgb.png",
+   "role": "uSun raw data",
+   "sha256": "3b351f3d897aa8abd364ad0a624c4f6190f22a4ade54d08f93e83021a1aafe3a",
+   "bytes": 20638,
+   "size_px": [
+    841,
+    1870
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_sun",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_sun.png"
+  },
+  {
+   "source_path": "03_BACKGROUND/v22/aqua_glass_v22.agsl",
+   "role": "AGSL candidate",
+   "sha256": "074983e5ba3cb3e80c9d30353106ce0142c61e86dfb5d791d3919fa41b5c3cd8",
+   "bytes": 1561,
+   "size_px": null,
+   "mode": null,
+   "kind": "shader",
+   "res": null,
+   "dest": "app/src/main/assets/kf00/ag22/shaders/aqua_glass_v22.agsl"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/bubble_refraction_v22.agsl",
+   "role": "AGSL candidate",
+   "sha256": "ffd483253294a0b8a39d52fbbee73e377cd2c91760f40a67cc023675672eef70",
+   "bytes": 907,
+   "size_px": null,
+   "mode": null,
+   "kind": "shader",
+   "res": null,
+   "dest": "app/src/main/assets/kf00/ag22/shaders/bubble_refraction_v22.agsl"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/far_coverage_rim_spec.png",
+   "role": "uMaterial per-depth raw data",
+   "sha256": "9897a405ee36d02d640287e67d0dc09eb4edd5689755a09f74a25ab15309fbaa",
+   "bytes": 25388,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_far_material",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_far_material.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/far_fallback.png",
+   "role": "RGBA fallback only",
+   "sha256": "f5021df7bec68ddd64b956d9c5e88ca03b89861d99c671f03c957e729acfd44a",
+   "bytes": 21491,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_far_fallback",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_far_fallback.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/far_normal.png",
+   "role": "uNormal per-depth raw data",
+   "sha256": "9589935c4d37e91ffcec03a004caf634633d3c086ece7234815876fe98e751f8",
+   "bytes": 12943,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_far_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_far_normal.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/far_transmission_dark.png",
+   "role": "uTransmissionDark per-depth raw data",
+   "sha256": "e39a40b2db4718317f8ffd8b42551d13d9bd662f968236281cb84bacb06fb171",
+   "bytes": 14012,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_far_transmission",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_far_transmission.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/mid_coverage_rim_spec.png",
+   "role": "uMaterial per-depth raw data",
+   "sha256": "81daad57ad848f8fcc89752f3db5aa6781a11cddc79e8c7dd40f7392c9650abb",
+   "bytes": 23883,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_mid_material",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_mid_material.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/mid_fallback.png",
+   "role": "RGBA fallback only",
+   "sha256": "7eef2e86d2a5002c581a1d28e4d5c1ce873666959836ea71d99033312f0bbdbb",
+   "bytes": 24133,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_mid_fallback",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_mid_fallback.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/mid_normal.png",
+   "role": "uNormal per-depth raw data",
+   "sha256": "5a79088686d1cf4c1384e980c6da26f2a65e943e8c5e29e965bb9db59af2f93a",
+   "bytes": 13600,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_mid_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_mid_normal.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/mid_transmission_dark.png",
+   "role": "uTransmissionDark per-depth raw data",
+   "sha256": "11d912a36838aceeb73579727a357b036ad409871e898f9878b944624c46e1b4",
+   "bytes": 13610,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_mid_transmission",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_mid_transmission.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/near_coverage_rim_spec.png",
+   "role": "uMaterial per-depth raw data",
+   "sha256": "69e059d0dfe9e6df2fd4ae7523939169c0499b7c0691a185990eeb1a86b3c0af",
+   "bytes": 20217,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_near_material",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_near_material.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/near_fallback.png",
+   "role": "RGBA fallback only",
+   "sha256": "7d232b0501b6eecb178e353e4f4fc0d3eca600b59ef93513b114e4695ab29daa",
+   "bytes": 23038,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_near_fallback",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_near_fallback.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/near_normal.png",
+   "role": "uNormal per-depth raw data",
+   "sha256": "ae743358782dadb0b3e580cc697f9584d6ef6b4cef20db02a571f7e7aa413a2f",
+   "bytes": 12657,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_near_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_near_normal.png"
+  },
+  {
+   "source_path": "04_BUBBLES/v22/near_transmission_dark.png",
+   "role": "uTransmissionDark per-depth raw data",
+   "sha256": "d6ef51ed27373c49c47628952f41ed31a9f95388453088cc3edb77c97c2ea3dc",
+   "bytes": 11612,
+   "size_px": [
+    256,
+    256
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_bub_near_transmission",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_bub_near_transmission.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/card_outer_bloom_padded.png",
+   "role": "directional external bloom; 35px reference padding",
+   "sha256": "b0dd0a52244f292d47e17a8f16fed74876a224f81411c34135ca81badfd94167",
+   "bytes": 7365,
+   "size_px": [
+    625,
+    814
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_card_bloom",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_card_bloom.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/card_shadow_padded.png",
+   "role": "outer soft shadow; 35px reference padding",
+   "sha256": "7d95248705d9a744d096b03ce2715f630edab0b54c2a3b6e6fbc05b8be4455c7",
+   "bytes": 9735,
+   "size_px": [
+    625,
+    814
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_card_shadow",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_card_shadow.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/frame_coverage_depth_spec.png",
+   "role": "uFrameMaterial raw data",
+   "sha256": "71198e9c051c95e7bfa78e353912d7a287b0286621728b2f5d6fa0e39d1ebb13",
+   "bytes": 20108,
+   "size_px": [
+    555,
+    744
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_frame_material",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_frame_material.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/frame_fallback.png",
+   "role": "RGBA fallback only",
+   "sha256": "ad1778bbdd3711673e2c002da6db6e43bcf4c1417445b2e9a765dbbb1c40fb9e",
+   "bytes": 23882,
+   "size_px": [
+    555,
+    744
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_frame_fallback",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_frame_fallback.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/frame_normal_shade.png",
+   "role": "uFrameNormal raw data",
+   "sha256": "4b42dd3906a7221cf9a02e8d14396e172009ef96aba7f17c35396a25b490cf7c",
+   "bytes": 14753,
+   "size_px": [
+    555,
+    744
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_frame_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_frame_normal.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/frame_tint_warm_bottom.png",
+   "role": "uFrameTint raw data",
+   "sha256": "a3ef181af89a38149953575a96ed5d44982592760a3c27057ab49a981296206f",
+   "bytes": 18249,
+   "size_px": [
+    555,
+    744
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_frame_tint",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_frame_tint.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/hero_optics_v22.agsl",
+   "role": "AGSL candidate",
+   "sha256": "db4fe4012b903618ecfc38a8a5a14d9a65f709a29f292c6bdec964e2eb5aa8d3",
+   "bytes": 988,
+   "size_px": null,
+   "mode": null,
+   "kind": "shader",
+   "res": null,
+   "dest": "app/src/main/assets/kf00/ag22/shaders/hero_optics_v22.agsl"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_coverage_transmit_edge.png",
+   "role": "uWaveMaterial raw data",
+   "sha256": "dac5f3555f052aacc2c497faf81ece495c790a548e72adcb7b462d7fb0dc5d91",
+   "bytes": 12836,
+   "size_px": [
+    534,
+    199
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_wave_material",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_wave_material.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_depth_bottom_light.png",
+   "role": "uWaveDepth raw data",
+   "sha256": "f05a9a36b544267d384a5e166f7463db0a0e0f2dcd35f3b31ed0c22302124729",
+   "bytes": 8471,
+   "size_px": [
+    534,
+    199
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_wave_depth",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_wave_depth.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_fallback.png",
+   "role": "RGBA fallback only",
+   "sha256": "c87a5f262eb66064b0ffa0e01512fa0d5db1d471898181dff83301bf8a586d53",
+   "bytes": 15495,
+   "size_px": [
+    534,
+    199
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_wave_fallback",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_wave_fallback.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_frost_v22.agsl",
+   "role": "AGSL candidate",
+   "sha256": "d596db2e2fc210996b57f9e3ef55b539c2bcef27a83786ba4016cfcb2d704c1e",
+   "bytes": 1308,
+   "size_px": null,
+   "mode": null,
+   "kind": "shader",
+   "res": null,
+   "dest": "app/src/main/assets/kf00/ag22/shaders/wave_frost_v22.agsl"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_normal_shade.png",
+   "role": "uWaveNormal raw data",
+   "sha256": "b116e88b56e76019bd38e6d420d44b88de3dc1a1efeb023e094e931b0a3f9394",
+   "bytes": 20944,
+   "size_px": [
+    534,
+    199
+   ],
+   "mode": "RGB",
+   "kind": "drawable",
+   "res": "kf00_ag22_wave_normal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_wave_normal.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_photo_occlusion.png",
+   "role": "normalized photo occlusion mask",
+   "sha256": "3fc8b70d10a77c9af465b79f9b05394b3bd43596ae3c88df86c263ac193ba77e",
+   "bytes": 3676,
+   "size_px": [
+    534,
+    199
+   ],
+   "mode": "L",
+   "kind": "drawable",
+   "res": "kf00_ag22_wave_occlusion",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_wave_occlusion.png"
+  },
+  {
+   "source_path": "05_HERO_CARD/v22/wave_shape.svg",
+   "role": "wave geometry; path source",
+   "sha256": "b97053c3328784798dc102ec14d11a9b6ee341b81fd623a4afc9cf1dd255aa47",
+   "bytes": 263,
+   "size_px": null,
+   "mode": null,
+   "kind": "geometry_path",
+   "res": null,
+   "dest": "app/src/main/assets/kf00/ag22/wave_shape.svg"
+  },
+  {
+   "source_path": "06_CAPTURE_CTA/kf00_capture_crystal.png",
+   "role": "original crystal button artwork; camera glyph included",
+   "sha256": "07a05b7a38627d51c84c02cb22a857afe0adb3c7ce892c0d0d3eb71d9e58df86",
+   "bytes": 72359,
+   "size_px": [
+    228,
+    220
+   ],
+   "mode": "RGBA",
+   "kind": "drawable",
+   "res": "kf00_ag22_cta_crystal",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_cta_crystal.png"
+  },
+  {
+   "source_path": "06_CAPTURE_CTA/layers/dynamic_highlight_mask.png",
+   "role": "optional bounded CTA highlight",
+   "sha256": "469880bc5a301f7032d4763fe8269713110308ba52b39a1cb994ee5341b6fc96",
+   "bytes": 5903,
+   "size_px": [
+    228,
+    220
+   ],
+   "mode": "L",
+   "kind": "drawable",
+   "res": "kf00_ag22_cta_highlight",
+   "dest": "app/src/main/res/drawable-nodpi/kf00_ag22_cta_highlight.png"
+  }
+ ]
+}

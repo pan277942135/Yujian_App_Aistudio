@@ -65,12 +65,11 @@ import com.yujian.ai.ui.home.EmptyHomeFrozenLayoutGeometry
 import com.yujian.ai.ui.home.EmptyHomeRuntimeAssets
 import com.yujian.ai.ui.home.calculateEmptyHomeLayoutMapping
 import com.yujian.ai.ui.home.HomeMotionState
-import com.yujian.ai.ui.home.GeminiNormalHomeContent
+import com.yujian.ai.ui.home.aquaglass.AquaGlassHomeContent
 import com.yujian.ai.ui.home.GeminiHomeLayoutVariant
 import com.yujian.ai.ui.adaptive.AdaptiveWidthClass
 import com.yujian.ai.ui.adaptive.rememberSafeDrawingInsets
 import com.yujian.ai.ui.home.rememberEmptyHomeRuntimeAssets
-import com.yujian.ai.ui.home.rememberGeminiNormalHomeRuntimeAssets
 import com.yujian.ai.ui.home.rememberHomeMotionState
 
 private val Ink = Color(0xFF18324A)
@@ -103,7 +102,6 @@ internal fun HomeScreen(
     val layoutDirection = LocalLayoutDirection.current
     val homeMotionState = motionStateOverride ?: rememberHomeMotionState()
     val emptyRuntimeAssets = rememberEmptyHomeRuntimeAssets(enabled = showEmptyState)
-    val geminiRuntimeAssets = rememberGeminiNormalHomeRuntimeAssets(enabled = !showEmptyState)
 
     DisposableEffect(view) {
         val activity = view.context as? Activity
@@ -158,7 +156,9 @@ internal fun HomeScreen(
                 runtimeAssets = emptyRuntimeAssets,
             )
         } else {
-            GeminiNormalHomeContent(
+            // KF00 Aqua Glass V2.2: the NORMAL home is a from-scratch implementation on the
+            // frozen resource pack. The old GeminiNormalHomeContent is no longer called here.
+            AquaGlassHomeContent(
                 statistics = statistics,
                 recentCatches = recentCatches,
                 resolveImageUrl = resolveImageUrl,
@@ -169,14 +169,11 @@ internal fun HomeScreen(
                 onLoginClick = onLoginClick,
                 onSpeciesClick = onSpeciesClick,
                 onCatchesClick = onCatchesClick,
-                onRecordDaysClick = onRecordDaysClick,
+                onRecordDaysClick = onRecordDaysClick ?: {},
                 onProfileClick = onProfileClick,
                 onCatchClick = onCatchClick,
                 isResolving = isResolving,
                 motionState = homeMotionState,
-                runtimeAssets = geminiRuntimeAssets,
-                safeInsets = safeInsets,
-                layoutVariant = layoutVariant,
                 initialSelectedCatchId = initialSelectedCatchId,
                 modifier = Modifier.fillMaxSize(),
             )

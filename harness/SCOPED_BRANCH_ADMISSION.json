@@ -30,6 +30,33 @@
       ],
       "expires_on": "2026-12-31",
       "authorized_by": "repository owner pan277942135"
+    },
+    {
+      "branch": "codex/kf00-aqua-glass-v22-clean-home",
+      "goal": "KF00_AQUA_GLASS_V22_CLEAN_HOME_IMPLEMENTATION_V1",
+      "authorization_reference": "2026-12-16 explicit owner instruction: KF00_Aqua_Glass_V2_2_CodeX_CLEAN_HOME_GOAL_V1 - Aqua Glass V2.2 resource version frozen by the owner, development authorized, isolated candidate branch, owner acceptance on HUAWEI CMS-AL20.",
+      "task_scope": [
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6"
+      ],
+      "status": "ACTIVE",
+      "main_writes": "FORBIDDEN",
+      "merge_requires": [
+        "all required exact-head gates green",
+        "owner physical acceptance on HUAWEI CMS-AL20 (Android 16 / API 36)",
+        "pull request to main"
+      ],
+      "forbidden_targets": [
+        "main",
+        "any branch outside this Goal scope"
+      ],
+      "expires_on": "2027-01-31",
+      "authorized_by": "repository owner pan277942135"
     }
   ]
 }
