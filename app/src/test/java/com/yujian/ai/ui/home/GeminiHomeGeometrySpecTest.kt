@@ -127,21 +127,21 @@ class GeminiHomeGeometrySpecTest {
             tall.orb.opticalDp >= short.orb.opticalDp)
     }
 
-    /** B-05 space conservation: weighted gaps + outer slack == surplus, never silently dropped. */
+    /** B-05 frozen space allocation: all surplus is split equally; no remainder accumulates after the Hero. */
     @Test
-    fun weightedSurplusSplitConservesSpace() {
+    fun surplusSplitMatchesFrozenEqualInterBandAllocation() {
         for (middle in listOf(320f, 480f, 640f, 900f)) {
             for (content in listOf(200f, 320f, 460f)) {
                 val split = geminiHomeWeightedSurplusSplit(middle, content)
                 val surplus = (middle - content).coerceAtLeast(0f)
-                assertEquals("conservation at $middle/$content",
+                assertEquals("leading gap receives S/2 at $middle/$content",
+                    surplus / 2f, split.first, 0.01f)
+                assertEquals("trailing gap receives S/2 at $middle/$content",
+                    surplus / 2f, split.second, 0.01f)
+                assertEquals("no surplus remains after the Hero at $middle/$content",
+                    0f, split.third, 0.01f)
+                assertEquals("space is conserved at $middle/$content",
                     surplus, split.first + split.second + split.third, 0.01f)
-                assertTrue("gaps never negative", split.first >= 0f && split.second >= 0f)
-                assertTrue("per-side cap 28dp",
-                    split.first <= 28.001f && split.second <= 28.001f)
-                if (surplus > 0f && surplus * 0.58f <= 28f) {
-                    assertTrue("weighted 42/58 while uncapped", split.second > split.first)
-                }
             }
         }
     }

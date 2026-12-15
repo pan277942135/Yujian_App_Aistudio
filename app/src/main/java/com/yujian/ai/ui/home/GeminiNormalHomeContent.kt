@@ -629,8 +629,8 @@ private fun GeminiMiddleSection(
             frozenPolicyRequiresScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
         )
         val cardHeight = resolved.cardHeightDp.dp
-        // B-05: weighted surplus split (0.42/0.58) instead of the legacy even addition.
-        // P0-07: weights come from the geometry spec, measurement comes from Compose.
+        // B-05 frozen allocation: all measured surplus is split equally across the two
+        // inter-band gaps. This prevents capped remainder from accumulating after the Hero.
         val surplusSplit = if (layoutSpec.contentFirstSizing) {
             geminiHomeWeightedSurplusSplit(
                 middleHeightDp = maxHeight.value,
@@ -1312,8 +1312,10 @@ private fun GeminiFooterSection(
                 Text(
                     text = "拍照识鱼",
                     style = YuJianTypography.body.copy(
-                        color = YuJianColors.OnDark.copy(alpha = 0.96f),
-                        fontWeight = FontWeight.Medium,
+                        // The CTA sits directly over light aqua water; match the deep-navy
+                        // hierarchy used by the brand, statistics and section heading.
+                        color = GeminiHomeVisualNavy,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = labelSize,
                         lineHeight = (labelSize.value * 1.25f).sp,
                     ),

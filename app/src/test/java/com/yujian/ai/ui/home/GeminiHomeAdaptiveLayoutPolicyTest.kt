@@ -108,6 +108,14 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
 
         assertEquals(10f, addition, 0.001f)
         assertEquals(0f, geminiHomeEqualSurplusGapAddition(119f, 100f, 10f, 10f), 0.001f)
+
+        val productionSplit = geminiHomeWeightedSurplusSplit(
+            middleHeightDp = 160f,
+            contentHeightDp = 100f,
+        )
+        assertEquals(30f, productionSplit.first, 0.001f)
+        assertEquals(30f, productionSplit.second, 0.001f)
+        assertEquals(0f, productionSplit.third, 0.001f)
     }
 
     @Test

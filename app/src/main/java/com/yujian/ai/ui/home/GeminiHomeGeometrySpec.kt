@@ -206,14 +206,14 @@ internal fun geminiHomeNeighborCardWidthForVisibleRatio(
 
 /** B-05 gap policy: the spec owns the weights, the layout owns the measurement. */
 internal data class GeminiHomeGapPolicy(
-    val leadingWeight: Float = 0.42f,
-    val trailingWeight: Float = 0.58f,
-    val maxSideGapDp: Float = 28f,
+    val leadingWeight: Float = 0.5f,
+    val trailingWeight: Float = 0.5f,
 )
 
 /**
- * B-05: surplus height is split by weight (42% leading / 58% trailing) with a per-side cap;
- * the remainder is reported as outer slack instead of being silently dropped.
+ * B-05 frozen allocation: split all available surplus between the two inter-band gaps.
+ * The production default is equal S/2 on each side; no capped remainder is pushed
+ * into the card-to-footer gap.
  */
 internal fun geminiHomeWeightedSurplusSplit(
     middleHeightDp: Float,
@@ -221,11 +221,14 @@ internal fun geminiHomeWeightedSurplusSplit(
     policy: GeminiHomeGapPolicy = GeminiHomeGapPolicy(),
 ): Triple<Float, Float, Float> {
     require(middleHeightDp >= 0f && contentHeightDp >= 0f)
+    require(policy.leadingWeight >= 0f && policy.trailingWeight >= 0f)
     val surplus = (middleHeightDp - contentHeightDp).coerceAtLeast(0f)
+    val totalWeight = policy.leadingWeight + policy.trailingWeight
+    require(totalWeight > 0f)
     if (surplus <= 0f) return Triple(0f, 0f, 0f)
-    val leading = minOf(surplus * policy.leadingWeight, policy.maxSideGapDp)
-    val trailing = minOf(surplus * policy.trailingWeight, policy.maxSideGapDp)
-    return Triple(leading, trailing, surplus - leading - trailing)
+    val leading = surplus * (policy.leadingWeight / totalWeight)
+    val trailing = surplus - leading
+    return Triple(leading, trailing, 0f)
 }
 
 /**
