@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: magictouch-round02-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   SOURCE_SHA: ${{ github.sha }}
@@ -156,7 +156,7 @@ jobs:
   api24:
     name: API24 startup and runtime isolation
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - name: Record Linux emulator prerequisites
@@ -183,7 +183,7 @@ jobs:
       - name: Verify APK pair hashes
         run: (cd build/magictouch-round02-apk && sha256sum -c SHA256SUMS)
 
-      - name: Start API24 Google APIs emulator and run SlimSAM isolation tests
+      - name: Start API24 AOSP emulator and run SlimSAM isolation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 24
@@ -191,6 +191,7 @@ jobs:
           target: default
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-linux-hw-accel: false
           emulator-boot-timeout: 900
           script: |
             set -euo pipefail
@@ -225,12 +226,12 @@ jobs:
           set +e
           evidence=evidence/magictouch-round02/api24
           mkdir -p "$evidence"
-          adb devices -l > "$evidence/adb-devices-final.txt" 2>&1
-          adb logcat -d > "$evidence/logcat-final.txt" 2>&1
+          timeout 10s adb devices -l > "$evidence/adb-devices-final.txt" 2>&1 || true
+          timeout 10s adb logcat -d > "$evidence/logcat-final.txt" 2>&1 || true
           avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
-          find "$avd_home" -maxdepth 3 -type f \
-            \( -name 'config.ini' -o -name '*.log' -o -name 'emulator-user.ini' \) \
-            -print -exec cp --parents {} "$evidence/avd-diagnostics" \; 2>/dev/null
+          timeout 10s find "$avd_home" -maxdepth 3 -type f -size -256k \
+            \( -name 'config.ini' -o -name 'emulator-user.ini' \) \
+            -print -exec cat {} \; > "$evidence/avd-configs.txt" 2>&1 || true
 
       - name: Upload API24 evidence
         if: always()
@@ -244,7 +245,7 @@ jobs:
   api28:
     name: API28 real model runtime
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
       - name: Record Linux emulator prerequisites
@@ -271,7 +272,7 @@ jobs:
       - name: Verify APK pair hashes
         run: (cd build/magictouch-round02-apk && sha256sum -c SHA256SUMS)
 
-      - name: Start API28 Google APIs emulator and run real model test
+      - name: Start API28 AOSP emulator and run real model test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -279,6 +280,7 @@ jobs:
           target: default
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-linux-hw-accel: false
           emulator-boot-timeout: 900
           script: |
             set -euo pipefail
@@ -324,12 +326,12 @@ jobs:
           set +e
           evidence=evidence/magictouch-round02/api28
           mkdir -p "$evidence"
-          adb devices -l > "$evidence/adb-devices-final.txt" 2>&1
-          adb logcat -d > "$evidence/logcat-final.txt" 2>&1
+          timeout 10s adb devices -l > "$evidence/adb-devices-final.txt" 2>&1 || true
+          timeout 10s adb logcat -d > "$evidence/logcat-final.txt" 2>&1 || true
           avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
-          find "$avd_home" -maxdepth 3 -type f \
-            \( -name 'config.ini' -o -name '*.log' -o -name 'emulator-user.ini' \) \
-            -print -exec cp --parents {} "$evidence/avd-diagnostics" \; 2>/dev/null
+          timeout 10s find "$avd_home" -maxdepth 3 -type f -size -256k \
+            \( -name 'config.ini' -o -name 'emulator-user.ini' \) \
+            -print -exec cat {} \; > "$evidence/avd-configs.txt" 2>&1 || true
 
       - name: Upload API28 inference and lifecycle evidence
         if: always()
