@@ -4,6 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import java.security.MessageDigest
 
 data class PixelBox(val x1: Int, val y1: Int, val x2: Int, val y2: Int) {
   /** Reference-domain boxes use coordinate differences; mask pixel extents stay inclusive. */
@@ -532,5 +533,65 @@ object FishContourGeometry {
       traceClosed = trace.traceClosed,
       terminationReason = trace.terminationReason,
     )
+  }
+
+  /** Builds the reusable, normalized production contour from a trace already found on this mask. */
+  fun buildTrustedContourGeometry(
+    width: Int,
+    height: Int,
+    trace: BoundaryTraceResult,
+    canonicalMaskContentSha256: String,
+    contourAlgorithmVersion: String = "FISH_CONTOUR_MOORE_LCC_v1",
+    simplificationTolerance: Float = 2.2f,
+    smoothingPasses: Int = 3,
+  ): FishSubjectContourGeometry? {
+    if (width <= 1 || height <= 1 || !trace.traceClosed ||
+      trace.terminationReason != BoundaryTerminationReason.RETURNED_TO_START ||
+      trace.points.size < 3 || contourAlgorithmVersion.isBlank() ||
+      !canonicalMaskContentSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) return null
+    val contour = contourFromBoundaryTrace(trace, simplificationTolerance, smoothingPasses) ?: return null
+    if (!contour.traceClosed || contour.bezierSegments.size < 3) return null
+    fun normalize(value: Float, dimension: Int): Float = (value / dimension).coerceIn(0f, 1f)
+    val segments = contour.bezierSegments.mapIndexed { index, bezier ->
+      val start = contour.simplifiedPoints[index]
+      val end = contour.simplifiedPoints[(index + 1) % contour.simplifiedPoints.size]
+      FishSubjectContourSegment(
+        startX = normalize(start.x, width),
+        startY = normalize(start.y, height),
+        endX = normalize(end.x, width),
+        endY = normalize(end.y, height),
+        control1X = normalize(bezier.control1X, width),
+        control1Y = normalize(bezier.control1Y, height),
+        control2X = normalize(bezier.control2X, width),
+        control2Y = normalize(bezier.control2Y, height),
+        beginsContour = index == 0,
+        closesContour = index == contour.bezierSegments.lastIndex,
+      )
+    }.toList()
+    if (segments.any { segment ->
+        listOf(segment.startX, segment.startY, segment.endX, segment.endY, segment.control1X,
+          segment.control1Y, segment.control2X, segment.control2Y).any { !it.isFinite() }
+      }) return null
+    val canonicalContour = segments.joinToString(";") { segment ->
+      listOf(
+        segment.startX, segment.startY, segment.endX, segment.endY,
+        segment.control1X, segment.control1Y, segment.control2X, segment.control2Y,
+      ).joinToString(",") { java.lang.Float.floatToIntBits(it).toString(16) } +
+        ":${segment.beginsContour}:${segment.closesContour}"
+    }
+    val contourHash = MessageDigest.getInstance("SHA-256")
+      .digest(canonicalContour.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+    return FishSubjectContourGeometry(
+      maskGridWidth = width,
+      maskGridHeight = height,
+      contourAlgorithmVersion = contourAlgorithmVersion,
+      rawPointCount = trace.points.size,
+      contourClosed = trace.traceClosed,
+      terminationReason = trace.terminationReason.name,
+      canonicalMaskContentSha256 = canonicalMaskContentSha256,
+      contourContentSha256 = contourHash,
+      segments = segments,
+    ).takeIf(FishSubjectContourGeometry::isComplete)
   }
 }

@@ -327,6 +327,7 @@ fun RecognitionResultOpticalLayer(
         ) {
             mutableStateOf(diagnosticPlaybackController?.orbReturnRenderReceiptReady() == true)
         }
+        val returnReceiptRejectionKeys = remember(resultSceneIdentity) { mutableSetOf<String>() }
         var returnEnergyEventAccepted by remember(
             resultSceneIdentity,
             processingFishPathSnapshot?.returnPathId,
@@ -501,9 +502,15 @@ fun RecognitionResultOpticalLayer(
                     diagnosticPlaybackController?.onOrbReturnRenderComplete(receipt, resultSceneIdentity) ?: false
                 } else false
                 if (accepted) returnCanvasReceiptAccepted = true
-                recognitionEvidenceRecorder?.recordGateDiagnostic(
-                    if (accepted) "RETURN_RENDER_RECEIPT_ACCEPTED" else "RETURN_RENDER_RECEIPT_REJECTED",
-                    mapOf(
+                val rejectionDetails = if (accepted) emptyMap() else
+                    diagnosticPlaybackController?.orbReturnReceiptDiagnostics(receipt).orEmpty()
+                val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
+                    ?.joinToString(",") { it.toString() }.orEmpty()
+                val rejectionKey = "ORB_RETURN:$rejectionFields"
+                if (accepted || returnReceiptRejectionKeys.add(rejectionKey)) {
+                    recognitionEvidenceRecorder?.recordGateDiagnostic(
+                        if (accepted) "RETURN_RENDER_RECEIPT_ACCEPTED" else "RETURN_RENDER_RECEIPT_REJECTED",
+                        mapOf(
                         "stage" to receipt.stage.name,
                         "attemptIdHash" to resultEventIdentityHash(receipt.identity.attemptId),
                         "imageIdHash" to resultEventIdentityHash(receipt.identity.imageId),
@@ -519,8 +526,11 @@ fun RecognitionResultOpticalLayer(
                         "pathCanvasSubmitted" to receipt.pathCanvasSubmitted,
                         "identityAccepted" to (receipt.identity == resultSceneIdentity),
                         "controllerAccepted" to accepted,
-                    ),
-                )
+                        "expectedActual" to rejectionDetails,
+                        "failureReason" to if (accepted) null else rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
+                        ),
+                    )
+                }
                 accepted
             },
             onResidueRenderComplete = { receipt ->

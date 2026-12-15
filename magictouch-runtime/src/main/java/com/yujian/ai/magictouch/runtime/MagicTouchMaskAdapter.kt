@@ -10,12 +10,14 @@ import com.yujian.ai.ai.subject.FishContourGeometry
 import com.yujian.ai.ai.subject.FishMaskQualityGate
 import com.yujian.ai.ai.subject.FishSubjectQuality
 import com.yujian.ai.ai.subject.FishSubjectResult
+import com.yujian.ai.ai.subject.ImmutableMaskBytes
 import com.yujian.ai.ai.subject.MaskGeometryMetadata
 import com.yujian.ai.ai.subject.SubjectSegmentationEvidence
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.ai.subject.segmentation.SegmentationMaskBuffer
 import com.yujian.ai.ai.subject.segmentation.SegmentationPhaseTimings
 import com.yujian.ai.model.SelectedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
@@ -35,6 +37,7 @@ object MagicTouchMaskAdapter {
         modelSha256: String,
         timings: SegmentationPhaseTimings,
         destination: File,
+        runtimeGeneration: Long = 0L,
     ): FishSubjectResult {
         val startedNs = SystemClock.elapsedRealtimeNanos()
         val width = mask.width
@@ -60,6 +63,7 @@ object MagicTouchMaskAdapter {
                 processingMs = elapsedMs(startedNs),
             )
         }
+        val canonicalMaskContentSha256 = sha256(lcc.cleanMask)
         val trace = FishContourGeometry.extractBoundaryTrace(lcc.cleanMask, width, height, lcc.startX, lcc.startY)
         val closed = trace.traceClosed && trace.terminationReason == BoundaryTerminationReason.RETURNED_TO_START
         val qualityGateStartedNs = SystemClock.elapsedRealtimeNanos()
@@ -100,6 +104,8 @@ object MagicTouchMaskAdapter {
             qualityGateMs = qualityGateMs,
             inferenceCompletedAtUptimeMs = 0L,
             timings = timings,
+            canonicalMaskContentSha256 = canonicalMaskContentSha256,
+            runtimeGeneration = runtimeGeneration,
         )
         if (qualityMetrics.quality != FishSubjectQuality.GOOD || !closed) {
             lcc.cleanMask.fill(0)
@@ -118,29 +124,56 @@ object MagicTouchMaskAdapter {
             )
         }
 
+        val trustedContourGeometry = FishContourGeometry.buildTrustedContourGeometry(
+            width = width,
+            height = height,
+            trace = trace,
+            canonicalMaskContentSha256 = canonicalMaskContentSha256,
+        )
+        if (trustedContourGeometry == null) {
+            lcc.cleanMask.fill(0)
+            values.fill(0f)
+            return FishSubjectResult(
+                status = SubjectStatus.FAILED,
+                errorCode = "MAGICTOUCH_TRUSTED_CONTOUR_INVALID",
+                processingMs = timings.totalMs + elapsedMs(startedNs),
+                maskSize = qualityMetrics.foregroundPixels,
+                expectedMaskSize = values.size,
+                maskAreaRatio = qualityMetrics.coverage,
+                quality = qualityMetrics.quality,
+                contourRawPointCount = trace.points.size,
+                contourTerminationReason = trace.terminationReason.name,
+                productionEvidence = evidence,
+            )
+        }
         val pixels = IntArray(lcc.cleanMask.size) { index ->
             if (lcc.cleanMask[index].toInt() != 0) 0xffffffff.toInt() else 0
         }
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val immutableBinaryMask = ImmutableMaskBytes(lcc.cleanMask)
+        val pngBytes: ByteArray
         try {
             bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-            destination.parentFile?.mkdirs()
-            val temporary = File(destination.parentFile, "${destination.name}.tmp")
-            require(temporary.outputStream().buffered().use { output ->
+            pngBytes = ByteArrayOutputStream().use { output ->
+                require(
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-            }) { "MAGICTOUCH_MASK_PNG_ENCODE_FAILED" }
-            if (destination.exists()) destination.delete()
-            check(temporary.renameTo(destination)) { "MAGICTOUCH_MASK_PNG_ATOMIC_RENAME_FAILED" }
+                ) { "MAGICTOUCH_MASK_PNG_ENCODE_FAILED" }
+                output.toByteArray()
+            }
         } finally {
             bitmap.recycle()
             pixels.fill(0)
             lcc.cleanMask.fill(0)
             values.fill(0f)
         }
-        val pngSha = sha256(destination.readBytes())
+        val pngSha = sha256(pngBytes)
+        val immutablePng = ImmutableMaskBytes(pngBytes)
+        pngBytes.fill(0)
         val completedEvidence = evidence.copy(
             postProcessingMs = elapsedMs(postProcessStartedNs),
             inferenceCompletedAtUptimeMs = SystemClock.uptimeMillis(),
+            contourContentSha256 = trustedContourGeometry.contourContentSha256,
+            runtimeGeneration = runtimeGeneration,
         )
         val photoWidth = image.bitmap.width
         val photoHeight = image.bitmap.height
@@ -175,6 +208,9 @@ object MagicTouchMaskAdapter {
             modelSha256 = modelSha256,
             maskSha256 = pngSha,
             photoIdentity = image.photoIdentity,
+            canonicalMaskContentSha256 = canonicalMaskContentSha256,
+            contourContentSha256 = trustedContourGeometry.contourContentSha256,
+            runtimeGeneration = runtimeGeneration,
         )
         return FishSubjectResult(
             status = SubjectStatus.READY,
@@ -192,6 +228,10 @@ object MagicTouchMaskAdapter {
             contourRawPointCount = trace.points.size,
             contourTerminationReason = trace.terminationReason.name,
             maskSha256 = pngSha,
+            maskPngBytes = immutablePng,
+            immutableBinaryMask = immutableBinaryMask,
+            trustedContourGeometry = trustedContourGeometry,
+            runtimeGeneration = runtimeGeneration,
             geometry = geometry,
             productionEvidence = completedEvidence,
         )

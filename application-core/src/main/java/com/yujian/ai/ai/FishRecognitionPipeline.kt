@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,26 +35,39 @@ data class ProductionRecognitionResult(
 }
 
 class FishRecognitionPipeline(context: Context) : AutoCloseable {
-    /**
-     * Explicit prewarm lifecycle. A recognition request that arrives while LOADING joins the
-     * existing job through the same synchronized session slots instead of creating a second
-     * Session; READY reuses the created runtime; FAILED keeps the original lazy failure path;
-     * RELEASED (only after [close]) never rebuilds.
-     */
-    enum class PrewarmState { NOT_STARTED, LOADING, READY, FAILED, RELEASED }
+    /** WARM_READY requires a private inference run; object construction alone is MODEL_LOADED. */
+    enum class PrewarmState { NOT_STARTED, LOADING, MODEL_LOADED, WARMING, WARM_READY, FAILED, RELEASING, RELEASED }
 
-    private val detector = FishDetectorEngine(context)
+    private val appContext = context.applicationContext
+    @Volatile private var detector = FishDetectorEngine(appContext)
     private val classifierRunMutex = Mutex()
-    private val classifierSessions = RecognitionTfliteSessionSlot(
-        create = { FishRecognitionEngine(context) },
+    @Volatile private var classifierSessions = newClassifierSlot()
+    private val modelUseMutex = Mutex()
+    private val detectorWarmState = java.util.concurrent.atomic.AtomicReference(PrewarmState.NOT_STARTED)
+    private val classifierWarmState = java.util.concurrent.atomic.AtomicReference(PrewarmState.NOT_STARTED)
+    private fun newClassifierSlot() = RecognitionTfliteSessionSlot(
+        create = { FishRecognitionEngine(appContext) },
         safeToReplace = FishRecognitionEngine::isSafeToReplaceSession,
     )
     @Volatile private var closed = false
     private val prewarmLock = Any()
     @Volatile private var prewarmStatus = PrewarmState.NOT_STARTED
+    private val mutablePrewarmState = MutableStateFlow(PrewarmState.NOT_STARTED)
+    val prewarmStateFlow: StateFlow<PrewarmState> = mutablePrewarmState.asStateFlow()
     @Volatile private var prewarmJob: Job? = null
+    @Volatile private var prewarmScope: CoroutineScope? = null
 
     fun prewarmState(): PrewarmState = if (closed) PrewarmState.RELEASED else prewarmStatus
+
+    private fun setPrewarmState(state: PrewarmState) {
+        prewarmStatus = state
+        mutablePrewarmState.value = state
+    }
+
+    fun modelPrewarmStates(): Map<String, PrewarmState> = mapOf(
+        "DETECTOR" to detectorWarmState.get(),
+        "CLASSIFIER" to classifierWarmState.get(),
+    )
 
     /**
      * Creates the Detector OrtSession and the Classifier TFLite interpreter ahead of the first
@@ -64,44 +80,69 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
      */
     fun startPrewarm(scope: CoroutineScope): Job? = synchronized(prewarmLock) {
         if (closed) return@synchronized null
+        prewarmScope = scope
         when (prewarmStatus) {
-            PrewarmState.READY, PrewarmState.LOADING -> return@synchronized prewarmJob
+            PrewarmState.WARM_READY, PrewarmState.LOADING, PrewarmState.MODEL_LOADED, PrewarmState.WARMING -> return@synchronized prewarmJob
             PrewarmState.FAILED -> return@synchronized null
-            PrewarmState.NOT_STARTED, PrewarmState.RELEASED -> Unit
+            PrewarmState.NOT_STARTED, PrewarmState.RELEASED, PrewarmState.RELEASING -> Unit
         }
-        prewarmStatus = PrewarmState.LOADING
+        setPrewarmState(PrewarmState.LOADING)
         val startedAtMs = android.os.SystemClock.uptimeMillis()
         Log.i(TAG, "PREWARM_START thread=${Thread.currentThread().name}")
         val job = scope.launch(Dispatchers.IO) {
             var detectorMs = -1L
             var classifierMs = -1L
             var failure: Throwable? = null
+            var wasCancelled = false
             try {
-                detectorMs = detector.warmUpSession()
-                val classifierStartedAtMs = android.os.SystemClock.uptimeMillis()
-                classifierRunMutex.withLock { classifierSessions.current() }
-                classifierMs = android.os.SystemClock.uptimeMillis() - classifierStartedAtMs
-                if (detectorMs < 0L) failure = IllegalStateException("DETECTOR_PREWARM_FAILED")
+                modelUseMutex.withLock {
+                    detectorWarmState.set(PrewarmState.LOADING)
+                    detectorMs = detector.warmUpSession()
+                    check(detectorMs >= 0L) { "DETECTOR_MODEL_LOAD_FAILED" }
+                    detectorWarmState.set(PrewarmState.MODEL_LOADED)
+                    setPrewarmState(PrewarmState.MODEL_LOADED)
+                    detectorWarmState.set(PrewarmState.WARMING)
+                    setPrewarmState(PrewarmState.WARMING)
+                    detector.warmUpInference()
+                    detectorWarmState.set(PrewarmState.WARM_READY)
+
+                    classifierWarmState.set(PrewarmState.LOADING)
+                    val classifier = classifierRunMutex.withLock { classifierSessions.current() }
+                    classifier.warmUpSession()
+                    classifierWarmState.set(PrewarmState.MODEL_LOADED)
+                    classifierWarmState.set(PrewarmState.WARMING)
+                    classifierMs = classifier.warmUpInference()
+                    classifierWarmState.set(PrewarmState.WARM_READY)
+                }
             } catch (cancelled: CancellationException) {
+                wasCancelled = true
                 throw cancelled
             } catch (error: Throwable) {
                 failure = error
             } finally {
                 synchronized(prewarmLock) {
-                    prewarmStatus = if (failure == null && !closed) PrewarmState.READY else PrewarmState.FAILED
+                    setPrewarmState(when {
+                        closed -> PrewarmState.RELEASED
+                        wasCancelled && detectorWarmState.get() == PrewarmState.WARM_READY &&
+                            classifierWarmState.get() == PrewarmState.WARM_READY -> PrewarmState.WARM_READY
+                        wasCancelled -> PrewarmState.NOT_STARTED
+                        failure == null -> PrewarmState.WARM_READY
+                        else -> PrewarmState.FAILED
+                    })
                 }
                 val totalMs = android.os.SystemClock.uptimeMillis() - startedAtMs
                 if (failure == null) {
                     Log.i(
                         TAG,
-                        "PREWARM_END status=READY detector_ms=$detectorMs classifier_ms=$classifierMs " +
+                        "PREWARM_END status=WARM_READY detector_ms=$detectorMs classifier_ms=$classifierMs " +
                             "total_ms=$totalMs thread=${Thread.currentThread().name}",
                     )
                 } else {
                     Log.w(
                         TAG,
-                        "PREWARM_END status=FAILED detector_ms=$detectorMs classifier_ms=$classifierMs " +
-                            "total_ms=$totalMs error=${failure.message}",
+                        "PREWARM_END status=${prewarmStatus.name} detector_state=${detectorWarmState.get()} " +
+                            "classifier_state=${classifierWarmState.get()} detector_ms=$detectorMs classifier_ms=$classifierMs " +
+                            "total_ms=$totalMs error=${failure?.message}",
                         failure,
                     )
                 }
@@ -124,6 +165,27 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         onProgress: (RecognitionProgress) -> Unit,
         modelIdentity: RecognitionModelIdentity?,
         onDiagnostic: (String, String, String, Map<String, Any?>, Throwable?) -> Unit = { _, _, _, _, _ -> },
+    ): ProductionRecognitionResult {
+        prewarmJob?.takeIf { it.isActive }?.let { pending ->
+            pending.cancel(CancellationException("USER_RECOGNITION_PREEMPTS_PREWARM"))
+            pending.join()
+        }
+        return try {
+            modelUseMutex.withLock {
+                recognizeInternal(bitmap, onProgress, modelIdentity, onDiagnostic)
+            }
+        } finally {
+            if (!closed && prewarmStatus == PrewarmState.NOT_STARTED) {
+                prewarmScope?.let(::startPrewarm)
+            }
+        }
+    }
+
+    private suspend fun recognizeInternal(
+        bitmap: Bitmap,
+        onProgress: (RecognitionProgress) -> Unit,
+        modelIdentity: RecognitionModelIdentity?,
+        onDiagnostic: (String, String, String, Map<String, Any?>, Throwable?) -> Unit,
     ): ProductionRecognitionResult {
         check(!closed) { "RECOGNITION_PIPELINE_CLOSED" }
         if (bitmap.width <= 0 || bitmap.height <= 0) {
@@ -344,8 +406,30 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
     override fun close() {
         if (closed) return
         closed = true
+        setPrewarmState(PrewarmState.RELEASED)
+        prewarmJob?.cancel(CancellationException("RECOGNITION_PIPELINE_CLOSED"))
         detector.close()
         classifierSessions.close()
+    }
+
+    /** Releases loaded models only after any in-flight recognition/prewarm has returned. */
+    suspend fun releaseForMemoryPressure() {
+        prewarmJob?.takeIf { it.isActive }?.let { pending ->
+            pending.cancel(CancellationException("MODEL_PREWARM_RELEASED_FOR_MEMORY_PRESSURE"))
+            pending.join()
+        }
+        modelUseMutex.withLock {
+            if (closed) return
+            synchronized(prewarmLock) { setPrewarmState(PrewarmState.RELEASING) }
+            detector.close()
+            classifierRunMutex.withLock { classifierSessions.close() }
+            detector = FishDetectorEngine(appContext)
+            classifierSessions = newClassifierSlot()
+            detectorWarmState.set(PrewarmState.RELEASED)
+            classifierWarmState.set(PrewarmState.RELEASED)
+            synchronized(prewarmLock) { setPrewarmState(PrewarmState.NOT_STARTED) }
+            Log.i(TAG, "MODEL_RELEASE_COMPLETE generation_ready_for_reinitialization=true")
+        }
     }
 
     private companion object {

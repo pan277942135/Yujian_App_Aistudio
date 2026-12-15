@@ -2,6 +2,7 @@ package com.yujian.ai.magictouch.runtime
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
@@ -20,6 +21,8 @@ import com.yujian.ai.ai.subject.segmentation.SegmentationEngineKind
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineState
 import com.yujian.ai.ai.subject.segmentation.SegmentationMaskBuffer
 import com.yujian.ai.ai.subject.segmentation.SegmentationPhaseTimings
+import com.yujian.ai.ai.subject.segmentation.SegmentationPoint
+import com.yujian.ai.ai.subject.segmentation.SegmentationPromptSource
 import com.yujian.ai.ai.subject.segmentation.SegmentationPromptStroke
 import com.yujian.ai.ai.subject.segmentation.SegmentationRequest
 import com.yujian.ai.ai.subject.segmentation.SegmentationRequestIdentity
@@ -39,6 +42,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -84,6 +89,7 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
     private val activeNativeCalls = AtomicInteger(0)
     private val staleResultsDropped = AtomicInteger(0)
     private val cancelledRequests = AtomicInteger(0)
+    private val warmUpGeneration = AtomicInteger(0)
 
     override val state: SegmentationEngineState get() = stateValue
 
@@ -153,6 +159,60 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
                 record("RUNTIME_INITIALIZATION", "RUNTIME_FAILED", totalStartNs, SystemClock.elapsedRealtimeNanos(), detail = lastError)
                 throw error
             }
+        }
+    }
+
+    /** Executes a real discarded MediaPipe inference on a private PREWARM_ONLY input. */
+    override suspend fun warmUp(runtimeGeneration: Long): Long {
+        check(runtimeGeneration >= 0L) { "MAGICTOUCH_PREWARM_RUNTIME_GENERATION_INVALID" }
+        check(stateValue == SegmentationEngineState.READY) { "MAGICTOUCH_RUNTIME_NOT_READY:$stateValue" }
+        val startedAtMs = SystemClock.uptimeMillis()
+        val inputBitmap = Bitmap.createBitmap(PREWARM_EDGE, PREWARM_EDGE, Bitmap.Config.ARGB_8888)
+        try {
+            val pixels = IntArray(PREWARM_EDGE * PREWARM_EDGE) { index ->
+                val x = index % PREWARM_EDGE
+                val y = index / PREWARM_EDGE
+                val light = 84 + ((x * 3 + y * 5) % 72)
+                Color.rgb(light / 2, light, (light + x) % 180 + 40)
+            }
+            inputBitmap.setPixels(pixels, 0, PREWARM_EDGE, 0, 0, PREWARM_EDGE, PREWARM_EDGE)
+            val encodedPixels = ByteBuffer.allocate(pixels.size * Int.SIZE_BYTES).order(ByteOrder.BIG_ENDIAN)
+            pixels.forEach(encodedPixels::putInt)
+            val inputHash = MessageDigest.getInstance("SHA-256").digest(encodedPixels.array())
+                .joinToString("") { "%02x".format(it) }
+            val sequence = warmUpGeneration.incrementAndGet()
+            val sessionId = "PREWARM_ONLY:$runtimeGeneration"
+            val attemptId = "PREWARM_ONLY:$runtimeGeneration:$sequence"
+            val request = SegmentationRequest(
+                identity = SegmentationRequestIdentity(
+                    photoId = "PREWARM_IMAGE:$sequence",
+                    sessionId = sessionId,
+                    attemptId = attemptId,
+                    generation = sequence.toLong(),
+                    requestId = "PREWARM_ONLY:$runtimeGeneration:$sequence",
+                    runtimeGeneration = runtimeGeneration,
+                ),
+                input = AndroidBitmapSegmentationInput(inputBitmap),
+                photoSha256 = inputHash,
+                promptStrokes = listOf(
+                    SegmentationPromptStroke(
+                        mode = SegmentationStrokeMode.POSITIVE,
+                        points = listOf(SegmentationPoint(0.5f, 0.5f)),
+                        source = SegmentationPromptSource.TEST_ONLY,
+                    ),
+                ),
+                timeoutMs = PREWARM_TIMEOUT_MS,
+            )
+            val discarded = segment(request)
+            try {
+                check(discarded.identity == request.identity) { "MAGICTOUCH_PREWARM_IDENTITY_MISMATCH" }
+                check(discarded.mask.width > 0 && discarded.mask.height > 0) { "MAGICTOUCH_PREWARM_MASK_INVALID" }
+            } finally {
+                discarded.close()
+            }
+            return (SystemClock.uptimeMillis() - startedAtMs).coerceAtLeast(0L)
+        } finally {
+            if (!inputBitmap.isRecycled) inputBitmap.recycle()
         }
     }
 
@@ -482,6 +542,8 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
         const val MODEL_SHA256 = MagicTouchModelSpec.MODEL_SHA256
         const val MODEL_BYTES = MagicTouchModelSpec.MODEL_BYTES
         const val MAGIC_TOUCH_MIN_API = MagicTouchModelSpec.MINIMUM_API
+        private const val PREWARM_EDGE = 256
+        private const val PREWARM_TIMEOUT_MS = 30_000L
         private const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }

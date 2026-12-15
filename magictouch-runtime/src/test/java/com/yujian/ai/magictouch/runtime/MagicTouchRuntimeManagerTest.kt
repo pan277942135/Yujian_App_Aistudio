@@ -7,11 +7,14 @@ import com.yujian.ai.ai.subject.segmentation.SegmentationEngineKind
 import com.yujian.ai.ai.subject.segmentation.SegmentationEngineState
 import com.yujian.ai.ai.subject.segmentation.SegmentationRequest
 import com.yujian.ai.ai.subject.segmentation.SegmentationResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -39,11 +42,73 @@ class MagicTouchRuntimeManagerTest {
             assertEquals(1, fakeEngine.initializeCalls)
             assertEquals(SegmentationEngineState.READY, manager.state.value.state)
             assertEquals(MagicTouchModelSpec.MODEL_SHA256, manager.state.value.modelSha256)
+            assertEquals(1, fakeEngine.warmUpCalls)
+            assertEquals(MagicTouchModelReadiness.WARM_READY, manager.state.value.readiness)
 
             manager.releaseBestEffort()
             manager.releaseBestEffort()
             assertEquals(1, fakeEngine.releaseCalls)
             assertEquals(SegmentationEngineState.RELEASED, manager.state.value.state)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun releasedRuntimeCanBeRecreatedWithANewGeneration() = runBlocking {
+        val first = FakeEngine()
+        val second = FakeEngine()
+        val engines = ArrayDeque(listOf(first, second))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val manager = MagicTouchRuntimeManager(
+                apiLevelProvider = { 28 },
+                scope = scope,
+                engineFactory = { engines.removeFirst() },
+            )
+            manager.startPreload()
+            val firstGeneration = manager.state.value.runtimeGeneration
+            assertEquals(MagicTouchModelReadiness.WARM_READY, manager.state.value.readiness)
+
+            manager.releaseBestEffort()
+            assertEquals(MagicTouchModelReadiness.RELEASED, manager.state.value.readiness)
+            val recreated = manager.initialize()
+            assertSame(second, recreated)
+            assertTrue(manager.state.value.runtimeGeneration > firstGeneration)
+            assertEquals(MagicTouchModelReadiness.MODEL_LOADED, manager.state.value.readiness)
+
+            manager.startPreload()
+            assertEquals(1, second.warmUpCalls)
+            assertEquals(MagicTouchModelReadiness.WARM_READY, manager.state.value.readiness)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun recognitionPreemptsWarmInferenceAndReusesLoadedRuntime() = runBlocking {
+        val warmupStarted = CompletableDeferred<Unit>()
+        val fake = FakeEngine {
+            warmupStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val manager = MagicTouchRuntimeManager(
+                apiLevelProvider = { 28 },
+                scope = scope,
+                engineFactory = { fake },
+            )
+            manager.startPreload()
+            withTimeout(5_000L) { warmupStarted.await() }
+            assertEquals(MagicTouchModelReadiness.WARMING, manager.state.value.readiness)
+
+            assertSame(fake, withTimeout(5_000L) { manager.engine() })
+            assertEquals(1, fake.initializeCalls)
+            assertEquals(1, fake.warmUpCalls)
+            assertEquals(MagicTouchModelReadiness.MODEL_LOADED, manager.state.value.readiness)
+            assertTrue(manager.markWarmReady(manager.state.value.runtimeGeneration))
+            assertEquals(MagicTouchModelReadiness.WARM_READY, manager.state.value.readiness)
         } finally {
             scope.cancel()
         }
@@ -70,7 +135,7 @@ class MagicTouchRuntimeManagerTest {
         }
     }
 
-    private class FakeEngine : FishSegmentationEngine {
+    private class FakeEngine(private val warmUpBlock: suspend () -> Long = { 12L }) : FishSegmentationEngine {
         override var state = SegmentationEngineState.NOT_STARTED
             private set
         override val capabilities = SegmentationEngineCapabilities(
@@ -82,10 +147,16 @@ class MagicTouchRuntimeManagerTest {
         )
         var initializeCalls = 0
         var releaseCalls = 0
+        var warmUpCalls = 0
 
         override suspend fun initialize() {
             initializeCalls++
             state = SegmentationEngineState.READY
+        }
+
+        override suspend fun warmUp(runtimeGeneration: Long): Long {
+            warmUpCalls++
+            return warmUpBlock()
         }
 
         override suspend fun segment(request: SegmentationRequest): SegmentationResult =

@@ -1,11 +1,23 @@
 package com.yujian.ai.ai.subject
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FishContourGeometryProductionTest {
+    @Test
+    fun maskPayloadCopiesBytesAtBothOwnershipBoundaries() {
+        val source = byteArrayOf(0x00, 0x7f, 0xff.toByte())
+        val immutable = ImmutableMaskBytes(source)
+        source[0] = 0x55
+        val callerCopy = immutable.copyToByteArray()
+        assertArrayEquals(byteArrayOf(0x00, 0x7f, 0xff.toByte()), callerCopy)
+        callerCopy[1] = 0x11
+        assertArrayEquals(byteArrayOf(0x00, 0x7f, 0xff.toByte()), immutable.copyToByteArray())
+    }
+
     @Test
     fun fishPathContourComesFromTheLargestClosedMaskBoundary() {
         val width = 96
@@ -42,6 +54,33 @@ class FishContourGeometryProductionTest {
         assertTrue(contour.totalLength > 0f)
         assertTrue(contour.rawPoints.any { it.x > 70f && it.y > 40f })
         assertTrue(contour.rawPoints.any { it.x > 70f && it.y < 35f })
+
+        val sourceLcc = FishContourGeometry.getLargestConnectedComponent(mask, width, height)
+        val sourceTrace = FishContourGeometry.extractBoundaryTrace(
+            sourceLcc.cleanMask,
+            width,
+            height,
+            sourceLcc.startX,
+            sourceLcc.startY,
+        )
+        val contentHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(sourceLcc.cleanMask)
+            .joinToString("") { "%02x".format(it) }
+        val trusted = FishContourGeometry.buildTrustedContourGeometry(
+            width = width,
+            height = height,
+            trace = sourceTrace,
+            canonicalMaskContentSha256 = contentHash,
+            simplificationTolerance = .4f,
+            smoothingPasses = 1,
+        )
+        assertNotNull(trusted)
+        assertTrue(requireNotNull(trusted).isComplete())
+        assertEquals(BoundaryTerminationReason.RETURNED_TO_START.name, trusted!!.terminationReason)
+        assertEquals(contentHash, trusted.canonicalMaskContentSha256)
+        assertTrue(trusted.contourContentSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        assertTrue(trusted.segments.first().beginsContour)
+        assertTrue(trusted.segments.last().closesContour)
     }
 
     private fun insidePolygon(x: Float, y: Float, vertices: List<Pair<Float, Float>>): Boolean {

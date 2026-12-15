@@ -72,6 +72,9 @@ data class RecognitionSubjectGeometrySnapshot(
     /** SHA-256 of the exact cleaned transparent PNG from which this contour was derived. */
     val maskSha256: String = "",
     val photoIdentity: PhotoIdentity? = null,
+    /** Content hash of the contour carried from the true Mask adapter. */
+    val contourContentHash: String = "",
+    val runtimeGeneration: Long = 0L,
 )
 
 data class RecognitionProcessingPhotoSnapshot(

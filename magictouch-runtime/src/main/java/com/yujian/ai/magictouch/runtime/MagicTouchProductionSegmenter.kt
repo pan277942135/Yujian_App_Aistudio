@@ -12,6 +12,8 @@ import com.yujian.ai.ai.subject.segmentation.SegmentationRequest
 import com.yujian.ai.ai.subject.segmentation.SegmentationRequestIdentity
 import com.yujian.ai.model.SelectedImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
@@ -35,6 +37,7 @@ class MagicTouchProductionSegmenter(
         val requestId = UUID.randomUUID().toString()
         var inputBitmap: Bitmap? = null
         var failureStage = "REQUEST_VALIDATE"
+        var activeRuntimeGeneration: Long? = null
         try {
             require(!image.bitmap.isRecycled && image.bitmap.width > 0 && image.bitmap.height > 0) {
                 "MAGICTOUCH_SOURCE_BITMAP_INVALID"
@@ -73,6 +76,9 @@ class MagicTouchProductionSegmenter(
             )
             failureStage = "RUNTIME_INITIALIZE"
             val native = runtime.engine()
+            val runtimeGeneration = runtime.state.value.runtimeGeneration
+            activeRuntimeGeneration = runtimeGeneration
+            runtime.markWarming(runtimeGeneration)
             val runGeneration = generation.incrementAndGet()
             val identity = SegmentationRequestIdentity(
                 photoId = image.imageId,
@@ -80,6 +86,7 @@ class MagicTouchProductionSegmenter(
                 attemptId = attemptId,
                 generation = runGeneration,
                 requestId = requestId,
+                runtimeGeneration = runtimeGeneration,
             )
             failureStage = "SEGMENT"
             val segmentation = native.segment(
@@ -92,6 +99,10 @@ class MagicTouchProductionSegmenter(
                     timeoutMs = timeoutMs,
                 ),
             )
+            check(runtime.state.value.runtimeGeneration == runtimeGeneration &&
+                runtime.state.value.state == com.yujian.ai.ai.subject.segmentation.SegmentationEngineState.READY
+            ) { "MAGICTOUCH_RUNTIME_GENERATION_CHANGED_DURING_ATTEMPT" }
+            runtime.markWarmReady(runtimeGeneration, segmentation.timings.totalMs)
             val engineDiagnostics = native.diagnosticsSnapshot()
             val timings = segmentation.timings.copy(
                 runtimeInitializeMs = engineDiagnostics.runtimeInitializeMs,
@@ -105,26 +116,30 @@ class MagicTouchProductionSegmenter(
             )
             failureStage = "MASK_POSTPROCESS"
             val subject = try {
-                MagicTouchMaskAdapter.adapt(
-                    mask = segmentation.mask,
-                    image = image,
-                    detectorBox = detectorBox,
-                    detectorConfidence = detectorConfidence,
-                    sessionId = sessionId,
-                    attemptId = attemptId,
-                    promptSource = prompt.source,
-                    promptPoints = prompt.points,
-                    inputWidth = inputWidth,
-                    inputHeight = inputHeight,
-                    modelSha256 = segmentation.modelSha256 ?: MagicTouchModelSpec.MODEL_SHA256,
-                    timings = timings,
-                    destination = outputFile,
-                )
+                withContext(Dispatchers.Default) {
+                    MagicTouchMaskAdapter.adapt(
+                        mask = segmentation.mask,
+                        image = image,
+                        detectorBox = detectorBox,
+                        detectorConfidence = detectorConfidence,
+                        sessionId = sessionId,
+                        attemptId = attemptId,
+                        promptSource = prompt.source,
+                        promptPoints = prompt.points,
+                        inputWidth = inputWidth,
+                        inputHeight = inputHeight,
+                        modelSha256 = segmentation.modelSha256 ?: MagicTouchModelSpec.MODEL_SHA256,
+                        timings = timings,
+                        destination = outputFile,
+                        runtimeGeneration = runtimeGeneration,
+                    )
+                }
             } finally {
                 segmentation.close()
             }
             val finalSubject = subject.copy(
                 processingMs = elapsedMs(totalStartedNs),
+                runtimeGeneration = runtimeGeneration,
                 productionEvidence = subject.productionEvidence?.copy(
                     runtimeInstancesCreated = engineDiagnostics.resources.runtimeInstancesCreated,
                     runtimeInstancesReleased = engineDiagnostics.resources.runtimeInstancesReleased,
@@ -164,12 +179,14 @@ class MagicTouchProductionSegmenter(
                     "maskWidth" to finalSubject.productionEvidence?.maskGridWidth,
                     "maskHeight" to finalSubject.productionEvidence?.maskGridHeight,
                     "floatMaskSha256" to finalSubject.productionEvidence?.floatMaskSha256,
+                    "canonicalMaskContentSha256" to finalSubject.productionEvidence?.canonicalMaskContentSha256,
                     "maskPngSha256" to finalSubject.maskSha256,
                     "maskQuality" to finalSubject.quality?.name,
                     "maskCoverage" to finalSubject.productionEvidence?.maskCoverage,
                     "maskMajorSpan" to finalSubject.productionEvidence?.maskMajorSpan,
                     "contourClosed" to (finalSubject.contourTerminationReason == "RETURNED_TO_START"),
                     "contourRawPointCount" to finalSubject.contourRawPointCount,
+                    "contourContentSha256" to finalSubject.trustedContourGeometry?.contourContentSha256,
                     "fishPathStatus" to "PENDING_UI_ACCEPTANCE",
                     "failureStage" to if (finalSubject.status == SubjectStatus.READY) "NONE" else "MASK_POSTPROCESS",
                     "errorCode" to finalSubject.errorCode,
@@ -196,11 +213,13 @@ class MagicTouchProductionSegmenter(
             )
             return finalSubject
         } catch (cancelled: CancellationException) {
+            activeRuntimeGeneration?.let { runtime.markWarmupFailed(it, "MAGICTOUCH_PRODUCTION_INFERENCE_CANCELLED") }
             runtime.cancel(sessionId, attemptId)
             throw cancelled
         } catch (error: Throwable) {
             val code = error.message?.substringBefore(':')?.takeIf(String::isNotBlank)
                 ?: "MAGICTOUCH_INFERENCE_FAILED"
+            activeRuntimeGeneration?.let { runtime.markWarmupFailed(it, code) }
             evidenceSink?.invoke(
                 "MAGICTOUCH_SEGMENTATION_TERMINAL",
                 mapOf(

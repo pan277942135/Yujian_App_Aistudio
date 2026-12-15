@@ -6,9 +6,21 @@ import com.yujian.ai.diagnostics.StartupCrashReporter
 import com.yujian.ai.ui.designsystem.lakeglass.releaseLakeGlassAssetCache
 import com.yujian.ai.network.DebugHttpTrust
 import com.yujian.ai.magictouch.runtime.MagicTouchRuntimeManager
+import com.yujian.ai.magictouch.runtime.MagicTouchModelReadiness
+import com.yujian.ai.ai.FishRecognitionPipeline
+import com.example.waterworld.host.WaterWorldProductionPreloader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class YujianApplication : Application() {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var magicTouchRuntimeManager: MagicTouchRuntimeManager
+        private set
+    lateinit var recognitionPipeline: FishRecognitionPipeline
         private set
 
     override fun onCreate() {
@@ -16,7 +28,26 @@ class YujianApplication : Application() {
         DebugHttpTrust.installIfDebug()
         StartupCrashReporter.install(this)
         magicTouchRuntimeManager = MagicTouchRuntimeManager(this)
+        recognitionPipeline = FishRecognitionPipeline(this)
         magicTouchRuntimeManager.startPreload()
+        applicationScope.launch {
+            magicTouchRuntimeManager.state.first { snapshot ->
+                snapshot.readiness in setOf(
+                    MagicTouchModelReadiness.WARM_READY,
+                    MagicTouchModelReadiness.FAILED,
+                    MagicTouchModelReadiness.RELEASED,
+                )
+            }
+            recognitionPipeline.startPrewarm(applicationScope)
+            recognitionPipeline.prewarmStateFlow.first { state ->
+                state in setOf(
+                    FishRecognitionPipeline.PrewarmState.WARM_READY,
+                    FishRecognitionPipeline.PrewarmState.FAILED,
+                    FishRecognitionPipeline.PrewarmState.RELEASED,
+                )
+            }
+            WaterWorldProductionPreloader.startPreload(this@YujianApplication)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -25,12 +56,17 @@ class YujianApplication : Application() {
             releaseLakeGlassAssetCache()
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE && ::magicTouchRuntimeManager.isInitialized) {
-            magicTouchRuntimeManager.releaseBestEffort()
+            applicationScope.launch {
+                magicTouchRuntimeManager.releaseBestEffort()
+                if (::recognitionPipeline.isInitialized) recognitionPipeline.releaseForMemoryPressure()
+            }
         }
     }
 
     override fun onTerminate() {
         if (::magicTouchRuntimeManager.isInitialized) magicTouchRuntimeManager.releaseBestEffort()
+        if (::recognitionPipeline.isInitialized) recognitionPipeline.close()
+        applicationScope.cancel()
         super.onTerminate()
     }
 }

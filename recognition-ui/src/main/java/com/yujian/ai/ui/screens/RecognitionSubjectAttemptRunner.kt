@@ -1,6 +1,5 @@
 package com.yujian.ai.ui.screens
 
-import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.SystemClock
 import com.yujian.ai.ai.NormalizedFishBox
@@ -17,7 +16,6 @@ import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.magictouch.runtime.MagicTouchProductionSegmenter
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.NormalizedSourceRect
-import com.yujian.ai.ui.recognition.RecognitionMaskContourExtractor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGeometryTrustState
 import com.yujian.ai.ui.recognition.reveal.RecognitionMaskIntegrity
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPolicy
@@ -33,7 +31,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
-import java.io.File
 
 /** Owns one authoritative MagicTouch mask task across Processing and Result composition lifetimes. */
 class RecognitionSubjectAttemptRunner(
@@ -156,55 +153,50 @@ class RecognitionSubjectAttemptRunner(
             result.maskSize < FishMaskQualityGate.MIN_MASK_PIXELS ||
             result.maskSize > result.expectedMaskSize || result.expectedMaskSize <= 0) return null
         val metadata = result.geometry ?: return null
+        if (metadata.runtimeGeneration != result.runtimeGeneration || result.runtimeGeneration <= 0L) return null
         if (!metadata.matches(sessionId, attemptId, image.imageId, image.photoSha256,
                 image.bitmap.width, image.bitmap.height)) return null
         if (image.photoIdentity != null && metadata.photoIdentity != image.photoIdentity) return null
-        val maskFile = File(result.bitmapPath ?: return null)
-        val maskBytes = runCatching { maskFile.readBytes() }.getOrNull() ?: return null
-        val actualMaskSha256 = RecognitionMaskIntegrity.sha256Bytes(maskBytes) ?: return null
-        if (!RecognitionMaskIntegrity.matches(result.maskSha256, metadata.maskSha256, actualMaskSha256)) return null
-        val bitmap = BitmapFactory.decodeByteArray(
-            maskBytes, 0, maskBytes.size,
-            BitmapFactory.Options().apply { inScaled = false },
-        ) ?: return null
-        try {
-            if (bitmap.width != metadata.maskGridWidth || bitmap.height != metadata.maskGridHeight ||
-                result.width != bitmap.width || result.height != bitmap.height ||
-                result.roiWidth != bitmap.width || result.roiHeight != bitmap.height ||
-                result.expectedMaskSize != bitmap.width.toLong().times(bitmap.height).takeIf { it <= Int.MAX_VALUE }?.toInt()) return null
-            val extracted = RecognitionMaskContourExtractor.extract(bitmap)
-            if (!extracted.traceClosed || extracted.terminationReason.name != result.contourTerminationReason ||
-                extracted.rawPointCount < FishMaskQualityGate.MIN_CLOSED_CONTOUR_POINTS ||
-                extracted.rawPointCount != result.contourRawPointCount) return null
-            val contour = WaterLightMaskAdapter.toPhotoSpace(metadata, extracted.segments)
-            if (contour.isEmpty()) return null
-            val geometry = RecognitionSubjectGeometrySnapshot(
-                imageId = image.imageId,
-                recognitionSessionId = sessionId,
-                recognitionAttemptId = attemptId,
-                photoSha256 = image.photoSha256,
-                sourceWidthPx = image.bitmap.width,
-                sourceHeightPx = image.bitmap.height,
-                detectorBox = box,
-                detectorConfidence = confidence,
-                subjectBox = NormalizedSourceRect(0f, 0f, 1f, 1f),
-                contour = contour,
-                contourSourceSpace = "CANONICAL_PHOTO_NORMALIZED",
-                quality = result.quality,
-                maskSize = result.maskSize,
-                expectedMaskSize = result.expectedMaskSize,
-                maskVersion = RecognitionMaskIntegrity.versionFromSha256(actualMaskSha256),
-                maskSha256 = result.maskSha256,
-                photoIdentity = image.photoIdentity,
-            )
-            return geometry.takeIf {
-                RecognitionRevealPolicy.geometryTrust(
-                    box, it, image.imageId, image.bitmap.width, image.bitmap.height,
-                    confidence, sessionId, attemptId, image.photoSha256,
-                ) == RecognitionGeometryTrustState.TRUSTED_MASK
-            }
-        } finally {
-            bitmap.recycle()
+        val trustedContour = result.trustedContourGeometry ?: return null
+        if (!trustedContour.isComplete() || trustedContour.maskGridWidth != metadata.maskGridWidth ||
+            trustedContour.maskGridHeight != metadata.maskGridHeight ||
+            trustedContour.contourAlgorithmVersion != metadata.contourVersion ||
+            trustedContour.rawPointCount != result.contourRawPointCount ||
+            trustedContour.terminationReason != result.contourTerminationReason ||
+            trustedContour.canonicalMaskContentSha256 != metadata.canonicalMaskContentSha256 ||
+            trustedContour.contourContentSha256 != metadata.contourContentSha256 ||
+            result.expectedMaskSize != metadata.maskGridWidth.toLong().times(metadata.maskGridHeight)
+                .takeIf { it <= Int.MAX_VALUE }?.toInt()) return null
+        if (result.maskSha256.matches(Regex("(?i)^[a-f0-9]{64}$")).not() ||
+            metadata.maskSha256 != result.maskSha256) return null
+        val contour = WaterLightMaskAdapter.toPhotoSpace(metadata, trustedContour)
+        if (contour.isEmpty()) return null
+        val geometry = RecognitionSubjectGeometrySnapshot(
+            imageId = image.imageId,
+            recognitionSessionId = sessionId,
+            recognitionAttemptId = attemptId,
+            photoSha256 = image.photoSha256,
+            sourceWidthPx = image.bitmap.width,
+            sourceHeightPx = image.bitmap.height,
+            detectorBox = box,
+            detectorConfidence = confidence,
+            subjectBox = NormalizedSourceRect(0f, 0f, 1f, 1f),
+            contour = contour,
+            contourSourceSpace = "CANONICAL_PHOTO_NORMALIZED",
+            quality = result.quality,
+            maskSize = result.maskSize,
+            expectedMaskSize = result.expectedMaskSize,
+            maskVersion = RecognitionMaskIntegrity.versionFromSha256(result.maskSha256),
+            maskSha256 = result.maskSha256,
+            photoIdentity = image.photoIdentity,
+            contourContentHash = trustedContour.contourContentSha256,
+            runtimeGeneration = result.runtimeGeneration,
+        )
+        return geometry.takeIf {
+            RecognitionRevealPolicy.geometryTrust(
+                box, it, image.imageId, image.bitmap.width, image.bitmap.height,
+                confidence, sessionId, attemptId, image.photoSha256,
+            ) == RecognitionGeometryTrustState.TRUSTED_MASK
         }
     }
 

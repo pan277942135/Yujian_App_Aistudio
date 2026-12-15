@@ -51,9 +51,14 @@ internal class WaterWorldStaticRenderer(
     private val backdropMode: BackdropMode = BackdropMode.WATER_WORLD_NATIVE,
     private val stagedTransitionAssets: WaterWorldAssetLoader.StagedTransitionAssets? = null,
     private val stagedMotionProfile: WaterWorldMotionProfile? = null,
-    private val stagedVisualExecutionResources: OrbGlyphVisualExecutionResources? = null,
+    private var stagedVisualExecutionResources: OrbGlyphVisualExecutionResources? = null,
     private val transitionRuntimeEnabled: Boolean = true,
 ) {
+
+    /** Installs CPU-only Glyph resources independently after the Orb scene is already live. */
+    fun installStagedVisualExecutionResources(resources: OrbGlyphVisualExecutionResources) {
+        stagedVisualExecutionResources = resources
+    }
 
     enum class BackdropMode {
         /** Tab 3 native full dark ocean backdrop (100% frozen Work 2/3/3.1/3.2 behavior). */

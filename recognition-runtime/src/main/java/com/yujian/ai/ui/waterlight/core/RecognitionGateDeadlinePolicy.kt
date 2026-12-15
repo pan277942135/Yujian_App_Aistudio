@@ -28,7 +28,7 @@ enum class RecognitionGateId {
 }
 
 enum class RecognitionGateFailureAction { FAIL_ATTEMPT, BLOCK_DOWNSTREAM, EVIDENCE_ONLY, DEGRADED_SATISFY }
-enum class RecognitionGateCategory { BLOCKING, OBSERVATIONAL, OPTIONAL }
+enum class RecognitionGateCategory { BLOCKING, SOFT_VISUAL, EVIDENCE_ONLY, OBSERVATIONAL, OPTIONAL }
 
 enum class RecognitionGateRetryReason {
     TRANSIENT_RENDER_NOT_PRESENTED,
@@ -107,7 +107,7 @@ object RecognitionGateDeadlinePolicyV1 {
     ) = RecognitionGateDeadlineSpec(
         id, timeout, retries, if (counts) timeout else 0L, counts,
         start, success, failure, producerId, producerVersion, acceptedStatuses,
-        action ?: if (category == RecognitionGateCategory.OBSERVATIONAL) RecognitionGateFailureAction.EVIDENCE_ONLY
+        action ?: if (category in setOf(RecognitionGateCategory.OBSERVATIONAL, RecognitionGateCategory.EVIDENCE_ONLY)) RecognitionGateFailureAction.EVIDENCE_ONLY
         else RecognitionGateFailureAction.BLOCK_DOWNSTREAM,
         dependsOn,
         anyOf,
@@ -129,7 +129,7 @@ object RecognitionGateDeadlinePolicyV1 {
             dependsOn = setOf(RecognitionGateId.ORB_ANCHOR),
             producerId = "STAGE045_GLES_RENDERER",
             counts = false,
-            category = RecognitionGateCategory.BLOCKING,
+            category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY,
             degradeOnTimeout = true,
         ),
@@ -139,7 +139,7 @@ object RecognitionGateDeadlinePolicyV1 {
             dependsOn = setOf(RecognitionGateId.RELEASE_RENDER),
             producerId = "STAGE045_GLES_RENDERER",
             counts = false,
-            category = RecognitionGateCategory.BLOCKING,
+            category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY,
             degradeOnTimeout = true,
         ),
@@ -155,14 +155,24 @@ object RecognitionGateDeadlinePolicyV1 {
             RecognitionGateId.MASK_CONTOUR_PSTAR, 2_000, 0,
             "MASK_CALLBACK_TERMINAL", "MASK_CONTOUR_PSTAR_READY", "MASK_CONTOUR_PSTAR_TIMEOUT",
             acceptedStatuses = setOf("ACCEPTED", "DEGRADED_ACCEPTED"),
-            category = RecognitionGateCategory.BLOCKING,
+            category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY,
             degradeOnTimeout = true,
         ),
         gate(RecognitionGateId.PATH_BOUND, 2_000, 1, "FISHPATH_DUAL_END_BIND_REQUESTED", "FISHPATH_BOUND_BY_CONTROLLER_AND_STORE", "PATH_BOUND_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.REVEAL_DECISION)),
         gate(RecognitionGateId.ORB_ONLY_RETURN_PATH, 1_500, 1, "ORB_ONLY_BRANCH_CONFIRMED", "ORB_ONLY_RETURN_PATH_READY", "ORB_ONLY_RETURN_PATH_TIMEOUT", dependsOn = setOf(RecognitionGateId.REVEAL_DECISION), category = RecognitionGateCategory.OPTIONAL),
-        gate(RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)),
-        gate(RecognitionGateId.FISH_GOLD_RENDER, 1_500, 2, "KF13_ENTERED", "FISH_GOLD_RENDERED", "FISH_GOLD_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.PATH_BOUND)),
+        gate(
+            RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.FISH_GOLD_RENDER, 1_500, 2, "KF13_ENTERED", "FISH_GOLD_RENDERED", "FISH_GOLD_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.PATH_BOUND), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
         // RETURN's 800ms deadline is diagnostic-only for the shared scene clock: the timer may
         // mark this Gate degraded so it cannot abort active recognition work, but controller
         // advancement still requires the exact Result-host path draw receipt AND matching
@@ -171,22 +181,45 @@ object RecognitionGateDeadlinePolicyV1 {
             RecognitionGateId.RETURN_RENDER, 800, 0,
             "KF14_ORB_RETURN_ENTERED", "RETURN_RENDERED", "RETURN_RENDER_TIMEOUT",
             counts = false,
-            category = RecognitionGateCategory.BLOCKING,
+            category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY,
             degradeOnTimeout = true,
             anyOf = listOf(setOf(RecognitionGateId.PATH_BOUND, RecognitionGateId.ORB_ONLY_RETURN_PATH)),
         ),
-        gate(RecognitionGateId.GLYPH_PATH, 2_500, 1, "VALID_SPECIES_RESULT_GLYPHPATH_REQUESTED", "GLYPH_PATH_READY", "GLYPH_PATH_TIMEOUT"),
-        gate(RecognitionGateId.ORB_TO_GLYPH_RENDER, 2_000, 2, "KF15_ENTERED", "ORB_TO_GLYPH_RENDERED", "ORB_TO_GLYPH_RENDER_TIMEOUT", dependsOn = setOf(RecognitionGateId.RETURN_RENDER, RecognitionGateId.GLYPH_PATH)),
-        gate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, 2_000, 2, "KF18_ENTERED", "GLYPH_AND_NAME_STABLE", "GLYPH_REVEAL_NAME_STABLE_TIMEOUT", dependsOn = setOf(RecognitionGateId.ORB_TO_GLYPH_RENDER)),
+        gate(
+            RecognitionGateId.GLYPH_PATH, 2_500, 1, "VALID_SPECIES_RESULT_GLYPHPATH_REQUESTED", "GLYPH_PATH_READY", "GLYPH_PATH_TIMEOUT",
+            counts = false, category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.ORB_TO_GLYPH_RENDER, 2_000, 2, "KF15_ENTERED", "ORB_TO_GLYPH_RENDERED", "ORB_TO_GLYPH_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.RETURN_RENDER, RecognitionGateId.GLYPH_PATH), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, 2_000, 2, "KF18_ENTERED", "GLYPH_AND_NAME_STABLE", "GLYPH_REVEAL_NAME_STABLE_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.ORB_TO_GLYPH_RENDER), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
         gate(RecognitionGateId.RESULT_HOST_GEOMETRY, 3_000, 2, "RESULT_HOST_PREMOUNT_GEOMETRY_REQUESTED", "RESULT_HOST_GEOMETRY_READY", "RESULT_GEOMETRY_TIMEOUT"),
         gate(RecognitionGateId.PHOTO_SETTLE, 2_000, 1, "STAGE13_2_ENTERED", "PHOTO_SETTLED", "PHOTO_SETTLE_TIMEOUT"),
         gate(RecognitionGateId.HANDOFF_ACK, 1_000, 0, "HANDOFF_ENVELOPE_EMITTED", "HANDOFF_CONSUMER_ACKNOWLEDGED", "HANDOFF_ACK_TIMEOUT"),
         gate(RecognitionGateId.SCENE_OWNER_TRANSFER, 1_000, 0, "CONSUMER_ACK_SCENE_OWNER_TRANSFER_REQUESTED", "SCENE_OWNER_TRANSFERRED", "SCENE_OWNER_TRANSFER_TIMEOUT", dependsOn = setOf(RecognitionGateId.HANDOFF_ACK)),
         gate(RecognitionGateId.RESULT_INFO_ARRIVAL, 1_500, 1, "STAGE13_4_ENTERED", "RESULT_INFO_FRAME_PRESENTED", "RESULT_INFO_ARRIVAL_TIMEOUT", dependsOn = setOf(RecognitionGateId.SCENE_OWNER_TRANSFER)),
         gate(RecognitionGateId.RESULT_SCENE_STABLE, 2_000, 1, "STAGE13_5_ENTERED", "RESULT_SCENE_STABLE_RECEIPT_ACCEPTED", "RESULT_SCENE_STABLE_TIMEOUT", dependsOn = setOf(RecognitionGateId.RESULT_INFO_ARRIVAL)),
-        gate(RecognitionGateId.RESIDUE_SETTLE_RENDER, 1_500, 2, "STAGE13_RESIDUE_STABILIZATION_REQUESTED", "RESIDUE_RENDER_STABLE", "RESIDUE_SETTLE_RENDER_TIMEOUT"),
-        gate(RecognitionGateId.PIXELCOPY_CAPTURE, PIXELCOPY_CAPTURE_TIMEOUT_MS, 0, "PIXELCOPY_REQUEST_SUBMITTED", "PIXELCOPY_CAPTURED", "PIXELCOPY_CAPTURE_TIMEOUT", counts = false),
+        gate(
+            RecognitionGateId.RESIDUE_SETTLE_RENDER, 1_500, 2, "STAGE13_RESIDUE_STABILIZATION_REQUESTED", "RESIDUE_RENDER_STABLE", "RESIDUE_SETTLE_RENDER_TIMEOUT",
+            counts = false, category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.PIXELCOPY_CAPTURE, PIXELCOPY_CAPTURE_TIMEOUT_MS, 0,
+            "PIXELCOPY_REQUEST_SUBMITTED", "PIXELCOPY_CAPTURED", "PIXELCOPY_CAPTURE_TIMEOUT",
+            counts = false, category = RecognitionGateCategory.EVIDENCE_ONLY,
+            action = RecognitionGateFailureAction.EVIDENCE_ONLY,
+        ),
     ).associateBy { it.id }
 
     init {

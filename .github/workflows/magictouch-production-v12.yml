@@ -1,4 +1,4 @@
-name: MagicTouch Production V1.2 APK
+name: MagicTouch Production V1.4 APK
 
 on:
   push:
@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: magictouch-production-v12-${{ github.ref }}-${{ github.sha }}
+  group: magictouch-production-v14-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 env:
@@ -123,7 +123,7 @@ jobs:
             :magictouch-runtime:testDebugUnitTest \
             :app:testDebugUnitTest \
             :app:lintDebug \
-            :app:assembleDebugAndroidTest \
+            :app:compileDebugAndroidTestKotlin \
             -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" \
             --console=plain --stacktrace --no-daemon --max-workers=2
 
@@ -157,25 +157,25 @@ jobs:
           out=build/magictouch-production-v12-apk
           mkdir -p "$out"
           cp app/build/outputs/apk/debug/app-debug.apk "$out/"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$out/"
           cp build/magictouch-production-v12/arm64-native-libraries.txt "$out/"
           cp build/magictouch-production-v12/apk-verification.json "$out/"
           python3 - "$SOURCE_SHA" "$out/source-provenance.json" <<'PY'
           import hashlib, json, os, pathlib, sys
           source_sha, destination = sys.argv[1:]
           root = pathlib.Path('build/magictouch-production-v12-apk')
-          files = {}
-          for name in ('app-debug.apk', 'app-debug-androidTest.apk'):
-              data = (root / name).read_bytes()
-              files[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+          apk = (root / 'app-debug.apk').read_bytes()
           pathlib.Path(destination).write_text(json.dumps({
               'source_sha': source_sha,
               'branch': os.environ.get('GITHUB_REF_NAME'),
-              'status': 'MAGICTOUCH_PRODUCTION_INTEGRATION_BUILD_READY',
-              'apk_pair': files,
+              'status': 'MAGICTOUCH_DEBUG_APK_READY',
+              'apk': {
+                  'name': 'app-debug.apk',
+                  'bytes': len(apk),
+                  'sha256': hashlib.sha256(apk).hexdigest(),
+              },
           }, indent=2) + '\n')
           PY
-          (cd "$out" && sha256sum app-debug.apk app-debug-androidTest.apk \
+          (cd "$out" && sha256sum app-debug.apk \
             arm64-native-libraries.txt apk-verification.json source-provenance.json > SHA256SUMS)
           apk_sha="$(sha256sum "$out/app-debug.apk" | cut -d' ' -f1)"
           apk_bytes="$(stat -c '%s' "$out/app-debug.apk")"
@@ -184,14 +184,14 @@ jobs:
           {
             echo "APK_SHA256=$apk_sha"
             echo "APK_BYTES=$apk_bytes"
-            echo "ARTIFACT=MagicTouch-Production-V1.2-APK-$SOURCE_SHA"
+            echo "ARTIFACT=MagicTouch-Production-V1.4-APK-$SOURCE_SHA"
             echo "Huawei device acceptance and six-second performance are not verified by this hosted build."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload final APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MagicTouch-Production-V1.2-APK-${{ steps.source.outputs.sha }}
+          name: MagicTouch-Production-V1.4-APK-${{ steps.source.outputs.sha }}
           path: build/magictouch-production-v12-apk
           if-no-files-found: error
           retention-days: 60

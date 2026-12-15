@@ -64,6 +64,7 @@ import com.yujian.ai.ui.waterlight.core.RecognitionPathBindingIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionResidueRenderReceipt
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneAnimationController
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
+import com.yujian.ai.ui.waterlight.core.RecognitionSceneStageOutcome
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneOwnerTransferReceipt
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 import com.yujian.ai.ui.waterlight.core.SceneGeometryState
@@ -1597,7 +1598,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     )
 
     @Test
-    fun returnRenderTimeoutDegradesToStaticResultWithoutMaskOrFakeSuccess() {
+    fun returnRenderTimeoutDoesNotTerminateAttemptOrCommitStaticResult() {
         val h = TestHarness(
             sessionId = "s-fallback",
             attemptId = "att-fallback",
@@ -1607,44 +1608,19 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         h.startSessionAndCommitPhotoFirstFrame()
         // Simulate the bounded RETURN_RENDER deadline while MagicTouch/FishPath never ran.
         h.controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, h.nowMs + 100L)
-        assertTrue(h.controller.onGateFailure(
+        assertFalse(h.controller.onGateFailure(
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
             h.nowMs + 1_500L,
         ))
-        assertTrue(h.controller.isFailed())
+        assertFalse(h.controller.isFailed())
         assertEquals("RETURN_RENDER_TIMEOUT", h.controller.lastGateFailureCode())
-
-        val result = h.productionResult()
-        val handoff = h.store.completeAttemptWithStaticFallback(
-            key = h.key,
-            result = result,
-            failureCode = "RETURN_RENDER_TIMEOUT",
-            handoffTimestampUptimeMs = h.nowMs + 1_600L,
-        )
-        assertNotNull(handoff)
-        assertEquals(RecognitionRevealEligibility.STATIC_RESULT, handoff!!.eligibility)
-        assertEquals(RecognitionRevealDecisionState.STATIC_RESULT, handoff.revealDecision)
-        assertNull(handoff.fishPathSnapshot)
-        assertEquals(RecognitionOutcome.STATIC_RESULT, h.store.snapshot?.committedResultSnapshot?.recognitionOutcome)
-        assertTrue(h.store.requestResultNavigation(h.key, h.nowMs + 1_610L))
-        assertTrue(h.store.navigationAccepted(h.key))
-        assertTrue(h.store.markResultAttached(h.key, h.nowMs + 1_620L))
         assertEquals(
-            RecognitionHandoffTransactionStatus.RESULT_ATTACHED,
-            h.store.snapshot?.resultHandoffState?.transactionStatus,
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            h.controller.stageOutcome(RecognitionSceneStage.ORB_RETURN),
         )
-        assertTrue(h.store.snapshot?.resultHandoffState?.completedSubstages.orEmpty().isEmpty())
-        assertFalse(h.store.snapshot?.resultHandoffState?.resultSceneStable == true)
-
-        // Idempotent repeat call returns the same committed STATIC_RESULT handoff.
-        val second = h.store.completeAttemptWithStaticFallback(
-            key = h.key,
-            result = result,
-            failureCode = "RETURN_RENDER_TIMEOUT",
-            handoffTimestampUptimeMs = h.nowMs + 1_620L,
-        )
-        assertEquals(handoff, second)
+        assertNull(h.store.snapshot?.committedResultSnapshot)
+        assertFalse(h.store.requestResultNavigation(h.key, h.nowMs + 1_610L))
     }
 
     private fun RecognitionContourRenderReceipt.withVerifiedGlEvidence(

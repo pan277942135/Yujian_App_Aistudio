@@ -29,6 +29,7 @@ data class SegmentationRequestIdentity(
     val attemptId: String,
     val generation: Long,
     val requestId: String,
+    val runtimeGeneration: Long = 0L,
 ) {
     init {
         require(photoId.isNotBlank()) { "SEGMENTATION_PHOTO_ID_REQUIRED" }
@@ -36,6 +37,7 @@ data class SegmentationRequestIdentity(
         require(attemptId.isNotBlank()) { "SEGMENTATION_ATTEMPT_ID_REQUIRED" }
         require(generation >= 0L) { "SEGMENTATION_GENERATION_INVALID" }
         require(requestId.isNotBlank()) { "SEGMENTATION_REQUEST_ID_REQUIRED" }
+        require(runtimeGeneration >= 0L) { "SEGMENTATION_RUNTIME_GENERATION_INVALID" }
     }
 }
 
@@ -182,6 +184,8 @@ interface FishSegmentationEngine {
     val capabilities: SegmentationEngineCapabilities
     fun diagnosticsSnapshot(): SegmentationEngineDiagnostics = SegmentationEngineDiagnostics(state = state)
     suspend fun initialize()
+    /** A discarded native inference used only to warm model execution; never a business result. */
+    suspend fun warmUp(runtimeGeneration: Long): Long
     suspend fun segment(request: SegmentationRequest): SegmentationResult
     fun cancel(sessionId: String, attemptId: String): Boolean
     suspend fun release()

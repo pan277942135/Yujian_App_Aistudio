@@ -185,6 +185,21 @@ class FishDetectorEngine(private val context: Context) : AutoCloseable {
         }
     }
 
+    /** Performs one discarded inference so MODEL_LOADED is not mistaken for WARM_READY. */
+    suspend fun warmUpInference(): Long {
+        val inputSize = verifiedModel.inputSize
+        val warmupBitmap = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.BLACK)
+        }
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
+        try {
+            detect(warmupBitmap, deadline = null, modelIdentity = null)
+            return (android.os.SystemClock.uptimeMillis() - startedAtMs).coerceAtLeast(0L)
+        } finally {
+            if (!warmupBitmap.isRecycled) warmupBitmap.recycle()
+        }
+    }
+
     suspend fun detect(
         bitmap: Bitmap,
         deadline: RecognitionAttemptDeadline? = null,

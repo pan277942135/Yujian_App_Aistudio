@@ -961,11 +961,13 @@ fun RecognitionProcessingScene(
         // Model READY is not Mask acceptance. Keep the visual join pending until
         // the PNG bytes, geometry and contour have all been checked below.
         val generatedSubject = result ?: FishSubjectResult(SubjectStatus.FAILED, errorCode = "SUBJECT_GENERATION_NULL")
-        maskFileGenerated = !result?.bitmapPath.isNullOrBlank()
+        maskFileGenerated = result?.maskPngBytes != null || !result?.bitmapPath.isNullOrBlank()
         maskFileExists = result?.bitmapPath?.let { path -> java.io.File(path).isFile } == true
         maskRoiDimensions = (result?.roiWidth ?: 0) to (result?.roiHeight ?: 0)
-        if (result?.status != SubjectStatus.READY || result.bitmapPath.isNullOrBlank()) {
-            val rejectCode = result?.errorCode ?: "MASK_FILE_NOT_GENERATED"
+        if (result?.status != SubjectStatus.READY || result.bitmapPath.isNullOrBlank() ||
+            (result.maskPngBytes == null && result.bitmapPath?.let { java.io.File(it).isFile } != true)
+        ) {
+            val rejectCode = result?.errorCode ?: "MASK_ARTIFACT_NOT_AVAILABLE"
             maskRuntimeRejectReason = rejectCode
             subjectResult = generatedSubject.copy(status = SubjectStatus.FAILED, errorCode = rejectCode)
             onSubjectGeometry(subjectResult, null)
@@ -984,12 +986,12 @@ fun RecognitionProcessingScene(
         }
         val maskDecodeStartedNs = SystemClock.elapsedRealtimeNanos()
         recordMagicTouchTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_START", maskDecodeStartedNs, maskDecodeStartedNs, "STARTED")
-        // One read of the emitted PNG feeds both the decode and the SHA-256 below. The file used to
-        // be read three times on this path (decode, SHA, Evidence), and the alpha plane was then
-        // walked twice more (contour extraction and the Evidence histogram).
+        // Use the one PNG byte payload encoded from this real Mask. The Evidence worker receives
+        // an immutable copy and persists it after FishPath can continue; only bitmap decode and the
+        // existing PNG SHA contract remain on this UI validation path.
         val maskFile = java.io.File(requireNotNull(result.bitmapPath))
-        val maskBytes = withContext(Dispatchers.IO) {
-            runCatching { maskFile.readBytes() }.getOrNull()
+        val maskBytes = result.maskPngBytes?.copyToByteArray() ?: withContext(Dispatchers.IO) {
+            runCatching { if (maskFile.isFile) maskFile.readBytes() else null }.getOrNull()
         }
         val loaded = if (maskBytes == null) null else withContext(Dispatchers.Default) {
             BitmapFactory.decodeByteArray(maskBytes, 0, maskBytes.size, BitmapFactory.Options().apply { inScaled = false })
@@ -1026,16 +1028,13 @@ fun RecognitionProcessingScene(
             recordMagicTouchTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_END", maskShaStartedNs, maskShaEndedNs,
                 if (actualMaskSha256 == null) "FAILED" else "PASS")
             maskFileSha256 = actualMaskSha256
-            val alphaPlane = withContext(Dispatchers.Default) {
-                RecognitionMaskContourExtractor.extractAlpha(loaded)
-            }
-            val maskArtifactRecorded = if (actualMaskSha256 != null) withContext(Dispatchers.IO) {
+            val maskArtifactQueued = if (actualMaskSha256 != null) {
                 recognitionEvidenceRecorder?.recordMaskArtifact(
                     maskFile, loaded, actualMaskSha256, sceneIdentity,
-                    preloadedBytes = maskBytes, preloadedAlpha = alphaPlane,
+                    preloadedBytes = result.maskPngBytes,
                 ) == true
             } else false
-            Log.i(LOG_TAG, "MASK_ARTIFACT_RECORDED=$maskArtifactRecorded sha256=${actualMaskSha256 ?: "NOT_AVAILABLE"}")
+            Log.i(LOG_TAG, "MASK_ARTIFACT_QUEUED=$maskArtifactQueued sha256=${actualMaskSha256 ?: "NOT_AVAILABLE"}")
             val maskShaValid = RecognitionMaskIntegrity.matches(
                 declaredSha256 = result.maskSha256,
                 geometrySha256 = metadata?.maskSha256,
@@ -1077,37 +1076,29 @@ fun RecognitionProcessingScene(
                 result.expectedMaskSize == loaded.width * loaded.height &&
                 maskShaValid && maskDimensionsMatch && geometryMatchesPhoto && roi != null
             val contourStartedAtNs = SystemClock.elapsedRealtimeNanos()
-            recordMagicTouchTiming("CONTOUR_EXTRACT", "CONTOUR_EXTRACT_START", contourStartedAtNs, contourStartedAtNs, "STARTED")
-            val contourExtraction = if (maskShapeValid) {
-                try {
-                    withContext(Dispatchers.Default) {
-                        // Same alpha plane that was hashed as Evidence above; the binary gate, the
-                        // largest-connected-component step and the boundary trace still run here so
-                        // this remains an independent verification of the emitted Mask, not a reuse
-                        // of the segmenter's own contour result.
-                        RecognitionMaskContourExtractor.extract(loaded.width, loaded.height, alphaPlane)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Throwable) {
-                    Log.e(LOG_TAG, "MASK_CONTOUR_EXTRACTION_FAILED maskSha=${result.maskSha256}", error)
-                    null
-                }
-            } else {
-                null
-            }
-            val contourReceiptValid = contourExtraction?.let {
-                it.traceClosed && it.terminationReason.name == result.contourTerminationReason &&
+            recordMagicTouchTiming("CONTOUR_PAYLOAD_VALIDATE", "CONTOUR_PAYLOAD_VALIDATE_START", contourStartedAtNs, contourStartedAtNs, "STARTED")
+            val trustedContourGeometry = result.trustedContourGeometry
+            val contourReceiptValid = trustedContourGeometry?.let {
+                it.isComplete() && it.maskGridWidth == loaded.width && it.maskGridHeight == loaded.height &&
                     it.rawPointCount >= FishMaskQualityGate.MIN_CLOSED_CONTOUR_POINTS &&
-                    it.rawPointCount == result.contourRawPointCount
+                    it.rawPointCount == result.contourRawPointCount &&
+                    it.terminationReason == result.contourTerminationReason &&
+                    it.contourAlgorithmVersion == metadata?.contourVersion &&
+                    it.canonicalMaskContentSha256 == metadata?.canonicalMaskContentSha256 &&
+                    it.contourContentSha256 == metadata?.contourContentSha256
             } == true
             val extractedContour = if (maskShapeValid && contourReceiptValid) {
-                WaterLightMaskAdapter.toPhotoSpace(requireNotNull(metadata), requireNotNull(contourExtraction).segments)
+                runCatching {
+                    WaterLightMaskAdapter.toPhotoSpace(requireNotNull(metadata), requireNotNull(trustedContourGeometry))
+                }.getOrElse { error ->
+                    Log.e(LOG_TAG, "TRUSTED_CONTOUR_GEOMETRY_REJECTED maskSha=${result.maskSha256}", error)
+                    emptyList()
+                }
             } else emptyList()
             val contourEndedAtNs = SystemClock.elapsedRealtimeNanos()
-            recordMagicTouchTiming("CONTOUR_EXTRACT", "CONTOUR_EXTRACT_END", contourStartedAtNs, contourEndedAtNs,
+            recordMagicTouchTiming("CONTOUR_PAYLOAD_VALIDATE", "CONTOUR_PAYLOAD_VALIDATE_END", contourStartedAtNs, contourEndedAtNs,
                 if (extractedContour.isEmpty()) "EMPTY" else "PASS")
-            Log.i(LOG_TAG, "MASK_CONTOUR_EXTRACTION maskSha=${result.maskSha256} " +
+            Log.i(LOG_TAG, "MASK_TRUSTED_CONTOUR_REUSE maskSha=${result.maskSha256} " +
                 "input=${loaded.width}x${loaded.height} attempted=$maskShapeValid " +
                 "segments=${extractedContour.size} closed=${extractedContour.lastOrNull()?.closesContour == true} " +
                 "durationMs=${(contourEndedAtNs - contourStartedAtNs) / 1_000_000}")
@@ -1130,6 +1121,8 @@ fun RecognitionProcessingScene(
                 maskVersion = RecognitionMaskIntegrity.versionFromSha256(result.maskSha256),
                 maskSha256 = result.maskSha256,
                 photoIdentity = selected.photoIdentity,
+                contourContentHash = trustedContourGeometry?.contourContentSha256.orEmpty(),
+                runtimeGeneration = result.runtimeGeneration,
             ) else null
             val trustStartedNs = SystemClock.elapsedRealtimeNanos()
             recordMagicTouchTiming("MASK_TRUST_GATE", "MASK_TRUST_GATE_START", trustStartedNs, trustStartedNs, "STARTED")
@@ -2595,6 +2588,7 @@ fun RecognitionProcessingScene(
         }
         var stage045GlPresented by remember(sceneKey) { mutableStateOf(false) }
         var stage045ContourPresented by remember(sceneKey) { mutableStateOf(false) }
+        val rejectedReceiptKeys = remember(sceneIdentity) { mutableSetOf<String>() }
         var cachedFishPath by remember(sceneIdentity.attemptId, waterLightFrame.geometryVersion) {
             mutableStateOf<WaterLightPathGeometry?>(null)
         }
@@ -3217,6 +3211,10 @@ fun RecognitionProcessingScene(
                 onFishContourFramePresented = { stage045ContourPresented = true },
                 onContourRenderComplete = { receipt ->
                     val accepted = controller.onContourRenderComplete(receipt, sceneIdentity)
+                    val rejectionDetails = if (accepted) emptyMap() else controller.contourReceiptDiagnostics(receipt)
+                    val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
+                        ?.joinToString(",") { it.toString() }.orEmpty()
+                    val rejectionKey = "${receipt.stage.name}:$rejectionFields"
                     val eventName = when (receipt.stage) {
                         RecognitionSceneStage.CONTOUR_A -> "CONTOUR_A_DRAWN"
                         RecognitionSceneStage.CONTOUR_B -> "CONTOUR_B_DRAWN"
@@ -3246,18 +3244,44 @@ fun RecognitionProcessingScene(
                         "gpuSubmitted" to receipt.gpuSubmitted,
                         "drawCallCount" to receipt.drawCallCount,
                         "result" to if (accepted) "ACCEPTED" else "REJECTED",
-                        "failureReason" to if (accepted) null else "CONTROLLER_RECEIPT_REJECTED",
+                        "failureReason" to if (accepted) null else rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
+                        "expectedActual" to rejectionDetails,
                     )
-                    recognitionEvidenceRecorder?.recordGateDiagnostic(
-                        if (accepted) eventName else "${eventName}_REJECTED",
-                        evidence,
-                    )
-                    Log.i("RecognitionFishRender", "${if (accepted) eventName else "${eventName}_REJECTED"} $evidence")
+                    if (accepted || rejectedReceiptKeys.add(rejectionKey)) {
+                        recognitionEvidenceRecorder?.recordGateDiagnostic(
+                            if (accepted) eventName else "${eventName}_REJECTED",
+                            evidence,
+                        )
+                        Log.i("RecognitionFishRender", "${if (accepted) eventName else "${eventName}_REJECTED"} $evidence")
+                    }
                 },
                 onFishGoldRenderFrame = { receipt ->
                     val stableBefore = controller.fishStabilitySnapshot().stable
                     val accepted = controller.onFishGoldRenderComplete(receipt, sceneIdentity)
                     val stability = controller.fishStabilitySnapshot()
+                    if (!accepted) {
+                        val rejectionDetails = controller.fishGoldReceiptDiagnostics(receipt)
+                        val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
+                            ?.joinToString(",") { it.toString() }.orEmpty()
+                        val rejectionKey = "FISH_GOLD:${rejectionFields}"
+                        if (rejectedReceiptKeys.add(rejectionKey)) {
+                            val rejection = mapOf(
+                                "sessionId" to receipt.identity.sessionId,
+                                "attemptId" to receipt.identity.attemptId,
+                                "photoSha256" to receipt.identity.photoSha256,
+                                "maskSha256" to receipt.maskSha256,
+                                "geometryVersion" to receipt.geometryVersion,
+                                "fishPathHash" to receipt.fishPathHash,
+                                "stage" to receipt.stage.name,
+                                "frameSequence" to receipt.drawPassSequence,
+                                "presentTimestamp" to receipt.presentedAtUptimeMs,
+                                "expectedActual" to rejectionDetails,
+                                "failureReason" to rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
+                            )
+                            recognitionEvidenceRecorder?.recordGateDiagnostic("FISH_GOLD_RENDER_REJECTED", rejection)
+                            Log.w("RecognitionFishRender", "FISH_GOLD_RENDER_REJECTED $rejection")
+                        }
+                    }
                     if (accepted && !stableBefore && stability.stable) {
                         recognitionEvidenceRecorder?.recordGateDiagnostic(
                             "FISH_GOLD_STABLE",

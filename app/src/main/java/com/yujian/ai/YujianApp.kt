@@ -48,13 +48,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.yujian.ai.ai.FishRecognitionPipeline
 import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.ai.RecognitionAttemptDeadline
 import com.yujian.ai.ai.ProductionRecognitionResult
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.SubjectStatus
-import com.yujian.ai.ai.subject.segmentation.SegmentationEngineState
 import com.yujian.ai.magictouch.runtime.MagicTouchProductionSegmenter
 import com.yujian.ai.auth.ApiException
 import com.yujian.ai.auth.AuthRepository
@@ -218,19 +216,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val localCatchOverlays = remember(context) { CatchLocalOverlayStore(context) }
     val guestCatchRepository = remember(guestId) { GuestCatchRepository(context) }
     val magicTouchRuntime = remember(context) { (context as YujianApplication).magicTouchRuntimeManager }
-    val magicTouchRuntimeState by magicTouchRuntime.state.collectAsState()
-    val recognitionPipeline = remember { FishRecognitionPipeline(context) }
-    // MagicTouch initialization owns the first native allocation. Detector and Classifier
-    // prewarm only after that process-scoped initialization reaches a terminal state.
+    val recognitionPipeline = remember(context) { (context.applicationContext as YujianApplication).recognitionPipeline }
     val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
-    LaunchedEffect(recognitionPipeline, magicTouchRuntimeState.state) {
-        if (magicTouchRuntimeState.state in setOf(
-                SegmentationEngineState.READY,
-                SegmentationEngineState.FAILED,
-                SegmentationEngineState.RELEASED,
-            )
-        ) recognitionPipeline.startPrewarm(scope)
-    }
     val magicTouchSegmenter = remember(context, magicTouchRuntime, recognitionEvidenceRecorder) {
         MagicTouchProductionSegmenter(context, magicTouchRuntime) { type, payload ->
             recognitionEvidenceRecorder.recordGateDiagnostic(type, payload)
@@ -588,10 +575,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             tracker.failureRecordsSnapshot().forEach { failure ->
                 val failureId = "${failure.attemptId}:${failure.eventSequence}:${failure.gateId?.name}:${failure.failureCode}"
                 val affectsStage = gateAffectsCurrentStage(failure.gateId)
-                val isObservational = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
-                    ?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OBSERVATIONAL
-                val isOptional = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
-                    ?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OPTIONAL
+                val failureSpec = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
+                val isObservational = failureSpec?.category in setOf(
+                    com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OBSERVATIONAL,
+                    com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.EVIDENCE_ONLY,
+                )
+                val isOptional = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OPTIONAL
+                val isSoftVisual = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL
+                val isStageLocalDegradation = isSoftVisual &&
+                    failureSpec?.action == com.yujian.ai.ui.waterlight.core.RecognitionGateFailureAction.DEGRADED_SATISFY &&
+                    !failure.failureCode.contains("IDENTITY", ignoreCase = true) &&
+                    !failure.failureCode.contains("ATTEMPT_MISMATCH", ignoreCase = true) &&
+                    !failure.failureCode.contains("PHOTO_MISMATCH", ignoreCase = true)
                 if (diagnosticRecorded.add(failureId)) {
                     if (trackerSnapshot.firstFailure == failure) {
                         recognitionEvidenceRecorder.recordGateDiagnostic(
@@ -638,7 +633,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         ),
                     )
                 }
-                if (affectsStage && propagationAttempted.add(failureId)) {
+                if ((affectsStage || isStageLocalDegradation) && propagationAttempted.add(failureId)) {
                     val delivered = diagnosticPlaybackController.onGateFailure(
                         failure.gateId,
                         failure.failureCode,
@@ -667,7 +662,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             "propagationPending" to false,
                             "controllerFailureDelivered" to delivered,
                             "deliveryTimestamp" to SystemClock.uptimeMillis(),
-                            "deliveryResult" to if (delivered) "DELIVERED" else "CONTROLLER_ALREADY_TERMINAL",
+                            "deliveryResult" to when {
+                                delivered -> "DELIVERED"
+                                isStageLocalDegradation -> "STAGE_LOCAL_ADVANCE_PERMISSION"
+                                else -> "CONTROLLER_ALREADY_TERMINAL"
+                            },
                         ),
                     )
                 }
@@ -1164,7 +1163,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             .getOrDefault(false)
     }
 
-    DisposableEffect(Unit) { onDispose { recognitionPipeline.close() } }
     // Inference uploads are consent-scoped. Existing queued artifacts are not
     // flushed automatically because their original-photo provenance predates
     // the current server consent check.
@@ -3117,7 +3115,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     currentRoute in setOf("recognizing", "result")
             }
             orbHost?.let { host ->
-                val renderOrbScene = currentRoute == "recognizing" || externalGlyphRuntimeVisible
+                val renderOrbScene = currentRoute == "recognizing" ||
+                    (currentRoute == "result" && waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE)
                 WaterWorldProductionOrb(
                     bitmap = host.bitmap,
                     photoTransform = host.photoTransform,
