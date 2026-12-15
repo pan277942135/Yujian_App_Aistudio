@@ -38,9 +38,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -85,7 +89,10 @@ import com.yujian.ai.ui.components.RemoteImageRuntimeProbe
 import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.Kf00Kf01FrozenGlobalBackground
+import com.yujian.ai.catches.CatchCompositionStore
 import com.yujian.ai.ui.designsystem.components.YuJianHeroCard
+import com.yujian.ai.ui.designsystem.haptic.YuJianHaptic
+import com.yujian.ai.ui.designsystem.haptic.rememberYuJianHaptic
 import com.yujian.ai.ui.designsystem.components.YuJianHeroDecoration
 import com.yujian.ai.ui.designsystem.components.YuJianHeroMaterial
 import com.yujian.ai.ui.designsystem.components.YuJianHeroVariant
@@ -142,6 +149,14 @@ internal val GeminiHomeScrollMaximumPx = SemanticsPropertyKey<Int>("GeminiHomeSc
  * NH01 Gemini V3 page. The Compose tree follows Gemini's Top / Middle / Footer
  * containers and deliberately does not consume legacy NormalHome coordinates.
  */
+/**
+ * KF00 V2.0: RN Home catch card renders side cards at 0.75 opacity and interpolates to 1.0.
+ * The previous implementation used a flat 0.15 dark veil plus a hard `isActive` switch.
+ */
+internal const val GeminiHomeSideCardMinAlpha = 0.75f
+/** KF00 V2.0: RN PressableScale press depth for the Home catch card. */
+internal const val GeminiHomeCatchPressScale = 0.985f
+
 @Composable
 internal fun GeminiNormalHomeContent(
     statistics: CatchStatistics,
@@ -827,6 +842,16 @@ private fun GeminiCatchCarousel(
             .takeIf { initialSelectedCatchId != null && it >= 0 } ?: 0
     }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
+    // One light tick per real user settle. Initial composition and any programmatic correction
+    // never fire because the settled page must actually change after a gesture.
+    val catchHaptic = rememberYuJianHaptic()
+    var lastSettledPage by remember(pageCount) { mutableIntStateOf(initialPage) }
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && pagerState.settledPage != lastSettledPage) {
+            lastSettledPage = pagerState.settledPage
+            catchHaptic.perform(YuJianHaptic.Feedback.Light)
+        }
+    }
     // P0-03 R2.6: the Pager consumes the single resolved geometry; it must not
     // mix the pre-measurement spec.carousel values with the post-joint-scale card.
     val trackWidth = resolved.trackWidthDp.dp
@@ -970,7 +995,14 @@ private fun GeminiCatchCarousel(
             key = { page -> records[page].id },
         ) { page ->
             val record = records[page]
-            val distance = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+            // ONE continuous progress value drives every moving property below.
+            val signedDistance = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            val motion = geminiHomeCardMotion(
+                signedDistance = signedDistance,
+                sideScaleX = sideScaleX,
+                sideScaleY = sideScaleY,
+            )
+            val focus = motion.focus
             val active = page == pagerState.currentPage
             val pageTag = when {
                 !hasNeighborPages -> "gemini-home-card-main-active"
@@ -980,10 +1012,12 @@ private fun GeminiCatchCarousel(
             }
             Box(
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = 1f - distance * (1f - sideScaleX)
-                    scaleY = 1f - distance * (1f - sideScaleY)
-                    translationY = if (active) 0f else neighborTranslationY
-                    alpha = 1f
+                    // Continuous and monotonic in the single Pager progress value: no
+                    // currentPage-triggered jump in scale, drop or opacity.
+                    scaleX = motion.scaleX
+                    scaleY = motion.scaleY
+                    translationY = neighborTranslationY * motion.translationYFactor
+                    alpha = motion.cardAlpha
                 }.testTag(pageTag).captureGeminiHomeBounds("$pageTag-${record.id}"),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -997,6 +1031,7 @@ private fun GeminiCatchCarousel(
                     safeHeight = safeHeight,
                     runtimeAssets = runtimeAssets,
                     isActive = active,
+                    overlayAlpha = focus,
                     layoutVariant = layoutVariant,
                     onClick = { onCatchClick(record.id) },
                 )
@@ -1016,6 +1051,7 @@ private fun GeminiCatchCard(
     safeHeight: Dp,
     runtimeAssets: GeminiNormalHomeRuntimeAssets?,
     isActive: Boolean,
+    overlayAlpha: Float,
     layoutVariant: GeminiHomeLayoutVariant,
     onClick: () -> Unit,
 ) {
@@ -1023,6 +1059,14 @@ private fun GeminiCatchCard(
     val currentFontScale = LocalDensity.current.fontScale
     val imageLoadStatus = remember(item.id, imageUrl) { mutableStateOf("LOADING") }
     SideEffect { RemoteImageRuntimeProbe.recordLoadStatus(item.id, imageLoadStatus.value) }
+    // Display-only subject geometry: the record's own field first, then the bounded local store
+    // that the save path filled from the detector result this install already produced.
+    val context = LocalContext.current
+    val compositionStore = remember(context) { CatchCompositionStore(context) }
+    val compositionHint = remember(item.id, imageUrl, item.compositionHint) {
+        item.compositionHint ?: compositionStore.hintFor(item.clientRecordId ?: item.id, imageUrl)
+    }
+    val fishBoundingBox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
     val allowAuxiliaryWrapping = geminiHomeShouldWrapAuxiliaryText(
         cardWidthDp = cardWidth.value,
         fontScale = currentFontScale,
@@ -1113,6 +1157,10 @@ private fun GeminiCatchCard(
         footerPaddingVertical = footerVerticalPadding,
         footerContentFillWidth = true,
         onClick = onClick,
+        // HOME-only dynamic overlay: the gradient values are frozen; only how much of the
+        // overlay is painted during a drag changes.
+        overlayAlpha = overlayAlpha,
+        pressScale = GeminiHomeCatchPressScale,
         semanticsTag = if (isActive) "gemini-home-catch-card-${item.id}" else "gemini-home-catch-neighbor-${item.id}",
         footerTag = "gemini-home-catch-footer-${item.id}",
         // KF00 V2.1 B: the legacy PNG shadow/gradient/outline were stretched with FillBounds
@@ -1126,7 +1174,9 @@ private fun GeminiCatchCard(
                 modifier = Modifier.fillMaxWidth()
                     .captureGeminiHomeBounds("gemini-home-catch-footer-${item.id}"),
             ) {
-                if (isActive) {
+                // Fade with the same progress value; at rest a side card keeps zero nodes so
+                // accessibility still announces only the centred catch.
+                if (overlayAlpha > 0.001f) {
                 Text(
                     text = species,
                     style = YuJianTypography.sectionTitle.copy(
@@ -1227,16 +1277,19 @@ private fun GeminiCatchCard(
                     authToken = accessToken,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = "${presentationSpeciesName(item.speciesName)} 鱼获照片",
-                    contentScale = ContentScale.Fit,
-                    // RN Home uses full-bleed cover. Keep our frozen full-frame evidence
-                    // contract by filling the uncovered area with the same photo backdrop.
-                    preserveEvidenceWithFitBackdrop = true,
+                    contentScale = ContentScale.Crop,
+                    // KF00 V2.0: subject-safe cover when a trusted fish box exists (real detector
+                    // geometry, never re-inferred here), otherwise full-frame natural fusion.
+                    // The EXIF-oriented decode inside this path is independent of the old
+                    // preserveEvidenceWithFitBackdrop flag.
                     onLoadResult = { loaded ->
                         val status = if (loaded) "READY" else "FALLBACK"
                         imageLoadStatus.value = status
                         RemoteImageRuntimeProbe.recordLoadStatus(item.id, status)
                     },
-                    smartFishPhoto = false,
+                    smartFishPhoto = true,
+                    fishBoundingBox = fishBoundingBox,
+                    fishSubjectAmbiguous = compositionHint?.ambiguous == true,
                     fishPhotoSourceVersion = item.id,
                     placeholder = {
                         Box(
@@ -1248,9 +1301,8 @@ private fun GeminiCatchCard(
                         )
                     },
                 )
-                if (!isActive) {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF0F172A).copy(alpha = 0.15f)))
-                }
+                // The previous flat 0.15 neighbour veil is replaced by the continuous card
+                // alpha + overlayAlpha driven by the same Pager progress.
             }
         },
     )

@@ -113,6 +113,7 @@ class GuestCatchRepository(context: Context) {
             story = if (metadata != null) metadata.story else classifier?.takeIf { it.has("story") && !it.isNull("story") }
                 ?.optString("story")?.takeIf(String::isNotBlank),
             clientRecordId = clientRecordId,
+            compositionHint = CatchCompositionHintParser.fromDetectorResult(draft.detectorResult),
         )
         synchronized(preferences) {
             val existing = readCatches().firstOrNull { it.clientRecordId == clientRecordId }
@@ -256,6 +257,7 @@ class GuestCatchRepository(context: Context) {
         bsideUri = optString("bside_uri").takeIf(String::isNotBlank),
         story = catchStoryFromWire(optString("story")),
         clientRecordId = optString("client_record_id").takeIf(String::isNotBlank),
+        compositionHint = CatchCompositionHint.fromJson(optJSONObject("composition_hint")),
     )
 
     private fun JSONObject.optionalFloat(vararg keys: String): Float? {
@@ -284,6 +286,7 @@ class GuestCatchRepository(context: Context) {
         .put("client_record_id", clientRecordId ?: JSONObject.NULL)
         .put("bside_status", bsideStatus.name)
         .put("bside_uri", bsideUri ?: JSONObject.NULL)
+        .put("composition_hint", compositionHint?.toJson() ?: JSONObject.NULL)
 
     private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
 

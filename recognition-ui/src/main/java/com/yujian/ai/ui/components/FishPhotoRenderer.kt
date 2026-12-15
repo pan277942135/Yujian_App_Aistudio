@@ -60,9 +60,11 @@ internal object FishPhotoDerivativeCache {
 }
 
 internal object FishPhotoRenderer {
-    const val BACKDROP_PARAMETERS_VERSION = "source-blur-cover-fit-underlay-v3"
+    const val BACKDROP_PARAMETERS_VERSION = "source-edge-extension-fusion-v4"
     private const val MAX_OUTPUT_EDGE_PX = 2048
-    private const val BLUR_RADIUS_SOURCE_PX = 30f
+    private const val MIN_FUSION_BAND_PX = 2f
+    private const val FUSION_EDGE_STRIP_RATIO = 0.03f
+    private const val FUSION_BAND_SLICES = 18
 
     fun cacheKey(
         sourceVersion: String,
@@ -148,43 +150,144 @@ internal object FishPhotoRenderer {
             }
             canvas.drawBitmap(source, matrix, paint)
         } else {
-            val blurred = blurEvidenceBackdrop(source, BLUR_RADIUS_SOURCE_PX)
-            drawSameSourceBackdrop(canvas, blurred, outputWidth, outputHeight)
-            val fitScale = minOf(outputWidth.toFloat() / source.width, outputHeight.toFloat() / source.height)
-            val fitWidth = source.width * fitScale
-            val fitHeight = source.height * fitScale
-            val fitRect = RectF(
-                (outputWidth - fitWidth) / 2f,
-                (outputHeight - fitHeight) / 2f,
-                (outputWidth + fitWidth) / 2f,
-                (outputHeight + fitHeight) / 2f,
-            )
-            // Keep the complete source at full opacity. A blurred same-source
-            // underlay inside the fitted bounds prevents transparent edges from
-            // exposing a flat fill while avoiding an artificial frame.
-            paint.alpha = 112
-            canvas.drawBitmap(blurred, null, fitRect, paint)
-            paint.alpha = 255
-            canvas.drawBitmap(source, null, fitRect, paint)
-            if (blurred !== source) blurred.recycle()
+            // FULL_FRAME_NATURAL_FUSION: the complete, undistorted photo stays sharp at full
+            // opacity. Only the uncovered band is filled, using the photo's own adjacent edge
+            // colors (stretched outward with an alpha falloff) over a low-frequency same-source
+            // field. No flat plate, no mirrored or repeated fish, no hard seam at the photo edge.
+            drawNaturalFusion(canvas, source, outputWidth, outputHeight, paint)
         }
         FishPhotoDerivativeCache.put(key, output)
         return RenderedFishPhoto(output, plan, key)
     }
 
-    private fun drawSameSourceBackdrop(canvas: Canvas, blurred: Bitmap, width: Int, height: Int) {
-        val scale = max(width.toFloat() / blurred.width, height.toFloat() / blurred.height)
-        val offsetX = (width - blurred.width * scale) / 2f
-        val offsetY = (height - blurred.height * scale) / 2f
-        val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(offsetX, offsetY)
+    /**
+     * Fills only the uncovered band with the same photo's own edge content.
+     *
+     * Layers, bottom to top:
+     *  1. a very low-frequency cover-scaled field of the same photo (no structure, no flat navy);
+     *  2. the outermost strip of each adjacent photo edge, stretched outward with a quadratic
+     *     alpha falloff, so the first pixels next to the sharp photo continue its exact edge color;
+     *  3. the untouched sharp photo, fitted and centred.
+     */
+    private fun drawNaturalFusion(
+        canvas: Canvas,
+        source: Bitmap,
+        width: Int,
+        height: Int,
+        paint: Paint,
+    ) {
+        drawLowFrequencyField(canvas, source, width, height)
+
+        val fitScale = minOf(width.toFloat() / source.width, height.toFloat() / source.height)
+        val fitWidth = source.width * fitScale
+        val fitHeight = source.height * fitScale
+        val left = (width - fitWidth) / 2f
+        val top = (height - fitHeight) / 2f
+        val fitRect = RectF(left, top, left + fitWidth, top + fitHeight)
+
+        val bandSide = (width - fitWidth) / 2f
+        val bandTop = (height - fitHeight) / 2f
+        val stripX = edgeStripWidth(source.width)
+        val stripY = edgeStripWidth(source.height)
+        if (bandSide >= MIN_FUSION_BAND_PX) {
+            drawEdgeBand(
+                canvas, source, seam = left, outer = 0f, crossExtent = height, horizontal = true,
+                sourceX = 0, sourceY = 0, sourceWidth = stripX, sourceHeight = source.height,
+            )
+            drawEdgeBand(
+                canvas, source, seam = left + fitWidth, outer = width.toFloat(), crossExtent = height,
+                horizontal = true, sourceX = source.width - stripX, sourceY = 0,
+                sourceWidth = stripX, sourceHeight = source.height,
+            )
         }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 }
-        canvas.drawBitmap(blurred, matrix, paint)
-        // Lower contrast without introducing a flat fill color.
-        canvas.drawColor(0x12000000)
+        if (bandTop >= MIN_FUSION_BAND_PX) {
+            drawEdgeBand(
+                canvas, source, seam = top, outer = 0f, crossExtent = width, horizontal = false,
+                sourceX = 0, sourceY = 0, sourceWidth = source.width, sourceHeight = stripY,
+            )
+            drawEdgeBand(
+                canvas, source, seam = top + fitHeight, outer = height.toFloat(), crossExtent = width,
+                horizontal = false, sourceX = 0, sourceY = source.height - stripY,
+                sourceWidth = source.width, sourceHeight = stripY,
+            )
+        }
+
+        paint.alpha = 255
+        canvas.drawBitmap(source, null, fitRect, paint)
     }
+
+    /** Coarse same-source colour field. 48px max edge upscaled bilinearly is a cheap soft blur. */
+    private fun drawLowFrequencyField(canvas: Canvas, source: Bitmap, width: Int, height: Int) {
+        val target = 48
+        val scale = minOf(1f, target.toFloat() / max(source.width, source.height))
+        val lowWidth = max(1, (source.width * scale).roundToInt())
+        val lowHeight = max(1, (source.height * scale).roundToInt())
+        val low = Bitmap.createScaledBitmap(source, lowWidth, lowHeight, true)
+        val cover = max(width.toFloat() / lowWidth, height.toFloat() / lowHeight)
+        val drawWidth = lowWidth * cover
+        val drawHeight = lowHeight * cover
+        val rect = RectF(
+            (width - drawWidth) / 2f,
+            (height - drawHeight) / 2f,
+            (width + drawWidth) / 2f,
+            (height + drawHeight) / 2f,
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
+        canvas.drawBitmap(low, null, rect, paint)
+        if (low !== source) low.recycle()
+    }
+
+    /**
+     * One uncovered band between [seam] (shared with the sharp photo) and [outer] (the card edge).
+     * Slices fade quadratically from full opacity at the seam to zero at the outer edge, so the
+     * first pixels beside the photo continue its exact edge colours and no seam is visible.
+     */
+    private fun drawEdgeBand(
+        canvas: Canvas,
+        source: Bitmap,
+        seam: Float,
+        outer: Float,
+        crossExtent: Int,
+        horizontal: Boolean,
+        sourceX: Int,
+        sourceY: Int,
+        sourceWidth: Int,
+        sourceHeight: Int,
+    ) {
+        val stripWidth = sourceWidth.coerceIn(1, source.width)
+        val stripHeight = sourceHeight.coerceIn(1, source.height)
+        val strip = runCatching {
+            Bitmap.createBitmap(
+                source,
+                sourceX.coerceIn(0, source.width - stripWidth),
+                sourceY.coerceIn(0, source.height - stripHeight),
+                stripWidth,
+                stripHeight,
+            )
+        }.getOrNull() ?: return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
+        val span = outer - seam
+        for (index in 0 until FUSION_BAND_SLICES) {
+            val t0 = index.toFloat() / FUSION_BAND_SLICES
+            val t1 = (index + 1).toFloat() / FUSION_BAND_SLICES
+            val alpha = ((1f - t0) * (1f - t0) * 255f).roundToInt().coerceIn(0, 255)
+            if (alpha <= 0) continue
+            paint.alpha = alpha
+            val a = seam + span * t0
+            val b = seam + span * t1
+            val low = minOf(a, b)
+            val high = maxOf(a, b)
+            val segment = if (horizontal) {
+                RectF(low, 0f, high, crossExtent.toFloat())
+            } else {
+                RectF(0f, low, crossExtent.toFloat(), high)
+            }
+            if (segment.width() > 0f && segment.height() > 0f) canvas.drawBitmap(strip, null, segment, paint)
+        }
+        if (strip !== source) strip.recycle()
+    }
+
+    private fun edgeStripWidth(extent: Int): Int = max(1, (extent * FUSION_EDGE_STRIP_RATIO).roundToInt())
 
     fun outputAspectRatio(width: Int, height: Int): Float {
         val (outputWidth, outputHeight) = boundedOutputSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
