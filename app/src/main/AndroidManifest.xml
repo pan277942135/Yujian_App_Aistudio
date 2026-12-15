@@ -2,12 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!--
-        Keep the app installable from API 24. MediaPipe Tasks Vision 1.3.0 and its JNI
-        libraries require API 28. This override only permits packaging the inert Round 01
-        candidate; before production use, runtime creation must be gated to API 28+ and
-        API 24-27 must retain the SlimSAM path.
+        Keep the app installable from API 24. MediaPipe Tasks Vision 1.3.0 and its
+        transitive Tasks Core 1.3.0 AAR declare API 28. Tasks Core carries the JNI libraries.
+        This override only permits packaging the inert Round 01 candidate. Before production
+        use, runtime creation must be gated to API 28+ and API 24-27 must retain SlimSAM.
     -->
-    <uses-sdk tools:overrideLibrary="com.google.mediapipe.tasks.vision" />
+    <uses-sdk tools:overrideLibrary="com.google.mediapipe.tasks.vision,com.google.mediapipe.tasks.core" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
