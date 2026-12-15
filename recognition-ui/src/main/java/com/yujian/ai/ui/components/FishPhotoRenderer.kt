@@ -80,6 +80,7 @@ internal object FishPhotoRenderer {
         allowSubjectCrop: Boolean = true,
         displayConfidenceThreshold: Float = FishPhotoCropPlanner.DISPLAY_CROP_CONFIDENCE_THRESHOLD,
         coverageFillThreshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
+        subjectRetentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
         sourceWidthPx: Int? = null,
         sourceHeightPx: Int? = null,
     ): String = buildString {
@@ -94,6 +95,7 @@ internal object FishPhotoRenderer {
         append("crop=").append(allowSubjectCrop).append('|')
         append("confidenceThreshold=").append(displayConfidenceThreshold).append('|')
         append("coverageFillThreshold=").append(coverageFillThreshold).append('|')
+        append("subjectRetentionThreshold=").append(subjectRetentionThreshold).append('|')
         append(boundingBox?.version ?: "no-bbox").append('|')
         append(boundingBox?.coordinateSpace?.name ?: "none").append('|')
         append(boundingBox?.exifOrientation?.value ?: 1).append('|')
@@ -111,6 +113,7 @@ internal object FishPhotoRenderer {
         allowSubjectCrop: Boolean = true,
         displayConfidenceThreshold: Float = FishPhotoCropPlanner.DISPLAY_CROP_CONFIDENCE_THRESHOLD,
         coverageFillThreshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
+        subjectRetentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
     ): RenderedFishPhoto {
         require(source.width > 0 && source.height > 0)
         val width = targetWidthPx.coerceAtLeast(1)
@@ -124,6 +127,7 @@ internal object FishPhotoRenderer {
             allowSubjectCrop,
             displayConfidenceThreshold,
             coverageFillThreshold,
+            subjectRetentionThreshold,
             source.width,
             source.height,
         )
@@ -137,11 +141,13 @@ internal object FishPhotoRenderer {
             allowSubjectCrop = allowSubjectCrop,
             displayConfidenceThreshold = displayConfidenceThreshold,
             coverageFillThreshold = coverageFillThreshold,
+            subjectRetentionThreshold = subjectRetentionThreshold,
         )
         Log.d(
             "FishPhotoCrop",
             "mode=${plan.mode}; reason=${plan.fallbackReason}; margin=${plan.marginLevelPercent}; " +
-                "coverageSafe=${plan.coverageSafe}; " +
+                "coverageSafe=${plan.coverageSafe}; retention=${plan.subjectRetention}; " +
+                "retentionThreshold=${plan.subjectRetentionThreshold}; " +
                 "attempts=${plan.attemptedMarginLevels}; source=${source.width}x${source.height}; target=${width}x${height}",
         )
         val cached = FishPhotoDerivativeCache.get(key)

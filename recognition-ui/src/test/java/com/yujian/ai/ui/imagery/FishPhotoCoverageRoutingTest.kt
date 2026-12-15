@@ -2,17 +2,20 @@ package com.yujian.ai.ui.imagery
 
 import com.yujian.ai.ai.NormalizedFishBox
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * KF00 V2.1 CoverageSafe routing contract.
+ * KF00 V2.1 / V2.2 routing contract.
  *
- * The product rule under test: a photo is only pushed to a full-bleed fill when the clear original
- * photo can cover more than 80% of the card *without cutting the fish*. Everything at or below the
- * threshold keeps the whole frame instead of being force-fitted.
+ * V2.1 asked "can a card-ratio window contain the detector box plus a 4%-12% safety margin", which
+ * is unreachable for hand-held whole-fish shots (the fish already fills the frame). V2.2 keeps the
+ * same 0.80 number but applies it to the fish body: the card is filled whenever at least 80% of the
+ * fish survives the largest card-ratio window the geometry allows. Below that, the whole frame is
+ * kept instead of being force-fitted.
  */
 class FishPhotoCoverageRoutingTest {
 
@@ -25,6 +28,7 @@ class FishPhotoCoverageRoutingTest {
         confidence: Float = 0.9f,
         ambiguous: Boolean = false,
         threshold: Float = FishPhotoCropPlanner.COVERAGE_FILL_THRESHOLD,
+        retentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
     ) = FishPhotoCropPlanner.plan(
         sourceWidthPx = width,
         sourceHeightPx = height,
@@ -32,6 +36,7 @@ class FishPhotoCoverageRoutingTest {
         boundingBox = box?.let { FishPhotoBoundingBox(it, confidence) },
         primaryAmbiguous = ambiguous,
         coverageFillThreshold = threshold,
+        subjectRetentionThreshold = retentionThreshold,
     )
 
     @Test
@@ -80,7 +85,8 @@ class FishPhotoCoverageRoutingTest {
             p.coverageSafe,
             1e-6f,
         )
-        assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, p.fallbackReason)
+        assertTrue("the best window would keep under 80% of the fish", p.subjectRetention < 0.80f)
     }
 
     @Test
@@ -135,5 +141,91 @@ class FishPhotoCoverageRoutingTest {
         assertTrue(p.retainsWholeBoundingBox)
         assertEquals(0.80f, p.coverageFillThreshold, 1e-6f)
         assertEquals(FishPhotoFallbackReason.NONE, p.fallbackReason)
+    }
+    // ---------------------------------------------------------------------------------------------
+    // KF00 V2.2: the 80% contract now applies to the fish body, not to "can a window contain the
+    // box plus padding". A hand-held 3:4 shot whose fish touches the top and bottom of the frame is
+    // the dominant real-world case and must be filled, sacrificing at most a glove edge.
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    fun defaultSubjectRetentionThresholdIsAlsoEightyPercent() {
+        assertEquals(0.80f, FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD, 1e-6f)
+        val p = plan(1080, 1440, NormalizedFishBox(0.28f, 0.02f, 0.74f, 0.98f))
+        assertEquals(0.80f, p.subjectRetentionThreshold, 1e-6f)
+    }
+
+    @Test
+    fun handheldPortraitWholeFishThatOverflowsTheCardIsFilled() {
+        // Measured from the user's real device shot: 3:4 portrait, nose at 2% and tail at 98% of
+        // the frame height, so no window can contain the box together with any safety margin.
+        val p = plan(1080, 1440, NormalizedFishBox(0.28f, 0.02f, 0.74f, 0.98f))
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
+        assertTrue(p.fillsCard)
+        assertEquals(FishPhotoFallbackReason.NONE, p.fallbackReason)
+        val crop = requireNotNull(p.cropRect)
+        assertEquals(cardAspect, crop.aspectRatio, 0.001f)
+        assertEquals("the window must span the full photo width", 1080f, crop.width, 0.5f)
+        assertTrue("filling cuts the top", crop.top > 1f)
+        assertTrue("filling cuts the bottom", crop.bottom < 1439f)
+        assertTrue("at least 80% of the fish survives", p.subjectRetention >= 0.80f)
+        assertTrue("and in practice almost all of it", p.subjectRetention > 0.90f)
+        assertFalse("a best-effort fill cannot contain the whole box", p.retainsWholeBoundingBox)
+        assertEquals(1f, p.coverageSafe, 1e-6f)
+    }
+
+    @Test
+    fun narrowPortraitWholeFishIsStillKeptWhole() {
+        // 9:16: the window only keeps 66.7% of the frame height, so a fish spanning the frame would
+        // lose a third of its body - far below the 80% retention contract.
+        val p = plan(1080, 1920, NormalizedFishBox(0.24f, 0.02f, 0.76f, 0.98f))
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
+        assertTrue(p.keepsWholeFrame)
+        assertNull(p.cropRect)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, p.fallbackReason)
+        assertTrue(p.subjectRetention < 0.80f)
+        assertEquals(
+            FishPhotoCropPlanner.fitCoverage(1080, 1920, cardAspect),
+            p.coverageSafe,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun retentionThresholdIsConfigurableAndActuallyBinds() {
+        val box = NormalizedFishBox(0.28f, 0.02f, 0.74f, 0.98f)
+        val fill = plan(1080, 1440, box)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, fill.mode)
+
+        // Asking for a stricter retention than the geometry can deliver must not ship a crop.
+        val strict = plan(1080, 1440, box, retentionThreshold = 0.99f)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, strict.mode)
+        assertNull("a keep decision never ships a crop window", strict.cropRect)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, strict.fallbackReason)
+
+        // A looser contract accepts the same photo too, and never widens the crop beyond the card.
+        val loose = plan(1080, 1440, box, retentionThreshold = 0.50f)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, loose.mode)
+        assertEquals(cardAspect, requireNotNull(loose.cropRect).aspectRatio, 0.001f)
+    }
+
+    @Test
+    fun bestEffortWindowSlidesTowardsTheSubjectInsteadOfBlindlyCentering() {
+        // A fish low in a 3:4 frame: the window must hug the bottom edge, not split the overflow.
+        val p = plan(1080, 1440, NormalizedFishBox(0.18f, 0.58f, 0.82f, 0.99f))
+        val crop = requireNotNull(p.cropRect)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
+        assertEquals("window must reach the bottom edge", 1440f, crop.bottom, 0.5f)
+        assertEquals(1f, p.subjectRetention, 1e-6f)
+    }
+
+    @Test
+    fun subjectRetentionIsTheOverlapShareOfTheFishBody() {
+        val fish = PhotoCropRect(0f, 100f, 100f, 300f) // height 200
+        assertEquals(1f, FishPhotoCropPlanner.subjectRetention(PhotoCropRect(0f, 0f, 100f, 400f), fish), 1e-6f)
+        // Halving the window height keeps exactly half the body.
+        assertEquals(0.5f, FishPhotoCropPlanner.subjectRetention(PhotoCropRect(0f, 0f, 100f, 200f), fish), 1e-6f)
+        // A window that misses the fish retains nothing.
+        assertEquals(0f, FishPhotoCropPlanner.subjectRetention(PhotoCropRect(0f, 400f, 100f, 500f), fish), 1e-6f)
     }
 }

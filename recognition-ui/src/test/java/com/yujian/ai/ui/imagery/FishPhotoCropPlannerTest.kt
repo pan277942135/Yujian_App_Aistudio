@@ -222,16 +222,22 @@ class FishPhotoCropPlannerTest {
 
     @Test
     fun impossibleAspectAndMissingOrUntrustedBoxesUseFullSourceFallback() {
+        // A 2:1 card cut from a square photo keeps only half the height. A fish occupying 90% of
+        // that height would lose 44% of its body, so the frame is kept whole.
         val impossible = FishPhotoCropPlanner.plan(
             100,
             100,
             2f,
-            FishPhotoBoundingBox(NormalizedFishBox(0.1f, 0f, 0.55f, 0.6f), 0.9f),
+            FishPhotoBoundingBox(NormalizedFishBox(0.1f, 0f, 0.55f, 0.9f), 0.9f),
         )
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, impossible.mode)
         assertNull(impossible.cropRect)
-        assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, impossible.fallbackReason)
+        assertEquals(
+            FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD,
+            impossible.fallbackReason,
+        )
         assertEquals(listOf(12, 8, 4, 0), impossible.attemptedMarginLevels)
+        assertTrue(impossible.subjectRetention < 0.80f)
 
         val missing = FishPhotoCropPlanner.plan(1000, 1500, 4f / 3f)
         assertEquals(FishPhotoFallbackReason.MISSING_BBOX, missing.fallbackReason)
@@ -245,6 +251,23 @@ class FishPhotoCropPlannerTest {
         )
         assertEquals(FishPhotoFallbackReason.LOW_CONFIDENCE, weak.fallbackReason)
         assertNull(weak.cropRect)
+    }
+
+    @Test
+    fun overflowingBoxFillsTheCardAsLongAsEightyPercentOfTheFishSurvives() {
+        // Same 2:1 card from a square photo, but the fish is short enough (60% of the height).
+        val plan = FishPhotoCropPlanner.plan(
+            100,
+            100,
+            2f,
+            FishPhotoBoundingBox(NormalizedFishBox(0.1f, 0.2f, 0.55f, 0.8f), 0.9f),
+        )
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, plan.mode)
+        val crop = requireNotNull(plan.cropRect)
+        assertEquals(2f, crop.aspectRatio, 1e-4f)
+        assertEquals("the window keeps the full width", 0f, crop.left, 0.001f)
+        assertEquals(100f, crop.right, 0.001f)
+        assertTrue(plan.subjectRetention >= 0.80f)
     }
 
     @Test

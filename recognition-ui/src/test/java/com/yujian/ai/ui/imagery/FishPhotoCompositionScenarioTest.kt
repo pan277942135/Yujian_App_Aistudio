@@ -69,10 +69,29 @@ class FishPhotoCompositionScenarioTest {
     }
 
     @Test
-    fun p01b_portraitShotWhoseFishIsTallerThanTheCardFallsBackInsteadOfCuttingTheTail() {
+    fun p01b_portraitShotWhoseFishJustOverflowsTheCardIsFilledWithAFewPixelsOfTailTrimmed() {
+        // KF00 V2.2: this fish is 5% taller than the largest card-ratio window. Slicing the whole
+        // frame in half would be wrong, but so is refusing to fill: the window keeps ~98% of the
+        // body and only shaves the very tip of the tail fin.
         val p = plan(1080, 1920, box(0.22f, 0.18f, 0.78f, 0.86f))
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, p.mode)
+        val crop = requireNotNull(p.cropRect)
+        val fish = requireNotNull(p.orientedBoundingBox)
+        assertFillsCardWithoutDistortion(crop)
+        assertTrue("at least 80% of the fish must survive", p.subjectRetention >= 0.80f)
+        assertTrue("and here almost all of it does", p.subjectRetention > 0.95f)
+        assertTrue("the window must span the full width", crop.width >= 1079f)
+        assertEquals("only a few pixels of the tail are lost", 12f, fish.bottom - crop.bottom, 4f)
+    }
+
+    @Test
+    fun p01c_portraitShotWithAFishTallerThanTheRetentionBudgetKeepsTheWholeFrame() {
+        // 9:16 and nose-to-tail: the window would keep only ~70% of the fish, so keep the frame.
+        val p = plan(1080, 1920, box(0.24f, 0.02f, 0.76f, 0.98f))
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
-        assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
+        assertNull(p.cropRect)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, p.fallbackReason)
+        assertTrue(p.subjectRetention < 0.80f)
     }
 
     @Test
@@ -81,7 +100,7 @@ class FishPhotoCompositionScenarioTest {
         // without either cutting it or distorting it, so the planner must fall back honestly.
         val p = plan(1920, 1080, box(0.03f, 0.38f, 0.97f, 0.62f))
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
-        assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, p.fallbackReason)
     }
 
     @Test
@@ -139,7 +158,7 @@ class FishPhotoCompositionScenarioTest {
         val p = plan(2400, 900, box(0.01f, 0.42f, 0.99f, 0.58f))
         assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_KEEP, p.mode)
         assertNull(p.cropRect)
-        assertEquals(FishPhotoFallbackReason.ASPECT_CANNOT_CONTAIN_SUBJECT, p.fallbackReason)
+        assertEquals(FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD, p.fallbackReason)
     }
 
     @Test
