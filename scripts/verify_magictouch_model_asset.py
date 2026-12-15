@@ -47,10 +47,15 @@ def verify_source() -> None:
     manifest_path = ASSETS / MANIFEST_NAME
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     verify_bytes(model_path.read_bytes(), manifest)
-    gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-    if 'implementation("com.google.mediapipe:tasks-vision:1.3.0")' not in gradle:
-        raise ValueError("MediaPipe Tasks Vision must stay pinned to 1.3.0")
-    if 'noCompress += "task"' not in gradle:
+    app_gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+    runtime_gradle = (ROOT / "magictouch-runtime/build.gradle.kts").read_text(encoding="utf-8")
+    if 'implementation("com.google.mediapipe:tasks-vision:1.3.0")' not in runtime_gradle:
+        raise ValueError("MagicTouch Runtime must keep MediaPipe Tasks Vision pinned to 1.3.0")
+    if 'implementation(project(":magictouch-runtime"))' not in app_gradle:
+        raise ValueError("app must package the isolated MagicTouch Runtime module")
+    if 'implementation("com.google.mediapipe:tasks-vision:' in app_gradle:
+        raise ValueError("MediaPipe Tasks Vision must remain scoped to the isolated runtime module")
+    if 'noCompress += "task"' not in app_gradle:
         raise ValueError(".task assets must remain uncompressed for AssetManager mmap")
 
 
