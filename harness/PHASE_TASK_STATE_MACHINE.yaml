@@ -810,6 +810,41 @@ tasks:
     - device_ab_marked_when_arm64_confirmation_missing
     completion: Optimize the existing SlimSAM recognition chain without changing models, tensor schema, quality gates or business flow. Separate real inference time from audit overhead, add deterministic model prewarm, quantify ORT/XNNPACK/thread candidates, remove redundant mask re-encoding on the FishPath handoff, and keep every trusted identity, timeout, poison-recovery and Evidence path intact. Device-dependent A/B items stay marked DEVICE_AB_REQUIRED until real ARM64 evidence exists.
     human_required: false
+  YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1:
+    phase: P6
+    priority: P0
+    owner: Work
+    task_contract: harness/task_contracts/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1.md
+    feature_refs:
+    - recognition_flow_v1_2
+    - recognition_result_v1
+    journey_refs:
+    - J05-J16
+    depends_on:
+    - YUJIAN_ANDROID_SLIMSAM_PIXEL_SEGMENTATION_V1
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-AISTUDIO-MAGICTOUCH-V2-PRODUCTION-MIGRATION-V1-1
+    evidence_required:
+    - exact_head_control_plane_admission
+    - magic_touch_model_sha256_and_byte_count
+    - model_input_output_prompt_contract
+    - license_and_notice_provenance
+    - pinned_mediapipe_dependency_and_arm64_receipt
+    - isolated_runtime_and_bitmap_lifecycle
+    - detector_prompt_coordinate_and_exif_mapping
+    - strict_mask_buffer_and_geometry_validation
+    - quality_gate_fishpath_and_golden_photo_metrics
+    - same_session_attempt_classifier_parallel_join
+    - stage_timing_six_second_p50_p95_max_failure_rate
+    - actual_backend_and_fallback_diagnostics
+    - evidence_identity_and_memory_telemetry
+    - thirteen_stage_result_and_evidence_zero_regression
+    - exact_source_unit_robolectric_api36_and_android_test_compile
+    - exact_head_apk_and_model_sha256
+    - single_final_huawei_cms_al20_acceptance_pending
+    completion: Replace the production SlimSAM default with MagicTouch V2 INT8 only after its round gates pass; retain SlimSAM as an explicit diagnostic/rollback implementation. Preserve Detector, Classifier, quality gates, PhotoSession/Attempt identity, real Mask/FishPath, existing visuals, Result, Evidence and the 13-stage/6000ms visual contract. Six-second recognition must be measured from T0 through trusted Mask and FishPath and cannot be inferred from model-only timing. Keep API36 and Huawei runtime states NOT_RUN until observed; perform one final Huawei acceptance after the Work four-round closure and this software integration are ready.
+    human_required: false
   YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1:
     phase: P6
     priority: P0

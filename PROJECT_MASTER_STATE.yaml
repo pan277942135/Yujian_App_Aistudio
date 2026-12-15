@@ -6,11 +6,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: b932c662cb3dd99e0ef37b958395058c42be7fe3
+  execution_baseline_sha: f1083f379516f5895aef92327263f4acaa01da7d
   current_branch: main
   current_pr: null
   base_sha: bc7849f0c026ba70ec1b61ea20200e9004ac72ed
-  control_plane_revision: 5cfbb55e8904be55f4129fe3ac00a57e871e1837
+  control_plane_revision: 27d0578150f60c587903301dcc4f61df6d980618
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -134,8 +134,79 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: b932c662cb3dd99e0ef37b958395058c42be7fe3
-    admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_SOURCE_STATE_SYNC
+    sha: f1083f379516f5895aef92327263f4acaa01da7d
+    round_03:
+      source_sha: 83512af969439987409144ff342887604e6547dc
+      parent_sha: b7d9d6bdd83983378553747beb072038ca1ea6c9
+      android_ci_run_id: 49289794500
+      android_ci_status: PASS
+      android_ci_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49289794500
+      changed_source_commits: 74cfb5339db4ef13b50ecc3d42bcc49ad9acc46e,b7d9d6bdd83983378553747beb072038ca1ea6c9,83512af969439987409144ff342887604e6547dc
+      local_gradle: NOT_RUN_NETWORK_BLOCKED
+      ci_scope: module_unit_tests, camera_harness_contract_tests, debug_apk, android_test_compile, asset_model_raster_checks, lint, release_kotlin_compile
+      api36_runtime: NOT_RUN_SKIPPED
+      prior_compile_failure_run_id: 49274263462
+      prior_compile_failure_source_sha: 72937f424a50fc72f851f80a979f55826fc8cd88
+      prior_compile_failure_summary: RECOGNITION_UI_CALLBACK_OUTSIDE_OWNING_SCENE_SCOPE
+      admission_before_source_sync_run_id: 49289794335
+      admission_before_source_sync_status: FAIL_STALE_SOURCE_POINTER
+      exact_source_admission: PASS_LOCAL_CHECKPOINT_45266388753b30346c4d0578ffb74e4289c91fb7
+      chatgpt_review: PASS
+      user_device_validation: DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE_AFTER_MAGICTOUCH
+    round_04:
+      source_sha: f1083f379516f5895aef92327263f4acaa01da7d
+      parent_sha: 652971004fa725a5ea55e0093c2a745268e9a580
+      android_ci_run_id: 49311114216
+      android_ci_status: PASS
+      android_ci_url: https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49311114216
+      chatgpt_review: PASS_STATIC_SOURCE_REVIEW
+      android_test_compile: PASS_NOT_EXECUTED
+      api36_runtime: NOT_RUN_SKIPPED_INFRASTRUCTURE
+      intermediate_apk_sha256: de7af55622635dae41e399f75731047637f711f167f8b2ce9aab8ceddccc143a
+      intermediate_apk_bytes: 212348385
+      intermediate_artifact_id: 16768750323
+      user_device_acceptance: DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE_AFTER_MAGICTOUCH
+    magictouch_v2_production_migration:
+      task_id: YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1
+      task_contract_sha256: b55dfa9dabee1b3ee00133fde05e8e10683f3855900a69a63a4f1016197cecfc
+      task_contract_bytes: 30154
+      static_control_plane_commit: 27d0578150f60c587903301dcc4f61df6d980618
+      registration_status: G01_ADMITTED_ROUND_01_ACTIVE
+      g01_admission: PASS_RUN_49323067914_HEAD_7F5B272D1B2C
+      g01_admission_head_sha: 7f5b272d1b2cc24a8bfe9875f6bf7a3e2fee9585
+      round_01_source_sha: 0a46ef2c1a3493f3ccf1b30a0b1b4d1541363d27
+      implementation_status: ROUND_01_API24_PACKAGE_OVERRIDE_EXACT_CI_PENDING
+      model_sha256: 38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03
+      model_bytes: 30525312
+      model_license: APACHE_2.0_CONFIRMED_FOR_EXACT_SHA
+      mediapipe_tasks_vision: 1.3.0
+      round_01_chatgpt_review: PASS_STATIC_SOURCE_REVIEW_API_COMPATIBILITY_BOUNDARY
+      round_01_android_ci: PENDING_EXACT_CHECKPOINT_AFTER_API24_PACKAGE_OVERRIDE
+      round_01_prior_gradle_dsl_ci_run_id: 49332232179
+      round_01_prior_gradle_dsl_ci_result: FAIL_GRADLE_KOTLIN_DSL_UNRESOLVED_JAVA_NIO
+      round_01_prior_gradle_dsl_ci_head_sha: aeabbc446aef67e01dace3d9431d2e640938ff15
+      round_01_gradle_dsl_fix_source_sha: bb5d19372a2898dbe8be5b3966f2068f16e71286
+      round_01_prior_manifest_min_sdk_ci_run_id: 49334080294
+      round_01_prior_manifest_min_sdk_ci_result: FAIL_APP_MINSDK_24_VS_TASKS_VISION_MINSDK_28
+      round_01_prior_manifest_min_sdk_ci_head_sha: e45e089efdf034dee0eb4a7a69fa5993f505b9f5
+      round_01_superseded_checkpoint_ci_run_id: 49334727130
+      round_01_superseded_checkpoint_ci_result: FAIL_SAME_MANIFEST_MINSDK_CONFLICT
+      round_01_superseded_checkpoint_ci_head_sha: 07e1063f2d7a0ac3025ac17702b33c998de7c1f6
+      round_01_api24_manifest_override_source_sha: 0a46ef2c1a3493f3ccf1b30a0b1b4d1541363d27
+      app_min_sdk: 24
+      tasks_vision_min_sdk: 28
+      runtime_policy: API28_PLUS_ONLY; API24_TO_27_SLIMSAM_FALLBACK_REQUIRED
+      latest_admission_before_source_fix: PASS_RUN_49334726858_HEAD_07E1063_SUPERSEDED_BY_0A46EF2
+      previous_exact_head_admission: PASS_RUN_49332232263_HEAD_aeabbc4_SUPERSEDED_BY_SOURCE_FIX
+      round_01_prior_license_layout_ci_run_id: 49330152097
+      round_01_prior_license_layout_ci_result: FAIL_PREBUILD_LAKE_GLASS_LICENSE_FILE_COUNT_EXPECTED_5
+      round_01_prior_license_layout_ci_head_sha: bbb7ef2167a8d4fac3c0ca113fbdb6a9154cb501
+      round_01_license_layout_fix_source_sha: 8cd03361fa32267c86b89a703520fc8562e27854
+      feature_matrix: UNCHANGED_EXISTING_RECOGNITION_AND_RESULT_JOURNEYS
+      api36_runtime: NOT_RUN
+      six_second_target: NOT_PROVEN
+      huawei_acceptance: DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE
+    admission: CONTROL_PLANE_ADMISSION=PENDING_EXACT_HEAD_AFTER_API24_PACKAGE_OVERRIDE
     task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     scope: TAB3_FOUR_ROUND_PRODUCTION_VISUAL_AND_RECOGNITION_TO_RESULT_CLOSURE
     previous_slimSam_exact_head_sha: b3593bb2ae1ea0afd3b20bf3823baa230408a586
@@ -146,7 +217,13 @@ runtime_gates:
     superseded_round01_ci_result: FAIL_COMPILE_UNUSED_TAB2_EXIF_DEPENDENCY
     android_ci_run_id: 49217894126
     android_ci_status: CANCELLED_BY_SURFACE_TEXTURE_RELEASE_FIX
-    final_exact_main_ci: PENDING_AFTER_STATE_CHECKPOINT
+    final_exact_main_ci: PASS_RUN_49258486908_CHECKPOINT_d2dca2561138b291e7183d60d39252a79cada93e
+    final_exact_main_admission: PASS_RUN_49258487006_CHECKPOINT_d2dca2561138b291e7183d60d39252a79cada93e
+    round02_internal_apk_sha256: 4a5061a2c72cfe8bb5e09eb1c6cf2edb675e1b58e8509a4598aa5db9674f0af2
+    round02_internal_apk_bytes: 212270930
+    round02_internal_apk_artifact_id: 16739000675
+    api36_runtime: NOT_RUN_SKIPPED_INFRASTRUCTURE
+    huawei_device: DEFERRED_UNTIL_ROUND_04
     source_main_audit:
       task_pinned_baseline: da0e3ce155172a981507ede1b6a073b550ba3a44
       latest_main_head: 16a1105362936244c812aa861aacec27f41fd699
@@ -170,9 +247,17 @@ runtime_gates:
     prior_product_commit_admission_result: FAIL_SOURCE_SYNC_PENDING_BEFORE_STATE_CHECKPOINT
     chatgpt_round_01_review: PASS
     chatgpt_round_02_review: PENDING_EXACT_CI_AND_CHATGPT_REVIEW
-    round_02_parent_sha: ffdc2a24ed1f14fd5f2942196aed8ed60ced0eca
+    round_02_parent_sha: 88ee37aa44b57b8346393bc77a21617392e7514a
+    round_02_previous_product_sha: b932c662cb3dd99e0ef37b958395058c42be7fe3
+    round_02_baseline_android_ci_run_id: 49234514877
+    round_02_baseline_android_ci_status: PASS_REUSED_SAME_PRODUCT_INPUTS_AT_88EE37A
+    round_02_baseline_admission_run_id: 49234514991
+    round_02_baseline_admission_status: PASS
+    round_02_fix_source_sha: ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa
+    round_02_fix_android_ci_run_id: PENDING_FINAL_MAIN_CHECKPOINT
+    round_02_fix_android_ci_status: PENDING
     round_02_android_ci_run_id: 49234025162
-    round_02_android_ci_status: IN_PROGRESS_SOURCE_CI_EXACT_CHECKPOINT_PENDING
+    round_02_android_ci_status: PASS_PREVIOUS_SOURCE_B932; NOT_EVIDENCE_FOR_FIX_BA51
     user_device_validation: DEFERRED_UNTIL_ROUND_04
     earlier_exact_head_admission:
       sha: b2e73cc6fa65ba5fb419ab354bdd60e32bf79401
@@ -294,9 +379,9 @@ current_work:
   id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
   phase: P6
   task_id: YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
-  exact_head: b932c662cb3dd99e0ef37b958395058c42be7fe3
+  exact_head: f1083f379516f5895aef92327263f4acaa01da7d
   status: RUNNING
-  stage: ROUND_02_EXACT_HEAD_CI_PENDING
+  stage: ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
@@ -379,10 +464,38 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
-- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_01
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_02_REVIEW
+  owner: ChatGPT
+  status: COMPLETED_PASS
+  action: Round 02 source ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa passed exact-checkpoint Android CI 49258486908 and Admission 49258487006 on d2dca2561138b291e7183d60d39252a79cada93e; ChatGPT reviewed same-Attempt Mask/FishPath/return receipts, gold-before-return ordering, and bounded no-receipt static fallback and returned REVIEW_PASS.
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_GLYPH
+  owner: Work
+  status: COMPLETED
+  action: Synchronized Round 03 product source 83512af969439987409144ff342887604e6547dc and Android CI run 49289794500 PASS. Exact checkpoint 45266388753b30346c4d0578ffb74e4289c91fb7 passed local Control Plane Admission; no Android CI was rerun for the state-only commit.
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_03_CHATGPT_REVIEW
+  owner: ChatGPT
+  status: COMPLETED_PASS
+  action: Reviewed Round 03 source 83512af969439987409144ff342887604e6547dc after exact-checkpoint Admission PASS. Verified 15 class-map identities, continuous same-Attempt Orb/GLES host ownership, PixelCopy identity/path/geometry binding, Result readiness persistence, runtime-failure release and Result fallback, and bounded Glyph evidence export. No blocking source finding; API36 runtime was not run and remains deferred.
+- id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_04_RESULT
+  owner: Work
+  status: COMPLETED_SOFTWARE_PENDING_DEVICE
+  action: >-
+    Round 04 software closure is recorded at source f1083f379516f5895aef92327263f4acaa01da7d:
+    exact-source Android CI 49311114216 PASS and ChatGPT source review PASS. AndroidTest only compiled;
+    API36 was skipped. Preserve the intermediate APK internally and keep the one Huawei CMS-AL20
+    acceptance deferred until MagicTouch software closure.
+- id: MAGICTOUCH_V2_GOAL_G01_MAIN_ADMISSION
+  owner: Work
+  status: COMPLETED_PASS
+  action: Exact-head G01 Control Plane Admission passed on checkpoint 7f5b272d1b2cc24a8bfe9875f6bf7a3e2fee9585 (Run 49323067914). Round 01 model/source/license work was started only after this pass.
+- id: MAGICTOUCH_V2_ROUND_01_ASSET_SOURCE_LICENSE_AUDIT
+  owner: Work
+  status: IN_PROGRESS
+  action: Round 01 source audit, exact model SHA/license provenance, and inert tasks-vision 1.3.0 candidate are present. Static review PASS, including the API28 runtime boundary; package-only override preserves app minSdk 24. Latest source 0a46ef2 awaits exact-head Admission and Android CI. No production routing changed.
+- id: MAGICTOUCH_V2_ROUND_01_EXACT_HEAD_CI_REVIEW
   owner: Work
   status: READY
-  action: Complete Round 01 CI and ChatGPT source review; only after PASS proceed to Round 02. Keep all intermediate APKs internal and defer Huawei installation until Round 04.
+  action: Run exact-head Admission and Android CI for source 0a46ef2 after this state checkpoint; require packaged model SHA, ZIP_STORED asset, and manifest merge to pass. Advance to Round 02 only after exact CI and ChatGPT review pass.
 - id: KF00_EXECUTE_DESIGN_ASSET_CLEANUP
   owner: Work
   status: COMPLETED

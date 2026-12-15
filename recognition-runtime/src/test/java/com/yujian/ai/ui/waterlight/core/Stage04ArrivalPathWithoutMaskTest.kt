@@ -254,6 +254,11 @@ class Stage04ArrivalPathWithoutMaskTest {
         )
         assertFalse("stage 10 stays blocked until the actual Result canvas receipt arrives",
             fixture.controller.orbReturnRenderReceiptReady())
+        assertFalse("an older Attempt cannot satisfy this return path",
+            fixture.controller.onOrbReturnRenderComplete(
+                receipt.copy(identity = fixture.identity.copy(attemptId = "old-attempt")),
+                fixture.identity,
+            ))
         assertTrue(fixture.controller.onOrbReturnRenderComplete(receipt, fixture.identity))
 
         val acceptedFrame = controllerFrame(
@@ -661,7 +666,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertEquals(6_000L, RecognitionSceneStage.entries.sumOf { it.minimumVisibleMs })
     }
 
-    @Test fun returnRenderTimeoutNeverSynthesizesReceiptOrAdvancesStage() {
+    @Test fun returnRenderTimeoutTerminatesToStaticFallbackWithoutSynthesizingSuccess() {
         val fixture = stage04ReadyFixture()
         fixture.controller.updateModelJoin(
             detectorReady = true,
@@ -690,19 +695,38 @@ class Stage04ArrivalPathWithoutMaskTest {
             geometryVersions = setOf(resultGeometryVersion),
         )
 
-        assertFalse(fixture.controller.onGateFailure(
+        assertTrue(fixture.controller.onGateFailure(
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
-            2_300L,
+            3_300L,
         ))
-        assertFalse(fixture.controller.isFailed())
-        assertNull(fixture.controller.lastGateFailureCode())
-        // Timeout evidence does not replace either half of the required render + EnergyEvent pair.
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_300L))
+        assertTrue(fixture.controller.isFailed())
+        assertEquals("RETURN_RENDER_TIMEOUT", fixture.controller.lastGateFailureCode())
+        // Timeout terminates this visual route but never replaces either half of the required
+        // render + EnergyEvent pair with synthetic success.
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_300L))
         assertFalse(fixture.controller.orbReturnComplete())
         assertNull(fixture.controller.orbReturnRenderReceiptSnapshot())
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
+        assertFalse(fixture.controller.resultHostMountReady(3_600L))
+
+        val lateReceipt = RecognitionOrbReturnRenderReceipt(
+            identity = fixture.identity,
+            stage = RecognitionSceneStage.ORB_RETURN,
+            pathId = route.pathId,
+            maskSha256 = null,
+            maskVersion = null,
+            pathGeometryVersion = route.geometryVersion,
+            resultGeometryVersion = resultGeometryVersion,
+            pathGeometry = route.segment,
+            pathSegments = emptyList(),
+            renderedSegmentCount = 1,
+            renderedProgress = 1f,
+            renderedPathLength = 200f,
+            pathCanvasSubmitted = true,
+            drawPassSequence = 1L,
+        )
+        assertFalse(fixture.controller.onOrbReturnRenderComplete(lateReceipt, fixture.identity))
+        assertNull(fixture.controller.orbReturnRenderReceiptSnapshot())
         assertFalse(fixture.controller.orbReturnComplete())
     }
 
@@ -743,7 +767,7 @@ class Stage04ArrivalPathWithoutMaskTest {
         assertFalse(fixture.controller.orbReturnComplete())
         // The host is ready to mount at ORB_RETURN; the transition remains blocked until the
         // Result-host render receipt and matching RETURN EnergyEvent are accepted.
-        assertTrue(fixture.controller.resultVisualReady(4_000L))
+        assertTrue(fixture.controller.resultHostMountReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
@@ -754,8 +778,8 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL, RecognitionSceneStage.ORB_TO_NAME))
     }
 
-    /** A timed-out render stays pending; Result-host mount readiness stays independent of it. */
-    @Test fun directResultModeTimeoutKeepsReturnStageBlockedUntilRealEvidence() {
+    /** Host mount is allowed before return proof; the gate timeout then exits to static Result. */
+    @Test fun directResultModeNoReturnReceiptUsesBoundedFallbackAndRejectsLateReceipt() {
         val fixture = stage04ReadyFixture()
         fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         fixture.controller.updateModelJoin(
@@ -785,68 +809,68 @@ class Stage04ArrivalPathWithoutMaskTest {
             geometryVersions = setOf(resultGeometryVersion),
         )
 
-        // Degraded RETURN_RENDER: onGateFailure returns false (not a delivered blocking failure).
-        assertFalse(
-            fixture.controller.onGateFailure(
-                RecognitionGateId.RETURN_RENDER,
-                "RETURN_RENDER_TIMEOUT",
-                2_300L,
+        // This is only Result-host mount readiness. The real return pair is still absent.
+        assertTrue(fixture.controller.resultHostMountReady(2_600L))
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertNull(fixture.controller.orbReturnRenderReceiptSnapshot())
+
+        // The app's RETURN_RENDER deadline is 800ms after the stage-completion Gate is armed.
+        assertTrue(fixture.controller.onGateFailure(
+            RecognitionGateId.RETURN_RENDER,
+            "RETURN_RENDER_TIMEOUT",
+            3_300L,
+        ))
+        assertTrue(fixture.controller.isFailed())
+        assertEquals("RETURN_RENDER_TIMEOUT", fixture.controller.lastGateFailureCode())
+        assertFalse(fixture.controller.orbReturnComplete())
+        assertFalse(fixture.controller.resultHostMountReady(3_301L))
+        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_301L))
+
+        val lateReceipt = RecognitionOrbReturnRenderReceipt(
+            identity = fixture.identity,
+            stage = RecognitionSceneStage.ORB_RETURN,
+            pathId = route.pathId,
+            maskSha256 = null,
+            maskVersion = null,
+            pathGeometryVersion = route.geometryVersion,
+            resultGeometryVersion = resultGeometryVersion,
+            pathGeometry = route.segment,
+            pathSegments = emptyList(),
+            renderedSegmentCount = 1,
+            renderedProgress = 1f,
+            renderedPathLength = 200f,
+            pathCanvasSubmitted = true,
+            drawPassSequence = 1L,
+        )
+        assertFalse(fixture.controller.onOrbReturnRenderComplete(lateReceipt, fixture.identity))
+        assertNull(fixture.controller.orbReturnRenderReceiptSnapshot())
+        assertFalse(fixture.controller.orbReturnComplete())
+
+        val lateFrame = controllerFrame(
+            fixture.controller, fixture.identity, resultGeometryVersion, 3_301L,
+        )
+        val lateReturnEvent = requireNotNull(
+            WaterLightEnergy.at(
+                frame = lateFrame,
+                trustedMask = false,
+                successfulRevealAllowed = true,
+                orbOnlyRevealAllowed = true,
+                pathGeometry = route.segment,
+                pathIdOverride = route.pathId,
+                pathGeometryVersion = route.geometryVersion,
+                pathSegments = emptyList(),
             ),
         )
-        assertFalse(fixture.controller.isFailed())
+        val rejectedLateEvent = fixture.controller.recordEnergyEventWithReason(
+            lateFrame.sceneFrame,
+            lateReturnEvent,
+        )
+        assertFalse(rejectedLateEvent.accepted)
+        assertEquals(EnergyEventRejectionReason.EVENT_ATTEMPT_TERMINAL, rejectedLateEvent.rejectionReason)
         assertFalse(fixture.controller.orbReturnComplete())
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_600L))
-        assertFalse(fixture.controller.orbReturnComplete())
-        // resultVisualReady means the Result host may mount so it can draw the return path;
-        // it does not mean the ORB_RETURN render/event pair has completed.
-        assertTrue(fixture.controller.resultVisualReady(2_600L))
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(4_000L))
-        assertTrue(fixture.controller.resultVisualReady(4_000L))
         val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
         assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
         assertFalse(visited.contains(RecognitionSceneStage.SPECIES_NAME_REVEAL))
-    }
-
-    /** A missing timeout callback also cannot create a return receipt or complete the scene. */
-    @Test fun directResultModeRemainsAtReturnStageWhenReturnReceiptNeverArrives() {
-        val fixture = stage04ReadyFixture()
-        fixture.controller.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
-        fixture.controller.updateModelJoin(
-            detectorReady = true,
-            classifierReady = true,
-            slimSamTerminal = true,
-            maskTrusted = false,
-            contourValid = false,
-            contourClosed = false,
-            currentIdentity = fixture.identity,
-        )
-        fixture.controller.onRevealDecision(
-            RecognitionRevealDecisionState.ORB_ONLY_READY,
-            nowMs = 2_075L,
-            currentIdentity = fixture.identity,
-        )
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_200L))
-
-        val pathFrame = controllerFrame(fixture.controller, fixture.identity, fixture.geometryVersion, 2_200L)
-        val route = requireNotNull(fixture.ledger.exportOrbOnlyReturnPathSnapshot(pathFrame))
-        assertTrue(fixture.controller.onOrbOnlyReturnPathAvailable(route, fixture.identity))
-        fixture.controller.setResultGeometryState(
-            SceneGeometryState.READY,
-            nowMs = 2_200L,
-            currentIdentity = fixture.identity,
-            geometryVersions = setOf(fixture.geometryVersion + 100L),
-        )
-
-        // NOTE: onGateFailure is deliberately never called here.
-        assertFalse(fixture.controller.orbReturnComplete())
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(2_400L))
-        assertFalse(fixture.controller.orbReturnComplete())
-        assertEquals(RecognitionSceneStage.ORB_RETURN, fixture.controller.currentSceneStage(3_600L))
-        assertFalse(fixture.controller.orbReturnComplete())
-        assertTrue(fixture.controller.resultVisualReady(3_600L))
-        // DIRECT mode still holds the reveal-transition stages back.
-        val visited = fixture.controller.stageTimelineSnapshot().map { it.stage }
-        assertFalse(visited.contains(RecognitionSceneStage.ORB_TO_NAME))
     }
 
     private data class Fixture(

@@ -47,7 +47,7 @@ class RecognitionControllerFailureStateTest {
     }
 
     @Test
-    fun returnRenderTimeoutDoesNotTerminateTheRecognitionAttempt() {
+    fun returnRenderTimeoutOutsideOrbReturnCannotTerminateTheAttempt() {
         val controller = RecognitionSceneAnimationController()
         val identity = RecognitionSceneIdentity(
             sessionId = "sess-render",

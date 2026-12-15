@@ -328,6 +328,22 @@ internal class WaterWorldStaticRenderer(
         orbGlyphTransitionRenderer.setOnStateChangedListener(listener)
     }
 
+    /** Receives the strict Android surface-copy proof from the production TextureView host. */
+    internal fun setOrbGlyphT0RuntimeEventListener(listener: ((String, Long, JSONObject) -> Unit)?) {
+        orbGlyphTransitionRenderer.setOnT0RuntimeEventListener(listener)
+    }
+
+    internal fun confirmOrbGlyphT0SurfaceProof(
+        candidateFrameId: Long,
+        width: Int,
+        height: Int,
+        pngSha256: String,
+    ): Boolean = orbGlyphTransitionRenderer.confirmT0SurfaceProof(candidateFrameId, width, height, pngSha256)
+
+    internal fun recordOrbGlyphT0SurfaceProofFailure(candidateFrameId: Long, result: String) {
+        orbGlyphTransitionRenderer.recordT0SurfaceProofFailure(candidateFrameId, result)
+    }
+
     internal fun setOrbGlyphEvidenceFinalizedListener(listener: ((String, File, String, String?) -> Unit)?) {
         orbGlyphTransitionRenderer.setOnEvidenceFinalizedListener(listener)
     }
@@ -381,6 +397,23 @@ internal class WaterWorldStaticRenderer(
         )
         if (!activated) return false
         orbGlyphTransitionRenderer.commitRequest(transitionId, frozenAtNs = userTriggerNs)
+        return true
+    }
+
+    /** Consumes the ready bundle on the recognition stage edge; it is not logged as a user tap. */
+    internal fun activatePreparedProductionOrbGlyphTransition(
+        transitionId: String,
+        stageTriggerNs: Long,
+        attemptEvidenceDirectory: File,
+    ): Boolean {
+        requireTransitionRuntimeEnabled()
+        val activated = orbGlyphTransitionRenderer.activatePreparedProductionAttempt(
+            transitionId = transitionId,
+            stageTriggerNs = stageTriggerNs,
+            attemptEvidenceDirectory = attemptEvidenceDirectory,
+        )
+        if (!activated) return false
+        orbGlyphTransitionRenderer.commitRequest(transitionId, frozenAtNs = stageTriggerNs)
         return true
     }
 
@@ -1112,6 +1145,26 @@ internal class WaterWorldStaticRenderer(
 
     internal fun currentPresentViewport(): PresentViewport? = lastPresentViewport
     internal fun currentPresentedFrameId(): Long = presentedFrameId
+
+    /**
+     * The TextureView host composites [finalTargetTextureId] itself instead of calling [present].
+     * Keep the Glyph runtime's frame identity tied to that external surface submission.
+     */
+    internal fun onExternalSurfaceFrameSubmitted(): Long {
+        val frameId = presentedFrameId + 1L
+        orbGlyphTransitionRenderer.onFrameSubmittedToSurface(frameId)
+        return frameId
+    }
+
+    /** Call only after the owning EGL window surface accepted the swap. */
+    internal fun onExternalSurfaceFramePresented(frameId: Long) {
+        check(frameId == presentedFrameId + 1L) {
+            "EXTERNAL_SURFACE_FRAME_SEQUENCE_MISMATCH:expected=${presentedFrameId + 1L}:actual=$frameId"
+        }
+        presentedFrameId = frameId
+        orbGlyphTransitionRenderer.onFramePresented(frameId)
+    }
+
     internal fun currentGlErrorCount(): Int = glErrorCount
     internal val finalTargetTextureId: Int get() = targetPool?.finalTarget?.texture ?: 0
     internal val finalTargetSize: Int get() = targetPool?.fullSize ?: 1254

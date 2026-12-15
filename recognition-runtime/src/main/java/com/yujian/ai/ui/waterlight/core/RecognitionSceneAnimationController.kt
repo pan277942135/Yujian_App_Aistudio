@@ -3,6 +3,7 @@ package com.yujian.ai.ui.waterlight.core
 import com.yujian.ai.ai.RecognitionPhase
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveContract
 import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
@@ -32,6 +33,7 @@ enum class EnergyEventRejectionReason {
     EVENT_INVALID,
     EVENT_RETURN_RENDER_RECEIPT_MISSING,
     EVENT_RETURN_RENDER_RECEIPT_MISMATCH,
+    EVENT_ATTEMPT_TERMINAL,
 }
 
 data class EnergyEventAcceptanceResult(
@@ -170,16 +172,21 @@ class RecognitionSceneAnimationController(
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
         if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
         if (gateId == RecognitionGateId.RETURN_RENDER && failureCode == "RETURN_RENDER_TIMEOUT") {
-            // Keep the scene blocked until both the real Result-host path receipt and its matching
-            // accepted EnergyEvent arrive. A timeout records the missing proof; it never creates it.
+            // The Result host may already be mounted so it can draw the RETURN path, but an absent
+            // receipt cannot leave the production scene waiting at ORB_RETURN forever. Terminate
+            // this visual attempt into the existing static-result fallback; do not synthesize the
+            // render receipt, RETURN EnergyEvent, or successful reveal completion.
+            if (currentStage != RecognitionSceneStage.ORB_RETURN) return false
+            failed = true
+            lastGateFailureCode = failureCode
             emitStageEvent(
                 action = RecognitionSceneStageEventAction.BLOCKED,
                 stage = currentStage,
                 nowMs = nowMs,
                 progress = stageProgress(nowMs),
-                waitingReason = "WAITING_FOR_RETURN_RENDER_RECEIPT",
+                waitingReason = "RETURN_RENDER_TIMEOUT_STATIC_RESULT_FALLBACK",
             )
-            return false
+            return true
         }
         if (spec?.degradeOnTimeout == true && failureCode == "GATE_RECEIPT_INVALID") {
             // A render Gate whose producer receipt arrived late (or whose measured timestamp
@@ -1072,6 +1079,8 @@ class RecognitionSceneAnimationController(
             glyphRevealRendered = false,
             nameStable = false,
             renderReceipt = null,
+            framePresentedReceipt = null,
+            surfaceProofReceipt = null,
         ) else RecognitionGlyphReadiness(speciesResultReady = readiness.speciesResultReady)
         glyphAvailable = valid
         glyphRevealComplete = false
@@ -1101,6 +1110,41 @@ class RecognitionSceneAnimationController(
         glyphAvailable = true
         glyphRevealComplete = true
         bumpEventSequence()
+        return true
+    }
+
+    /** Accepts Glyph name stability only from a decoded, nonblank Android PixelCopy proof. */
+    fun onGlyphVisualStable(
+        receipt: RecognitionGlyphSurfaceProofReceipt,
+        currentIdentity: RecognitionSceneIdentity? = null,
+    ): Boolean {
+        val active = identity ?: return false
+        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.SPECIES_NAME_REVEAL) return false
+        val descriptor = glyphReadiness.descriptor ?: return false
+        if (!glyphRevealComplete || !receipt.matches(
+                expectedIdentity = active,
+                expectedSpeciesKey = descriptor.speciesKey,
+                expectedSpeciesName = descriptor.speciesName,
+                expectedPathId = descriptor.pathId,
+                expectedGeometryVersion = descriptor.geometryVersion,
+            )
+        ) return false
+        val stableReadiness = glyphReadiness.copy(nameStable = true, surfaceProofReceipt = receipt)
+        if (!RecognitionGlyphReadinessContract.isNameStableClaim(
+                active, descriptor.speciesKey, descriptor.speciesName, stableReadiness,
+            )
+        ) return false
+        glyphReadiness = stableReadiness
+        bumpEventSequence()
+        emitGateProducerReceipt(
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            sourceEvent = "GLYPH_NAME_STABLE_PIXELCOPY:${receipt.frameSequence}",
+            stage = currentStage,
+            kfId = RecognitionGlyphSurfaceProofReceipt.CHECKPOINT_ID,
+            geometryVersion = receipt.geometryVersion,
+            contentHash = receipt.pixelCopyPngSha256,
+            nowMs = receipt.observedAtUptimeMs,
+        )
         return true
     }
 
@@ -1409,6 +1453,9 @@ class RecognitionSceneAnimationController(
         val active = identity
         if (!frame.isIdentityValid || (active != null && frame.identity != active)) {
             return reject(EnergyEventRejectionReason.EVENT_IDENTITY_MISMATCH)
+        }
+        if (failed && event.feedback == EnergyFeedback.RETURN) {
+            return reject(EnergyEventRejectionReason.EVENT_ATTEMPT_TERMINAL)
         }
         if (!event.hasValidContract()) return reject(EnergyEventRejectionReason.EVENT_CONTRACT_INVALID)
         val eventKey = event.eventId
@@ -1786,7 +1833,7 @@ class RecognitionSceneAnimationController(
         receipt: RecognitionOrbReturnRenderReceipt,
         currentIdentity: RecognitionSceneIdentity? = null,
     ): Boolean {
-        if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.ORB_RETURN) return false
+        if (failed || !isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.ORB_RETURN) return false
         val active = identity ?: return false
         if (!RecognitionOrbReturnRenderContract.isComplete(
                 identity = active,
@@ -1985,13 +2032,36 @@ class RecognitionSceneAnimationController(
 
     fun fishPathSnapshotReady(): Boolean = fishPathSnapshot != null
 
-    /** Result can mount at Stage 10; Result geometry, Glyph, RETURN render and event gates complete there. */
-    fun resultVisualReady(nowMs: Long): Boolean = !failed && photoFirstFrameCommitted &&
+    /** Result host may mount at Stage 10 to draw RETURN; mount readiness is not RETURN completion. */
+    fun resultHostMountReady(nowMs: Long): Boolean = !failed && photoFirstFrameCommitted &&
         currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && slimSamTerminal &&
         revealDecisionReady && orbAnchorReady &&
         (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
             (contourValid && fishPathSnapshot != null)) &&
         stageElapsedMs(nowMs) >= 0L
+
+    /** True only after the active Attempt's production Glyph is rendered and name-stable. */
+    fun resultVisualReady(nowMs: Long): Boolean {
+        val commonReady = !failed && photoFirstFrameCommitted && classifierReady && slimSamTerminal &&
+            revealDecisionReady && orbAnchorReady &&
+            (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
+                (contourValid && fishPathSnapshot != null))
+        if (!commonReady) return false
+        if (resultDeliveryMode == RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1) {
+            return resultHostMountReady(nowMs)
+        }
+        if (currentStage != RecognitionSceneStage.SPECIES_NAME_REVEAL ||
+            stageElapsedMs(nowMs) < minimum(currentStage)
+        ) return false
+        val active = identity ?: return false
+        val descriptor = glyphReadiness.descriptor ?: return false
+        return RecognitionGlyphReadinessContract.isNameStableClaim(
+            active,
+            descriptor.speciesKey,
+            descriptor.speciesName,
+            glyphReadiness,
+        )
+    }
 
     /** Read-only AUTO gate evidence. Conditions mirror canAdvance; no receipt or state is synthesized. */
     fun gateSnapshot(nowMs: Long, successfulRevealAllowed: Boolean = true): Map<String, Any?> {

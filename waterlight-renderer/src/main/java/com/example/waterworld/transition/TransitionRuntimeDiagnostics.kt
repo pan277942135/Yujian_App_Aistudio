@@ -18,12 +18,20 @@ internal class TransitionRuntimeDiagnostics(
     private val frameIntervalsNs = ArrayDeque<Long>(MAX_FRAME_INTERVALS)
     private var lastFrameNs = 0L
     @Volatile private var userTriggerNs: Long? = null
+    @Volatile private var stageTriggerNs: Long? = null
 
     /** Candidate preparation is not click latency; start click metrics only when the user consumes it. */
     @Synchronized
     fun markUserTrigger(atNs: Long) {
         check(userTriggerNs == null || userTriggerNs == atNs) { "USER_TRIGGER_TIMESTAMP_ALREADY_SET" }
         userTriggerNs = atNs
+    }
+
+    /** Records the automatic recognition-stage trigger without claiming a user click. */
+    @Synchronized
+    fun markStageTrigger(atNs: Long) {
+        check(stageTriggerNs == null || stageTriggerNs == atNs) { "STAGE_TRIGGER_TIMESTAMP_ALREADY_SET" }
+        stageTriggerNs = atNs
     }
 
     @Synchronized
@@ -37,6 +45,7 @@ internal class TransitionRuntimeDiagnostics(
             .put("timestampMonotonicNs", atNs)
             .put("timestampEpochMs", (System.currentTimeMillis() - ageMs).coerceAtLeast(0L))
             .put("elapsedFromClickMs", userTriggerNs?.let { ((atNs - it).coerceAtLeast(0L) / 1_000_000.0) } ?: JSONObject.NULL)
+            .put("elapsedFromStageTriggerMs", stageTriggerNs?.let { ((atNs - it).coerceAtLeast(0L) / 1_000_000.0) } ?: JSONObject.NULL)
             .put("attemptId", attemptId)
             .put("transitionId", attemptId)
             .put("attemptGeneration", attemptGeneration)

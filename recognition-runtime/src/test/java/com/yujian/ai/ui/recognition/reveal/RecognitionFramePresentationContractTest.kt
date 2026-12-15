@@ -55,6 +55,51 @@ class RecognitionFramePresentationContractTest {
         assertFalse(receipt.copy(observedAtUptimeMs = 0L).isValid())
     }
 
+    @Test
+    fun glesGlyphRequiresAnExactDecodedSurfacePixelCopyProof() {
+        val descriptor = descriptor()
+        val proof = RecognitionGlyphSurfaceProofReceipt(
+            identity = identity,
+            speciesKey = descriptor.speciesKey,
+            speciesName = descriptor.speciesName,
+            pathId = descriptor.pathId,
+            renderer = RecognitionGlyphSurfaceProofReceipt.RENDERER,
+            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            checkpointId = RecognitionGlyphSurfaceProofReceipt.CHECKPOINT_ID,
+            frameSequence = 15L,
+            geometryVersion = descriptor.geometryVersion,
+            drawPassSequence = 15L,
+            pixelCopyPngSha256 = "c".repeat(64),
+            width = 540,
+            height = 540,
+            visiblePixelCount = 18_000L,
+            distinctColorBucketCount = 12,
+            observedAtUptimeMs = 1_000L,
+        )
+        val readiness = RecognitionGlyphReadiness(
+            speciesResultReady = true,
+            glyphPathReady = true,
+            glyphRevealRendered = true,
+            nameStable = true,
+            descriptor = descriptor,
+            surfaceProofReceipt = proof,
+        )
+
+        assertTrue(RecognitionGlyphReadinessContract.isRendered(identity, "species", "鱼名", readiness))
+        assertTrue(RecognitionGlyphReadinessContract.isNameStableClaim(identity, "species", "鱼名", readiness))
+        assertFalse(RecognitionGlyphReadinessContract.isRendered(identity.copy(attemptId = "stale"), "species", "鱼名", readiness))
+        assertFalse(RecognitionGlyphReadinessContract.isRendered(identity, "other", "鱼名", readiness))
+        assertFalse(RecognitionGlyphReadinessContract.isRendered(identity, "species", "鱼名", readiness.copy(
+            surfaceProofReceipt = proof.copy(pixelCopyPngSha256 = "bad"),
+        )))
+        assertFalse(RecognitionGlyphReadinessContract.isRendered(identity, "species", "鱼名", readiness.copy(
+            surfaceProofReceipt = proof.copy(renderer = "GL_SWAP_ONLY"),
+        )))
+        assertFalse(RecognitionGlyphReadinessContract.isRendered(identity, "species", "鱼名", readiness.copy(
+            surfaceProofReceipt = proof.copy(distinctColorBucketCount = 1),
+        )))
+    }
+
     private fun descriptor() = RecognitionGlyphPathDescriptor(
         identity = identity,
         speciesKey = "species",

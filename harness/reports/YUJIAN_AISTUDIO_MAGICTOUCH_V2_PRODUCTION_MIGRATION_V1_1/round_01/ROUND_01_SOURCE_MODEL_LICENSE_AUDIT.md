@@ -6,6 +6,10 @@
 **Benchmark source audited:** `31353b716d344d316e1a25371cac418b7a719c4d`  
 **Round 01 result:** G02 source/model contract PASS; G03 license and dependency record PASS. APK packaging verification is delegated to exact-source Android CI.
 
+**First exact-checkpoint CI attempt:** Run `49330152097` materialized and verified the exact task asset, then stopped at the pre-build Lake Glass packaging verifier because the two newly added root-level `.txt` license copies violated that existing verifier’s requirement to retain exactly five root-level license texts. The license contents and notices are preserved; this follow-up places both MagicTouch-related copies under `third_party/licenses/magictouch/` and reruns the unchanged verifier plus exact-source Android CI.
+
+**Second exact-checkpoint CI attempt:** Admission Run `49332232263` passed on checkpoint `aeabbc446aef67e01dace3d9431d2e640938ff15`; Android CI Run `49332232179` then failed during Gradle Kotlin DSL script compilation because `java.nio.file` was resolved as an accessor rather than imported classes. No module test bodies, APK, lint, or runtime gate completed. The follow-up adds explicit `java.nio.file.Files` and `StandardCopyOption` imports; exact-source CI remains the deciding gate.
+
 ## 1. Model identity and extraction
 
 The exact `.task` bytes were extracted from the specified Benchmark commit. The repository stores those raw bytes as four chunks under `build-support/magictouch-assets/`; `scripts/materialize_magictouch_model_asset.py` joins them without transformation into `app/src/main/assets/models/magic_touch_v2_int8.task` before Android validation and APK assembly. The reconstructed file is git-ignored; the raw checked-in chunks are the source of truth.
@@ -53,13 +57,17 @@ Sources reviewed: [official Interactive Segmenter Android docs](https://develope
 
 - The embedded task manifest identifies Apache 2.0.
 - MediaPipe maintainer HarishPermal confirmed the exact model SHA above, including pretrained weights, is Apache-2.0 and that unchanged commercial Android redistribution is allowed. The response requests keeping the license and attribution/NOTICE. Source: [google-ai-edge/mediapipe issue #6400](https://github.com/google-ai-edge/mediapipe/issues/6400).
-- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/magictouch/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
+- The pinned `com.google.mediapipe:tasks-vision:1.3.0` Android library is under Apache-2.0. The exact upstream v1.3.0 `LICENSE` text is retained in `third_party/licenses/magictouch/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`; the standard model license is retained in `third_party/licenses/magictouch/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
 - No root `NOTICE` file exists at the v1.3.0 tag. Model, SDK, source version, and attribution are recorded in `third_party/NOTICE.md`.
 - No separate commercial redistribution restriction was found for the unchanged exact-SHA model. This is a source-license audit; product counsel review is outside this technical gate.
 
 ## 4. Dependency and current production architecture
 
 The app now pins `com.google.mediapipe:tasks-vision:1.3.0` and `.task` no-compress packaging. The dependency and 30,525,312-byte model asset are inert candidates: this round does not instantiate MediaPipe or change the recognition route.
+
+### Android API compatibility boundary
+
+The upstream v1.3.0 release notes raise MediaPipe Tasks Android `minSdkVersion` from 24 to 28 to match the API 28 native JNI libraries; the current Android setup guide also lists API 28 as its minimum. The app's existing `minSdk` remains 24. The app manifest therefore overrides only the library manifest check so the inert candidate can be packaged without raising the app's installation floor. This is not evidence that MagicTouch can run below API 28. Before any production routing is enabled, Round 02/03 must gate all MagicTouch class loading and runtime creation on `SDK_INT >= 28`, preserve SlimSAM on API 24–27, and add a focused selector/guard test. API 24–27 MagicTouch inference remains unsupported and unverified.
 
 ```mermaid
 flowchart TB
@@ -90,7 +98,7 @@ The result remains subject to existing production acceptance and geometry checks
 
 ## 6. Source changes and gate disposition
 
-- Added the exact `.task` asset, identity manifest, pinned MediaPipe dependency, uncompressed asset rule, license copies, attribution, and source/APK verifier.
+- Added the exact `.task` asset, identity manifest, pinned MediaPipe dependency, uncompressed asset rule, license copies, attribution, source/APK verifier, and package-only API compatibility override. The app `minSdk` remains 24; the override does not enable MagicTouch inference below API 28.
 - No production inference route, Screen, Mask, Detector, Classifier, Result, Orb, WaterLight, or 13-stage clock logic changed.
 - **G01:** PASS, exact-head Admission Run `49323067914`.
 - **G02:** PASS for exact model bytes and documented public input/prompt/output interface. Internal per-operator encoder timing remains intentionally unclaimed.

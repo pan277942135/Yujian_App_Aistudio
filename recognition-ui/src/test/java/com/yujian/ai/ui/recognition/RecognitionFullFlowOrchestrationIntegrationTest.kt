@@ -34,6 +34,8 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphDrawReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphPathDescriptor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionHandoffTransactionStatus
+import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionProcessingPhotoSnapshot
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffConsumer
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
@@ -109,6 +111,64 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     @After
     fun tearDownMainThreadSeam() {
         RecognitionResultHandoffConsumer.isMainThread = { android.os.Looper.myLooper() == android.os.Looper.getMainLooper() }
+    }
+
+    @Test
+    fun processingGlyphPixelCopyProofIsStoredForTheSameClassifierAttempt() {
+        val h = TestHarness()
+        h.startSessionAndCommitPhotoFirstFrame()
+        val result = h.productionResult()
+        assertNotNull(h.store.recordClassifierResult(h.key, result, inferenceAsset = null, highConfidenceResult = true))
+
+        val descriptor = RecognitionGlyphPathDescriptor(
+            identity = h.sceneIdentity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            pathId = "glyph-mask:${"d".repeat(64)}",
+            geometryVersion = h.geometryVersion,
+            expectedCharacterCount = 2,
+            builtCharacterCount = 2,
+            contourCount = 6,
+            totalPathLengthPx = 312f,
+            bounds = RecognitionGlyphBounds(0f, 0f, 180f, 76f),
+        )
+        val surfaceProof = RecognitionGlyphSurfaceProofReceipt(
+            identity = h.sceneIdentity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            pathId = descriptor.pathId,
+            renderer = RecognitionGlyphSurfaceProofReceipt.RENDERER,
+            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            checkpointId = RecognitionGlyphSurfaceProofReceipt.CHECKPOINT_ID,
+            frameSequence = 45L,
+            geometryVersion = h.geometryVersion,
+            drawPassSequence = 45L,
+            pixelCopyPngSha256 = "e".repeat(64),
+            width = 720,
+            height = 720,
+            visiblePixelCount = 30_000L,
+            distinctColorBucketCount = 18,
+            observedAtUptimeMs = h.nowMs + 200L,
+        )
+        val readiness = RecognitionGlyphReadiness(
+            speciesResultReady = true,
+            glyphPathReady = true,
+            glyphRevealRendered = true,
+            nameStable = true,
+            descriptor = descriptor,
+            surfaceProofReceipt = surfaceProof,
+        )
+
+        assertTrue(h.store.recordProductionGlyphReadiness(h.key, readiness))
+        assertEquals(readiness, h.store.snapshot?.resultHandoffState?.glyphReadiness)
+        assertFalse(h.store.recordProductionGlyphReadiness(
+            h.key.copy(recognitionAttemptId = "stale-attempt"),
+            readiness,
+        ))
+        assertFalse(h.store.recordProductionGlyphReadiness(
+            h.key,
+            readiness.copy(surfaceProofReceipt = surfaceProof.copy(renderer = "GL_SWAP_ONLY")),
+        ))
     }
 
     private class TestHarness(
@@ -1509,7 +1569,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     )
 
     @Test
-    fun visualGateFailureDegradesToStaticResultWithoutFishPath() {
+    fun returnRenderTimeoutDegradesToStaticResultWithoutMaskOrFakeSuccess() {
         val h = TestHarness(
             sessionId = "s-fallback",
             attemptId = "att-fallback",
@@ -1517,16 +1577,21 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             photoSha = "f".repeat(64),
         )
         h.startSessionAndCommitPhotoFirstFrame()
-        // Simulate a visual gate failure (e.g. RELEASE_RENDER_TIMEOUT) while SlimSAM/FishPath never ran.
-        assertTrue(h.controller.onGateFailure(RecognitionGateId.RELEASE_RENDER, "RELEASE_RENDER_TIMEOUT", h.nowMs + 1_500L))
+        // Simulate the bounded RETURN_RENDER deadline while SlimSAM/FishPath never ran.
+        h.controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, h.nowMs + 100L)
+        assertTrue(h.controller.onGateFailure(
+            RecognitionGateId.RETURN_RENDER,
+            "RETURN_RENDER_TIMEOUT",
+            h.nowMs + 1_500L,
+        ))
         assertTrue(h.controller.isFailed())
-        assertEquals("RELEASE_RENDER_TIMEOUT", h.controller.lastGateFailureCode())
+        assertEquals("RETURN_RENDER_TIMEOUT", h.controller.lastGateFailureCode())
 
         val result = h.productionResult()
         val handoff = h.store.completeAttemptWithStaticFallback(
             key = h.key,
             result = result,
-            failureCode = "RELEASE_RENDER_TIMEOUT",
+            failureCode = "RETURN_RENDER_TIMEOUT",
             handoffTimestampUptimeMs = h.nowMs + 1_600L,
         )
         assertNotNull(handoff)
@@ -1536,12 +1601,19 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
         assertEquals(RecognitionOutcome.STATIC_RESULT, h.store.snapshot?.committedResultSnapshot?.recognitionOutcome)
         assertTrue(h.store.requestResultNavigation(h.key, h.nowMs + 1_610L))
         assertTrue(h.store.navigationAccepted(h.key))
+        assertTrue(h.store.markResultAttached(h.key, h.nowMs + 1_620L))
+        assertEquals(
+            RecognitionHandoffTransactionStatus.RESULT_ATTACHED,
+            h.store.snapshot?.resultHandoffState?.transactionStatus,
+        )
+        assertTrue(h.store.snapshot?.resultHandoffState?.completedSubstages.orEmpty().isEmpty())
+        assertFalse(h.store.snapshot?.resultHandoffState?.resultSceneStable == true)
 
         // Idempotent repeat call returns the same committed STATIC_RESULT handoff.
         val second = h.store.completeAttemptWithStaticFallback(
             key = h.key,
             result = result,
-            failureCode = "RELEASE_RENDER_TIMEOUT",
+            failureCode = "RETURN_RENDER_TIMEOUT",
             handoffTimestampUptimeMs = h.nowMs + 1_620L,
         )
         assertEquals(handoff, second)

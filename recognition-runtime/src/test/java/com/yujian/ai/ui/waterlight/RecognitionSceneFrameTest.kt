@@ -5,6 +5,7 @@ import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneCoordinator
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
+import com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneTimelineProjection
 import com.yujian.ai.ui.waterlight.core.SceneGeometryState
 import com.yujian.ai.ui.waterlight.core.SceneMotionCoordinator
@@ -206,6 +207,7 @@ class RecognitionSceneFrameTest {
 
     @Test fun resultHandoffAndFramesCarryTheExactControllerStageAndIdentity() {
         val playback = SceneMotionCoordinator()
+        playback.setResultDeliveryMode(RecognitionResultDeliveryMode.DIRECT_RESULT_MODE_V1)
         playback.beginNewSession(identity, debugBuild = true, nowMs = 0L)
         playback.markPhotoFirstFramePresented(identity, 1L)
         playback.updateModelJoin(
@@ -220,13 +222,13 @@ class RecognitionSceneFrameTest {
         playback.onRevealDecisionReady(identity)
         playback.onOrbAnchorAvailable(true, identity)
         playback.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 2L)
-        assertTrue(playback.resultVisualReady(2L))
+        assertTrue(playback.resultHostMountReady(2L))
         val frame = playback.currentFrame(identity, 200L, 15L)
         assertEquals(RecognitionSceneStage.ORB_RETURN, frame.stage)
         assertEquals(identity, frame.identity)
         assertEquals(15L, frame.geometryVersion)
         playback.beginStepPreview(RecognitionSceneStage.ORB_TO_NAME, 201L)
-        assertFalse(playback.resultVisualReady(201L))
+        assertFalse(playback.resultHostMountReady(201L))
     }
 
     @Test fun resultHandoffEventsRejectStaleAttemptAndPrematureHostAttachment() {

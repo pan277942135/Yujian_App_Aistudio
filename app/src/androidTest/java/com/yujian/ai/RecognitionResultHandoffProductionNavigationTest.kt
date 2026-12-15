@@ -259,20 +259,6 @@ class RecognitionResultHandoffProductionNavigationTest {
             ))
             selectNewestPhoto(device, displayName, resumedPicker.packageName)
             checkpoint("PHOTO_SELECTION_TAPPED", "STARTED", mapOf("displayName" to displayName))
-            if (requirePhysicalHuawei) {
-                verifyDirectProductionResult(
-                    device = device,
-                    targetContext = targetContext,
-                    evidenceDir = evidenceDir,
-                    expectedPhotoIdentity = expectedPhotoIdentity,
-                    previousAttemptIds = previousDirectAttemptIds,
-                    photoUri = photoUri,
-                    pickerIntent = pickerIntent,
-                    resolvedPickerComponent = resolvedPickerComponent,
-                    resumedPicker = resumedPicker,
-                )
-                return
-            }
             val qualificationFile = File(
                 targetContext.cacheDir,
                 "recognition-runtime-result-handoff/qualification_report.json",
@@ -530,14 +516,27 @@ class RecognitionResultHandoffProductionNavigationTest {
                 put("acceptedHandoffEventCount", events.length())
                 put("navigationTransitions", JSONArray(transitions.strings("status")))
             }.write(File(evidenceDir, "production_e2e_test_report.json"))
+
+            verifyProductionResultSaveReadbackAndEvidenceExport(
+                device = device,
+                targetContext = targetContext,
+                evidenceDir = evidenceDir,
+                expectedPhotoIdentity = expectedPhotoIdentity,
+                previousAttemptIds = previousDirectAttemptIds,
+                photoUri = photoUri,
+                pickerIntent = pickerIntent,
+                resolvedPickerComponent = resolvedPickerComponent,
+                resumedPicker = resumedPicker,
+                requirePhysicalHuawei = requirePhysicalHuawei,
+            )
         } finally {
             persistRuntimeEvidence(targetContext, evidenceDir, "BEFORE_ACTIVITY_CLOSE")
             closeActivityScenarioBounded(scenario, device, targetContext, evidenceDir)
         }
     }
 
-    /** DIRECT_RESULT_MODE_V1 has its own terminal and evidence contract; Glyph qualification is legacy-only. */
-    private fun verifyDirectProductionResult(
+    /** Completes Result save/readback and exports this Attempt's evidence before navigation leaves Result. */
+    private fun verifyProductionResultSaveReadbackAndEvidenceExport(
         device: UiDevice,
         targetContext: android.content.Context,
         evidenceDir: File,
@@ -547,10 +546,13 @@ class RecognitionResultHandoffProductionNavigationTest {
         pickerIntent: android.content.Intent,
         resolvedPickerComponent: ComponentName,
         resumedPicker: ComponentName,
+        requirePhysicalHuawei: Boolean,
     ) {
         assertEquals(36, Build.VERSION.SDK_INT)
-        assertEquals("HUAWEI", Build.MANUFACTURER.uppercase())
-        assertEquals("CMS-AL20", Build.MODEL)
+        if (requirePhysicalHuawei) {
+            assertEquals("HUAWEI", Build.MANUFACTURER.uppercase())
+            assertEquals("CMS-AL20", Build.MODEL)
+        }
 
         val resultVisible = {
             device.findObject(By.text("识别结果")) != null &&
@@ -606,17 +608,49 @@ class RecognitionResultHandoffProductionNavigationTest {
         ))
 
         val resultScreenshot = File(evidenceDir, "result_page.png")
-        assertTrue("Unable to capture the actual DIRECT Result screen", device.takeScreenshot(resultScreenshot))
+        assertTrue("Unable to capture the actual production Result screen", device.takeScreenshot(resultScreenshot))
         assertTrue(resultScreenshot.length() > 0L)
         rows.eventLog.copyTo(File(evidenceDir, "direct_result/recognition_events_before_save.jsonl").apply {
             parentFile?.mkdirs()
         }, overwrite = true)
 
+        // Result success navigates away after Save. Export from the visible Result first, then
+        // verify the saved record and SAVE_RESULT_ACCEPTED against this exact Attempt afterward.
+        val exportButton = scrollToText(device, "导出本次识鱼诊断包")
+            ?: throw AssertionError("Result did not expose its Evidence export action")
+        checkpoint("RESULT_EVIDENCE_EXPORT_TAPPED", "STARTED", mapOf("text" to "导出本次识鱼诊断包"))
+        exportButton.click()
+        val expectedAttemptHash = flowAttemptId!!.sha256()
+        var resultArchive: File? = null
+        assertTrue("Result page export did not produce a ZIP for this Attempt", waitFor(device, 60_000L) {
+            resultArchive = findResultArchive(targetContext, expectedAttemptHash)
+            resultArchive != null
+        })
+        val archive = requireNotNull(resultArchive)
+        val timingSummary = inspectResultArchive(
+            archive = archive,
+            sourceSha = BuildConfig.SOURCE_REVISION,
+            sessionId = flowSessionId!!,
+            attemptId = flowAttemptId!!,
+            photoSha256 = expectedPhotoIdentity.canonicalPixelSha256,
+        )
+        checkpoint("RESULT_TIMING_ZIP_VERIFIED", "PASS", mapOf(
+            "archiveName" to archive.name,
+            "archiveBytes" to archive.length(),
+            "archiveSha256" to archive.readBytes().sha256(),
+            "attemptTimingCount" to timingSummary.getInt("attemptTimingCount"),
+            "evidenceIntegrityStatus" to timingSummary.getString("evidenceIntegrityStatus"),
+        ))
+        if (device.currentPackageName != targetContext.packageName) {
+            device.pressBack()
+            assertTrue("Share chooser did not return to the Result page", waitFor(device, 10_000L, resultVisible))
+        }
+
         // Edit a real Result field and the recognized species, save through the user action, then read the row back.
         val speciesEdit = scrollToText(device, "修改鱼种")
-            ?: throw AssertionError("DIRECT Result did not expose species editing")
+            ?: throw AssertionError("Production Result did not expose species editing")
         speciesEdit.click()
-        assertTrue("Species selector did not open from DIRECT Result", waitFor(device, 10_000L) {
+        assertTrue("Species selector did not open from Result", waitFor(device, 10_000L) {
             device.findObject(By.text("选择鱼种")) != null
         })
         val search = device.findObject(By.clazz("android.widget.EditText"))
@@ -647,7 +681,7 @@ class RecognitionResultHandoffProductionNavigationTest {
         val repository = GuestCatchRepository(targetContext)
         val priorRecordIds = repository.listCatchesDirect().map { it.id }.toSet()
         val saveButton = scrollToText(device, "保存本次鱼获")
-            ?: throw AssertionError("DIRECT Result save action was not reachable")
+            ?: throw AssertionError("Production Result save action was not reachable")
         saveButton.click()
         var savedRecord: com.yujian.ai.catches.RemoteCatch? = null
         assertTrue("Saved fish record did not read back from the guest archive", waitFor(device, 20_000L) {
@@ -669,43 +703,21 @@ class RecognitionResultHandoffProductionNavigationTest {
 
         val savedEvent = waitForDirectSaveEvent(rows.eventLog, flowSessionId!!, flowAttemptId!!)
         assertTrue("Attempt evidence did not record the accepted save transaction", savedEvent)
+        val saveCheckpointCaptured = waitFor(device, 10_000L) {
+            runCatching { rows.eventLog.readLines().map(::JSONObject) }.getOrDefault(emptyList()).any { event ->
+                event.optString("eventType") == "PIXELCOPY_SAVED" &&
+                    event.optString("attemptIdHash") == flowAttemptId!!.sha256() &&
+                    event.optString("checkpointId") == "KF25" &&
+                    event.optString("pixelCopyStatus") == "SUCCESS"
+            }
+        }
+        assertTrue("The real Save action did not produce a KF25 PixelCopy for the same Attempt", saveCheckpointCaptured)
         rows.eventLog.copyTo(File(evidenceDir, "direct_result/recognition_events_after_save.jsonl").apply {
             parentFile?.mkdirs()
         }, overwrite = true)
-
-        // Export after save/readback, then inspect the same Attempt's production-created ZIP.
-        val exportButton = scrollToText(device, "导出本次识鱼诊断包")
-            ?: throw AssertionError("DIRECT Result did not expose its Evidence export action")
-        checkpoint("RESULT_EVIDENCE_EXPORT_TAPPED", "STARTED", mapOf("text" to "导出本次识鱼诊断包"))
-        exportButton.click()
-        val expectedAttemptHash = flowAttemptId!!.sha256()
-        var resultArchive: File? = null
-        assertTrue("Result page export did not produce a ZIP for this Attempt", waitFor(device, 60_000L) {
-            resultArchive = findResultArchive(targetContext, expectedAttemptHash)
-            resultArchive != null
-        })
-        val archive = requireNotNull(resultArchive)
-        val timingSummary = inspectResultArchive(
-            archive = archive,
-            sourceSha = BuildConfig.SOURCE_REVISION,
-            sessionId = flowSessionId!!,
-            attemptId = flowAttemptId!!,
-            photoSha256 = expectedPhotoIdentity.canonicalPixelSha256,
-        )
-        checkpoint("RESULT_TIMING_ZIP_VERIFIED", "PASS", mapOf(
-            "archiveName" to archive.name,
-            "archiveBytes" to archive.length(),
-            "archiveSha256" to archive.readBytes().sha256(),
-            "attemptTimingCount" to timingSummary.getInt("attemptTimingCount"),
-            "evidenceIntegrityStatus" to timingSummary.getString("evidenceIntegrityStatus"),
-        ))
-        if (device.currentPackageName != targetContext.packageName) {
-            device.pressBack()
-            assertTrue("Share chooser did not return to the Result page", waitFor(device, 10_000L, resultVisible))
-        }
         JSONObject().apply {
             put("status", "PASS")
-            put("test", "DirectResultProductionNavigationSaveAndTimingExport")
+            put("test", "ProductionResultSaveReadbackAndSameAttemptEvidenceExport")
             put("sourceCommitSha", BuildConfig.SOURCE_REVISION)
             put("device", JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("apiLevel", Build.VERSION.SDK_INT))
             put("sourceFixture", FIXTURE)
@@ -725,6 +737,8 @@ class RecognitionResultHandoffProductionNavigationTest {
             put("timingZipName", archive.name)
             put("timingZipBytes", archive.length())
             put("timingZipSha256", archive.readBytes().sha256())
+            put("evidenceExportedBeforeSaveNavigation", true)
+            put("saveCheckpointCaptured", saveCheckpointCaptured)
             put("saveReadback", JSONObject().put("recordIdHash", record.id.sha256())
                 .put("speciesName", record.speciesName).put("story", record.story)
                 .put("photoBytes", File(record.imageUrl).length()))
@@ -835,15 +849,37 @@ class RecognitionResultHandoffProductionNavigationTest {
                 it.optString("stageName") == stage && it.optString("eventName") == event && it.optString("result") == result
             })
         }
-        val eventEntry = requireNotNull(zip.getEntry("logs/recognition_events.jsonl")) {
-            "Result ZIP is missing logs/recognition_events.jsonl"
+        val checkpointEntry = requireNotNull(zip.getEntry("frames/26kf_checkpoint_index.json")) {
+            "Result ZIP is missing the KF00-KF25 status matrix"
         }
-        val currentEvents = zip.getInputStream(eventEntry).bufferedReader().readLines()
+        val checkpoints = JSONArray(zip.getInputStream(checkpointEntry).use {
+            it.readBytes().toString(Charsets.UTF_8)
+        })
+        val checkpointsById = (0 until checkpoints.length()).mapNotNull { checkpoints.optJSONObject(it) }
+            .associateBy { it.optString("checkpointId") }
+        assertEquals("KF00-KF25 status matrix must contain 26 rows", 26, checkpointsById.size)
+        listOf("KF20", "KF21", "KF22", "KF23", "KF24").forEach { checkpointId ->
+            val checkpoint = requireNotNull(checkpointsById[checkpointId]) { "Result ZIP is missing $checkpointId" }
+            assertEquals("$checkpointId must have a real PixelCopy frame", "CAPTURED", checkpoint.getString("status"))
+            val expectedStage = if (checkpointId == "KF20") "SPECIES_NAME_REVEAL" else "RESIDUE_SETTLE"
+            assertEquals("$checkpointId must be tied to its production stage", expectedStage, checkpoint.getString("stage"))
+            val framePath = checkpoint.getString("relativePath")
+            val frame = requireNotNull(zip.getEntry(framePath)) { "$checkpointId frame is missing: $framePath" }
+            val frameSha = zip.getInputStream(frame).use { it.readBytes().sha256() }
+            assertEquals("$checkpointId frame SHA256 mismatch", checkpoint.getString("sha256"), frameSha)
+        }
+        val unsavedCheckpoint = requireNotNull(checkpointsById["KF25"])
+        assertEquals("KF25 is not applicable until the user saves", "NOT_APPLICABLE", unsavedCheckpoint.getString("status"))
+        assertEquals("KF25 pre-save status must be explicit", "USER_SAVE_NOT_REQUESTED", unsavedCheckpoint.getString("reason"))
+        val handoffEntry = requireNotNull(zip.getEntry("logs/result_handoff.jsonl")) {
+            "Result ZIP is missing logs/result_handoff.jsonl"
+        }
+        val currentHandoffEvents = zip.getInputStream(handoffEntry).bufferedReader().readLines()
             .filter(String::isNotBlank)
             .map(::JSONObject)
             .filter { it.optString("attemptIdHash") == attemptId.sha256() }
-        assertTrue("Result ZIP is missing the same-Attempt persisted save receipt", currentEvents.any {
-            it.optString("eventType") == "SAVE_RESULT_ACCEPTED" && it.optBoolean("recordIdentityAccepted")
+        assertTrue("Result ZIP is missing the same-Attempt accepted stable handoff", currentHandoffEvents.any {
+            it.optString("eventType") == "RESULT_HANDOFF_RESULT_SCENE_STABLE" && it.optBoolean("accepted")
         })
         val reportNames = listOf(
             "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
@@ -864,6 +900,8 @@ class RecognitionResultHandoffProductionNavigationTest {
             .put("sha256", archive.readBytes().sha256())
             .put("bytes", archive.length())
             .put("evidenceIntegrityStatus", manifest.optString("evidenceIntegrityStatus"))
+            .put("kf20ToKf24Captured", true)
+            .put("kf25StatusAtExport", unsavedCheckpoint.getString("status"))
             .put("performanceReportStatuses", reportStatuses)
     }
 

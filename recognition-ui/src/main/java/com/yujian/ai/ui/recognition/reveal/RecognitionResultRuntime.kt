@@ -31,7 +31,11 @@ object RecognitionResultGeometryReadiness {
         titleBoundsReady && revealGeometryReady
 }
 
-/** Navigation consumes only the completed Classifier and reveal decision, never Result render gates. */
+/**
+ * This predicate permits attaching the Result host after Classifier/reveal readiness. Host
+ * attachment lets Result Canvas render RETURN; it does not attest to RETURN completion or the
+ * later Result handoff transaction.
+ */
 object RecognitionResultNavigationReadiness {
     fun canNavigate(
         classifierReady: Boolean,

@@ -24,13 +24,13 @@ The Lake Glass V2 shader in `app/src/main/assets/lake_glass_v2/shaders/lake_glas
 - `third_party/licenses/ANDROIDPOET_MIRAGE_APACHE_2.0.txt`
 - `third_party/licenses/PRISMAL_AGSL_MIT.txt`
 - `third_party/licenses/RAINDROPS_V2_MIT.txt`
-- `third_party/magictouch/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`
-- `third_party/magictouch/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`
+- `third_party/licenses/magictouch/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`
+- `third_party/licenses/magictouch/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`
 
 ## MagicTouch V2 and MediaPipe Tasks Vision
 
-- **MagicTouch V2 model** (`app/src/main/assets/models/magic_touch_v2_int8.task`): Google LLC, `interactive_segmenter_v2`, INT8 task bundle; Apache-2.0. The bundle's `manifest.pb` carries the `Google LLC` / `interactive_segmenter_v2` / `Apache 2.0` identifiers. The exact artifact SHA-256 is `38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03` (30,525,312 bytes). MediaPipe's maintainer confirmed the license and redistribution terms for this exact SHA in [google-ai-edge/mediapipe issue #6400](https://github.com/google-ai-edge/mediapipe/issues/6400); the unchanged weights may be redistributed in commercial Android applications under the standard Apache-2.0 terms. The standard license copy is retained at `third_party/magictouch/licenses/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
-- **MediaPipe Tasks Vision Android SDK**: `com.google.mediapipe:tasks-vision:1.3.0`, Apache-2.0. Upstream license text is retained at `third_party/magictouch/licenses/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`. Upstream source is pinned to [google-ai-edge/mediapipe v1.3.0](https://github.com/google-ai-edge/mediapipe/tree/v1.3.0).
+- **MagicTouch V2 model** (`app/src/main/assets/models/magic_touch_v2_int8.task`): Google LLC, `interactive_segmenter_v2`, INT8 task bundle; Apache-2.0. The bundle's `manifest.pb` carries the `Google LLC` / `interactive_segmenter_v2` / `Apache 2.0` identifiers. The exact artifact SHA-256 is `38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03` (30,525,312 bytes). MediaPipe's maintainer confirmed the license and redistribution terms for this exact SHA in [google-ai-edge/mediapipe issue #6400](https://github.com/google-ai-edge/mediapipe/issues/6400); the unchanged weights may be redistributed in commercial Android applications under the standard Apache-2.0 terms. The standard license copy is retained at `third_party/licenses/magictouch/MAGICTOUCH_V2_MODEL_APACHE_2.0.txt`.
+- **MediaPipe Tasks Vision Android SDK**: `com.google.mediapipe:tasks-vision:1.3.0`, Apache-2.0. Upstream license text is retained at `third_party/licenses/magictouch/MEDIAPIPE_TASKS_VISION_APACHE_2.0.txt`. Upstream source is pinned to [google-ai-edge/mediapipe v1.3.0](https://github.com/google-ai-edge/mediapipe/tree/v1.3.0).
 - No MediaPipe root `NOTICE` file exists at the pinned v1.3.0 tag; attribution is recorded here. The upstream Apache license file also contains a separate Lucent Technologies notice for its UTF helper, which is retained in the copied license text.
 
 The model and SDK are packaged as a Round 01 candidate only. Production inference still uses SlimSAM until the later runtime, prompt, quality, timing, and regression gates pass.
