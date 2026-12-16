@@ -32,3 +32,8 @@ Baseline: branch `codex/kf00-aqua-glass-v22-clean-home`, BASE `f680225`, previou
 - GPU/device: NOT MEASURED (no KVM/GPU; no device connection). Huawei CMS-AL20 acceptance: DEVICE_PENDING.
 - CI for this HEAD and artifact IDs: see CI delivery message / evidence `ci/run.json`.
 - Inherited failing workflows W1/W4/W5/Design Governance/Design Manager Pages: not root-caused this round (still OPEN, not claimed as historical).
+## Round 3 additions
+
+- R2-03A/B (code only): `AquaGlassBackgroundProgram` now materialises B0 once per frame into a reused offscreen `Bitmap` (recreated on viewport size change), blits it to the screen and returns B0's `BitmapShader` for bubbles — bubbles no longer nest the background shader. B0 exposes frameId/time/version/renderPasses. Visual calibration (R2-03C) and B0–B3 sampling (R2-03D) NOT done.
+- R2-06A/B/C: added immutable `AquaGlassRenderPlan` (source key/version, EXIF, subject box, retention share, card/media/panel geometry, crop rect, scale, offsets, inset, asset pack SHA, plan version, reason) with deterministic SHA-256 `planHash`, produced by `decideAquaGlassPhoto` and attached to the decision. Removed `SUBJECT_CORE_FRACTION = 0.6`; replaced with `KEY_PART_TIP_INSET_FRACTION = 0.20` protection region. Added `AquaGlassR2RenderPlanTest` (determinism, hash sensitivity to photo size/box/card, 0.799/0.800/0.801 monotonicity, landscape/edge/ambiguous/no-subject plans). Renderer still consumes `mode/fillsCard`, not yet the plan cropRect directly; real-fish regression NOT done.
+- Still NOT DONE: R2-01B setInputBuffer, wiring cache key into HeroCard, R2-03C/D, R2-06D, R2-07 location icon/NH07 tests, R2-08 legacy 43/SubcomposeLayout, R2-09 metrics, GPU evidence, legacy CI attribution.

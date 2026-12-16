@@ -152,4 +152,6 @@ internal object AquaGlassReference {
 /** R2-05 pager dot colours: selected solid deep teal, unselected ice white. */
 val PAGER_DOT_ACTIVE_COLOR = Color(0xFF077978)
 val PAGER_DOT_INACTIVE_COLOR = Color(0xFFE7FBFB)
+    /** Frozen pack SHA256 (KF00_Aqua_Glass_V2_2_FINAL_Resource_Pack.zip) used as asset version. */
+    const val FROZEN_PACK_SHA256 = "f8d00ca8a894ca233db590308f20e7ecb5f77ccda6f7775ed9903d4eceed57fa"
 }

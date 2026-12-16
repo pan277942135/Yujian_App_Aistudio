@@ -45,6 +45,8 @@ internal data class AquaGlassPhotoDecision(
     val panelCoreOcclusion: Float?,
     val plan: FishPhotoCropPlan?,
     val reason: String,
+    /** R2-06A immutable production plan; renderer executes this verbatim. */
+    val renderPlan: AquaGlassRenderPlan? = null,
 ) {
     val fillsCard: Boolean get() = mode == AquaGlassPhotoMode.FULL_BLEED
 
@@ -91,6 +93,7 @@ internal fun decideAquaGlassPhoto(
             panelCoreOcclusion = null,
             plan = null,
             reason = "NO_GEOMETRY",
+            renderPlan = null,
         )
     }
     val mediaW = (cardWidthDp - 2f * photoInsetDp).coerceAtLeast(1f)
@@ -121,13 +124,15 @@ internal fun decideAquaGlassPhoto(
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
     )
+    // R2-06B: no 0.6 "core" heuristic. The protection box is the trusted subject box itself
+    // (conservative when no keypoints are annotated).
     val coreOcclusion = panelOcclusionShare(
         plan = plan,
         mediaWidthDp = mediaW,
         mediaHeightDp = mediaH,
         photoInsetDp = photoInsetDp,
         panelRectCardDp = panelRectCardDp,
-        coreFraction = SUBJECT_CORE_FRACTION,
+        coreFraction = 1f - 2f * KEY_PART_TIP_INSET_FRACTION,
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
     )
@@ -157,6 +162,41 @@ internal fun decideAquaGlassPhoto(
         coverageCard < coverageThreshold -> "COVERAGE_BELOW_${"%.2f".format(coverageThreshold)}"
         else -> plan.fallbackReason.name
     }
+    val crop = plan.cropRect
+    val renderPlan = AquaGlassRenderPlan(
+        sourceKey = "src:${sourceWidthPx}x$sourceHeightPx",
+        sourceVersion = "exif-corrected-v1",
+        exifRotationDeg = 0,
+        sourceWidthPx = sourceWidthPx,
+        sourceHeightPx = sourceHeightPx,
+        subjectBox = boundingBox?.takeIf { hasTrustedSubject }?.let {
+            AquaGlassBox(it.box.x1, it.box.y1, it.box.x2, it.box.y2)
+        },
+        subjectShareOfCard = retention,
+        cardWidthDp = cardWidthDp,
+        cardHeightDp = cardHeightDp,
+        cardCornerRadiusDp = cardWidthDp * AquaGlassReference.HERO_CORNER_RADIUS_PX / AquaGlassReference.HERO_W_PX,
+        mediaLeftDp = photoInsetDp,
+        mediaTopDp = photoInsetDp,
+        mediaWidthDp = mediaW,
+        mediaHeightDp = mediaH,
+        cropLeftPx = crop?.left ?: 0f,
+        cropTopPx = crop?.top ?: 0f,
+        cropWidthPx = crop?.width ?: sourceWidthPx.toFloat(),
+        cropHeightPx = crop?.height ?: sourceHeightPx.toFloat(),
+        fillMode = mode.name,
+        scale = if (crop != null && crop.width > 0f) maxOf(mediaW / crop.width, mediaH / crop.height) else 1f,
+        offsetXDp = 0f,
+        offsetYDp = 0f,
+        photoInsetDp = photoInsetDp,
+        density = 0f,
+        panelLeftDp = panelRectCardDp.left,
+        panelTopDp = panelRectCardDp.top,
+        panelWidthDp = panelRectCardDp.width,
+        panelHeightDp = panelRectCardDp.height,
+        assetVersion = AquaGlassReference.FROZEN_PACK_SHA256,
+        reason = reason,
+    )
     return AquaGlassPhotoDecision(
         mode = mode,
         coverageCard = coverageCard,
@@ -166,6 +206,7 @@ internal fun decideAquaGlassPhoto(
         panelCoreOcclusion = coreOcclusion,
         plan = plan,
         reason = reason,
+        renderPlan = renderPlan,
     )
 }
 
@@ -247,8 +288,13 @@ internal fun panelOcclusionShare(
  * not covered by the wave panel; the photo itself runs underneath the panel. Kept as telemetry so
  * the report can state both readings instead of silently redefining the contract.
  */
-/** Middle share of the fish box treated as "body core" for the key-part occlusion gate. */
-internal const val SUBJECT_CORE_FRACTION = 0.6f
+/**
+ * R2-06B: key-part protection. Without trusted head/tail keypoints the protected region is the
+ * trusted subject box with the fin/tail tip allowance trimmed from each end along the major axis.
+ * It replaces the removed SUBJECT_CORE_FRACTION switch — it is an occlusion *protection* region,
+ * never a fill switch; fill still requires coverage >= 0.80 and retention >= 0.80.
+ */
+internal const val KEY_PART_TIP_INSET_FRACTION = 0.20f
 
 internal const val HERO_CLEAR_PHOTO_TOP_PX = 652f
 internal const val HERO_CLEAR_PHOTO_BOTTOM_PX = 1193f

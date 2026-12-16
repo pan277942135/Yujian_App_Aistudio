@@ -61,16 +61,55 @@ internal class AquaGlassBackgroundProgram(source: String) {
             shader.setFloatUniform("uDensity", density)
             shader.setFloatUniform("uTime", timeSeconds)
         }.onFailure { return false }
+        b0TimeSeconds = timeSeconds
         return true
     }
 
-    /** Draws one full-viewport background pass and returns the shader for downstream samplers. */
+    // ---- R2-03A: materialised B0 ------------------------------------------
+    private var b0: Bitmap? = null
+    private var b0Canvas: Canvas? = null
+    private var b0Shader: BitmapShader? = null
+    private var b0W = 0
+    private var b0H = 0
+    /** Frame identity / timestamp / version of the most recently materialised B0. */
+    var b0FrameId: Long = -1L; private set
+    var b0TimeSeconds: Float = 0f; private set
+    var b0RenderPasses: Long = 0L; private set
+    val b0Version: String = "ag22-b0-v1"
+
+    private fun ensureB0(width: Int, height: Int): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val cur = b0
+        if (cur != null && b0W == width && b0H == height && !cur.isRecycled) return cur
+        cur?.recycle()
+        val created = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        b0 = created
+        b0Canvas = Canvas(created)
+        b0Shader = BitmapShader(created, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        b0W = width; b0H = height
+        return created
+    }
+
+    /**
+     * Draws the viewport background ONCE into B0 (reused bitmap), blits B0 to the screen, and
+     * returns B0's shader so every bubble samples this exact frame instead of re-running the
+     * background program. Returns null if B0 cannot be allocated/bound.
+     */
     fun draw(scope: DrawScope, viewportPx: Size): Shader? {
         if (paint.shader == null) return null
+        val w = viewportPx.width.toInt().coerceAtLeast(1)
+        val h = viewportPx.height.toInt().coerceAtLeast(1)
+        val target = ensureB0(w, h) ?: return null
+        val c = b0Canvas ?: return null
+        runCatching {
+            c.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
+        }.onFailure { return null }
+        b0RenderPasses++
+        b0FrameId = b0RenderPasses
         scope.drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
+            canvas.nativeCanvas.drawBitmap(target, 0f, 0f, null)
         }
-        return shader
+        return b0Shader
     }
 
     val inputShader: Shader? get() = paint.shader
