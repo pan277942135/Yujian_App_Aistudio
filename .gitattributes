@@ -1,0 +1,5 @@
+# The transition visual execution assets are SHA-256 verified at runtime against
+# PRODUCTION_ASSET_MANIFEST.json. Any EOL conversion changes the bytes and makes
+# OrbGlyphVisualExecutionResources.load fail with VISUAL_RESOURCE_SHA_MISMATCH,
+# so these files must be stored and checked out byte-for-byte.
+waterlight-renderer/src/main/assets/transition_visual_execution/v1_1/*.json -text
