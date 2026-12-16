@@ -119,6 +119,24 @@ internal fun AquaGlassHomeContent(
         }
         return
     }
+    // R2-09F: first composed frame stopwatch (home enter -> this composition, real wall clock).
+    remember { java.lang.System.nanoTime() }.let { startedNs ->
+        androidx.compose.runtime.SideEffect {
+            AquaGlassMetrics.recordFirstFrame(
+                ((java.lang.System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(0L),
+            )
+        }
+    }
+    // R2-09F: real frame pacing samples taken from the motion clock the bubbles/waves already
+    // consume. Each emitted sceneTimeNanos is one drawn frame; the interval between two
+    // consecutive values is the measured frame time (no synthetic counter, no expected value).
+    androidx.compose.runtime.snapshotFlow {
+        motionState.sceneTimeNanos
+    }.let { clockFlow ->
+        LaunchedEffect(clockFlow, motionState) {
+            clockFlow.collect { AquaGlassMetrics.recordFrameClockSample(it) }
+        }
+    }
     val capability = remember(maps) { resolveAquaGlassCapability(maps) }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -639,12 +657,20 @@ private fun AquaGlassBackdrop(
             )
         }
         val sceneScale = aquaGlassSceneScale(viewport.width)
+        // R2-03: bubbles sample the materialised B0 shader returned by [backgroundProgram.draw];
+        // the background program is never executed again per bubble while B0 exists. The
+        // policy decision lives in AquaGlassLayerPolicy so the "no re-run" contract is testable.
+        val b0Materialised = backgroundShader != null
         AquaGlassBubbles.forEach { record ->
             val frame = bubbleFrameAt(record, time, density.density, sceneScale)
             // R2-04: draw on the continuous fade (onScreen), not the visibility acceptance gate.
             if (!frame.onScreen) return@forEach
             val program = bubblePrograms[record.depth]
-            if (program != null && backgroundShader != null &&
+            val bubbleUsesB0 = AquaGlassLayerPolicy.bubbleSamplesMaterialisedBase(
+                hasBackgroundShader = backgroundProgram != null,
+                hasMaterialisedB0 = b0Materialised,
+            )
+            if (program != null && bubbleUsesB0 &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             ) {
                 val refractPx = with(density) { bubbleRefractDp(record.depth).dp.toPx() }

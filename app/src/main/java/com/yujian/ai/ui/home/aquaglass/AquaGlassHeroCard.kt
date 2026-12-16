@@ -218,6 +218,7 @@ internal fun AquaGlassHeroCard(
                 false
             }
             cardLayerCacheHit = true
+            AquaGlassMetrics.recordCardLayerCacheHit()
             layerKey++
             android.util.Log.i(
                 "KF00AquaGlass",
@@ -226,6 +227,7 @@ internal fun AquaGlassHeroCard(
             return@LaunchedEffect
         }
         cardLayerCacheHit = false
+        AquaGlassMetrics.recordCardLayerCacheMiss()
         val panelNow = layout.panelRectDp()
         val origin = androidx.compose.ui.geometry.Offset(
             with(density) { panelNow.left.dp.toPx() },
@@ -483,11 +485,18 @@ private fun AquaGlassPanelText(
         val dateWidth = (x(640f) - x(540f)).coerceAtLeast(1f)
         val locationWidth = (x(536f) - x(244f)).coerceAtLeast(1f)
         item.locationText?.let { line ->
-            Box(
+            // R2-07: the location marker is no longer an ad-hoc Box-backed shape — it draws the
+            // formal vector drawable `location_dot_v12` (single filled circle, 50% of
+            // HERO_LOCATION_COLOR) at the frozen anchor, so it scales and anti-aliases like the
+            // other formal icons (all_chevron_v12).
+            val dotSize = (x(9f) - x(0f)).coerceIn(2f, 5f)
+            Image(
+                painter = androidx.compose.ui.res.painterResource(com.yujian.ai.R.drawable.location_dot_v12),
+                contentDescription = "位置",
                 modifier = Modifier
                     .offset(x(210f).dp, y(1322f).dp)
-                    .size((x(9f) - x(0f)).coerceIn(2f, 5f).dp)
-                    .background(AquaGlassReference.HERO_LOCATION_COLOR.copy(alpha = 0.5f), RoundedCornerShape(50)),
+                    .size(dotSize.dp)
+                    .testTag("aqua-home-hero-location-dot"),
             )
             BaselineText(
                 text = line,

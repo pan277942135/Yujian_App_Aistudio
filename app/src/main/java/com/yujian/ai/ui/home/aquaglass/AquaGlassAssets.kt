@@ -168,6 +168,7 @@ internal object AquaGlassFrozenStore {
     @Synchronized
     fun getOrLoad(context: Context): AquaGlassFrozenMaps {
         cached?.let { return it }
+        val decodeStartNs = System.nanoTime()
         val app = context.applicationContext
         val depths = BubbleDepth.values()
         val built = AquaGlassFrozenMaps(
@@ -202,8 +203,23 @@ internal object AquaGlassFrozenStore {
         )
         decodeCount++
         cached = built
+        // R2-09F: real measured metrics only — decode duration and decoded bitmap memory.
+        AquaGlassMetrics.recordMapsDecode(((System.nanoTime() - decodeStartNs) / 1_000_000L).coerceAtLeast(0L))
+        AquaGlassMetrics.recordBitmapBytes(bitmapBytesOf(built))
         return built
     }
+    private fun bitmapBytesOf(maps: AquaGlassFrozenMaps): Long {
+        val direct = listOfNotNull(
+            maps.cleanPlate, maps.brandWordmark, maps.brandStroke, maps.cardShadow, maps.cardBloom,
+            maps.fieldRgb, maps.sunRgb, maps.flowNormal, maps.flowResidual,
+            maps.frameMaterial, maps.frameNormal, maps.frameTint, maps.frameFallback,
+            maps.waveMaterial, maps.waveNormal, maps.waveDepth, maps.waveFallback,
+        )
+        val bubbles = (maps.bubbleNormal.values + maps.bubbleMaterial.values +
+            maps.bubbleTransmission.values + maps.bubbleFallback.values).filterNotNull()
+        return (direct + bubbles).filter { !it.isRecycled }.sumOf { it.allocationByteCount.toLong() }
+    }
+
     /** Test/manual release hook (e.g. low-memory). Bitmaps are recycled. */
     @Synchronized
     fun release() {
@@ -226,7 +242,13 @@ internal object AquaGlassFrozenStore {
      * with the home off-screen (the same guard LakeGlass uses).
      */
     @Synchronized
-    fun releaseForLowMemory() = release()
+    fun releaseForLowMemory() {
+        // R2-09E: clear the card-layer cache first (its copies are derived from the same
+        // bitmaps), then drop the store. Both are re-created lazily on the next composition.
+        AquaGlassCardLayerCache.clear()
+        release()
+        AquaGlassMetrics.recordGpuResourceRelease()
+    }
 }
 
 /**
