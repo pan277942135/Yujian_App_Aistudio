@@ -46,3 +46,14 @@ after the run completes).
 `DEVICE_QA_PENDING`: real GPU AGSL compile + draw frames, B0–B3 visual calibration, bubble/dot
 visual acceptance, Huawei CMS-AL20 (Android 16) first-frame/P95/scroll-FPS metrics, real-fish
 photo original/mask plan evidence. No device in this VM; nothing device-dependent is claimed.
+
+## R2-01B 收口：`setInputBuffer` 由「已文档化」升级为「已采用」（b8ef1b3 之上的增量）
+
+| 项 | 收口前（b8ef1b3 / a23ebcd） | 收口后（本提交） |
+|---|---|---|
+| 19 张 Raw Map 绑定入口 | 全部 `setInputShader(name, BitmapShader(...))` | 16 张 raw data map 走 `AquaGlassRawBinding.bindRaw` → `RuntimeShader.setInputBuffer(name, BitmapShader)`；3 处 runtime child（`uUnder`×2、`uBackground`×1）保留 `setInputShader` |
+| 绑定失败策略 | 抛出即整层失败，无显式布尔返回 | `bindRaw` 返回 `Boolean`；背景 4 张任一张失败 → `false`（当帧回退）；波板三张失败 → `OpticsLayerResult("wave", false, "RAW_BIND_FAILED:<uniform>")`；外框三张失败 → `false` |
+| API 证据 | `javap` 输出仅入文档 | 证据入源码 KDoc + 本表；`RuntimeShader.setInputBuffer(String, BitmapShader)` 为 API 33 引入，`@RequiresApi(33)` 标注 |
+| 语义 | raw 图按纹理滤波采样，`uFlow` 的 `(v*255-128)/255` 依赖纹理插值 | 同一 Bitmap + CLAMP/LINEAR 下数值等价，改为 buffer 绑定后仍由 AGSL 侧自行解码，不改变像素输入 |
+
+**验证（本地）**：`:app:testDebugUnitTest` 258/258 通过（含 b8ef1b3 新增 42 条 R2 回归）、`:app:lintDebug` 0 error / 59 warning、`:app:compileReleaseKotlin` 与 `:app:assembleDebug` 通过。真机 GPU 状态仍为 `DEVICE_QA_PENDING`，本表不主张视觉通过。
