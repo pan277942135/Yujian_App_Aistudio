@@ -202,7 +202,7 @@ admission:
   authorized_task_branches:
   - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json
   default_product_branch_policy: MAIN_ONLY
-  task_branch_policy: EXACT_TASK_ID + EXACT_BRANCH + SOURCE_MAIN_ANCESTOR + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
+  task_branch_policy: EXACT_TASK_ID + EXACT_BRANCH + AUTHORIZED_SOURCE_MAIN_ANCESTOR + BASE_MAIN_SHA_EQUALS_CURRENT_ORIGIN_MAIN + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
   control_plane_change: STATIC_CONTROL_PLANE_ONLY
   canonical_main: STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
   refresh_main_before_check: true

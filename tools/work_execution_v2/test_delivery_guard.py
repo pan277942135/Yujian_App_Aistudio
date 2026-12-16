@@ -353,6 +353,14 @@ class PushTests(unittest.TestCase):
                 json.dumps(record), encoding="utf-8",
             )
             self.assertEqual(record, guard.authorized_task_branch(root, "YUJIAN_ORB_V21"))
+            current_main_sha = "7" * 40
+            guard._assert_task_branch_base_main_sha(
+                {"base_main_sha": current_main_sha}, record, current_main_sha,
+            )
+            with self.assertRaisesRegex(guard.GuardError, "TASK_BASE_MAIN_SHA_MISMATCH"):
+                guard._assert_task_branch_base_main_sha(
+                    {"base_main_sha": record["source_main_sha"]}, record, current_main_sha,
+                )
             with self.assertRaisesRegex(guard.GuardError, "TASK_ID_NOT_UNIQUELY_AUTHORIZED"):
                 guard.authorized_task_branch(root, "OTHER_TASK")
             self.assertIsNone(guard.authorized_task_branch(root, None))

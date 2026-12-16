@@ -23,6 +23,7 @@
     "task_id_exact": true,
     "branch_exact": true,
     "source_main_must_be_ancestor_of_candidate": true,
+    "base_main_sha_claim_must_equal_current_origin_main": true,
     "current_origin_main_must_be_ancestor_of_candidate": true,
     "clean_worktree_required": true,
     "trusted_control_plane_paths_must_match_origin_main": [

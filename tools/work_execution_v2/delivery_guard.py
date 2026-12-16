@@ -293,6 +293,17 @@ def _remote_sha(root: Path, remote: str, branch: str) -> str:
     return sha
 
 
+def _assert_task_branch_base_main_sha(metadata: dict[str, Any], authorization: dict[str, Any],
+                                      current_main_sha: str) -> None:
+    """Bind a task delivery record to the exact Main tip used by Admission."""
+    if not isinstance(authorization.get("source_main_sha"), str) or not SHA40.fullmatch(authorization["source_main_sha"]):
+        raise GuardError("TASK_SOURCE_MAIN_SHA_INVALID")
+    if not SHA40.fullmatch(current_main_sha):
+        raise GuardError("CURRENT_ORIGIN_MAIN_SHA_INVALID")
+    if metadata.get("base_main_sha") != current_main_sha:
+        raise GuardError("TASK_BASE_MAIN_SHA_MISMATCH")
+
+
 def _is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     result = _run(root, ["git", "merge-base", "--is-ancestor", ancestor, descendant], check=False)
     if result.returncode == 0:
@@ -683,8 +694,6 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
         task_authorization = authorized_task_branch(root, task_id)
         if not task_authorization or branch != task_authorization.get("branch"):
             raise GuardError("NON_CANONICAL_TARGET_BRANCH")
-        if metadata.get("base_main_sha") != task_authorization.get("source_main_sha"):
-            raise GuardError("TASK_BASE_MAIN_SHA_MISMATCH")
     remote_url = _git(root, "remote", "get-url", remote)
     if "github.com" in remote_url.casefold():
         if re.match(r"(?:ssh://)?git@github\.com[:/].+", remote_url, re.IGNORECASE):
@@ -696,6 +705,9 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
             raise GuardError("GIT_REMOTE_REPOSITORY_MISMATCH")
     elif not allow_local_fixture_remote or not Path(remote_url).exists():
         raise GuardError("GIT_REMOTE_USES_NON_GITHUB_PROTOCOL")
+    if task_authorization:
+        current_main_sha = _remote_sha(root, remote, authorized_branch)
+        _assert_task_branch_base_main_sha(metadata, task_authorization, current_main_sha)
     head = _git(root, "rev-parse", "HEAD")
     if metadata.get("source_sha") and not _is_ancestor(root, metadata["source_sha"], head):
         raise GuardError("SOURCE_SHA_NOT_ANCESTOR_OF_HEAD")
@@ -730,6 +742,9 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
     if task_authorization:
         source_main_sha = task_authorization.get("source_main_sha")
         remote_main_sha = _remote_sha(root, remote, authorized_branch)
+        if metadata.get("base_main_sha") != remote_main_sha:
+            snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "remote_sha_override": remote_main_sha, "failure_classification": "TASK_BASE_MAIN_SHA_STALE"}, reason="TASK_BASE_MAIN_SHA_STALE")
+            return {"status": "TASK_BASE_MAIN_SHA_STALE", "snapshot": str(snap), "remote_main_sha": remote_main_sha, "claimed_base_main_sha": metadata.get("base_main_sha")}
         if not isinstance(source_main_sha, str) or not SHA40.fullmatch(source_main_sha):
             snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "failure_classification": "TASK_SOURCE_MAIN_SHA_INVALID"}, reason="TASK_SOURCE_MAIN_SHA_INVALID")
             return {"status": "TASK_SOURCE_MAIN_SHA_INVALID", "snapshot": str(snap)}

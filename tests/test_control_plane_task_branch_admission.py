@@ -24,7 +24,7 @@ class TaskBranchPolicyTest(unittest.TestCase):
             "authorization": AUTH,
             "task_id": AUTH["task_id"],
             "branch": AUTH["branch"],
-            "claimed_base_main_sha": AUTH["source_main_sha"],
+            "claimed_base_main_sha": "b" * 40,
             "candidate_sha": "a" * 40,
             "branch_head_sha": "a" * 40,
             "current_main_sha": "b" * 40,
@@ -46,11 +46,11 @@ class TaskBranchPolicyTest(unittest.TestCase):
     def test_non_authorized_branch_is_rejected(self):
         self.assertIn("BRANCH_NOT_AUTHORIZED", self.valid(branch="codex/other-task"))
 
-    def test_wrong_source_main_sha_is_rejected(self):
-        self.assertIn("SOURCE_MAIN_SHA_MISMATCH", self.valid(claimed_base_main_sha="c" * 40))
+    def test_wrong_base_main_sha_is_rejected(self):
+        self.assertIn("BASE_MAIN_SHA_MISMATCH", self.valid(claimed_base_main_sha="c" * 40))
 
-    def test_source_main_sha_claim_is_required(self):
-        self.assertIn("SOURCE_MAIN_SHA_MISMATCH", self.valid(claimed_base_main_sha=None))
+    def test_exact_current_main_sha_claim_is_required(self):
+        self.assertIn("BASE_MAIN_SHA_MISMATCH", self.valid(claimed_base_main_sha=None))
 
     def test_wrong_candidate_head_is_rejected(self):
         self.assertIn("CANDIDATE_EXACT_HEAD_MISMATCH", self.valid(branch_head_sha="c" * 40))

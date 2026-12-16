@@ -29,7 +29,6 @@ jobs:
   control-plane-admission:
     runs-on: ubuntu-latest
     env:
-      YUJIAN_BASE_MAIN_SHA: 5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756
       YUJIAN_EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       YUJIAN_REQUESTED_TASK_ID: ${{ inputs.task_id || '' }}
     steps:
@@ -37,6 +36,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Resolve exact current Main base
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          echo "YUJIAN_BASE_MAIN_SHA=$(git rev-parse refs/remotes/origin/main)" >> "$GITHUB_ENV"
       - name: Setup Python
         uses: actions/setup-python@v6
         with:

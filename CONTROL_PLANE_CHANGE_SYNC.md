@@ -29,7 +29,7 @@ Before Work executes:
 4. Require static Control Plane, Project Master State, Work state, and source/checkpoint provenance validation to pass.
 5. Commit the scoped change to Main, then update state and evidence in a separate Main checkpoint when necessary.
 
-Any non-canonical branch without an exact current authorization record is read-only. An authorized task branch must bind its source Main SHA, task ID, exact branch, and exact HEAD; it must contain the latest `origin/main` before admission, have a clean worktree, and preserve the trusted control-plane files. No other task, implementation, or Main-owned state update is made there.
+Any non-canonical branch without an exact current authorization record is read-only. An authorized task branch must bind its authorized source Main SHA, the exact current `origin/main` as `base_main_sha`, task ID, exact branch, and exact HEAD; it must contain the latest `origin/main` before admission, have a clean worktree, and preserve the trusted control-plane files. No other task, implementation, or Main-owned state update is made there.
 
 ## Main-owned dynamic state
 - `PROJECT_MASTER_STATE.yaml`

@@ -87,8 +87,8 @@ def task_branch_policy_errors(
         errors.append("TASK_ID_NOT_AUTHORIZED")
     if branch != expected_branch:
         errors.append("BRANCH_NOT_AUTHORIZED")
-    if claimed_base_main_sha != source_sha:
-        errors.append("SOURCE_MAIN_SHA_MISMATCH")
+    if claimed_base_main_sha != current_main_sha:
+        errors.append("BASE_MAIN_SHA_MISMATCH")
     if not isinstance(source_sha, str) or not SHA40.fullmatch(source_sha):
         errors.append("AUTHORIZED_SOURCE_MAIN_SHA_INVALID")
     if not isinstance(candidate_sha, str) or not SHA40.fullmatch(candidate_sha):
@@ -268,7 +268,8 @@ def validate_task_branch(root: Path, task_id: str | None,
     if digest != contract.get("sha256"):
         return False, "AUTHORIZED_TASK_CONTRACT_SHA256_MISMATCH"
     return True, (
-        f"task_id={task_id}\nbranch={branch}\nsource_main_sha={source_sha}\n"
+        f"task_id={task_id}\nbranch={branch}\nauthorized_source_main_sha={source_sha}\n"
+        f"base_main_sha={main_sha}\n"
         f"origin_main_sha={main_sha}\nexact_head={candidate_sha}\nTASK_BRANCH_ADMISSION=PASS"
     )
 
