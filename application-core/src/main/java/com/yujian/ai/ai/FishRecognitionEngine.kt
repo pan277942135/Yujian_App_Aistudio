@@ -2,10 +2,7 @@ package com.yujian.ai.ai
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.util.Log
 import com.yujian.ai.model.RecognitionCandidate
 import com.yujian.ai.model.RecognitionPrediction
@@ -24,7 +21,6 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.exp
-import kotlin.math.min
 
 data class ProductionModelClass(
     val classIndex: Int,
@@ -396,6 +392,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         val prepared = prepareModelBitmap(bitmap, width, height)
         InferenceTrace.bitmap("model_input_letterbox", prepared.bitmap)
         val input = makeInputBuffer(prepared.bitmap, nchw)
+        R12RuntimeParityCapture.capture("classifier-input", inputShape, input.values)
 
         val outputTensor = interpreter.getOutputTensor(0)
         require(outputTensor.name() == FrozenClassifierTensorBinding.output(modelInfo.modelId, modelInfo.sha256, modelInfo.outputTensorName)) {
@@ -487,6 +484,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         output.rewind()
         val logits = FloatArray(count) { output.float }
         require(logits.all(Float::isFinite)) { "CLASSIFIER_OUTPUT_NON_FINITE" }
+        R12RuntimeParityCapture.capture("classifier-output", outputShape, logits)
         traceClassifierEvent("CLASSIFIER_OUTPUT_READ", inferenceId, modelIdentity, inferenceStartedAtMs)
         if (runtimeIdentity != null) {
             val receipt = RecognitionModelTensorReceipt(
@@ -579,27 +577,79 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
      * This method preserves the entire supplied bitmap, fits it inside the model square,
      * and pads with ImageNet-mean RGB so padding becomes ~0 after normalization.
      */
+    /** Runs an externally prepared R1.2 tensor through this production TensorFlow Lite interpreter. */
+    fun runR12ParityInputTensor(values: FloatArray): FloatArray {
+        val info = modelInfo
+        require(info.inputShape == listOf(1, 3, 224, 224) && info.outputShape == listOf(1, 15)) {
+            "R12_CLASSIFIER_MODEL_SCHEMA_INVALID"
+        }
+        require(values.size == info.inputShape.fold(1) { product, dimension -> product * dimension } && values.all(Float::isFinite)) {
+            "R12_CLASSIFIER_REFERENCE_TENSOR_INVALID"
+        }
+        val input = ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).also { buffer ->
+            buffer.asFloatBuffer().put(values)
+            buffer.rewind()
+        }
+        val outputTensor = interpreter.getOutputTensor(0)
+        val output = ByteBuffer.allocateDirect(outputTensor.numBytes()).order(ByteOrder.nativeOrder())
+        interpreter.run(input, output)
+        output.rewind()
+        return FloatArray(info.outputShape.last()) { output.float }.also { logits ->
+            require(logits.all(Float::isFinite)) { "R12_CLASSIFIER_REFERENCE_OUTPUT_NON_FINITE" }
+        }
+    }
+
+    /** Applies the Android production classifier preprocessing to a supplied RGB8 crop. */
+    fun prepareR12ParityTensorFromRgb(width: Int, height: Int, rgbBytes: ByteArray): FloatArray {
+        require(width > 0 && height > 0 && rgbBytes.size == width * height * 3) {
+            "R12_CLASSIFIER_REFERENCE_CROP_INVALID"
+        }
+        val source = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val argb = IntArray(width * height) { index ->
+                val offset = index * 3
+                Color.rgb(
+                    rgbBytes[offset].toInt() and 0xFF,
+                    rgbBytes[offset + 1].toInt() and 0xFF,
+                    rgbBytes[offset + 2].toInt() and 0xFF,
+                )
+            }
+            source.setPixels(argb, 0, width, 0, 0, width, height)
+            val prepared = prepareModelBitmap(source, 224, 224)
+            return try {
+                makeInputBuffer(prepared.bitmap, nchw = true).values.copyOf()
+            } finally {
+                if (!prepared.bitmap.isRecycled) prepared.bitmap.recycle()
+            }
+        } finally {
+            if (!source.isRecycled) source.recycle()
+        }
+    }
+
     private fun prepareModelBitmap(bitmap: Bitmap, width: Int, height: Int): PreparedBitmap {
         require(bitmap.width > 0 && bitmap.height > 0)
-        val scale = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
-        val drawWidth = bitmap.width * scale
-        val drawHeight = bitmap.height * scale
-        val left = (width - drawWidth) / 2f
-        val top = (height - drawHeight) / 2f
-
+        val fit = ClassifierLetterboxGeometry.centerFit(bitmap.width, bitmap.height, width, height)
+        val drawWidth = fit.drawWidth
+        val drawHeight = fit.drawHeight
+        val left = fit.left
+        val top = fit.top
+        val resized = PillowBilinearImageResizer.resize(bitmap, drawWidth, drawHeight)
+        val pixels = IntArray(width * height) { Color.rgb(PADDING_R, PADDING_G, PADDING_B) }
+        for (y in 0 until drawHeight) {
+            for (x in 0 until drawWidth) {
+                pixels[(top + y) * width + left + x] = resized[y * drawWidth + x]
+            }
+        }
         val prepared = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { out ->
-            val canvas = Canvas(out)
-            canvas.drawColor(Color.rgb(PADDING_R, PADDING_G, PADDING_B))
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(bitmap, null, RectF(left, top, left + drawWidth, top + drawHeight), paint)
+            out.setPixels(pixels, 0, width, 0, 0, width, height)
         }
         return PreparedBitmap(
             bitmap = prepared,
-            scale = scale,
-            drawWidth = drawWidth,
-            drawHeight = drawHeight,
-            padLeft = left,
-            padTop = top,
+            scale = fit.scale.toFloat(),
+            drawWidth = drawWidth.toFloat(),
+            drawHeight = drawHeight.toFloat(),
+            padLeft = left.toFloat(),
+            padTop = top.toFloat(),
         )
     }
 
@@ -729,7 +779,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         const val PRODUCTION_RELEASE_MODEL_FILE = "fish_classifier_v0_2.tflite"
         const val PRODUCTION_RELEASE_TAG = "mobile-model-v0.2"
         const val TFLITE_RUNTIME_VERSION = "2.16.1"
-        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB_IMAGENET_NORMALIZATION_V1"
+        const val CLASSIFIER_PREPROCESS_VERSION = "LETTERBOX_RGB8_PILLOW_BILINEAR_DOUBLE_CENTER_FIT_IMAGENET_NORMALIZATION_V2"
         const val CLASSIFIER_POSTPROCESS_VERSION = "SOFTMAX_CLASS_ORDER_V1"
         private const val LOG_TAG = "FishRecognitionEngine"
         private val inferenceSequence = AtomicLong(0L)

@@ -3,3 +3,5 @@
 # OrbGlyphVisualExecutionResources.load fail with VISUAL_RESOURCE_SHA_MISMATCH,
 # so these files must be stored and checked out byte-for-byte.
 waterlight-renderer/src/main/assets/transition_visual_execution/v1_1/*.json -text
+app/src/androidTest/assets/r1-2-ios-reference/*.rgb8 binary
+app/src/androidTest/assets/r1-2-ios-reference/*.f32le binary
