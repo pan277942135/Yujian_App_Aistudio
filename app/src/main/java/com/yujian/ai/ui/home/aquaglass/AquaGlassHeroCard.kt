@@ -77,7 +77,9 @@ internal fun AquaGlassHeroCard(
 
     var photoReady by remember(item.recordId) { mutableStateOf(false) }
     var sourceSize by remember(item.recordId) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var underBitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
+    var c1Bitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
+    var frameBound by remember(item.recordId) { mutableStateOf(false) }
+    var layerKey by remember(item.recordId) { mutableStateOf(0) }
     val underLayer: GraphicsLayer = rememberGraphicsLayer()
 
     val runtimeOptics = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -90,17 +92,59 @@ internal fun AquaGlassHeroCard(
         }
     }
 
-    // Frame-commit driven snapshot: wait for the recorded layer to actually contain the photo.
-    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null) {
-        if (cardPrograms == null) return@LaunchedEffect
+    // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
+    // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
+    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale) {
         if (!photoReady) {
-            underBitmap = null
+            c1Bitmap = null
+            frameBound = false
             return@LaunchedEffect
         }
-        // Two frames: the photo is composed in frame N, the layer is complete in frame N+1.
         withFrameNanos { }
         withFrameNanos { }
-        underBitmap = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+        val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+        if (c0 == null) {
+            c1Bitmap = null
+            frameBound = false
+            return@LaunchedEffect
+        }
+        val programs = cardPrograms
+        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            c1Bitmap = c0
+            frameBound = false
+            return@LaunchedEffect
+        }
+        val panelNow = layout.panelRectDp()
+        val origin = androidx.compose.ui.geometry.Offset(
+            with(density) { panelNow.left.dp.toPx() },
+            with(density) { panelNow.top.dp.toPx() },
+        )
+        val panelSize = Size(
+            with(density) { panelNow.width.dp.toPx() },
+            with(density) { panelNow.height.dp.toPx() },
+        )
+        val refractWave = with(density) {
+            (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+        val blurWave = with(density) {
+            (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+        val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
+        val c1 = result.c1
+        c1Bitmap = c1
+        frameBound = if (c1 != null) {
+            val frameRefract = with(density) {
+                (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+            }
+            programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+        } else {
+            false
+        }
+        layerKey++
+        android.util.Log.i(
+            "KF00AquaGlass",
+            "card_layers record=${item.recordId} c0=${c0.width}x${c0.height} wave=${result.wave.drawn}/${result.wave.reason} frameBound=$frameBound layerKey=$layerKey",
+        )
     }
 
     val panel = layout.panelRectDp()
@@ -189,10 +233,37 @@ internal fun AquaGlassHeroCard(
                 )
             }
 
-            // ---- wave information panel (shader XOR frozen fallback) ---------------------
-            val under = underBitmap
-            val waveShaderDrawn = cardPrograms != null && under != null
-            if (!waveShaderDrawn) {
+            // ---- wave + frame layers: C1 already contains exactly one wave output ----------
+            val c1 = c1Bitmap
+            if (c1 != null) {
+                Image(
+                    bitmap = c1.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().testTag("aqua-home-card-c1"),
+                    contentScale = ContentScale.FillBounds,
+                )
+                val drawFrameShader = frameBound && cardPrograms != null &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                if (drawFrameShader) {
+                    Canvas(Modifier.fillMaxSize().testTag("aqua-home-frame-shader")) {
+                        val ok = cardPrograms!!.drawFrame(this, Size(size.width, size.height))
+                        if (!ok) {
+                            // draw failed this frame: overlay the frozen RGBA frame instead of nothing
+                            maps.frameFallback?.let { fb -> drawFrozenMap(fb, size.width, size.height) }
+                        }
+                    }
+                } else {
+                    maps.frameFallback?.let { frame ->
+                        Image(
+                            bitmap = frame.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().testTag("aqua-home-frame-fallback"),
+                            contentScale = ContentScale.FillBounds,
+                        )
+                    }
+                }
+            } else {
+                // C0 not snapshotted yet: static frozen RGBA panel + frame (not ready fallback).
                 maps.waveFallback?.let { wave ->
                     Image(
                         bitmap = wave.asImageBitmap(),
@@ -204,36 +275,6 @@ internal fun AquaGlassHeroCard(
                         contentScale = ContentScale.FillBounds,
                     )
                 }
-            }
-            if (waveShaderDrawn && cardPrograms != null && under != null) {
-                val origin = with(density) {
-                    androidx.compose.ui.geometry.Offset(panel.left.dp.toPx(), panel.top.dp.toPx())
-                }
-                val panelSizePx = with(density) { Size(panel.width.dp.toPx(), panel.height.dp.toPx()) }
-                val refractPx = with(density) {
-                    (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-                }
-                val blurPx = with(density) {
-                    (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-                }
-                Canvas(Modifier.fillMaxSize().testTag("aqua-home-wave-shader")) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        cardPrograms.drawWave(
-                            scope = this,
-                            maps = maps,
-                            under = under,
-                            panelOriginPx = origin,
-                            panelSizePx = panelSizePx,
-                            refractPx = refractPx,
-                            blurPx = blurPx,
-                        )
-                    }
-                }
-            }
-
-            // ---- frame optics (shader XOR frozen fallback) -------------------------------
-            val frameShaderDrawn = cardPrograms != null && under != null
-            if (!frameShaderDrawn) {
                 maps.frameFallback?.let { frame ->
                     Image(
                         bitmap = frame.asImageBitmap(),
@@ -241,22 +282,6 @@ internal fun AquaGlassHeroCard(
                         modifier = Modifier.fillMaxSize().testTag("aqua-home-frame-fallback"),
                         contentScale = ContentScale.FillBounds,
                     )
-                }
-            }
-            if (frameShaderDrawn && cardPrograms != null && under != null) {
-                val refractPx = with(density) {
-                    (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-                }
-                Canvas(Modifier.fillMaxSize().testTag("aqua-home-frame-shader")) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        cardPrograms.drawFrame(
-                            scope = this,
-                            maps = maps,
-                            under = under,
-                            sizePx = Size(size.width, size.height),
-                            refractPx = refractPx,
-                        )
-                    }
                 }
             }
 

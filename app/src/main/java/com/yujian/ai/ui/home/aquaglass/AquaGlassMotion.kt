@@ -50,7 +50,7 @@ internal data class BubbleFrame(
     val visible: Boolean get() = fade > VISIBLE_ALPHA_GATE && radiusPx > 0.5f
 
     /** Fully transparent tail of the trajectory: still drawn, never counted as visible. */
-    val onScreen: Boolean get() = fade > 0.01f && radiusPx > 0.5f
+    val onScreen: Boolean get() = fade > 0f && radiusPx > 0.5f
 }
 
 internal val AquaGlassBubbles: List<BubbleRecord> = listOf(

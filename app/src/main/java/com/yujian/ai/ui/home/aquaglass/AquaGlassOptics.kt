@@ -2,7 +2,9 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.annotation.RequiresApi
@@ -15,19 +17,25 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 
 /**
- * Aqua Glass V2.2 optics: the four frozen AGSL programs plus their frozen RGBA fallbacks.
+ * Aqua Glass V2.2 optics — R2-01/R2-02.
  *
- * Every program is fed exactly the uniforms declared in `08_ANDROID_CONTRACT/shader_bindings_v22.json`:
- *  - background `aqua_glass_v22`: uField/uSun/uFlow/uNormals (+ uViewportPx, uDensity, uTime);
- *  - card frame `hero_optics_v22`: uUnder/uFrameMaterial/uFrameNormal/uFrameTint (+ uSize, uRefractPx);
- *  - wave panel `wave_frost_v22`: uUnder/uWaveMaterial/uWaveNormal/uWaveDepth (+ origin/size/refract/blur);
- *  - bubble `bubble_refraction_v22`: uBackground/uNormal/uMaterial/uTransmissionDark (+ centre/radius/refract/fade).
+ * Layer contract (frozen Android.md):
+ *   C0 = photo + blank-area fusion only (card-local, opaque)
+ *   C1 = C0 + wave panel inside its real polygon (uUnder for wave = C0)
+ *   C2 = frame (uUnder = C1, includes the wave panel — never re-samples C0)
+ *   text = drawn last, never enters any cache
  *
- * `uUnder` is the card's own composited under-layer (photo + band fusion), snapshotted once per
- * settled page through a Compose graphics layer. When a program cannot be created, the frozen RGBA
- * map is drawn instead and the capability reports `RASTER_FALLBACK` — never a silent claim of shader
- * evidence.
+ * Each layer reports its own outcome ([OpticsLayerResult]). A failed layer falls back to its
+ * frozen RGBA map for that frame only; the next frame retries the shader. No layer is drawn twice:
+ * the offscreen composer draws either the shader output or the fallback into C1, and the on-screen
+ * composition draws C1 + frame shader OR C1 + frame fallback — never both.
  */
+internal data class OpticsLayerResult(
+    val layer: String,
+    val drawn: Boolean,
+    val reason: String,
+)
+
 @RequiresApi(33)
 internal class AquaGlassBackgroundProgram(source: String) {
     private val shader = RuntimeShader(source)
@@ -56,7 +64,7 @@ internal class AquaGlassBackgroundProgram(source: String) {
         return true
     }
 
-    /** Draws one full-viewport background pass. Returns the shader for downstream samplers. */
+    /** Draws one full-viewport background pass and returns the shader for downstream samplers. */
     fun draw(scope: DrawScope, viewportPx: Size): Shader? {
         if (paint.shader == null) return null
         scope.drawIntoCanvas { canvas ->
@@ -106,12 +114,21 @@ internal class AquaGlassBubbleProgram(source: String) {
         }.getOrDefault(false)
     }
 
-    fun draw(scope: DrawScope, rect: androidx.compose.ui.geometry.Rect) {
+    fun draw(scope: DrawScope, rect: androidx.compose.ui.geometry.Rect): Boolean = runCatching {
         scope.drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, paint)
         }
-    }
+        true
+    }.getOrDefault(false)
 }
+
+/** Result of composing the card's optical layers offscreen (before text). */
+internal data class CardLayerResult(
+    /** C1: C0 + wave (shader or frozen fallback). Null only when there is no C0 at all. */
+    val c1: Bitmap?,
+    val wave: OpticsLayerResult,
+    val frameShaderReady: Boolean,
+)
 
 @RequiresApi(33)
 internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
@@ -120,54 +137,81 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
     private val wavePaint = Paint().apply { shader = waveShader; isAntiAlias = true }
     private val framePaint = Paint().apply { shader = frameShader; isAntiAlias = true }
 
-    fun drawWave(
-        scope: DrawScope,
+    /**
+     * C0 -> C1. The wave shader reads C0 as `uUnder` and only writes inside its own panel rect.
+     * If the wave shader cannot bind/draw, the frozen RGBA wave map is composited into C1 instead,
+     * so the frame layer always receives a C1 that contains the panel (shader or fallback).
+     */
+    fun composeWave(
+        c0: Bitmap,
         maps: AquaGlassFrozenMaps,
-        under: Bitmap,
         panelOriginPx: Offset,
         panelSizePx: Size,
         refractPx: Float,
         blurPx: Float,
-    ): Boolean = runCatching {
-        val material = maps.waveMaterial ?: return false
-        val normal = maps.waveNormal ?: return false
-        val depth = maps.waveDepth ?: return false
-        waveShader.setInputShader("uUnder", BitmapShader(under, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        waveShader.setInputShader("uWaveMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        waveShader.setInputShader("uWaveNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        waveShader.setInputShader("uWaveDepth", BitmapShader(depth, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
-        waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
-        waveShader.setFloatUniform("uRefractPx", refractPx)
-        waveShader.setFloatUniform("uBlurPx", blurPx)
-        scope.drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(
-                panelOriginPx.x,
-                panelOriginPx.y,
-                panelOriginPx.x + panelSizePx.width,
-                panelOriginPx.y + panelSizePx.height,
-                wavePaint,
-            )
-        }
-        true
-    }.getOrDefault(false)
+    ): CardLayerResult {
+        val c1 = runCatching { c0.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
+            ?: return CardLayerResult(null, OpticsLayerResult("wave", false, "C1_ALLOC_FAILED"), false)
+        val canvas = Canvas(c1)
+        val result = runCatching {
+            val material = maps.waveMaterial
+            val normal = maps.waveNormal
+            val depth = maps.waveDepth
+            if (material == null || normal == null || depth == null) {
+                OpticsLayerResult("wave", false, "WAVE_MAP_MISSING")
+            } else {
+                waveShader.setInputShader("uUnder", BitmapShader(c0, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveDepth", BitmapShader(depth, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+                waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+                waveShader.setFloatUniform("uRefractPx", refractPx)
+                waveShader.setFloatUniform("uBlurPx", blurPx)
+                canvas.drawRect(
+                    panelOriginPx.x,
+                    panelOriginPx.y,
+                    panelOriginPx.x + panelSizePx.width,
+                    panelOriginPx.y + panelSizePx.height,
+                    wavePaint,
+                )
+                OpticsLayerResult("wave", true, "SHADER")
+            }
+        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}") }
 
-    fun drawFrame(
-        scope: DrawScope,
-        maps: AquaGlassFrozenMaps,
-        under: Bitmap,
-        sizePx: Size,
-        refractPx: Float,
-    ): Boolean = runCatching {
+        if (!result.drawn) {
+            // Single fallback draw into C1 — the shader path did not draw anything this frame.
+            maps.waveFallback?.let { fallback ->
+                runCatching {
+                    val dst = Rect(
+                        panelOriginPx.x.toInt(),
+                        panelOriginPx.y.toInt(),
+                        (panelOriginPx.x + panelSizePx.width).toInt(),
+                        (panelOriginPx.y + panelSizePx.height).toInt(),
+                    )
+                    canvas.drawBitmap(fallback, null, dst, null)
+                }
+            }
+        }
+        return CardLayerResult(c1, result, frameShaderReady = true)
+    }
+
+    /** Builds and binds the frame shader against C1. Returns null when binding fails. */
+    fun prepareFrame(maps: AquaGlassFrozenMaps, c1: Bitmap, sizePx: Size, refractPx: Float): Boolean = runCatching {
         val material = maps.frameMaterial ?: return false
         val normal = maps.frameNormal ?: return false
         val tint = maps.frameTint ?: return false
-        frameShader.setInputShader("uUnder", BitmapShader(under, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        frameShader.setInputShader("uUnder", BitmapShader(c1, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         frameShader.setInputShader("uFrameMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         frameShader.setInputShader("uFrameNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         frameShader.setInputShader("uFrameTint", BitmapShader(tint, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         frameShader.setFloatUniform("uSize", sizePx.width, sizePx.height)
         frameShader.setFloatUniform("uRefractPx", refractPx)
+        true
+    }.getOrDefault(false)
+
+    /** Draws the frame over C1 once; returns false on any failure so the caller can fall back. */
+    fun drawFrame(scope: DrawScope, sizePx: Size): Boolean = runCatching {
         scope.drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)
         }

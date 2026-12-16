@@ -166,26 +166,56 @@ internal fun solveAquaGlassLayout(
     val labelToArtBottom = px(AquaGlassReference.CTA_LABEL_BOTTOM_PX - AquaGlassReference.CTA_ART_TOP_PX)
     val artH = px(AquaGlassReference.CTA_ART_H_PX)
     val artW = px(AquaGlassReference.CTA_ART_W_PX)
-    val ctaBottom = minOf(px(AquaGlassReference.CTA_LABEL_BOTTOM_PX) + dy, bottomLimit)
+    val ctaCenterX = viewportWidthDp / 2f
+    val ctaOptical = px(AquaGlassReference.CTA_OPTICAL_W_PX)
+    val rawCtaBottom = px(AquaGlassReference.CTA_LABEL_BOTTOM_PX) + dy
+    val ctaBottomClamped = rawCtaBottom > bottomLimit + 0.5f
+    val heroTop = px(AquaGlassReference.HERO_TOP_PX) + dy
+    val pagerToCtaGap = px(AquaGlassReference.CTA_ART_TOP_PX - AquaGlassReference.PAGER_CENTER_Y_PX)
+    val heroToPagerGap = px(AquaGlassReference.PAGER_CENTER_Y_PX - 1385f)
+    val nominalHeroW = px(AquaGlassReference.HERO_W_PX)
+    val nominalHeroH = nominalHeroW / AquaGlassReference.HERO_RATIO
+
+    // First pass: the fixed (viewport-anchored) arrangement decides whether SCROLL is needed.
+    fun solveHero(clamped: Boolean): Pair<Float, Boolean> {
+        val ctaB = if (clamped) minOf(rawCtaBottom, bottomLimit) else rawCtaBottom
+        val ctaT = ctaB - labelToArtBottom
+        val pC = ctaT - pagerToCtaGap
+        val limit = pC - heroToPagerGap - 2f
+        val avail = (limit - heroTop).coerceAtLeast(0f)
+        val rawScale = if (nominalHeroH <= 0f) 1f else avail / nominalHeroH
+        val solvedHeroW = inheritedHeroWidthDp
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.coerceAtMost(viewportWidthDp)
+        val scale = when {
+            solvedHeroW != null -> (solvedHeroW / nominalHeroW).coerceIn(0.5f, 1.2f)
+            rawScale >= HERO_FIT_EPSILON -> 1f
+            rawScale >= MIN_HERO_SCALE -> rawScale
+            else -> 1f
+        }
+        val overflows = solvedHeroW != null && heroTop + nominalHeroH * scale > limit + 0.5f
+        return scale to (overflows || rawScale < HERO_FIT_EPSILON)
+    }
+    val firstPass = solveHero(clamped = true)
+    val inheritedFits = inheritedHeroWidthDp != null &&
+        heroTop + nominalHeroH * firstPass.first <= bottomLimit + pagerToCtaGap + heroToPagerGap + 0.5f
+    val scrollRequired = inheritedScrollRequired ||
+        fontScale >= SCROLL_FONT_SCALE ||
+        ctaBottomClamped ||
+        firstPass.second
+    // SCROLL: content coordinates top-down — hero bottom -> gap -> pager -> gap -> CTA. The CTA is
+    // never pinned to the viewport bottom in this mode (R2-08).
+    val ctaBottom = if (scrollRequired) rawCtaBottom else minOf(rawCtaBottom, bottomLimit)
     val ctaTop = ctaBottom - labelToArtBottom
     val ctaLabelBaseline = ctaBottom - px(AquaGlassReference.CTA_LABEL_BOTTOM_PX - AquaGlassReference.CTA_LABEL_BASELINE_PX)
-    val ctaCenterX = viewportWidthDp / 2f
     val ctaArt = AquaGlassBox(
         left = ctaCenterX - artW / 2f,
         top = ctaTop,
         right = ctaCenterX + artW / 2f,
         bottom = ctaTop + artH,
     )
-    val ctaOptical = px(AquaGlassReference.CTA_OPTICAL_W_PX)
-
-    // ---- hero ---------------------------------------------------------------
-    val heroTop = px(AquaGlassReference.HERO_TOP_PX) + dy
-    val pagerToCtaGap = px(AquaGlassReference.CTA_ART_TOP_PX - AquaGlassReference.PAGER_CENTER_Y_PX)
     val pagerCenter = ctaTop - pagerToCtaGap
-    // master gap between the hero card bottom (1385 px) and the pager centre (1429 px)
-    val heroBottomLimit = pagerCenter - px(AquaGlassReference.PAGER_CENTER_Y_PX - 1385f) - 2f
-    val nominalHeroW = px(AquaGlassReference.HERO_W_PX)
-    val nominalHeroH = nominalHeroW / AquaGlassReference.HERO_RATIO
+    val heroBottomLimit = pagerCenter - heroToPagerGap - 2f
     val availableHeroH = (heroBottomLimit - heroTop).coerceAtLeast(0f)
     val solvedHeroW = inheritedHeroWidthDp
         ?.takeIf { it.isFinite() && it > 0f }
@@ -197,12 +227,6 @@ internal fun solveAquaGlassLayout(
         rawHeroScale >= MIN_HERO_SCALE -> rawHeroScale
         else -> 1f
     }
-    val heroOverflowsAnchors = solvedHeroW != null &&
-        heroTop + nominalHeroH * heroScale > heroBottomLimit + 0.5f
-    val scrollRequired = inheritedScrollRequired ||
-        heroOverflowsAnchors ||
-        rawHeroScale < HERO_FIT_EPSILON ||
-        fontScale >= SCROLL_FONT_SCALE
     val heroW = nominalHeroW * heroScale
     val heroH = nominalHeroH * heroScale
     val heroLeft = (viewportWidthDp - heroW) / 2f
@@ -221,7 +245,7 @@ internal fun solveAquaGlassLayout(
     // SCROLL must expose the *whole* content: the height is the lowest real element, not the
     // clamped CTA bottom (that clamp is exactly why the button could sit outside the scroll range).
     val contentHeight = if (scrollRequired) {
-        maxOf(ctaBottom, heroTop + nominalHeroH * heroScale) + safeBottom + 8f
+        maxOf(ctaBottom + safeBottom + BOTTOM_BREATHING_DP, heroTop + nominalHeroH * heroScale) + 0f
     } else {
         viewportHeightDp
     }

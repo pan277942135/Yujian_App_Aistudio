@@ -116,8 +116,14 @@ internal fun AquaGlassHomeContent(
         val inherited = remember(viewportWidthDp, viewportHeightDp, verticalInsets, selection.items.size, density.fontScale) {
             resolveResolvedHomeGeometry(
                 availableWidthDp = viewportWidthDp,
+                // R2-08: reserved chrome is derived from the frozen anchor proportions, not a
+                // hard-coded 200dp: top chrome ends at ALBUM_ROW_BOTTOM_PX, bottom chrome starts
+                // at the master hero bottom (1385 ref px).
                 availableCardHeightDp = (viewportHeightDp - verticalInsets.calculateTopPadding().value -
-                    verticalInsets.calculateBottomPadding().value - 200f).coerceAtLeast(160f),
+                    verticalInsets.calculateBottomPadding().value -
+                    (AquaGlassReference.ALBUM_ROW_BOTTOM_PX +
+                        (AquaGlassReference.CANVAS_H_PX - 1385f)) *
+                    (viewportWidthDp / AquaGlassReference.CANVAS_W_PX)).coerceAtLeast(160f),
                 maxCardWidthDp = viewportWidthDp * AquaGlassReference.HERO_WIDTH_FRACTION,
                 maxCardHeightDp = viewportHeightDp * 0.5f,
                 minReadableCardHeightDp = 240f,
@@ -134,7 +140,10 @@ internal fun AquaGlassHomeContent(
                 safeTopDp = verticalInsets.calculateTopPadding().value,
                 safeBottomDp = verticalInsets.calculateBottomPadding().value,
                 fontScale = density.fontScale,
-                horizontalSafeInsetDp = 0f,
+                horizontalSafeInsetDp = maxOf(
+                    verticalInsets.calculateLeftPadding(layoutDirection).value,
+                    verticalInsets.calculateRightPadding(layoutDirection).value,
+                ),
                 inheritedHeroWidthDp = inherited.cardWidthDp,
                 inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
             )
@@ -455,26 +464,41 @@ private fun AquaGlassAlbumPager(
 @Composable
 private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIndex: Int) {
     if (pageCount <= 1) return
-    val dots = min(pageCount, 5)
-    val totalWidth = (dots - 1) * layout.pagerDotGapDp
+    val maxVisible = 8
+    // R2-05: 2..8 pages show every dot; a narrow deep pager slides a 5-dot window that follows
+    // the settled page so exactly one dot is always selected.
+    val window = if (pageCount <= maxVisible) 0..(pageCount - 1) else {
+        val half = 2
+        val start = (activeIndex - half).coerceIn(0, pageCount - 5)
+        start..(start + 4)
+    }
+    val dots = window.count()
+    val d = layout.pagerDotSizeDp
+    val pitch = layout.pagerDotGapDp
+    val groupWidth = (dots - 1) * pitch + d
+    val startX = layout.viewportWidthDp / 2f - groupWidth / 2f
+    val top = layout.pagerCenterYDp - layout.heroTopDp - d / 2f
     Box(
         modifier = Modifier
-            .offset(
-                ((layout.viewportWidthDp - totalWidth) / 2f).dp,
-                (layout.pagerCenterYDp - layout.heroTopDp - layout.pagerDotSizeDp / 2f).dp,
-            )
-            .size(totalWidth.dp + layout.pagerDotSizeDp.dp, layout.pagerDotSizeDp.dp)
+            .offset(startX.dp, top.dp)
+            .size(groupWidth.dp, d.dp)
             .testTag("aqua-home-pager-dots"),
     ) {
-        repeat(dots) { index ->
+        var visibleIndex = 0
+        window.forEach { index ->
+            val isActive = index == activeIndex.coerceIn(0, pageCount - 1)
             Box(
                 modifier = Modifier
-                    .offset((index * layout.pagerDotGapDp).dp, 0.dp)
-                    .size(layout.pagerDotSizeDp.dp)
+                    .offset((visibleIndex * pitch).dp, 0.dp)
+                    .size(d.dp)
                     .clip(CircleShape)
-                    .background(if (index == activeIndex) Color(0xCC0A565A) else Color(0x4D0A565A))
-                    .testTag(if (index == activeIndex) "aqua-home-dot-active" else "aqua-home-dot-$index"),
+                    .background(
+                        if (isActive) AquaGlassReference.PAGER_DOT_ACTIVE_COLOR
+                        else AquaGlassReference.PAGER_DOT_INACTIVE_COLOR,
+                    )
+                    .testTag(if (isActive) "aqua-home-dot-active" else "aqua-home-dot-$index"),
             )
+            visibleIndex++
         }
     }
 }
@@ -574,7 +598,8 @@ private fun AquaGlassBackdrop(
         val sceneScale = aquaGlassSceneScale(viewport.width)
         AquaGlassBubbles.forEach { record ->
             val frame = bubbleFrameAt(record, time, density.density, sceneScale)
-            if (!frame.visible) return@forEach
+            // R2-04: draw on the continuous fade (onScreen), not the visibility acceptance gate.
+            if (!frame.onScreen) return@forEach
             val program = bubblePrograms[record.depth]
             if (program != null && backgroundShader != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

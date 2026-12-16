@@ -141,8 +141,16 @@ class AquaGlassLayoutTest {
     fun `bottom anchored chrome never crosses the navigation inset`() {
         for (h in listOf(640f, 700f, 800f, 869f, 915f)) {
             val l = layout(360f, h)
-            assertTrue("h=$h cta bottom ${l.ctaArt.bottom}", l.ctaArt.bottom <= h - l.safeBottomDp + 0.5f)
-            assertTrue("h=$h label ${l.ctaLabelBaselineYDp}", l.ctaLabelBaselineYDp <= h - l.safeBottomDp + 0.5f)
+            if (l.policy == AquaGlassScrollPolicy.SCROLL) {
+                // R2-08: in SCROLL the CTA sits in content coordinates below the pager and is
+                // fully reachable inside contentHeight (never pinned over the hero).
+                assertTrue("h=$h cta bottom ${l.ctaArt.bottom}", l.ctaArt.bottom <= l.contentHeightDp + 0.5f)
+                assertTrue("h=$h label ${l.ctaLabelBaselineYDp}", l.ctaLabelBaselineYDp <= l.contentHeightDp + 0.5f)
+                assertTrue("h=$h hero<=pager", l.heroTopDp + l.heroHeightDp <= l.pagerCenterYDp)
+            } else {
+                assertTrue("h=$h cta bottom ${l.ctaArt.bottom}", l.ctaArt.bottom <= h - l.safeBottomDp + 0.5f)
+                assertTrue("h=$h label ${l.ctaLabelBaselineYDp}", l.ctaLabelBaselineYDp <= h - l.safeBottomDp + 0.5f)
+            }
         }
     }
 

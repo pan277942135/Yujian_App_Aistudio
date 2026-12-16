@@ -170,8 +170,10 @@ internal fun rememberAquaGlassFrozenMaps(): AquaGlassFrozenMaps {
             brandStroke = decodeFrozenBitmap(context, AquaGlassAssets.brandStroke),
             cardShadow = decodeFrozenBitmap(context, AquaGlassAssets.cardShadow),
             cardBloom = decodeFrozenBitmap(context, AquaGlassAssets.cardBloom),
-            ctaCrystal = decodeFrozenBitmap(context, AquaGlassAssets.ctaCrystal),
-            ctaHighlight = decodeFrozenBitmap(context, AquaGlassAssets.ctaHighlight),
+            // R2-07: the V2.2 home uses HomeCameraButton + AIOrbCore; the frozen ctaCrystal /
+            // ctaHighlight maps are not decoded here (files stay in the asset manifest).
+            ctaCrystal = null,
+            ctaHighlight = null,
             fieldRgb = decodeFrozenBitmap(context, AquaGlassAssets.field),
             sunRgb = decodeFrozenBitmap(context, AquaGlassAssets.sun),
             flowNormal = decodeFrozenBitmap(context, AquaGlassAssets.flowNormal),

@@ -85,8 +85,8 @@ internal object AquaGlassReference {
 
     // ---- pager / cta --------------------------------------------------------
     const val PAGER_CENTER_Y_PX = 1429f
-    const val PAGER_DOT_SIZE_PX = 12f
-    const val PAGER_DOT_GAP_PX = 30f
+    const val PAGER_DOT_SIZE_PX = 17.5f
+    const val PAGER_DOT_GAP_PX = 42f
     const val CTA_ART_LEFT_PX = 307f
     const val CTA_ART_TOP_PX = 1470f
     const val CTA_ART_W_PX = 228f
@@ -148,4 +148,8 @@ internal object AquaGlassReference {
     /** Visual order of the card layers; text is always drawn last (contract 08/Android.md). */
     const val LAYER_ORDER =
         "bloom>shadow>photo>wave_panel>frame_optics>info_text"
+
+/** R2-05 pager dot colours: selected solid deep teal, unselected ice white. */
+val PAGER_DOT_ACTIVE_COLOR = Color(0xFF077978)
+val PAGER_DOT_INACTIVE_COLOR = Color(0xFFE7FBFB)
 }
