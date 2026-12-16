@@ -75,6 +75,10 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultStableRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultStableRenderContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionNamePresentationMode
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultDeliveryOutcome
 import com.yujian.ai.ui.recognition.reveal.RecognitionFramePresentedReceipt
 import com.yujian.ai.ui.recognition.reveal.RECOGNITION_RESULT_HANDOFF_EVENT_CONSUMER
 import com.yujian.ai.ui.recognition.reveal.RECOGNITION_RESULT_HANDOFF_EVENT_PRODUCER
@@ -212,6 +216,12 @@ fun RecognitionResultScreen(
     var resultStableRenderReceipt by remember(revealHandoff?.key) {
         mutableStateOf<RecognitionResultStableRenderReceipt?>(null)
     }
+    var nativeNameRenderReceipt by remember(revealHandoff?.key) {
+        mutableStateOf<RecognitionNativeNameRenderReceipt?>(null)
+    }
+    var businessStableRenderReceipt by remember(revealHandoff?.key) {
+        mutableStateOf<RecognitionBusinessResultStableReceipt?>(null)
+    }
     var glyphReadinessState by remember(revealHandoff?.key) {
         mutableStateOf(resultSnapshot?.handoffState?.glyphReadiness ?: RecognitionGlyphReadiness())
     }
@@ -220,6 +230,8 @@ fun RecognitionResultScreen(
     val resultInfoReceiptInFlight = remember(revealHandoff?.key) { AtomicBoolean(false) }
     val resultStableDrawPassSequence = remember(revealHandoff?.key) { AtomicLong(0L) }
     val resultStableReceiptInFlight = remember(revealHandoff?.key) { AtomicBoolean(false) }
+    val businessStableReceiptInFlight = remember(revealHandoff?.key) { AtomicBoolean(false) }
+    val businessStableDrawPassSequence = remember(revealHandoff?.key) { AtomicLong(0L) }
     var diagnosticUserPaused by remember(revealHandoff?.key) { mutableStateOf(false) }
     val resultFirstPresentedAtMs = remember(image?.imageId) { mutableStateOf<Long?>(null) }
     val revealStartAllowed = remember(image?.imageId) { mutableStateOf(false) }
@@ -385,6 +397,8 @@ fun RecognitionResultScreen(
     }
     // Production handoffs carry the one completed Classifier × MagicTouch decision.
     // Older isolated Result previews without that field keep their existing preview behavior.
+    val nativeNameFallbackActive = diagnosticPlaybackController?.nativeNameFallbackRequired() == true ||
+        resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
     val revealRuntime = RecognitionResultRevealCoordinator(
         RecognitionResultRevealCoordinatorInput(
             image = image,
@@ -423,6 +437,9 @@ fun RecognitionResultScreen(
             onRevealStartAllowed = { revealStartAllowed.value = it },
             diagnosticNowMs = diagnosticNowMs,
             glyphReadinessState = glyphReadinessState,
+            nativeNameFallbackActive = nativeNameFallbackActive,
+            nativeNameRenderReceipt = nativeNameRenderReceipt,
+            businessStableRenderReceipt = businessStableRenderReceipt,
             selectedSpeciesKey = selectedKey,
             selectedSpeciesName = selectedName,
             onGlyphReadinessChanged = { glyphReadinessState = it },
@@ -647,6 +664,49 @@ fun RecognitionResultScreen(
                     resultStableReceiptInFlight.set(false)
                 }
             }
+            val frame = latestEvidenceResultFrame.value
+            val nativeBusinessPrerequisites = resultSnapshot?.handoffState?.namePresentationMode ==
+                RecognitionNamePresentationMode.NATIVE_TEXT &&
+                ResultHandoffSubstage.RESULT_INFO_ARRIVAL in resultSnapshot.handoffState.completedSubstages
+            if (frame?.stage == RecognitionSceneStage.RESIDUE_SETTLE && nativeBusinessPrerequisites &&
+                revealFrameState.value.photoProgress >= .999f && resultInfoEntranceProgress >= .999f &&
+                resultInteractionsEnabled && !saveBusy && resultGeometryVersion > 0L &&
+                businessStableRenderReceipt?.geometryVersion != resultGeometryVersion &&
+                businessStableReceiptInFlight.compareAndSet(false, true)
+            ) {
+                val receipt = RecognitionBusinessResultStableReceipt(
+                    identity = resultSceneIdentity,
+                    resultIdentity = prediction.top1.speciesKey,
+                    geometryVersion = resultGeometryVersion,
+                    photoProgress = revealFrameState.value.photoProgress,
+                    resultInfoProgress = resultInfoEntranceProgress,
+                    layoutWidthPx = size.width.toInt(),
+                    layoutHeightPx = size.height.toInt(),
+                    contentDrawn = true,
+                    formInteractive = resultInteractionsEnabled && !saveBusy,
+                    drawPassSequence = businessStableDrawPassSequence.incrementAndGet(),
+                )
+                resultFrameHandler.post {
+                    if (latestEvidenceResultFrame.value?.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                        resultSnapshot?.key == revealHandoff?.key &&
+                        resultSnapshot.resultDataReady && resultInteractionsEnabled && !saveBusy
+                    ) {
+                        businessStableRenderReceipt = receipt
+                        recognitionEvidenceRecorder?.recordResultInfoEntranceCheckpoint(
+                            checkpoint = "DEGRADED_RESULT_SCENE_DRAW_RECEIPT_READY",
+                            identity = receipt.identity,
+                            resultIdentity = receipt.resultIdentity,
+                            stage = RecognitionSceneStage.RESIDUE_SETTLE,
+                            stageProgress = frame.stageProgress,
+                            entranceProgress = receipt.resultInfoProgress,
+                            geometryVersion = receipt.geometryVersion,
+                            drawPassSequence = receipt.drawPassSequence,
+                            renderStatus = "BUSINESS_RESULT_DRAWN_AND_INTERACTIVE",
+                        )
+                    }
+                    businessStableReceiptInFlight.set(false)
+                }
+            }
             val evidenceFrame = latestEvidenceResultFrame.value
             if (evidenceFrame != null) {
                 recognitionEvidenceRecorder?.onDrawSubmitted(
@@ -802,6 +862,7 @@ fun RecognitionResultScreen(
                     prediction = prediction,
                     resultSnapshot = resultSnapshot,
                     glyphReadinessState = glyphReadinessState,
+                    nativeNameFallbackActive = revealRuntime.nativeNameFallbackActive,
                     diagnosticPlaybackController = diagnosticPlaybackController,
                     selectedKey = selectedKey,
                     selectedName = selectedName,
@@ -882,6 +943,12 @@ fun RecognitionResultScreen(
                 decisionContent = RecognitionResultDecisionContentActions(
                     onTitleBounds = { revealTitleBounds = it },
                     onGlyphReadinessChanged = { glyphReadinessState = it },
+                    onNativeNamePresented = { receipt ->
+                        val expectedName = com.yujian.ai.ui.recognition.result.resultSpeciesDisplayName(prediction.top1.speciesName)
+                        if (receipt.identity == resultSceneIdentity && receipt.speciesKey == prediction.top1.speciesKey &&
+                            receipt.speciesName == expectedName && receipt.geometryVersion == resultGeometryVersion
+                        ) nativeNameRenderReceipt = receipt
+                    },
                     onSelectCandidate = { candidate ->
                         selectedKey = candidate.speciesKey
                         selectedName = candidate.speciesName

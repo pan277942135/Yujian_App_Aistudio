@@ -1,4 +1,4 @@
-name: MagicTouch Production V1.4 APK
+name: MagicTouch Production V1.5 APK
 
 on:
   push:
@@ -11,10 +11,12 @@ on:
       - "recognition-domain/**"
       - "recognition-runtime/**"
       - "recognition-ui/**"
+      - "recognition-result-components/**"
       - "recognition-result-ui/**"
       - "waterlight-renderer/**"
       - "scripts/**"
       - "build-support/magictouch-assets/**"
+      - "build-support/water-world-v21-source/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle/**"
@@ -25,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: magictouch-production-v14-${{ github.ref }}-${{ github.sha }}
+  group: magictouch-production-v15-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 env:
@@ -75,6 +77,11 @@ jobs:
       - name: Verify classifier tensor binding
         run: python3 scripts/verify_classifier_tensor_binding.py
 
+      - name: Verify frozen Water World V2.1 visual assets
+        run: >-
+          python3 scripts/verify_water_world_visual_assets.py
+          --report build/magictouch-production-v15/water-world-visual-assets-source.json
+
       - name: Scan active production source for SlimSAM
         shell: bash
         run: |
@@ -107,11 +114,14 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Run unit tests, lint, and compile Android tests
+        id: verification
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
           export YUJIAN_AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           test -x "$YUJIAN_AAPT2"
+          mkdir -p build/magictouch-production-v15
           gradle \
             :recognition-domain:test \
             :recognition-runtime:test \
@@ -125,7 +135,29 @@ jobs:
             :app:lintDebug \
             :app:compileDebugAndroidTestKotlin \
             -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" \
-            --console=plain --stacktrace --no-daemon --max-workers=2
+            --console=plain --stacktrace --no-daemon --max-workers=2 \
+            2>&1 | tee build/magictouch-production-v15/gradle-verification.log
+
+      - name: Summarize JVM test suites and reject empty critical suites
+        id: test_summary
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/summarize_magictouch_v15_test_results.py \
+            --root . \
+            --gradle-log build/magictouch-production-v15/gradle-verification.log \
+            --report build/magictouch-production-v15/test-summary.json
+
+      - name: Enforce test, Lint, and AndroidTest compile result
+        if: always()
+        env:
+          VERIFICATION_OUTCOME: ${{ steps.verification.outcome }}
+          TEST_SUMMARY_OUTCOME: ${{ steps.test_summary.outcome }}
+        run: |
+          set -euo pipefail
+          test "$VERIFICATION_OUTCOME" = success
+          test "$TEST_SUMMARY_OUTCOME" = success
 
       - name: Build exact-source Debug APK
         shell: bash
@@ -148,22 +180,28 @@ jobs:
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
             --native-report build/magictouch-production-v12/arm64-native-libraries.txt \
             --verification-report build/magictouch-production-v12/apk-verification.json
+          python3 scripts/verify_water_world_visual_assets.py \
+            --apk "$apk" \
+            --report build/magictouch-production-v15/water-world-visual-assets-apk.json
 
       - name: Stage exact APK and provenance
         id: artifact
         shell: bash
         run: |
           set -euo pipefail
-          out=build/magictouch-production-v12-apk
+          out=build/magictouch-production-v15-apk
           mkdir -p "$out"
           cp app/build/outputs/apk/debug/app-debug.apk "$out/"
           cp build/magictouch-production-v12/arm64-native-libraries.txt "$out/"
           cp build/magictouch-production-v12/apk-verification.json "$out/"
+          cp build/magictouch-production-v15/test-summary.json "$out/"
+          cp build/magictouch-production-v15/test-summary.md "$out/"
+          cp build/magictouch-production-v15/water-world-visual-assets-source.json "$out/"
+          cp build/magictouch-production-v15/water-world-visual-assets-apk.json "$out/"
           python3 - "$SOURCE_SHA" "$out/source-provenance.json" <<'PY'
           import hashlib, json, os, pathlib, sys
           source_sha, destination = sys.argv[1:]
-          root = pathlib.Path('build/magictouch-production-v12-apk')
-          apk = (root / 'app-debug.apk').read_bytes()
+          apk = pathlib.Path('app/build/outputs/apk/debug/app-debug.apk').read_bytes()
           pathlib.Path(destination).write_text(json.dumps({
               'source_sha': source_sha,
               'branch': os.environ.get('GITHUB_REF_NAME'),
@@ -176,7 +214,9 @@ jobs:
           }, indent=2) + '\n')
           PY
           (cd "$out" && sha256sum app-debug.apk \
-            arm64-native-libraries.txt apk-verification.json source-provenance.json > SHA256SUMS)
+            arm64-native-libraries.txt apk-verification.json \
+            test-summary.json test-summary.md water-world-visual-assets-source.json \
+            water-world-visual-assets-apk.json source-provenance.json > SHA256SUMS)
           apk_sha="$(sha256sum "$out/app-debug.apk" | cut -d' ' -f1)"
           apk_bytes="$(stat -c '%s' "$out/app-debug.apk")"
           echo "apk_sha=$apk_sha" >> "$GITHUB_OUTPUT"
@@ -184,14 +224,14 @@ jobs:
           {
             echo "APK_SHA256=$apk_sha"
             echo "APK_BYTES=$apk_bytes"
-            echo "ARTIFACT=MagicTouch-Production-V1.4-APK-$SOURCE_SHA"
+            echo "ARTIFACT=MagicTouch-Production-V1.5-APK-$SOURCE_SHA"
             echo "Huawei device acceptance and six-second performance are not verified by this hosted build."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload final APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MagicTouch-Production-V1.4-APK-${{ steps.source.outputs.sha }}
-          path: build/magictouch-production-v12-apk
+          name: MagicTouch-Production-V1.5-APK-${{ steps.source.outputs.sha }}
+          path: build/magictouch-production-v15-apk
           if-no-files-found: error
           retention-days: 60

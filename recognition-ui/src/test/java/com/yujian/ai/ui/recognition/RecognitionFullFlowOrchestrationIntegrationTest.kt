@@ -28,11 +28,15 @@ import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExporter
 import com.yujian.ai.ui.recognition.reveal.RECOGNITION_RESULT_HANDOFF_EVENT_PRODUCER
 import com.yujian.ai.ui.recognition.reveal.RecognitionFishPathSnapshotBindingState
 import com.yujian.ai.ui.recognition.reveal.RecognitionFramePresentedReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphBounds
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphDrawReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphPathDescriptor
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionNamePresentationMode
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultDeliveryOutcome
 import com.yujian.ai.ui.recognition.reveal.RecognitionHandoffTransactionStatus
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionProcessingPhotoSnapshot
@@ -53,6 +57,7 @@ import com.yujian.ai.ui.waterlight.core.RecognitionFishGoldRenderReceipt
 import com.yujian.ai.ui.waterlight.core.RecognitionFishPathSnapshot
 import com.yujian.ai.ui.waterlight.core.RecognitionGateDeadlinePolicyV1
 import com.yujian.ai.ui.waterlight.core.RecognitionGateDeadlineTracker
+import com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind
 import com.yujian.ai.ui.waterlight.core.RecognitionGateId
 import com.yujian.ai.ui.waterlight.core.RecognitionGateIdentity
 import com.yujian.ai.ui.waterlight.core.RecognitionGateProducerEvent
@@ -856,6 +861,171 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     }
 
     @Test
+    fun softGlyphFailureCompletesInteractiveBusinessResultWithoutClaimingFullReveal() {
+        val h = TestHarness(attemptId = "attempt-native-result")
+        h.startSessionAndCommitPhotoFirstFrame()
+        val photo = h.bindProcessingGeometryAndOrbAnchor()
+        val result = h.productionResult(speciesKey = "grass_carp", speciesName = "草鱼", confidence = .94f)
+        val fishPath = h.commitModelsAndBindFishPath(photo, result)
+        val handoff = h.store.completeAttempt(h.key, result, true, null, h.nowMs)!!
+        val committed = requireNotNull(h.store.snapshot?.committedResultSnapshot)
+        assertTrue(h.store.requestResultNavigation(h.key, h.nowMs + 10L))
+        assertTrue(h.store.markResultAttached(h.key, h.nowMs + 20L))
+        assertTrue(h.store.claimPlayback(h.key))
+        assertTrue(h.store.startPlayback(h.key))
+
+        h.nowMs += 100L
+        h.controller.setResultGeometryState(SceneGeometryState.READY, h.nowMs, h.sceneIdentity, setOf(h.geometryVersion))
+        h.controller.beginStepPreview(RecognitionSceneStage.SPECIES_NAME_REVEAL, h.nowMs)
+        val failureCode = "GLYPH_REVEAL_NAME_STABLE_TIMEOUT"
+        assertFalse(h.controller.onGateFailure(
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            failureCode,
+            h.nowMs + 1L,
+            RecognitionGateFailureKind.SOFT_TIMEOUT,
+        ))
+        assertTrue(h.controller.nativeNameFallbackRequired())
+
+        val nativeFrame = RecognitionFramePresentedReceipt(
+            identity = h.sceneIdentity,
+            snapshotId = null,
+            snapshotContentHash = null,
+            renderer = RecognitionNativeNameRenderReceipt.RENDERER,
+            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            checkpointId = RecognitionNativeNameRenderReceipt.CHECKPOINT_ID,
+            frameSequence = 51L,
+            geometryVersion = h.geometryVersion,
+            drawPassSequence = 51L,
+            presentFenceSignalTimeNanos = (h.nowMs + 2L) * 1_000_000L,
+            observedAtUptimeMs = h.nowMs + 2L,
+        )
+        val nativeNameReceipt = RecognitionNativeNameRenderReceipt(
+            identity = h.sceneIdentity,
+            speciesKey = "grass_carp",
+            speciesName = "草鱼",
+            geometryVersion = h.geometryVersion,
+            widthPx = 480,
+            heightPx = 88,
+            drawPassSequence = 51L,
+            framePresentedReceipt = nativeFrame,
+        )
+        val resultIdentity = requireNotNull(handoff.resultIdentity)
+        fun nativeEvent(
+            stage: RecognitionSceneStage,
+            substage: ResultHandoffSubstage,
+            seq: Long,
+            infoReceipt: RecognitionResultInfoRenderReceipt? = null,
+            businessReceipt: RecognitionBusinessResultStableReceipt? = null,
+        ) = buildHandoffEvent(
+            h = h,
+            stage = stage,
+            substage = substage,
+            seq = seq,
+            resultIdentity = resultIdentity,
+            fishPath = fishPath,
+            infoReceipt = infoReceipt,
+        ).copy(
+            glyphReadiness = null,
+            namePresentationMode = RecognitionNamePresentationMode.NATIVE_TEXT,
+            degradationReason = failureCode,
+            nativeNameRenderReceipt = nativeNameReceipt,
+            businessStableRenderReceipt = businessReceipt,
+        )
+
+        h.nowMs += 10L
+        val namePresented = RecognitionResultHandoffConsumer.consume(
+            h.key,
+            nativeEvent(RecognitionSceneStage.SPECIES_NAME_REVEAL, ResultHandoffSubstage.NAME_STABLE, 1L),
+            h.store,
+            h.controller,
+        )
+        assertTrue("native name receipt must be accepted: ${namePresented.rejectionReason}", namePresented.accepted)
+        assertEquals(RecognitionSceneStage.RESIDUE_SETTLE, h.controller.advanceToNextStage(h.nowMs + 1L))
+
+        h.nowMs += 20L
+        val photoSettled = RecognitionResultHandoffConsumer.consume(
+            h.key,
+            nativeEvent(RecognitionSceneStage.RESIDUE_SETTLE, ResultHandoffSubstage.PHOTO_SETTLE, 2L),
+            h.store,
+            h.controller,
+        )
+        assertTrue("photo settle must follow native name: ${photoSettled.rejectionReason}", photoSettled.accepted)
+        h.nowMs += 20L
+        val handoffAck = RecognitionResultHandoffConsumer.consume(
+            h.key,
+            nativeEvent(RecognitionSceneStage.RESIDUE_SETTLE, ResultHandoffSubstage.RESULT_SCENE_HANDOFF, 3L),
+            h.store,
+            h.controller,
+        )
+        assertTrue("Result host handoff must complete: ${handoffAck.rejectionReason}", handoffAck.accepted)
+        val ownerTransfer = RecognitionSceneOwnerTransferReceipt(
+            receiptId = "scene-owner:${h.attemptId}:native",
+            recognitionSessionId = h.sessionId,
+            attemptId = h.attemptId,
+            photoId = h.photoId,
+            photoIdentityHash = h.photoSha,
+            snapshotId = committed.snapshotId,
+            snapshotContentHash = committed.contentHash,
+            handoffAckEventSequence = 3L,
+            transferredAtUptimeMs = h.nowMs,
+        )
+        assertTrue(h.controller.transferResultSceneOwnership(ownerTransfer))
+        assertTrue(h.store.transferSceneOwner(h.key, ownerTransfer))
+
+        h.nowMs += 20L
+        val infoReceipt = RecognitionResultInfoRenderReceipt(
+            identity = h.sceneIdentity,
+            resultIdentity = resultIdentity,
+            geometryVersion = h.geometryVersion,
+            renderedProgress = 1f,
+            layoutWidthPx = 1080,
+            layoutHeightPx = 420,
+            contentDrawn = true,
+            drawPassSequence = 61L,
+        )
+        val infoArrival = RecognitionResultHandoffConsumer.consume(
+            h.key,
+            nativeEvent(RecognitionSceneStage.RESIDUE_SETTLE, ResultHandoffSubstage.RESULT_INFO_ARRIVAL, 4L, infoReceipt),
+            h.store,
+            h.controller,
+        )
+        assertTrue("classifier result info must arrive: ${infoArrival.rejectionReason}", infoArrival.accepted)
+
+        h.nowMs += 20L
+        val businessReceipt = RecognitionBusinessResultStableReceipt(
+            identity = h.sceneIdentity,
+            resultIdentity = resultIdentity,
+            geometryVersion = h.geometryVersion,
+            photoProgress = 1f,
+            resultInfoProgress = 1f,
+            layoutWidthPx = 1080,
+            layoutHeightPx = 1920,
+            contentDrawn = true,
+            formInteractive = true,
+            drawPassSequence = 62L,
+        )
+        val resultDelivered = RecognitionResultHandoffConsumer.consume(
+            h.key,
+            nativeEvent(
+                RecognitionSceneStage.RESIDUE_SETTLE,
+                ResultHandoffSubstage.RESULT_SCENE_STABLE,
+                5L,
+                businessReceipt = businessReceipt,
+            ),
+            h.store,
+            h.controller,
+        )
+        assertTrue("interactive Result delivery must complete: ${resultDelivered.rejectionReason}", resultDelivered.accepted)
+        assertEquals(RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED, h.controller.resultDeliveryOutcome())
+        assertFalse(h.controller.resultSceneStable)
+        assertEquals(RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED, h.store.snapshot?.resultHandoffState?.deliveryOutcome)
+        assertFalse(h.store.snapshot?.resultHandoffState?.resultSceneStable == true)
+        assertEquals(com.yujian.ai.ui.recognition.reveal.RevealPlaybackStatus.COMPLETED, h.store.snapshot?.resultHandoffState?.playbackStatus)
+        assertTrue(h.store.snapshot?.resultHandoffState?.deliveryCompletedTimestampMs != null)
+        assertTrue(h.store.snapshot?.resultHandoffState?.businessStableRenderReceipt?.formInteractive == true)
+    }
+
+    @Test
     fun staticResult_mediumConfidenceCommitsCleanlyWithoutFakeFishPath() {
         val h = TestHarness(attemptId = "attempt-static-flow")
         h.startSessionAndCommitPhotoFirstFrame()
@@ -1612,6 +1782,7 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
             h.nowMs + 1_500L,
+            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_TIMEOUT,
         ))
         assertFalse(h.controller.isFailed())
         assertEquals("RETURN_RENDER_TIMEOUT", h.controller.lastGateFailureCode())

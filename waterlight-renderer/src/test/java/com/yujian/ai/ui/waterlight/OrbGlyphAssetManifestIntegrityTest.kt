@@ -56,6 +56,47 @@ class OrbGlyphAssetManifestIntegrityTest {
         assertTrue(source.contains("VISUAL_RESOURCE_SIZE_MISMATCH"))
     }
 
+    @Test fun productionClassifierMapMatchesEveryGlyphNameAndFontBinding() {
+        val classifier = JSONObject(moduleFile("app/src/main/assets/class_map.json").readText())
+        val classRows = classifier.getJSONArray("classes")
+        val coverage = JSONObject(moduleFile("waterlight-renderer/src/main/assets/transition_contracts/glyph_coverage_matrix.json").readText())
+        val speciesRows = coverage.getJSONArray("species")
+        val runtimeContract = JSONObject(moduleFile("waterlight-renderer/src/main/assets/transition_contracts/orb_glyph_runtime_contract_v2.json").readText())
+        val glyphContract = runtimeContract.getJSONObject("glyph")
+        val hashes = glyphContract.getJSONObject("fontAssetSha256")
+        val overrides = glyphContract.getJSONObject("characterFontOverride")
+        assertEquals(15, classRows.length())
+        assertEquals(classRows.length(), speciesRows.length())
+        assertEquals(
+            sha256(moduleFile("app/src/main/assets/class_map.json").readBytes()),
+            coverage.getJSONObject("sourceClassMap").getString("sha256"),
+        )
+
+        for (index in 0 until classRows.length()) {
+            val classifierRow = classRows.getJSONObject(index)
+            val coverageRow = speciesRows.getJSONObject(index)
+            val displayName = classifierRow.getString("common_name_zh")
+            assertEquals(index, classifierRow.getInt("class_index"))
+            assertEquals(index, coverageRow.getInt("classIndex"))
+            assertEquals(classifierRow.getString("species_key"), coverageRow.getString("speciesKey"))
+            assertEquals(displayName, coverageRow.getString("displayNameZh"))
+            assertTrue(coverageRow.getBoolean("complete"))
+            val characters = coverageRow.getJSONArray("characters")
+            assertEquals(displayName.length, characters.length())
+            for (characterIndex in displayName.indices) {
+                val character = displayName[characterIndex].toString()
+                val row = characters.getJSONObject(characterIndex)
+                assertEquals(character, row.getString("character"))
+                assertEquals("U+${character[0].code.toString(16).uppercase().padStart(4, '0')}", row.getString("codepoint"))
+                val expectedFont = overrides.optString(character, "MaShanZheng-Regular.ttf")
+                assertEquals(expectedFont, row.getString("selectedFont"))
+                val fontFile = moduleFile("waterlight-renderer/src/main/assets/fonts/${row.getString("selectedFont")}")
+                assertTrue("missing selected font ${fontFile.path}", fontFile.isFile)
+                assertEquals(hashes.getString(row.getString("selectedFont")), sha256(fontFile.readBytes()))
+            }
+        }
+    }
+
     private fun ByteArray.containsCrlf(): Boolean = String(this, Charsets.ISO_8859_1).contains("\r\n")
 
     private fun sha256(bytes: ByteArray): String =

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecognitionGateDeadlinePolicyTest {
-    @Test fun allTwentyThreeFrozenGateTimeoutsRetriesAndAttemptBudgetsAreExact() {
+    @Test fun allTwentySevenFrozenGateTimeoutsRetriesAndAttemptBudgetsAreExact() {
         val expected = listOf(
             Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
             // RELEASE_RENDER / PERIMETER_ARRIVAL_RENDER are scene-clock render Gates: under software
@@ -14,13 +14,16 @@ class RecognitionGateDeadlinePolicyTest {
             // be charged against the attempt budget.
             Triple(1_500L, 2, false), Triple(1_500L, 2, false), Triple(1_000L, 0, true),
             Triple(2_000L, 0, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
+            Triple(1_500L, 0, false), Triple(1_500L, 2, false), Triple(1_500L, 2, false),
             Triple(1_500L, 2, false), Triple(1_500L, 2, false), Triple(800L, 0, false),
-            Triple(2_500L, 1, false), Triple(2_000L, 2, false), Triple(2_000L, 2, false),
-            Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_000L, 0, true),
-            Triple(1_000L, 0, true), Triple(1_500L, 1, true), Triple(2_000L, 1, true),
-            Triple(1_500L, 2, false), Triple(1_500L, 0, false),
+            Triple(2_500L, 1, false),
+            Triple(2_000L, 2, false), Triple(2_000L, 2, false), Triple(1_500L, 0, false),
+            Triple(3_000L, 2, true),
+            Triple(2_000L, 1, true), Triple(1_000L, 0, true), Triple(1_000L, 0, true),
+            Triple(1_500L, 1, true), Triple(2_000L, 1, true), Triple(1_500L, 2, false),
+            Triple(1_500L, 0, false),
         )
-        assertEquals(23, RecognitionGateDeadlinePolicyV1.specs.size)
+        assertEquals(27, RecognitionGateDeadlinePolicyV1.specs.size)
         assertEquals(expected, RecognitionGateId.entries.map { id ->
             val spec = RecognitionGateDeadlinePolicyV1.spec(id)
             Triple(spec.timeoutMs, spec.maxRetries, spec.countsTowardAttemptBudget)
@@ -64,12 +67,15 @@ class RecognitionGateDeadlinePolicyTest {
 
     @Test fun visualStagesMayDegradeWithoutBeingCountedAsHardAttemptFailures() {
         val softVisualGates = setOf(
-            RecognitionGateId.CONTOUR_RENDER,
+            RecognitionGateId.CONTOUR_A_RENDER,
+            RecognitionGateId.CONTOUR_B_RENDER,
+            RecognitionGateId.CONTOUR_C_RENDER,
             RecognitionGateId.FISH_GOLD_RENDER,
             RecognitionGateId.RETURN_RENDER,
             RecognitionGateId.GLYPH_PATH,
             RecognitionGateId.ORB_TO_GLYPH_RENDER,
             RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            RecognitionGateId.NATIVE_NAME_PRESENTATION,
             RecognitionGateId.RESIDUE_SETTLE_RENDER,
         )
         softVisualGates.forEach { id ->

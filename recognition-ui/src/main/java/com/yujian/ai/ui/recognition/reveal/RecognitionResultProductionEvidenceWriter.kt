@@ -11,6 +11,8 @@ import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneAnimationController
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 import com.yujian.ai.ui.waterlight.core.RecognitionSceneStageTraceEntry
+import com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity
+import com.yujian.ai.ui.recognition.result.resultSpeciesDisplayName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -128,6 +130,38 @@ object RecognitionResultProductionEvidenceWriter {
             snapshot.glyphSpeciesKey == snapshot.prediction.top1.speciesKey &&
             snapshot.glyphSpeciesName == snapshot.prediction.top1.speciesName && geometryPass &&
             state.has(ResultHandoffSubstage.PHOTO_SETTLE) && state.has(ResultHandoffSubstage.RESULT_INFO_ARRIVAL)
+        val degradedBusinessPass = state.deliveryOutcome == RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED &&
+            state.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT &&
+            state.nativeNameRenderReceipt?.matches(
+                RecognitionSceneIdentity(
+                    key.recognitionSessionId,
+                    key.recognitionAttemptId,
+                    snapshot.image.imageId,
+                    snapshot.image.photoSha256,
+                    snapshot.image.photoIdentity?.photoContentVersion ?: 0L,
+                    snapshot.image.photoIdentity,
+                ),
+                snapshot.prediction.top1.speciesKey,
+                resultSpeciesDisplayName(snapshot.prediction.top1.speciesName),
+                resultGeometryVersion,
+            ) == true &&
+            state.businessStableRenderReceipt?.let { receipt ->
+                RecognitionBusinessResultStableContract.isComplete(
+                    receipt.identity,
+                    snapshot.prediction.top1.speciesKey,
+                    resultGeometryVersion,
+                    state.completedSubstages,
+                    receipt,
+                )
+            } == true && substagePass && navigationPass && identityPass && pathPass && geometryPass &&
+            state.playbackStatus == RevealPlaybackStatus.COMPLETED && state.deliveryCompletedTimestampMs != null
+        val deliveryStatus = when {
+            stablePass -> RecognitionResultDeliveryOutcome.FULL_REVEAL_PASS
+            degradedBusinessPass -> RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED
+            state.deliveryOutcome == RecognitionResultDeliveryOutcome.FAILED -> RecognitionResultDeliveryOutcome.FAILED
+            state.deliveryOutcome == RecognitionResultDeliveryOutcome.CANCELLED -> RecognitionResultDeliveryOutcome.CANCELLED
+            else -> RecognitionResultDeliveryOutcome.IN_PROGRESS
+        }
 
         val modelContractText = context.assets.open("model_release_contract.json").bufferedReader().use { it.readText() }
         writeText(output, "model_release_contract.json", modelContractText)
@@ -173,6 +207,10 @@ object RecognitionResultProductionEvidenceWriter {
             .put("gateWaitElapsedMs", timeline.sumOf { it.gateWaitDurationMs })
             .put("stageSequencePass", timelineSequencePass)
             .put("stageDurationContractPass", timelineContractPass)
+            .put("resultDeliveryOutcome", deliveryStatus.name)
+            .put("namePresentationMode", state.namePresentationMode?.name ?: JSONObject.NULL)
+            .put("degradationReasons", JSONArray().apply { state.degradationReasons.forEach(::put) })
+            .put("degradedBusinessContractPass", degradedBusinessPass)
             .put("resultNavigationTimestampMs", state.navigationTrace.lastOrNull {
                 it.status == RecognitionHandoffTransactionStatus.NAVIGATION_REQUESTED
             }?.monotonicTimestampMs ?: JSONObject.NULL)
@@ -230,11 +268,25 @@ object RecognitionResultProductionEvidenceWriter {
             .put("eventSequenceContiguous", eventSequencePass)
             .put("eventTimestampsStrictlyIncreasing", eventTimePass)
             .put("resultSceneStable", state.resultSceneStable)
+            .put("resultDeliveryOutcome", deliveryStatus.name)
+            .put("nativeNamePresentationReceipt", state.nativeNameRenderReceipt?.let(::nativeNameReceiptJson) ?: JSONObject.NULL)
+            .put("businessStableRenderReceipt", state.businessStableRenderReceipt?.let(::businessStableReceiptJson) ?: JSONObject.NULL)
+            .put("degradationReasons", JSONArray().apply { state.degradationReasons.forEach(::put) })
+            .put("degradedBusinessContractPass", degradedBusinessPass)
             .put("playbackCompletedAfterStable", state.playbackStatus == RevealPlaybackStatus.COMPLETED && state.resultStableTimestampMs != null)
             .put("animationGeometryReleasedAfterStable", state.animationGeometryReleased &&
                 state.geometryReleasedTimestampMs?.let { it >= (state.resultStableTimestampMs ?: Long.MAX_VALUE) } == true)
         writeJson(output, "result_stability_report.json", JSONObject()
-            .put("status", if (stablePass) "PASS" else "FAIL")
+            .put("status", when (deliveryStatus) {
+                RecognitionResultDeliveryOutcome.FULL_REVEAL_PASS -> "PASS"
+                RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED -> "DEGRADED_COMPLETED"
+                RecognitionResultDeliveryOutcome.IN_PROGRESS -> "IN_PROGRESS"
+                RecognitionResultDeliveryOutcome.FAILED -> "FAIL"
+                RecognitionResultDeliveryOutcome.CANCELLED -> "CANCELLED"
+            })
+            .put("fullRevealPass", stablePass)
+            .put("degradedBusinessPass", degradedBusinessPass)
+            .put("resultDeliveryOutcome", deliveryStatus.name)
             .put("resultGeometryVersion", resultGeometryVersion)
             .put("resultStableTimestampMs", state.resultStableTimestampMs ?: JSONObject.NULL)
             .put("geometryReleasedTimestampMs", state.geometryReleasedTimestampMs ?: JSONObject.NULL)
@@ -274,7 +326,15 @@ object RecognitionResultProductionEvidenceWriter {
             "T28_EVIDENCE_INTEGRITY" to (false to "HOST_MANIFEST_NOT_YET_BUILT"),
         )
         writeJson(output, "qualification_report.json", JSONObject()
-            .put("status", if (checks.filter { it.first !in setOf("T02_ATTEMPT_ISOLATION", "T13_60S_DEADLINE", "T28_EVIDENCE_INTEGRITY") }.all { it.second.first }) "PASS_WITH_UNEXECUTED_CHECKS" else "FAIL")
+            .put("status", when {
+                deliveryStatus == RecognitionResultDeliveryOutcome.FULL_REVEAL_PASS &&
+                    checks.filter { it.first !in setOf("T02_ATTEMPT_ISOLATION", "T13_60S_DEADLINE", "T28_EVIDENCE_INTEGRITY") }.all { it.second.first } -> "PASS_WITH_UNEXECUTED_CHECKS"
+                deliveryStatus == RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED && degradedBusinessPass -> "DEGRADED_COMPLETED_WITH_UNEXECUTED_CHECKS"
+                deliveryStatus == RecognitionResultDeliveryOutcome.IN_PROGRESS -> "IN_PROGRESS"
+                deliveryStatus == RecognitionResultDeliveryOutcome.CANCELLED -> "CANCELLED"
+                else -> "FAIL"
+            })
+            .put("resultDeliveryOutcome", deliveryStatus.name)
             .put("sourceCommitSha", BuildConfig.SOURCE_REVISION)
             .put("apkSha256", apkSha)
             .put("checks", JSONArray().apply {
@@ -283,8 +343,8 @@ object RecognitionResultProductionEvidenceWriter {
                     .put("status", if (value.first) "PASS" else if (id in setOf("T02_ATTEMPT_ISOLATION", "T13_60S_DEADLINE", "T28_EVIDENCE_INTEGRITY")) "NOT_EXECUTED" else "FAIL")
                     .put("evidence", value.second)) }
             }))
-        Log.i(TAG, "stable evidence written=${stablePass} path=${output.absolutePath} source=${BuildConfig.SOURCE_REVISION}")
-        stablePass
+        Log.i(TAG, "result evidence written outcome=${deliveryStatus.name} path=${output.absolutePath} source=${BuildConfig.SOURCE_REVISION}")
+        stablePass || degradedBusinessPass
     }.onFailure { error ->
         Log.e(TAG, "unable to write production recognition evidence", error)
     }.getOrDefault(false)
@@ -329,6 +389,38 @@ object RecognitionResultProductionEvidenceWriter {
         .put("monotonicTimestampMs", event.monotonicTimestampMs)
         .put("stage", event.stage.name)
         .put("renderStatus", event.renderStatus)
+
+    private fun nativeNameReceiptJson(receipt: RecognitionNativeNameRenderReceipt) = JSONObject()
+        .put("sessionId", receipt.identity.sessionId)
+        .put("attemptId", receipt.identity.attemptId)
+        .put("imageId", receipt.identity.imageId)
+        .put("photoSha256", receipt.identity.photoSha256)
+        .put("speciesKey", receipt.speciesKey)
+        .put("speciesName", receipt.speciesName)
+        .put("geometryVersion", receipt.geometryVersion)
+        .put("widthPx", receipt.widthPx)
+        .put("heightPx", receipt.heightPx)
+        .put("textDrawSequence", receipt.drawPassSequence)
+        .put("framePresentedReceiptValid", receipt.framePresentedReceipt.isValid())
+        .put("presentFenceSignalTimeNanos", receipt.framePresentedReceipt.presentFenceSignalTimeNanos)
+        .put("renderer", receipt.framePresentedReceipt.renderer)
+        .put("stage", receipt.framePresentedReceipt.stage)
+        .put("checkpointId", receipt.framePresentedReceipt.checkpointId)
+
+    private fun businessStableReceiptJson(receipt: RecognitionBusinessResultStableReceipt) = JSONObject()
+        .put("sessionId", receipt.identity.sessionId)
+        .put("attemptId", receipt.identity.attemptId)
+        .put("imageId", receipt.identity.imageId)
+        .put("photoSha256", receipt.identity.photoSha256)
+        .put("resultIdentity", receipt.resultIdentity)
+        .put("geometryVersion", receipt.geometryVersion)
+        .put("photoProgress", receipt.photoProgress.toDouble())
+        .put("resultInfoProgress", receipt.resultInfoProgress.toDouble())
+        .put("layoutWidthPx", receipt.layoutWidthPx)
+        .put("layoutHeightPx", receipt.layoutHeightPx)
+        .put("contentDrawn", receipt.contentDrawn)
+        .put("formInteractive", receipt.formInteractive)
+        .put("drawPassSequence", receipt.drawPassSequence)
 
     private fun segmentsJson(segments: List<com.yujian.ai.ui.waterlight.core.WaterLightPathGeometry>) =
         JSONArray().apply { segments.forEach { segment -> put(JSONObject()

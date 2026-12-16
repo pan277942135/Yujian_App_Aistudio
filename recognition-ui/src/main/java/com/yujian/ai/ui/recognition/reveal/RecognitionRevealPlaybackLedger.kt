@@ -53,6 +53,14 @@ internal class RecognitionRevealPlaybackLedger(private val maxKeys: Int = 64) {
     @Synchronized
     fun complete(key: RecognitionRevealKey, resultSceneStable: Boolean): Boolean {
         if (!resultSceneStable) return false
+        return completeInternal(key)
+    }
+
+    /** Closes an actually delivered Result while preserving that visual stability was not proven. */
+    @Synchronized
+    fun completeDegraded(key: RecognitionRevealKey): Boolean = completeInternal(key)
+
+    private fun completeInternal(key: RecognitionRevealKey): Boolean {
         val entry = entries[key] ?: return false
         if (entry.status != RevealPlaybackStatus.IN_PROGRESS) return entry.status == RevealPlaybackStatus.COMPLETED
         entry.status = RevealPlaybackStatus.COMPLETED

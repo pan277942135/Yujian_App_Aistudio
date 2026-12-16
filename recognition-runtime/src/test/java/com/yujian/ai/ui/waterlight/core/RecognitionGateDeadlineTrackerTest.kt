@@ -444,10 +444,10 @@ class RecognitionGateDeadlineTrackerTest {
         )
         val downstream = requireNotNull(tracker.armOnce(RecognitionGateId.ORB_TO_GLYPH_RENDER, 3_903L))
         assertEquals(RecognitionGateRunStatus.WAITING, downstream.status)
-        assertEquals("GATE_DEGRADED_SATISFIED", snapshot.firstFailure?.failureCategory)
+        assertEquals("SOFT_VISUAL_DEGRADED", snapshot.firstFailure?.failureCategory)
         assertEquals("RETURN_RENDER_TIMEOUT", snapshot.firstFailure?.failureCode)
         assertEquals(
-            listOf("GATE_DEGRADED_SATISFIED"),
+            listOf("SOFT_VISUAL_DEGRADED"),
             tracker.failureRecordsSnapshot().map { it.failureCategory },
         )
         assertEquals(blockedWaitBeforeReturnTimeout, snapshot.blockedWaitTotalMs)
@@ -473,24 +473,29 @@ class RecognitionGateDeadlineTrackerTest {
         assertTrue(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.PHOTO_FIRST_FRAME)))
     }
 
-    @Test fun lateReceiptOnDegradableGateBecomesDegradedNotRealSuccess() {
+    @Test fun lateReceiptCanRestoreRealRenderOnlyWhileTheSameStageIsActive() {
         val tracker = RecognitionGateDeadlineTracker("a1")
         val spec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.MASK_CONTOUR_PSTAR)
         val armed = requireNotNull(tracker.armOnce(RecognitionGateId.MASK_CONTOUR_PSTAR, 0L))
         // Receipt claims success but its monotonic timestamp is past the original deadline.
         val late = receiptFor(RecognitionGateId.MASK_CONTOUR_PSTAR, armed.deadlineUptimeMs + 5L)
-        assertTrue(tracker.acceptReceipt(late, armed.deadlineUptimeMs + 5L))
+        assertTrue(tracker.acceptReceipt(
+            late,
+            armed.deadlineUptimeMs + 5L,
+            allowLateReceiptForActiveStage = true,
+        ))
         val gate = tracker.snapshot(armed.deadlineUptimeMs + 5L)
             .gates.getValue(RecognitionGateId.MASK_CONTOUR_PSTAR)
         assertEquals(RecognitionGateRunStatus.SATISFIED, gate.status)
-        assertTrue(gate.degraded)
-        assertEquals("GATE_RECEIPT_INVALID", gate.degradedReason)
-        assertFalse(gate.renderSucceeded)
+        assertFalse(gate.degraded)
+        assertNull(gate.degradedReason)
+        assertTrue(gate.renderSucceeded)
         assertTrue(gate.advancePermitted)
-        assertEquals(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR), tracker.degradedGates())
+        assertTrue(tracker.degradedGates().isEmpty())
         assertTrue(tracker.authorizeAdvance(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
-        // Strict authorization is the release-facing view: this was NOT a real render success.
-        assertFalse(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+        // The actual current-stage receipt arrived late, so both regular and strict authorization
+        // reflect the real render success. A receipt for an inactive stage is rejected elsewhere.
+        assertTrue(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
     }
 
     @Test fun validPresentedReceiptDeliveredAfterSoftTimeoutRestoresRenderSuccess() {
@@ -510,7 +515,11 @@ class RecognitionGateDeadlineTrackerTest {
             armed.deadlineUptimeMs - 1L,
             receiptId = "glyph-path-ready-before-deadline",
         )
-        assertTrue(tracker.acceptReceipt(deliveredLate, armed.deadlineUptimeMs + 2L))
+        assertTrue(tracker.acceptReceipt(
+            deliveredLate,
+            armed.deadlineUptimeMs + 2L,
+            allowLateReceiptForActiveStage = true,
+        ))
         val recovered = tracker.snapshot(armed.deadlineUptimeMs + 2L).gates.getValue(gateId)
         assertTrue(recovered.renderSucceeded)
         assertTrue(recovered.advancePermitted)
@@ -528,7 +537,7 @@ class RecognitionGateDeadlineTrackerTest {
             RecognitionGateRunStatus.FAILED,
             snapshot.gates.getValue(RecognitionGateId.PHOTO_FIRST_FRAME).status,
         )
-        assertEquals("GATE_RECEIPT_INVALID", snapshot.firstFailure?.failureCategory)
+        assertEquals("GATE_RECEIPT_LATE", snapshot.firstFailure?.failureCategory)
         assertTrue(tracker.degradedGates().isEmpty())
         assertFalse(tracker.authorizeAdvance(setOf(RecognitionGateId.PHOTO_FIRST_FRAME)))
     }

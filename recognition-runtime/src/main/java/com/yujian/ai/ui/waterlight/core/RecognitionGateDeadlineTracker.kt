@@ -125,6 +125,7 @@ data class RecognitionFirstFailureRecord(
     val expected: String,
     val actual: String,
     val blockedDownstream: Set<RecognitionGateId>,
+    val failureKind: RecognitionGateFailureKind = RecognitionGateFailureKind.HARD,
 )
 
 data class RecognitionGateDeadlineSnapshot(
@@ -169,6 +170,7 @@ class RecognitionGateDeadlineTracker(
     private var latestSequence = 0L
     private var blockedWaitTotalMs = 0L
     private var blockedUnionStartedAt: Long? = null
+    private var visualSequenceUnlocked = false
     private var firstFailure: RecognitionFirstFailureRecord? = null
     private val failureRecords = mutableListOf<RecognitionFirstFailureRecord>()
 
@@ -242,7 +244,9 @@ class RecognitionGateDeadlineTracker(
         val alternativesSatisfied = spec.anyOfDependencies.all { alternatives ->
             alternatives.any { parentStates[it] == RecognitionGateParentState.PARENT_SATISFIED }
         }
-        if (requiredUnsatisfied.isNotEmpty() || !alternativesSatisfied) {
+        if ((requiredUnsatisfied.isNotEmpty() || !alternativesSatisfied) &&
+            spec.category != RecognitionGateCategory.SOFT_VISUAL
+        ) {
             val terminalParents = allParents.filterTo(linkedSetOf()) {
                 parentStates[it] in setOf(
                     RecognitionGateParentState.PARENT_FAILED,
@@ -318,6 +322,10 @@ class RecognitionGateDeadlineTracker(
         run.degradedReason = null
         run.lastSequence = event.eventSequence
         latestSequence = maxOf(latestSequence, event.eventSequence)
+        if (gateId == RecognitionGateId.PATH_BOUND) {
+            visualSequenceUnlocked = true
+            blockedUnionStartedAt = null
+        }
         accountBlockedUnion(nowUptimeMs)
         return true
     }
@@ -328,7 +336,13 @@ class RecognitionGateDeadlineTracker(
      * remains visible to evidence and strict acceptance checks.
      */
     @Synchronized
-    fun markDegradedSatisfied(gateId: RecognitionGateId, sequence: Long, nowUptimeMs: Long, timeoutCode: String): Boolean {
+    fun markDegradedSatisfied(
+        gateId: RecognitionGateId,
+        sequence: Long,
+        nowUptimeMs: Long,
+        timeoutCode: String,
+        failureKind: RecognitionGateFailureKind = RecognitionGateFailureKind.SOFT_TIMEOUT,
+    ): Boolean {
         accountBlockedUnion(nowUptimeMs)
         val run = runs[gateId] ?: return false
         if (run.status !in ACTIVE_STATUSES) return false
@@ -339,15 +353,20 @@ class RecognitionGateDeadlineTracker(
         run.lastSequence = sequence
         latestSequence = maxOf(latestSequence, sequence)
         recordFailure(RecognitionFirstFailureRecord(
-            activeAttemptId, gateId, "GATE_DEGRADED_SATISFIED", timeoutCode, sequence, nowUptimeMs,
+            activeAttemptId, gateId, "SOFT_VISUAL_DEGRADED", timeoutCode, sequence, nowUptimeMs,
             "degraded success allowed", "render receipt timed out", downstreamOf(gateId),
+            failureKind,
         ))
         accountBlockedUnion(nowUptimeMs)
         return true
     }
 
     @Synchronized
-    fun acceptReceipt(receipt: RecognitionGateReceipt, nowUptimeMs: Long): Boolean {
+    fun acceptReceipt(
+        receipt: RecognitionGateReceipt,
+        nowUptimeMs: Long,
+        allowLateReceiptForActiveStage: Boolean = false,
+    ): Boolean {
         val priorReceipt = acceptedReceipts[receipt.receiptId]
         if (priorReceipt != null) {
             if (priorReceipt == receipt) return runs[receipt.gateId]?.status == RecognitionGateRunStatus.SATISFIED
@@ -389,24 +408,39 @@ class RecognitionGateDeadlineTracker(
             receipt.recognitionSessionId.isBlank() || receipt.photoId.isBlank() ||
             receipt.sourceEventId.isBlank() || receipt.stageId.isBlank() ||
             receipt.resultStatus !in spec.acceptedReceiptStatuses ||
-            receipt.monotonicTimestampMs < run.startedAt || receipt.monotonicTimestampMs > run.deadline ||
-            receipt.monotonicTimestampMs > nowUptimeMs ||
             (receipt.measuredAtMonotonicMs != null &&
                 (receipt.measuredAtMonotonicMs < 0L || receipt.measuredAtMonotonicMs > receipt.monotonicTimestampMs))
         ) {
-            // A render Gate whose producer receipt arrived late (or whose measured timestamp
-            // predates the arm) is a frame-pipeline timing symptom, not an identity or Mask Trust
-            // failure. Gates that declare DEGRADED_SATISFY must still count as dependency
-            // satisfied, otherwise Stage 03 can never hand over to PERIMETER_ARRIVAL.
-            if (spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY) {
-                return markDegradedSatisfied(
-                    receipt.gateId, receipt.eventSequence, nowUptimeMs, "GATE_RECEIPT_INVALID",
-                )
-            }
             failRun(receipt.gateId, run, "GATE_RECEIPT_INVALID", "GATE_RECEIPT_INVALID",
                 receipt.eventSequence, nowUptimeMs, "current producer receipt before original deadline", receipt.toString())
             return false
         }
+        if (receipt.monotonicTimestampMs < run.startedAt || receipt.monotonicTimestampMs > nowUptimeMs) {
+            failRun(receipt.gateId, run, "GATE_RECEIPT_TIMESTAMP_INVALID", "GATE_RECEIPT_TIMESTAMP_INVALID",
+                receipt.eventSequence, nowUptimeMs, "startedAt <= receipt <= now", receipt.monotonicTimestampMs.toString())
+            return false
+        }
+        if (receipt.monotonicTimestampMs > run.deadline) {
+            if (spec.category == RecognitionGateCategory.SOFT_VISUAL &&
+                spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY
+            ) {
+                if (run.status in ACTIVE_STATUSES && !allowLateReceiptForActiveStage) {
+                    markDegradedSatisfied(
+                        receipt.gateId,
+                        receipt.eventSequence,
+                        nowUptimeMs,
+                        spec.failureCode,
+                        RecognitionGateFailureKind.SOFT_TIMEOUT,
+                    )
+                }
+                if (!allowLateReceiptForActiveStage) return false
+            } else {
+                failRun(receipt.gateId, run, "GATE_RECEIPT_LATE", "GATE_RECEIPT_LATE",
+                    receipt.eventSequence, nowUptimeMs, "receipt before deadline=${run.deadline}", receipt.monotonicTimestampMs.toString())
+                return false
+            }
+        }
+        if (run.status == RecognitionGateRunStatus.SATISFIED && run.degraded && !allowLateReceiptForActiveStage) return false
         val accepted = markSatisfied(receipt.gateId, event, nowUptimeMs)
         if (accepted) acceptedReceipts[receipt.receiptId] = receipt
         return accepted
@@ -462,6 +496,7 @@ class RecognitionGateDeadlineTracker(
         event: RecognitionGateEvent,
         nowUptimeMs: Long,
         failureCategory: String = "NON_MODEL_GATE_FAILURE",
+        failureKind: RecognitionGateFailureKind = RecognitionGateFailureKind.HARD,
     ): Boolean {
         accountBlockedUnion(nowUptimeMs)
         val run = runs[gateId] ?: return orderFailure(gateId, event, nowUptimeMs, "armed Gate", "failure before arm")
@@ -469,9 +504,9 @@ class RecognitionGateDeadlineTracker(
         if (run.status !in ACTIVE_STATUSES) return false
         if (run.spec.category == RecognitionGateCategory.SOFT_VISUAL &&
             run.spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY &&
-            !failureCode.contains("IDENTITY", ignoreCase = true)
+            failureKind in setOf(RecognitionGateFailureKind.SOFT_TIMEOUT, RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE)
         ) {
-            return markDegradedSatisfied(gateId, event.eventSequence, nowUptimeMs, failureCode)
+            return markDegradedSatisfied(gateId, event.eventSequence, nowUptimeMs, failureCode, failureKind)
         }
         failRun(gateId, run, failureCategory, failureCode, event.eventSequence, nowUptimeMs,
             run.spec.successEvent, event.name)
@@ -502,7 +537,9 @@ class RecognitionGateDeadlineTracker(
     @Synchronized
     fun evaluateTimeouts(nowUptimeMs: Long): List<RecognitionGateId> {
         accountBlockedUnion(nowUptimeMs)
-        if (!budgetExceeded && blockedWaitTotalMs >= RecognitionGateDeadlinePolicyV1.MAX_NON_MODEL_BLOCKED_WAIT_PER_ATTEMPT_MS) {
+        if (!visualSequenceUnlocked && !budgetExceeded &&
+            blockedWaitTotalMs >= RecognitionGateDeadlinePolicyV1.MAX_NON_MODEL_BLOCKED_WAIT_PER_ATTEMPT_MS
+        ) {
             budgetExceeded = true
             failGlobal(null, "NON_MODEL_GATE_WAIT_BUDGET_EXCEEDED", "NON_MODEL_GATE_WAIT_BUDGET_EXCEEDED",
                 nextSequence(), nowUptimeMs, "<${RecognitionGateDeadlinePolicyV1.MAX_NON_MODEL_BLOCKED_WAIT_PER_ATTEMPT_MS}ms",
@@ -518,7 +555,13 @@ class RecognitionGateDeadlineTracker(
         timedOut.forEach { run ->
             val sequence = nextSequence()
             if (run.spec.degradeOnTimeout) {
-                markDegradedSatisfied(run.spec.id, sequence, nowUptimeMs, run.spec.failureCode)
+                markDegradedSatisfied(
+                    run.spec.id,
+                    sequence,
+                    nowUptimeMs,
+                    run.spec.failureCode,
+                    RecognitionGateFailureKind.SOFT_TIMEOUT,
+                )
             } else {
                 failRun(run.spec.id, run, "NON_MODEL_GATE_TIMEOUT", run.spec.failureCode,
                     sequence, nowUptimeMs, "deadline=${run.deadline}", "now=$nowUptimeMs",
@@ -534,7 +577,7 @@ class RecognitionGateDeadlineTracker(
         val nearestGate = runs.values.asSequence()
             .filter { it.status in ACTIVE_STATUSES }
             .minOfOrNull { it.deadline }
-        val budgetDeadline = blockedUnionStartedAt?.takeUnless { budgetExceeded }?.let { started ->
+        val budgetDeadline = blockedUnionStartedAt?.takeUnless { budgetExceeded || visualSequenceUnlocked }?.let { started ->
             safeAdd(
                 started,
                 (RecognitionGateDeadlinePolicyV1.MAX_NON_MODEL_BLOCKED_WAIT_PER_ATTEMPT_MS - blockedWaitTotalMs)
@@ -645,6 +688,7 @@ class RecognitionGateDeadlineTracker(
         externalSequenceFloor = 0L
         blockedWaitTotalMs = 0L
         blockedUnionStartedAt = null
+        visualSequenceUnlocked = false
         firstFailure = null
         failureRecords.clear()
         budgetExceeded = false
@@ -857,7 +901,7 @@ class RecognitionGateDeadlineTracker(
 
     private fun accountBlockedUnion(now: Long) {
         if (now < 0L) return
-        val shouldCount = autoPlayback && !modelRunning && runs.values.any {
+        val shouldCount = !visualSequenceUnlocked && autoPlayback && !modelRunning && runs.values.any {
             it.spec.countsTowardAttemptBudget && it.blocksAutoPlayback && it.status in ACTIVE_STATUSES
         }
         val started = blockedUnionStartedAt

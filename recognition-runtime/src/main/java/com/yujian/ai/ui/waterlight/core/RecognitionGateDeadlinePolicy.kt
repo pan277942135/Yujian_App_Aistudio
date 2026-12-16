@@ -12,11 +12,15 @@ enum class RecognitionGateId {
     PATH_BOUND,
     ORB_ONLY_RETURN_PATH,
     CONTOUR_RENDER,
+    CONTOUR_A_RENDER,
+    CONTOUR_B_RENDER,
+    CONTOUR_C_RENDER,
     FISH_GOLD_RENDER,
     RETURN_RENDER,
     GLYPH_PATH,
     ORB_TO_GLYPH_RENDER,
     GLYPH_REVEAL_NAME_STABLE,
+    NATIVE_NAME_PRESENTATION,
     RESULT_HOST_GEOMETRY,
     PHOTO_SETTLE,
     HANDOFF_ACK,
@@ -29,6 +33,7 @@ enum class RecognitionGateId {
 
 enum class RecognitionGateFailureAction { FAIL_ATTEMPT, BLOCK_DOWNSTREAM, EVIDENCE_ONLY, DEGRADED_SATISFY }
 enum class RecognitionGateCategory { BLOCKING, SOFT_VISUAL, EVIDENCE_ONLY, OBSERVATIONAL, OPTIONAL }
+enum class RecognitionGateFailureKind { HARD, SOFT_TIMEOUT, SOFT_RESOURCE_UNAVAILABLE, EVIDENCE_ONLY }
 
 enum class RecognitionGateRetryReason {
     TRANSIENT_RENDER_NOT_PRESENTED,
@@ -162,8 +167,24 @@ object RecognitionGateDeadlinePolicyV1 {
         gate(RecognitionGateId.PATH_BOUND, 2_000, 1, "FISHPATH_DUAL_END_BIND_REQUESTED", "FISHPATH_BOUND_BY_CONTROLLER_AND_STORE", "PATH_BOUND_TIMEOUT", dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.REVEAL_DECISION)),
         gate(RecognitionGateId.ORB_ONLY_RETURN_PATH, 1_500, 1, "ORB_ONLY_BRANCH_CONFIRMED", "ORB_ONLY_RETURN_PATH_READY", "ORB_ONLY_RETURN_PATH_TIMEOUT", dependsOn = setOf(RecognitionGateId.REVEAL_DECISION), category = RecognitionGateCategory.OPTIONAL),
         gate(
-            RecognitionGateId.CONTOUR_RENDER, 1_500, 2, "KF10_KF11_KF12_RENDER_REQUESTED", "CONTOUR_RENDERED", "CONTOUR_RENDER_TIMEOUT",
-            dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR), counts = false,
+            RecognitionGateId.CONTOUR_RENDER, 1_500, 0, "LEGACY_SHARED_CONTOUR_GATE_UNUSED", "LEGACY_SHARED_CONTOUR_GATE_UNUSED", "LEGACY_SHARED_CONTOUR_GATE_UNUSED",
+            counts = false, category = RecognitionGateCategory.OBSERVATIONAL,
+        ),
+        gate(
+            RecognitionGateId.CONTOUR_A_RENDER, 1_500, 2, "KF10_CONTOUR_RENDER_REQUESTED", "CONTOUR_A_RENDERED", "CONTOUR_A_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.PATH_BOUND), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.CONTOUR_B_RENDER, 1_500, 2, "KF11_CONTOUR_RENDER_REQUESTED", "CONTOUR_B_RENDERED", "CONTOUR_B_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.PATH_BOUND), counts = false,
+            category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.CONTOUR_C_RENDER, 1_500, 2, "KF12_CONTOUR_RENDER_REQUESTED", "CONTOUR_C_RENDERED", "CONTOUR_C_RENDER_TIMEOUT",
+            dependsOn = setOf(RecognitionGateId.MASK_CONTOUR_PSTAR, RecognitionGateId.PATH_BOUND), counts = false,
             category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
         ),
@@ -201,6 +222,12 @@ object RecognitionGateDeadlinePolicyV1 {
             RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, 2_000, 2, "KF18_ENTERED", "GLYPH_AND_NAME_STABLE", "GLYPH_REVEAL_NAME_STABLE_TIMEOUT",
             dependsOn = setOf(RecognitionGateId.ORB_TO_GLYPH_RENDER), counts = false,
             category = RecognitionGateCategory.SOFT_VISUAL,
+            action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
+        ),
+        gate(
+            RecognitionGateId.NATIVE_NAME_PRESENTATION, 1_500, 0,
+            "KF18_NATIVE_NAME_FALLBACK_REQUESTED", "NATIVE_NAME_PRESENTED", "NATIVE_NAME_PRESENTATION_TIMEOUT",
+            counts = false, category = RecognitionGateCategory.SOFT_VISUAL,
             action = RecognitionGateFailureAction.DEGRADED_SATISFY, degradeOnTimeout = true,
         ),
         gate(RecognitionGateId.RESULT_HOST_GEOMETRY, 3_000, 2, "RESULT_HOST_PREMOUNT_GEOMETRY_REQUESTED", "RESULT_HOST_GEOMETRY_READY", "RESULT_GEOMETRY_TIMEOUT"),

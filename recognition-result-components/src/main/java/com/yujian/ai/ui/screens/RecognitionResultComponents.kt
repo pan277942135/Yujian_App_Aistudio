@@ -110,6 +110,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
 import com.yujian.ai.ui.recognition.reveal.SpeciesNameReveal
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultFormDrawReceipt
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionAndroidFramePresentation
@@ -662,6 +663,7 @@ data class RecognitionResultDecisionContentModel(
     val prediction: RecognitionPrediction,
     val resultSnapshot: RecognitionResultSnapshot?,
     val glyphReadinessState: RecognitionGlyphReadiness,
+    val nativeNameFallbackActive: Boolean = false,
     val diagnosticPlaybackController: SceneMotionCoordinator?,
     val selectedKey: String,
     val selectedName: String,
@@ -702,6 +704,7 @@ data class RecognitionResultDecisionContentModel(
 data class RecognitionResultDecisionContentActions(
     val onTitleBounds: (RecognitionRevealWindowRect?) -> Unit,
     val onGlyphReadinessChanged: (RecognitionGlyphReadiness) -> Unit,
+    val onNativeNamePresented: (RecognitionNativeNameRenderReceipt) -> Unit = {},
     val onSelectCandidate: (RecognitionCandidate) -> Unit,
     val onStoryTextChange: (String) -> Unit,
     val onFieldChange: (ResultEditableField) -> Unit,
@@ -760,6 +763,9 @@ fun RecognitionResultDecisionContent(
                             glyphSnapshotId = resultSnapshot?.committedPayload?.snapshotId,
                             glyphSnapshotContentHash = resultSnapshot?.committedPayload?.contentHash,
                             glyphView = resultView,
+                            nativeNameFallbackActive = nativeNameFallbackActive,
+                            nativeNameGeometryVersion = resultGeometryVersion,
+                            onNativeNamePresented = actions.onNativeNamePresented,
                             onGlyphDrawSubmitted = { receipt ->
                                 recognitionEvidenceRecorder?.recordGlyphDrawSubmitted(receipt) ?: true
                             },
@@ -1157,6 +1163,9 @@ private fun SpeciesIdentityRow(
     glyphSnapshotId: String? = null,
     glyphSnapshotContentHash: String? = null,
     glyphView: android.view.View? = null,
+    nativeNameFallbackActive: Boolean = false,
+    nativeNameGeometryVersion: Long = 0L,
+    onNativeNamePresented: ((RecognitionNativeNameRenderReceipt) -> Unit)? = null,
     onGlyphPathReady: ((RecognitionGlyphPathDescriptor?) -> Unit)? = null,
     onGlyphDrawSubmitted: ((RecognitionGlyphDrawReceipt) -> Boolean)? = null,
     onGlyphFramePresented: ((RecognitionGlyphDrawReceipt, RecognitionFramePresentedReceipt) -> Boolean)? = null,
@@ -1167,12 +1176,12 @@ private fun SpeciesIdentityRow(
     val revealFrame = revealFrameState?.value
     // DIRECT_STATIC_RESULT renders the real classifier name as ordinary text from first composition.
     // It never enters the particle-glyph reveal path and never waits for a glyph render receipt.
-    val revealTitleMode = if (isDirectStatic) {
+    val revealTitleMode = if (isDirectStatic || nativeNameFallbackActive) {
         RecognitionRevealTitleMode.VISIBLE
     } else {
         revealFrame?.titleMode ?: RecognitionRevealTitleMode.VISIBLE
     }
-    val effectiveHoldNameUntilHandoff = if (isDirectStatic) false else holdNameUntilHandoff
+    val effectiveHoldNameUntilHandoff = if (isDirectStatic || nativeNameFallbackActive) false else holdNameUntilHandoff
     val revealFormationProgress = revealFrame?.titleFormationProgress ?: 1f
     val revealProgress = revealFrame?.titleRevealProgress ?: 1f
     val speciesDisplayName = resultSpeciesDisplayName(speciesName)
@@ -1192,12 +1201,17 @@ private fun SpeciesIdentityRow(
         speciesDisplayName, compactTitle, widthDp, glyphSceneIdentity, glyphSpeciesKey,
         glyphSnapshotId, glyphSnapshotContentHash,
     ) { AtomicBoolean(false) }
+    val nativeNameDrawSequence = remember(glyphSceneIdentity, glyphSpeciesKey, speciesDisplayName) { AtomicLong(0L) }
+    val nativeNameReceiptInFlight = remember(glyphSceneIdentity, glyphSpeciesKey, speciesDisplayName) { AtomicBoolean(false) }
+    val nativeNameReceiptAccepted = remember(glyphSceneIdentity, glyphSpeciesKey, speciesDisplayName) { AtomicBoolean(false) }
+    val lastNativeNameRequestAtMs = remember(glyphSceneIdentity, glyphSpeciesKey, speciesDisplayName) { AtomicLong(0L) }
     val glyphReveal = remember(glyphSceneIdentity, glyphSpeciesKey, speciesDisplayName) {
         SpeciesNameReveal()
     }
     val glyphReceiptHandler = remember { Handler(Looper.getMainLooper()) }
     val latestOnGlyphDrawSubmitted = rememberUpdatedState(onGlyphDrawSubmitted)
     val latestOnGlyphFramePresented = rememberUpdatedState(onGlyphFramePresented)
+    val latestOnNativeNamePresented = rememberUpdatedState(onNativeNamePresented)
     DisposableEffect(
         glyphReceiptHandler, speciesDisplayName, compactTitle, widthDp, glyphSceneIdentity,
         glyphSpeciesKey, glyphSnapshotId, glyphSnapshotContentHash,
@@ -1297,6 +1311,62 @@ private fun SpeciesIdentityRow(
                                         },
                                     )
                                 }
+                            }
+                        }
+                        if (settled && nativeNameFallbackActive &&
+                            revealFrame?.stage == RecognitionSceneStage.SPECIES_NAME_REVEAL &&
+                            glyphSceneIdentity != null && !glyphSpeciesKey.isNullOrBlank() &&
+                            nativeNameGeometryVersion > 0L && !nativeNameReceiptAccepted.get()
+                        ) {
+                            val targetView = glyphView
+                            val nowMs = SystemClock.uptimeMillis()
+                            val previousAttemptAtMs = lastNativeNameRequestAtMs.get()
+                            if (targetView != null && nowMs - previousAttemptAtMs >= 500L &&
+                                nativeNameReceiptInFlight.compareAndSet(false, true)
+                            ) {
+                                lastNativeNameRequestAtMs.set(nowMs)
+                                val drawPass = nativeNameDrawSequence.incrementAndGet()
+                                val drawnWidthPx = size.width.toInt()
+                                val drawnHeightPx = size.height.toInt()
+                                RecognitionAndroidFramePresentation.requestNextFrame(
+                                    view = targetView,
+                                    timeoutMs = 2_000L,
+                                    onFrameCommitted = { _, _ -> Unit },
+                                    onFramePresented = { signal ->
+                                        val frameReceipt = RecognitionFramePresentedReceipt(
+                                            identity = glyphSceneIdentity,
+                                            snapshotId = null,
+                                            snapshotContentHash = null,
+                                            renderer = RecognitionNativeNameRenderReceipt.RENDERER,
+                                            stage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+                                            checkpointId = RecognitionNativeNameRenderReceipt.CHECKPOINT_ID,
+                                            frameSequence = signal.frameSequence,
+                                            geometryVersion = nativeNameGeometryVersion,
+                                            drawPassSequence = drawPass,
+                                            presentFenceSignalTimeNanos = signal.presentFenceSignalTimeNanos,
+                                            observedAtUptimeMs = signal.observedPresentedAtUptimeMs,
+                                        )
+                                        val receipt = RecognitionNativeNameRenderReceipt(
+                                            identity = glyphSceneIdentity,
+                                            speciesKey = glyphSpeciesKey.orEmpty(),
+                                            speciesName = speciesDisplayName,
+                                            geometryVersion = nativeNameGeometryVersion,
+                                            widthPx = drawnWidthPx,
+                                            heightPx = drawnHeightPx,
+                                            drawPassSequence = drawPass,
+                                            framePresentedReceipt = frameReceipt,
+                                        )
+                                        glyphReceiptHandler.post {
+                                            try {
+                                                latestOnNativeNamePresented.value?.invoke(receipt)
+                                                nativeNameReceiptAccepted.set(true)
+                                            } finally {
+                                                nativeNameReceiptInFlight.set(false)
+                                            }
+                                        }
+                                    },
+                                    onPresentationUnavailable = { _, _ -> nativeNameReceiptInFlight.set(false) },
+                                )
                             }
                         }
                     }

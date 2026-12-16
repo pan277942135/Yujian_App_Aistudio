@@ -202,6 +202,21 @@ class RecognitionPhotoGateOrderTest {
                 RecognitionRevealDecisionState.WAITING_BOTH,
             ),
         )
+        assertEquals(
+            setOf(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE),
+            RecognitionSceneGateRequirements.forStage(
+                RecognitionSceneStage.SPECIES_NAME_REVEAL,
+                RecognitionRevealDecisionState.FISH_FOCUS_READY,
+            ),
+        )
+        assertEquals(
+            setOf(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, RecognitionGateId.NATIVE_NAME_PRESENTATION),
+            RecognitionSceneGateRequirements.forStage(
+                RecognitionSceneStage.SPECIES_NAME_REVEAL,
+                RecognitionRevealDecisionState.FISH_FOCUS_READY,
+                nativeNameFallbackRequired = true,
+            ),
+        )
     }
 
     @Test fun G02_processingGeometryIsNotCreatedBeforeItsParentIsArmed() {
