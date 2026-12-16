@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.home.aquaglass
 
+import com.yujian.ai.R
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Canvas
@@ -85,7 +86,13 @@ internal fun AquaGlassHomeContent(
     initialSelectedCatchId: String?,
     modifier: Modifier = Modifier,
 ) {
-    val maps = rememberAquaGlassFrozenMaps()
+    val mapsState = rememberAquaGlassFrozenMapsAsync()
+    val maps = mapsState.value
+    if (maps == null) {
+        // R2-09A: maps decode off the main thread; first frame shows the frozen base tint.
+        Box(modifier.fillMaxSize().background(Color(0xFFBFE9EA)).testTag("aqua-home-loading"))
+        return
+    }
     val capability = remember(maps) { resolveAquaGlassCapability(maps) }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -314,13 +321,23 @@ private fun AquaGlassAnchoredContent(
     )
     // "全部" + chevron, right-aligned inside a reserved 64 dp slot ending at the frozen right edge.
     BaselineText(
-        text = "${AquaGlassReference.ALBUM_ALL_LABEL} ${AquaGlassReference.CHEVRON}",
+        text = AquaGlassReference.ALBUM_ALL_LABEL,
         style = AquaGlassType.albumAll,
         baselineDp = layout.allEntryBaselineYDp,
         modifier = Modifier.offset((layout.albumRightDp - 64f).dp, 0.dp),
-        widthDp = 64f,
+        widthDp = 48f,
         textAlign = TextAlign.End,
         testTag = "aqua-home-album-all",
+    )
+    // R2-07: project chevron vector (all_chevron_v12), no longer a text glyph.
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(id = R.drawable.all_chevron_v12),
+        contentDescription = null,
+        modifier = Modifier
+            .offset((layout.albumRightDp - 14f).dp, (layout.albumRowTopDp + 1f).dp)
+            .size(12.dp)
+            .testTag("aqua-home-album-chevron"),
+        contentScale = ContentScale.Fit,
     )
     Box(
         modifier = Modifier

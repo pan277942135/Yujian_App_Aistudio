@@ -159,43 +159,89 @@ internal class AquaGlassFrozenMaps(
             waveMaterial != null && waveNormal != null && waveDepth != null
 }
 
-@Composable
-internal fun rememberAquaGlassFrozenMaps(): AquaGlassFrozenMaps {
-    val context = LocalContext.current
-    return remember(context) {
+/** R2-09A/B: process-wide single owner of the frozen maps, loaded off the main thread. */
+internal object AquaGlassFrozenStore {
+    @Volatile private var cached: AquaGlassFrozenMaps? = null
+    @Volatile var decodeCount: Int = 0
+    fun cachedSnapshot(): AquaGlassFrozenMaps? = cached
+
+    @Synchronized
+    fun getOrLoad(context: Context): AquaGlassFrozenMaps {
+        cached?.let { return it }
+        val app = context.applicationContext
         val depths = BubbleDepth.values()
-        AquaGlassFrozenMaps(
-            cleanPlate = decodeFrozenBitmap(context, AquaGlassAssets.cleanPlate),
-            brandWordmark = decodeFrozenBitmap(context, AquaGlassAssets.brandWordmark),
-            brandStroke = decodeFrozenBitmap(context, AquaGlassAssets.brandStroke),
-            cardShadow = decodeFrozenBitmap(context, AquaGlassAssets.cardShadow),
-            cardBloom = decodeFrozenBitmap(context, AquaGlassAssets.cardBloom),
-            // R2-07: the V2.2 home uses HomeCameraButton + AIOrbCore; the frozen ctaCrystal /
-            // ctaHighlight maps are not decoded here (files stay in the asset manifest).
+        val built = AquaGlassFrozenMaps(
+            cleanPlate = decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate),
+            brandWordmark = decodeFrozenBitmap(app, AquaGlassAssets.brandWordmark),
+            brandStroke = decodeFrozenBitmap(app, AquaGlassAssets.brandStroke),
+            cardShadow = decodeFrozenBitmap(app, AquaGlassAssets.cardShadow),
+            cardBloom = decodeFrozenBitmap(app, AquaGlassAssets.cardBloom),
+            // R2-07: ctaCrystal/ctaHighlight are not decoded by the V2.2 home.
             ctaCrystal = null,
             ctaHighlight = null,
-            fieldRgb = decodeFrozenBitmap(context, AquaGlassAssets.field),
-            sunRgb = decodeFrozenBitmap(context, AquaGlassAssets.sun),
-            flowNormal = decodeFrozenBitmap(context, AquaGlassAssets.flowNormal),
-            flowResidual = decodeFrozenBitmap(context, AquaGlassAssets.flowResidual),
-            frameMaterial = decodeFrozenBitmap(context, AquaGlassAssets.frameMaterial),
-            frameNormal = decodeFrozenBitmap(context, AquaGlassAssets.frameNormal),
-            frameTint = decodeFrozenBitmap(context, AquaGlassAssets.frameTint),
-            frameFallback = decodeFrozenBitmap(context, AquaGlassAssets.frameFallback),
-            waveMaterial = decodeFrozenBitmap(context, AquaGlassAssets.waveMaterial),
-            waveNormal = decodeFrozenBitmap(context, AquaGlassAssets.waveNormal),
-            waveDepth = decodeFrozenBitmap(context, AquaGlassAssets.waveDepth),
-            waveFallback = decodeFrozenBitmap(context, AquaGlassAssets.waveFallback),
-            bubbleNormal = depths.associateWith { decodeFrozenBitmap(context, AquaGlassAssets.bubbleNormal(it)) },
-            bubbleMaterial = depths.associateWith { decodeFrozenBitmap(context, AquaGlassAssets.bubbleMaterial(it)) },
-            bubbleTransmission = depths.associateWith { decodeFrozenBitmap(context, AquaGlassAssets.bubbleTransmission(it)) },
-            bubbleFallback = depths.associateWith { decodeFrozenBitmap(context, AquaGlassAssets.bubbleFallback(it)) },
-            backgroundSource = if (agslSupported()) readFrozenShader(context, AquaGlassAssets.SHADER_BACKGROUND) else null,
-            waveSource = if (agslSupported()) readFrozenShader(context, AquaGlassAssets.SHADER_WAVE) else null,
-            frameSource = if (agslSupported()) readFrozenShader(context, AquaGlassAssets.SHADER_FRAME) else null,
-            bubbleSource = if (agslSupported()) readFrozenShader(context, AquaGlassAssets.SHADER_BUBBLE) else null,
+            fieldRgb = decodeFrozenBitmap(app, AquaGlassAssets.field),
+            sunRgb = decodeFrozenBitmap(app, AquaGlassAssets.sun),
+            flowNormal = decodeFrozenBitmap(app, AquaGlassAssets.flowNormal),
+            flowResidual = decodeFrozenBitmap(app, AquaGlassAssets.flowResidual),
+            frameMaterial = decodeFrozenBitmap(app, AquaGlassAssets.frameMaterial),
+            frameNormal = decodeFrozenBitmap(app, AquaGlassAssets.frameNormal),
+            frameTint = decodeFrozenBitmap(app, AquaGlassAssets.frameTint),
+            frameFallback = decodeFrozenBitmap(app, AquaGlassAssets.frameFallback),
+            waveMaterial = decodeFrozenBitmap(app, AquaGlassAssets.waveMaterial),
+            waveNormal = decodeFrozenBitmap(app, AquaGlassAssets.waveNormal),
+            waveDepth = decodeFrozenBitmap(app, AquaGlassAssets.waveDepth),
+            waveFallback = decodeFrozenBitmap(app, AquaGlassAssets.waveFallback),
+            bubbleNormal = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleNormal(it)) },
+            bubbleMaterial = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleMaterial(it)) },
+            bubbleTransmission = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleTransmission(it)) },
+            bubbleFallback = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleFallback(it)) },
+            backgroundSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_BACKGROUND) else null,
+            waveSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_WAVE) else null,
+            frameSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_FRAME) else null,
+            bubbleSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_BUBBLE) else null,
         )
+        decodeCount++
+        cached = built
+        return built
     }
+    /** Test/manual release hook (e.g. low-memory). Bitmaps are recycled. */
+    @Synchronized
+    fun release() {
+        val c = cached ?: return
+        listOfNotNull(
+            c.cleanPlate, c.brandWordmark, c.brandStroke, c.cardShadow, c.cardBloom,
+            c.fieldRgb, c.sunRgb, c.flowNormal, c.flowResidual,
+            c.frameMaterial, c.frameNormal, c.frameTint, c.frameFallback,
+            c.waveMaterial, c.waveNormal, c.waveDepth, c.waveFallback,
+        ).forEach { if (!it.isRecycled) it.recycle() }
+        (c.bubbleNormal.values + c.bubbleMaterial.values + c.bubbleTransmission.values + c.bubbleFallback.values)
+            .filterNotNull().forEach { if (!it.isRecycled) it.recycle() }
+        cached = null
+    }
+}
+
+/**
+ * R2-09A: decodes the frozen maps on Dispatchers.IO in a single cancellable job and exposes
+ * state; recomposition never triggers a second decode (process-wide store).
+ */
+@Composable
+internal fun rememberAquaGlassFrozenMapsAsync(): androidx.compose.runtime.State<AquaGlassFrozenMaps?> {
+    val context = LocalContext.current.applicationContext
+    return androidx.compose.runtime.produceState<AquaGlassFrozenMaps?>(
+        initialValue = AquaGlassFrozenStore.cachedSnapshot(),
+        key1 = context,
+    ) {
+        if (value != null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { AquaGlassFrozenStore.getOrLoad(context) }.getOrNull()
+        }
+    }
+}
+
+@Composable
+internal fun rememberAquaGlassFrozenMaps(): AquaGlassFrozenMaps {
+    val ctx = LocalContext.current
+    return remember(ctx) { AquaGlassFrozenStore.getOrLoad(ctx) }
 }
 
 /** Decides, once, whether the shader path may be announced as running. */
