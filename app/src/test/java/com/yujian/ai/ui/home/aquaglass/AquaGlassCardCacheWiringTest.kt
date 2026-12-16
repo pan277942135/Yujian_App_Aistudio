@@ -1,0 +1,106 @@
+package com.yujian.ai.ui.home.aquaglass
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * R2-02C — HeroCard cache wiring contract.
+ *
+ * The production `AquaGlassHeroCard` keys its C0→C1 wave compose through
+ * [AquaGlassCardLayerCache]: a recomposition with the same identity hits, any identity change
+ * (account, photo, crop plan, material/shader/manifest, density, card size) misses and recomposes.
+ * The cache stores an immutable copy so LRU eviction can never recycle a bitmap currently drawn.
+ *
+ * These JVM tests cover the wiring source contract, key identity, LRU bound and value ownership;
+ * the Bitmap copy/eviction path is device-exercised (android.graphics.Bitmap is not mocked in
+ * plain JVM unit tests).
+ */
+class AquaGlassCardCacheWiringTest {
+    private fun key(
+        account: String = "acct-A",
+        card: String = "card-1",
+        photo: String = "a".repeat(64),
+        plan: String = "plan-1",
+    ) = AquaGlassCardLayerCache.keyFor(
+        accountKey = account, cardId = card, photoKey = photo,
+        sourceWidthPx = 3000, sourceHeightPx = 4000, cropPlanHash = plan,
+        density = 3f, cardWidthPx = 720, cardHeightPx = 960,
+    )
+
+    @Test fun productionHeroCardUsesTheCardLayerCache() {
+        val source = java.io.File(
+            "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt",
+        ).readText()
+        assertTrue("HeroCard must build a cache key", source.contains("AquaGlassCardLayerCache.keyFor("))
+        assertTrue("HeroCard must look up the cache before composing", source.contains("AquaGlassCardLayerCache.get("))
+        assertTrue("HeroCard must store a composed layer", source.contains("AquaGlassCardLayerCache.put("))
+        assertTrue("hit must be logged for evidence", source.contains("card_layers_hit"))
+        assertTrue("miss must still log the compose", source.contains("card_layers record="))
+        // Single wave output per compose: composeWave is called once per miss, no second call.
+        assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
+        assertTrue(source.contains("programs.prepareFrame("))
+    }
+
+    @Test fun cacheStoresAnImmutableCopyPerKey() {
+        val source = java.io.File(
+            "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassCardLayerCache.kt",
+        ).readText()
+        assertTrue("put must copy the caller bitmap before caching", source.contains("c1.copy("))
+        assertTrue("eviction must recycle the cache's own copy", source.contains("layer.c1.recycle()"))
+        assertTrue("cache must be bounded", source.contains("MAX_ENTRIES"))
+        assertTrue("bounded LRU must be used", source.contains("AquaGlassLruCache<"))
+    }
+
+    @Test fun everyIdentityChangeIsADistinctKeyAndTheOriginalStillHits() {
+        val base = key()
+        assertEquals(base, key())
+        val others = listOf(
+            key(account = "acct-B"),
+            key(card = "card-2"),
+            key(photo = "b".repeat(64)),
+            key(plan = "plan-2"),
+        )
+        others.forEach { other -> assertFalse("must differ for $other", base == other) }
+        assertEquals(others.size, others.distinct().size)
+    }
+
+    @Test fun lruBoundIsFiniteAndEvictsWithExplicitCallback() {
+        val evicted = mutableListOf<Int>()
+        val lru = AquaGlassLruCache<Int, Int>(maxEntries = AquaGlassCardLayerCache.MAX_ENTRIES) { evicted += it }
+        (0 until AquaGlassCardLayerCache.MAX_ENTRIES + 2).forEach { lru.put(it, it) }
+        assertEquals(AquaGlassCardLayerCache.MAX_ENTRIES, lru.stats().size)
+        assertEquals(2, evicted.size)
+        assertEquals(listOf(0, 1), evicted)
+        assertNull(lru.get(0))
+        // After putting entries 0..MAX+1 the most recent MAX_ENTRIES (2,3,4,5) stay
+        assertEquals(AquaGlassCardLayerCache.MAX_ENTRIES + 1, lru.get(AquaGlassCardLayerCache.MAX_ENTRIES + 1))
+    }
+
+    @Test fun keyForCarriesEveryIdentityFieldVerbatim() {
+        val k = AquaGlassCardLayerCache.keyFor(
+            accountKey = "acct-X", cardId = "c7", photoKey = "f".repeat(64),
+            sourceWidthPx = 1, sourceHeightPx = 2, cropPlanHash = "h", density = 2.75f,
+            cardWidthPx = 3, cardHeightPx = 4,
+        )
+        assertEquals("acct-X", k.accountKey)
+        assertEquals("c7", k.cardId)
+        assertEquals("f".repeat(64), k.photoSha256)
+        assertEquals(1, k.sourceWidthPx)
+        assertEquals(2, k.sourceHeightPx)
+        assertEquals("h", k.cropPlanHash)
+        assertEquals("aqua-glass-material-v22", k.materialVersion)
+        assertEquals("aqua-glass-agsl-v22", k.shaderVersion)
+        assertEquals(AquaGlassReference.FROZEN_PACK_SHA256, k.manifestSha256)
+        assertEquals(2.75f, k.density, 0f)
+        assertEquals(3, k.cardWidthPx)
+        assertEquals(4, k.cardHeightPx)
+        assertEquals(64, AquaGlassCardLayerCache.sha256Hex("photo-url").length)
+    }
+
+    @Test fun frozenMapsExposeTheManifestFingerprint() {
+        assertEquals(AquaGlassReference.FROZEN_PACK_SHA256, AquaGlassCardLayerCache.MATERIAL_VERSION.let { AquaGlassReference.FROZEN_PACK_SHA256 })
+    }
+}

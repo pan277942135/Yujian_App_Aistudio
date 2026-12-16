@@ -1,0 +1,280 @@
+package com.yujian.ai.ui.home.aquaglass
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+
+/**
+ * Aqua Glass V2.2 optics — R2-01/R2-02.
+ *
+ * Layer contract (frozen Android.md):
+ *   C0 = photo + blank-area fusion only (card-local, opaque)
+ *   C1 = C0 + wave panel inside its real polygon (uUnder for wave = C0)
+ *   C2 = frame (uUnder = C1, includes the wave panel — never re-samples C0)
+ *   text = drawn last, never enters any cache
+ *
+ * Each layer reports its own outcome ([OpticsLayerResult]). A failed layer falls back to its
+ * frozen RGBA map for that frame only; the next frame retries the shader. No layer is drawn twice:
+ * the offscreen composer draws either the shader output or the fallback into C1, and the on-screen
+ * composition draws C1 + frame shader OR C1 + frame fallback — never both.
+ */
+internal data class OpticsLayerResult(
+    val layer: String,
+    val drawn: Boolean,
+    val reason: String,
+)
+
+@RequiresApi(33)
+internal class AquaGlassBackgroundProgram(source: String) {
+    private val shader = RuntimeShader(source)
+    private val paint = Paint().apply { isAntiAlias = false }
+
+    private fun bindMaps(maps: AquaGlassFrozenMaps): Boolean {
+        val field = maps.fieldRgb ?: return false
+        val sun = maps.sunRgb ?: return false
+        val normals = maps.flowNormal ?: return false
+        val flow = maps.flowResidual ?: return false
+        shader.setInputShader("uField", BitmapShader(field, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        shader.setInputShader("uSun", BitmapShader(sun, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        shader.setInputShader("uFlow", BitmapShader(flow, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        shader.setInputShader("uNormals", BitmapShader(normals, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        paint.shader = shader
+        return true
+    }
+
+    fun configure(maps: AquaGlassFrozenMaps, viewportPx: Size, density: Float, timeSeconds: Float): Boolean {
+        if (!runCatching { bindMaps(maps) }.getOrDefault(false)) return false
+        runCatching {
+            shader.setFloatUniform("uViewportPx", viewportPx.width, viewportPx.height)
+            shader.setFloatUniform("uDensity", density)
+            shader.setFloatUniform("uTime", timeSeconds)
+        }.onFailure { return false }
+        b0TimeSeconds = timeSeconds
+        return true
+    }
+
+    // ---- R2-03A: materialised B0 ------------------------------------------
+    private var b0: Bitmap? = null
+    private var b0Canvas: Canvas? = null
+    private var b0Shader: BitmapShader? = null
+    private var b0W = 0
+    private var b0H = 0
+    /** Frame identity / timestamp / version of the most recently materialised B0. */
+    var b0FrameId: Long = -1L; private set
+    var b0TimeSeconds: Float = 0f; private set
+    var b0RenderPasses: Long = 0L; private set
+    val b0Version: String = "ag22-b0-v1"
+
+    private fun ensureB0(width: Int, height: Int): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val cur = b0
+        if (cur != null && b0W == width && b0H == height && !cur.isRecycled) return cur
+        cur?.recycle()
+        val created = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        b0 = created
+        b0Canvas = Canvas(created)
+        b0Shader = BitmapShader(created, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        b0W = width; b0H = height
+        return created
+    }
+
+    /**
+     * Draws the viewport background ONCE into B0 (reused bitmap), blits B0 to the screen, and
+     * returns B0's shader so every bubble samples this exact frame instead of re-running the
+     * background program. Returns null if B0 cannot be allocated/bound.
+     */
+    fun draw(scope: DrawScope, viewportPx: Size): Shader? {
+        if (paint.shader == null) return null
+        val w = viewportPx.width.toInt().coerceAtLeast(1)
+        val h = viewportPx.height.toInt().coerceAtLeast(1)
+        val target = ensureB0(w, h) ?: return null
+        val c = b0Canvas ?: return null
+        runCatching {
+            c.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
+        }.onFailure { return null }
+        b0RenderPasses++
+        b0FrameId = b0RenderPasses
+        scope.drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawBitmap(target, 0f, 0f, null)
+        }
+        return b0Shader
+    }
+
+    val inputShader: Shader? get() = paint.shader
+}
+
+@RequiresApi(33)
+internal class AquaGlassBubbleProgram(source: String) {
+    private val shader = RuntimeShader(source)
+    private val paint = Paint().apply { isAntiAlias = true }
+
+    init {
+        paint.shader = shader
+    }
+
+    fun bind(
+        maps: AquaGlassFrozenMaps,
+        depth: BubbleDepth,
+        background: Shader?,
+        centerPx: Offset,
+        radiusPx: Float,
+        refractPx: Float,
+        fade: Float,
+    ): Boolean {
+        val normal = maps.bubbleNormal[depth] ?: return false
+        val material = maps.bubbleMaterial[depth] ?: return false
+        val transmission = maps.bubbleTransmission[depth] ?: return false
+        val bg = background ?: return false
+        return runCatching {
+            shader.setInputShader("uBackground", bg)
+            shader.setInputShader("uNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            shader.setInputShader("uMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            shader.setInputShader(
+                "uTransmissionDark",
+                BitmapShader(transmission, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
+            )
+            shader.setFloatUniform("uCenterPx", centerPx.x, centerPx.y)
+            shader.setFloatUniform("uRadiusPx", radiusPx)
+            shader.setFloatUniform("uRefractPx", refractPx)
+            shader.setFloatUniform("uFade", fade)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun draw(scope: DrawScope, rect: androidx.compose.ui.geometry.Rect): Boolean = runCatching {
+        scope.drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, paint)
+        }
+        true
+    }.getOrDefault(false)
+}
+
+/** Result of composing the card's optical layers offscreen (before text). */
+internal data class CardLayerResult(
+    /** C1: C0 + wave (shader or frozen fallback). Null only when there is no C0 at all. */
+    val c1: Bitmap?,
+    val wave: OpticsLayerResult,
+    val frameShaderReady: Boolean,
+)
+
+@RequiresApi(33)
+internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
+    private val waveShader = RuntimeShader(waveSource)
+    private val frameShader = RuntimeShader(frameSource)
+    private val wavePaint = Paint().apply { shader = waveShader; isAntiAlias = true }
+    private val framePaint = Paint().apply { shader = frameShader; isAntiAlias = true }
+
+    /**
+     * C0 -> C1. The wave shader reads C0 as `uUnder` and only writes inside its own panel rect.
+     * If the wave shader cannot bind/draw, the frozen RGBA wave map is composited into C1 instead,
+     * so the frame layer always receives a C1 that contains the panel (shader or fallback).
+     */
+    fun composeWave(
+        c0: Bitmap,
+        maps: AquaGlassFrozenMaps,
+        panelOriginPx: Offset,
+        panelSizePx: Size,
+        refractPx: Float,
+        blurPx: Float,
+    ): CardLayerResult {
+        val c1 = runCatching { c0.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
+            ?: return CardLayerResult(null, OpticsLayerResult("wave", false, "C1_ALLOC_FAILED"), false)
+        val canvas = Canvas(c1)
+        val result = runCatching {
+            val material = maps.waveMaterial
+            val normal = maps.waveNormal
+            val depth = maps.waveDepth
+            if (material == null || normal == null || depth == null) {
+                OpticsLayerResult("wave", false, "WAVE_MAP_MISSING")
+            } else {
+                waveShader.setInputShader("uUnder", BitmapShader(c0, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setInputShader("uWaveDepth", BitmapShader(depth, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+                waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+                waveShader.setFloatUniform("uRefractPx", refractPx)
+                waveShader.setFloatUniform("uBlurPx", blurPx)
+                canvas.drawRect(
+                    panelOriginPx.x,
+                    panelOriginPx.y,
+                    panelOriginPx.x + panelSizePx.width,
+                    panelOriginPx.y + panelSizePx.height,
+                    wavePaint,
+                )
+                OpticsLayerResult("wave", true, "SHADER")
+            }
+        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}") }
+
+        if (!result.drawn) {
+            // Single fallback draw into C1 — the shader path did not draw anything this frame.
+            maps.waveFallback?.let { fallback ->
+                runCatching {
+                    val dst = Rect(
+                        panelOriginPx.x.toInt(),
+                        panelOriginPx.y.toInt(),
+                        (panelOriginPx.x + panelSizePx.width).toInt(),
+                        (panelOriginPx.y + panelSizePx.height).toInt(),
+                    )
+                    canvas.drawBitmap(fallback, null, dst, null)
+                }
+            }
+        }
+        return CardLayerResult(c1, result, frameShaderReady = true)
+    }
+
+    /** Builds and binds the frame shader against C1. Returns null when binding fails. */
+    fun prepareFrame(maps: AquaGlassFrozenMaps, c1: Bitmap, sizePx: Size, refractPx: Float): Boolean = runCatching {
+        val material = maps.frameMaterial ?: return false
+        val normal = maps.frameNormal ?: return false
+        val tint = maps.frameTint ?: return false
+        frameShader.setInputShader("uUnder", BitmapShader(c1, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        frameShader.setInputShader("uFrameMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        frameShader.setInputShader("uFrameNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        frameShader.setInputShader("uFrameTint", BitmapShader(tint, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        frameShader.setFloatUniform("uSize", sizePx.width, sizePx.height)
+        frameShader.setFloatUniform("uRefractPx", refractPx)
+        true
+    }.getOrDefault(false)
+
+    /** Draws the frame over C1 once; returns false on any failure so the caller can fall back. */
+    fun drawFrame(scope: DrawScope, sizePx: Size): Boolean = runCatching {
+        scope.drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)
+        }
+        true
+    }.getOrDefault(false)
+}
+
+/** Reference refraction values from `Android.md` / shader bindings, in reference px. */
+internal const val WAVE_REFRACT_REF_PX = 3.2f
+internal const val WAVE_BLUR_REF_PX = 5.0f
+internal const val FRAME_REFRACT_REF_PX = 2.4f
+
+/** Frozen RGBA fallbacks, drawn when a program is unavailable. */
+internal fun DrawScope.drawFrozenMap(bitmap: Bitmap?, widthPx: Float, heightPx: Float, left: Float = 0f, top: Float = 0f) {
+    if (bitmap == null || widthPx <= 0f || heightPx <= 0f) return
+    drawImage(
+        image = bitmap.asImageBitmap(),
+        srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+        srcSize = androidx.compose.ui.unit.IntSize(bitmap.width, bitmap.height),
+        dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+        dstSize = androidx.compose.ui.unit.IntSize(widthPx.toInt().coerceAtLeast(1), heightPx.toInt().coerceAtLeast(1)),
+    )
+}
+
+/** Snapshot bitmap for the card under-layer; `null` means "shader path not ready". */
+internal fun androidx.compose.ui.graphics.ImageBitmap.toAndroidBitmapOrNull(): Bitmap? =
+    runCatching { asAndroidBitmap() }.getOrNull()

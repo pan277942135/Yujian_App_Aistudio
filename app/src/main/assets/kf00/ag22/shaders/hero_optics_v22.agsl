@@ -1,0 +1,20 @@
+// KF00 only. uUnder is isolated opaque card-local backdrop + photo + panel, before frame and text.
+// Draw map coverage only, with rounded card clip; all maps use exact reference extent (555x744).
+uniform shader uUnder;
+uniform shader uFrameMaterial;
+uniform shader uFrameNormal;
+uniform shader uFrameTint;
+uniform float2 uSize;
+uniform float uRefractPx;
+half4 main(float2 p){
+ float2 uv=clamp(p/max(uSize,float2(1.0)),0.0,1.0);float2 t=uv*float2(554.0,743.0)+.5;
+ float3 m=float3(uFrameMaterial.eval(t).rgb);float3 n=float3(uFrameNormal.eval(t).rgb);float3 tint=float3(uFrameTint.eval(t).rgb);
+ float a=m.r;if(a<=0.0)return half4(0.0);
+ float2 d=(n.rg*2.0-1.0)*uRefractPx*m.g;
+ float3 c=float3(uUnder.eval(p+d).rgb);
+ c.r=float(uUnder.eval(p+d*1.08).r);c.b=float(uUnder.eval(p+d*.92).b);
+ c=mix(c,float3(.604,.890,.882),tint.r)*(1.0-n.b);
+ float3 light=mix(float3(.945,1.0,1.0),float3(1.0,.984,.886),tint.g*.65);
+ c=mix(c,light,m.b);
+ return half4(half3(clamp(c,0.0,1.0)*a),half(a));
+}

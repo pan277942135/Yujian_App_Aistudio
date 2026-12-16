@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredSizeIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -32,16 +33,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -86,8 +89,12 @@ import com.yujian.ai.ui.components.RemoteImageRuntimeProbe
 import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.Kf00Kf01FrozenGlobalBackground
+import com.yujian.ai.catches.CatchCompositionStore
 import com.yujian.ai.ui.designsystem.components.YuJianHeroCard
+import com.yujian.ai.ui.designsystem.haptic.YuJianHaptic
+import com.yujian.ai.ui.designsystem.haptic.rememberYuJianHaptic
 import com.yujian.ai.ui.designsystem.components.YuJianHeroDecoration
+import com.yujian.ai.ui.designsystem.components.YuJianHeroMaterial
 import com.yujian.ai.ui.designsystem.components.YuJianHeroVariant
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import java.util.Locale
@@ -97,7 +104,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val GeminiHomeCardAspectRatio = 247f / 293f
 private const val GeminiHomeNeighborHeightFraction = 0.667f
-private val GeminiHomePeekTopOffset = 15.dp
+
+// Frozen acceptance contract: the settled Pager must report |offsetFraction| <= 0.001.
+// Production corrects to a tighter margin so a corrected rest position cannot land on the
+// acceptance edge, and it is capped per rest position so an unsnappable layout is reported
+// instead of being hidden by an unbounded correction loop.
+private const val GeminiHomePagerFinalAcceptanceFraction = 0.001f
+private const val GeminiHomePagerCorrectionMarginFraction = 0.0004f
+private const val GeminiHomePagerMaxCorrectionsPerRest = 2
 private val GeminiHomeVisualNavy = YuJianColors.NormalHomeNavy
 private val GeminiHomeStatisticsDivider = YuJianColors.NormalHomeAccentAqua
 
@@ -117,6 +131,9 @@ internal val GeminiHomeTextLineCount = SemanticsPropertyKey<Int>("GeminiHomeText
 internal val GeminiHomeTextLastLineCharacterCount = SemanticsPropertyKey<Int>("GeminiHomeTextLastLineCharacterCount")
 internal val GeminiHomeTextLineRanges = SemanticsPropertyKey<String>("GeminiHomeTextLineRanges")
 internal val GeminiHomeImageLoadStatus = SemanticsPropertyKey<String>("GeminiHomeImageLoadStatus")
+
+/** Journal of the drawable actually rendered by the KF00 avatar slot. */
+internal val GeminiHomeAvatarResourceKey = SemanticsPropertyKey<String>("GeminiHomeAvatarResourceKey")
 internal val GeminiHomePagerCurrentPage = SemanticsPropertyKey<Int>("GeminiHomePagerCurrentPage")
 internal val GeminiHomePagerTargetPage = SemanticsPropertyKey<Int>("GeminiHomePagerTargetPage")
 internal val GeminiHomePagerSettledPage = SemanticsPropertyKey<Int>("GeminiHomePagerSettledPage")
@@ -132,6 +149,14 @@ internal val GeminiHomeScrollMaximumPx = SemanticsPropertyKey<Int>("GeminiHomeSc
  * NH01 Gemini V3 page. The Compose tree follows Gemini's Top / Middle / Footer
  * containers and deliberately does not consume legacy NormalHome coordinates.
  */
+/**
+ * KF00 V2.0: RN Home catch card renders side cards at 0.75 opacity and interpolates to 1.0.
+ * The previous implementation used a flat 0.15 dark veil plus a hard `isActive` switch.
+ */
+internal const val GeminiHomeSideCardMinAlpha = 0.75f
+/** KF00 V2.0: RN PressableScale press depth for the Home catch card. */
+internal const val GeminiHomeCatchPressScale = 0.985f
+
 @Composable
 internal fun GeminiNormalHomeContent(
     statistics: CatchStatistics,
@@ -172,9 +197,30 @@ internal fun GeminiNormalHomeContent(
                 exactM01Exception = exactM01Exception,
             )
         }
-        val avatarSize = geminiHomeAvatarVisualSize(safeWidth.value).dp
-        val cameraVisualSize = geminiHomeCameraVisualSize(safeWidth.value, safeHeight.value).dp
-        val cameraTouchSize = cameraVisualSize.coerceIn(72.dp, 88.dp)
+        // KF00 V2.1 R2.3: one geometry spec drives avatar, orb and carousel geometry.
+        val homeDensity = LocalDensity.current
+        val homeGeometry = remember(
+            safeWidth, safeHeight, layoutSpec, contentMaxWidth, safeInsets,
+            homeDensity.fontScale, homeDensity.density, layoutVariant,
+        ) {
+            resolveGeminiHomeGeometry(
+                windowWidthDp = maxWidth.value,
+                windowHeightDp = maxHeight.value,
+                startInsetDp = safeInsets.start.value,
+                endInsetDp = safeInsets.end.value,
+                topInsetDp = safeInsets.top.value,
+                bottomInsetDp = safeInsets.bottom.value,
+                fontScale = homeDensity.fontScale,
+                density = homeDensity.density,
+                parentContentWidthDp = minOf(safeWidth.value, contentMaxWidth.value),
+                layoutVariant = layoutVariant,
+            )
+        }
+        val avatarSize = homeGeometry.header.avatar.canvasDp.dp
+        val cameraOpticalSize = homeGeometry.orb.opticalDp.dp
+        val cameraVisualSize = homeGeometry.orb.artworkDp.dp
+        // P0-04: touch box comes from the spec (artwork + 6dp, floor 48dp); no second clamp.
+        val cameraTouchSize = homeGeometry.orb.touchDp.dp
 
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().testTag("gemini-layer-bg-scenic-group")) {
@@ -188,12 +234,17 @@ internal fun GeminiNormalHomeContent(
 
             Column(
                 modifier = Modifier.fillMaxSize()
-                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end, bottom = safeInsets.bottom)
+                    // P0-03 R2.5: the system bottom inset is consumed exactly once,
+                    // by this content wrapper. The Footer's trailing padding is a
+                    // static visual breathing room and does not re-add the inset.
+                    .padding(start = safeInsets.start, top = safeInsets.top, end = safeInsets.end,
+                        bottom = safeInsets.bottom)
                     .testTag("gemini-home-content"),
             ) {
                 GeminiTopSection(
                     modifier = Modifier.captureHomeExit().widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally),
+                    geometry = homeGeometry,
                     safeWidth = safeWidth,
                     safeHeight = safeHeight,
                     statistics = statistics,
@@ -207,7 +258,6 @@ internal fun GeminiNormalHomeContent(
                     resolveImageUrl = resolveImageUrl,
                     accessToken = accessToken,
                     avatarSize = avatarSize,
-                    guestAvatar = runtimeAssets?.guestAvatar,
                     brandToStatsGap = layoutSpec.brandToStatsGap ?: clampDp(safeHeight.value * 0.042f, 18f, 34f),
                     onLoginClick = onLoginClick,
                     onProfileClick = onProfileClick,
@@ -216,6 +266,7 @@ internal fun GeminiNormalHomeContent(
                     onRecordDaysClick = onRecordDaysClick,
                 )
                 GeminiMiddleSection(
+                    geometry = homeGeometry,
                     modifier = Modifier.weight(1f).captureHomeExit().widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
                         .testTag("gemini-home-middle-section")
@@ -235,6 +286,7 @@ internal fun GeminiNormalHomeContent(
                 GeminiFooterSection(
                     modifier = Modifier.widthIn(max = contentMaxWidth).fillMaxWidth()
                         .align(Alignment.CenterHorizontally),
+                    geometry = homeGeometry,
                     safeWidth = safeWidth,
                     safeHeight = safeHeight,
                     safeBottomInset = safeInsets.bottom,
@@ -242,7 +294,9 @@ internal fun GeminiNormalHomeContent(
                     motionState = motionState,
                     runtimeAssets = runtimeAssets,
                     cameraVisualSize = cameraVisualSize,
+                    cameraOpticalSize = cameraOpticalSize,
                     cameraTouchSize = cameraTouchSize,
+                    bottomSafePadding = homeGeometry.bottomSafe.trailingPaddingDp.dp,
                     layoutSpec = layoutSpec,
                     layoutVariant = layoutVariant,
                     onIdentify = onIdentify,
@@ -255,6 +309,7 @@ internal fun GeminiNormalHomeContent(
 @Composable
 private fun GeminiTopSection(
     modifier: Modifier,
+    geometry: GeminiHomeGeometrySpec,
     safeWidth: Dp,
     safeHeight: Dp,
     statistics: CatchStatistics,
@@ -266,7 +321,6 @@ private fun GeminiTopSection(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
-    guestAvatar: android.graphics.Bitmap?,
     brandToStatsGap: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
@@ -276,10 +330,13 @@ private fun GeminiTopSection(
 ) {
     // Keep a stable status-area buffer; the policy bounds the header-to-stats
     // gap. System safe insets are already applied by the parent.
-    val horizontalInset = clampDp(safeWidth.value * (32f / 360f), 24f, 40f)
-    val avatarTargetSize = maxOf(48.dp, avatarSize + 4.dp)
-    val brandWidth = clampDp(safeWidth.value * (76f / 360f), 66f, 76f)
-    val brandHeight = 27.dp
+    // P0-01/P0-03: header padding, logo box, avatar touch box and header height all come
+    // from the single geometry spec; nothing is re-derived here.
+    val horizontalInset = geometry.header.horizontalPaddingDp.dp
+    val avatarTargetSize = geometry.header.avatar.touchDp.dp
+    val brandWidth = geometry.header.logo.widthDp.dp
+    val brandHeight = geometry.header.logo.heightDp.dp
+    val headerHeight = geometry.header.heightDp.dp
 
     Column(
         modifier = modifier.testTag("gemini-home-top-section")
@@ -288,7 +345,7 @@ private fun GeminiTopSection(
             .padding(top = topPadding),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = avatarTargetSize)
+            modifier = Modifier.fillMaxWidth().heightIn(min = headerHeight)
                 .testTag("gemini-home-header-bar")
                 .captureGeminiHomeBounds("gemini-home-header-bar"),
             verticalAlignment = Alignment.CenterVertically,
@@ -297,7 +354,8 @@ private fun GeminiTopSection(
             Image(
                 painter = painterResource(R.drawable.brand_title_primary),
                 contentDescription = "渔见",
-                modifier = Modifier.width(brandWidth).height(brandHeight).offset(y = (-4.5).dp)
+                modifier = Modifier.width(brandWidth).height(brandHeight)
+                    .offset(y = geometry.header.logo.verticalOffsetDp.dp)
                     .testTag("gemini-home-brand-title")
                     .captureGeminiHomeBounds("gemini-home-brand-title"),
                 contentScale = ContentScale.Fit,
@@ -308,7 +366,6 @@ private fun GeminiTopSection(
                 resolveImageUrl = resolveImageUrl,
                 accessToken = accessToken,
                 avatarSize = avatarSize,
-                guestAvatar = guestAvatar,
                 touchTargetSize = avatarTargetSize,
                 onLoginClick = onLoginClick,
                 onProfileClick = onProfileClick,
@@ -319,9 +376,9 @@ private fun GeminiTopSection(
             statistics = statistics,
             catches = catches,
             isResolving = isResolving,
-            valueFontSize = responsiveSp(safeHeight, safeWidth, 0.035f, 20f, 28f),
-            labelFontSize = responsiveSp(safeHeight, safeWidth, 0.0175f, 12f, 14f),
-            dividerHeight = 26.dp,
+            valueFontSize = geometry.statistics.valueFontSizeDp.sp,
+            labelFontSize = geometry.statistics.labelFontSizeDp.sp,
+            dividerHeight = geometry.statistics.dividerHeightDp.dp,
             onSpeciesClick = onSpeciesClick,
             onCatchesClick = onCatchesClick,
             onRecordDaysClick = onRecordDaysClick,
@@ -336,93 +393,21 @@ private fun GeminiAvatarButton(
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
     avatarSize: Dp,
-    guestAvatar: android.graphics.Bitmap?,
     touchTargetSize: Dp,
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
 ) {
-    val resolvedUrl = if (isLoggedIn) resolveImageUrl(avatarUrl)?.takeIf(String::isNotBlank) else null
-    val loadResult = remember(isLoggedIn, resolvedUrl, accessToken) { mutableStateOf<Boolean?>(null) }
-    val avatarState = normalHomeAvatarState(isLoggedIn, resolvedUrl, loadResult.value)
-    val description = if (isLoggedIn) "个人中心" else "登录或注册"
-    val click = if (isLoggedIn) onProfileClick else onLoginClick
-    val stateLabel = when (avatarState) {
-        NormalHomeAvatarState.GUEST_DEFAULT -> "访客头像"
-        NormalHomeAvatarState.PROFILE_DEFAULT -> "默认头像"
-        NormalHomeAvatarState.PROFILE_LOADING -> "头像加载中"
-        NormalHomeAvatarState.PROFILE_IMAGE -> "用户头像"
-    }
-
-    Box(
-        modifier = Modifier.size(touchTargetSize)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                stateDescription = stateLabel
-            }
-            .clickable(role = Role.Button, onClick = click)
-            .testTag("gemini-home-avatar-button")
-            .captureGeminiHomeBounds("gemini-home-avatar-button"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(avatarSize)
-                .align(Alignment.CenterEnd).offset(y = (-1).dp)
-                .testTag("gemini-home-avatar-visual")
-                .captureGeminiHomeBounds("gemini-home-avatar-visual"),
-        ) {
-            if (avatarState == NormalHomeAvatarState.GUEST_DEFAULT) {
-                val guestBitmap = guestAvatar
-                if (guestBitmap != null) {
-                    Image(
-                        bitmap = guestBitmap.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-guest"),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = GeminiHomeVisualNavy.copy(alpha = 0.62f),
-                        modifier = Modifier.align(Alignment.Center).size(24.dp)
-                            .testTag("gemini-home-guest-avatar-loading-placeholder"),
-                    )
-                }
-            } else {
-                Image(
-                    painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().testTag("gemini-home-avatar-nh07"),
-                    contentScale = ContentScale.Fit,
-                )
-            }
-            if (avatarState == NormalHomeAvatarState.PROFILE_LOADING ||
-                avatarState == NormalHomeAvatarState.PROFILE_IMAGE
-            ) {
-                key(isLoggedIn, resolvedUrl, accessToken) {
-                    RemoteImage(
-                        url = resolvedUrl,
-                        authToken = accessToken,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            .testTag("gemini-home-remote-avatar"),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        onLoadResult = { loadResult.value = it },
-                        placeholder = { Box(Modifier.fillMaxSize()) },
-                    )
-                }
-            }
-            if (avatarState == NormalHomeAvatarState.PROFILE_LOADING) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(2.dp).size(6.dp)
-                        .background(Color.White.copy(alpha = 0.9f), CircleShape)
-                        .border(1.dp, GeminiHomeVisualNavy.copy(alpha = 0.42f), CircleShape)
-                        .testTag("gemini-home-avatar-loading-indicator"),
-                )
-            }
-        }
-    }
+    // One avatar state machine only: NH07 identity contract lives in NormalHomeAvatarButton.
+    NormalHomeAvatarButton(
+        isLoggedIn = isLoggedIn,
+        avatarUrl = avatarUrl,
+        resolveImageUrl = resolveImageUrl,
+        accessToken = accessToken,
+        avatarSize = avatarSize,
+        touchTargetSize = touchTargetSize,
+        onLoginClick = onLoginClick,
+        onProfileClick = onProfileClick,
+    )
 }
 
 @Composable
@@ -525,6 +510,7 @@ private fun RowScope.GeminiStatItem(
 
 @Composable
 private fun GeminiMiddleSection(
+    geometry: GeminiHomeGeometrySpec,
     modifier: Modifier,
     safeWidth: Dp,
     safeHeight: Dp,
@@ -558,11 +544,6 @@ private fun GeminiMiddleSection(
         0.dp
     }
     val headerGap = rawHeaderGap.coerceAtLeast(0f).dp
-    val trackWidth = safeWidth.coerceAtMost(560.dp)
-    val desiredCardWidth = geminiHomeCardWidth(trackWidth.value, layoutSpec).dp
-    val desiredCardHeight = (desiredCardWidth / GeminiHomeCardAspectRatio)
-        .coerceAtMost(layoutSpec.maxCardHeight)
-
     BoxWithConstraints(modifier = modifier) {
         val adaptiveLayout = layoutSpec.topAlignMiddleGroup
         val configuredLeadingGap = layoutSpec.statsToTitleGap?.let {
@@ -579,32 +560,50 @@ private fun GeminiMiddleSection(
         val baseTrailingGap = (configuredTrailingGap.value - cardShiftUp).coerceAtLeast(0f).dp
         val availableCardHeight = (maxHeight - baseLeadingGap - headerHeight - headerGap - baseTrailingGap)
             .coerceAtLeast(0.dp)
-        // Compute against the actual height left after Top and Footer have
-        // been measured by the parent Column. Keep the ratio when reducing.
-        val cardHeight = if (layoutSpec.contentFirstSizing) {
-            geminiHomeResolvedCardHeight(
-                desiredCardHeightDp = desiredCardHeight.value,
-                availableCardHeightDp = availableCardHeight.value,
-                minReadableCardHeightDp = layoutSpec.minReadableCardHeight.value,
-            ).dp
-        } else if (availableCardHeight >= layoutSpec.minReadableCardHeight) {
-            minOf(desiredCardHeight, availableCardHeight)
-        } else {
-            desiredCardHeight
-        }
-        val surplusGapAddition = if (layoutSpec.contentFirstSizing) {
-            geminiHomeEqualSurplusGapAddition(
+
+        // P0-02 R2.6: the single measured geometry solver. After the MiddleSection
+        // measures the real remaining width/height, this one call produces the only
+        // final card/track/neighbor/inset geometry the Pager may consume.
+        val resolved = resolveResolvedHomeGeometry(
+            availableWidthDp = maxWidth.value,
+            availableCardHeightDp = availableCardHeight.value,
+            maxCardWidthDp = layoutSpec.maxCardWidth.value,
+            maxCardHeightDp = layoutSpec.maxCardHeight.value,
+            minReadableCardHeightDp = layoutSpec.minReadableCardHeight.value,
+            neighborHeightFraction = GeminiHomeNeighborHeightFraction,
+            peekTopOffsetDp = 15f,
+            hasNeighbors = records.size > 1,
+            // ScrollPolicy single source: the solver receives the measured Top/Footer chrome
+            // (the space this section did not get) and the frozen variant policy, then owns
+            // the only scroll decision. No caller-side OR chain remains.
+            headerHeightDp = headerHeight.value,
+            leadingGapDp = baseLeadingGap.value,
+            trailingGapDp = baseTrailingGap.value,
+            pageChromeHeightDp = (safeHeight - maxHeight).value.coerceAtLeast(0f),
+            pageHeightDp = safeHeight.value,
+            frozenPolicyRequiresScroll = geometry.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
+        )
+        val cardHeight = resolved.cardHeightDp.dp
+        // B-05 frozen allocation: all measured surplus is split equally across the two
+        // inter-band gaps. This prevents capped remainder from accumulating after the Hero.
+        val surplusSplit = if (layoutSpec.contentFirstSizing) {
+            geminiHomeWeightedSurplusSplit(
                 middleHeightDp = maxHeight.value,
-                contentHeightDp = headerHeight.value + headerGap.value + cardHeight.value,
-                baseGapBeforeDp = baseLeadingGap.value,
-                baseGapAfterDp = baseTrailingGap.value,
-            ).dp
-        } else 0.dp
-        val leadingGap = baseLeadingGap + surplusGapAddition
-        val trailingGap = baseTrailingGap + surplusGapAddition
-        val cardWidth = cardHeight * GeminiHomeCardAspectRatio
+                contentHeightDp = headerHeight.value + headerGap.value + cardHeight.value +
+                    baseLeadingGap.value + baseTrailingGap.value,
+                policy = geometry.gapPolicy,
+            )
+        } else {
+            Triple(0f, 0f, 0f)
+        }
+        val leadingGap = baseLeadingGap + surplusSplit.first.dp
+        val trailingGap = baseTrailingGap + surplusSplit.second.dp
+        val outerSlack = surplusSplit.third.dp
+        // P0-01: card width comes from the same joint solve as the card height.
+        val cardWidth = resolved.cardWidthDp.dp
         val groupHeight = leadingGap + headerHeight + headerGap + cardHeight + trailingGap
-        val needsScroll = groupHeight > maxHeight
+        // ScrollPolicy has exactly one producer (the solver) and one consumer (this branch).
+        val needsScroll = resolved.scrollPolicy == GeminiHomeScrollPolicy.SCROLL
         val scrollState = rememberScrollState()
         SideEffect {
             GeminiHomeGeometryProbe.recordScrollState(
@@ -658,6 +657,8 @@ private fun GeminiMiddleSection(
                 }
             } else {
                 GeminiCatchCarousel(
+                    geometry = geometry,
+                    resolved = resolved,
                     modifier = Modifier.offset(y = cardVerticalOffset).fillMaxWidth().height(cardHeight)
                         .testTag("gemini-home-carousel-track")
                         .captureGeminiHomeBounds("gemini-home-carousel-track"),
@@ -674,7 +675,7 @@ private fun GeminiMiddleSection(
                     onCatchClick = onCatchClick,
                 )
             }
-            Spacer(Modifier.height(trailingGap))
+            Spacer(Modifier.height(trailingGap + outerSlack))
         }
     }
 }
@@ -759,6 +760,8 @@ private fun GeminiSectionHeader(
 
 @Composable
 private fun GeminiCatchCarousel(
+    geometry: GeminiHomeGeometrySpec,
+    resolved: ResolvedHomeGeometry,
     modifier: Modifier,
     records: List<RemoteCatch>,
     resolveImageUrl: (String?) -> String?,
@@ -779,19 +782,31 @@ private fun GeminiCatchCarousel(
             .takeIf { initialSelectedCatchId != null && it >= 0 } ?: 0
     }
     val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
-    val trackWidth = safeWidth.coerceAtMost(560.dp)
-    val pageSpacing = clampDp(trackWidth.value * 0.025f, 8f, 12f)
-    val neighborWidth = (if (layoutVariant == GeminiHomeLayoutVariant.ADAPTIVE_V2) {
-        geminiHomeNeighborWidthAdaptiveV2(trackWidth.value, cardWidth.value, pageSpacing.value)
-    } else {
-        geminiHomeNeighborWidth(trackWidth.value, cardWidth.value, pageSpacing.value)
-    }).dp
-    val sideScaleX = (neighborWidth / cardWidth).coerceIn(0.10f, 1f)
-    val sideScaleY = GeminiHomeNeighborHeightFraction
-    val neighborTranslationY = with(LocalDensity.current) {
-        (GeminiHomePeekTopOffset - cardHeight * ((1f - sideScaleY) / 2f)).toPx()
+    // One light tick per real user settle. Initial composition and any programmatic correction
+    // never fire because the settled page must actually change after a gesture.
+    val catchHaptic = rememberYuJianHaptic()
+    var lastSettledPage by remember(pageCount) { mutableIntStateOf(initialPage) }
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && pagerState.settledPage != lastSettledPage) {
+            lastSettledPage = pagerState.settledPage
+            catchHaptic.perform(YuJianHaptic.Feedback.Light)
+        }
     }
-    val contentInset = ((trackWidth - cardWidth) / 2).coerceAtLeast(0.dp)
+    // P0-03 R2.6: the Pager consumes the single resolved geometry; it must not
+    // mix the pre-measurement spec.carousel values with the post-joint-scale card.
+    val trackWidth = resolved.trackWidthDp.dp
+    val pageSpacing = resolved.pageSpacingDp.dp
+    val neighborWidth = resolved.neighborWidthDp.dp
+    // KF00 V2.1: one uniform side scale. The solved x/y scales differed by ~8%, which squashed
+    // the neighbour photo slightly. The horizontal scale is the one that carries the frozen
+    // 10%-14% peek contract, so it becomes the uniform value and the photo keeps its aspect.
+    val sideScaleUniform = resolved.neighborScaleX.coerceIn(0.10f, 1f)
+    val sideScaleX = sideScaleUniform
+    val sideScaleY = sideScaleUniform
+    val neighborTranslationY = with(LocalDensity.current) {
+        resolved.neighborTranslationYDp.dp.toPx()
+    }
+    val contentInset = resolved.contentInsetStartDp.dp
 
     val activeId = records.getOrNull(pagerState.currentPage)?.id
     // PagerState fields that change during fling/settling must be observed as
@@ -816,7 +831,23 @@ private fun GeminiCatchCarousel(
         }
     }
     val pagerPageWidthPx = with(LocalDensity.current) { cardWidth.toPx() }
-    LaunchedEffect(pagerState, records, pagerPageWidthPx) {
+    // CorrectionTrigger only: how far an at-rest residual may drift before the
+    // production snap fires. Density-aware, not a fixed 6px across all devices.
+    // FinalAcceptance (the residual the settled Pager must satisfy) is a frozen
+    // test contract restored independently; the two must not be widened together.
+    val correctionTriggerPx = with(LocalDensity.current) { 2.dp.toPx() }
+    val effectivePageStepPx = with(LocalDensity.current) { (cardWidth + pageSpacing).toPx() }
+    val finalAcceptancePx =
+        (GeminiHomePagerFinalAcceptanceFraction - GeminiHomePagerCorrectionMarginFraction) *
+            effectivePageStepPx
+    LaunchedEffect(pagerState, records, pagerPageWidthPx, effectivePageStepPx) {
+        // Bounded residual-nulling correction. `scrollToPage(page)` re-snaps through the
+        // layout's own anchor, which is exactly where the contentPadding/spacing rounding
+        // residual comes from, so it can be a no-op. Scrolling by the measured residual
+        // nulls `currentPageOffsetFraction` directly; the loop is capped per (current,
+        // settled) rest position so a genuinely unsnappable layout cannot spin forever.
+        var correctionsForRest = 0
+        var restKey: Pair<Int, Int>? = null
         snapshotFlow {
             GeminiHomePagerSnapObservation(
                 currentPage = pagerState.currentPage,
@@ -829,14 +860,29 @@ private fun GeminiCatchCarousel(
             val atRestOnCurrentPage = !observed.isScrollInProgress &&
                 observed.targetPage == observed.currentPage &&
                 observed.settledPage == observed.currentPage
-            val subpixelResidual = abs(observed.offsetFraction) * pagerPageWidthPx
-            if (atRestOnCurrentPage && observed.currentPage in records.indices &&
-                subpixelResidual in 0.01f..1f
-            ) {
-                // Fixed-width pages can leave a subpixel offset after density rounding.
-                // Snap only when the measured residual is at most one physical pixel.
-                pagerState.scrollToPage(observed.currentPage)
+            if (!atRestOnCurrentPage || observed.currentPage !in records.indices) {
+                return@collect
             }
+            val key = observed.currentPage to observed.settledPage
+            if (key != restKey) {
+                restKey = key
+                correctionsForRest = 0
+            }
+            val atRestResidualPx = abs(observed.offsetFraction) * effectivePageStepPx
+            if (atRestResidualPx <= finalAcceptancePx) {
+                return@collect
+            }
+            if (atRestResidualPx > correctionTriggerPx) {
+                // A residual this large is not rounding drift; leave it to the Pager itself
+                // instead of hiding a real layout defect with a correction.
+                return@collect
+            }
+            if (correctionsForRest >= GeminiHomePagerMaxCorrectionsPerRest) {
+                return@collect
+            }
+            correctionsForRest += 1
+            val deltaPx = -observed.offsetFraction * effectivePageStepPx
+            pagerState.scroll { scrollBy(deltaPx) }
         }
     }
     Box(
@@ -857,7 +903,14 @@ private fun GeminiCatchCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth().height(cardHeight)
+            // D2: the parent Box is `fillMaxWidth()`, so its constraints pin the child to
+            // minWidth == maxWidth == availableWidth and a plain `width()` (or width()+slack)
+            // is overridden. `requiredWidth` makes the Pager viewport exactly the solved
+            // track width, so `contentInset = (track - card) / 2` really centres every page,
+            // including the last one, instead of being clamped by the parent.
+            modifier = Modifier
+                .requiredWidth(trackWidth)
+                .height(cardHeight)
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = 1, columnCount = pageCount)
                     stateDescription = activeId?.let {
@@ -886,7 +939,14 @@ private fun GeminiCatchCarousel(
             key = { page -> records[page].id },
         ) { page ->
             val record = records[page]
-            val distance = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+            // ONE continuous progress value drives every moving property below.
+            val signedDistance = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            val motion = geminiHomeCardMotion(
+                signedDistance = signedDistance,
+                sideScaleX = sideScaleX,
+                sideScaleY = sideScaleY,
+            )
+            val focus = motion.focus
             val active = page == pagerState.currentPage
             val pageTag = when {
                 !hasNeighborPages -> "gemini-home-card-main-active"
@@ -896,10 +956,12 @@ private fun GeminiCatchCarousel(
             }
             Box(
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = 1f - distance * (1f - sideScaleX)
-                    scaleY = 1f - distance * (1f - sideScaleY)
-                    translationY = if (active) 0f else neighborTranslationY
-                    alpha = 1f
+                    // Continuous and monotonic in the single Pager progress value: no
+                    // currentPage-triggered jump in scale, drop or opacity.
+                    scaleX = motion.scaleX
+                    scaleY = motion.scaleY
+                    translationY = neighborTranslationY * motion.translationYFactor
+                    alpha = motion.cardAlpha
                 }.testTag(pageTag).captureGeminiHomeBounds("$pageTag-${record.id}"),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -913,6 +975,7 @@ private fun GeminiCatchCarousel(
                     safeHeight = safeHeight,
                     runtimeAssets = runtimeAssets,
                     isActive = active,
+                    overlayAlpha = focus,
                     layoutVariant = layoutVariant,
                     onClick = { onCatchClick(record.id) },
                 )
@@ -932,6 +995,7 @@ private fun GeminiCatchCard(
     safeHeight: Dp,
     runtimeAssets: GeminiNormalHomeRuntimeAssets?,
     isActive: Boolean,
+    overlayAlpha: Float,
     layoutVariant: GeminiHomeLayoutVariant,
     onClick: () -> Unit,
 ) {
@@ -939,6 +1003,14 @@ private fun GeminiCatchCard(
     val currentFontScale = LocalDensity.current.fontScale
     val imageLoadStatus = remember(item.id, imageUrl) { mutableStateOf("LOADING") }
     SideEffect { RemoteImageRuntimeProbe.recordLoadStatus(item.id, imageLoadStatus.value) }
+    // Display-only subject geometry: the record's own field first, then the bounded local store
+    // that the save path filled from the detector result this install already produced.
+    val context = LocalContext.current
+    val compositionStore = remember(context) { CatchCompositionStore(context) }
+    val compositionHint = remember(item.id, imageUrl, item.compositionHint) {
+        item.compositionHint ?: compositionStore.hintFor(item.clientRecordId ?: item.id, imageUrl)
+    }
+    val fishBoundingBox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
     val allowAuxiliaryWrapping = geminiHomeShouldWrapAuxiliaryText(
         cardWidthDp = cardWidth.value,
         fontScale = currentFontScale,
@@ -1029,19 +1101,26 @@ private fun GeminiCatchCard(
         footerPaddingVertical = footerVerticalPadding,
         footerContentFillWidth = true,
         onClick = onClick,
+        // HOME-only dynamic overlay: the gradient values are frozen; only how much of the
+        // overlay is painted during a drag changes.
+        overlayAlpha = overlayAlpha,
+        pressScale = GeminiHomeCatchPressScale,
         semanticsTag = if (isActive) "gemini-home-catch-card-${item.id}" else "gemini-home-catch-neighbor-${item.id}",
         footerTag = "gemini-home-catch-footer-${item.id}",
-        decoration = YuJianHeroDecoration(
-            shadow = runtimeAssets?.fishCardShadow?.asImageBitmap(),
-            gradient = runtimeAssets?.fishCardGradient?.asImageBitmap(),
-            outline = runtimeAssets?.fishCardOutline?.asImageBitmap(),
-        ),
+        // KF00 V2.1 B: the legacy PNG shadow/gradient/outline were stretched with FillBounds
+        // outside the rounded clip, which produced colour bands, square corners and material
+        // seams. The HOME surface now uses the continuous native material instead; the frozen
+        // PNG assets stay on the bundle for provenance but are no longer drawn here.
+        material = YuJianHeroMaterial.KF00_NATIVE,
+        decoration = YuJianHeroDecoration(),
         footerContent = {
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .captureGeminiHomeBounds("gemini-home-catch-footer-${item.id}"),
             ) {
-                if (isActive) {
+                // Fade with the same progress value; at rest a side card keeps zero nodes so
+                // accessibility still announces only the centred catch.
+                if (overlayAlpha > 0.001f) {
                 Text(
                     text = species,
                     style = YuJianTypography.sectionTitle.copy(
@@ -1142,13 +1221,19 @@ private fun GeminiCatchCard(
                     authToken = accessToken,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = "${presentationSpeciesName(item.speciesName)} 鱼获照片",
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.Crop,
+                    // KF00 V2.0: subject-safe cover when a trusted fish box exists (real detector
+                    // geometry, never re-inferred here), otherwise full-frame natural fusion.
+                    // The EXIF-oriented decode inside this path is independent of the old
+                    // preserveEvidenceWithFitBackdrop flag.
                     onLoadResult = { loaded ->
                         val status = if (loaded) "READY" else "FALLBACK"
                         imageLoadStatus.value = status
                         RemoteImageRuntimeProbe.recordLoadStatus(item.id, status)
                     },
-                    smartFishPhoto = false,
+                    smartFishPhoto = true,
+                    fishBoundingBox = fishBoundingBox,
+                    fishSubjectAmbiguous = compositionHint?.ambiguous == true,
                     fishPhotoSourceVersion = item.id,
                     placeholder = {
                         Box(
@@ -1160,9 +1245,8 @@ private fun GeminiCatchCard(
                         )
                     },
                 )
-                if (!isActive) {
-                    Box(Modifier.fillMaxSize().background(Color(0xFF0F172A).copy(alpha = 0.15f)))
-                }
+                // The previous flat 0.15 neighbour veil is replaced by the continuous card
+                // alpha + overlayAlpha driven by the same Pager progress.
             }
         },
     )
@@ -1171,6 +1255,7 @@ private fun GeminiCatchCard(
 @Composable
 private fun GeminiFooterSection(
     modifier: Modifier,
+    geometry: GeminiHomeGeometrySpec,
     safeWidth: Dp,
     safeHeight: Dp,
     safeBottomInset: Dp,
@@ -1178,21 +1263,27 @@ private fun GeminiFooterSection(
     motionState: HomeMotionState,
     runtimeAssets: GeminiNormalHomeRuntimeAssets?,
     cameraVisualSize: Dp,
+    cameraOpticalSize: Dp,
     cameraTouchSize: Dp,
+    bottomSafePadding: Dp,
     layoutSpec: GeminiHomeLayoutSpec,
     layoutVariant: GeminiHomeLayoutVariant,
     onIdentify: () -> Unit,
 ) {
     val compactViewport = safeHeight.value < 460f
     val adaptiveV2 = layoutVariant == GeminiHomeLayoutVariant.ADAPTIVE_V2
-    val verticalPadding = if (adaptiveV2) {
-        if (safeBottomInset >= 40.dp) layoutSpec.footerBottomPaddingLargeInset
-        else layoutSpec.footerBottomPaddingSmallInset
-    } else when {
-        compactViewport -> 2.dp
-        safeBottomInset >= 40.dp -> 6.dp
-        else -> 8.dp
-    }
+    // P0-02: the bottom safe area is resolved once in the geometry spec.
+    val verticalPadding = maxOf(
+        bottomSafePadding,
+        if (adaptiveV2) {
+            if (safeBottomInset >= 40.dp) layoutSpec.footerBottomPaddingLargeInset
+            else layoutSpec.footerBottomPaddingSmallInset
+        } else when {
+            compactViewport -> 2.dp
+            safeBottomInset >= 40.dp -> 6.dp
+            else -> 8.dp
+        },
+    )
     val topPadding = if (adaptiveV2) layoutSpec.footerTopPadding else if (compactViewport) 2.dp else 4.dp
     val gap = if (adaptiveV2) layoutSpec.ctaCameraGap else if (compactViewport) 6.dp else 11.dp
     val labelSize = responsiveSp(safeHeight, safeWidth, 0.022f, 14f, 17f)
@@ -1217,8 +1308,10 @@ private fun GeminiFooterSection(
                 Text(
                     text = "拍照识鱼",
                     style = YuJianTypography.body.copy(
-                        color = YuJianColors.OnDark.copy(alpha = 0.96f),
-                        fontWeight = FontWeight.Medium,
+                        // The CTA sits directly over light aqua water; match the deep-navy
+                        // hierarchy used by the brand, statistics and section heading.
+                        color = GeminiHomeVisualNavy,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = labelSize,
                         lineHeight = (labelSize.value * 1.25f).sp,
                     ),
@@ -1245,6 +1338,15 @@ private fun GeminiFooterSection(
             }
         }
         if (runtimeAssets != null) {
+            // D1 space budget: the frozen orb component keeps its visual size and its
+            // >= 48dp touch target, but the column slot is the artwork height instead of
+            // the (artwork + 6dp) touch box, so the 6dp of empty padding around the art is
+            // given back to the HeroCard. `allowVisualOverflow` lets the art paint into the
+            // reclaimed band, so nothing visible moves.
+            Box(
+                modifier = Modifier.height(cameraVisualSize).fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
             HomeCameraButton(
                 onClick = onIdentify,
                 modifier = Modifier.testTag("gemini-home-camera")
@@ -1254,7 +1356,13 @@ private fun GeminiFooterSection(
                 visualSize = cameraVisualSize,
                 touchTargetSize = cameraTouchSize,
                 allowVisualOverflow = true,
+                opticalRatio = if (cameraVisualSize.value > 0f) {
+                    (cameraOpticalSize.value / cameraVisualSize.value).coerceIn(0.1f, 1f)
+                } else {
+                    1f
+                },
             )
+            }
         } else {
             // Show the approved camera art while runtime motion masks decode.
             // No vector or hand-drawn fallback is used.

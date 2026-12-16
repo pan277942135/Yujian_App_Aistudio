@@ -1,0 +1,18 @@
+// Draw only bubble bounding rect. uBackground is current cached background frame in screen-px coordinates.
+uniform shader uBackground;
+uniform shader uNormal;
+uniform shader uMaterial;
+uniform shader uTransmissionDark;
+uniform float2 uCenterPx;
+uniform float uRadiusPx;
+uniform float uRefractPx;
+uniform float uFade;
+half4 main(float2 p){
+ float2 q=(p-uCenterPx)/max(uRadiusPx,1.0);if(length(q)>1.08)return half4(0.0);
+ float2 uv=clamp(q*112.0+127.5,0.0,255.0)+.5;
+ float3 n=float3(uNormal.eval(uv).rgb);float3 m=float3(uMaterial.eval(uv).rgb);float3 td=float3(uTransmissionDark.eval(uv).rgb);
+ float a=m.r*td.b*clamp(uFade,0.0,1.0);float2 d=(n.rg*2.0-1.0)*uRefractPx*(.25+.75*(1.0-n.b));
+ float3 c=mix(float3(.702,.902,.902),float3(uBackground.eval(p+d).rgb),td.r)*(1.0-td.g);
+ float hi=clamp(.68*m.g+1.25*m.b,0.0,.99);c=mix(c,float3(.965,1.0,1.0),hi);
+ return half4(half3(clamp(c,0.0,1.0)*a),half(a));
+}

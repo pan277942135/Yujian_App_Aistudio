@@ -233,7 +233,7 @@ object RecognitionMediaPlanner {
             clipped,
         )
         return RecognitionHeroMediaPlan(
-            mode = if (plan.mode == FishPhotoDisplayMode.SUBJECT_CROP) {
+            mode = if (plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL) {
                 RecognitionHeroMediaMode.SUBJECT_CROP_FILL
             } else {
                 RecognitionHeroMediaMode.SUBJECT_SAFE_FIT

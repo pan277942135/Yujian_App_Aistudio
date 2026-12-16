@@ -56,6 +56,8 @@ import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.magictouch.runtime.MagicTouchProductionSegmenter
 import com.yujian.ai.auth.ApiException
 import com.yujian.ai.auth.AuthRepository
+import com.yujian.ai.catches.CatchCompositionHintParser
+import com.yujian.ai.catches.CatchCompositionStore
 import com.yujian.ai.catches.CatchRepository
 import com.yujian.ai.catches.CatchLocalOverlayStore
 import com.yujian.ai.catches.CatchStatistics
@@ -2815,6 +2817,19 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         }
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
+                                            // KF00 V2.0: keep the display-only subject geometry that the
+                                            // recognition run already produced. No model is re-run here and
+                                            // the archived photo is untouched; the home card reads this back
+                                            // by clientRecordId, which survives guest -> account migration.
+                                            runCatching {
+                                                CatchCompositionStore(activityContext).record(
+                                                    clientRecordId = createdRecord.clientRecordId
+                                                        ?: createdRecord.id,
+                                                    imageUrl = createdRecord.imageUrl,
+                                                    hint = createdRecord.compositionHint
+                                                        ?: CatchCompositionHintParser.fromDetectorResult(draft.detectorResult),
+                                                )
+                                            }
                                             recognitionEvidenceRecorder.recordSaveOutcome(
                                                 stage = diagnosticPlaybackController.currentStage,
                                                 savedRecordId = createdRecord.id,

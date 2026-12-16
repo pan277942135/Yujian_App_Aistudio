@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -74,6 +75,72 @@ class GeminiNormalHomeResponsiveTest {
     @After
     fun endNativeGeometryCapture() {
         GeminiHomeGeometryProbe.endCapture()
+    }
+
+    @Test
+    fun homeCatchPhotosFillCardWithSameSourceBackdropAndPreserveOriginalFrame() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val files = listOf(320 to 180, 180 to 320, 240 to 240).mapIndexed { index, (w, h) ->
+            val file = File(context.cacheDir, "kf00-photo-fusion-$index.png")
+            val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(android.graphics.Color.rgb(170, 190, 110))
+                file.outputStream().use { stream ->
+                    assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                }
+            } finally {
+                image.recycle()
+            }
+            file
+        }
+        val originals = files.map { it.readBytes() }
+        val records = files.mapIndexed { index, file ->
+            RemoteCatch(
+                id = "fusion-$index", imageUrl = file.absolutePath,
+                speciesId = "fusion-fixture", speciesName = "草鱼",
+                confidence = 0.9f, modelVersion = "photo-fusion-test",
+                capturedAt = "2026-10-15T08:00:00+08:00",
+                createdAt = "2026-10-15T08:00:00+08:00",
+            )
+        }
+        val selected = mutableStateOf(records.first())
+        try {
+            compose.setContent {
+                GeminiNormalHomeContent(
+                    statistics = CatchStatistics(totalCatches = 1, speciesCount = 1),
+                    recentCatches = listOf(selected.value),
+                    resolveImageUrl = { it }, accessToken = "",
+                    isLoggedIn = false, avatarUrl = null,
+                    onIdentify = {}, onLoginClick = {}, onSpeciesClick = {},
+                    onCatchesClick = {}, onProfileClick = {}, onCatchClick = {},
+                    motionState = frozenResponsiveMotionState(), runtimeAssets = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            records.forEachIndexed { index, record ->
+                compose.runOnIdle { selected.value = record }
+                compose.waitForIdle()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("home-evidence-backdrop-ready", useUnmergedTree = true)
+                        .fetchSemanticsNodes().size == 1 &&
+                        compose.onAllNodesWithTag("home-evidence-fit-foreground", useUnmergedTree = true)
+                            .fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithTag("home-evidence-fit-foreground", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                val pixels = compose.onNodeWithTag("gemini-home-catch-media-${record.id}", useUnmergedTree = true)
+                    .captureToImage().toPixelMap()
+                // Interior edge samples are outside the fitted photo for at least one
+                // aspect ratio. A bare navy card base cannot satisfy the green-channel check.
+                val top = pixels[pixels.width / 2, (pixels.height * 0.08f).toInt()]
+                val left = pixels[(pixels.width * 0.08f).toInt(), (pixels.height * 0.4f).toInt()]
+                assertTrue("source photo must fill top edge for ${record.id}", top.green > 0.45f)
+                assertTrue("source photo must fill left edge for ${record.id}", left.green > 0.45f)
+                assertTrue("archived photo changed for ${record.id}", originals[index].contentEquals(files[index].readBytes()))
+            }
+        } finally {
+            files.forEach { it.delete() }
+        }
     }
 
     @Test
@@ -267,9 +334,27 @@ class GeminiNormalHomeResponsiveTest {
                 "right peek must not overlap the active card ${window.name}: active=$activeCard right=$rightPeek",
                 rightPeek.left >= activeCard.right - 1f,
             )
+            // R2.5: the frozen peek contract (10%–14%) is the VISIBLE slice over the
+            // transformed neighbor full width, measured against the actual Pager clip
+            // viewport. The neighbor's full card width is a separate 0.42–0.86 ratio.
+            val pagerViewport = bounds("gemini-home-catch-pager")
+            val neighborFullWidth = rightPeek.width()
+            val visibleLeft = kotlin.math.max(rightPeek.left, pagerViewport.left)
+            val visibleRight = kotlin.math.min(rightPeek.right, pagerViewport.right)
+            val neighborVisibleWidth = (visibleRight - visibleLeft).coerceAtLeast(0f)
+            val peekRatio = if (neighborFullWidth > 0f) neighborVisibleWidth / neighborFullWidth else 0f
             assertTrue(
-                "side peek stays below 82% of active card width ${window.name}",
-                rightPeek.width() <= activeCard.width() * 0.83f + 1f,
+                "side neighbor full width respects frozen 86% neighbor width ${window.name}",
+                neighborFullWidth <= activeCard.width() * 0.87f + 1f,
+            )
+            assertTrue(
+                "side neighbor keeps a transformed neighbor ${window.name}",
+                neighborFullWidth >= activeCard.width() * 0.42f,
+            )
+            assertTrue(
+                "right neighbor visible slice ratio is within frozen 10%–14% ${window.name}: " +
+                    "visible=${neighborVisibleWidth}px full=${neighborFullWidth}px ratio=$peekRatio",
+                peekRatio in 0.10f..0.14f,
             )
             if (initiallyVisible) {
                 assertEquals(
@@ -735,7 +820,7 @@ class GeminiNormalHomeResponsiveTest {
             sha256Hex(it.readBytes())
         }
         assertEquals("frozen NH07 runtime asset hash", "b79dc7eaa6da78722cedb240b35985871c422531b3d452efaa5fba9aa3eeb7c2", nh07Hash)
-        assertEquals("independent Guest asset hash", "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b", guestHash)
+        assertEquals("legacy Guest asset bytes must stay untouched", "8a6219ee213af8693e7ca4ff39684fad607c0be891c6c5f31872f96a6ca0120b", guestHash)
         val output = File(requireNotNull(context.getExternalFilesDir(null)), "nh01-gemini-v3/avatar")
             .apply { mkdirs() }
         val userAvatar = avatarFixture(context.cacheDir, "gemini-user-a.png", android.graphics.Color.MAGENTA)
@@ -797,7 +882,23 @@ class GeminiNormalHomeResponsiveTest {
         val visualBounds = bounds("gemini-home-avatar-visual")
         assertTrue("avatar action target must be at least 48dp", buttonBounds.width() >= 48f && buttonBounds.height() >= 48f)
         assertTrue("avatar visual must stay within its independent action target", visualBounds.isInside(buttonBounds))
-        assertTrue("avatar artwork matches frozen 42dp", visualBounds.width() in 41.9f..42.1f)
+        // Frozen NH07 V1.1 contract: the tag measures the *canvas* box (192px artwork with
+        // baked transparent margin). Visible optics = canvas * 148/192.
+        // R2.6 independent oracle: this fixture composes the content inside a
+        // CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) with a
+        // requiredSize(390.dp, 844.dp) box. The expected geometry must be derived
+        // from that same fixture constant — NOT from the real emulator system density
+        // or the production resolver (which must not generate its own expected value).
+        val fixtureWidthDp = 390f
+        val fixtureHeightDp = 844f
+        val expectedOpticalDp = (40f * fixtureHeightDp / 800f).coerceIn(36f, 44f)
+        val expectedCanvasDp = (expectedOpticalDp / (148f / 192f)).coerceAtLeast(42f)
+        val canvasDp = visualBounds.width()
+        val opticalDp = canvasDp * (148f / 192f)
+        assertTrue("avatar canvas matches frozen V1.1 box expected=${expectedCanvasDp}dp (got ${canvasDp}dp, fixture=${fixtureWidthDp}x${fixtureHeightDp}dp)",
+            abs(canvasDp - expectedCanvasDp) <= 1.5f)
+        assertTrue("avatar optics match frozen responsive oracle expected=${expectedOpticalDp}dp (got ${opticalDp}dp)",
+            abs(opticalDp - expectedOpticalDp) <= 1.0f)
         assertEquals("NH07 carries its own rim; no second outline is drawn", 0,
             compose.onAllNodesWithTag("gemini-home-avatar-outline", useUnmergedTree = true).fetchSemanticsNodes().size)
         val fallbackFile = File(output, "kf00_nh07_failed_avatar_fallback.png")
@@ -805,17 +906,27 @@ class GeminiNormalHomeResponsiveTest {
 
         auth.value = AvatarProfile(isLoggedIn = false, avatarUrl = null)
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("gemini-home-avatar-guest", useUnmergedTree = true)
+            compose.onAllNodesWithTag("gemini-home-avatar-nh07", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0, compose.onAllNodesWithTag("gemini-home-remote-avatar", useUnmergedTree = true)
             .fetchSemanticsNodes().size)
-        compose.onNodeWithTag("gemini-home-avatar-guest", useUnmergedTree = true).assertIsDisplayed()
-        assertEquals("Guest never falls back to NH07", 0,
+        compose.onNodeWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("Avatar Contract V1.1: guest renders the same frozen NH07 asset", 1,
             compose.onAllNodesWithTag("gemini-home-avatar-nh07", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("the independent guest artwork must no longer be drawn at runtime", 0,
+            compose.onAllNodesWithTag("gemini-home-avatar-guest", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
+            .assertContentDescriptionEquals("登录或注册")
+        assertEquals(
+            "guest must stay announced as a visitor avatar",
+            "访客头像",
+            compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
         val guest = compose.onNodeWithTag("gemini-home-avatar-visual", useUnmergedTree = true)
             .captureToImage().asAndroidBitmap()
-        val guestFile = File(output, "kf00_independent_guest_avatar.png")
+        val guestFile = File(output, "kf00_guest_nh07_unified_avatar.png")
         guestFile.outputStream().use { assertTrue(guest.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithTag("gemini-home-avatar-button", useUnmergedTree = true)
             .assertHasClickAction().performClick()
@@ -827,11 +938,12 @@ class GeminiNormalHomeResponsiveTest {
         val report = JSONObject().apply {
             put("schema", "KF00_NH07_AVATAR_TRANSITION_REPORT_V1")
             put("mode", "COMPOSE_CONSTRAINT_SIMULATION")
-            put("avatar_visual_contract", "NH07_DEFAULT_AVATAR_V1")
+            put("avatar_visual_contract", "NH07_UNIFIED_FIVE_STATE_VISUAL_CONTRACT_V1_1")
             put("avatar_visual_source", "NH07_RUNTIME_RESOURCE")
+            put("nh07_resource_name", "nh07_default_avatar_3x_192")
             put("nh07_runtime_sha256", nh07Hash)
-            put("guest_asset_source", "normal_home_runtime_v1/avatar/guest_avatar.png")
-            put("guest_asset_sha256", guestHash)
+            put("guest_visual_source", "NH07_RUNTIME_RESOURCE")
+            put("legacy_guest_asset_retained", "normal_home_runtime_v1/avatar/guest_avatar.png")
             put("legacy_avatar_asset_retained", "drawable/normal_home_default_avatar_v2.png")
             put("legacy_avatar_asset_sha256", "fe94b11ba9f6c0635cd230bcc786fd2ea9a64d1a6f512dc6078556379676f528")
             put("avatar_visual_crop", "FIT_PRESERVE_ALPHA_NO_ADDITIONAL_RING")
@@ -839,7 +951,9 @@ class GeminiNormalHomeResponsiveTest {
             put("avatar_button_bounds_dp", buttonBounds.toJson())
             put("user_avatar_load", "PASS")
             put("user_avatar_failure_fallback", "NH07_PASS")
-            put("guest_avatar_independent_asset", "PASS")
+            put("legacy_guest_asset_sha256", guestHash)
+            put("guest_avatar_nh07_unified", "PASS")
+            put("legacy_guest_asset_runtime_role", "HISTORICAL_NOT_NORMAL_HOME_RUNTIME")
             put("account_switch_clears_previous_avatar", "PASS")
             put("logout_clears_previous_avatar", "PASS")
             put("guest_click", "LOGIN_PASS")

@@ -381,10 +381,12 @@ private fun SmartRemoteFishPhoto(
         }
         if (rendered != null) {
             Box(Modifier.fillMaxSize().testTag("home-evidence-backdrop-ready")) {
-                val imageTag = if (rendered.plan.mode == com.yujian.ai.ui.imagery.FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP) {
-                    "home-evidence-fit-foreground"
-                } else {
+                // Only a real subject-safe fill is tagged as a crop; keep and fallback both keep
+                // the frozen full-frame foreground tag consumed by the home evidence gate.
+                val imageTag = if (rendered.plan.mode == com.yujian.ai.ui.imagery.FishPhotoDisplayMode.SUBJECT_SAFE_FILL) {
                     "fish-photo-subject-crop"
+                } else {
+                    "home-evidence-fit-foreground"
                 }
                 Image(
                     bitmap = rendered.bitmap.asImageBitmap(),
@@ -445,6 +447,16 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
         connection.disconnect()
     }
 }.getOrNull()
+
+/**
+ * KF00 R2-06B: public entry so the Aqua Glass hero card can decode the source bitmap at the
+ * plan's media-viewport size and draw it through its immutable RenderPlan (same decoder as the
+ * normal RemoteImage path, no second decode strategy).
+ */
+fun loadAquaGlassPlanSourceBitmap(url: String?, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? {
+    val target = url?.takeIf(String::isNotBlank) ?: return null
+    return loadSampledOrientedBitmap(target, authToken, targetWidth, targetHeight)
+}
 
 private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? = try {
     val bytes = when {

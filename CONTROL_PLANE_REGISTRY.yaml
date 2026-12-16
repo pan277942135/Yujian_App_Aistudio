@@ -16,6 +16,16 @@ product_branch_rule: main is the only writable Aistudio product-development line
   and must not receive Work commits.
 write_rule: This file only indexes authorities, versions, routing metadata and synchronization policy. It never
   stores Work progress.
+
+scoped_product_branch_admission:
+  authority: harness/SCOPED_BRANCH_ADMISSION.json
+  owner_authorized: true
+  scope: SCOPED_GOAL_BRANCH_ONLY
+  note: Minimal, owner-authorized exception to product_branch_rule. Only branches listed ACTIVE
+    in the authority file may receive scoped Work commits and CI builds; main stays canonical,
+    listed branches may never write main, and each must merge through a pull request after all
+    gates and physical device acceptance.
+  admission_mode_label: EXPLICIT_SCOPED_BRANCH_ADMISSION
 startup:
   first_file: CONTROL_PLANE_REGISTRY.yaml
   admission_required_before_work: true
@@ -204,9 +214,10 @@ branch_sync:
   required_for_product_work: false
   comparison_base: main
   compared_paths: canonical_static_control_plane.files + canonical_design_authorities
-  allowed_branch_local: []
+  allowed_branch_local:
+  - codex/kf00-v2.1-visual-quality-b-v1
   forbidden_control_plane_origin: Product branches are read-only migration sources and must not receive new Work
-    commits.
+    commits, except branches listed ACTIVE in scoped_product_branch_admission.authority.
   sync_flow: Main control-plane change -> validation -> Main admission -> Main Work execution
 change_sync:
   protocol: CONTROL_PLANE_CHANGE_SYNC.md

@@ -151,7 +151,7 @@ internal fun resolveGeminiHomeLayoutSpec(
     // the measured space left by the real Compose Top and Footer sections.
     val fontPressure = ((fontScale - 1f) / 0.5f).coerceIn(0f, 1f)
     val shortHeightPressure = ((620f - safeHeightDp) / 220f).coerceIn(0f, 1f)
-    val brandToStats = if (exactM01Exception && fontScale == 1f) 9f else maxOf(
+    val brandToStats = if (exactM01Exception && fontScale == 1f) 6f else maxOf(
         9f,
         safeHeightDp.times(0.035f).coerceIn(14f, 28f) - fontPressure * 3f - shortHeightPressure * 2f,
     )
@@ -178,7 +178,7 @@ internal fun resolveGeminiHomeLayoutSpec(
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 2f, 460f to 8f))
     val footerBottomLarge = if (exactM01Exception && fontScale == 1f) 0f else
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 2f, 460f to 6f))
-    val ctaCameraGap = if (exactM01Exception && fontScale == 1f) 6f else
+    val ctaCameraGap = if (exactM01Exception && fontScale == 1f) 4f else
         geminiHomePiecewiseLinear(safeHeightDp, listOf(430f to 6f, 460f to 11f))
 
     return GeminiHomeLayoutSpec(
@@ -335,18 +335,55 @@ internal fun geminiHomeResponsiveFontScale(safeWidthDp: Float, safeHeightDp: Flo
 }
 
 /**
- * Keeps the camera artwork proportional to the usable Home canvas on larger devices,
- * while constraining it by both horizontal and vertical space. The footer's touch
- * target is resolved separately and must never be smaller than 72dp.
+ * KF00 V2.1 B: measured optical ratio of the frozen Home orb artwork.
+ *
+ * `ai_orb_camera_activated_v1.webp` is a 384x384 canvas whose opaque shell spans
+ * 322x318 px (alpha > 8). The transparent canvas margin therefore hides ~16% of the
+ * declared box, so the artwork box must be sized from the *optical* diameter rather
+ * than from the canvas. Measured with scripts/android_runtime/measure_orb_optical_bounds.py.
  */
-internal fun geminiHomeCameraVisualSize(safeWidthDp: Float, safeHeightDp: Float): Float {
+internal const val GeminiHomeOrbCanvasPx = 384f
+internal const val GeminiHomeOrbOpticalPx = 322f
+
+/** opticalDiameter / canvasDiameter for the frozen Home orb artwork. */
+internal const val GeminiHomeOrbOpticalRatio = GeminiHomeOrbOpticalPx / GeminiHomeOrbCanvasPx
+
+/** Optical (visible sphere) diameter targets for KF00 V2.1 B, in dp. */
+internal const val GeminiHomeOrbTargetOpticalDp = 98f
+internal const val GeminiHomeOrbMinOpticalDp = 88f
+internal const val GeminiHomeOrbMinTouchDp = 48f
+
+/**
+ * Resolves the visible sphere diameter (dp) for the Home capture orb.
+ *
+ * The 98dp target belongs to the 360x800dp reference viewport; short viewports compress
+ * it proportionally and large viewports are capped, so the sphere never grows unbounded.
+ * Returns the *optical* diameter — convert to an artwork box with [geminiHomeOrbArtworkSize].
+ */
+internal fun geminiHomeOrbOpticalSize(safeWidthDp: Float, safeHeightDp: Float): Float {
     require(safeWidthDp > 0f)
     require(safeHeightDp > 0f)
     val contentWidthDp = minOf(safeWidthDp, 560f)
-    val widthBound = contentWidthDp * (85f / 360f)
-    val heightBound = safeHeightDp * 0.135f
-    return minOf(widthBound, heightBound, 96f).coerceAtLeast(56f)
+    val widthBound = contentWidthDp * (GeminiHomeOrbTargetOpticalDp / 360f)
+    val heightBound = safeHeightDp * 0.125f
+    return minOf(widthBound, heightBound, GeminiHomeOrbTargetOpticalDp).coerceAtLeast(56f)
 }
+
+/** Artwork box (dp) that renders the requested optical diameter for the frozen WebP. */
+internal fun geminiHomeOrbArtworkSize(opticalDp: Float): Float {
+    require(opticalDp > 0f)
+    return opticalDp / GeminiHomeOrbOpticalRatio
+}
+
+/**
+ * Keeps the camera artwork proportional to the usable Home canvas on larger devices,
+ * while constraining it by both horizontal and vertical space.
+ *
+ * KF00 V2.1 B: the returned value is the artwork box derived from the optical contract,
+ * not the previously unmeasured 85dp canvas reference that rendered a ~70dp sphere.
+ */
+internal fun geminiHomeCameraVisualSize(safeWidthDp: Float, safeHeightDp: Float): Float =
+    geminiHomeOrbArtworkSize(geminiHomeOrbOpticalSize(safeWidthDp, safeHeightDp))
 
 internal fun geminiHomeHeroFooterPaddingVertical(cardHeightDp: Float): Float {
     require(cardHeightDp > 0f)

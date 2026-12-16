@@ -65,6 +65,8 @@ data class RemoteCatch(
     val story: String? = null,
     val clientRecordId: String? = null,
     val memoryMedia: List<CatchMemoryMedia> = emptyList(),
+    /** Display-only fish subject geometry, when the backend or the local store can supply it. */
+    val compositionHint: CatchCompositionHint? = null,
 ) {
     val confidencePercent: Int get() = (confidence * 100).roundToInt().coerceIn(0, 100)
 }
@@ -269,6 +271,7 @@ class CatchRepository(
         bsideUri = item.optString("bside_uri").takeIf(String::isNotBlank),
         story = catchStoryFromWire(item.optString("story")),
         clientRecordId = item.optString("client_record_id").takeIf(String::isNotBlank),
+        compositionHint = CatchCompositionHintParser.fromCatchPayload(item),
     )
 
     private fun parseBsideGeneration(item: JSONObject): BsideGeneration = BsideGeneration(

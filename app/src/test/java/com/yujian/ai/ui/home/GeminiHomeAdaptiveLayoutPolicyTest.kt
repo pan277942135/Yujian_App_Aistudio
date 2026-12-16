@@ -60,7 +60,10 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
             exactM01Exception = true,
         )
 
-        assertEquals(9f, compact.brandToStatsGap!!.value, 0.001f)
+        // D1 space budget (R2.6 final closure): the two non-content gaps around the Stats
+        // strip and the CTA->orb seam were reclaimed for the HeroCard at 320x480dp. Only
+        // spacing changed; Stats height, the 48dp touch targets and the orb optics did not.
+        assertEquals(6f, compact.brandToStatsGap!!.value, 0.001f)
         assertEquals(12f, compact.statsToTitleGap!!.value, 0.001f)
         assertEquals(8f, compact.titleToCardGap.value, 0.001f)
         assertEquals(3f, compact.cardToFooterGap!!.value, 0.001f)
@@ -68,7 +71,7 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
         assertEquals(0f, compact.footerTopPadding.value, 0.001f)
         assertEquals(0f, compact.footerBottomPaddingSmallInset.value, 0.001f)
         assertEquals(0f, compact.footerBottomPaddingLargeInset.value, 0.001f)
-        assertEquals(6f, compact.ctaCameraGap.value, 0.001f)
+        assertEquals(4f, compact.ctaCameraGap.value, 0.001f)
 
         val nearbyShortScreen = resolveGeminiHomeLayoutSpec(
             safeWidthDp = 320f,
@@ -105,6 +108,14 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
 
         assertEquals(10f, addition, 0.001f)
         assertEquals(0f, geminiHomeEqualSurplusGapAddition(119f, 100f, 10f, 10f), 0.001f)
+
+        val productionSplit = geminiHomeWeightedSurplusSplit(
+            middleHeightDp = 160f,
+            contentHeightDp = 100f,
+        )
+        assertEquals(30f, productionSplit.first, 0.001f)
+        assertEquals(30f, productionSplit.second, 0.001f)
+        assertEquals(0f, productionSplit.third, 0.001f)
     }
 
     @Test
@@ -171,20 +182,47 @@ class GeminiHomeAdaptiveLayoutPolicyTest {
 
     @Test
     fun cameraArtworkScalesWithCanvasWidthAndHeightWithoutGrowingUnbounded() {
-        val compact = geminiHomeCameraVisualSize(320f, 568f)
-        val phone = geminiHomeCameraVisualSize(393f, 780f)
-        val tallPhone = geminiHomeCameraVisualSize(411f, 843f)
-        val wideCanvas = geminiHomeCameraVisualSize(560f, 928f)
-        val shortViewport = geminiHomeCameraVisualSize(393f, 432f)
-        val extraWideViewport = geminiHomeCameraVisualSize(900f, 1200f)
+        // KF00 V2.1 B: the artwork box is now derived from the *optical* (visible sphere)
+        // diameter because the frozen WebP hides ~16% of its canvas in transparent margin.
+        // See KF00_B/OLD_TO_NEW_VISUAL_ASSERTION_MAPPING.md.
+        val compact = geminiHomeOpticalAt(320f, 568f)
+        val phone = geminiHomeOpticalAt(393f, 780f)
+        val tallPhone = geminiHomeOpticalAt(411f, 843f)
+        val wideCanvas = geminiHomeOpticalAt(560f, 928f)
+        val shortViewport = geminiHomeOpticalAt(393f, 432f)
+        val extraWideViewport = geminiHomeOpticalAt(900f, 1200f)
 
-        assertTrue("phone camera art grows beyond compact size", phone > compact)
-        assertTrue("taller/wider phone camera art grows proportionally", tallPhone > phone)
-        assertEquals("the frozen 360dp target is 85dp", 85f, geminiHomeCameraVisualSize(360f, 800f), 0.001f)
-        assertEquals("large canvases stay capped at 96dp", 96f, wideCanvas, 0.001f)
-        assertEquals("extra-wide canvases stay capped at 96dp", 96f, extraWideViewport, 0.001f)
-        assertEquals("short viewports use the height-derived size", 58.32f, shortViewport, 0.01f)
+        assertTrue("phone optical diameter grows beyond compact size", phone > compact)
+        assertTrue("taller/wider phone optical diameter grows proportionally", tallPhone > phone)
+        assertEquals(
+            "the KF00 V2.1 B reference viewport shows a 98dp sphere",
+            98f,
+            geminiHomeOpticalAt(360f, 800f),
+            0.001f,
+        )
+        assertEquals(
+            "large canvases stay capped at the 98dp optical target",
+            98f,
+            wideCanvas,
+            0.001f,
+        )
+        assertEquals(
+            "extra-wide canvases stay capped at the 98dp optical target",
+            98f,
+            extraWideViewport,
+            0.001f,
+        )
+        assertEquals("short viewports compress to the 56dp optical floor", 56f, shortViewport, 0.01f)
+        assertEquals(
+            "the artwork box inverts the measured 322/384 optical ratio",
+            98f / (322f / 384f),
+            geminiHomeCameraVisualSize(360f, 800f),
+            0.01f,
+        )
     }
+
+    private fun geminiHomeOpticalAt(widthDp: Float, heightDp: Float): Float =
+        geminiHomeCameraVisualSize(widthDp, heightDp) * (322f / 384f)
 
     @Test
     fun compactViewportDoesNotOverReserveTwoMetadataLinesAtNormalFontScale() {

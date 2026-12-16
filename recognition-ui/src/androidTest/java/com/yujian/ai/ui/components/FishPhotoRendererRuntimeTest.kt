@@ -85,7 +85,7 @@ class FishPhotoRendererRuntimeTest {
                 boundingBox = FishPhotoBoundingBox(fixture.box, 0.93f, version = fixture.name),
             )
 
-            assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, result.plan.mode)
+            assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, result.plan.mode)
             assertTrue(result.plan.retainsWholeBoundingBox)
             val expectedAspect = fixture.targetWidth.toFloat() / fixture.targetHeight
             assertEquals(expectedAspect, result.plan.cropRect!!.aspectRatio, 0.0001f)
@@ -111,7 +111,7 @@ class FishPhotoRendererRuntimeTest {
         val first = FishPhotoRenderer.render(source, 480, 320, "runtime-fixture-source-v1", bbox)
         val second = FishPhotoRenderer.render(source, 480, 320, "runtime-fixture-source-v1", bbox)
 
-        assertEquals(FishPhotoDisplayMode.SUBJECT_CROP, first.plan.mode)
+        assertEquals(FishPhotoDisplayMode.SUBJECT_SAFE_FILL, first.plan.mode)
         assertTrue(first.plan.retainsWholeBoundingBox)
         assertEquals(1.5f, first.bitmap.width.toFloat() / first.bitmap.height, 0.005f)
         assertEquals(first.cacheKey, second.cacheKey)
@@ -130,7 +130,7 @@ class FishPhotoRendererRuntimeTest {
 
         val result = FishPhotoRenderer.render(source, 400, 300, "runtime-no-box-source-v1")
 
-        assertEquals(FishPhotoDisplayMode.FULL_FRAME_WITH_SOURCE_BACKDROP, result.plan.mode)
+        assertEquals(FishPhotoDisplayMode.FALLBACK_SAFE_FUSION, result.plan.mode)
         assertEquals(4f / 3f, result.bitmap.width.toFloat() / result.bitmap.height, 0.005f)
         assertEquals(FishPhotoFallbackReason.MISSING_BBOX, result.plan.fallbackReason)
         for (y in 0 until result.bitmap.height step 17) {

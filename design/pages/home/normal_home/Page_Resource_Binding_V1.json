@@ -81,6 +81,14 @@
       "purpose": "nhavatar"
     },
     {
+      "authority_id": "nh07_v1_1",
+      "path": "design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1_1.json",
+      "sha256": "6027675557f1f577317ac3aa431ebd96d02f8628df141171b417c3432c23e021",
+      "purpose": "nh07",
+      "contract_version": "1.1",
+      "supersedes": "design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1.json"
+    },
+    {
       "authority_id": "nh07",
       "path": "design/pages/home/normal_home/07_avatar_states/assets/avatar_asset_manifest_v1.json",
       "sha256": "15c76593fd18c88bae781efc3bca66d5cb716a6f37ab6a032763db230f9c46c9",
