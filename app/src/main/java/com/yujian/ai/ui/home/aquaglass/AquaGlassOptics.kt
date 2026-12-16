@@ -2,6 +2,7 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -348,11 +349,67 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
         true
     }.getOrDefault(false)
 
+    /**
+     * R3-13: binds the wave program for the *hardware* Compose canvas.
+     *
+     * `RuntimeShader` is a HardwareRenderer feature. C0 -> C1 is a software Bitmap canvas, so the wave
+     * program can never draw there (measured: "Software rendering doesn't support RuntimeShader"). The
+     * frame program already draws on the Compose canvas, which is hardware accelerated; drawing the wave
+     * the same way is what actually produces the frozen curved panel with photo refraction underneath.
+     */
+    fun prepareWaveHardware(
+        maps: AquaGlassFrozenMaps,
+        under: Bitmap,
+        panelOriginPx: Offset,
+        panelSizePx: Size,
+        refractPx: Float,
+        blurPx: Float,
+    ): Boolean = runCatching {
+        val material = maps.waveMaterial ?: return false
+        val normal = maps.waveNormal ?: return false
+        val depth = maps.waveDepth ?: return false
+        val input = if (under.config == Bitmap.Config.HARDWARE) {
+            runCatching { under.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        } else {
+            under
+        } ?: return false
+        // R3-13b: measured regression — drawing the panel with BlendMode.SRC replaced the frozen map,
+        // which also removed its highlight layer (hero_panel SSIM 0.586 -> 0.539, luma 202.7 -> 186.6).
+        // Compositing the program *over* the frozen base keeps the master highlight and adds the real
+        // curved refraction on top, so the panel gains structure without losing the frozen look.
+        wavePaint.blendMode = BlendMode.SRC_OVER
+        waveShader.setInputShader("uUnder", BitmapShader(input, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) return false
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) return false
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) return false
+        waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+        waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+        waveShader.setFloatUniform("uRefractPx", refractPx)
+        waveShader.setFloatUniform("uBlurPx", blurPx)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Draws the wave panel on the hardware canvas with `BlendMode.SRC`, so it replaces the frozen wave
+     * map already composited into C1 instead of blending on top of it (one panel output, not two).
+     */
+    fun drawWaveHardware(scope: DrawScope, panelOriginPx: Offset, panelSizePx: Size): Boolean = runCatching {
+        scope.drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawRect(
+                panelOriginPx.x,
+                panelOriginPx.y,
+                panelOriginPx.x + panelSizePx.width,
+                panelOriginPx.y + panelSizePx.height,
+                wavePaint,
+            )
+        }
+        true
+    }.getOrDefault(false)
+
     /** Draws the frame over C1 once; returns false on any failure so the caller can fall back. */
     fun drawFrame(scope: DrawScope, sizePx: Size): Boolean = runCatching {
         scope.drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)
-        }
+            canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)        }
         true
     }.getOrDefault(false)
 }

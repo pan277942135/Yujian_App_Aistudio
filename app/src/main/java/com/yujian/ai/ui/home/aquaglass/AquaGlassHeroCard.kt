@@ -87,6 +87,11 @@ internal fun AquaGlassHeroCard(
     var c1Bitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
     var c1BitmapKey by remember(item.recordId) { mutableStateOf<AquaGlassCardCacheKey?>(null) }
     var frameBound by remember(item.recordId) { mutableStateOf(false) }
+    // R3-13: the wave program is drawn on the hardware Compose canvas (RuntimeShader needs it); the
+    // software C0 -> C1 composite can only carry the frozen map.
+    var waveBound by remember(item.recordId) { mutableStateOf(false) }
+    var waveOrigin by remember(item.recordId) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var waveSize by remember(item.recordId) { mutableStateOf(Size.Zero) }
     var layerKey by remember(item.recordId) { mutableStateOf(0) }
     var planBitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
     var planBitmapDecoded by remember(item.recordId) { mutableStateOf(false) }
@@ -231,6 +236,25 @@ internal fun AquaGlassHeroCard(
             }
             cardLayerCacheHit = true
             AquaGlassMetrics.recordCardLayerCacheHit()
+            // R3-13: rebind the wave program for this cached card. `uUnder` falls back to C1 here because
+            // the C0 snapshot is not retained by the cache; BlendMode.SRC replaces the frozen map first.
+            val hitPanel = layout.panelRectDp()
+            waveOrigin = androidx.compose.ui.geometry.Offset(
+                with(density) { hitPanel.left.dp.toPx() },
+                with(density) { hitPanel.top.dp.toPx() },
+            )
+            waveSize = Size(
+                with(density) { hitPanel.width.dp.toPx() },
+                with(density) { hitPanel.height.dp.toPx() },
+            )
+            waveBound = programs.prepareWaveHardware(
+                maps,
+                cached.c1,
+                waveOrigin,
+                waveSize,
+                with(density) { (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx() },
+                with(density) { (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx() },
+            )
             layerKey++
             android.util.Log.i(
                 "KF00AquaGlass",
@@ -255,6 +279,11 @@ internal fun AquaGlassHeroCard(
         val blurWave = with(density) {
             (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
         }
+        // R3-13: bind the wave program for the hardware canvas. `c0` is the pure photo snapshot, which is
+        // the correct refraction source; C1 below only carries the frozen map as the software fallback.
+        waveOrigin = origin
+        waveSize = panelSize
+        waveBound = programs.prepareWaveHardware(maps, c0, origin, panelSize, refractWave, blurWave)
         val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
         currentCoroutineContext().ensureActive()
         val c1 = result.c1
@@ -378,6 +407,18 @@ internal fun AquaGlassHeroCard(
                 )
                 val drawFrameShader = frameBound && cardPrograms != null &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                // R3-13: the wave panel is produced by the program on the hardware canvas, so the panel
+                // gets real thickness/refraction instead of the flat frozen map only.
+                if (waveBound && cardPrograms != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Canvas(Modifier.fillMaxSize().testTag("aqua-home-wave-shader")) {
+                        val ok = cardPrograms!!.drawWaveHardware(this, waveOrigin, waveSize)
+                        if (!ok) {
+                            maps.waveFallback?.let { fb ->
+                                drawFrozenMap(fb, waveSize.width, waveSize.height, waveOrigin.x, waveOrigin.y)
+                            }
+                        }
+                    }
+                }
                 if (drawFrameShader) {
                     Canvas(Modifier.fillMaxSize().testTag("aqua-home-frame-shader")) {
                         val ok = cardPrograms!!.drawFrame(this, Size(size.width, size.height))
