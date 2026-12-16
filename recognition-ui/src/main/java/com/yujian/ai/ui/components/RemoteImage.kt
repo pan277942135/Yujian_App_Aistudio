@@ -448,6 +448,16 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
     }
 }.getOrNull()
 
+/**
+ * KF00 R2-06B: public entry so the Aqua Glass hero card can decode the source bitmap at the
+ * plan's media-viewport size and draw it through its immutable RenderPlan (same decoder as the
+ * normal RemoteImage path, no second decode strategy).
+ */
+fun loadAquaGlassPlanSourceBitmap(url: String?, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? {
+    val target = url?.takeIf(String::isNotBlank) ?: return null
+    return loadSampledOrientedBitmap(target, authToken, targetWidth, targetHeight)
+}
+
 private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? = try {
     val bytes = when {
         url.startsWith("file://") -> File(requireNotNull(Uri.parse(url).path)).readBytes()

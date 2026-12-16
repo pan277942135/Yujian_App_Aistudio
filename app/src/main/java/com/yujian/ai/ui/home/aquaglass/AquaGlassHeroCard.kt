@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +26,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.home.toFishPhotoBoundingBox
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -80,6 +85,10 @@ internal fun AquaGlassHeroCard(
     var c1Bitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
     var frameBound by remember(item.recordId) { mutableStateOf(false) }
     var layerKey by remember(item.recordId) { mutableStateOf(0) }
+    var planBitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
+    var planBitmapDecoded by remember(item.recordId) { mutableStateOf(false) }
+    var planDrawWidth by remember(item.recordId) { mutableStateOf(0) }
+    var planDrawHeight by remember(item.recordId) { mutableStateOf(0) }
     val underLayer: GraphicsLayer = rememberGraphicsLayer()
 
     val runtimeOptics = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -114,6 +123,37 @@ internal fun AquaGlassHeroCard(
         }
     }
     val fills = decision?.fillsCard == true && bbox != null
+    val renderPlan = decision?.renderPlan
+
+    // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
+    // the immutable plan. The planner is never invoked a second time in production.
+    LaunchedEffect(renderPlan?.planHash, item.recordId, accessToken, catch.imageUrl, density.density, layout.heroWidthDp, layout.heroHeightDp) {
+        val plan = renderPlan
+        val url = resolveImageUrl(catch.imageUrl)
+        if (plan == null) {
+            planBitmap = null
+            planBitmapDecoded = false
+            return@LaunchedEffect
+        }
+        val tw = with(density) { layout.heroWidthDp.dp.toPx() }.toInt().coerceAtLeast(1)
+        val th = with(density) { layout.heroHeightDp.dp.toPx() }.toInt().coerceAtLeast(1)
+        planDrawWidth = tw
+        planDrawHeight = th
+        val decoded = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap(url, accessToken, tw, th) }.getOrNull()
+        }
+        planBitmap = decoded
+        planBitmapDecoded = true
+        if (decoded != null) {
+            // The decoded source is already oriented + sampled; its real size is the plan's source
+            // size basis only when the plan was built from the same (cached) source size.
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "photo_plan_draw record=${item.recordId} planHash=${plan.planHash.take(12)} bitmap=${decoded.width}x${decoded.height} " +
+                    "planSrc=${plan.sourceWidthPx}x${plan.sourceHeightPx} mode=${plan.fillMode}",
+            )
+        }
+    }
 
     // R2-02: one identity key for the whole C0->C1 optical layer. The same key is used by
     // AquaGlassCardLayerCache so a card that was already composed (same account, photo, crop plan,
@@ -276,23 +316,40 @@ internal fun AquaGlassHeroCard(
                         drawLayer(underLayer)
                     },
             ) {
-                RemoteImage(
-                    url = resolveImageUrl(catch.imageUrl),
-                    modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo"),
-                    contentDescription = catch.speciesName,
-                    // The decision — not a local guess — picks fill vs keep. Until the real source
-                    // size is known the card renders the conservative fit.
-                    contentScale = if (fills) ContentScale.Crop else ContentScale.Fit,
-                    preservePortraitWithFitBackdrop = !fills,
-                    authToken = accessToken,
-                    cacheIdentity = catch.id,
-                    smartFishPhoto = fills,
-                    fishBoundingBox = if (fills) bbox else null,
-                    fishSubjectAmbiguous = ambiguous,
-                    fishPhotoSourceVersion = catch.imageUrl,
-                    onLoadResult = { photoReady = it },
-                    onIntrinsicSize = { w, h -> sourceSize = w to h },
-                )
+                val planNow = renderPlan
+                val planBitmapNow = planBitmap
+                if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
+                    // R2-06B: draw with the immutable plan only (no second crop inference).
+                    Canvas(
+                        Modifier
+                            .fillMaxSize()
+                            .testTag("aqua-home-hero-photo"),
+                    ) {
+                        drawIntoCanvas { canvas ->
+                            drawAquaGlassPlan(canvas.nativeCanvas, planBitmapNow, planNow, density.density)
+                        }
+                    }
+                    SideEffect { photoReady = true }
+                } else {
+                    RemoteImage(
+                        url = resolveImageUrl(catch.imageUrl),
+                        modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo"),
+                        contentDescription = catch.speciesName,
+                        // Fallback path only: while the plan source is decoding (or the plan is
+                        // absent) the card shows the conservative fit. Once the plan exists the
+                        // executor above draws verbatim.
+                        contentScale = if (fills) ContentScale.Crop else ContentScale.Fit,
+                        preservePortraitWithFitBackdrop = !fills,
+                        authToken = accessToken,
+                        cacheIdentity = catch.id,
+                        smartFishPhoto = fills && planBitmapNow == null,
+                        fishBoundingBox = if (fills) bbox else null,
+                        fishSubjectAmbiguous = ambiguous,
+                        fishPhotoSourceVersion = catch.imageUrl,
+                        onLoadResult = { photoReady = it },
+                        onIntrinsicSize = { w, h -> sourceSize = w to h },
+                    )
+                }
             }
 
             // ---- wave + frame layers: C1 already contains exactly one wave output ----------
