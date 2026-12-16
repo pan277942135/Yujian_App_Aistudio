@@ -28,7 +28,10 @@ class IntegrationDualTrackContractTest {
         val idxWaterWorld = source.indexOf("WaterWorldProductionPreloader.startPreload(")
         assertTrue("MagicTouch model preload must be started in onCreate", idxModel > 0)
         assertTrue("recognition prewarm must follow model readiness", idxRecognition > idxModel)
-        assertTrue("WaterWorld preload follows recognition warm-up", idxWaterWorld > idxRecognition)
+        // MagicTouch 9982354: Water World Orb/Glyph CPU preload runs in onCreate on its own
+        // process-owned single-flight slot (ProcessPreloadSlot), independent of model readiness.
+        assertTrue("WaterWorld preload must be started in onCreate", idxWaterWorld > 0)
+        assertTrue("WaterWorld preload is staged in onCreate, not inside the warm-up coroutine", idxWaterWorld < idxRecognition)
         // Model preload happens outside the coroutine (immediate); the rest waits on readiness.
         assertTrue(source.contains("snapshot.readiness in setOf("))
         assertTrue(source.contains("FishRecognitionPipeline.PrewarmState.WARM_READY"))
