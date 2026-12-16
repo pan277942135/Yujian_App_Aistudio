@@ -700,10 +700,10 @@ private class WaterWorldProductionTextureView(
             scheduleFrame()
         } catch (failure: Throwable) {
             emitFailureDiagnostic("ORB_RENDERER_CREATE", failure)
-            renderer?.release()
+            runCatching { renderer?.release() }
             renderer = null
             sceneReady = false
-            throw failure
+            failTerminal("ORB_RENDERER_CREATE_${failure.javaClass.simpleName}")
         }
     }
 
