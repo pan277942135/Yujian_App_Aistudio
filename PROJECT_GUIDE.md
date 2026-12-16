@@ -15,7 +15,29 @@
 4. 核对最新 main HEAD
 5. 核对最新 CI 状态与当前失败点
 6. 以 GitHub 最新代码/CI 为准，不使用历史聊天中的旧状态替代事实
+7. 若任务涉及 KF00–KF03、拍照按钮形变或 AI Orb 动效，先读 `design/high-fidelity/recognition-flow/README.md`、对应合同和 `design/system/components/ai_orb_core/README.md`
 ```
+
+
+## Recognition High-Fidelity / AI Orb 开发入口
+
+涉及首页、拍照识鱼、照片理解、按钮→Orb 形变或 Orb 动态时，必须先读取：
+
+1. `design/high-fidelity/recognition-flow/README.md`
+2. `design/high-fidelity/recognition-flow/KF01_KF02_BUTTON_TO_AI_ORB_5KF_V1.md`
+3. `design/high-fidelity/recognition-flow/KF03_ORB_RUNNING_CONTRACT_V1.md`（当前待审，不可当作已冻结）
+4. `design/high-fidelity/recognition-flow/recognition_flow_contract_v1.json`
+5. `design/system/components/ai_orb_core/README.md`
+6. 对应 Android Renderer、PhotoSession、CameraX/Gallery 和统一时钟源码。
+
+关键产品约束：
+- KF00 V2.1、KF01 V2.3、KF02 V2.2、T01–T05 V1.0 是已冻结视觉端点/过渡序列；修改必须升级版本，不覆盖原冻结基线。
+- Camera 成功与 KF01 Gallery 选图成功都必须从 KF01 当前拍照按钮视觉起点进入同一 T01–T05 形变；取消/失败留在 Capture Ready。
+- T05→KF02→KF03 必须复用同一个 Orb 实例与连续时间相位；KF03 是 ORB_RUNNING，不是二次 ORB_WAKE。
+- KF03 只运行 L1 Core 与 L2 Resident；L3 Task Energy 从 KF04 开始。
+- 600ms 是历史视觉初始建议，不是冻结时长；当前组件文档记录的 900ms Orb morph / 700ms Photo Morph 也只是待审计的既有实现值。先采集运行时证据，再改时长。
+- KF01/KF02/T01–T05 原始冻结图及新版 Orb 源文件必须先登记准确路径、尺寸、Alpha、SHA256；不得用截图裁切或猜测路径替代。
+- 设计母版 1080×2400 / 9:20 不等于 Android 生产页面已完成响应式、构建或真机验收。
 
 ## 本仓库定位
 

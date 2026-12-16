@@ -89,6 +89,18 @@ P01 / Bottom Navigation
 - Orb 和相机图标复用现有 HomeCameraButton / AIOrbCore；截图派生 Orb 仅供参考。
 - 运行 python design/high-fidelity/kf00-home-v2.1/tools/verify_assets.py 可检查冻结输入、NH07、生成模板、八种响应式预览及 KF00 完整 SHA256SUMS。
 
+
+## KF01–KF03 识鱼高保真合同
+
+- 识鱼页面族的产品视觉与动态合同统一维护在 `design/high-fidelity/recognition-flow/`。
+- KF01 V2.3、KF02 V2.2 与 T01–T05 V1.0 已冻结；KF03 `ORB_RUNNING` V1.0 已定义但尚待单独冻结。
+- 用户在 KF01 拍照成功或相册选图成功后，均由当前拍照按钮连续形变为 AI Orb；取消/失败不切换。
+- KF03 复用 KF02/T05，不单独生图；只运行 Core 与 Resident，任务能量从 KF04 才开始。
+- AI Orb 复用既有 `AIOrbCore` Renderer；旧 `ORB_WAKE` 技术标识需要审计映射，不代表新的产品苏醒阶段。
+- 设计合同、静态预览、Android 生产接线、CI、模拟器和华为真机验收是不同状态，不得互相替代。
+
+入口：[Recognition High-Fidelity Flow](design/high-fidelity/recognition-flow/README.md)。
+
 ## Android 基线
 
 - Namespace: `com.yujian.ai`
