@@ -314,6 +314,92 @@ data class RecognitionGlyphSurfaceProofReceipt(
     }
 }
 
+/** Identifies which real renderer presented the classifier's species name. */
+enum class RecognitionNamePresentationMode { GLYPH, NATIVE_TEXT }
+
+/** Platform presented-frame proof for a native Text fallback; it cannot be promoted to Glyph proof. */
+data class RecognitionNativeNameRenderReceipt(
+    val identity: RecognitionSceneIdentity,
+    val speciesKey: String,
+    val speciesName: String,
+    val geometryVersion: Long,
+    val widthPx: Int,
+    val heightPx: Int,
+    val drawPassSequence: Long,
+    val framePresentedReceipt: RecognitionFramePresentedReceipt,
+) {
+    fun matches(
+        expectedIdentity: RecognitionSceneIdentity,
+        expectedSpeciesKey: String,
+        expectedSpeciesName: String,
+        expectedGeometryVersion: Long,
+    ): Boolean = identity == expectedIdentity && speciesKey == expectedSpeciesKey &&
+        speciesName == expectedSpeciesName && expectedSpeciesKey.isNotBlank() &&
+        expectedSpeciesName.isNotBlank() && geometryVersion == expectedGeometryVersion &&
+        geometryVersion > 0L && widthPx > 0 && heightPx > 0 && drawPassSequence > 0L &&
+        framePresentedReceipt.matches(
+            expectedIdentity = expectedIdentity,
+            expectedSnapshotId = null,
+            expectedSnapshotContentHash = null,
+            expectedRenderer = RENDERER,
+            expectedStage = RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            expectedCheckpointId = CHECKPOINT_ID,
+            expectedGeometryVersion = expectedGeometryVersion,
+            expectedDrawPassSequence = drawPassSequence,
+        )
+
+    companion object {
+        const val RENDERER = "COMPOSE_NATIVE_SPECIES_TEXT"
+        const val CHECKPOINT_ID = "KF20_NATIVE_TEXT"
+    }
+}
+
+/** Actual Result host draw proof used only for degraded business delivery at Stage 13.5. */
+data class RecognitionBusinessResultStableReceipt(
+    val identity: RecognitionSceneIdentity,
+    val resultIdentity: String,
+    val geometryVersion: Long,
+    val photoProgress: Float,
+    val resultInfoProgress: Float,
+    val layoutWidthPx: Int,
+    val layoutHeightPx: Int,
+    val contentDrawn: Boolean,
+    val formInteractive: Boolean,
+    val drawPassSequence: Long,
+)
+
+object RecognitionBusinessResultStableContract {
+    private val REQUIRED_SUBSTAGES = setOf(
+        ResultHandoffSubstage.NAME_STABLE,
+        ResultHandoffSubstage.PHOTO_SETTLE,
+        ResultHandoffSubstage.RESULT_SCENE_HANDOFF,
+        ResultHandoffSubstage.RESULT_INFO_ARRIVAL,
+    )
+
+    fun isComplete(
+        expectedIdentity: RecognitionSceneIdentity,
+        expectedResultIdentity: String,
+        expectedGeometryVersion: Long,
+        completedPrerequisites: Set<ResultHandoffSubstage>,
+        receipt: RecognitionBusinessResultStableReceipt?,
+    ): Boolean = receipt != null && receipt.identity == expectedIdentity &&
+        receipt.resultIdentity == expectedResultIdentity && expectedResultIdentity.isNotBlank() &&
+        receipt.geometryVersion == expectedGeometryVersion && expectedGeometryVersion > 0L &&
+        completedPrerequisites.containsAll(REQUIRED_SUBSTAGES) &&
+        receipt.photoProgress.isFinite() && receipt.photoProgress >= .999f &&
+        receipt.resultInfoProgress.isFinite() && receipt.resultInfoProgress >= .999f &&
+        receipt.layoutWidthPx > 0 && receipt.layoutHeightPx > 0 && receipt.contentDrawn &&
+        receipt.formInteractive && receipt.drawPassSequence > 0L
+}
+
+enum class RecognitionResultDeliveryOutcome {
+    IN_PROGRESS,
+    FULL_REVEAL_PASS,
+    DEGRADED_COMPLETED,
+    FAILED,
+    CANCELLED,
+}
+
 data class RecognitionGlyphReadiness(
     val speciesResultReady: Boolean = false,
     val glyphPathReady: Boolean = false,
@@ -410,8 +496,12 @@ data class RecognitionResultHandoffEvent(
     val renderStatus: String,
     val resultIdentity: String,
     val glyphReadiness: RecognitionGlyphReadiness? = null,
+    val namePresentationMode: RecognitionNamePresentationMode = RecognitionNamePresentationMode.GLYPH,
+    val degradationReason: String? = null,
+    val nativeNameRenderReceipt: RecognitionNativeNameRenderReceipt? = null,
     val resultInfoRenderReceipt: RecognitionResultInfoRenderReceipt? = null,
     val resultStableRenderReceipt: RecognitionResultStableRenderReceipt? = null,
+    val businessStableRenderReceipt: RecognitionBusinessResultStableReceipt? = null,
 )
 
 data class RecognitionResultHandoffReceipt(
@@ -435,8 +525,14 @@ data class RecognitionResultHandoffState(
     val eventTrace: List<RecognitionResultHandoffTraceEntry> = emptyList(),
     val completedSubstages: Set<ResultHandoffSubstage> = emptySet(),
     val resultSceneStable: Boolean = false,
+    val deliveryOutcome: RecognitionResultDeliveryOutcome = RecognitionResultDeliveryOutcome.IN_PROGRESS,
+    val namePresentationMode: RecognitionNamePresentationMode? = null,
+    val nativeNameRenderReceipt: RecognitionNativeNameRenderReceipt? = null,
+    val businessStableRenderReceipt: RecognitionBusinessResultStableReceipt? = null,
+    val degradationReasons: List<String> = emptyList(),
     val glyphReadiness: RecognitionGlyphReadiness = RecognitionGlyphReadiness(),
     val resultStableTimestampMs: Long? = null,
+    val deliveryCompletedTimestampMs: Long? = null,
     val geometryReleasedTimestampMs: Long? = null,
     val navigationTrace: List<RecognitionResultNavigationTraceEntry> = emptyList(),
     val playbackProgressStage: RecognitionSceneStage? = null,

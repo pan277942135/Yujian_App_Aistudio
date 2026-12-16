@@ -29,6 +29,11 @@ import com.yujian.ai.ui.recognition.diagnostics.recognitionEvidenceWindow
 import com.yujian.ai.ui.recognition.reveal.OpticalResidueStatus
 import com.yujian.ai.ui.recognition.reveal.RecognitionGeometryTrustState
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionNamePresentationMode
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultDeliveryOutcome
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealClock
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealDecisionState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
@@ -112,6 +117,9 @@ data class RecognitionResultRevealCoordinatorInput(
     val onRevealStartAllowed: (Boolean) -> Unit,
     val diagnosticNowMs: Long,
     val glyphReadinessState: RecognitionGlyphReadiness,
+    val nativeNameFallbackActive: Boolean = false,
+    val nativeNameRenderReceipt: RecognitionNativeNameRenderReceipt? = null,
+    val businessStableRenderReceipt: RecognitionBusinessResultStableReceipt? = null,
     val selectedSpeciesKey: String,
     val selectedSpeciesName: String,
     val onGlyphReadinessChanged: (RecognitionGlyphReadiness) -> Unit,
@@ -144,6 +152,7 @@ data class RecognitionResultRevealCoordinatorState(
     val resultGeometryVersion: Long,
     val resultHandoffEventSequence: Long,
     val glyphReadinessState: RecognitionGlyphReadiness,
+    val nativeNameFallbackActive: Boolean,
     val diagnosticReferenceMs: Long?,
     val diagnosticPreviewElapsedMs: Long,
     val diagnosticPreviewCompleted: Boolean,
@@ -204,6 +213,9 @@ fun RecognitionResultRevealCoordinator(
     val revealStartAllowed = input.revealStartAllowed
     val diagnosticNowMs = input.diagnosticNowMs
     val glyphReadinessState = input.glyphReadinessState
+    val nativeNameFallbackActive = input.nativeNameFallbackActive
+    val nativeNameRenderReceipt = input.nativeNameRenderReceipt
+    val businessStableRenderReceipt = input.businessStableRenderReceipt
     val selectedKey = input.selectedSpeciesKey
     val selectedName = input.selectedSpeciesName
     val onResultInfoEntranceStarted = input.onResultInfoEntranceStarted
@@ -396,18 +408,24 @@ fun RecognitionResultRevealCoordinator(
         progress: Float,
         infoRenderReceipt: RecognitionResultInfoRenderReceipt? = null,
         stableRenderReceipt: RecognitionResultStableRenderReceipt? = null,
+        businessStableReceipt: RecognitionBusinessResultStableReceipt? = null,
     ): RecognitionResultHandoffReceipt {
         val handoff = visualHandoff ?: return RecognitionResultHandoffReceipt(false, "HANDOFF_MISSING")
         val path = handoff.fishPathSnapshot
         val eventSequence = resultHandoffEventSequence + 1L
         val eventTimestampMs = maxOf(SystemClock.uptimeMillis(), resultHandoffEventTimestampMs + 1L)
         val sourceTargetFeedback = when (substage) {
-            ResultHandoffSubstage.NAME_STABLE -> Triple("GLYPH", "RESULT_NAME", "NAME_STABLE")
+            ResultHandoffSubstage.NAME_STABLE -> if (nativeNameFallbackActive) {
+                Triple("CLASSIFIER_NATIVE_TEXT", "RESULT_NAME", "NATIVE_NAME_PRESENTED")
+            } else Triple("GLYPH", "RESULT_NAME", "NAME_STABLE")
             ResultHandoffSubstage.PHOTO_SETTLE -> Triple("PROCESSING_PHOTO", "RESULT_HERO", "PHOTO_SETTLE")
             ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> Triple("PHOTO_SETTLED_RESULT", "RESULT_SCENE", "RESULT_CONTENT_COMMITTED")
             ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> Triple("RESULT_SNAPSHOT", "RESULT_INFO_LAYOUT", "INFO_ARRIVAL")
             ResultHandoffSubstage.RESULT_SCENE_STABLE -> Triple("RESULT_HOST", "RESULT_SCENE", "SCENE_STABLE")
         }
+        val resultNameMode = if (nativeNameFallbackActive ||
+            resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+        ) RecognitionNamePresentationMode.NATIVE_TEXT else RecognitionNamePresentationMode.GLYPH
         val eventGlyphReadiness = if (substage == ResultHandoffSubstage.NAME_STABLE) {
             glyphReadinessState.copy(nameStable = true)
         } else glyphReadinessState
@@ -432,9 +450,17 @@ fun RecognitionResultRevealCoordinator(
             progress = progress.coerceIn(0f, 1f),
             renderStatus = "READY",
             resultIdentity = resultSnapshot?.glyphSpeciesKey ?: prediction.top1.speciesKey,
-            glyphReadiness = eventGlyphReadiness,
+            glyphReadiness = eventGlyphReadiness.takeUnless { resultNameMode == RecognitionNamePresentationMode.NATIVE_TEXT },
+            namePresentationMode = resultNameMode,
+            degradationReason = if (resultNameMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                diagnosticPlaybackController?.lastGateFailureCode()
+            } else null,
+            nativeNameRenderReceipt = if (resultNameMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                nativeNameRenderReceipt ?: resultSnapshot?.handoffState?.nativeNameRenderReceipt
+            } else null,
             resultInfoRenderReceipt = infoRenderReceipt,
             resultStableRenderReceipt = stableRenderReceipt,
+            businessStableRenderReceipt = businessStableReceipt,
         )
         resultHandoffEventTimestampMs = eventTimestampMs
         if (resultGeometryReady) {
@@ -448,7 +474,9 @@ fun RecognitionResultRevealCoordinator(
         val receipt = latestResultHandoffEvent.value(event)
         if (receipt.accepted) {
             resultHandoffEventSequence = eventSequence
-            if (substage == ResultHandoffSubstage.NAME_STABLE) input.onGlyphReadinessChanged(eventGlyphReadiness)
+            if (substage == ResultHandoffSubstage.NAME_STABLE && resultNameMode == RecognitionNamePresentationMode.GLYPH) {
+                input.onGlyphReadinessChanged(eventGlyphReadiness)
+            }
             if (substage == ResultHandoffSubstage.RESULT_INFO_ARRIVAL) {
                 recognitionEvidenceRecorder?.recordResultInfoEntranceCheckpoint(
                     checkpoint = "RESULT_INFO_ARRIVAL_ACCEPTED",
@@ -470,7 +498,9 @@ fun RecognitionResultRevealCoordinator(
                     "geometry=${event.geometryVersion} sequence=${event.eventSequence} " +
                     "timestamp=${event.monotonicTimestampMs}",
             )
-            if (receipt.resultSceneStable) latestResultHandoffFinished.value(handoff.key)
+            if (receipt.resultSceneStable || resultNameMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                latestResultHandoffFinished.value(handoff.key)
+            }
         } else {
             Log.i(
                 "RecognitionResultHandoff",
@@ -603,7 +633,11 @@ fun RecognitionResultRevealCoordinator(
             RecognitionRevealEligibility.TITLE_FADE_ONLY,
         ) && !geometryInvalid
     val resultSceneHandoffAccepted = resultSnapshot?.handoffState?.has(ResultHandoffSubstage.RESULT_SCENE_HANDOFF) == true
-    val resultInteractionsEnabled = RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
+    val nativeNameModeAccepted = resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+    val degradedResultInfoReady = nativeNameModeAccepted && resultSnapshot?.resultDataReady == true &&
+        resultGeometryReady && ResultHandoffSubstage.RESULT_INFO_ARRIVAL in
+        (resultSnapshot?.handoffState?.completedSubstages ?: emptySet())
+    val resultInteractionsEnabled = degradedResultInfoReady || RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
         directResultReady = directResultReady,
         legacyHandoffMotionActive = resultHandoffMotionActive,
         legacyResultSceneStable = resultSnapshot?.resultSceneStable == true,
@@ -748,18 +782,21 @@ fun RecognitionResultRevealCoordinator(
             selectedSpeciesKey = selectedKey,
             selectedSpeciesName = selectedName,
             glyphReadiness = glyphReadinessState,
+            nativeNameFallbackActive = nativeNameFallbackActive,
+            nativeNameRenderReceipt = nativeNameRenderReceipt,
         ),
         diagnosticPlaybackController = diagnosticPlaybackController,
         evidenceRecorder = recognitionEvidenceRecorder,
         onResultInfoEntranceStarted = { startedAtMs ->
             input.onResultInfoEntranceStarted(startedAtMs)
         },
-        onEmitMilestone = { substage, frame, progress, infoReceipt ->
+        onEmitMilestone = { substage, frame, progress, infoReceipt, businessReceipt ->
             emitResultHandoffMilestone(
                 substage = substage,
                 frame = frame,
                 progress = progress,
                 infoRenderReceipt = infoReceipt,
+                businessStableReceipt = businessReceipt,
             )
         },
     )
@@ -789,27 +826,40 @@ fun RecognitionResultRevealCoordinator(
         revealHandoff?.key,
         diagnosticFrame?.stage,
         resultStableRenderReceipt,
+        businessStableRenderReceipt,
         resultHandoffEventSequence,
         diagnosticPlaybackController?.resultSceneStable,
         resultSnapshot?.resultSceneStable,
         resultSnapshot?.handoffState?.completedSubstages,
     ) {
         val frame = diagnosticFrame ?: return@LaunchedEffect
-        val receipt = resultStableRenderReceipt ?: return@LaunchedEffect
-        if (frame.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
-            ResultHandoffSubstage.RESULT_SCENE_STABLE !in (resultSnapshot?.handoffState?.completedSubstages ?: emptySet()) &&
-            RecognitionResultStableRenderContract.isComplete(
-                expectedIdentity = resultSceneIdentity,
-                expectedResultIdentity = prediction.top1.speciesKey,
-                expectedGeometryVersion = resultGeometryVersion,
-                receipt = receipt,
-            )
+        val completed = resultSnapshot?.handoffState?.completedSubstages.orEmpty()
+        val pendingStable = ResultHandoffSubstage.RESULT_SCENE_STABLE !in completed
+        val nativeBusinessRoute = resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+        val businessReceipt = businessStableRenderReceipt
+        val nativeBusinessReady = nativeBusinessRoute && RecognitionBusinessResultStableContract.isComplete(
+            expectedIdentity = resultSceneIdentity,
+            expectedResultIdentity = prediction.top1.speciesKey,
+            expectedGeometryVersion = resultGeometryVersion,
+            completedPrerequisites = completed,
+            receipt = businessReceipt,
+        )
+        val visualReceipt = resultStableRenderReceipt
+        val visualReady = visualReceipt != null && RecognitionResultStableRenderContract.isComplete(
+            expectedIdentity = resultSceneIdentity,
+            expectedResultIdentity = prediction.top1.speciesKey,
+            expectedGeometryVersion = resultGeometryVersion,
+            receipt = visualReceipt,
+        )
+        if (frame.stage == RecognitionSceneStage.RESIDUE_SETTLE && pendingStable &&
+            (nativeBusinessReady || (!nativeBusinessRoute && visualReady))
         ) {
             emitResultHandoffMilestone(
                 ResultHandoffSubstage.RESULT_SCENE_STABLE,
                 frame,
                 1f,
-                stableRenderReceipt = receipt,
+                stableRenderReceipt = visualReceipt,
+                businessStableReceipt = businessReceipt,
             )
         }
     }
@@ -844,6 +894,7 @@ fun RecognitionResultRevealCoordinator(
         resultGeometryVersion = resultGeometryVersion,
         resultHandoffEventSequence = resultHandoffEventSequence,
         glyphReadinessState = glyphReadinessState,
+        nativeNameFallbackActive = nativeNameFallbackActive || nativeNameModeAccepted,
         diagnosticReferenceMs = diagnosticReferenceMs,
         diagnosticPreviewElapsedMs = diagnosticPreviewElapsedMs,
         diagnosticPreviewCompleted = diagnosticPreviewCompleted,

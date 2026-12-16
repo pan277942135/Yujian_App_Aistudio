@@ -53,6 +53,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 private const val TAG = "Tab3WaterWorld"
@@ -230,6 +231,7 @@ private class WaterWorldProductionTextureView(
     private val t0PixelCopyInFlight = AtomicBoolean(false)
     private val glyphPixelCopyInFlight = AtomicBoolean(false)
     private val glyphControlRef = AtomicReference<WaterWorldGlyphControl?>(null)
+    private val glyphRuntimePathsByTransitionId = ConcurrentHashMap<String, WaterWorldGlyphRuntimePaths>()
 
     @Volatile private var hostResumed = false
     @Volatile private var renderingActive = true
@@ -283,6 +285,7 @@ private class WaterWorldProductionTextureView(
     private var glyphNameStablePixelCopyAccepted = false
     private var glyphNameStablePixelCopyAttemptCount = 0
     private var lastGlyphPrewarmFailureKey: String? = null
+    private var glyphEvidenceUnavailableReported = false
     @Volatile private var t0PixelCopyCandidateFrameId = 0L
     @Volatile private var t0PixelCopyAttemptCount = 0
     @Volatile private var t0PixelCopyProofAccepted = false
@@ -303,7 +306,11 @@ private class WaterWorldProductionTextureView(
         stagingExecutor.execute {
             try {
                 val stageStartedNs = System.nanoTime()
-                val staged = WaterWorldProductionPreloader.awaitOrbScene(context, isCancelled = { released.get() })
+                val staged = WaterWorldProductionPreloader.awaitOrbScene(
+                    context,
+                    attemptCycleId = attemptId,
+                    isCancelled = { released.get() },
+                )
                 if (released.get()) return@execute
                 emit("TAB3_STAGE_DIAGNOSTIC", mapOf("stage" to "ASSET_STAGE_AND_LOAD", "status" to "PASS",
                     "durationMs" to (System.nanoTime() - stageStartedNs) / 1_000_000L,
@@ -339,7 +346,7 @@ private class WaterWorldProductionTextureView(
         glyphPreparationExecutor.execute {
             var glyphStage = "GLYPH_RESOURCE_LOAD"
             try {
-                val glyphAssets = WaterWorldProductionPreloader.awaitGlyphCpuAssets(context)
+                val glyphAssets = WaterWorldProductionPreloader.awaitGlyphCpuAssets(context, attemptId)
                 val glyphResources = glyphAssets.resources
                 stagedGlyphResources = glyphResources
                 glyphMaskPrewarmCache = glyphAssets.maskPrewarmCache
@@ -582,7 +589,10 @@ private class WaterWorldProductionTextureView(
         glRenderer = GLES30.glGetString(GLES30.GL_RENDERER).orEmpty()
         glVersion = GLES30.glGetString(GLES30.GL_VERSION).orEmpty()
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
-        compositeProgram = linkProgram(COMPOSITE_VERTEX_SHADER, COMPOSITE_FRAGMENT_SHADER)
+        compositeProgram = linkProgram(
+            ProductionShaderSource.compositeVertex(),
+            ProductionShaderSource.compositeFragment(),
+        )
         emit("TAB3_GL_CONTEXT_READY", mapOf(
             "eglMajor" to major[0], "eglMinor" to minor[0],
             "alphaBits" to alphaBits[0], "surfaceWidth" to surfaceWidth, "surfaceHeight" to surfaceHeight,
@@ -856,6 +866,35 @@ private class WaterWorldProductionTextureView(
     private var lastGlyphPrewarmSignature: String? = null
 
     private fun bindGlyphRuntimeListeners(activeRenderer: WaterWorldStaticRenderer) {
+        activeRenderer.setOrbGlyphEvidenceFinalizedListener { transitionId, runtimeDirectory, state, error ->
+            val paths = glyphRuntimePathsByTransitionId.remove(transitionId)
+            val diagnosticDirectory = paths?.diagnosticTransitionDirectory(transitionId)
+            if (diagnosticDirectory == null) {
+                emitGlyphEvent("TAB3_GLYPH_EVIDENCE_INCOMPLETE", mapOf(
+                    "transitionId" to transitionId,
+                    "runtimeEvidenceState" to state,
+                    "runtimeEvidenceError" to error,
+                    "diagnosticEvidenceState" to "NOT_CONFIGURED",
+                    "diagnosticWriteFailure" to "ATTEMPT_EVIDENCE_DIRECTORY_MISSING",
+                    "renderRuntimeContinued" to true,
+                ))
+            } else {
+                WaterWorldProductionPreloader.copyEvidenceTreeAsync(runtimeDirectory, diagnosticDirectory) { copyError ->
+                    val payload = mapOf(
+                        "transitionId" to transitionId,
+                        "runtimeEvidenceState" to state,
+                        "runtimeEvidenceError" to error,
+                        "diagnosticEvidenceState" to if (copyError == null) "COPIED" else "INCOMPLETE",
+                        "diagnosticWriteFailure" to copyError,
+                        "diagnosticDirectory" to diagnosticDirectory.absolutePath,
+                        "renderRuntimeContinued" to true,
+                    )
+                    Log.i(TAG, "TAB3_GLYPH_EVIDENCE_FINALIZED $payload")
+                    onDiagnostic("TAB3_GLYPH_EVIDENCE_FINALIZED", diagnosticPayload(payload))
+                    if (!released.get()) emitGlyphEvent("TAB3_GLYPH_EVIDENCE_FINALIZED", payload)
+                }
+            }
+        }
         activeRenderer.setOrbGlyphT0RuntimeEventListener { event, atNs, details ->
             val payload = jsonObjectToMap(details) + ("runtimeEventAtNs" to atNs)
             emitGlyphEvent("TAB3_GLYPH_$event", payload)
@@ -1275,13 +1314,23 @@ private class WaterWorldProductionTextureView(
     private fun serviceGlyphRuntime(activeRenderer: WaterWorldStaticRenderer) {
         val control = glyphControlRef.get() ?: return
         if (control.geometryVersion <= 0L) return
-        val attemptDirectory = control.attemptEvidenceDirectory ?: return
+        val runtimePaths = glyphRuntimePaths(control)
+        val attemptDirectory = runtimePaths.runtimeAttemptDirectory
         if (!attemptDirectory.isDirectory && !attemptDirectory.mkdirs()) {
-            emitGlyphEvent("TAB3_GLYPH_EVIDENCE_DIRECTORY_FAILED", mapOf(
-                "errorCode" to "ATTEMPT_EVIDENCE_DIRECTORY_UNAVAILABLE",
-                "pathPresent" to false,
+            emitGlyphEvent("TAB3_GLYPH_RUNTIME_CACHE_UNAVAILABLE", mapOf(
+                "errorCode" to "GLYPH_RUNTIME_CACHE_DIRECTORY_UNAVAILABLE",
+                "path" to attemptDirectory.absolutePath,
+                "diagnosticEvidenceAvailable" to runtimePaths.diagnosticsAvailable,
             ))
             return
+        }
+        if (!runtimePaths.diagnosticsAvailable && !glyphEvidenceUnavailableReported) {
+            glyphEvidenceUnavailableReported = true
+            emitGlyphEvent("TAB3_GLYPH_EVIDENCE_INCOMPLETE", mapOf(
+                "errorCode" to "ATTEMPT_EVIDENCE_DIRECTORY_MISSING",
+                "runtimeCacheDirectory" to attemptDirectory.absolutePath,
+                "runtimeContinuesWithoutDiagnosticEvidence" to true,
+            ))
         }
         val prewarmId = glyphPrewarmId ?: prewarmIdFor(sessionId, attemptId, photoSha256).also { id ->
             val directory = File(attemptDirectory, "transition/glyph_runtime/prewarm")
@@ -1387,6 +1436,8 @@ private class WaterWorldProductionTextureView(
         val snapshotFingerprint = prewarm.snapshotFingerprint ?: return
         if (prewarm.sceneGeneration <= 0L || prewarm.glContextGeneration <= 0L) return
         glyphPreparationQueuedId = transitionId
+        val runtimePaths = glyphRuntimePaths(control)
+        glyphRuntimePathsByTransitionId[transitionId] = runtimePaths
         val requestedAtNs = System.nanoTime()
         glyphPreparationExecutor.execute {
             var glyphMask: OrbGlyphTextMaskFactory.GlyphMask? = null
@@ -1416,12 +1467,9 @@ private class WaterWorldProductionTextureView(
                 val glyphHash = glyphMask.identitySha256()
                 val metrics = glyphPathMetrics(glyphMask, identity.displayNameZh)
                 val completedAtNs = System.nanoTime()
-                val evidenceDirectory = File(
-                    checkNotNull(control.attemptEvidenceDirectory),
-                    "transition/glyph_runtime/$transitionId",
-                )
-                check(evidenceDirectory.isDirectory || evidenceDirectory.mkdirs()) {
-                    "GLYPH_ATTEMPT_EVIDENCE_DIRECTORY_CREATE_FAILED"
+                val runtimeDirectory = runtimePaths.runtimeTransitionDirectory(transitionId)
+                check(runtimeDirectory.isDirectory || runtimeDirectory.mkdirs()) {
+                    "GLYPH_ATTEMPT_RUNTIME_DIRECTORY_CREATE_FAILED"
                 }
                 val seed = seedFor(transitionId)
                 val request = OrbGlyphTransitionRenderer.TransitionRequest(
@@ -1433,7 +1481,7 @@ private class WaterWorldProductionTextureView(
                     glyphMask = glyphMask,
                     seed = seed,
                     glyphMaskIdentitySha256 = glyphHash,
-                    evidenceDirectory = evidenceDirectory,
+                    evidenceDirectory = runtimeDirectory,
                     transitionId = transitionId,
                     attemptStartedNs = requestedAtNs,
                     prewarmId = prewarmId,
@@ -1480,6 +1528,8 @@ private class WaterWorldProductionTextureView(
                     "glyphCpuBuildSource" to if (cacheHit) "APPLICATION_PREWARM_CACHE" else "ATTEMPT_FALLBACK_BUILD",
                     "glyphPrewarmCacheState" to cachedSnapshot?.state?.name,
                     "glyphPrewarmCacheMissReason" to if (cacheHit) null else maskCache?.missReason(identity.speciesKey),
+                    "runtimeCacheDirectory" to runtimeDirectory.absolutePath,
+                    "attemptEvidenceDirectoryAvailable" to runtimePaths.diagnosticsAvailable,
                 )
                 Handler(context.mainLooper).post {
                     if (released.get() || glyphControlRef.get()?.identity != identity ||
@@ -1536,6 +1586,14 @@ private class WaterWorldProductionTextureView(
     }
 
     private data class GlyphPathMetrics(val characterCount: Int, val contourCount: Int, val perimeterPx: Float)
+
+    private fun glyphRuntimePaths(control: WaterWorldGlyphControl): WaterWorldGlyphRuntimePaths =
+        WaterWorldGlyphRuntimePaths.forAttempt(
+            appCacheDirectory = context.cacheDir,
+            sessionId = sessionId,
+            attemptId = attemptId,
+            diagnosticAttemptDirectory = control.attemptEvidenceDirectory,
+        )
 
     private fun glyphPathMetrics(mask: OrbGlyphTextMaskFactory.GlyphMask, text: String): GlyphPathMetrics {
         val width = mask.width
@@ -1876,39 +1934,76 @@ private class WaterWorldProductionTextureView(
     }
 
     private fun linkProgram(vertex: String, fragment: String): Int {
-        fun compile(type: Int, source: String): Int {
-            return runGlStage("GL_COMPOSITE_SHADER_COMPILE") {
-                val shader = GLES30.glCreateShader(type)
-                GLES30.glShaderSource(shader, source)
-                GLES30.glCompileShader(shader)
-                val status = IntArray(1)
-                GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
-                check(status[0] == GLES30.GL_TRUE) {
-                    val log = GLES30.glGetShaderInfoLog(shader)
-                    GLES30.glDeleteShader(shader)
-                    "COMPOSITE_SHADER_COMPILE_FAILED:$log"
+        fun compile(shaderId: String, type: Int, rawSource: String): Int =
+            runGlStage("GL_COMPOSITE_SHADER_COMPILE") {
+                val source = ProductionShaderSource.prepare(shaderId, rawSource)
+                val sourceSha = ProductionShaderSource.sha256(source)
+                val escapedPrefix = ProductionShaderSource.firstLinesEscaped(source)
+                var shader = 0
+                try {
+                    shader = GLES30.glCreateShader(type)
+                    check(shader != 0) { "COMPOSITE_SHADER_CREATE_FAILED:$shaderId:type=$type:sha256=$sourceSha" }
+                    GLES30.glShaderSource(shader, source)
+                    GLES30.glCompileShader(shader)
+                    val status = IntArray(1)
+                    GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+                    check(status[0] == GLES30.GL_TRUE) {
+                        "COMPOSITE_SHADER_COMPILE_FAILED:shaderId=$shaderId:type=$type:sha256=$sourceSha:" +
+                            "prefix=$escapedPrefix:eglError=0x${EGL14.eglGetError().toString(16)}:" +
+                            "glError=0x${GLES30.glGetError().toString(16)}:log=${GLES30.glGetShaderInfoLog(shader)}"
+                    }
+                    emit("TAB3_SHADER_COMPILE_DETAIL", mapOf(
+                        "shaderId" to shaderId,
+                        "shaderType" to type,
+                        "finalSourceSha256" to sourceSha,
+                        "firstLinesEscaped" to escapedPrefix,
+                        "compileStatus" to status[0],
+                        "compileLog" to GLES30.glGetShaderInfoLog(shader),
+                        "glContextGeneration" to glContextGeneration,
+                        "glThread" to Thread.currentThread().name,
+                    ))
+                    shader.also { shader = 0 }
+                } finally {
+                    if (shader != 0) runCatching { GLES30.glDeleteShader(shader) }
                 }
-                shader
             }
-        }
-        val vs = compile(GLES30.GL_VERTEX_SHADER, vertex)
-        val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragment)
-        val program = GLES30.glCreateProgram()
-        GLES30.glAttachShader(program, vs)
-        GLES30.glAttachShader(program, fs)
-        val status = IntArray(1)
-        runGlStage("GL_COMPOSITE_PROGRAM_LINK") {
-            GLES30.glLinkProgram(program)
-            GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
-            check(status[0] == GLES30.GL_TRUE) {
-                val log = GLES30.glGetProgramInfoLog(program)
-                GLES30.glDeleteProgram(program)
-                "COMPOSITE_PROGRAM_LINK_FAILED:$log"
+
+        val vertexShader = compile("water_world_composite_vertex", GLES30.GL_VERTEX_SHADER, vertex)
+        var fragmentShader = 0
+        var program = 0
+        try {
+            fragmentShader = compile("water_world_composite_fragment", GLES30.GL_FRAGMENT_SHADER, fragment)
+            program = GLES30.glCreateProgram()
+            check(program != 0) { "COMPOSITE_PROGRAM_CREATE_FAILED" }
+            GLES30.glAttachShader(program, vertexShader)
+            GLES30.glAttachShader(program, fragmentShader)
+            runGlStage("GL_COMPOSITE_PROGRAM_LINK") {
+                GLES30.glLinkProgram(program)
+                val status = IntArray(1)
+                GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
+                check(status[0] == GLES30.GL_TRUE) {
+                    "COMPOSITE_PROGRAM_LINK_FAILED:vertexSha=${ProductionShaderSource.sha256(vertex)}:" +
+                        "fragmentSha=${ProductionShaderSource.sha256(fragment)}:" +
+                        "vertexPrefix=${ProductionShaderSource.firstLinesEscaped(vertex)}:" +
+                        "fragmentPrefix=${ProductionShaderSource.firstLinesEscaped(fragment)}:" +
+                        "eglError=0x${EGL14.eglGetError().toString(16)}:" +
+                        "glError=0x${GLES30.glGetError().toString(16)}:log=${GLES30.glGetProgramInfoLog(program)}"
+                }
+                emit("TAB3_SHADER_PROGRAM_LINK_DETAIL", mapOf(
+                    "vertexShaderSha256" to ProductionShaderSource.sha256(vertex),
+                    "fragmentShaderSha256" to ProductionShaderSource.sha256(fragment),
+                    "linkStatus" to status[0],
+                    "linkLog" to GLES30.glGetProgramInfoLog(program),
+                    "glContextGeneration" to glContextGeneration,
+                    "glThread" to Thread.currentThread().name,
+                ))
             }
+            return program.also { program = 0 }
+        } finally {
+            if (program != 0) runCatching { GLES30.glDeleteProgram(program) }
+            if (fragmentShader != 0) runCatching { GLES30.glDeleteShader(fragmentShader) }
+            runCatching { GLES30.glDeleteShader(vertexShader) }
         }
-        GLES30.glDeleteShader(vs)
-        GLES30.glDeleteShader(fs)
-        return program
     }
 
     private companion object {
@@ -1917,36 +2012,5 @@ private class WaterWorldProductionTextureView(
         const val FRAME_INTERVAL_MS = 33L
         const val MAX_SURFACE_PIXELCOPY_ATTEMPTS = 6
         const val SURFACE_PIXELCOPY_RETRY_DELAY_MS = 80L
-        const val COMPOSITE_VERTEX_SHADER = """
-            #version 300 es
-            precision highp float;
-            out vec2 vUv;
-            void main() {
-                vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-                vUv = p * 0.5;
-                gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-            }
-        """
-        const val COMPOSITE_FRAGMENT_SHADER = """
-            #version 300 es
-            precision highp float;
-            in vec2 vUv;
-            uniform sampler2D uScene;
-            uniform vec2 uCenter;
-            uniform float uSphereRadius;
-            uniform float uCanvasSize;
-            out vec4 fragColor;
-            void main() {
-                vec3 scene = texture(uScene, vUv).rgb;
-                vec2 topLeftPx = vec2(vUv.x, 1.0 - vUv.y) * uCanvasSize;
-                float radial = length(topLeftPx - uCenter);
-                float sphere = 1.0 - smoothstep(uSphereRadius - ${WaterWorldCompositeAlpha.SPHERE_ALPHA_EDGE_PX}, uSphereRadius + ${WaterWorldCompositeAlpha.SPHERE_ALPHA_EDGE_PX}, radial);
-                float luminance = dot(scene, vec3(0.2126, 0.7152, 0.0722));
-                float residentAndParticle = smoothstep(${WaterWorldCompositeAlpha.RESIDENT_LUMA_START}, ${WaterWorldCompositeAlpha.RESIDENT_LUMA_FULL}, luminance) *
-                    (1.0 - smoothstep(uSphereRadius + ${WaterWorldCompositeAlpha.RESIDENT_OUTER_START_PX}, ${WaterWorldCompositeAlpha.MAX_RADIUS_PX}, radial));
-                float alpha = max(sphere, residentAndParticle);
-                fragColor = vec4(scene * alpha, alpha);
-            }
-        """
     }
 }

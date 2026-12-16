@@ -53,8 +53,30 @@ on:
       - "scripts/run_recognition_frozen_emulator_gate.sh"
       - "design/system_v3/**"
       - ".github/workflows/android.yml"
+  workflow_run:
+    workflows: [control-plane-admission]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
+      run_runtime_parity:
+        description: Run the heavy Empty Home and Design System parity evidence gate
+        required: false
+        default: false
+        type: boolean
+      run_kf00_visual_runtime:
+        description: Run KF00 V2.1 production screenshot and eight-size responsive runtime evidence
+        required: false
+        default: false
+        type: boolean
+      runtime_backend:
+        description: API 28 emulator runner for exact-head runtime validation
+        required: false
+        default: self-hosted
+        type: choice
+        options:
+          - self-hosted
+          - github-hosted
       run_recognition_result_handoff:
         description: Run the isolated API 36 HUAWEI CMS-AL20 physical-device production closure
         required: false
@@ -67,7 +89,7 @@ on:
         type: boolean
 
 concurrency:
-  group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}
+  group: yujian-android-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.runtime_backend || (github.event_name == 'workflow_run' && 'github-hosted') || 'self-hosted' }}
   # Preserve active PR builds so compiler failures retain their diagnostics.
   cancel-in-progress: false
 
@@ -263,17 +285,18 @@ jobs:
 
   build:
     needs: api36-kvm-preflight-summary
-    if: ${{ always() && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[api36-kvm-preflight-only]')) && !(github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) && (!(github.event_name == 'push' && contains(github.event.head_commit.message, '[recognition-result-api36-smoke]')) || needs.api36-kvm-preflight-summary.outputs.classification == 'KVM_READY') }}
+    if: ${{ always() && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[api36-kvm-preflight-only]')) && !(github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) && (!(github.event_name == 'push' && contains(github.event.head_commit.message, '[recognition-result-api36-smoke]')) || needs.api36-kvm-preflight-summary.outputs.classification == 'KVM_READY') && !(github.event_name == 'push' && contains(github.event.head_commit.message, '[kf00-visual-runtime-after-admission]')) && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       # Main pushes and control-plane review runs retain APK provenance from the source commit, not a synthetic PR merge ref.
-      SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      BUILD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
+      BUILD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
     outputs:
       model_id: ${{ steps.model_trace.outputs.model_id }}
       model_sha256: ${{ steps.model_trace.outputs.model_sha256 }}
       source_sha: ${{ steps.source.outputs.sha }}
+      kf00_visual_runtime_required: ${{ steps.kf00_runtime_request.outputs.required }}
 
     steps:
       - name: Checkout
@@ -286,6 +309,43 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve KF00 runtime request after Admission
+        id: kf00_runtime_request
+        env:
+          TRIGGER_EVENT: ${{ github.event_name }}
+          RUN_KF00_VISUAL_RUNTIME: ${{ inputs.run_kf00_visual_runtime }}
+          ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ADMISSION_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          ADMISSION_HEAD_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+        run: |
+          required=false
+          if [[ "$TRIGGER_EVENT" == "workflow_dispatch" && "$RUN_KF00_VISUAL_RUNTIME" == "true" ]]; then required=true; fi
+          if [[ "$TRIGGER_EVENT" == "workflow_run" && "$ADMISSION_CONCLUSION" == "success" && "$ADMISSION_HEAD_BRANCH" == "main" && "$ADMISSION_HEAD_MESSAGE" == *"[kf00-visual-runtime-after-admission]"* ]]; then required=true; fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "KF00_RUNTIME_REQUEST_RESOLVED=$required"
+
+      - name: Record runtime gate trigger inputs
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run' }}
+        env:
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+          EVENT_DISPATCH_INPUTS: ${{ toJSON(github.event.inputs) }}
+          RUNTIME_TRIGGER_EVENT: ${{ github.event_name }}
+          ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ADMISSION_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ADMISSION_MARKER_PRESENT: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]') }}
+          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true' }}
+          KF00_MATRIX_REQUIRED: ${{ steps.kf00_runtime_request.outputs.required == 'true' }}
+        run: |
+          echo "RUNTIME_TRIGGER_EVENT=$RUNTIME_TRIGGER_EVENT"
+          echo "WORKFLOW_DISPATCH_INPUTS=$DISPATCH_INPUTS"
+          echo "GITHUB_EVENT_INPUTS=$EVENT_DISPATCH_INPUTS"
+          echo "ADMISSION_CONCLUSION=$ADMISSION_CONCLUSION"
+          echo "ADMISSION_HEAD_SHA=$ADMISSION_HEAD_SHA"
+          echo "ADMISSION_MARKER_PRESENT=$ADMISSION_MARKER_PRESENT"
+          echo "ANDROID_RUNTIME_JOB_IF=$ANDROID_RUNTIME_JOB_IF"
+          echo "KF00_MATRIX_REQUIRED=$KF00_MATRIX_REQUIRED"
+
 
       - name: Validate fail-closed API36 smoke parser
         run: |
@@ -1233,6 +1293,701 @@ jobs:
 
   # One job, one Harness, and one frozen APK pair.  The optional parity row is
   # part of this same matrix so it cannot grow a second ADB/install path.
+  orb-visual-evidence:
+    if: ${{ (github.event_name == 'push' && github.ref_name == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') }}
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    env:
+      YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+
+    steps:
+      - name: Checkout exact source for visual evidence
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+
+      - name: Set up JDK 17 for API 28 visual evidence
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK for API 28 visual evidence
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Provision Pixel 2 API 28 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          avd_home="$HOME/.android/avd"
+          mkdir -p "$avd_home"
+          export ANDROID_AVD_HOME="$avd_home"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+          sdkmanager --install "emulator" "system-images;android-28;google_apis;arm64-v8a"
+          printf 'no\n' | avdmanager create avd \
+            --name yujian_pixel2_api28 \
+            --package "system-images;android-28;google_apis;arm64-v8a" \
+            --device pixel_2 \
+            -p "$avd_home/yujian_pixel2_api28.avd" \
+            --force
+          test -s "$avd_home/yujian_pixel2_api28.ini"
+
+      - name: Prepare API 28 hosted emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="build/orb-visual-evidence"
+          mkdir -p "$output"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          avd_home="$HOME/.android/avd"
+          export ANDROID_AVD_HOME="$avd_home"
+          echo "$sdk_root/platform-tools" >> "$GITHUB_PATH"
+          echo "$sdk_root/emulator" >> "$GITHUB_PATH"
+          echo "$sdk_root/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          adb="$sdk_root/platform-tools/adb"
+          emulator="$sdk_root/emulator/emulator"
+          test -x "$adb"
+          test -x "$emulator"
+          uname -a | tee "$output/host-architecture.log"
+          "$emulator" -accel-check 2>&1 | tee "$output/accel-check.log" || true
+          "$adb" start-server > "$output/adb-start.log" 2>&1
+
+          existing_device="$("$adb" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
+          if [[ -n "$existing_device" ]]; then
+            existing_api="$("$adb" -s "$existing_device" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$existing_api" != "28" ]]; then
+              "$adb" -s "$existing_device" emu kill >> "$output/adb-start.log" 2>&1 || true
+              for attempt in $(seq 1 30); do
+                if ! "$adb" devices | awk 'NR > 1 && $2 == "device" {found=1} END {exit !found}'; then break; fi
+                sleep 1
+              done
+              existing_device=""
+            fi
+          fi
+
+          if [[ -z "$existing_device" ]]; then
+            avd_name=yujian_pixel2_api28
+            emulator_options=(-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
+              -camera-back none -partition-size 4096 -skin 1080x1920)
+            if [[ ! -e /dev/kvm ]]; then emulator_options+=( -accel off ); fi
+            nohup "$emulator" -avd "$avd_name" -no-snapshot \
+              "${emulator_options[@]}" > "$output/emulator.log" 2>&1 &
+          fi
+
+          if ! timeout 300s "$adb" wait-for-device; then
+            "$adb" devices -l | tee "$output/adb-devices-on-startup-failure.log" || true
+            tail -n 120 "$output/emulator.log" | tee "$output/emulator-startup-failure.log" || true
+            exit 1
+          fi
+          ready=0
+          for attempt in $(seq 1 180); do
+            state="$("$adb" get-state 2>/dev/null | tr -d '\r' || true)"
+            boot="$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            api="$("$adb" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+            printf 'READINESS attempt=%s state=%s boot=%s api=%s\n' "$attempt" "$state" "$boot" "$api" | tee -a "$output/runner-readiness.log"
+            if [[ "$state" == "device" && "$boot" == "1" && "$api" == "28" ]]; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          "$adb" shell wm size 1080x1920 | tee "$output/wm-size.log"
+          "$adb" shell wm density 420 | tee "$output/wm-density.log"
+          "$adb" shell settings put global animator_duration_scale 0
+          "$adb" shell settings put global transition_animation_scale 0
+          "$adb" shell settings put global window_animation_scale 0
+
+      - name: Download and verify exact-head runtime APK pair
+        uses: actions/download-artifact@v4
+        with:
+          name: YuJian-runtime-apks-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: build/runtime-apks
+
+      - name: Install exact-head Debug APK and save runtime provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd build/runtime-apks && sha256sum -c SHA256SUMS)
+          adb install -r build/runtime-apks/app-debug.apk
+          cat > build/orb-visual-evidence/runtime-provenance.txt <<EOF
+          source_sha=$YUJIAN_SOURCE_SHA
+          api_level=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+          apk_sha256=$(sha256sum build/runtime-apks/app-debug.apk | awk '{print $1}')
+          activity=com.yujian.ai.uiv2/com.yujian.ai.ui.designsystem.components.aiorb.AIOrbRuntimeLabActivity
+          EOF
+
+      - name: Capture real AIOrbCore candidate visual matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="com.yujian.ai.uiv2/com.yujian.ai.ui.designsystem.components.aiorb.AIOrbRuntimeLabActivity"
+          output="build/orb-visual-evidence"
+          capture() {
+            local name="$1"
+            shift
+            adb shell am force-stop com.yujian.ai.uiv2
+            adb shell am start -W -n "$activity" "$@" > /dev/null
+            sleep 2
+            adb exec-out screencap -p > "$output/$name.png"
+            test -s "$output/$name.png"
+          }
+          for state in S1 S2; do
+            for size in 68 80; do
+              for dark in false true; do
+                background=light
+                [[ "$dark" == "true" ]] && background=dark
+                capture "${state}-${size}dp-${background}" \
+                  --es mode ORB_V1_CANDIDATE --es state "$state" \
+                  --ei size_dp "$size" --ez dark "$dark" --ez low false \
+                  --el optical_ms 2700 --ez droplets true --ez sunlight true --ez caustics true
+              done
+            done
+          done
+          for sample in 0 900 1800 2700; do
+            capture "R06-S2-80dp-dark-${sample}ms" \
+              --es mode ORB_V1_CANDIDATE --es state S2 --ei size_dp 80 \
+              --ez dark true --ez low false --el optical_ms "$sample"
+          done
+          capture "legacy-fallback-S2-80dp-dark" \
+            --es mode LEGACY --es state S2 --ei size_dp 80 --ez dark true --el optical_ms 1800
+          capture "release-before-1200ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+            --ei size_dp 80 --ez dark true --el optical_ms 1200 --es event NONE --el event_start_ms 1200
+          capture "release-after-260ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+            --ei size_dp 80 --ez dark true --el optical_ms 1460 --es event RELEASE --el event_start_ms 1200
+          capture "return-before-1200ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+            --ei size_dp 80 --ez dark true --el optical_ms 1200 --es event NONE --el event_start_ms 1200
+          capture "return-after-260ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+            --ei size_dp 80 --ez dark true --el optical_ms 1460 --es event RETURN --el event_start_ms 1200
+          capture "return-after-310ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+            --ei size_dp 80 --ez dark true --el optical_ms 1510 --es event RETURN --el event_start_ms 1200
+          for sample in 0 225 450; do
+            capture "S1-to-S2-${sample}ms" --es mode ORB_V1_CANDIDATE --es state S1 \
+              --es transition_target S2 --el transition_sample_ms "$sample" --el optical_ms 0 \
+              --ei size_dp 80 --ez dark true
+          done
+          for sample in 0 310 620; do
+            capture "S2-to-S1-${sample}ms" --es mode ORB_V1_CANDIDATE --es state S2 \
+              --es transition_target S1 --el transition_sample_ms "$sample" --el optical_ms 0 \
+              --ei size_dp 80 --ez dark true
+          done
+          adb logcat -d -s OrbCausticsRuntime:I > "$output/orb-caustics-runtime.log"
+          find "$output" -maxdepth 1 -type f -name '*.png' -printf '%f\n' | sort > "$output/screenshot-index.txt"
+
+      - name: Upload API 28 Orb runtime screenshots and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-ORB-runtime-visual-${{ needs.build.outputs.source_sha }}
+          path: build/orb-visual-evidence
+          if-no-files-found: error
+          retention-days: 14
+
+  android-runtime:
+    if: ${{ always() && needs.build.result == 'success' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
+    needs: build
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
+    timeout-minutes: 60
+    env:
+      YUJIAN_RUNTIME_BACKEND: ${{ github.event_name == 'workflow_run' && 'github-hosted' || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend) || 'self-hosted' }}
+      YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - gate: normal-home-v1
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: gemini-home-v2
+            api_level: 28
+            required: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_kf00_visual_runtime == true) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true') }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x2400
+          - gate: recognition-frozen
+            api_level: 28
+            required: true
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: camera-runtime-v1
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -partition-size 4096 -skin 1080x1920
+          - gate: empty-home-v2
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: login-v2
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: data-sanitization
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: fish-guide-v1
+            api_level: 28
+            required: ${{ github.ref_name != 'work/unified-waterlight-a02-core-component-v1' }}
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+          - gate: runtime-parity
+            api_level: 28
+            required: false
+            emulator_options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -partition-size 4096 -skin 1080x1920
+
+    steps:
+      - name: Checkout
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+
+      - name: Set up JDK 17 for GitHub-hosted API 28 runtime
+        if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up JDK 17 for self-hosted recognition-ui module instrumentation
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1 for recognition-ui module instrumentation
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Set up Android SDK for GitHub-hosted API 28 runtime
+        if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Provision Pixel 2 API 28 emulator for GitHub-hosted runtime
+        if: ${{ env.YUJIAN_RUNTIME_BACKEND == 'github-hosted' && (matrix.required == true || inputs.run_runtime_parity == true) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          avd_home="$HOME/.android/avd"
+          mkdir -p "$avd_home"
+          export ANDROID_AVD_HOME="$avd_home"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+          sdkmanager --install "emulator" "system-images;android-28;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd \
+            --name yujian_pixel2_api28 \
+            --package "system-images;android-28;google_apis;x86_64" \
+            --device pixel_2 \
+            -p "$avd_home/yujian_pixel2_api28.avd" \
+            --force
+          test -s "$avd_home/yujian_pixel2_api28.ini"
+          "$sdk_root/emulator/emulator" -list-avds | grep -Fx yujian_pixel2_api28
+
+      - name: Download frozen runtime APK pair
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        uses: actions/download-artifact@v4
+        with:
+          name: YuJian-runtime-apks-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: build/runtime-apks
+
+      - name: Verify exact frozen APK pair
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        run: |
+          test -s build/runtime-apks/app-debug.apk
+          test -s build/runtime-apks/app-debug-androidTest.apk
+          (cd build/runtime-apks && sha256sum -c SHA256SUMS)
+          ! find build/runtime-apks -type f -name '*.apk' | grep -vE '/(app-debug|app-debug-androidTest)\.apk$'
+      - name: Add production model trace to runtime evidence
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        run: |
+          mkdir -p "evidence/runtime/${{ matrix.gate }}"
+          cp build/runtime-apks/model_release_contract.json "evidence/runtime/${{ matrix.gate }}/model_release_contract.json"
+          cp build/runtime-apks/apk_model_trace.json "evidence/runtime/${{ matrix.gate }}/apk_model_trace.json"
+
+      - name: Install runtime parity dependencies
+        if: ${{ matrix.gate == 'recognition-frozen' || matrix.gate == 'camera-runtime-v1' || matrix.gate == 'empty-home-v2' || matrix.gate == 'normal-home-v1' || matrix.gate == 'gemini-home-v2' || matrix.gate == 'login-v2' || matrix.gate == 'fish-guide-v1' || (matrix.gate == 'runtime-parity' && github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          # Ubuntu 24.04 marks its system Python as externally managed
+          # (PEP 668). Pillow is an evidence-only user dependency; keep the
+          # runner image untouched and opt in explicitly to the user install.
+          python3 -m pip install --user --break-system-packages Pillow
+          python3 -c 'from PIL import Image; print("Pillow", Image.__version__)'
+
+      - name: Prepare GCP self-hosted Android runtime
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          preflight_log="evidence/runtime/${{ matrix.gate }}/infra/workflow_preflight.log"
+          emulator_log="evidence/runtime/${{ matrix.gate }}/infra/emulator.log"
+          mkdir -p "$(dirname "$preflight_log")"
+          : > "$preflight_log"
+          : > "$emulator_log"
+
+          if [[ "$YUJIAN_RUNTIME_BACKEND" == "github-hosted" ]]; then
+            sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            test -n "$sdk_root"
+            avd_home="$HOME/.android/avd"
+            export ANDROID_AVD_HOME="$avd_home"
+            printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" | tee -a "$preflight_log"
+            test -s "$avd_home/yujian_pixel2_api28.ini"
+            echo "$sdk_root/platform-tools" >> "$GITHUB_PATH"
+            echo "$sdk_root/emulator" >> "$GITHUB_PATH"
+            echo "$sdk_root/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+            export PATH="$sdk_root/platform-tools:$sdk_root/emulator:$sdk_root/cmdline-tools/latest/bin:$PATH"
+            if [[ -e /dev/kvm ]]; then sudo chmod 0666 /dev/kvm; fi
+            adb="$sdk_root/platform-tools/adb"
+            emulator="$sdk_root/emulator/emulator"
+            avd_name="yujian_pixel2_api28"
+          else
+            echo "/opt/android-sdk/platform-tools" >> "$GITHUB_PATH"
+            echo "/opt/android-sdk/emulator" >> "$GITHUB_PATH"
+            test -e /dev/kvm
+            adb=/opt/android-sdk/platform-tools/adb
+            emulator=/opt/android-sdk/emulator/emulator
+            avd_list="$("$emulator" -list-avds 2>&1)" || {
+              printf '%s\n' "$avd_list" | tee -a "$preflight_log"
+              echo 'ANDROID_AVD_LIST_FAILED' | tee -a "$preflight_log"
+              exit 1
+            }
+            avd_name="$(printf '%s\n' "$avd_list" | awk '/28/ {print; exit}')"
+            if [[ -z "$avd_name" ]]; then
+              avd_name="$(printf '%s\n' "$avd_list" | awk 'NF {print; exit}')"
+            fi
+          fi
+
+          printf 'ADB_BIN=%s\nEMULATOR_BIN=%s\nAPI_LEVEL=%s\n' \
+            "$adb" "$emulator" "${{ matrix.api_level }}" | tee -a "$preflight_log"
+
+          test -x "$emulator"
+          "$emulator" -version 2>&1 | head -n 2 | tee -a "$preflight_log" || true
+          if [[ "$YUJIAN_RUNTIME_BACKEND" == "github-hosted" ]]; then
+            avd_list="$("$emulator" -list-avds 2>&1)" || {
+              printf '%s\n' "$avd_list" | tee -a "$preflight_log"
+              echo 'ANDROID_AVD_LIST_FAILED' | tee -a "$preflight_log"
+              exit 1
+            }
+          fi
+          printf 'AVAILABLE_AVDS_BEGIN\n%s\nAVAILABLE_AVDS_END\n' \
+            "$avd_list" | tee -a "$preflight_log"
+          if [[ -z "$avd_name" ]]; then
+            echo 'ANDROID_AVD_NOT_FOUND' | tee -a "$preflight_log"
+            exit 1
+          fi
+          printf 'SELECTED_AVD=%s\nEMULATOR_OPTIONS=%s\n' \
+            "$avd_name" "${{ matrix.emulator_options }}" | tee -a "$preflight_log"
+
+          "$adb" start-server >> "$preflight_log" 2>&1
+          emulator_started=0
+          existing_device="$("$adb" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
+            if [[ "$existing_device" == emulator-* ]]; then
+              printf 'RESTART_EXISTING_EMULATOR_FOR_NATIVE_PROFILE device=%s target_skin=1080x1920\n' \
+                "$existing_device" | tee -a "$preflight_log"
+              "$adb" -s "$existing_device" emu kill >> "$preflight_log" 2>&1
+              stopped=0
+              for stop_attempt in $(seq 1 30); do
+                device_state="$("$adb" -s "$existing_device" get-state 2>/dev/null || true)"
+                process_present=0
+                pgrep -f -- "$emulator -avd $avd_name" >/dev/null 2>&1 && process_present=1
+                if [[ "$device_state" != "device" && "$process_present" == "0" ]]; then
+                  stopped=1
+                  break
+                fi
+                sleep 1
+              done
+              if (( stopped != 1 )); then
+                printf 'EXISTING_EMULATOR_DID_NOT_STOP device=%s\n' "$existing_device" | tee -a "$preflight_log"
+                exit 1
+              fi
+              echo 'EXISTING_EMULATOR_STOPPED=1' | tee -a "$preflight_log"
+            fi
+          if ! "$adb" devices | awk 'NR > 1 && $2 == "device" {found=1} END {exit !found}'; then
+            if ! pgrep -f -- "$emulator -avd" >/dev/null 2>&1; then
+              read -r -a emulator_options <<< "${{ matrix.emulator_options }}"
+              if [[ "$YUJIAN_RUNTIME_BACKEND" == "github-hosted" && ! -e /dev/kvm ]]; then
+                emulator_options+=( -accel off )
+              fi
+              nohup "$emulator" -avd "$avd_name" -no-snapshot \
+                "${emulator_options[@]}" > "$emulator_log" 2>&1 &
+              emulator_pid=$!
+              emulator_started=1
+              printf 'EMULATOR_STARTED pid=%s\n' "$emulator_pid" | tee -a "$preflight_log"
+            else
+              echo 'EMULATOR_PROCESS_ALREADY_PRESENT' | tee -a "$preflight_log"
+            fi
+          else
+            echo 'ADB_DEVICE_ALREADY_PRESENT' | tee -a "$preflight_log"
+          fi
+
+          restart_count=0
+          wait_ok=0
+          for wait_attempt in 1 2; do
+            printf 'WAIT_FOR_DEVICE attempt=%s\n' "$wait_attempt" | tee -a "$preflight_log"
+            if timeout 90s "$adb" wait-for-device >> "$preflight_log" 2>&1; then
+              wait_ok=1
+              break
+            fi
+            if (( restart_count == 0 )); then
+              restart_count=1
+              printf 'ADB_RESTART_ONCE reason=WAIT_FOR_DEVICE_TIMEOUT\n' | tee -a "$preflight_log"
+              "$adb" kill-server >> "$preflight_log" 2>&1 || true
+              "$adb" start-server >> "$preflight_log" 2>&1
+            fi
+          done
+
+          if (( wait_ok != 1 )); then
+            "$adb" devices -l >> "$preflight_log" 2>&1 || true
+            if (( emulator_started == 1 )); then
+              kill -0 "$emulator_pid" 2>/dev/null || echo 'EMULATOR_PROCESS_EXITED=1' | tee -a "$preflight_log"
+              tail -n 80 "$emulator_log" | tee -a "$preflight_log"
+            fi
+            echo 'ADB_WAIT_FOR_DEVICE_FAILED' | tee -a "$preflight_log"
+            exit 1
+          fi
+
+          ready=0
+          readiness_attempts=30
+          if [[ "$YUJIAN_RUNTIME_BACKEND" == "github-hosted" ]]; then
+            # The hosted API 28 x86_64 emulator may run without KVM and reports
+            # boot_completed only after its full software-rendered startup.
+            # Emulator logs explicitly allow two minutes or more; keep the
+            # self-hosted KVM window unchanged and give hosted runners 6 minutes.
+            readiness_attempts=180
+            echo 'EMULATOR_READINESS_WINDOW_SECONDS=360' | tee -a "$preflight_log"
+          fi
+          for readiness_attempt in $(seq 1 "$readiness_attempts"); do
+            state="$("$adb" get-state 2>&1 | tr -d '\r' | head -n 1 || true)"
+            boot="$("$adb" shell getprop sys.boot_completed 2>&1 | tr -d '\r' | head -n 1 || true)"
+            sdk="$("$adb" shell getprop ro.build.version.sdk 2>&1 | tr -d '\r' | head -n 1 || true)"
+            printf 'READINESS attempt=%s state=%s boot_completed=%s sdk=%s\n' \
+              "$readiness_attempt" "$state" "$boot" "$sdk" | tee -a "$preflight_log"
+            if [[ "$state" == "device" && "$boot" == "1" && "$sdk" == "${{ matrix.api_level }}" ]]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+
+          # Required diagnostics are captured before any APK installation.
+          "$adb" shell getprop sys.boot_completed | tr -d '\r' | tee -a "$preflight_log"
+          "$adb" devices -l | tee -a "$preflight_log"
+          "$adb" shell df -h /data | tee -a "$preflight_log"
+          package_log="${preflight_log}.packages"
+          "$adb" shell pm list packages > "$package_log" 2>&1 || true
+          head -n 20 "$package_log" | tee -a "$preflight_log"
+
+          if (( ready != 1 )); then
+            echo 'ADB_DEVICE_NOT_FULLY_READY' | tee -a "$preflight_log"
+            exit 1
+          fi
+
+          display_profile_log="evidence/runtime/${{ matrix.gate }}/infra/display_profile.log"
+          "$adb" shell wm size reset | tee "$display_profile_log"
+          physical_size="$("$adb" shell wm size | tee -a "$display_profile_log" | tr -d '\r' | awk -F': ' '/Physical size:/ {print $2; exit}')"
+          expected_native_size="${{ matrix.gate == 'gemini-home-v2' && '1080x2400' || '1080x1920' }}"
+          if [[ "$physical_size" != "$expected_native_size" ]]; then
+            printf 'ANDROID_NATIVE_PROFILE_INVALID physical_size=%s expected=%s gate=%s\n' \
+              "$physical_size" "$expected_native_size" "${{ matrix.gate }}" | tee -a "$display_profile_log"
+            exit 1
+          fi
+          "$adb" shell wm density 480 | tee -a "$display_profile_log"
+          "$adb" shell wm density | tee -a "$display_profile_log"
+          "$adb" shell settings put system font_scale 1.0
+          "$adb" shell settings get system font_scale | tee -a "$display_profile_log"
+          echo "ANDROID_NATIVE_PROFILE_READY=${expected_native_size}@480dpi" | tee -a "$display_profile_log"
+
+      - name: Run FishPhotoRendererRuntimeTest in its owning module
+        id: fish_photo_renderer_module
+        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          adb_bin="$sdk_root/platform-tools/adb"
+          aapt2="$sdk_root/build-tools/35.0.0/aapt2"
+          test -x "$adb_bin"
+          test -x "$aapt2"
+          serial="$("$adb_bin" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
+          test -n "$serial"
+          export ANDROID_SERIAL="$serial"
+
+          module_output="evidence/runtime/normal-home-v1/fish-photo-renderer-module"
+          mkdir -p "$module_output"
+          printf 'source_sha=%s\nmodule=recognition-ui\ntest_class=com.yujian.ai.ui.components.FishPhotoRendererRuntimeTest\n' \
+            "$YUJIAN_SOURCE_SHA" > "$module_output/module-test-provenance.txt"
+
+          gradle \
+            -Pandroid.aapt2FromMavenOverride="$aapt2" \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.yujian.ai.ui.components.FishPhotoRendererRuntimeTest \
+            :recognition-ui:connectedDebugAndroidTest \
+            --console=plain --stacktrace --info --no-daemon --max-workers=1 \
+            2>&1 | tee "$module_output/gradle-connected-debug-android-test.log"
+
+          python3 - "$module_output" <<'PY'
+          import shutil, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+          result_root = Path("recognition-ui/build/outputs/androidTest-results/connected")
+          matches = []
+          if result_root.exists():
+              for report in result_root.rglob("*.xml"):
+                  try:
+                      root = ET.parse(report).getroot()
+                  except ET.ParseError:
+                      continue
+                  cases = [
+                      case for case in root.iter("testcase")
+                      if "FishPhotoRendererRuntimeTest" in case.attrib.get("classname", "")
+                  ]
+                  if cases:
+                      matches.append((report, root, cases))
+          assert matches, "FishPhotoRendererRuntimeTest XML result was not generated"
+          cases = [case for _, _, matched in matches for case in matched]
+          failures = [case for case in cases if case.find("failure") is not None or case.find("error") is not None]
+          assert len(cases) == 3, f"expected 3 FishPhotoRendererRuntimeTest cases, got {len(cases)}"
+          assert not failures, f"FishPhotoRendererRuntimeTest failures={len(failures)}"
+          report_dir = output / "reports"
+          report_dir.mkdir(parents=True, exist_ok=True)
+          for report, _, _ in matches:
+              shutil.copy2(report, report_dir / report.name)
+          print(f"FISH_PHOTO_RENDERER_MODULE_TEST_PASS cases={len(cases)} reports={len(matches)}")
+          PY
+
+          additional_test_output_root="recognition-ui/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected"
+          test -d "$additional_test_output_root"
+          crop_evidence_source="$(find "$additional_test_output_root" -type d -name fish-photo-crop-acceptance -print -quit)"
+          test -n "$crop_evidence_source"
+          module_crop_evidence="$module_output/fish-photo-crop-acceptance"
+          mkdir -p "$module_crop_evidence"
+          cp -a "$crop_evidence_source/." "$module_crop_evidence/"
+          test -s "$module_crop_evidence/labelled-cases.txt"
+          test -s "$module_crop_evidence/fallback-cases.txt"
+          "$adb_bin" logcat -d -v brief -s FishPhotoCropAcceptance:I \
+            > "$module_output/fish-photo-crop-acceptance-instrumentation.log" 2>&1
+          printf 'FISH_PHOTO_RENDERER_EVIDENCE_SOURCE=%s\n' "$crop_evidence_source" \
+            | tee -a "$module_output/module-test-provenance.txt"
+
+      - name: Run unified Android Runtime Harness
+        id: runtime_gate
+        if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
+        env:
+          YUJIAN_FISH_PHOTO_CROP_EVIDENCE_DIR: ${{ matrix.gate == 'normal-home-v1' && 'evidence/runtime/normal-home-v1/fish-photo-renderer-module/fish-photo-crop-acceptance' || '' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [[ "$YUJIAN_RUNTIME_BACKEND" == "github-hosted" ]]; then
+            sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            test -n "$sdk_root"
+            export ADB="$sdk_root/platform-tools/adb"
+          else
+            export ADB=/opt/android-sdk/platform-tools/adb
+          fi
+          bash scripts/run_android_runtime_gate.sh --gate "${{ matrix.gate }}" --api-level "${{ matrix.api_level }}" --build-sha "$YUJIAN_SOURCE_SHA" --app-apk build/runtime-apks/app-debug.apk --test-apk build/runtime-apks/app-debug-androidTest.apk --evidence-dir "evidence/runtime/${{ matrix.gate }}"
+
+      - name: Materialize runtime status when emulator action fails before Harness startup
+        if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
+        run: |
+          result="evidence/runtime/${{ matrix.gate }}/runtime_gate_result.json"
+          if [[ ! -s "$result" ]]; then
+            mkdir -p "$(dirname "$result")"
+            python3 scripts/android_runtime/result.py \
+              --output "$result" \
+              --gate "${{ matrix.gate }}" \
+              --api-level "${{ matrix.api_level }}" \
+              --build-sha "$YUJIAN_SOURCE_SHA" \
+              --adb-state unknown \
+              --boot-completed unknown \
+              --data-free-kb "" \
+              --preflight FAIL \
+              --install NOT_RUN \
+              --instrumentation NOT_RUN \
+              --evidence NOT_RUN \
+              --classification BLOCKED_INFRA \
+              --failure-phase EMULATOR_RUNNER \
+              --failure-reason EMULATOR_RUNNER_FAILED_BEFORE_HARNESS \
+              --summary-file "${GITHUB_STEP_SUMMARY:-}"
+          fi
+
+      - name: Print Android runtime gate failure details
+        if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
+        shell: bash
+        run: |
+          evidence_dir="evidence/runtime/${{ matrix.gate }}"
+          result="$evidence_dir/runtime_gate_result.json"
+          if [[ ! -s "$result" ]]; then
+            echo "RUNTIME_GATE_RESULT_MISSING gate=${{ matrix.gate }}"
+            exit 0
+          fi
+          classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
+          echo "RUNTIME_GATE_DIAGNOSTIC gate=${{ matrix.gate }} classification=$classification"
+          if [[ "$classification" == "PASS" ]]; then
+            exit 0
+          fi
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "RUNTIME_GATE_LOG_BEGIN file=$file"
+            tail -n 120 "$file"
+            echo "RUNTIME_GATE_LOG_END file=$file"
+          done < <(find "$evidence_dir" -maxdepth 4 -type f \
+            \( -name 'instrumentation.log' -o -name '*instrumentation.log' -o -name '*failure*.log' \
+            -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
+            -o -name 'runtime_timings.log' \) | sort)
+
+      - name: Emit KF00 visual review thumbnail
+        if: ${{ always() && matrix.gate == 'gemini-home-v2' }}
+        shell: bash
+        run: |
+          screenshot="evidence/runtime/gemini-home-v2/android-device/gemini_home_1080x2400.png"
+          if [[ ! -s "$screenshot" ]]; then
+            echo "KF00_VISUAL_THUMBNAIL_UNAVAILABLE"
+            exit 0
+          fi
+          python3 - "$screenshot" <<'PY'
+          import base64, io, pathlib, sys
+          from PIL import Image
+          with Image.open(pathlib.Path(sys.argv[1])) as source:
+              image = source.convert("RGB")
+              image.thumbnail((432, 960), Image.Resampling.LANCZOS)
+              buffer = io.BytesIO()
+              image.save(buffer, format="JPEG", quality=52, optimize=True, progressive=True)
+          encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+          print(f"KF00_VISUAL_THUMBNAIL_DIMENSIONS={image.width}x{image.height}")
+          print("KF00_VISUAL_THUMBNAIL_BEGIN")
+          for offset in range(0, len(encoded), 6000):
+              print(f"KF00_VISUAL_THUMBNAIL_{offset // 6000:03d}=" + encoded[offset:offset + 6000])
+          print("KF00_VISUAL_THUMBNAIL_END")
+          PY
+
+      - name: Upload runtime gate status and diagnostics
+        if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-gate-${{ matrix.gate }}-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: evidence/runtime/${{ matrix.gate }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Enforce runtime gate classification
+        if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
+        run: |
+          result="evidence/runtime/${{ matrix.gate }}/runtime_gate_result.json"
+          classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
+          if [[ "${{ steps.runtime_gate.outcome }}" != "success" || "$classification" != "PASS" ]]; then
+            echo "Runtime gate failed: classification=$classification action_outcome=${{ steps.runtime_gate.outcome }}"
+            exit 1
+          fi
+
+  # Exact-head physical evidence gate, enabled by the P0 marker commit.
   recognition-result-handoff-api36-physical:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff == true) || (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[run-recognition-result-handoff]')) }}
     needs: build
@@ -1324,5 +2079,126 @@ jobs:
           classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
           if [[ "$classification" != "PASS" ]]; then
             echo "Recognition Result Handoff runtime is $classification; full closure is not PASS."
+            exit 1
+          fi
+
+  # A diagnostic-only commit can run the exact failing test first and then
+  # the complete Normal Home suite without starting unrelated API 28 jobs.
+  # Branch pushes with the explicit marker own exact-HEAD device evidence.
+  # Avoid a duplicate PR merge-ref emulator job on every synchronize event.
+  normal-home-brand-title-validation:
+    if: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[normal-home-brand-title-validation]')) || (github.event_name == 'pull_request' && github.event.action != 'synchronize' && github.event.pull_request.head.ref == 'audit/design-system-v3-1-phase1-master-baseline') }}
+    needs: build
+    runs-on: [self-hosted, yujian-android, api28]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download frozen runtime APK pair
+        uses: actions/download-artifact@v4
+        with:
+          name: YuJian-runtime-apks-${{ github.sha }}-${{ needs.build.outputs.model_id }}
+          path: build/runtime-apks
+
+      - name: Verify exact APK pair
+        run: |
+          set -euo pipefail
+          test -s build/runtime-apks/app-debug.apk
+          test -s build/runtime-apks/app-debug-androidTest.apk
+          (cd build/runtime-apks && sha256sum -c SHA256SUMS)
+
+      - name: Install runtime evidence dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install --user --break-system-packages Pillow
+          python3 -c 'from PIL import Image; print("Pillow", Image.__version__)'
+
+      - name: Prepare API 28 self-hosted emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "/opt/android-sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "/opt/android-sdk/emulator" >> "$GITHUB_PATH"
+          test -e /dev/kvm
+          adb=/opt/android-sdk/platform-tools/adb
+          emulator=/opt/android-sdk/emulator/emulator
+          evidence="evidence/runtime/normal-home-brand-title-v1/infra"
+          mkdir -p "$evidence"
+          test -x "$adb"
+          test -x "$emulator"
+          "$adb" start-server > "$evidence/adb-start.log" 2>&1
+
+          existing_device="$("$adb" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
+          if [[ -n "$existing_device" ]]; then
+            existing_api="$("$adb" -s "$existing_device" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$existing_api" != "28" ]]; then
+              "$adb" -s "$existing_device" emu kill >> "$evidence/adb-start.log" 2>&1 || true
+              for attempt in $(seq 1 30); do
+                if ! "$adb" devices | awk 'NR > 1 && $2 == "device" {found=1} END {exit !found}'; then break; fi
+                sleep 1
+              done
+              existing_device=""
+            fi
+          fi
+
+          if [[ -z "$existing_device" ]]; then
+            avd_list="$("$emulator" -list-avds 2>&1)"
+            avd_name="$(printf '%s\n' "$avd_list" | awk '/28/ {print; exit}')"
+            if [[ -z "$avd_name" ]]; then
+              printf 'No API 28 AVD found:\n%s\n' "$avd_list" | tee "$evidence/avd-list.log"
+              exit 1
+            fi
+            nohup "$emulator" -avd "$avd_name" -no-snapshot -no-window \
+              -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none \
+              -partition-size 4096 -skin 1080x1920 > "$evidence/emulator.log" 2>&1 &
+          fi
+
+          timeout 120s "$adb" wait-for-device
+          ready=0
+          for attempt in $(seq 1 60); do
+            state="$("$adb" get-state 2>/dev/null | tr -d '\r' || true)"
+            boot="$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            api="$("$adb" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
+            printf 'READINESS attempt=%s state=%s boot=%s api=%s\n' "$attempt" "$state" "$boot" "$api" | tee -a "$evidence/runner-readiness.log"
+            if [[ "$state" == "device" && "$boot" == "1" && "$api" == "28" ]]; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          "$adb" shell wm size 1080x1920 | tee "$evidence/wm-size-before-test.log"
+          "$adb" shell wm density | tee "$evidence/wm-density-before-test.log"
+          "$adb" shell settings get system font_scale | tee "$evidence/font-scale-before-test.log"
+          "$adb" devices -l | tee "$evidence/adb-devices.log"
+
+      - name: Run targeted test, Normal Home suite, and evidence capture
+        id: validation
+        continue-on-error: true
+        env:
+          ADB: /opt/android-sdk/platform-tools/adb
+          APP_APK: build/runtime-apks/app-debug.apk
+          TEST_APK: build/runtime-apks/app-debug-androidTest.apk
+          API_LEVEL: '28'
+          BUILD_SHA: ${{ github.sha }}
+          EVIDENCE_DIR: evidence/runtime/normal-home-brand-title-v1
+        run: bash scripts/android_runtime/run_normal_home_brand_title_validation.sh
+
+      - name: Upload targeted validation evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-home-brand-title-validation-${{ github.sha }}-${{ needs.build.outputs.model_id }}
+          path: evidence/runtime/normal-home-brand-title-v1
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce targeted validation result
+        if: ${{ always() }}
+        run: |
+          result="evidence/runtime/normal-home-brand-title-v1/normal_home_brand_title_result.json"
+          test -s "$result"
+          status="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["status"])' "$result")"
+          if [[ "${{ steps.validation.outcome }}" != "success" || "$status" != "PASS" ]]; then
+            echo "Normal Home brand-title validation failed: status=$status action_outcome=${{ steps.validation.outcome }}"
             exit 1
           fi

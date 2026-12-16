@@ -699,6 +699,7 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
             3_300L,
+            RecognitionGateFailureKind.SOFT_TIMEOUT,
         ))
         assertFalse(fixture.controller.isFailed())
         assertEquals("RETURN_RENDER_TIMEOUT", fixture.controller.lastGateFailureCode())
@@ -768,6 +769,7 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
             3_300L,
+            RecognitionGateFailureKind.SOFT_TIMEOUT,
         ))
         val receipt = RecognitionOrbReturnRenderReceipt(
             identity = fixture.identity,
@@ -884,6 +886,7 @@ class Stage04ArrivalPathWithoutMaskTest {
             RecognitionGateId.RETURN_RENDER,
             "RETURN_RENDER_TIMEOUT",
             3_300L,
+            RecognitionGateFailureKind.SOFT_TIMEOUT,
         ))
         assertFalse(fixture.controller.isFailed())
         assertEquals("RETURN_RENDER_TIMEOUT", fixture.controller.lastGateFailureCode())

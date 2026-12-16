@@ -1546,17 +1546,40 @@ class RecognitionRevealSessionStore : ViewModel() {
         if (!RecognitionResultHandoffContract.isNext(event.substage, current.resultHandoffState.completedSubstages)) {
             return "RESULT_SUBSTAGE_OUT_OF_ORDER"
         }
-        val glyphReadiness = event.glyphReadiness ?: return "GLYPH_READINESS_MISSING"
+        val nativeName = event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+        val nativeReceipt = event.nativeNameRenderReceipt ?: current.resultHandoffState.nativeNameRenderReceipt
         val expectedGlyphName = resultSpeciesDisplayName(prediction.top1.speciesName)
         if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
-            if (!RecognitionGlyphReadinessContract.isNameStableClaim(
-                    event.identity, prediction.top1.speciesKey, expectedGlyphName, glyphReadiness,
-                )
-            ) return "GLYPH_NOT_ACTUALLY_RENDERED"
+            if (nativeName) {
+                if (event.glyphReadiness != null || event.degradationReason.isNullOrBlank() || nativeReceipt == null ||
+                    !nativeReceipt.matches(
+                        event.identity, prediction.top1.speciesKey, expectedGlyphName, event.geometryVersion,
+                    )
+                ) return "NATIVE_NAME_PRESENTATION_PROOF_INVALID"
+            } else {
+                val glyphReadiness = event.glyphReadiness ?: return "GLYPH_READINESS_MISSING"
+                if (!RecognitionGlyphReadinessContract.isNameStableClaim(
+                        event.identity, prediction.top1.speciesKey, expectedGlyphName, glyphReadiness,
+                    )
+                ) return "GLYPH_NOT_ACTUALLY_RENDERED"
+            }
         } else {
-            val acceptedGlyph = current.resultHandoffState.glyphReadiness
-            if (!acceptedGlyph.nameStable || glyphReadiness != acceptedGlyph) {
-                return "GLYPH_PATH_IDENTITY_CHANGED"
+            if (event.namePresentationMode != current.resultHandoffState.namePresentationMode) {
+                return "NAME_PRESENTATION_MODE_CHANGED"
+            }
+            if (nativeName) {
+                if (event.glyphReadiness != null || nativeReceipt == null ||
+                    nativeReceipt != current.resultHandoffState.nativeNameRenderReceipt ||
+                    !nativeReceipt.matches(
+                        event.identity, prediction.top1.speciesKey, expectedGlyphName, event.geometryVersion,
+                    )
+                ) return "NATIVE_NAME_PRESENTATION_IDENTITY_CHANGED"
+            } else {
+                val glyphReadiness = event.glyphReadiness ?: return "GLYPH_READINESS_MISSING"
+                val acceptedGlyph = current.resultHandoffState.glyphReadiness
+                if (!acceptedGlyph.nameStable || glyphReadiness != acceptedGlyph) {
+                    return "GLYPH_PATH_IDENTITY_CHANGED"
+                }
             }
         }
         if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
@@ -1585,15 +1608,25 @@ class RecognitionRevealSessionStore : ViewModel() {
             if (!current.resultHandoffState.completedSubstages.containsAll(required) ||
                 event.stage != com.yujian.ai.ui.waterlight.core.RecognitionSceneStage.RESIDUE_SETTLE
             ) return "RESULT_STABLE_PREREQUISITES_MISSING"
-            if (!RecognitionResultStableRenderContract.isComplete(
-                    RecognitionSceneIdentity(
-                        key.recognitionSessionId,
-                        key.recognitionAttemptId,
-                        image.imageId,
-                        image.photoSha256,
-                        image.photoIdentity?.photoContentVersion ?: 0L,
-                        image.photoIdentity,
-                    ),
+            val identity = RecognitionSceneIdentity(
+                key.recognitionSessionId,
+                key.recognitionAttemptId,
+                image.imageId,
+                image.photoSha256,
+                image.photoIdentity?.photoContentVersion ?: 0L,
+                image.photoIdentity,
+            )
+            if (nativeName) {
+                if (!RecognitionBusinessResultStableContract.isComplete(
+                        identity,
+                        event.resultIdentity,
+                        event.geometryVersion,
+                        current.resultHandoffState.completedSubstages,
+                        event.businessStableRenderReceipt,
+                    )
+                ) return "BUSINESS_RESULT_STABLE_RECEIPT_INVALID"
+            } else if (!RecognitionResultStableRenderContract.isComplete(
+                    identity,
                     event.resultIdentity,
                     event.geometryVersion,
                     event.resultStableRenderReceipt,
@@ -1625,6 +1658,12 @@ class RecognitionRevealSessionStore : ViewModel() {
         val current = snapshot ?: return RecognitionResultHandoffReceipt(false, "SESSION_MISSING")
         val nextSubstages = current.resultHandoffState.completedSubstages + event.substage
         val stable = event.substage == ResultHandoffSubstage.RESULT_SCENE_STABLE
+        val visualStable = stable && event.namePresentationMode == RecognitionNamePresentationMode.GLYPH
+        val deliveryOutcome = if (!stable) current.resultHandoffState.deliveryOutcome else if (visualStable) {
+            RecognitionResultDeliveryOutcome.FULL_REVEAL_PASS
+        } else {
+            RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED
+        }
         val transaction = if (stable) RecognitionHandoffTransactionStatus.HANDOFF_COMPLETED
             else RecognitionHandoffTransactionStatus.RESULT_ATTACHED
         val navigationTrace = if (stable) current.resultHandoffState.navigationTrace + transition(
@@ -1641,15 +1680,31 @@ class RecognitionRevealSessionStore : ViewModel() {
             eventTrace = current.resultHandoffState.eventTrace + RecognitionResultHandoffTraceEntry(event, accepted = true),
             navigationTrace = navigationTrace,
             completedSubstages = nextSubstages,
-            resultSceneStable = stable,
+            resultSceneStable = visualStable,
+            deliveryOutcome = deliveryOutcome,
+            namePresentationMode = if (event.substage == ResultHandoffSubstage.NAME_STABLE) event.namePresentationMode
+                else current.resultHandoffState.namePresentationMode,
+            nativeNameRenderReceipt = if (event.substage == ResultHandoffSubstage.NAME_STABLE &&
+                event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+            ) event.nativeNameRenderReceipt else current.resultHandoffState.nativeNameRenderReceipt,
+            businessStableRenderReceipt = event.businessStableRenderReceipt ?: current.resultHandoffState.businessStableRenderReceipt,
+            degradationReasons = event.degradationReason
+                ?.takeIf { event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT &&
+                    it.isNotBlank() && it !in current.resultHandoffState.degradationReasons }
+                ?.let { current.resultHandoffState.degradationReasons + it }
+                ?: current.resultHandoffState.degradationReasons,
             glyphReadiness = event.glyphReadiness?.copy(nameStable = true) ?: current.resultHandoffState.glyphReadiness,
-            resultStableTimestampMs = event.monotonicTimestampMs.takeIf { stable },
+            resultStableTimestampMs = event.monotonicTimestampMs.takeIf { visualStable },
+            deliveryCompletedTimestampMs = event.monotonicTimestampMs.takeIf { stable },
             playbackStatus = if (stable) RevealPlaybackStatus.COMPLETED else current.resultHandoffState.playbackStatus,
             animationGeometryReleased = stable && current.resultHandoffState.animationGeometryReleased,
         )
         snapshot = current.copy(resultHandoffState = nextState)
-        if (stable) playedKeys.complete(key, resultSceneStable = true)
-        return RecognitionResultHandoffReceipt(true, resultSceneStable = stable)
+        if (stable) {
+            if (visualStable) playedKeys.complete(key, resultSceneStable = true)
+            else playedKeys.completeDegraded(key)
+        }
+        return RecognitionResultHandoffReceipt(true, resultSceneStable = visualStable)
     }
 
     /** Store endpoint for the explicit Consumer-ACK to Result-owner transfer. */
@@ -1749,6 +1804,27 @@ class RecognitionRevealSessionStore : ViewModel() {
                 .put("glyphNameStable", event.glyphReadiness?.nameStable == true)
                 .put("glyphDrawProgress", event.glyphReadiness?.renderReceipt?.renderedProgress?.toDouble() ?: 0.0)
                 .put("glyphDrawPassSequence", event.glyphReadiness?.renderReceipt?.drawPassSequence ?: 0L)
+                .put("namePresentationMode", event.namePresentationMode.name)
+                .put("degradationReason", event.degradationReason ?: org.json.JSONObject.NULL)
+                .put("nativeNameRenderReceipt", event.nativeNameRenderReceipt?.let { receipt -> org.json.JSONObject()
+                    .put("speciesKey", receipt.speciesKey)
+                    .put("speciesName", receipt.speciesName)
+                    .put("geometryVersion", receipt.geometryVersion)
+                    .put("widthPx", receipt.widthPx)
+                    .put("heightPx", receipt.heightPx)
+                    .put("drawPassSequence", receipt.drawPassSequence)
+                    .put("framePresentedReceiptValid", receipt.framePresentedReceipt.isValid())
+                    .put("presentFenceSignalTimeNanos", receipt.framePresentedReceipt.presentFenceSignalTimeNanos)
+                } ?: org.json.JSONObject.NULL)
+                .put("businessStableRenderReceipt", event.businessStableRenderReceipt?.let { receipt -> org.json.JSONObject()
+                    .put("resultIdentity", receipt.resultIdentity)
+                    .put("geometryVersion", receipt.geometryVersion)
+                    .put("photoProgress", receipt.photoProgress.toDouble())
+                    .put("resultInfoProgress", receipt.resultInfoProgress.toDouble())
+                    .put("contentDrawn", receipt.contentDrawn)
+                    .put("formInteractive", receipt.formInteractive)
+                    .put("drawPassSequence", receipt.drawPassSequence)
+                } ?: org.json.JSONObject.NULL)
                 .put("accepted", trace.accepted)
                 .put("rejectionReason", trace.rejectionReason ?: org.json.JSONObject.NULL)
             entries.put(row)
@@ -1758,9 +1834,13 @@ class RecognitionRevealSessionStore : ViewModel() {
             .put("attemptId", key.recognitionAttemptId)
             .put("transactionStatus", state.transactionStatus.name)
             .put("playbackStatus", state.playbackStatus.name)
+            .put("deliveryOutcome", state.deliveryOutcome.name)
+            .put("namePresentationMode", state.namePresentationMode?.name ?: org.json.JSONObject.NULL)
+            .put("degradationReasons", org.json.JSONArray().apply { state.degradationReasons.forEach(::put) })
             .put("lastEventSequence", state.lastEventSequence)
             .put("lastEventTimestampMs", state.lastEventTimestampMs)
             .put("resultStableTimestampMs", state.resultStableTimestampMs ?: org.json.JSONObject.NULL)
+            .put("deliveryCompletedTimestampMs", state.deliveryCompletedTimestampMs ?: org.json.JSONObject.NULL)
             .put("geometryReleasedTimestampMs", state.geometryReleasedTimestampMs ?: org.json.JSONObject.NULL)
             .put("navigation", org.json.JSONArray().apply {
                 state.navigationTrace.forEach { item -> put(org.json.JSONObject()
@@ -1848,7 +1928,9 @@ class RecognitionRevealSessionStore : ViewModel() {
     fun releaseAnimationGeometry(key: RecognitionRevealKey, monotonicTimestampMs: Long = 0L) {
         val current = snapshot ?: return
         if (!current.matches(key)) return
-        if (!current.resultHandoffState.resultSceneStable) return
+        if (!current.resultHandoffState.resultSceneStable &&
+            current.resultHandoffState.deliveryOutcome != RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED
+        ) return
         if (current.resultHandoffState.animationGeometryReleased) return
         snapshot = current.copy(resultHandoffState = current.resultHandoffState.copy(
             animationGeometryReleased = true,

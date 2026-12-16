@@ -1,4 +1,9 @@
 {
+  "sourceClassMap": {
+    "assetPath": "class_map.json",
+    "datasetVersion": "DS_M1_v1.1",
+    "sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e"
+  },
   "species": [
     {
       "classIndex": 0,
@@ -20,8 +25,7 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/bighead_carp.png"
+      "complete": true
     },
     {
       "classIndex": 1,
@@ -43,12 +47,75 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/black_carp.png"
+      "complete": true
     },
     {
       "classIndex": 2,
-      "speciesKey": "catfish",
+      "speciesKey": "blunt_snout_bream",
+      "displayNameZh": "鳊鱼 / 武昌鱼",
+      "characters": [
+        {
+          "character": "鳊",
+          "codepoint": "U+9CCA",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "鱼",
+          "codepoint": "U+9C7C",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": " ",
+          "codepoint": "U+0020",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "/",
+          "codepoint": "U+002F",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": " ",
+          "codepoint": "U+0020",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "武",
+          "codepoint": "U+6B66",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "昌",
+          "codepoint": "U+660C",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "鱼",
+          "codepoint": "U+9C7C",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "classIndex": 3,
+      "speciesKey": "chinese_catfish",
       "displayNameZh": "鲶鱼",
       "characters": [
         {
@@ -66,47 +133,16 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/catfish.png"
-    },
-    {
-      "classIndex": 3,
-      "speciesKey": "channel_catfish",
-      "displayNameZh": "叉尾鮰",
-      "characters": [
-        {
-          "character": "叉",
-          "codepoint": "U+53C9",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        },
-        {
-          "character": "尾",
-          "codepoint": "U+5C3E",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        },
-        {
-          "character": "鮰",
-          "codepoint": "U+9BB0",
-          "primaryMaShanZheng": false,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "NotoSansSC-variable.ttf"
-        }
-      ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/channel_catfish.png"
+      "complete": true
     },
     {
       "classIndex": 4,
-      "speciesKey": "chinese_perch",
-      "displayNameZh": "鳜鱼",
+      "speciesKey": "common_carp",
+      "displayNameZh": "鲤鱼",
       "characters": [
         {
-          "character": "鳜",
-          "codepoint": "U+9CDC",
+          "character": "鲤",
+          "codepoint": "U+9CA4",
           "primaryMaShanZheng": true,
           "fallbackNotoSansSC": true,
           "selectedFont": "MaShanZheng-Regular.ttf"
@@ -119,8 +155,7 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/chinese_perch.png"
+      "complete": true
     },
     {
       "classIndex": 5,
@@ -142,41 +177,10 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/crucian_carp.png"
+      "complete": true
     },
     {
       "classIndex": 6,
-      "speciesKey": "culter",
-      "displayNameZh": "翘嘴鱼",
-      "characters": [
-        {
-          "character": "翘",
-          "codepoint": "U+7FD8",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        },
-        {
-          "character": "嘴",
-          "codepoint": "U+5634",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        },
-        {
-          "character": "鱼",
-          "codepoint": "U+9C7C",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        }
-      ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/culter.png"
-    },
-    {
-      "classIndex": 7,
       "speciesKey": "grass_carp",
       "displayNameZh": "草鱼",
       "characters": [
@@ -195,34 +199,83 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/grass_carp.png"
+      "complete": true
     },
     {
-      "classIndex": 8,
-      "speciesKey": "redfin_culter",
-      "displayNameZh": "红梢",
+      "classIndex": 7,
+      "speciesKey": "largemouth_bass",
+      "displayNameZh": "加州鲈",
       "characters": [
         {
-          "character": "红",
-          "codepoint": "U+7EA2",
+          "character": "加",
+          "codepoint": "U+52A0",
           "primaryMaShanZheng": true,
           "fallbackNotoSansSC": true,
           "selectedFont": "MaShanZheng-Regular.ttf"
         },
         {
-          "character": "梢",
-          "codepoint": "U+68A2",
+          "character": "州",
+          "codepoint": "U+5DDE",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "鲈",
+          "codepoint": "U+9C88",
           "primaryMaShanZheng": true,
           "fallbackNotoSansSC": true,
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/redfin_culter.png"
+      "complete": true
+    },
+    {
+      "classIndex": 8,
+      "speciesKey": "mandarin_fish",
+      "displayNameZh": "鳜鱼",
+      "characters": [
+        {
+          "character": "鳜",
+          "codepoint": "U+9CDC",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "鱼",
+          "codepoint": "U+9C7C",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        }
+      ],
+      "complete": true
     },
     {
       "classIndex": 9,
+      "speciesKey": "sharpbelly",
+      "displayNameZh": "白条",
+      "characters": [
+        {
+          "character": "白",
+          "codepoint": "U+767D",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "条",
+          "codepoint": "U+6761",
+          "primaryMaShanZheng": true,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "MaShanZheng-Regular.ttf"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "classIndex": 10,
       "speciesKey": "silver_carp",
       "displayNameZh": "白鲢",
       "characters": [
@@ -241,11 +294,10 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/silver_carp.png"
+      "complete": true
     },
     {
-      "classIndex": 10,
+      "classIndex": 11,
       "speciesKey": "snakehead",
       "displayNameZh": "黑鱼",
       "characters": [
@@ -264,31 +316,7 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/snakehead.png"
-    },
-    {
-      "classIndex": 11,
-      "speciesKey": "striped_bass",
-      "displayNameZh": "鲈鱼",
-      "characters": [
-        {
-          "character": "鲈",
-          "codepoint": "U+9C88",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        },
-        {
-          "character": "鱼",
-          "codepoint": "U+9C7C",
-          "primaryMaShanZheng": true,
-          "fallbackNotoSansSC": true,
-          "selectedFont": "MaShanZheng-Regular.ttf"
-        }
-      ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/striped_bass.png"
+      "complete": true
     },
     {
       "classIndex": 12,
@@ -317,31 +345,36 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/tilapia.png"
+      "complete": true
     },
     {
       "classIndex": 13,
-      "speciesKey": "white_amur_bream",
-      "displayNameZh": "鳊鱼",
+      "speciesKey": "topmouth_culter",
+      "displayNameZh": "翘嘴鲌",
       "characters": [
         {
-          "character": "鳊",
-          "codepoint": "U+9CCA",
+          "character": "翘",
+          "codepoint": "U+7FD8",
           "primaryMaShanZheng": true,
           "fallbackNotoSansSC": true,
           "selectedFont": "MaShanZheng-Regular.ttf"
         },
         {
-          "character": "鱼",
-          "codepoint": "U+9C7C",
+          "character": "嘴",
+          "codepoint": "U+5634",
           "primaryMaShanZheng": true,
           "fallbackNotoSansSC": true,
           "selectedFont": "MaShanZheng-Regular.ttf"
+        },
+        {
+          "character": "鲌",
+          "codepoint": "U+9C8C",
+          "primaryMaShanZheng": false,
+          "fallbackNotoSansSC": true,
+          "selectedFont": "NotoSansSC-variable.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/white_amur_bream.png"
+      "complete": true
     },
     {
       "classIndex": 14,
@@ -370,9 +403,7 @@
           "selectedFont": "MaShanZheng-Regular.ttf"
         }
       ],
-      "complete": true,
-      "previewPath": "fonts/glyph_previews/yellow_catfish.png"
+      "complete": true
     }
-  ],
-  "allCovered": true
+  ]
 }

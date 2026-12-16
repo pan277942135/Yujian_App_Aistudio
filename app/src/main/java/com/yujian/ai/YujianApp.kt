@@ -283,6 +283,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     }
     var waterWorldGlyphT0Accepted by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
     var waterWorldGlyphRuntimeFailed by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
+    var waterWorldGlyphRuntimeFailureCode by remember(activeRecognitionAttemptId) { mutableStateOf<String?>(null) }
     val gateDeadlineTracker = remember(activeRecognitionAttemptId) {
         activeRecognitionAttemptId?.let(::RecognitionGateDeadlineTracker)
     }
@@ -315,6 +316,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     fun armRecognitionGate(gateId: RecognitionGateId, blocksAutoPlayback: Boolean = true): Boolean {
         val tracker = gateDeadlineTracker ?: return false
         val identity = gateIdentity(gateId) ?: return false
+        val spec = RecognitionGateDeadlinePolicyV1.spec(gateId)
         val now = SystemClock.uptimeMillis()
         val existing = tracker.snapshot(now).gates[gateId]
         if (existing != null) {
@@ -332,9 +334,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             com.yujian.ai.ui.waterlight.core.RecognitionGateArmDisposition.PARENT_PENDING -> {
                 recognitionEvidenceRecorder.recordGateDiagnostic(
                     "GATE_ARM_DEFERRED_PARENT_PENDING",
-                    mapOf("gateId" to gateId.name, "parentStates" to tracker.parentStatesSnapshot(gateId)),
+                    mapOf(
+                        "gateId" to gateId.name,
+                        "parentStates" to tracker.parentStatesSnapshot(gateId),
+                        "independentStageDeadlineStarted" to (spec.category ==
+                            com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL),
+                    ),
                 )
-                return false
+                if (spec.category != com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL) return false
             }
             com.yujian.ai.ui.waterlight.core.RecognitionGateArmDisposition.UPSTREAM_FAILED -> {
                 recognitionEvidenceRecorder.recordGateDiagnostic(
@@ -344,7 +351,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 return false
             }
         }
-        val spec = RecognitionGateDeadlinePolicyV1.spec(gateId)
         val sequence = tracker.nextExternalSequence()
         val run = tracker.armOnce(
             gateId = gateId,
@@ -403,7 +409,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             resultStatus = resultStatus,
             viewportIdentity = identity.viewportIdentity,
         )
-        val accepted = tracker.acceptReceipt(receipt, SystemClock.uptimeMillis())
+        val accepted = tracker.acceptReceipt(
+            receipt,
+            SystemClock.uptimeMillis(),
+            allowLateReceiptForActiveStage = stageId == diagnosticPlaybackController.currentStage.name,
+        )
         gateDeadlineWake.trySend(Unit)
         return accepted
     }
@@ -439,7 +449,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
         val producerNowMs = SystemClock.uptimeMillis()
         val existingGateRun = tracker.snapshot(producerNowMs).gates[event.gateId]
-        if (event.gateId == RecognitionGateId.CONTOUR_RENDER &&
+        if (event.gateId in setOf(
+                RecognitionGateId.CONTOUR_A_RENDER,
+                RecognitionGateId.CONTOUR_B_RENDER,
+                RecognitionGateId.CONTOUR_C_RENDER,
+            ) &&
             existingGateRun?.status == RecognitionGateRunStatus.SATISFIED
         ) {
             return true
@@ -451,17 +465,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             RecognitionGateId.RELEASE_RENDER,
             RecognitionGateId.PERIMETER_ARRIVAL_RENDER,
             RecognitionGateId.CONTOUR_RENDER,
+            RecognitionGateId.CONTOUR_A_RENDER,
+            RecognitionGateId.CONTOUR_B_RENDER,
+            RecognitionGateId.CONTOUR_C_RENDER,
             RecognitionGateId.FISH_GOLD_RENDER,
             RecognitionGateId.RETURN_RENDER,
             RecognitionGateId.ORB_TO_GLYPH_RENDER,
             RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            RecognitionGateId.NATIVE_NAME_PRESENTATION,
             RecognitionGateId.RESIDUE_SETTLE_RENDER,
         )
         if (existingGateRun == null && event.gateId in autoArmOnProducerEventGates) {
-            if (tracker.armDisposition(event.gateId) ==
-                com.yujian.ai.ui.waterlight.core.RecognitionGateArmDisposition.READY
+            val spec = RecognitionGateDeadlinePolicyV1.spec(event.gateId)
+            val disposition = tracker.armDisposition(event.gateId)
+            if (disposition == com.yujian.ai.ui.waterlight.core.RecognitionGateArmDisposition.READY ||
+                (disposition == com.yujian.ai.ui.waterlight.core.RecognitionGateArmDisposition.PARENT_PENDING &&
+                    spec.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL)
             ) {
-                val spec = RecognitionGateDeadlinePolicyV1.spec(event.gateId)
                 val sequence = tracker.nextExternalSequence()
                 val armNowMs = minOf(event.monotonicTimestampMs, producerNowMs)
                 val armed = tracker.armOnce(
@@ -509,7 +529,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             resultStatus = event.resultStatus,
             viewportIdentity = event.viewportIdentity,
         )
-        val accepted = tracker.acceptReceipt(receipt, SystemClock.uptimeMillis())
+        val accepted = tracker.acceptReceipt(
+            receipt,
+            SystemClock.uptimeMillis(),
+            allowLateReceiptForActiveStage = event.stageId == diagnosticPlaybackController.currentStage.name,
+        )
         val acceptedGeometryVersion = event.geometryVersion
         if (accepted && acceptedGeometryVersion != null && event.gateId in setOf(
                 RecognitionGateId.PROCESSING_GEOMETRY,
@@ -535,7 +559,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         gateDeadlineWake.trySend(Unit)
         return accepted
     }
-    fun failRecognitionGate(gateId: RecognitionGateId, failureCode: String): Boolean {
+    fun failRecognitionGate(
+        gateId: RecognitionGateId,
+        failureCode: String,
+        failureKind: com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind =
+            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.HARD,
+    ): Boolean {
         val tracker = gateDeadlineTracker ?: return false
         val identity = gateIdentity() ?: return false
         val accepted = tracker.markFailed(
@@ -543,12 +572,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             failureCode,
             RecognitionGateEvent(failureCode, tracker.nextExternalSequence(), identity),
             SystemClock.uptimeMillis(),
+            failureKind = failureKind,
         )
         gateDeadlineWake.trySend(Unit)
         return accepted
     }
     fun requiredGatesForStage(stage: RecognitionSceneStage): Set<RecognitionGateId>? =
-        RecognitionSceneGateRequirements.forStage(stage, diagnosticPlaybackController.currentRevealDecision())
+        RecognitionSceneGateRequirements.forStage(
+            stage,
+            diagnosticPlaybackController.currentRevealDecision(),
+            nativeNameFallbackRequired = diagnosticPlaybackController.nativeNameFallbackRequired(),
+        )
     fun gateAffectsCurrentStage(gateId: RecognitionGateId?): Boolean {
         return RecognitionSceneGateRequirements.failureAffectsStage(
             failedGate = gateId,
@@ -584,9 +618,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 val isSoftVisual = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL
                 val isStageLocalDegradation = isSoftVisual &&
                     failureSpec?.action == com.yujian.ai.ui.waterlight.core.RecognitionGateFailureAction.DEGRADED_SATISFY &&
-                    !failure.failureCode.contains("IDENTITY", ignoreCase = true) &&
-                    !failure.failureCode.contains("ATTEMPT_MISMATCH", ignoreCase = true) &&
-                    !failure.failureCode.contains("PHOTO_MISMATCH", ignoreCase = true)
+                    failure.failureKind in setOf(
+                        com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_TIMEOUT,
+                        com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                    )
                 if (diagnosticRecorded.add(failureId)) {
                     if (trackerSnapshot.firstFailure == failure) {
                         recognitionEvidenceRecorder.recordGateDiagnostic(
@@ -638,6 +673,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         failure.gateId,
                         failure.failureCode,
                         failure.timestampUptimeMs,
+                        failure.failureKind,
                     )
                     Log.i(
                         "RecognitionRevealHandoff",
@@ -744,10 +780,36 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             fun startStageGate(gate: RecognitionGateId) {
                 armRecognitionGate(gate)
             }
+            fun startContourGate(stage: RecognitionSceneStage) {
+                startStageGate(RecognitionSceneGateRequirements.contourGateFor(stage))
+            }
             when (event.action) {
                 RecognitionSceneStageEventAction.ENTERED -> when (event.stage) {
                     RecognitionSceneStage.PHOTO_STABLE -> Unit
                     RecognitionSceneStage.ORB_WAKE -> startStageGate(RecognitionGateId.ORB_ANCHOR)
+                    RecognitionSceneStage.CONTOUR_A,
+                    RecognitionSceneStage.CONTOUR_B,
+                    RecognitionSceneStage.CONTOUR_C -> startContourGate(event.stage)
+                    RecognitionSceneStage.FISH_GOLD_PEAK -> startStageGate(RecognitionGateId.FISH_GOLD_RENDER)
+                    RecognitionSceneStage.ORB_RETURN -> startStageGate(RecognitionGateId.RETURN_RENDER)
+                    RecognitionSceneStage.ORB_TO_NAME -> {
+                        startStageGate(RecognitionGateId.GLYPH_PATH)
+                        startStageGate(RecognitionGateId.ORB_TO_GLYPH_RENDER)
+                        waterWorldGlyphRuntimeFailureCode?.let { failureCode ->
+                            failRecognitionGate(
+                                RecognitionGateId.GLYPH_PATH,
+                                failureCode,
+                                com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                            )
+                        }
+                    }
+                    RecognitionSceneStage.SPECIES_NAME_REVEAL -> {
+                        startStageGate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
+                        if (diagnosticPlaybackController.nativeNameFallbackRequired()) {
+                            startStageGate(RecognitionGateId.NATIVE_NAME_PRESENTATION)
+                        }
+                    }
+                    RecognitionSceneStage.RESIDUE_SETTLE -> startStageGate(RecognitionGateId.RESIDUE_SETTLE_RENDER)
                     else -> Unit
                 }
                 RecognitionSceneStageEventAction.EXITED -> Unit
@@ -766,11 +828,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                         RecognitionSceneStage.CONTOUR_A,
                         RecognitionSceneStage.CONTOUR_B,
-                        RecognitionSceneStage.CONTOUR_C -> startStageGate(RecognitionGateId.CONTOUR_RENDER)
+                        RecognitionSceneStage.CONTOUR_C -> startContourGate(event.stage)
                         RecognitionSceneStage.FISH_GOLD_PEAK -> startStageGate(RecognitionGateId.FISH_GOLD_RENDER)
                         RecognitionSceneStage.ORB_RETURN -> startStageGate(RecognitionGateId.RETURN_RENDER)
                         RecognitionSceneStage.ORB_TO_NAME -> startStageGate(RecognitionGateId.ORB_TO_GLYPH_RENDER)
-                        RecognitionSceneStage.SPECIES_NAME_REVEAL -> startStageGate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
+                        RecognitionSceneStage.SPECIES_NAME_REVEAL -> {
+                            startStageGate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
+                            if (diagnosticPlaybackController.nativeNameFallbackRequired()) {
+                                startStageGate(RecognitionGateId.NATIVE_NAME_PRESENTATION)
+                            }
+                        }
                         RecognitionSceneStage.RESIDUE_SETTLE -> startStageGate(RecognitionGateId.RESIDUE_SETTLE_RENDER)
                         else -> Unit
                     }
@@ -2715,7 +2782,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> RecognitionGateId.HANDOFF_ACK
                                     com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> RecognitionGateId.RESULT_INFO_ARRIVAL
                                     com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage.RESULT_SCENE_STABLE -> RecognitionGateId.RESULT_SCENE_STABLE
-                                    com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage.NAME_STABLE -> RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
+                                    com.yujian.ai.ui.recognition.reveal.ResultHandoffSubstage.NAME_STABLE ->
+                                        if (event.namePresentationMode == com.yujian.ai.ui.recognition.reveal.RecognitionNamePresentationMode.NATIVE_TEXT) {
+                                            RecognitionGateId.NATIVE_NAME_PRESENTATION
+                                        } else RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
                                 }
                                 armRecognitionGate(gateForSubstage)
                                 val receipt = RecognitionResultHandoffConsumer.consume(
@@ -3144,14 +3214,40 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             payload["attemptId"] == host.attemptId && payload["imageId"] == host.imageId &&
                             payload["photoSha256"] == host.photoSha256
                         if (eventMatchesHost) {
+                            val glyphResourceFailure = event in setOf(
+                                "TAB3_GLYPH_RUNTIME_UNAVAILABLE",
+                                "TAB3_GLYPH_RUNTIME_FAILURE",
+                                "TAB3_GLYPH_RUNTIME_CACHE_UNAVAILABLE",
+                                "TAB3_GLYPH_PREWARM_FAILURE",
+                                "TAB3_GLYPH_ACTIVATION_FAILURE",
+                                "TAB3_GLYPH_PREPARATION_FAILURE",
+                                "TAB3_GLYPH_T0_SURFACE_PROOF_FAILURE",
+                            )
                             when {
                                 event == "TAB3_GLYPH_T0_SURFACE_PROOF_ACCEPTED" -> {
                                     waterWorldGlyphT0Accepted = true
                                     waterWorldGlyphRuntimeFailed = false
                                 }
-                                event.endsWith("_FAILURE") -> {
+                                glyphResourceFailure -> {
                                     waterWorldGlyphRuntimeFailed = true
                                     waterWorldGlyphT0Accepted = false
+                                    val reason = (payload["errorCode"] as? String)
+                                        ?: (payload["errorMessage"] as? String)
+                                        ?: event
+                                    waterWorldGlyphRuntimeFailureCode = "GLYPH_RESOURCE_UNAVAILABLE:$reason"
+                                    when (diagnosticPlaybackController.currentStage) {
+                                        RecognitionSceneStage.ORB_TO_NAME -> failRecognitionGate(
+                                            RecognitionGateId.GLYPH_PATH,
+                                            waterWorldGlyphRuntimeFailureCode!!,
+                                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                                        )
+                                        RecognitionSceneStage.SPECIES_NAME_REVEAL -> failRecognitionGate(
+                                            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+                                            waterWorldGlyphRuntimeFailureCode!!,
+                                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                                        )
+                                        else -> Unit
+                                    }
                                 }
                             }
                         }

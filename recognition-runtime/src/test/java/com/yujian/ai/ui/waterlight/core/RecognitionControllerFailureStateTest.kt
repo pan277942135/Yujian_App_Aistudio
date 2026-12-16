@@ -26,6 +26,7 @@ class RecognitionControllerFailureStateTest {
             gateId = RecognitionGateId.RELEASE_RENDER,
             failureCode = "RELEASE_RENDER_TIMEOUT",
             nowMs = 2_500L,
+            failureKind = RecognitionGateFailureKind.SOFT_TIMEOUT,
         )
         assertFalse(accepted)
         assertFalse(controller.isFailed())
@@ -67,6 +68,7 @@ class RecognitionControllerFailureStateTest {
             gateId = RecognitionGateId.RETURN_RENDER,
             failureCode = "RETURN_RENDER_TIMEOUT",
             nowMs = 2_000L,
+            failureKind = RecognitionGateFailureKind.SOFT_TIMEOUT,
         ))
 
         assertFalse(controller.isFailed())
@@ -98,6 +100,7 @@ class RecognitionControllerFailureStateTest {
             gateId = RecognitionGateId.RETURN_RENDER,
             failureCode = "RETURN_RENDER_TIMEOUT",
             nowMs = 2_000L,
+            failureKind = RecognitionGateFailureKind.SOFT_TIMEOUT,
         )
 
         assertFalse(delivered)
@@ -109,5 +112,21 @@ class RecognitionControllerFailureStateTest {
         )
         assertFalse(controller.orbReturnComplete())
         assertNull(controller.orbReturnRenderReceiptSnapshot())
+    }
+
+    @Test
+    fun timeoutWordAloneDoesNotDowngradeAnExplicitHardFailure() {
+        val controller = RecognitionSceneAnimationController()
+        val identity = RecognitionSceneIdentity("hard", "attempt-hard", "photo-hard", "sha-hard", 1L)
+        controller.beginNewSession(identity, debugBuild = false, nowMs = 1_000L)
+
+        assertTrue(controller.onGateFailure(
+            gateId = RecognitionGateId.RETURN_RENDER,
+            failureCode = "RETURN_RENDER_TIMEOUT",
+            nowMs = 1_100L,
+            failureKind = RecognitionGateFailureKind.HARD,
+        ))
+        assertTrue(controller.isFailed())
+        assertEquals(RecognitionSceneStageOutcome.FAILED, controller.stageOutcome(RecognitionSceneStage.PHOTO_STABLE))
     }
 }

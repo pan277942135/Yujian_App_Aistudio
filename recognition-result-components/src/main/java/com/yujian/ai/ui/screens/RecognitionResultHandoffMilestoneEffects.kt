@@ -8,6 +8,8 @@ import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecord
 import com.yujian.ai.ui.recognition.result.resultSpeciesDisplayName
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderContract
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultInfoRenderReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
@@ -40,6 +42,8 @@ data class RecognitionResultHandoffMilestoneState(
     val selectedSpeciesKey: String,
     val selectedSpeciesName: String,
     val glyphReadiness: RecognitionGlyphReadiness,
+    val nativeNameFallbackActive: Boolean = false,
+    val nativeNameRenderReceipt: RecognitionNativeNameRenderReceipt? = null,
 ) {
     val completedSubstages: Set<ResultHandoffSubstage>
         get() = resultSnapshot?.handoffState?.completedSubstages.orEmpty()
@@ -56,6 +60,7 @@ fun RecognitionResultHandoffMilestoneEffects(
         RecognitionSceneFrame,
         Float,
         RecognitionResultInfoRenderReceipt?,
+        RecognitionBusinessResultStableReceipt?,
     ) -> Unit,
 ) {
     val emitMilestone = rememberUpdatedState(onEmitMilestone)
@@ -97,6 +102,7 @@ fun RecognitionResultHandoffMilestoneEffects(
                 currentFrame,
                 1f,
                 null,
+                null,
             )
         }
     }
@@ -125,7 +131,13 @@ fun RecognitionResultHandoffMilestoneEffects(
             expectedName,
             state.glyphReadiness,
         )
-        if (currentFrame.stage == RecognitionSceneStage.SPECIES_NAME_REVEAL && actuallyRendered &&
+        val nativeNamePresented = state.nativeNameFallbackActive && state.nativeNameRenderReceipt?.matches(
+            state.sceneIdentity,
+            state.expectedSpeciesKey,
+            expectedName,
+            state.geometryVersion,
+        ) == true
+        if (currentFrame.stage == RecognitionSceneStage.SPECIES_NAME_REVEAL && (actuallyRendered || nativeNamePresented) &&
             state.resultGeometryReady && state.revealTitleReady &&
             currentResult.key == state.handoffKey && currentResult.resultDataReady &&
             ResultHandoffSubstage.NAME_STABLE !in completedSubstages &&
@@ -137,7 +149,8 @@ fun RecognitionResultHandoffMilestoneEffects(
             emitMilestone.value(
                 ResultHandoffSubstage.NAME_STABLE,
                 currentFrame,
-                state.glyphReadiness.renderReceipt?.renderedProgress ?: 0f,
+                if (nativeNamePresented) 1f else state.glyphReadiness.renderReceipt?.renderedProgress ?: 0f,
+                null,
                 null,
             )
         }
@@ -163,6 +176,7 @@ fun RecognitionResultHandoffMilestoneEffects(
                 ResultHandoffSubstage.PHOTO_SETTLE,
                 currentFrame,
                 state.photoProgress,
+                null,
                 null,
             )
         }
@@ -223,6 +237,7 @@ fun RecognitionResultHandoffMilestoneEffects(
                 currentFrame,
                 receipt.renderedProgress,
                 receipt,
+                null,
             )
         }
     }

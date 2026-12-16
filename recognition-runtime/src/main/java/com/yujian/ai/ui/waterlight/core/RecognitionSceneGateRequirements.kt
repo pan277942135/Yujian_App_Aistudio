@@ -7,6 +7,7 @@ object RecognitionSceneGateRequirements {
     fun forStage(
         stage: RecognitionSceneStage,
         revealDecision: RecognitionRevealDecisionState,
+        nativeNameFallbackRequired: Boolean = false,
     ): Set<RecognitionGateId>? = when (stage) {
         RecognitionSceneStage.PHOTO_STABLE -> setOf(
             RecognitionGateId.PHOTO_FIRST_FRAME,
@@ -35,7 +36,7 @@ object RecognitionSceneGateRequirements {
         RecognitionSceneStage.CONTOUR_C -> setOf(
             RecognitionGateId.MASK_CONTOUR_PSTAR,
             RecognitionGateId.PATH_BOUND,
-            RecognitionGateId.CONTOUR_RENDER,
+            contourGateFor(stage),
         )
         RecognitionSceneStage.FISH_GOLD_PEAK -> setOf(
             RecognitionGateId.PATH_BOUND,
@@ -54,8 +55,18 @@ object RecognitionSceneGateRequirements {
         }
         // Stage 10 advances on the controller's local render receipt; Result host and Glyph are asynchronous.
         RecognitionSceneStage.ORB_TO_NAME -> emptySet()
-        RecognitionSceneStage.SPECIES_NAME_REVEAL -> setOf(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
+        RecognitionSceneStage.SPECIES_NAME_REVEAL -> if (nativeNameFallbackRequired) setOf(
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            RecognitionGateId.NATIVE_NAME_PRESENTATION,
+        ) else setOf(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
         RecognitionSceneStage.RESIDUE_SETTLE -> setOf(RecognitionGateId.RESIDUE_SETTLE_RENDER)
+    }
+
+    fun contourGateFor(stage: RecognitionSceneStage): RecognitionGateId = when (stage) {
+        RecognitionSceneStage.CONTOUR_A -> RecognitionGateId.CONTOUR_A_RENDER
+        RecognitionSceneStage.CONTOUR_B -> RecognitionGateId.CONTOUR_B_RENDER
+        RecognitionSceneStage.CONTOUR_C -> RecognitionGateId.CONTOUR_C_RENDER
+        else -> error("CONTOUR_GATE_STAGE_INVALID:${stage.name}")
     }
 
     fun failureAffectsStage(

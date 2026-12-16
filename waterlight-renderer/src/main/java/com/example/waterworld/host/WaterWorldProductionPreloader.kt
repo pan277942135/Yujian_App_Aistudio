@@ -5,15 +5,24 @@ import com.example.waterworld.WaterWorldAssetStaging
 import com.example.waterworld.transition.DemoSpeciesCatalog
 import com.example.waterworld.transition.OrbGlyphGlyphMaskPrewarmCache
 import com.example.waterworld.transition.OrbGlyphVisualExecutionResources
+import com.yujian.ai.waterlight.BuildConfig
 import org.json.JSONObject
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.Future
+import java.io.File
+import java.util.concurrent.Callable
+import java.util.LinkedHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 
 /** Process-owned CPU asset prewarm; Orb and Glyph failures stay independent. */
 object WaterWorldProductionPreloader {
     private const val MAX_ATTEMPTS = 2
-    private val lock = Any()
+    private const val APPLICATION_PRELOAD_CYCLE = "application-start"
+    private const val TEST_RESOURCE_VERSION = "water-world-preload-test-v1"
+    private const val TEST_CYCLE = "preloader-test-cycle"
+    private const val CRUCIAN_SPECIES_KEY = "crucian_carp"
+
     private val orbExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "yujian-tab3-orb-prewarm").apply { isDaemon = true }
     }
@@ -23,87 +32,129 @@ object WaterWorldProductionPreloader {
     private val glyphMaskExecutor = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "yujian-tab3-glyph-mask-prewarm").apply { isDaemon = true }
     }
+    private val evidenceCopyExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        LinkedBlockingQueue(8),
+        { runnable -> Thread(runnable, "yujian-tab3-evidence-copy").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy(),
+    )
 
-    private var orbAttempts = 0
-    private var glyphAttempts = 0
-    private var orbFuture: Future<WaterWorldAssetStaging.StagedScene>? = null
-    private var glyphFuture: Future<WaterWorldGlyphCpuAssets>? = null
+    @Volatile private var orbTestTask: Callable<Any>? = null
+    @Volatile private var glyphTestTask: Callable<Any>? = null
+    @Volatile private var orbSlot = newOrbSlot()
+    @Volatile private var glyphSlot = newGlyphSlot()
 
-    /**
-     * P0-03 test seam: lets a JVM unit test exercise the scheduling/retry state machine without
-     * decoding real Android assets. Production never installs a scheduler (default = real work).
-     */
-    internal fun installSchedulersForTest(
-        orb: java.util.concurrent.Callable<Any>,
-        glyph: java.util.concurrent.Callable<Any>,
-    ) {
-        synchronized(lock) {
-            orbTask = orb
-            glyphTask = glyph
-            orbAttempts = 0
-            glyphAttempts = 0
-            orbFuture = null
-            glyphFuture = null
+    /** Starts both CPU asset preloads from Application.onCreate without blocking the caller. */
+    @JvmStatic
+    fun startPreload(context: Context) {
+        schedulePreload(context.applicationContext, APPLICATION_PRELOAD_CYCLE)
+    }
+
+    private fun schedulePreload(context: Context?, cycleId: String) {
+        val version = context?.let(::resourceVersion) ?: TEST_RESOURCE_VERSION
+        val currentOrbSlot = orbSlot
+        currentOrbSlot.request(version, cycleId, orbExecutor) {
+            val fake = orbTestTask
+            if (fake != null) {
+                @Suppress("UNCHECKED_CAST")
+                fake.call() as WaterWorldAssetStaging.StagedScene
+            } else {
+                WaterWorldAssetStaging.stageAndLoad(requireNotNull(context))
+            }
+        }
+        val currentGlyphSlot = glyphSlot
+        currentGlyphSlot.request(version, cycleId, glyphExecutor) {
+            val fake = glyphTestTask
+            if (fake != null) {
+                @Suppress("UNCHECKED_CAST")
+                fake.call() as WaterWorldGlyphCpuAssets
+            } else {
+                loadGlyphCpuAssets(requireNotNull(context))
+            }
         }
     }
 
-    /** Test-only entry that bypasses the Context type requirement when a test task is installed. */
-    internal fun startPreloadUnchecked(context: Context?) {
-        schedulePreload(context?.applicationContext)
+    /** P0-03 test seam; test tasks still pass through the production single-flight slots. */
+    internal fun installSchedulersForTest(
+        orb: Callable<Any>,
+        glyph: Callable<Any>,
+    ) {
+        orbTestTask = orb
+        glyphTestTask = glyph
+        orbSlot = newOrbSlot()
+        glyphSlot = newGlyphSlot()
     }
 
-    internal fun previewStateForTest(): PreloadState = preloadStateSnapshot()
+    internal fun startPreloadUnchecked(context: Context?) {
+        schedulePreload(context?.applicationContext, TEST_CYCLE)
+    }
 
-    internal fun awaitOrbSceneForTest(): Any? = awaitStageForTest(orbStage = true)
+    internal fun previewStateForTest(): PreloadState {
+        val orb = orbSlot.snapshot()
+        val glyph = glyphSlot.snapshot()
+        return PreloadState(
+            orbAttempts = orb.attemptsInCycle,
+            glyphAttempts = glyph.attemptsInCycle,
+            orbFutureScheduled = orb.loading || orb.ready || orb.attemptsInCycle > 0,
+            glyphFutureScheduled = glyph.loading || glyph.ready || glyph.attemptsInCycle > 0,
+            orbFutureIdentity = orb.futureIdentity,
+            glyphFutureIdentity = glyph.futureIdentity,
+        )
+    }
 
-    internal fun awaitGlyphForTest(): Any? = awaitStageForTest(orbStage = false)
+    internal fun awaitOrbSceneForTest(): Any? = awaitTestStage(orbStage = true)
 
-    private fun awaitStageForTest(orbStage: Boolean): Any? {
+    internal fun awaitGlyphForTest(): Any? = awaitTestStage(orbStage = false)
+
+    private fun awaitTestStage(orbStage: Boolean): Any? = if (orbStage) {
+        awaitTestSlot(orbSlot, orbExecutor) {
+            val fake = orbTestTask ?: error("WATERWORLD_ORB_PRELOAD_NOT_SCHEDULED")
+            @Suppress("UNCHECKED_CAST")
+            fake.call() as WaterWorldAssetStaging.StagedScene
+        }
+    } else {
+        awaitTestSlot(glyphSlot, glyphExecutor) {
+            val fake = glyphTestTask ?: error("WATERWORLD_GLYPH_PRELOAD_NOT_SCHEDULED")
+            @Suppress("UNCHECKED_CAST")
+            fake.call() as WaterWorldGlyphCpuAssets
+        }
+    }
+
+    private fun <T> awaitTestSlot(
+        slot: ProcessPreloadSlot<T>,
+        executor: java.util.concurrent.ExecutorService,
+        loader: () -> T,
+    ): T {
         repeat(MAX_ATTEMPTS) { attempt ->
-            val future = synchronized(lock) { if (orbStage) orbFuture else glyphFuture }
-                ?: error(if (orbStage) "WATERWORLD_ORB_PRELOAD_NOT_SCHEDULED" else "WATERWORLD_GLYPH_PRELOAD_NOT_SCHEDULED")
+            val future = slot.request(TEST_RESOURCE_VERSION, TEST_CYCLE, executor, loader)
             try {
                 return future.get()
             } catch (failure: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw failure
             } catch (failure: Throwable) {
-                synchronized(lock) {
-                    if (orbStage) { if (orbFuture === future) orbFuture = null }
-                    else { if (glyphFuture === future) glyphFuture = null }
-                }
                 if (attempt + 1 >= MAX_ATTEMPTS) {
-                    if (orbStage) throw IllegalStateException("WATERWORLD_ORB_PRELOAD_FAILED", unwrap(failure))
-                    throw unwrap(failure)
+                    throw unwrapPreloadFailure(failure)
                 }
-                schedulePreload(null)
             }
         }
         error("WATERWORLD_PRELOAD_ATTEMPTS_EXHAUSTED")
     }
 
     internal fun resetForTest() {
-        synchronized(lock) {
-            orbTask = null
-            glyphTask = null
-            orbAttempts = 0
-            glyphAttempts = 0
-            orbFuture = null
-            glyphFuture = null
-        }
+        orbTestTask = null
+        glyphTestTask = null
+        orbSlot = newOrbSlot()
+        glyphSlot = newGlyphSlot()
     }
 
-    /** Snapshot of the process-owned prewarm state for P0-03 evidence (no side effects). */
-    internal fun preloadStateSnapshot(): PreloadState = synchronized(lock) {
-        PreloadState(
-            orbAttempts = orbAttempts,
-            glyphAttempts = glyphAttempts,
-            orbFutureScheduled = orbFuture != null,
-            glyphFutureScheduled = glyphFuture != null,
-            orbFutureIdentity = orbFuture?.let { System.identityHashCode(it) } ?: 0,
-            glyphFutureIdentity = glyphFuture?.let { System.identityHashCode(it) } ?: 0,
-        )
-    }
+    internal fun preloadSnapshots(): Map<String, ProcessPreloadSlot.Snapshot> = mapOf(
+        "orb" to orbSlot.snapshot(),
+        "glyph" to glyphSlot.snapshot(),
+    )
 
     internal data class PreloadState(
         val orbAttempts: Int,
@@ -114,117 +165,90 @@ object WaterWorldProductionPreloader {
         val glyphFutureIdentity: Int,
     )
 
-    private var orbTask: java.util.concurrent.Callable<Any>? = null
-    private var glyphTask: java.util.concurrent.Callable<Any>? = null
-
-    /** Starts background asset staging from Application.onCreate; never waits on the caller. */
-    @JvmStatic
-    fun startPreload(context: Context) {
-        schedulePreload(context.applicationContext)
+    internal fun awaitOrbScene(
+        context: Context,
+        attemptCycleId: String = "unscoped-recognition",
+        isCancelled: () -> Boolean,
+    ): WaterWorldAssetStaging.StagedScene {
+        val appContext = context.applicationContext
+        startPreload(appContext)
+        val version = resourceVersion(appContext)
+        val slot = orbSlot
+        val scene = awaitSlot(slot, version, attemptCycleId, orbExecutor) {
+            WaterWorldAssetStaging.stageAndLoad(appContext)
+        }
+        check(!isCancelled()) { "WATERWORLD_ORB_PRELOAD_CONSUMER_CANCELLED" }
+        return scene
     }
 
-    private fun schedulePreload(appContext: Context?) {
-        synchronized(lock) {
-            if (orbFuture == null && orbAttempts < MAX_ATTEMPTS) {
-                orbAttempts++
-                val task = orbTask
-                orbFuture = orbExecutor.submit<WaterWorldAssetStaging.StagedScene> {
-                    if (task != null) task.call() as WaterWorldAssetStaging.StagedScene else WaterWorldAssetStaging.stageAndLoad(requireNotNull(appContext))
-                }
-            }
-            if (glyphFuture == null && glyphAttempts < MAX_ATTEMPTS) {
-                glyphAttempts++
-                val task = glyphTask
-                glyphFuture = glyphExecutor.submit<WaterWorldGlyphCpuAssets> {
-                    if (task != null) {
-                        task.call() as WaterWorldGlyphCpuAssets
-                    } else {
-                    val realContext = requireNotNull(appContext)
-                    val startedNs = System.nanoTime()
-                    val resources = try {
-                        OrbGlyphVisualExecutionResources.load(realContext.assets)
-                    } catch (failure: Throwable) {
-                        throw WaterWorldPreloadStageFailure("GLYPH_RESOURCE_LOAD", failure)
-                    }
-                    val species = try {
-                        loadProductionSpeciesMap(realContext).also { result ->
-                            check(result.size == 15 && result.keys == (0 until 15).toSet()) {
-                                "PRODUCTION_CLASS_MAP_15_IDENTITY_CONTRACT"
-                            }
-                        }
-                    } catch (failure: Throwable) {
-                        throw WaterWorldPreloadStageFailure("PRODUCTION_SPECIES_MAP_LOAD", failure)
-                    }
-                    val productionSpecies = species.values.sortedBy(WaterWorldGlyphSpeciesIdentity::classIndex).map {
-                        DemoSpeciesCatalog.DemoSpecies(it.classIndex, it.speciesKey, it.displayNameZh)
-                    }
-                    val glyphMaskCache = OrbGlyphGlyphMaskPrewarmCache(
-                        species = productionSpecies,
-                        maxCachedMasks = productionSpecies.size,
-                    )
-                    glyphMaskCache.prewarmAll(
-                        assets = realContext.assets,
-                        authoredStrokes = resources.requireForCrucian(),
-                        executor = glyphMaskExecutor,
-                    )
-                    WaterWorldGlyphCpuAssets(
-                        resources = resources,
-                        speciesByIndex = species,
-                        maskPrewarmCache = glyphMaskCache,
-                        loadDurationMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(0L),
-                    )
-                    }
-                }
-            }
+    internal fun awaitGlyphCpuAssets(
+        context: Context,
+        attemptCycleId: String = "unscoped-recognition",
+    ): WaterWorldGlyphCpuAssets {
+        val appContext = context.applicationContext
+        startPreload(appContext)
+        val version = resourceVersion(appContext)
+        return awaitSlot(glyphSlot, version, attemptCycleId, glyphExecutor) {
+            loadGlyphCpuAssets(appContext)
         }
     }
 
-    internal fun awaitOrbScene(context: Context, isCancelled: () -> Boolean): WaterWorldAssetStaging.StagedScene {
-        startPreload(context)
+    private fun <T> awaitSlot(
+        slot: ProcessPreloadSlot<T>,
+        version: String,
+        cycleId: String,
+        executor: java.util.concurrent.ExecutorService,
+        loader: () -> T,
+    ): T {
+        var future = slot.request(version, cycleId, executor, loader)
         repeat(MAX_ATTEMPTS) { attempt ->
-            val future = synchronized(lock) { orbFuture }
-                ?: error("WATERWORLD_ORB_PRELOAD_NOT_SCHEDULED")
-            try {
-                val scene = future.get()
-                check(!isCancelled()) { "WATERWORLD_ORB_PRELOAD_CONSUMER_CANCELLED" }
-                return scene
-            } catch (failure: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw failure
-            } catch (failure: Throwable) {
-                synchronized(lock) {
-                    if (orbFuture === future) orbFuture = null
-                }
-                if (attempt + 1 >= MAX_ATTEMPTS) {
-                    throw IllegalStateException("WATERWORLD_ORB_PRELOAD_FAILED", unwrap(failure))
-                }
-                startPreload(context)
-            }
-        }
-        error("WATERWORLD_ORB_PRELOAD_ATTEMPTS_EXHAUSTED")
-    }
-
-    internal fun awaitGlyphCpuAssets(context: Context): WaterWorldGlyphCpuAssets {
-        startPreload(context)
-        repeat(MAX_ATTEMPTS) { attempt ->
-            val future = synchronized(lock) { glyphFuture }
-                ?: error("WATERWORLD_GLYPH_PRELOAD_NOT_SCHEDULED")
             try {
                 return future.get()
             } catch (failure: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw failure
             } catch (failure: Throwable) {
-                synchronized(lock) {
-                    if (glyphFuture === future) glyphFuture = null
-                }
-                if (attempt + 1 >= MAX_ATTEMPTS) {
-                    throw unwrap(failure)
-                }
-                startPreload(context)
+                val cause = unwrapPreloadFailure(failure)
+                if (isKnownDeterministicPreloadFailure(cause) || attempt + 1 >= MAX_ATTEMPTS) throw cause
+                future = slot.request(version, cycleId, executor, loader)
             }
         }
-        error("WATERWORLD_GLYPH_PRELOAD_ATTEMPTS_EXHAUSTED")
+        error("WATERWORLD_PRELOAD_ATTEMPTS_EXHAUSTED:${slot.snapshot().resourceVersion}")
+    }
+
+    internal fun copyEvidenceTreeAsync(
+        source: File,
+        destination: File,
+        onComplete: (String?) -> Unit,
+    ) {
+        try {
+            evidenceCopyExecutor.execute {
+                val failure = runCatching {
+                    check(source.isDirectory) { "GLYPH_RUNTIME_EVIDENCE_SOURCE_MISSING" }
+                    val canonicalSource = source.canonicalFile
+                    val canonicalDestination = destination.canonicalFile
+                    check(canonicalDestination != canonicalSource) { "GLYPH_RUNTIME_EVIDENCE_SOURCE_EQUALS_DESTINATION" }
+                    source.walkTopDown().forEach { from ->
+                        val relative = from.relativeTo(source)
+                        val target = File(destination, relative.path)
+                        check(target.canonicalFile.path.startsWith(canonicalDestination.path + File.separator) || target.canonicalFile == canonicalDestination) {
+                            "GLYPH_RUNTIME_EVIDENCE_PATH_ESCAPE"
+                        }
+                        if (from.isDirectory) {
+                            check(target.isDirectory || target.mkdirs()) { "GLYPH_RUNTIME_EVIDENCE_DIRECTORY_CREATE_FAILED" }
+                        } else {
+                            check(target.parentFile?.isDirectory == true || target.parentFile?.mkdirs() == true) {
+                                "GLYPH_RUNTIME_EVIDENCE_PARENT_CREATE_FAILED"
+                            }
+                            from.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                        }
+                    }
+                }.exceptionOrNull()
+                runCatching { onComplete(failure?.message ?: failure?.javaClass?.simpleName) }
+            }
+        } catch (failure: Throwable) {
+            runCatching { onComplete("GLYPH_RUNTIME_EVIDENCE_QUEUE:${failure.javaClass.simpleName}:${failure.message.orEmpty()}") }
+        }
     }
 
     internal fun requestGlyphMaskRefill(
@@ -262,10 +286,46 @@ object WaterWorldProductionPreloader {
         return result
     }
 
-    private fun unwrap(failure: Throwable): Throwable =
-        if (failure is ExecutionException) failure.cause ?: failure else failure
+    private fun loadGlyphCpuAssets(context: Context): WaterWorldGlyphCpuAssets {
+        val startedNs = System.nanoTime()
+        val resources = try {
+            OrbGlyphVisualExecutionResources.load(context.assets)
+        } catch (failure: Throwable) {
+            throw WaterWorldPreloadStageFailure("GLYPH_RESOURCE_LOAD", failure)
+        }
+        val species = try {
+            loadProductionSpeciesMap(context).also { result ->
+                check(result.size == 15 && result.keys == (0 until 15).toSet()) {
+                    "PRODUCTION_CLASS_MAP_15_IDENTITY_CONTRACT"
+                }
+            }
+        } catch (failure: Throwable) {
+            throw WaterWorldPreloadStageFailure("PRODUCTION_SPECIES_MAP_LOAD", failure)
+        }
+        val productionSpecies = species.values.sortedBy(WaterWorldGlyphSpeciesIdentity::classIndex).map {
+            DemoSpeciesCatalog.DemoSpecies(it.classIndex, it.speciesKey, it.displayNameZh)
+        }
+        val maskCache = OrbGlyphGlyphMaskPrewarmCache(
+            species = productionSpecies,
+            maxCachedMasks = productionSpecies.size,
+        )
+        maskCache.prewarmAll(
+            assets = context.assets,
+            authoredStrokes = resources.requireForCrucian(),
+            executor = glyphMaskExecutor,
+        )
+        return WaterWorldGlyphCpuAssets(
+            resources = resources,
+            speciesByIndex = species,
+            maskPrewarmCache = maskCache,
+            loadDurationMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(0L),
+        )
+    }
 
-    private const val CRUCIAN_SPECIES_KEY = "crucian_carp"
+    private fun resourceVersion(context: Context): String = "${context.packageName}:${BuildConfig.SOURCE_REVISION}"
+
+    private fun newOrbSlot() = ProcessPreloadSlot<WaterWorldAssetStaging.StagedScene>("water-world-orb", MAX_ATTEMPTS)
+    private fun newGlyphSlot() = ProcessPreloadSlot<WaterWorldGlyphCpuAssets>("water-world-glyph", MAX_ATTEMPTS)
 }
 
 internal class WaterWorldPreloadStageFailure(

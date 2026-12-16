@@ -381,7 +381,7 @@ class RecognitionVisualStateControllerTest {
         val withoutReceipt = controller.recordEnergyEventWithReason(firstFrame, event)
         assertFalse(withoutReceipt.accepted)
         assertEquals(
-            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISSING,
+            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_PENDING,
             withoutReceipt.rejectionReason,
         )
         val returnReceipt = RecognitionOrbReturnRenderReceipt(
@@ -401,15 +401,12 @@ class RecognitionVisualStateControllerTest {
             drawPassSequence = 1L,
         )
         assertTrue(controller.onOrbReturnRenderComplete(returnReceipt, identity))
+        assertTrue(controller.orbReturnComplete())
+        assertEquals(1, controller.acceptedEnergyEventsSnapshot().count {
+            it.stage == RecognitionSceneStage.ORB_RETURN && it.feedback == EnergyFeedback.RETURN
+        })
         val frameAfterReceipt = controller.currentFrame(identity, 3_200L, 100L)
-        assertTrue(controller.recordEnergyEvent(
-            frameAfterReceipt,
-            event.copy(
-                eventSequence = frameAfterReceipt.eventSequence,
-                monotonicTimestampMs = frameAfterReceipt.monotonicTimestampMs,
-                referenceMs = frameAfterReceipt.opticalReferenceElapsedMs,
-            ),
-        ))
+        assertFalse(controller.recordEnergyEvent(frameAfterReceipt, event))
         val unmet = controller.gateSnapshot(3_202L)["unmetConditions"] as List<*>
         assertFalse("resultGeometryReady" in unmet)
         assertFalse("glyphAvailable" in unmet)
@@ -657,7 +654,7 @@ class RecognitionVisualStateControllerTest {
         val geometryPendingResult = controller.recordEnergyEventWithReason(pendingScene, fallbackReturn)
         assertFalse(geometryPendingResult.accepted)
         assertEquals(
-            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISSING,
+            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_PENDING,
             geometryPendingResult.rejectionReason,
         )
 
@@ -688,7 +685,7 @@ class RecognitionVisualStateControllerTest {
         val missingReceipt = controller.recordEnergyEventWithReason(resultScene, exactProcessingRoute)
         assertFalse(missingReceipt.accepted)
         assertEquals(
-            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISSING,
+            com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_PENDING,
             missingReceipt.rejectionReason,
         )
         val returnReceipt = RecognitionOrbReturnRenderReceipt(
@@ -708,14 +705,10 @@ class RecognitionVisualStateControllerTest {
             drawPassSequence = 1L,
         )
         assertTrue(controller.onOrbReturnRenderComplete(returnReceipt, runtimeIdentity))
+        assertTrue(controller.orbReturnComplete())
         val frameAfterReceipt = controller.currentFrame(runtimeIdentity, 7_000L, resultGeometryVersion)
-        val exactRouteAfterReceipt = exactProcessingRoute.copy(
-            eventSequence = frameAfterReceipt.eventSequence,
-            monotonicTimestampMs = frameAfterReceipt.monotonicTimestampMs,
-            referenceMs = frameAfterReceipt.opticalReferenceElapsedMs,
-        )
-        assertTrue(controller.recordEnergyEvent(frameAfterReceipt, exactRouteAfterReceipt))
-        assertFalse(controller.recordEnergyEvent(frameAfterReceipt, exactRouteAfterReceipt))
+        assertFalse(controller.recordEnergyEvent(frameAfterReceipt, exactProcessingRoute))
+        assertFalse(controller.recordEnergyEvent(frameAfterReceipt, exactProcessingRoute))
         val acceptedReturn = controller.acceptedEnergyEventsSnapshot().single {
             it.stage == RecognitionSceneStage.ORB_RETURN && it.feedback == EnergyFeedback.RETURN
         }

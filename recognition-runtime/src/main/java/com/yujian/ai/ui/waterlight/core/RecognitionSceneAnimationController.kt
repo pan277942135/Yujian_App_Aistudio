@@ -4,6 +4,10 @@ import com.yujian.ai.ai.RecognitionPhase
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadiness
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphReadinessContract
 import com.yujian.ai.ui.recognition.reveal.RecognitionGlyphSurfaceProofReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionNamePresentationMode
+import com.yujian.ai.ui.recognition.reveal.RecognitionNativeNameRenderReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionBusinessResultStableContract
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultDeliveryOutcome
 import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveContract
 import com.yujian.ai.ui.recognition.reveal.RecognitionOrbCoreDissolveReceipt
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultHandoffEvent
@@ -32,6 +36,8 @@ enum class EnergyEventRejectionReason {
     EVENT_IDENTITY_MISMATCH,
     EVENT_INVALID,
     EVENT_RETURN_RENDER_RECEIPT_MISSING,
+    EVENT_RETURN_RENDER_RECEIPT_PENDING,
+    EVENT_RETURN_RENDER_RECEIPT_QUEUE_FULL,
     EVENT_RETURN_RENDER_RECEIPT_MISMATCH,
     EVENT_ATTEMPT_TERMINAL,
 }
@@ -136,9 +142,13 @@ class RecognitionSceneAnimationController(
     private val acceptedEnergyEvents = mutableSetOf<String>()
     private val acceptedEnergyEventTrace = mutableListOf<EnergyEvent>()
     private val pendingEnergyPathRenderReceipts = linkedMapOf<String, Pair<EnergyEvent, RecognitionEnergyPathRenderReceipt>>()
+    private val pendingReturnEnergyEvents = linkedMapOf<String, Pair<RecognitionSceneFrame, EnergyEvent>>()
     private val completedEnergyPathRenderEventIds = mutableSetOf<String>()
     private val acceptedResultHandoffEvents = mutableListOf<RecognitionResultHandoffEvent>()
     private val completedResultHandoffSubstages = mutableSetOf<ResultHandoffSubstage>()
+    private var acceptedNamePresentationMode: RecognitionNamePresentationMode? = null
+    private var acceptedNativeNameRenderReceipt: RecognitionNativeNameRenderReceipt? = null
+    private var resultDeliveryOutcome = RecognitionResultDeliveryOutcome.IN_PROGRESS
     private var lastResultHandoffEventSequence = 0L
     private var lastResultHandoffTimestampMs = 0L
     private val stageTimeline = mutableListOf<RecognitionSceneStageTraceEntry>()
@@ -182,25 +192,34 @@ class RecognitionSceneAnimationController(
         stageOutcomes[stage] ?: RecognitionSceneStageOutcome.PENDING
 
     /** Hard data/identity failures terminate the attempt; soft visual failures only release their stage. */
-    fun onGateFailure(gateId: RecognitionGateId?, failureCode: String, nowMs: Long): Boolean {
+    fun onGateFailure(
+        gateId: RecognitionGateId?,
+        failureCode: String,
+        nowMs: Long,
+        failureKind: RecognitionGateFailureKind = RecognitionGateFailureKind.HARD,
+    ): Boolean {
         if (failureCode.isBlank() || failed) return false
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
-        if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
-        val identityFailure = failureCode.contains("IDENTITY", ignoreCase = true) ||
-            failureCode.contains("ATTEMPT_MISMATCH", ignoreCase = true) ||
-            failureCode.contains("PHOTO_MISMATCH", ignoreCase = true)
-        val timeoutOrLateReceipt = spec?.category == RecognitionGateCategory.SOFT_VISUAL &&
-            spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY && !identityFailure
-        val glyphResourceUnavailable = gateId in setOf(
-            RecognitionGateId.GLYPH_PATH,
-            RecognitionGateId.ORB_TO_GLYPH_RENDER,
-            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
-        ) && failureCode in setOf("GLYPH_RUNTIME_UNAVAILABLE", "GLYPH_RESOURCE_UNAVAILABLE", "GLYPH_PATH_RESOURCE_UNAVAILABLE")
+        if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY ||
+            failureKind == RecognitionGateFailureKind.EVIDENCE_ONLY
+        ) return false
+        val stageLocalFailure = spec?.category == RecognitionGateCategory.SOFT_VISUAL &&
+            spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY &&
+            failureKind in setOf(
+                RecognitionGateFailureKind.SOFT_TIMEOUT,
+                RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+            )
         val targetStage = stageForGate(gateId)
-        if ((timeoutOrLateReceipt || glyphResourceUnavailable) && targetStage != null &&
-            stageOutcome(targetStage) !in setOf(RecognitionSceneStageOutcome.COMPLETED, RecognitionSceneStageOutcome.FAILED)
-        ) {
-            val outcome = if (glyphResourceUnavailable) {
+        if (stageLocalFailure && targetStage != null) {
+            if (stageOutcome(targetStage) in setOf(
+                    RecognitionSceneStageOutcome.COMPLETED,
+                    RecognitionSceneStageOutcome.FAILED,
+                    RecognitionSceneStageOutcome.CANCELLED_BY_USER,
+                    RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+                    RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE,
+                )
+            ) return false
+            val outcome = if (failureKind == RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE) {
                 RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE
             } else {
                 RecognitionSceneStageOutcome.DEGRADED_TIMEOUT
@@ -217,6 +236,7 @@ class RecognitionSceneAnimationController(
             return false
         }
         failed = true
+        resultDeliveryOutcome = RecognitionResultDeliveryOutcome.FAILED
         lastGateFailureCode = failureCode
         stageOutcomes[currentStage] = RecognitionSceneStageOutcome.FAILED
         emitStageEvent(
@@ -236,6 +256,10 @@ class RecognitionSceneAnimationController(
         completedResultHandoffEvents = completedResultHandoffSubstages,
         resultSceneStable = resultSceneStable,
     )
+    fun resultDeliveryOutcome(): RecognitionResultDeliveryOutcome = resultDeliveryOutcome
+    fun nativeNameFallbackRequired(): Boolean = currentStage.ordinal >= RecognitionSceneStage.SPECIES_NAME_REVEAL.ordinal &&
+        (stageOutcome(RecognitionSceneStage.ORB_TO_NAME) in DEGRADED_STAGE_OUTCOMES ||
+            stageOutcome(RecognitionSceneStage.SPECIES_NAME_REVEAL) in DEGRADED_STAGE_OUTCOMES)
 
     private var detectorReady = false
     private var classifierReady = false
@@ -419,6 +443,9 @@ class RecognitionSceneAnimationController(
     }
 
     fun cancelSession() {
+        if (resultDeliveryOutcome == RecognitionResultDeliveryOutcome.IN_PROGRESS) {
+            resultDeliveryOutcome = RecognitionResultDeliveryOutcome.CANCELLED
+        }
         RecognitionSceneStage.entries.forEach { stageOutcomes[it] = RecognitionSceneStageOutcome.CANCELLED_BY_USER }
         identity = null
         resetClockState(0L)
@@ -1102,7 +1129,7 @@ class RecognitionSceneAnimationController(
         stageOutcomes[receipt.stage] = RecognitionSceneStageOutcome.COMPLETED
         bumpEventSequence()
         emitGateProducerReceipt(
-            RecognitionGateId.CONTOUR_RENDER,
+            RecognitionSceneGateRequirements.contourGateFor(receipt.stage),
             sourceEvent = "CONTOUR_RENDER_RECEIPT:${receipt.drawPassSequence}",
             stage = receipt.stage,
             kfId = when (receipt.stage) {
@@ -1354,29 +1381,50 @@ class RecognitionSceneAnimationController(
         if (!RecognitionResultHandoffContract.isNext(event.substage, completedResultHandoffSubstages)) {
             return "RESULT_SUBSTAGE_OUT_OF_ORDER"
         }
-        val descriptor = glyphReadiness.descriptor
-            ?: return "GLYPH_PATH_NOT_READY"
         val expectedReadiness = glyphReadiness.copy(
             nameStable = event.substage == ResultHandoffSubstage.NAME_STABLE || glyphReadiness.nameStable,
         )
-        if (event.glyphReadiness != expectedReadiness ||
-            event.resultIdentity != descriptor.speciesKey ||
-            !RecognitionGlyphReadinessContract.isRendered(
-                active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
-            )
-        ) return "GLYPH_PATH_OR_RENDER_IDENTITY_MISMATCH"
-        if (event.substage == ResultHandoffSubstage.NAME_STABLE &&
-            !RecognitionGlyphReadinessContract.isNameStableClaim(
-                active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
-            )
-        ) return "GLYPH_NOT_RENDERED"
-        if (event.substage != ResultHandoffSubstage.NAME_STABLE && !glyphReadiness.nameStable) {
-            return "NAME_STABLE_NOT_ACCEPTED"
+        val native = event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+        val nativeReceipt = event.nativeNameRenderReceipt ?: acceptedNativeNameRenderReceipt
+        if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
+            if (native) {
+                val fallbackAuthorized = stageOutcome(RecognitionSceneStage.ORB_TO_NAME) in DEGRADED_STAGE_OUTCOMES ||
+                    stageOutcome(RecognitionSceneStage.SPECIES_NAME_REVEAL) in DEGRADED_STAGE_OUTCOMES
+                if (!fallbackAuthorized || event.degradationReason.isNullOrBlank() ||
+                    event.degradationReason != lastGateFailureCode || event.glyphReadiness != null || nativeReceipt == null ||
+                    nativeReceipt.speciesKey != event.resultIdentity ||
+                    !nativeReceipt.matches(active, event.resultIdentity, nativeReceipt.speciesName, event.geometryVersion)
+                ) return "NATIVE_NAME_RENDER_RECEIPT_INVALID_OR_UNAUTHORIZED"
+            } else {
+                val descriptor = glyphReadiness.descriptor ?: return "GLYPH_PATH_NOT_READY"
+                if (event.glyphReadiness != expectedReadiness || event.resultIdentity != descriptor.speciesKey ||
+                    !RecognitionGlyphReadinessContract.isRendered(
+                        active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
+                    ) || !RecognitionGlyphReadinessContract.isNameStableClaim(
+                        active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
+                    )
+                ) return "GLYPH_PATH_OR_RENDER_IDENTITY_MISMATCH"
+            }
+        } else {
+            if (event.namePresentationMode != acceptedNamePresentationMode) return "NAME_PRESENTATION_MODE_CHANGED"
+            if (native) {
+                if (event.glyphReadiness != null || nativeReceipt == null ||
+                    nativeReceipt != acceptedNativeNameRenderReceipt || nativeReceipt.speciesKey != event.resultIdentity ||
+                    !nativeReceipt.matches(active, event.resultIdentity, nativeReceipt.speciesName, event.geometryVersion)
+                ) return "NATIVE_NAME_RECEIPT_IDENTITY_CHANGED"
+            } else {
+                val descriptor = glyphReadiness.descriptor ?: return "GLYPH_PATH_NOT_READY"
+                if (event.glyphReadiness != expectedReadiness || event.resultIdentity != descriptor.speciesKey ||
+                    !RecognitionGlyphReadinessContract.isRendered(
+                        active, descriptor.speciesKey, descriptor.speciesName, expectedReadiness,
+                    ) || !glyphReadiness.nameStable
+                ) return "GLYPH_PATH_OR_RENDER_IDENTITY_MISMATCH"
+            }
         }
         val prerequisites = when (event.substage) {
             ResultHandoffSubstage.NAME_STABLE -> currentStage == RecognitionSceneStage.SPECIES_NAME_REVEAL &&
                 event.stage == RecognitionSceneStage.SPECIES_NAME_REVEAL && event.progress >= .999f &&
-                glyphAvailable && glyphRevealComplete
+                if (native) nativeReceipt != null else glyphAvailable && glyphRevealComplete
             ResultHandoffSubstage.PHOTO_SETTLE -> currentStage == RecognitionSceneStage.RESIDUE_SETTLE &&
                 event.stage == RecognitionSceneStage.RESIDUE_SETTLE && event.progress >= .999f
             ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> photoFirstFrameCommitted &&
@@ -1392,14 +1440,21 @@ class RecognitionSceneAnimationController(
                 val settleAccepted = acceptedEnergyEventTrace.any {
                     it.feedback == EnergyFeedback.SETTLE && it.stage == RecognitionSceneStage.RESIDUE_SETTLE
                 }
-                currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
-                    event.progress >= .999f && residueSettleComplete && settleAccepted &&
-                    RecognitionResultStableRenderContract.isComplete(
-                        active, event.resultIdentity, event.geometryVersion, event.resultStableRenderReceipt,
-                    ) &&
-                    completedResultHandoffSubstages.containsAll(
-                        ResultHandoffSubstage.entries.dropLast(1).toSet(),
-                    )
+                val priorSubstages = ResultHandoffSubstage.entries.dropLast(1).toSet()
+                if (native) {
+                    currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                        event.progress >= .999f && completedResultHandoffSubstages.containsAll(priorSubstages) &&
+                        RecognitionBusinessResultStableContract.isComplete(
+                            active, event.resultIdentity, event.geometryVersion,
+                            completedResultHandoffSubstages, event.businessStableRenderReceipt,
+                        )
+                } else {
+                    currentStage == RecognitionSceneStage.RESIDUE_SETTLE && event.stage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                        event.progress >= .999f && residueSettleComplete && settleAccepted &&
+                        RecognitionResultStableRenderContract.isComplete(
+                            active, event.resultIdentity, event.geometryVersion, event.resultStableRenderReceipt,
+                        ) && completedResultHandoffSubstages.containsAll(priorSubstages)
+                }
             }
         }
         if (!prerequisites) return "SUBSTAGE_PREREQUISITES_MISSING"
@@ -1440,17 +1495,28 @@ class RecognitionSceneAnimationController(
             nameStable = event.substage == ResultHandoffSubstage.NAME_STABLE || glyphReadiness.nameStable,
         )
         completedResultHandoffSubstages += event.substage
-        if (event.substage == ResultHandoffSubstage.NAME_STABLE) glyphReadiness = expectedReadiness
+        if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
+            acceptedNamePresentationMode = event.namePresentationMode
+            if (event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                acceptedNativeNameRenderReceipt = event.nativeNameRenderReceipt
+            } else {
+                glyphReadiness = expectedReadiness
+            }
+        }
         acceptedResultHandoffEvents += event
         lastResultHandoffEventSequence = event.eventSequence
         lastResultHandoffTimestampMs = event.monotonicTimestampMs
         if (event.substage == ResultHandoffSubstage.RESULT_SCENE_STABLE) {
-            resultSceneStable = true
+            resultSceneStable = event.namePresentationMode == RecognitionNamePresentationMode.GLYPH
+            resultDeliveryOutcome = if (resultSceneStable) RecognitionResultDeliveryOutcome.FULL_REVEAL_PASS
+                else RecognitionResultDeliveryOutcome.DEGRADED_COMPLETED
             bumpEventSequence()
             closeCurrentStage(event.monotonicTimestampMs, eventSequence)
         }
         val gateId = when (event.substage) {
-            ResultHandoffSubstage.NAME_STABLE -> RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
+            ResultHandoffSubstage.NAME_STABLE -> if (event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                RecognitionGateId.NATIVE_NAME_PRESENTATION
+            } else RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
             ResultHandoffSubstage.PHOTO_SETTLE -> RecognitionGateId.PHOTO_SETTLE
             ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> RecognitionGateId.HANDOFF_ACK
             ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> RecognitionGateId.RESULT_INFO_ARRIVAL
@@ -1458,10 +1524,12 @@ class RecognitionSceneAnimationController(
         }
         emitGateProducerReceipt(
             gateId,
-            sourceEvent = "RESULT_HANDOFF:${event.substage.name}:${event.eventSequence}",
+            sourceEvent = if (event.substage == ResultHandoffSubstage.NAME_STABLE &&
+                event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+            ) "NATIVE_NAME_PRESENTED:${event.eventSequence}" else "RESULT_HANDOFF:${event.substage.name}:${event.eventSequence}",
             stage = event.stage,
             kfId = when (event.substage) {
-                ResultHandoffSubstage.NAME_STABLE -> "KF18"
+                ResultHandoffSubstage.NAME_STABLE -> if (event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT) "KF18_NATIVE" else "KF18"
                 ResultHandoffSubstage.PHOTO_SETTLE -> "KF21"
                 ResultHandoffSubstage.RESULT_SCENE_HANDOFF -> "KF22"
                 ResultHandoffSubstage.RESULT_INFO_ARRIVAL -> "KF23"
@@ -1483,10 +1551,16 @@ class RecognitionSceneAnimationController(
         acceptedResultHandoffEvents.removeAt(acceptedResultHandoffEvents.lastIndex)
         completedResultHandoffSubstages.remove(event.substage)
         if (event.substage == ResultHandoffSubstage.NAME_STABLE) {
-            glyphReadiness = glyphReadiness.copy(nameStable = false)
+            if (event.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT) {
+                acceptedNamePresentationMode = null
+                acceptedNativeNameRenderReceipt = null
+            } else {
+                glyphReadiness = glyphReadiness.copy(nameStable = false)
+            }
         }
         if (event.substage == ResultHandoffSubstage.RESULT_SCENE_STABLE) {
             resultSceneStable = false
+            resultDeliveryOutcome = RecognitionResultDeliveryOutcome.IN_PROGRESS
             if (stageTimeline.lastOrNull()?.stage == RecognitionSceneStage.RESIDUE_SETTLE) {
                 stageTimeline.removeAt(stageTimeline.lastIndex)
             }
@@ -1661,7 +1735,17 @@ class RecognitionSceneAnimationController(
         }
         if (event.feedback == EnergyFeedback.RETURN) {
             val receipt = orbReturnRenderReceipt
-                ?: return reject(EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_MISSING)
+            if (receipt == null) {
+                val pending = pendingReturnEnergyEvents[event.eventId]
+                if (pending != null && pending.second != event) {
+                    return reject(EnergyEventRejectionReason.EVENT_DUPLICATE)
+                }
+                if (pending == null && pendingReturnEnergyEvents.size >= MAX_PENDING_RETURN_ENERGY_EVENTS) {
+                    return reject(EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_QUEUE_FULL)
+                }
+                pendingReturnEnergyEvents[event.eventId] = frame to event
+                return EnergyEventAcceptanceResult(false, EnergyEventRejectionReason.EVENT_RETURN_RENDER_RECEIPT_PENDING)
+            }
             if (receipt.identity != frame.identity || receipt.stage != event.stage ||
                 receipt.pathId != event.pathId || receipt.resultGeometryVersion != event.geometryVersion ||
                 receipt.pathGeometry != event.pathGeometry || receipt.pathSegments != event.pathSegments ||
@@ -1966,6 +2050,17 @@ class RecognitionSceneAnimationController(
         val previous = orbReturnRenderReceipt
         if (previous != null && receipt.drawPassSequence <= previous.drawPassSequence) return false
         orbReturnRenderReceipt = receipt
+        // The EnergyEvent and Canvas callback can arrive in either order. Re-run the normal
+        // receipt contract for a queued event from this exact Attempt/stage; that contract will
+        // accept an exact route or record a concrete mismatch, while stale identities remain
+        // isolated in their original Attempt and are cleared at reset.
+        val pendingReturns = pendingReturnEnergyEvents.values.filter { (frame, event) ->
+            frame.identity == receipt.identity && event.stage == receipt.stage
+        }
+        pendingReturns.forEach { pendingReturn ->
+            pendingReturnEnergyEvents.remove(pendingReturn.second.eventId)
+            recordEnergyEventWithReason(pendingReturn.first, pendingReturn.second)
+        }
         bumpEventSequence()
         orbReturnComplete = orbReturnEventAccepted
         if (orbReturnComplete) {
@@ -2109,6 +2204,9 @@ class RecognitionSceneAnimationController(
             sequence = eventSequence,
         )
         currentStage = next
+        if (previousStage == RecognitionSceneStage.ORB_RETURN && next != RecognitionSceneStage.ORB_RETURN) {
+            pendingReturnEnergyEvents.clear()
+        }
         if (stageOutcome(next) == RecognitionSceneStageOutcome.PENDING) {
             stageOutcomes[next] = RecognitionSceneStageOutcome.RUNNING
         }
@@ -2530,8 +2628,17 @@ class RecognitionSceneAnimationController(
             (orbToGlyphComplete || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.SPECIES_NAME_REVEAL -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
-            (hasStageLocalVisualAdvance(stage) || (glyphRevealComplete && glyphAvailable &&
-                ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages))
+            if (hasStageLocalVisualAdvance(stage)) {
+                // A visual timeout releases the stage's wait, but Result still needs an actual
+                // classifier name draw receipt. This is separate from Glyph success and never
+                // treats the fallback Text receipt as a Glyph receipt.
+                acceptedNamePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT &&
+                    acceptedNativeNameRenderReceipt != null &&
+                    ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages
+            } else {
+                glyphRevealComplete && glyphAvailable &&
+                    ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages
+            }
         RecognitionSceneStage.RESIDUE_SETTLE -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
             (residueSettleComplete || hasStageLocalVisualAdvance(stage))
@@ -2550,10 +2657,14 @@ class RecognitionSceneAnimationController(
         RecognitionGateId.CONTOUR_RENDER -> currentStage.takeIf {
             it in setOf(RecognitionSceneStage.CONTOUR_A, RecognitionSceneStage.CONTOUR_B, RecognitionSceneStage.CONTOUR_C)
         } ?: RecognitionSceneStage.CONTOUR_A
+        RecognitionGateId.CONTOUR_A_RENDER -> RecognitionSceneStage.CONTOUR_A
+        RecognitionGateId.CONTOUR_B_RENDER -> RecognitionSceneStage.CONTOUR_B
+        RecognitionGateId.CONTOUR_C_RENDER -> RecognitionSceneStage.CONTOUR_C
         RecognitionGateId.FISH_GOLD_RENDER -> RecognitionSceneStage.FISH_GOLD_PEAK
         RecognitionGateId.RETURN_RENDER -> RecognitionSceneStage.ORB_RETURN
         RecognitionGateId.GLYPH_PATH, RecognitionGateId.ORB_TO_GLYPH_RENDER -> RecognitionSceneStage.ORB_TO_NAME
         RecognitionGateId.GLYPH_REVEAL_NAME_STABLE -> RecognitionSceneStage.SPECIES_NAME_REVEAL
+        RecognitionGateId.NATIVE_NAME_PRESENTATION -> RecognitionSceneStage.SPECIES_NAME_REVEAL
         RecognitionGateId.RESIDUE_SETTLE_RENDER -> RecognitionSceneStage.RESIDUE_SETTLE
         else -> null
     }
@@ -2888,6 +2999,7 @@ class RecognitionSceneAnimationController(
         acceptedEnergyEvents.clear()
         acceptedEnergyEventTrace.clear()
         pendingEnergyPathRenderReceipts.clear()
+        pendingReturnEnergyEvents.clear()
         completedEnergyPathRenderEventIds.clear()
         completedEnergyRenderGates.clear()
         gateProducerReceiptSequence = 0L
@@ -2896,6 +3008,9 @@ class RecognitionSceneAnimationController(
         acceptedGlyphPathReceiptKey = null
         acceptedResultHandoffEvents.clear()
         completedResultHandoffSubstages.clear()
+        acceptedNamePresentationMode = null
+        acceptedNativeNameRenderReceipt = null
+        resultDeliveryOutcome = RecognitionResultDeliveryOutcome.IN_PROGRESS
         lastResultHandoffEventSequence = 0L
         lastResultHandoffTimestampMs = 0L
         stageTimeline.clear()
@@ -3169,6 +3284,11 @@ class RecognitionSceneAnimationController(
         const val NAME_REVEAL_MIN_MS = 800L
         const val RESIDUE_SETTLE_MIN_MS = 450L
         private const val UNSET = Long.MIN_VALUE
+        private val DEGRADED_STAGE_OUTCOMES = setOf(
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE,
+        )
+        private const val MAX_PENDING_RETURN_ENERGY_EVENTS = 32
 
         val DEFAULT_MIN_VISIBLE_MS = mapOf(
             RecognitionSceneStage.PHOTO_STABLE to PHOTO_STABLE_MIN_MS,

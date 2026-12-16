@@ -30,6 +30,10 @@ class YujianApplication : Application() {
         magicTouchRuntimeManager = MagicTouchRuntimeManager(this)
         recognitionPipeline = FishRecognitionPipeline(this)
         magicTouchRuntimeManager.startPreload()
+        // The Orb/Glyph CPU assets have their own process-owned single-flight slots, so they can
+        // stage independently while the existing MagicTouch and Detector/Classifier owners
+        // warm. No Result/Attempt Evidence directory is needed during Application startup.
+        WaterWorldProductionPreloader.startPreload(this)
         applicationScope.launch {
             magicTouchRuntimeManager.state.first { snapshot ->
                 snapshot.readiness in setOf(
@@ -46,7 +50,6 @@ class YujianApplication : Application() {
                     FishRecognitionPipeline.PrewarmState.RELEASED,
                 )
             }
-            WaterWorldProductionPreloader.startPreload(this@YujianApplication)
         }
     }
 

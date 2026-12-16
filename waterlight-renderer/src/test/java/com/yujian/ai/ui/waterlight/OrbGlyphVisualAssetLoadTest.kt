@@ -18,10 +18,9 @@ import java.security.MessageDigest
  *
  * `OrbGlyphVisualExecutionResources.load { path -> ... }` (the exact production code path behind
  * `load(AssetManager)`) is exercised directly through an in-memory byte source that serves the
- * *exact* files that will be packaged into the APK
- * (`app/build/intermediates/assets/debug/mergeDebugAssets` when graded, otherwise the module
- * `waterlight-renderer/src/main/assets`). These are not repo-file checks: they call the production
- * loader and assert every failure mode produces a specific, non-silent error:
+ * frozen module `waterlight-renderer/src/main/assets`. The final APK is checked separately by
+ * the V1.5 asset verifier. These tests call the production loader and assert every failure mode
+ * produces a specific, non-silent error:
  *
  *  - normal load: 14 manifest assets, 8 material fields, 43 strokes, 15 paths, 38 bindings, 46 objects;
  *  - one resource missing   -> VISUAL_RESOURCE_ID_MISSING (or open failure);
@@ -226,12 +225,12 @@ class OrbGlyphVisualAssetLoadTest {
 
     private fun resolveAssetRoot(): File {
         val candidates = listOf(
-            "app/build/intermediates/assets/debug/mergeDebugAssets",
-            "../app/build/intermediates/assets/debug/mergeDebugAssets",
-            "../../app/build/intermediates/assets/debug/mergeDebugAssets",
             "waterlight-renderer/src/main/assets",
             "../waterlight-renderer/src/main/assets",
             "../../waterlight-renderer/src/main/assets",
+            "app/build/intermediates/assets/debug/mergeDebugAssets",
+            "../app/build/intermediates/assets/debug/mergeDebugAssets",
+            "../../app/build/intermediates/assets/debug/mergeDebugAssets",
         )
         return candidates.map(::File).firstOrNull { dir ->
             File(dir, "transition_visual_execution/v1_1/PRODUCTION_ASSET_MANIFEST.json").isFile
