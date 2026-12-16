@@ -4,30 +4,31 @@
   "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "607acc2082c6fa848b068950c26467bee2a284ea",
+  "control_plane_revision": "2fcdd48c74d104107992be0fc49051037af6cc66",
   "base_branch": "main",
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
-  "status": "RUNNING",
-  "source_sha": "408b8c811cdac223cea38b36a2adb06c745f4b1f",
-  "checkpoint_updated_at": "2026-12-16T11:05:45Z",
-  "next_action": "Complete the single final Huawei CMS-AL20 / Android 16 acceptance using the consolidated Main Full-Surface build; capture the end-to-end journey, GPU AGSL frames, B0-B3 visual calibration, SubcomposeLayout probe, and device performance evidence. Keep API36 runtime NOT_RUN_INFRA_UNAVAILABLE until KVM is available.",
+  "stage": "PAUSED_FOR_YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW",
+  "status": "BLOCKED",
+  "source_sha": "2fcdd48c74d104107992be0fc49051037af6cc66",
+  "checkpoint_updated_at": "2026-12-16T16:13:12Z",
+  "next_action": "Resume the paused R2.4 Work after the YUJIAN_ORB_V21 control-plane window closes; reconcile the current Main exact HEAD and complete the single final Huawei CMS-AL20 / Android 16 acceptance. Keep API36 runtime NOT_RUN_INFRA_UNAVAILABLE until KVM is available.",
   "dependencies": [],
   "blockers": [
     "B010",
     "B011",
     "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
-    "HUAWEI_DEVICE_VALIDATION_DEFERRED_TO_SINGLE_FINAL_ACCEPTANCE_AFTER_MAGICTOUCH"
+    "HUAWEI_DEVICE_VALIDATION_DEFERRED_TO_SINGLE_FINAL_ACCEPTANCE_AFTER_MAGICTOUCH",
+    "YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
   ],
   "current_work": {
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "f1083f379516f5895aef92327263f4acaa01da7d",
-    "status": "RUNNING",
-    "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
+    "exact_head": "2fcdd48c74d104107992be0fc49051037af6cc66",
+    "status": "BLOCKED",
+    "stage": "PAUSED_FOR_YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜四轮连续开发 V1.3｜复用当前绿证据 × 当轮快速修测 × ChatGPT 逐轮审核 × 最终一次华为验收",
@@ -3421,6 +3422,18 @@
       },
       "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
       "huawei_device_acceptance": "DEVICE_QA_PENDING"
+    },
+    "yujian_orb_v21_control_plane_window": {
+      "task_id": "YUJIAN_ORB_V21",
+      "contract_path": "harness/task_contracts/YUJIAN_ORB_V21_FINAL.md",
+      "contract_sha256": "384bfbc7b62739c6e4dc396471c8fe354dffb99452e012a73ef342707d481918",
+      "authorization_file": "harness/task_authorizations/YUJIAN_ORB_V21.json",
+      "authorized_branch": "codex/yujian-orb-v21-final",
+      "source_main_sha": "5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756",
+      "static_control_plane_commit": "2fcdd48c74d104107992be0fc49051037af6cc66",
+      "writer_coordination": "User confirmed the R2.4 Work branch is paused and no active Main writer exists for this control-plane window.",
+      "admission_status": "PENDING_EXACT_STATE_CHECKPOINT",
+      "product_branch_work_started": false
     }
   },
   "round_01_compile_fix_02": {
