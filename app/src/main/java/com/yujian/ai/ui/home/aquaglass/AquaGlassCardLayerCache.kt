@@ -1,0 +1,102 @@
+package com.yujian.ai.ui.home.aquaglass
+
+import android.graphics.Bitmap
+import java.security.MessageDigest
+
+/**
+ * R2-02B — production owner of the per-card C0→C1 optical cache.
+ *
+ * `AquaGlassHeroCard` composes C0 (photo under-layer snapshot) → C1 (wave shader output, or its
+ * single frozen fallback drawn into C1) once per render identity. This cache keeps that C1 so an
+ * unchanged identity (same account, card, photo, crop plan, material/shader/manifest version,
+ * density and card size) reuses it instead of re-running the wave shader; any identity change is a
+ * miss and recomposes exactly once.
+ *
+ * Ownership rule: the LRU stores a **copy** of C1. The bitmap currently drawn by Compose is
+ * owned by the card's composition state and is never recycled by the cache; eviction only
+ * recycles the cache's own snapshot copies. That removes the "evict while drawn" hazard while the
+ * cached lookup still avoids a second shader compose.
+ *
+ * Eviction is O(1): one copy per new key; the LRU cap bounds both retained copies and Bitmap bytes.
+ */
+internal data class AquaGlassCachedCardLayer(
+    val key: AquaGlassCardCacheKey,
+    val c1: Bitmap,
+    val waveDrawn: Boolean,
+    val waveReason: String,
+    val frameShaderReady: Boolean,
+)
+
+internal object AquaGlassCardLayerCache {
+    const val MAX_ENTRIES = 4
+    const val MATERIAL_VERSION = "aqua-glass-material-v22"
+    const val SHADER_VERSION = "aqua-glass-agsl-v22"
+
+    private val lru = AquaGlassLruCache<AquaGlassCardCacheKey, AquaGlassCachedCardLayer>(
+        maxEntries = MAX_ENTRIES,
+        onEvict = { layer -> if (!layer.c1.isRecycled) layer.c1.recycle() },
+    )
+
+    /**
+     * Returns the cached layer for [key]. The returned bitmap is the cache's own snapshot and must
+     * not be recycled by callers; the card draws a copy or the original compose result.
+     */
+    @Synchronized
+    fun get(key: AquaGlassCardCacheKey): AquaGlassCachedCardLayer? {
+        val hit = lru.get(key) ?: return null
+        return if (hit.c1.isRecycled) null else hit
+    }
+
+    /**
+     * Stores an immutable copy of [c1] under [key]. The caller keeps ownership of the original
+     * bitmap (it may still be on screen); the cache copies it so eviction cannot destroy a drawn frame.
+     */
+    @Synchronized
+    fun put(key: AquaGlassCardCacheKey, c1: Bitmap, waveDrawn: Boolean, waveReason: String, frameShaderReady: Boolean) {
+        if (c1.isRecycled) return
+        val copy = runCatching { c1.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
+        lru.put(key, AquaGlassCachedCardLayer(key, copy, waveDrawn, waveReason, frameShaderReady))
+    }
+
+    @Synchronized
+    fun clear() = lru.clear()
+
+    @Synchronized
+    fun stats(): AquaGlassCacheStats = lru.stats()
+
+    /** Stable cache key for one card render from the same inputs the renderer consumes. */
+    fun keyFor(
+        accountKey: String,
+        cardId: String,
+        photoKey: String,
+        sourceWidthPx: Int,
+        sourceHeightPx: Int,
+        cropPlanHash: String,
+        materialVersion: String = MATERIAL_VERSION,
+        shaderVersion: String = SHADER_VERSION,
+        manifestSha256: String = AquaGlassReference.FROZEN_PACK_SHA256,
+        density: Float,
+        cardWidthPx: Int,
+        cardHeightPx: Int,
+    ): AquaGlassCardCacheKey = AquaGlassCardCacheKey(
+        accountKey = accountKey,
+        cardId = cardId,
+        photoSha256 = photoKey,
+        sourceWidthPx = sourceWidthPx,
+        sourceHeightPx = sourceHeightPx,
+        cropPlanHash = cropPlanHash,
+        materialVersion = materialVersion,
+        shaderVersion = shaderVersion,
+        manifestSha256 = manifestSha256,
+        density = density,
+        cardWidthPx = cardWidthPx,
+        cardHeightPx = cardHeightPx,
+    )
+
+    /** SHA-256 of the cache's photo identity string, independent of the render layer. */
+    fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+/** Manifest identity of the frozen V2.2 pack: [AquaGlassReference.FROZEN_PACK_SHA256]. */
+internal fun AquaGlassFrozenMaps.manifestFingerprint(): String = AquaGlassReference.FROZEN_PACK_SHA256

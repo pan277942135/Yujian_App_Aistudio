@@ -92,62 +92,6 @@ internal fun AquaGlassHeroCard(
         }
     }
 
-    // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
-    // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
-    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale) {
-        if (!photoReady) {
-            c1Bitmap = null
-            frameBound = false
-            return@LaunchedEffect
-        }
-        withFrameNanos { }
-        withFrameNanos { }
-        val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-        if (c0 == null) {
-            c1Bitmap = null
-            frameBound = false
-            return@LaunchedEffect
-        }
-        val programs = cardPrograms
-        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            c1Bitmap = c0
-            frameBound = false
-            return@LaunchedEffect
-        }
-        val panelNow = layout.panelRectDp()
-        val origin = androidx.compose.ui.geometry.Offset(
-            with(density) { panelNow.left.dp.toPx() },
-            with(density) { panelNow.top.dp.toPx() },
-        )
-        val panelSize = Size(
-            with(density) { panelNow.width.dp.toPx() },
-            with(density) { panelNow.height.dp.toPx() },
-        )
-        val refractWave = with(density) {
-            (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-        }
-        val blurWave = with(density) {
-            (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-        }
-        val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
-        val c1 = result.c1
-        c1Bitmap = c1
-        frameBound = if (c1 != null) {
-            val frameRefract = with(density) {
-                (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-            }
-            programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
-        } else {
-            false
-        }
-        layerKey++
-        android.util.Log.i(
-            "KF00AquaGlass",
-            "card_layers record=${item.recordId} c0=${c0.width}x${c0.height} wave=${result.wave.drawn}/${result.wave.reason} frameBound=$frameBound layerKey=$layerKey",
-        )
-    }
-
-    val panel = layout.panelRectDp()
     val compositionHint = catch.compositionHint
     val bbox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
     val ambiguous = compositionHint?.ambiguous == true
@@ -170,6 +114,124 @@ internal fun AquaGlassHeroCard(
         }
     }
     val fills = decision?.fillsCard == true && bbox != null
+
+    // R2-02: one identity key for the whole C0->C1 optical layer. The same key is used by
+    // AquaGlassCardLayerCache so a card that was already composed (same account, photo, crop plan,
+    // material, shader, manifest, density and size) reuses its C1 instead of re-running the wave
+    // shader. Any identity change is a miss and recomposes once.
+    val cardLayerCacheKey = remember(
+        accessToken, item.recordId, catch.id, catch.imageUrl, sourceSize, cardW, cardH,
+        decision?.renderPlan?.planHash, maps.manifestFingerprint(),
+    ) {
+        val size = sourceSize
+        if (size == null) null else AquaGlassCardLayerCache.keyFor(
+            accountKey = accessToken.takeIf { it.isNotBlank() }?.let { "acct-" + it.hashCode().toUInt().toString(16) } ?: "guest",
+            cardId = "${item.recordId}|${catch.id}",
+            photoKey = AquaGlassCardLayerCache.sha256Hex(catch.imageUrl ?: catch.id),
+            sourceWidthPx = size.first,
+            sourceHeightPx = size.second,
+            cropPlanHash = decision?.renderPlan?.planHash ?: "no-plan",
+            materialVersion = AquaGlassCardLayerCache.MATERIAL_VERSION,
+            shaderVersion = AquaGlassCardLayerCache.SHADER_VERSION,
+            manifestSha256 = AquaGlassReference.FROZEN_PACK_SHA256,
+            density = density.density,
+            cardWidthPx = with(density) { cardW.dp.toPx() }.roundToInt(),
+            cardHeightPx = with(density) { cardH.dp.toPx() }.roundToInt(),
+        )
+    }
+    var cardLayerCacheHit by remember(item.recordId) { mutableStateOf(false) }
+
+    // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
+    // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
+    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale, cardLayerCacheKey) {
+        if (!photoReady) {
+            c1Bitmap = null
+            frameBound = false
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        withFrameNanos { }
+        val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+        if (c0 == null) {
+            c1Bitmap = null
+            frameBound = false
+            return@LaunchedEffect
+        }
+        val programs = cardPrograms
+        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            c1Bitmap = c0
+            frameBound = false
+            return@LaunchedEffect
+        }
+        // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
+        // The cache hands out its own immutable snapshot copy, so drawing it is safe even if the
+        // cache later evicts (eviction recycles only the cache's copy, never the drawn bitmap).
+        val cached = cardLayerCacheKey?.let { AquaGlassCardLayerCache.get(it) }
+        if (cached != null && !cached.c1.isRecycled) {
+            c1Bitmap = cached.c1
+            frameBound = if (cached.frameShaderReady) {
+                val frameRefract = with(density) {
+                    (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+                }
+                programs.prepareFrame(maps, cached.c1, Size(cached.c1.width.toFloat(), cached.c1.height.toFloat()), frameRefract)
+            } else {
+                false
+            }
+            cardLayerCacheHit = true
+            layerKey++
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "card_layers_hit record=${item.recordId} c0=${c0.width}x${c0.height} wave=${cached.waveDrawn}/${cached.waveReason} frameBound=$frameBound layerKey=$layerKey",
+            )
+            return@LaunchedEffect
+        }
+        cardLayerCacheHit = false
+        val panelNow = layout.panelRectDp()
+        val origin = androidx.compose.ui.geometry.Offset(
+            with(density) { panelNow.left.dp.toPx() },
+            with(density) { panelNow.top.dp.toPx() },
+        )
+        val panelSize = Size(
+            with(density) { panelNow.width.dp.toPx() },
+            with(density) { panelNow.height.dp.toPx() },
+        )
+        val refractWave = with(density) {
+            (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+        val blurWave = with(density) {
+            (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+        val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
+        val c1 = result.c1
+        if (c1 != null && cardLayerCacheKey != null) {
+            // The card keeps ownership of its composed C1 (drawn below); the cache stores an
+            // immutable copy so a later eviction can never recycle a bitmap on screen.
+            AquaGlassCardLayerCache.put(
+                key = cardLayerCacheKey,
+                c1 = c1,
+                waveDrawn = result.wave.drawn,
+                waveReason = result.wave.reason,
+                frameShaderReady = result.frameShaderReady,
+            )
+        }
+        c1Bitmap = c1
+        frameBound = if (c1 != null) {
+            val frameRefract = with(density) {
+                (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+            }
+            programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+        } else {
+            false
+        }
+        layerKey++
+        android.util.Log.i(
+            "KF00AquaGlass",
+            "card_layers record=${item.recordId} c0=${c0.width}x${c0.height} wave=${result.wave.drawn}/${result.wave.reason} frameBound=$frameBound layerKey=$layerKey",
+        )
+    }
+
+    val panel = layout.panelRectDp()
+
     LaunchedEffect(decision?.planId, item.recordId) {
         decision?.let {
             android.util.Log.i(
