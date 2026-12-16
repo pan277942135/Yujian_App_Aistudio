@@ -41,8 +41,8 @@ internal object WaterWorldAssetStaging {
     }
 
     /**
-     * Atomically extracts immutable Water World V2.1 assets into `cacheDir/water_world_v2_1` (once
-     * per app install/version) and loads [WaterWorldSceneBindings.LoadedScene] and
+     * Atomically extracts immutable Water World V2.1 assets into a private versioned directory
+     * and loads [WaterWorldSceneBindings.LoadedScene] and
      * [WaterWorldMotionProfile]. Safe to invoke from background I/O threads in both Tab 2 and Tab 3.
      */
     fun stageAndLoad(
@@ -63,7 +63,21 @@ internal object WaterWorldAssetStaging {
             context.packageManager.getPackageInfo(context.packageName, 0)
         }.getOrNull()
         val expectedStamp = "$STAGE_STAMP_VERSION|${assetRootPath}|${pkgInfo?.lastUpdateTime ?: 0L}"
-        val root = File(context.cacheDir, STAGE_CACHE_DIR_NAME)
+        // Renderers retain paths after this method returns. Cache files can be evicted by
+        // Android while a renderer is still using them, so keep immutable generations in
+        // app-private files and never replace a generation that may be in use.
+        val parent = File(context.filesDir, STAGE_CACHE_DIR_NAME)
+        check(parent.isDirectory || parent.mkdirs()) { "Failed to create asset directory: ${parent.path}" }
+        val prefix = expectedStamp.hashCode().toUInt().toString(16) + "_"
+        val existing = parent.listFiles()?.firstOrNull { candidate ->
+            candidate.isDirectory && candidate.name.startsWith(prefix) &&
+                runCatching {
+                    File(candidate, ".stage_stamp").readText().trim() == expectedStamp &&
+                        containsAllAssets(assets, assetRootPath, candidate)
+                }.getOrDefault(false)
+        }
+        val root = if (!forceReextract && existing != null) existing else
+            File(parent, prefix + java.util.UUID.randomUUID().toString())
         val stampFile = File(root, ".stage_stamp")
         val bindingsFile = File(root, "03_SCENE_GRAPH/draw_bindings.json")
         val opticalFile = File(root, "02_SUPPLEMENTED_ASSETS/materials/optical_config.json")
@@ -71,10 +85,10 @@ internal object WaterWorldAssetStaging {
             stampFile.isFile &&
             stampFile.readText().trim() == expectedStamp &&
             bindingsFile.isFile &&
-            opticalFile.isFile
+            opticalFile.isFile && containsAllAssets(assets, assetRootPath, root)
 
         if (!cacheValid) {
-            val incoming = File(context.cacheDir, "${STAGE_CACHE_DIR_NAME}_staging_${System.nanoTime()}")
+            val incoming = File(parent, "staging_${java.util.UUID.randomUUID()}")
             try {
                 if (incoming.exists()) incoming.deleteRecursively()
                 check(incoming.mkdirs()) { "Failed to create staging directory: ${incoming.path}" }
@@ -84,7 +98,6 @@ internal object WaterWorldAssetStaging {
                     throw InterruptedException("Water World asset staging cancelled")
                 }
                 File(incoming, ".stage_stamp").writeText(expectedStamp)
-                if (root.exists()) check(root.deleteRecursively()) { "Failed to replace cache: ${root.path}" }
                 check(incoming.renameTo(root)) { "Failed to stage Water World assets into ${root.path}" }
             } catch (failure: Throwable) {
                 incoming.deleteRecursively()
@@ -101,6 +114,14 @@ internal object WaterWorldAssetStaging {
             profile = profile,
             stagingElapsedMs = elapsedMs,
         )
+    }
+
+    private fun containsAllAssets(assets: AssetManager, assetPath: String, destination: File): Boolean {
+        val children = assets.list(assetPath) ?: return false
+        if (children.isEmpty()) return destination.isFile && destination.length() > 0L
+        return destination.isDirectory && children.all { child ->
+            containsAllAssets(assets, "$assetPath/$child", File(destination, child))
+        }
     }
 
     private fun extractAssetsRecursive(
