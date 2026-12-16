@@ -50,8 +50,16 @@ def main() -> int:
             detector = archive.read("assets/fish_detector_yolox_nano_v0_1.onnx")
             detector_metadata_bytes = archive.read("assets/detector_metadata.json")
             detector_contract_bytes = archive.read("assets/recognition_pipeline_v1.json")
-            slim_sam_encoder = archive.read("assets/slimsam/vision_encoder_quantized.onnx")
-            slim_sam_decoder = archive.read("assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx")
+            # MagicTouch V1.5 removed SlimSAM from the production APK (the production feature
+            # extractor migrated to the frozen ONNX chain). When SlimSAM is absent the trace
+            # records the removal explicitly instead of failing the build; when present the
+            # original byte/identity checks below still run unchanged.
+            slim_sam_present = (
+                names.count("assets/slimsam/vision_encoder_quantized.onnx") == 1
+                and names.count("assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx") == 1
+            )
+            slim_sam_encoder = archive.read("assets/slimsam/vision_encoder_quantized.onnx") if slim_sam_present else b""
+            slim_sam_decoder = archive.read("assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx") if slim_sam_present else b""
         snapshot = json.loads(snapshot_bytes.decode("utf-8"))
         for key in ("schema_version", "source", "model_id", "dataset_id", "sha256", "bytes",
                     "class_count", "class_order", "input_shape", "input_dtype", "output_shape",
@@ -114,7 +122,7 @@ def main() -> int:
             "metadata_sha256": sha256_bytes(detector_metadata_bytes),
             "contract_sha256": sha256_bytes(detector_contract_bytes),
         },
-        "slim_sam": {
+        "slim_sam": ({
             "model_id": "SlimSAM quantized ONNX",
             "encoder": {
                 "asset": "assets/slimsam/vision_encoder_quantized.onnx",
@@ -126,7 +134,11 @@ def main() -> int:
                 "sha256": sha256_bytes(slim_sam_decoder),
                 "bytes": len(slim_sam_decoder),
             },
-        },
+        } if slim_sam_present else {
+            "model_id": "SlimSAM quantized ONNX",
+            "removed_from_production": True,
+            "removed_by": "MagicTouch V1.5 production migration (SlimSAM assets and dex strings absent)",
+        }),
     }
     trace_path = args.output_dir / "apk_model_trace.json"
     trace_path.write_text(json.dumps(trace, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
