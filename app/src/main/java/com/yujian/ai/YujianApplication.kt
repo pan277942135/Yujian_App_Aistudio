@@ -25,6 +25,7 @@ class YujianApplication : Application() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             releaseLakeGlassAssetCache()
+            com.yujian.ai.ui.home.aquaglass.AquaGlassFrozenStore.releaseForLowMemory()
         }
         if (::slimSamRuntimeManager.isInitialized) slimSamRuntimeManager.onTrimMemory(level)
     }

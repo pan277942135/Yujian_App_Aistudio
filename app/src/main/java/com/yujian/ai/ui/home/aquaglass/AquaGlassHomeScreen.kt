@@ -86,11 +86,37 @@ internal fun AquaGlassHomeContent(
     initialSelectedCatchId: String?,
     modifier: Modifier = Modifier,
 ) {
-    val mapsState = rememberAquaGlassFrozenMapsAsync()
-    val maps = mapsState.value
+    // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
+    // instead of leaving the home on the loading tint forever.
+    var mapsRetryNonce by remember { mutableStateOf(0) }
+    val mapsLoadState = rememberAquaGlassFrozenMapsLoadState(retryNonce = mapsRetryNonce)
+    val maps = when (val state = mapsLoadState.value) {
+        is AquaGlassMapsLoadState.Ready -> state.maps
+        else -> null
+    }
     if (maps == null) {
+        val failed = mapsLoadState.value as? AquaGlassMapsLoadState.Failed
         // R2-09A: maps decode off the main thread; first frame shows the frozen base tint.
-        Box(modifier.fillMaxSize().background(Color(0xFFBFE9EA)).testTag("aqua-home-loading"))
+        Box(
+            modifier.fillMaxSize().background(Color(0xFFBFE9EA)).testTag("aqua-home-loading"),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            if (failed != null) {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "首页资源加载失败",
+                        color = Color(0xFF0B4E5C),
+                        modifier = Modifier.testTag("aqua-home-load-failed"),
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { mapsRetryNonce += 1 },
+                        modifier = Modifier.testTag("aqua-home-load-retry"),
+                    ) { androidx.compose.material3.Text("重试") }
+                }
+            }
+        }
         return
     }
     val capability = remember(maps) { resolveAquaGlassCapability(maps) }

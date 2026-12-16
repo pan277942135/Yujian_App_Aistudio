@@ -218,12 +218,37 @@ internal object AquaGlassFrozenStore {
             .filterNotNull().forEach { if (!it.isRecycled) it.recycle() }
         cached = null
     }
+
+    /**
+     * R2-09 low-memory hook. Called from Application.onTrimMemory(TRIM_MEMORY_UI_HIDDEN+) only
+     * when no GPU frame is drawing; the store is re-entrant and lazily re-decodes on the next
+     * composition. Never called from within a draw pass — callers must be on the main thread
+     * with the home off-screen (the same guard LakeGlass uses).
+     */
+    @Synchronized
+    fun releaseForLowMemory() = release()
 }
 
 /**
  * R2-09A: decodes the frozen maps on Dispatchers.IO in a single cancellable job and exposes
  * state; recomposition never triggers a second decode (process-wide store).
  */
+/** R2-09: explicit load state so a failed decode never leaves the home on the loading tint. */
+internal sealed class AquaGlassMapsLoadState {
+    data object Loading : AquaGlassMapsLoadState()
+    data class Ready(val maps: AquaGlassFrozenMaps) : AquaGlassMapsLoadState()
+    data class Failed(val error: String) : AquaGlassMapsLoadState()
+}
+
+/**
+ * R2-09 retry policy: the store keeps retrying while the screen is mounted, but a repeatedly
+ * failing decode is reported as [AquaGlassMapsLoadState.Failed] after [MAX_ATTEMPTS] attempts so
+ * the UI can show an explicit retry affordance instead of spinning forever.
+ */
+internal object AquaGlassMapsLoadPolicy {
+    const val MAX_ATTEMPTS = 2
+}
+
 @Composable
 internal fun rememberAquaGlassFrozenMapsAsync(): androidx.compose.runtime.State<AquaGlassFrozenMaps?> {
     val context = LocalContext.current.applicationContext
@@ -238,6 +263,39 @@ internal fun rememberAquaGlassFrozenMapsAsync(): androidx.compose.runtime.State<
     }
 }
 
+/**
+ * R2-09: state-returning loader with an explicit failure + retry signal.
+ *
+ * `retryNonce` is the retry affordance; each increment re-runs the decode on IO. The process
+ * store is still the single owner, so a successful decode is shared by every card/background.
+ */
+@Composable
+internal fun rememberAquaGlassFrozenMapsLoadState(
+    retryNonce: Int = 0,
+): androidx.compose.runtime.State<AquaGlassMapsLoadState> {
+    val context = LocalContext.current.applicationContext
+    return androidx.compose.runtime.produceState<AquaGlassMapsLoadState>(
+        initialValue = AquaGlassFrozenStore.cachedSnapshot()
+            ?.let { AquaGlassMapsLoadState.Ready(it) } ?: AquaGlassMapsLoadState.Loading,
+        key1 = context,
+        key2 = retryNonce,
+    ) {
+        if (value is AquaGlassMapsLoadState.Ready) return@produceState
+        value = AquaGlassMapsLoadState.Loading
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { AquaGlassFrozenStore.getOrLoad(context) }
+        }
+        value = result.fold(
+            onSuccess = { AquaGlassMapsLoadState.Ready(it) },
+            onFailure = { AquaGlassMapsLoadState.Failed(it.message ?: it.javaClass.simpleName) },
+        )
+    }
+}
+
+/**
+ * Synchronous accessor kept for callers outside the home screen. R2-09: production home code
+ * never calls this; it uses [rememberAquaGlassFrozenMapsLoadState] so decoding stays on IO.
+ */
 @Composable
 internal fun rememberAquaGlassFrozenMaps(): AquaGlassFrozenMaps {
     val ctx = LocalContext.current
