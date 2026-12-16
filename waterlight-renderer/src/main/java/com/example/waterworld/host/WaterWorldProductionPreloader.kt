@@ -29,28 +29,125 @@ object WaterWorldProductionPreloader {
     private var orbFuture: Future<WaterWorldAssetStaging.StagedScene>? = null
     private var glyphFuture: Future<WaterWorldGlyphCpuAssets>? = null
 
+    /**
+     * P0-03 test seam: lets a JVM unit test exercise the scheduling/retry state machine without
+     * decoding real Android assets. Production never installs a scheduler (default = real work).
+     */
+    internal fun installSchedulersForTest(
+        orb: java.util.concurrent.Callable<Any>,
+        glyph: java.util.concurrent.Callable<Any>,
+    ) {
+        synchronized(lock) {
+            orbTask = orb
+            glyphTask = glyph
+            orbAttempts = 0
+            glyphAttempts = 0
+            orbFuture = null
+            glyphFuture = null
+        }
+    }
+
+    /** Test-only entry that bypasses the Context type requirement when a test task is installed. */
+    internal fun startPreloadUnchecked(context: Context?) {
+        schedulePreload(context?.applicationContext)
+    }
+
+    internal fun previewStateForTest(): PreloadState = preloadStateSnapshot()
+
+    internal fun awaitOrbSceneForTest(): Any? = awaitStageForTest(orbStage = true)
+
+    internal fun awaitGlyphForTest(): Any? = awaitStageForTest(orbStage = false)
+
+    private fun awaitStageForTest(orbStage: Boolean): Any? {
+        repeat(MAX_ATTEMPTS) { attempt ->
+            val future = synchronized(lock) { if (orbStage) orbFuture else glyphFuture }
+                ?: error(if (orbStage) "WATERWORLD_ORB_PRELOAD_NOT_SCHEDULED" else "WATERWORLD_GLYPH_PRELOAD_NOT_SCHEDULED")
+            try {
+                return future.get()
+            } catch (failure: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw failure
+            } catch (failure: Throwable) {
+                synchronized(lock) {
+                    if (orbStage) { if (orbFuture === future) orbFuture = null }
+                    else { if (glyphFuture === future) glyphFuture = null }
+                }
+                if (attempt + 1 >= MAX_ATTEMPTS) {
+                    if (orbStage) throw IllegalStateException("WATERWORLD_ORB_PRELOAD_FAILED", unwrap(failure))
+                    throw unwrap(failure)
+                }
+                schedulePreload(null)
+            }
+        }
+        error("WATERWORLD_PRELOAD_ATTEMPTS_EXHAUSTED")
+    }
+
+    internal fun resetForTest() {
+        synchronized(lock) {
+            orbTask = null
+            glyphTask = null
+            orbAttempts = 0
+            glyphAttempts = 0
+            orbFuture = null
+            glyphFuture = null
+        }
+    }
+
+    /** Snapshot of the process-owned prewarm state for P0-03 evidence (no side effects). */
+    internal fun preloadStateSnapshot(): PreloadState = synchronized(lock) {
+        PreloadState(
+            orbAttempts = orbAttempts,
+            glyphAttempts = glyphAttempts,
+            orbFutureScheduled = orbFuture != null,
+            glyphFutureScheduled = glyphFuture != null,
+            orbFutureIdentity = orbFuture?.let { System.identityHashCode(it) } ?: 0,
+            glyphFutureIdentity = glyphFuture?.let { System.identityHashCode(it) } ?: 0,
+        )
+    }
+
+    internal data class PreloadState(
+        val orbAttempts: Int,
+        val glyphAttempts: Int,
+        val orbFutureScheduled: Boolean,
+        val glyphFutureScheduled: Boolean,
+        val orbFutureIdentity: Int,
+        val glyphFutureIdentity: Int,
+    )
+
+    private var orbTask: java.util.concurrent.Callable<Any>? = null
+    private var glyphTask: java.util.concurrent.Callable<Any>? = null
+
     /** Starts background asset staging from Application.onCreate; never waits on the caller. */
     @JvmStatic
     fun startPreload(context: Context) {
-        val appContext = context.applicationContext
+        schedulePreload(context.applicationContext)
+    }
+
+    private fun schedulePreload(appContext: Context?) {
         synchronized(lock) {
             if (orbFuture == null && orbAttempts < MAX_ATTEMPTS) {
                 orbAttempts++
+                val task = orbTask
                 orbFuture = orbExecutor.submit<WaterWorldAssetStaging.StagedScene> {
-                    WaterWorldAssetStaging.stageAndLoad(appContext)
+                    if (task != null) task.call() as WaterWorldAssetStaging.StagedScene else WaterWorldAssetStaging.stageAndLoad(requireNotNull(appContext))
                 }
             }
             if (glyphFuture == null && glyphAttempts < MAX_ATTEMPTS) {
                 glyphAttempts++
+                val task = glyphTask
                 glyphFuture = glyphExecutor.submit<WaterWorldGlyphCpuAssets> {
+                    if (task != null) {
+                        task.call() as WaterWorldGlyphCpuAssets
+                    } else {
+                    val realContext = requireNotNull(appContext)
                     val startedNs = System.nanoTime()
                     val resources = try {
-                        OrbGlyphVisualExecutionResources.load(appContext.assets)
+                        OrbGlyphVisualExecutionResources.load(realContext.assets)
                     } catch (failure: Throwable) {
                         throw WaterWorldPreloadStageFailure("GLYPH_RESOURCE_LOAD", failure)
                     }
                     val species = try {
-                        loadProductionSpeciesMap(appContext).also { result ->
+                        loadProductionSpeciesMap(realContext).also { result ->
                             check(result.size == 15 && result.keys == (0 until 15).toSet()) {
                                 "PRODUCTION_CLASS_MAP_15_IDENTITY_CONTRACT"
                             }
@@ -66,7 +163,7 @@ object WaterWorldProductionPreloader {
                         maxCachedMasks = productionSpecies.size,
                     )
                     glyphMaskCache.prewarmAll(
-                        assets = appContext.assets,
+                        assets = realContext.assets,
                         authoredStrokes = resources.requireForCrucian(),
                         executor = glyphMaskExecutor,
                     )
@@ -76,6 +173,7 @@ object WaterWorldProductionPreloader {
                         maskPrewarmCache = glyphMaskCache,
                         loadDurationMs = ((System.nanoTime() - startedNs) / 1_000_000L).coerceAtLeast(0L),
                     )
+                    }
                 }
             }
         }

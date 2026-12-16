@@ -187,7 +187,10 @@ object RecognitionEvidenceZipExporter {
             ) "DEGRADED" else "COMPLETE"
             val identity = snapshot.identity
             val sessionId = identity?.let { sha256(it.sessionId).take(12) } ?: "unknown"
-            val archive = File(diagnosticDir, "YuJian_Recognition_Evidence_${sessionId}.zip")
+            // P0-06: every recognition attempt gets its own ZIP. A second attempt in the same
+            // session must not overwrite the previous archive.
+            val archiveStem = archiveStem(sessionId, identity?.attemptId)
+            val archive = File(diagnosticDir, "${archiveStem}.zip")
 
             Log.i("RecognitionEvidenceExport", "EXPORT_PACKAGE_START stage=$stage attemptIdHash=$snapshotAttemptHash atMs=${SystemClock.elapsedRealtime()}")
             val packaged = packageSnapshotAndVerify(stagingDir, archive) { fileHashesMap ->
@@ -524,6 +527,17 @@ object RecognitionEvidenceZipExporter {
                 .put("degradedReasons", JSONArray(degradedReasons))
                 .toString(2), Charsets.UTF_8,
         )
+    }
+
+    /**
+     * P0-06: stable archive stem per attempt so repeated recognitions never overwrite earlier
+     * evidence. The hash suffix is derived from the attempt id only (no personal data).
+     */
+    internal fun archiveStem(sessionId: String, attemptId: String?): String {
+        val normalizedSession = sessionId.ifBlank { "unknown" }
+        val attempt = attemptId?.takeIf(String::isNotBlank) ?: return "YuJian_Recognition_Evidence_${normalizedSession}"
+        val attemptSuffix = sha256(attempt).take(10)
+        return "YuJian_Recognition_Evidence_${normalizedSession}_${attemptSuffix}"
     }
 
     private fun evidenceStatus(
