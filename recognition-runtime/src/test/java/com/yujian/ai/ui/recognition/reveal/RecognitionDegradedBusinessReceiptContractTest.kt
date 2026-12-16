@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecognitionDegradedBusinessReceiptContractTest {
+    @Test
+    fun recoveryFormRequiresValidatedSnapshotAndNamePresentationTimeout() {
+        assertTrue(RecognitionResultHandoffContract.mayExposeRecoveryForm(true, true))
+        assertFalse(RecognitionResultHandoffContract.mayExposeRecoveryForm(false, true))
+        assertFalse(RecognitionResultHandoffContract.mayExposeRecoveryForm(true, false))
+        assertFalse(RecognitionResultHandoffContract.mayExposeRecoveryForm(false, false))
+    }
     private val identity = RecognitionSceneIdentity("session", "attempt", "photo", "a".repeat(64), 3L)
     private val geometryVersion = 17L
 

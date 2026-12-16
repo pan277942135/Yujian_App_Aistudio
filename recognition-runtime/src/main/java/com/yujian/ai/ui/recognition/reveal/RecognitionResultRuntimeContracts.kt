@@ -48,6 +48,10 @@ const val RECOGNITION_RESULT_HANDOFF_EVENT_CONSUMER =
 
 /** Single ordered transition contract shared by the controller, session store and tests. */
 object RecognitionResultHandoffContract {
+    /** The fallback exposes the validated business snapshot without inventing a render receipt. */
+    fun mayExposeRecoveryForm(snapshotReady: Boolean, nativeNameTimedOut: Boolean): Boolean =
+        snapshotReady && nativeNameTimedOut
+
     fun isNextEventSequence(requested: Long, lastAccepted: Long): Boolean =
         lastAccepted >= 0L && requested == lastAccepted + 1L
 
