@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
   "status": "RUNNING",
-  "source_sha": "15efbce0543a58882e212205d4341430a061a32f",
-  "checkpoint_updated_at": "2026-12-16T09:09:26Z",
-  "next_action": "Complete the authorized YUJIAN_ANDROID_MAIN_CONSOLIDATION_V1 from candidate source 15efbce; verify exact-head Android CI, APK, and merge evidence; then create ui/kf00-aqua-glass-v22-r3 from the latest main. Keep Huawei CMS-AL20 / Android 16 acceptance pending user evidence.",
+  "source_sha": "408b8c811cdac223cea38b36a2adb06c745f4b1f",
+  "checkpoint_updated_at": "2026-12-16T11:05:45Z",
+  "next_action": "Complete the single final Huawei CMS-AL20 / Android 16 acceptance using the consolidated Main Full-Surface build; capture the end-to-end journey, GPU AGSL frames, B0-B3 visual calibration, SubcomposeLayout probe, and device performance evidence. Keep API36 runtime NOT_RUN_INFRA_UNAVAILABLE until KVM is available.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -3388,6 +3388,39 @@
         "github_run_head_sha": "a1b2c344cd64af16307f871d92d4eb79b7ba0393",
         "scope": "R04 state checkpoint before MagicTouch static registration; historical for R04 and not MagicTouch G01"
       }
+    },
+    "main_consolidation": {
+      "task_id": "YUJIAN_ANDROID_MAIN_CONSOLIDATION_V1",
+      "integration_source_sha": "15efbce0543a58882e212205d4341430a061a32f",
+      "application_code_sha": "8cf923d3fc85592973a6fbc2298a7c17a855cdcd",
+      "delivery_report_source_sha": "001d9fa069958aa83498fa72922d62effc5731b4",
+      "main_docs_merge_sha": "408b8c811cdac223cea38b36a2adb06c745f4b1f",
+      "android_ci": {
+        "run_id": 49777084216,
+        "source_sha": "408b8c811cdac223cea38b36a2adb06c745f4b1f",
+        "status": "PASS",
+        "url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49777084216"
+      },
+      "full_surface_artifact": {
+        "artifact_id": 16991555910,
+        "name": "YuJian-Full-Surface-408b8c811cdac223cea38b36a2adb06c745f4b1f-MODEL_CROP_M1_v0.2",
+        "size_bytes": 290066859,
+        "archive_sha256": "379e179d6b65335d8a36ce9793fa57564295de20dc7c782b9e3612a662e2d664",
+        "upload_status": "PASS",
+        "local_content_verification": "BLOCKED_BY_ENFORCED_NETWORK_POLICY; GitHub redirected artifact download to productionresultssa7.blob.core.windows.net"
+      },
+      "control_plane_revalidation": {
+        "initial_run_id": 49777084242,
+        "initial_result": "FAIL_SOURCE_SHA_REVALIDATION_REQUIRED_AFTER_DOCS_INTEGRATION_REPORT",
+        "correction": "State-only checkpoint advances source_sha to the verified docs-inclusive Main source 408b8c8; no validator was bypassed."
+      },
+      "ui_transition_branch": {
+        "name": "ui/kf00-aqua-glass-v22-r3",
+        "fast_forwarded_through_sha": "408b8c811cdac223cea38b36a2adb06c745f4b1f",
+        "will_follow_state_checkpoint": true
+      },
+      "api36_runtime": "NOT_RUN_INFRA_UNAVAILABLE",
+      "huawei_device_acceptance": "DEVICE_QA_PENDING"
     }
   },
   "round_01_compile_fix_02": {
