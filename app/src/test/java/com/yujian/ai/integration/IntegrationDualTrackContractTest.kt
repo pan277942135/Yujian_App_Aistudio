@@ -71,10 +71,11 @@ class IntegrationDualTrackContractTest {
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassAssets.kt",
         ).readText()
         assertTrue("AquaGlass low-memory release clears card cache + releases", assets.contains("AquaGlassCardLayerCache.clear()"))
-        assertTrue("AquaGlass low-memory release recycles maps", assets.contains("fun releaseForLowMemory()"))
+        assertTrue("AquaGlass low-memory release drops its process reference", assets.contains("fun releaseForLowMemory()"))
+        assertFalse("maps still held by Compose must not be recycled", assets.contains(".recycle()"))
         val cache = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassCardLayerCache.kt",
         ).readText()
-        assertTrue("card cache evicts with recycle callback", cache.contains("c1.recycle()"))
+        assertFalse("cache eviction must not recycle a snapshot held by Compose", cache.contains("c1.recycle()"))
     }
 }

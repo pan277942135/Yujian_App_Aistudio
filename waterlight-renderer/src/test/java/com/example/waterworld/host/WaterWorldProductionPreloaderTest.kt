@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - concurrent callers share the exact same in-flight Future (no duplicate initialization)
  *  - a failed attempt clears only its own future and retries at most MAX_ATTEMPTS (=2)
  *  - attempts are bounded: a third caller after exhaustion fails fast, never re-schedules forever
+ *  - cancelling one recognition wait does not cancel process-owned asset prewarming
  *  - orb and glyph stages fail independently (one failure never cancels the other's future)
  *  - a second "recognition" (second startPreload) does not re-initialize a successful future
  */
@@ -22,6 +23,7 @@ object WaterWorldProductionPreloaderTestCases {
         "concurrentStartPreloadCallersShareTheSameFuture" to ::concurrentStartPreloadCallersShareTheSameFuture,
         "successfulFutureIsNeverReinitializedBySecondRecognition" to ::successfulFutureIsNeverReinitializedBySecondRecognition,
         "failedAttemptIsRetriedAtMostMaxAttempts" to ::failedAttemptIsRetriedAtMostMaxAttempts,
+        "consumerCancellationDoesNotCancelProcessPreload" to ::consumerCancellationDoesNotCancelProcessPreload,
         "orbFailureDoesNotCancelGlyphFuture" to ::orbFailureDoesNotCancelGlyphFuture,
     )
 
@@ -156,6 +158,54 @@ object WaterWorldProductionPreloaderTestCases {
             WaterWorldProductionPreloader.awaitGlyphForTest()
         } finally { reset() }
     }
+
+    private fun consumerCancellationDoesNotCancelProcessPreload() {
+        reset()
+        val loadStarted = CountDownLatch(1)
+        val releaseLoad = CountDownLatch(1)
+        val consumerEnteredWait = CountDownLatch(1)
+        val loadCalls = AtomicInteger()
+        val consumerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        WaterWorldProductionPreloader.installSchedulersForTest(
+            orb = Callable {
+                loadCalls.incrementAndGet()
+                loadStarted.countDown()
+                check(releaseLoad.await(5, TimeUnit.SECONDS)) { "test did not release the process preload" }
+                uninitialized(com.example.waterworld.WaterWorldAssetStaging.StagedScene::class.java)
+            },
+            glyph = Callable { uninitialized(WaterWorldGlyphCpuAssets::class.java) },
+        )
+        try {
+            WaterWorldProductionPreloader.startPreloadUnchecked(null)
+            check(loadStarted.await(5, TimeUnit.SECONDS)) { "process preload did not start" }
+            val consumer = Thread {
+                consumerEnteredWait.countDown()
+                try {
+                    WaterWorldProductionPreloader.awaitOrbSceneForTest()
+                } catch (failure: Throwable) {
+                    consumerFailure.set(failure)
+                }
+            }
+            consumer.start()
+            check(consumerEnteredWait.await(5, TimeUnit.SECONDS)) { "consumer did not begin waiting" }
+            consumer.interrupt()
+            consumer.join(5_000)
+            check(!consumer.isAlive) { "cancelled consumer should return promptly" }
+            check(consumerFailure.get() is InterruptedException) {
+                "consumer interruption should be reported without cancelling the shared load: ${consumerFailure.get()}"
+            }
+
+            releaseLoad.countDown()
+            WaterWorldProductionPreloader.awaitOrbSceneForTest()
+            check(loadCalls.get() == 1) { "a cancelled consumer must not duplicate the process load: ${loadCalls.get()}" }
+            check(WaterWorldProductionPreloader.previewStateForTest().orbFutureScheduled) {
+                "process-owned preload should remain ready after one consumer leaves"
+            }
+        } finally {
+            releaseLoad.countDown()
+            reset()
+        }
+    }
 }
 
 /** JUnit wrapper so the Gradle test runner discovers each P0-03 preloader invariant. */
@@ -164,6 +214,7 @@ class WaterWorldProductionPreloaderCheckTest {
     @org.junit.Test fun concurrentStartPreloadCallersShareTheSameFuture() = runCase(1)
     @org.junit.Test fun successfulFutureIsNeverReinitializedBySecondRecognition() = runCase(2)
     @org.junit.Test fun failedAttemptIsRetriedAtMostMaxAttempts() = runCase(3)
-    @org.junit.Test fun orbFailureDoesNotCancelGlyphFuture() = runCase(4)
+    @org.junit.Test fun consumerCancellationDoesNotCancelProcessPreload() = runCase(4)
+    @org.junit.Test fun orbFailureDoesNotCancelGlyphFuture() = runCase(5)
     private fun runCase(index: Int) = WaterWorldProductionPreloaderTestCases.runAll()[index].second.invoke()
 }
