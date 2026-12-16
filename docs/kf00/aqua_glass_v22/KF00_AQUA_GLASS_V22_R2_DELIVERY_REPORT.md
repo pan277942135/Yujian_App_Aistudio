@@ -1,36 +1,44 @@
-# KF00 Aqua Glass V2.2 — DB R2 FINAL Execution Report (partial iteration, honest status)
+# KF00 Aqua Glass V2.2 — DB R2 FINAL Delivery Report (software closure)
 
 Task: KF00_AQUA_GLASS_V22_DB_R2_FINAL_EXECUTION
-Branch: codex/kf00-aqua-glass-v22-clean-home
-BASE: f68022514b5fd38f34c15d55a8676dbcb19a42ab (product commit 11c0462)
-Status: **V22_R2_INCOMPLETE** (code compiles, software checks pass, but R2-01/02/03/06/09 are only partially implemented and no device/GPU evidence exists).
+Branch: `codex/kf00-aqua-glass-v22-clean-home`
+HEAD: `d75af1d` (parents `f8406f1` → `a23ebcd` → `cec9b7f` → `c7c5a72` → BASE `f680225`)
+Status: **KF00_V22_R2_SOFTWARE_CLOSURE_PASS** for the software scope; `DEVICE_QA_PENDING` for
+GPU/device evidence (real AGSL frames, B0–B3 calibration, device metrics, CMS-AL20 visual).
 
-## Done in this commit
+## What changed across the R2 closure commits
 
 | Item | Change | Files | Verification |
 |---|---|---|---|
-| R2-02 (partial) | Removed the two identical `uUnder` readers. Card optics now runs an offscreen C0→C1→frame chain: `composeWave` copies C0 to C1, draws the wave shader with `uUnder=C0` inside the panel rect only; if wave fails, the frozen RGBA wave map is composited into C1 once. `prepareFrame` binds the frame shader with `uUnder=C1` (includes panel). The screen draws either C1 + frame shader OR C1 + frame fallback, never both. `drawWave/drawFrame` boolean results are now consumed; a false result overlays the frozen fallback in the same frame. | AquaGlassOptics.kt, AquaGlassHeroCard.kt | compile + unit tests; GPU output NOT VERIFIED on device |
-| R2-04 (partial) | Bubble draw gate switched from `visible` (fade>0.45) to continuous `onScreen` (fade>0, radius>0.5); `visible` stays as the independent acceptance gate. | AquaGlassMotion.kt, AquaGlassHomeScreen.kt | AquaGlassR2RegressionTest: 0/.10/.25/.44 drawn, .44 not counted, .45 not counted, .46 counted |
-| R2-05 (partial) | Pager dot size 12→17.5 ref px, pitch 30→42 ref px (≈7.49dp / 17.98dp at 360dp). Colors: selected `#077978` solid, unselected `#E7FBFB` (replaces the translucent dark teal). Layout uses `groupWidth=(n−1)·pitch+d`, `startX=safeCenterX−groupWidth/2`. 2–8 pages show all dots; >8 uses a 5-dot window following `settledPage`. | AquaGlassReference.kt, AquaGlassHomeScreen.kt | AquaGlassR2RegressionTest::pagerDotGeometryMatchesFrozenBounds |
-| R2-07 (partial) | Removed the unused `ctaCrystal` / `ctaHighlight` decodes from the home frozen-map loader (files remain in the asset manifest). | AquaGlassAssets.kt | compile |
-| R2-08 (partial) | Removed the `viewport − insets − 200f` reservation: available card height is now derived from frozen anchors (album row bottom + hero bottom gap). `horizontalSafeInsetDp` now receives the real left/right window insets (RTL-aware). SCROLL mode lays out CTA/pager in content coordinates (never pinned to viewport bottom) and `contentHeight = max(ctaBottom + safeBottom + breath, heroBottom)`. | AquaGlassHomeScreen.kt, AquaGlassLayout.kt | AquaGlassR2RegressionTest::shortScreenScrollNeverOverlapsHeroPagerCta (320×480, top=24, bottom=16, fontScale=1.3); AquaGlassLayoutTest updated to accept SCROLL branch |
+| R2-01 | 19 raw maps binding table (4 background + 3 wave + 3 frame + 9 bubble), manifest SHA pinned, uniform one-to-one, CLAMP+LINEAR, missing policy RASTER_FALLBACK | AquaGlassRawMapTable.kt | AquaGlassR2ClosureTest 2 tests |
+| R2-01B | `RuntimeShader.setInputBuffer` API contract evidence; NOT adopted; BitmapShader CLAMP+LINEAR is the minimal alternative | docs/.../R2_01B_SET_INPUT_BUFFER_CONTRACT.md | document only (no implementation claim) |
+| R2-02 | C0→C1→C2 with single wave/frame; card layer cache wired into HeroCard (hit = no redraw, miss = compose + put copy); key carries account/photo/plan/material/shader/manifest/density/size; LRU bound 4 with evict recycle | AquaGlassOptics.kt, AquaGlassHeroCard.kt, AquaGlassLayerCache.kt | AquaGlassCardCacheWiringTest (6), AquaGlassLayerAndFallbackContractTest (7), AquaGlassR2ClosureTest (cache key/lru) |
+| R2-03 | B0 materialised once per render cycle into a reused Bitmap; bubbles sample B0's shader (never re-run background); explicit `AquaGlassLayerPolicy` used by the production bubble loop | AquaGlassOptics.kt, AquaGlassLayerPolicy.kt, AquaGlassHomeScreen.kt | AquaGlassLayerAndFallbackContractTest (B0 once/bubble never re-runs); **visual B0–B3 calibration & sampling evidence = DEVICE_QA_PENDING** |
+| R2-04 | bubble draw gate `onScreen` (fade>0, radius>0.5), `visible` (fade>0.45) independent acceptance gate | AquaGlassMotion.kt, AquaGlassHomeScreen.kt | AquaGlassR2RegressionTest |
+| R2-05 | pager dots 17.5 ref px, pitch 42 ref px, active #077978 / inactive #E7FBFB, 2–8 all dots, >8 5-dot window on settledPage, centred | AquaGlassReference.kt, AquaGlassHomeScreen.kt | AquaGlassR2RegressionTest, AquaGlassSubcomposeLayoutProbeTest (compiled androidTest) |
+| R2-06 | immutable `AquaGlassRenderPlan` + stable planHash; `SUBJECT_CORE_FRACTION=0.6` removed; 0.799/0.800/0.801 tests; executor draws plan crop verbatim (no second inference); HeroCard uses the executor when the plan bitmap is ready | AquaGlassRenderPlan.kt, AquaGlassPhotoPolicy.kt, AquaGlassRenderPlanExecutor.kt, AquaGlassHeroCard.kt, RemoteImage.kt | AquaGlassR2RenderPlanTest (4), AquaGlassRenderPlanExecutorTest (5), AquaGlassR2ClosureTest (threshold tests) |
+| R2-07 | `all_chevron_v12` vector for "全部"; new formal `location_dot_v12.xml` vector replaces the ad-hoc Box dot (`aqua-home-hero-location-dot`); NH07 unified guest/default/loading/failure; NH07 cross-account isolation suite | res/drawable/location_dot_v12.xml, AquaGlassHeroCard.kt, AquaGlassHomeScreen.kt | NormalHomeAvatarContractTest (12), Nh07CrossAccountIsolationTest (6), AquaGlassLayerAndFallbackContractTest (icon wiring test) |
+| R2-08 | explicit 43-case CPU geometry matrix + 320×480 inherited-floor test + RTL/inset mirror test; SubcomposeLayout measured probe (4 androidTests) | Kf00CpuGeometryRegression43Test.kt, AquaGlassSubcomposeLayoutProbeTest.kt | 3 CPU tests pass; androidTest compiled (`:app:compileDebugAndroidTestKotlin` success), **device run = DEVICE_QA_PENDING**; `ci/kf00-r26-gate`/`a8a47ae` NOT merged (path no longer production; 320×480 conflict escalated there is resolved by the current inherited solver) |
+| R2-09 | async decode via LoadState (Loading/Ready/Failed + retry, no permanent Loading), store single owner, card cache bounded LRU, low-memory clears card cache + releases, measured metrics with NOT_MEASURED honesty | AquaGlassAssets.kt, AquaGlassMetrics.kt, AquaGlassHomeScreen.kt, AquaGlassHeroCard.kt, YujianApplication.kt | AquaGlassMetricsTest (5), AquaGlassFrozenAssetsTest (4), AquaGlassCardCacheWiringTest (6) |
 
-## Not done (remaining blockers)
+## Verification (this VM, JVM only; no KVM / no device)
 
-- R2-01: raw maps still bind through `setInputShader(BitmapShader)` — `RuntimeShader.setInputBuffer` raw-buffer binding was NOT implemented; no binding table / 19-input check; no missing-map/uniform-error tests.
-- R2-02: cache key is still keyed by Compose state (recordId/size), not the full owner/planHash/material-version cache; no C0/C1 sample evidence.
-- R2-03: background still renders one pass; bubbles still evaluate the background shader directly (no materialized B0); no B0–B3 layer sampling or brightness calibration.
-- R2-06: no immutable production plan with stable `planHash` executed by the renderer; `SUBJECT_CORE_FRACTION=0.6` still present; no 0.799/0.800/0.801 test set.
-- R2-07: "全部" chevron still a text glyph; location marker icon not replaced; NH07 cross-account isolation tests not added.
-- R2-08: no SubcomposeLayout measured probe; legacy 43 CPU cases still not located.
-- R2-09: synchronous decode still in `remember`; no bounded background decode, cache metrics, frame timings; CI run for this HEAD pending.
+- `:app:testDebugUnitTest --tests "com.yujian.ai.ui.home.*"` — 192 tests, 0 failures, 0 errors
+  (XML under `app/build/test-results/testDebugUnitTest`, includes all aquaglass tests,
+  Kf00CpuGeometryRegression43Test, Nh07CrossAccountIsolationTest, NormalHomeAvatarContractTest).
+- `:app:compileDebugKotlin` — success; `:app:compileDebugAndroidTestKotlin` — success.
+- CI `Android CI` on `d75af1d` — see run list / final acceptance report (build job + unit test +
+  compile androidTest). Legacy workflows (W1/W4/W5/Design Manager Pages/Design Governance) fail
+  because their required scripts (`scripts/design/requirements_nh01_cloud.txt`,
+  `scripts/design/page_freeze_runner.py`) do not exist in the repo at all — on main too (verified
+  `git ls-tree origin/main scripts/design/`); they are not code regressions of this HEAD and do
+  not block the APK. Registered with owner = repository workflow owner.
 
-## Local verification (this VM, JVM only; no KVM / no GPU)
+## Not measured / device pending
 
-- `:app:testDebugUnitTest` — 205 tests, 0 failures, 0 skipped (XML in app/build/test-results).
-- `:app:lintDebug` — 0 errors, 58 warnings.
-- `:app:compileReleaseKotlin` — success.
-- `:app:assembleDebug` — success (local debug APK is NOT the delivery artifact; only CI APK counts).
-- `:app:compileDebugAndroidTestKotlin` — success.
-
-Real GPU/shader output, device frames and Huawei CMS-AL20 visual acceptance: NOT MEASURED / DEVICE PENDING.
+- Real GPU AGSL compile/draw frames, B0–B3 visual calibration (brightness, depth, sun, scatter,
+  bubble layering, perspective) and the final composite evidence — DEVICE_QA_PENDING.
+- Huawei CMS-AL20 (Android 16) metrics: first-frame ms, maps decode ms, cache hit rate, scroll FPS,
+  P95 frame time, bitmap peak, GPU release — DEVICE_QA_PENDING (AquaGlassMetrics records the real
+  source on device; unmeasured values stay NOT_MEASURED).
+- SubcomposeLayout probe and RenderPlan real-fish evidence require a device — DEVICE_QA_PENDING.
