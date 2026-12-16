@@ -93,11 +93,12 @@ internal class AquaGlassBackgroundProgram(source: String) {
     var b0RenderPasses: Long = 0L; private set
     val b0Version: String = "ag22-b0-v1"
 
-    private fun ensureB0(width: Int, height: Int): Bitmap? {
+    internal fun ensureB0(width: Int, height: Int): Bitmap? {
         if (width <= 0 || height <= 0) return null
         val cur = b0
         if (cur != null && b0W == width && b0H == height && !cur.isRecycled) return cur
-        cur?.recycle()
+        // A BitmapShader or an in-flight Compose frame may still hold the previous snapshot.
+        // Replace our references and let the last reader release it; never recycle shared pixels.
         val created = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         b0 = created
         b0Canvas = Canvas(created)

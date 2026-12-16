@@ -12,7 +12,8 @@ import org.junit.Test
  * The production `AquaGlassHeroCard` keys its C0→C1 wave compose through
  * [AquaGlassCardLayerCache]: a recomposition with the same identity hits, any identity change
  * (account, photo, crop plan, material/shader/manifest, density, card size) misses and recomposes.
- * The cache stores an immutable copy so LRU eviction can never recycle a bitmap currently drawn.
+ * The cache stores an immutable copy. A cache hit can remain in Compose after LRU eviction, so
+ * eviction and clear must drop references without recycling shared pixels.
  *
  * These JVM tests cover the wiring source contract, key identity, LRU bound and value ownership;
  * the Bitmap copy/eviction path is device-exercised (android.graphics.Bitmap is not mocked in
@@ -39,6 +40,8 @@ class AquaGlassCardCacheWiringTest {
         assertTrue("HeroCard must store a composed layer", source.contains("AquaGlassCardLayerCache.put("))
         assertTrue("hit must be logged for evidence", source.contains("card_layers_hit"))
         assertTrue("miss must still log the compose", source.contains("card_layers record="))
+        assertTrue("cancelled layer work must stop before publishing", source.contains("currentCoroutineContext().ensureActive()"))
+        assertTrue("a previous size/identity must not draw into the new layer", source.contains("c1BitmapKey == cardLayerCacheKey"))
         // Single wave output per compose: composeWave is called once per miss, no second call.
         assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
         assertTrue(source.contains("programs.prepareFrame("))
@@ -49,9 +52,15 @@ class AquaGlassCardCacheWiringTest {
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassCardLayerCache.kt",
         ).readText()
         assertTrue("put must copy the caller bitmap before caching", source.contains("c1.copy("))
-        assertTrue("eviction must recycle the cache's own copy", source.contains("layer.c1.recycle()"))
+        assertFalse("eviction must not recycle a snapshot shared with Compose", source.contains("c1.recycle()"))
+        assertTrue("cache keeps immutable snapshots", source.contains("c1.copy(Bitmap.Config.ARGB_8888, false)"))
         assertTrue("cache must be bounded", source.contains("MAX_ENTRIES"))
         assertTrue("bounded LRU must be used", source.contains("AquaGlassLruCache<"))
+
+        val assets = java.io.File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassAssets.kt").readText()
+        assertFalse("low-memory release cannot recycle maps held by Compose", assets.contains(".recycle()"))
+        val optics = java.io.File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassOptics.kt").readText()
+        assertFalse("resizing B0 cannot recycle pixels held by a shader", optics.contains("cur?.recycle()"))
     }
 
     @Test fun everyIdentityChangeIsADistinctKeyAndTheOriginalStillHits() {

@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.home.toFishPhotoBoundingBox
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.math.roundToInt
 
 /**
@@ -83,6 +85,7 @@ internal fun AquaGlassHeroCard(
     var photoReady by remember(item.recordId) { mutableStateOf(false) }
     var sourceSize by remember(item.recordId) { mutableStateOf<Pair<Int, Int>?>(null) }
     var c1Bitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
+    var c1BitmapKey by remember(item.recordId) { mutableStateOf<AquaGlassCardCacheKey?>(null) }
     var frameBound by remember(item.recordId) { mutableStateOf(false) }
     var layerKey by remember(item.recordId) { mutableStateOf(0) }
     var planBitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
@@ -184,31 +187,36 @@ internal fun AquaGlassHeroCard(
     // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
     // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
     LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale, cardLayerCacheKey) {
+        val requestedCacheKey = cardLayerCacheKey
         if (!photoReady) {
             c1Bitmap = null
+            c1BitmapKey = null
             frameBound = false
             return@LaunchedEffect
         }
         withFrameNanos { }
         withFrameNanos { }
+        currentCoroutineContext().ensureActive()
         val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
         if (c0 == null) {
             c1Bitmap = null
+            c1BitmapKey = requestedCacheKey
             frameBound = false
             return@LaunchedEffect
         }
         val programs = cardPrograms
         if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             c1Bitmap = c0
+            c1BitmapKey = requestedCacheKey
             frameBound = false
             return@LaunchedEffect
         }
         // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
-        // The cache hands out its own immutable snapshot copy, so drawing it is safe even if the
-        // cache later evicts (eviction recycles only the cache's copy, never the drawn bitmap).
-        val cached = cardLayerCacheKey?.let { AquaGlassCardLayerCache.get(it) }
+        // The cache hands out an immutable shared snapshot. Eviction only drops its reference.
+        val cached = requestedCacheKey?.let { AquaGlassCardLayerCache.get(it) }
         if (cached != null && !cached.c1.isRecycled) {
             c1Bitmap = cached.c1
+            c1BitmapKey = requestedCacheKey
             frameBound = if (cached.frameShaderReady) {
                 val frameRefract = with(density) {
                     (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
@@ -244,12 +252,12 @@ internal fun AquaGlassHeroCard(
             (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
         }
         val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
+        currentCoroutineContext().ensureActive()
         val c1 = result.c1
-        if (c1 != null && cardLayerCacheKey != null) {
-            // The card keeps ownership of its composed C1 (drawn below); the cache stores an
-            // immutable copy so a later eviction can never recycle a bitmap on screen.
+        if (c1 != null && requestedCacheKey != null) {
+            // The cache stores a shared immutable copy; eviction only drops the cache reference.
             AquaGlassCardLayerCache.put(
-                key = cardLayerCacheKey,
+                key = requestedCacheKey,
                 c1 = c1,
                 waveDrawn = result.wave.drawn,
                 waveReason = result.wave.reason,
@@ -257,6 +265,7 @@ internal fun AquaGlassHeroCard(
             )
         }
         c1Bitmap = c1
+        c1BitmapKey = requestedCacheKey
         frameBound = if (c1 != null) {
             val frameRefract = with(density) {
                 (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
@@ -355,7 +364,7 @@ internal fun AquaGlassHeroCard(
             }
 
             // ---- wave + frame layers: C1 already contains exactly one wave output ----------
-            val c1 = c1Bitmap
+            val c1 = c1Bitmap.takeIf { c1BitmapKey == cardLayerCacheKey }
             if (c1 != null) {
                 Image(
                     bitmap = c1.asImageBitmap(),

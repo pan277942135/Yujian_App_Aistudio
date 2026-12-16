@@ -220,26 +220,16 @@ internal object AquaGlassFrozenStore {
         return (direct + bubbles).filter { !it.isRecycled }.sumOf { it.allocationByteCount.toLong() }
     }
 
-    /** Test/manual release hook (e.g. low-memory). Bitmaps are recycled. */
+    /** Test/manual release hook (e.g. low-memory). Drops the store reference; active readers own theirs. */
     @Synchronized
     fun release() {
-        val c = cached ?: return
-        listOfNotNull(
-            c.cleanPlate, c.brandWordmark, c.brandStroke, c.cardShadow, c.cardBloom,
-            c.fieldRgb, c.sunRgb, c.flowNormal, c.flowResidual,
-            c.frameMaterial, c.frameNormal, c.frameTint, c.frameFallback,
-            c.waveMaterial, c.waveNormal, c.waveDepth, c.waveFallback,
-        ).forEach { if (!it.isRecycled) it.recycle() }
-        (c.bubbleNormal.values + c.bubbleMaterial.values + c.bubbleTransmission.values + c.bubbleFallback.values)
-            .filterNotNull().forEach { if (!it.isRecycled) it.recycle() }
         cached = null
     }
 
     /**
-     * R2-09 low-memory hook. Called from Application.onTrimMemory(TRIM_MEMORY_UI_HIDDEN+) only
-     * when no GPU frame is drawing; the store is re-entrant and lazily re-decodes on the next
-     * composition. Never called from within a draw pass — callers must be on the main thread
-     * with the home off-screen (the same guard LakeGlass uses).
+     * R2-09 low-memory hook. Drops process-cache references after UI_HIDDEN. Compose may retain a
+     * previously loaded snapshot while its Activity is stopped, so shared bitmaps are never
+     * recycled here. A fresh composition can lazily decode a new set after the store reference drops.
      */
     @Synchronized
     fun releaseForLowMemory() {

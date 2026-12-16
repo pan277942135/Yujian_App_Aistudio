@@ -12,12 +12,13 @@ import java.security.MessageDigest
  * density and card size) reuses it instead of re-running the wave shader; any identity change is a
  * miss and recomposes exactly once.
  *
- * Ownership rule: the LRU stores a **copy** of C1. The bitmap currently drawn by Compose is
- * owned by the card's composition state and is never recycled by the cache; eviction only
- * recycles the cache's own snapshot copies. That removes the "evict while drawn" hazard while the
- * cached lookup still avoids a second shader compose.
+ * Ownership rule: the LRU stores a **copy** of C1. A cache hit shares that immutable snapshot with
+ * Compose, so eviction and clear only drop the cache's reference. Android reclaims the bitmap when
+ * the last Compose/cache reference is gone; calling Bitmap.recycle() here can invalidate a frame
+ * that is still being drawn after a scroll, resize, or background transition.
  *
- * Eviction is O(1): one copy per new key; the LRU cap bounds both retained copies and Bitmap bytes.
+ * Eviction is O(1): one copy per new key. The LRU cap bounds cache-held copies; a frame still held
+ * by Compose remains valid until that consumer releases it.
  */
 internal data class AquaGlassCachedCardLayer(
     val key: AquaGlassCardCacheKey,
@@ -32,14 +33,11 @@ internal object AquaGlassCardLayerCache {
     const val MATERIAL_VERSION = "aqua-glass-material-v22"
     const val SHADER_VERSION = "aqua-glass-agsl-v22"
 
-    private val lru = AquaGlassLruCache<AquaGlassCardCacheKey, AquaGlassCachedCardLayer>(
-        maxEntries = MAX_ENTRIES,
-        onEvict = { layer -> if (!layer.c1.isRecycled) layer.c1.recycle() },
-    )
+    private val lru = AquaGlassLruCache<AquaGlassCardCacheKey, AquaGlassCachedCardLayer>(maxEntries = MAX_ENTRIES)
 
     /**
-     * Returns the cached layer for [key]. The returned bitmap is the cache's own snapshot and must
-     * not be recycled by callers; the card draws a copy or the original compose result.
+     * Returns the cached layer for [key]. The returned immutable bitmap may be held by Compose
+     * after this entry is evicted or the cache is cleared. Neither the cache nor callers recycle it.
      */
     @Synchronized
     fun get(key: AquaGlassCardCacheKey): AquaGlassCachedCardLayer? {
@@ -49,7 +47,8 @@ internal object AquaGlassCardLayerCache {
 
     /**
      * Stores an immutable copy of [c1] under [key]. The caller keeps ownership of the original
-     * bitmap (it may still be on screen); the cache copies it so eviction cannot destroy a drawn frame.
+     * bitmap (it may still be on screen); the cache copy can be shared with Compose and is reclaimed
+     * by the runtime after all references are released.
      */
     @Synchronized
     fun put(key: AquaGlassCardCacheKey, c1: Bitmap, waveDrawn: Boolean, waveReason: String, frameShaderReady: Boolean) {

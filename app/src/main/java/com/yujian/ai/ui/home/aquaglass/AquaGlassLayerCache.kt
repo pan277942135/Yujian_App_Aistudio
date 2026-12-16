@@ -2,7 +2,8 @@ package com.yujian.ai.ui.home.aquaglass
 
 /**
  * R2-02B: unambiguous cache identity for the C0/C1/C2 optical layers.
- * R2-09B: bounded LRU cache with explicit eviction so Bitmaps have one owner.
+ * R2-09B: bounded LRU cache with explicit eviction notification. Callbacks must not recycle
+ * values whose references can outlive the cache entry (for example, immutable Bitmaps held by Compose).
  */
 internal data class AquaGlassCardCacheKey(
     val accountKey: String,
