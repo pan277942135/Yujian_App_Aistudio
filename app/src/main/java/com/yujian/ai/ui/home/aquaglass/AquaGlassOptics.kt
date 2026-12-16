@@ -30,6 +30,22 @@ import androidx.compose.ui.graphics.nativeCanvas
  * the offscreen composer draws either the shader output or the fallback into C1, and the on-screen
  * composition draws C1 + frame shader OR C1 + frame fallback — never both.
  */
+/**
+ * R2-01B: raw optical maps are bound with `RuntimeShader.setInputBuffer` (API 33+).
+ *
+ * API evidence: `javap -classpath android-35/android.jar android.graphics.RuntimeShader` lists
+ * `public void setInputBuffer(java.lang.String, android.graphics.BitmapShader)`. The buffer path
+ * feeds the bitmap to the AGSL program as raw code values, which is what the frozen normal /
+ * residual / coverage maps need; runtime children (`uUnder`, `uBackground`) stay on setInputShader.
+ */
+@RequiresApi(33)
+internal object AquaGlassRawBinding {
+    fun bindRaw(shader: RuntimeShader, uniform: String, bitmap: Bitmap): Boolean = runCatching {
+        shader.setInputBuffer(uniform, BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        true
+    }.getOrDefault(false)
+}
+
 internal data class OpticsLayerResult(
     val layer: String,
     val drawn: Boolean,
@@ -46,10 +62,10 @@ internal class AquaGlassBackgroundProgram(source: String) {
         val sun = maps.sunRgb ?: return false
         val normals = maps.flowNormal ?: return false
         val flow = maps.flowResidual ?: return false
-        shader.setInputShader("uField", BitmapShader(field, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        shader.setInputShader("uSun", BitmapShader(sun, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        shader.setInputShader("uFlow", BitmapShader(flow, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        shader.setInputShader("uNormals", BitmapShader(normals, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        if (!AquaGlassRawBinding.bindRaw(shader, "uField", field)) return false
+        if (!AquaGlassRawBinding.bindRaw(shader, "uSun", sun)) return false
+        if (!AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)) return false
+        if (!AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)) return false
         paint.shader = shader
         return true
     }
@@ -139,12 +155,9 @@ internal class AquaGlassBubbleProgram(source: String) {
         val bg = background ?: return false
         return runCatching {
             shader.setInputShader("uBackground", bg)
-            shader.setInputShader("uNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-            shader.setInputShader("uMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-            shader.setInputShader(
-                "uTransmissionDark",
-                BitmapShader(transmission, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
-            )
+            if (!AquaGlassRawBinding.bindRaw(shader, "uMaterial", material)) return false
+            if (!AquaGlassRawBinding.bindRaw(shader, "uNormal", normal)) return false
+            if (!AquaGlassRawBinding.bindRaw(shader, "uTransmissionDark", transmission)) return false
             shader.setFloatUniform("uCenterPx", centerPx.x, centerPx.y)
             shader.setFloatUniform("uRadiusPx", radiusPx)
             shader.setFloatUniform("uRefractPx", refractPx)
@@ -200,9 +213,15 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
                 OpticsLayerResult("wave", false, "WAVE_MAP_MISSING")
             } else {
                 waveShader.setInputShader("uUnder", BitmapShader(c0, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                waveShader.setInputShader("uWaveMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                waveShader.setInputShader("uWaveNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                waveShader.setInputShader("uWaveDepth", BitmapShader(depth, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) {
+                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveMaterial")
+                }
+                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) {
+                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveNormal")
+                }
+                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) {
+                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveDepth")
+                }
                 waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
                 waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
                 waveShader.setFloatUniform("uRefractPx", refractPx)
@@ -241,9 +260,9 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
         val normal = maps.frameNormal ?: return false
         val tint = maps.frameTint ?: return false
         frameShader.setInputShader("uUnder", BitmapShader(c1, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        frameShader.setInputShader("uFrameMaterial", BitmapShader(material, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        frameShader.setInputShader("uFrameNormal", BitmapShader(normal, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        frameShader.setInputShader("uFrameTint", BitmapShader(tint, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        if (!AquaGlassRawBinding.bindRaw(frameShader, "uFrameMaterial", material)) return false
+        if (!AquaGlassRawBinding.bindRaw(frameShader, "uFrameNormal", normal)) return false
+        if (!AquaGlassRawBinding.bindRaw(frameShader, "uFrameTint", tint)) return false
         frameShader.setFloatUniform("uSize", sizePx.width, sizePx.height)
         frameShader.setFloatUniform("uRefractPx", refractPx)
         true
