@@ -270,31 +270,52 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
             val depth = maps.waveDepth
             if (material == null || normal == null || depth == null) {
                 OpticsLayerResult("wave", false, "WAVE_MAP_MISSING")
+            } else if (!canvas.isHardwareAccelerated) {
+                // R3-12 (measured root cause): RuntimeShader is a HardwareRenderer feature. C0 -> C1 is a
+                // software Bitmap canvas, so every attempt threw
+                // "Software rendering doesn't support RuntimeShader" once per frame and the panel only ever
+                // showed the frozen map. Detect the platform limit up front: no per-frame exception, and the
+                // evidence line states the real reason instead of a generic EXCEPTION.
+                OpticsLayerResult("wave", false, "SOFTWARE_CANVAS_NO_RUNTIME_SHADER")
             } else {
-                waveShader.setInputShader("uUnder", BitmapShader(c0, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveMaterial")
+                // R3-11: BitmapShader rejects a HARDWARE bitmap with IllegalArgumentException, which
+                // silently killed the whole wave panel (log: wave=false/EXCEPTION:IllegalArgumentException)
+                // while the frame stage still bound, so the hero shipped without its glass panel.
+                // The shader input must be a software bitmap; fall back to the C0 snapshot itself
+                // when it already is one.
+                val under = if (c0.config == Bitmap.Config.HARDWARE) {
+                    runCatching { c0.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                } else {
+                    c0
                 }
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveNormal")
+                if (under == null) {
+                    OpticsLayerResult("wave", false, "UUNDER_SOFTWARE_COPY_FAILED")
+                } else {
+                    waveShader.setInputShader("uUnder", BitmapShader(under, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveMaterial")
+                    }
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveNormal")
+                    }
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveDepth")
+                    }
+                    waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+                    waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+                    waveShader.setFloatUniform("uRefractPx", refractPx)
+                    waveShader.setFloatUniform("uBlurPx", blurPx)
+                    canvas.drawRect(
+                        panelOriginPx.x,
+                        panelOriginPx.y,
+                        panelOriginPx.x + panelSizePx.width,
+                        panelOriginPx.y + panelSizePx.height,
+                        wavePaint,
+                    )
+                    OpticsLayerResult("wave", true, "SHADER:c0=${c0.config}")
                 }
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveDepth")
-                }
-                waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
-                waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
-                waveShader.setFloatUniform("uRefractPx", refractPx)
-                waveShader.setFloatUniform("uBlurPx", blurPx)
-                canvas.drawRect(
-                    panelOriginPx.x,
-                    panelOriginPx.y,
-                    panelOriginPx.x + panelSizePx.width,
-                    panelOriginPx.y + panelSizePx.height,
-                    wavePaint,
-                )
-                OpticsLayerResult("wave", true, "SHADER")
             }
-        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}") }
+        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}:${it.message}") }
 
         if (!result.drawn) {
             // Single fallback draw into C1 — the shader path did not draw anything this frame.

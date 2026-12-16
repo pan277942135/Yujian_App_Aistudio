@@ -435,6 +435,8 @@ private fun AquaGlassPanelText(
     val h = layout.heroHeightDp
     fun x(refPx: Float) = (refPx - AquaGlassReference.HERO_LEFT_PX) / AquaGlassReference.HERO_W_PX * w
     fun y(refPx: Float) = (refPx - AquaGlassReference.HERO_TOP_PX) / AquaGlassReference.HERO_H_PX * h
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dateMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 8)
 
     val metricText = remember(item.recordId, item.primaryMetric, item.unit) {
         buildAnnotatedString {
@@ -484,19 +486,53 @@ private fun AquaGlassPanelText(
                 .background(AquaGlassReference.HERO_SECONDARY_COLOR.copy(alpha = 0.35f)),
         )
         item.secondaryLine?.let { line ->
+            // R3-10: the frozen slot ended at ref x640, which is exactly the width of the contract
+            // fixture "草鱼 · 82 cm". Real records carry a longer measurement ("草鱼 · 42.6 cm"), and
+            // at 1.3x the string grows another 30%, so the unit used to fall to an ellipsis — which
+            // the contract forbids (信息完整). The slot now spans ref x452..x686 (still inside the
+            // card's right glass inset, divider clearance kept), and when even that is not enough the
+            // line shrinks down to 0.85 of the frozen size instead of dropping characters.
+            val secondarySlot = (x(686f) - x(452f)).coerceAtLeast(1f)
+            val needed = with(density) {
+                dateMeasurer.measure(
+                    text = androidx.compose.ui.text.AnnotatedString(line),
+                    style = AquaGlassType.heroSecondary,
+                ).size.width.toDp().value
+            }
+            val fit = if (needed > secondarySlot) (secondarySlot / needed).coerceIn(0.85f, 1f) else 1f
+            val secondaryStyle = if (fit < 1f) {
+                AquaGlassType.heroSecondary.copy(fontSize = AquaGlassType.heroSecondary.fontSize * fit)
+            } else {
+                AquaGlassType.heroSecondary
+            }
             BaselineText(
                 text = line,
-                style = AquaGlassType.heroSecondary,
+                style = secondaryStyle,
                 baselineDp = y(1286f),
-                modifier = Modifier.offset(x(460f).dp, 0.dp),
-                widthDp = (x(640f) - x(460f)).coerceAtLeast(1f),
+                modifier = Modifier.offset(x(452f).dp, 0.dp),
+                widthDp = secondarySlot,
                 testTag = "aqua-home-hero-secondary",
             )
         }
         // Location is a bounded single line; the date keeps its own reserved slot at the right end so
         // a long address can never push the date out of the card (R1-03).
-        val dateWidth = (x(640f) - x(540f)).coerceAtLeast(1f)
-        val locationWidth = (x(536f) - x(244f)).coerceAtLeast(1f)
+        // R3-10: the date slot is now sized from the *measured* date string instead of a frozen
+        // 100 ref px constant, so a 5-character date ("12月16日") — and the same date at 1.3x/2.0x
+        // font scale — is never truncated. The location takes whatever is left, so a long address
+        // still loses characters first, exactly as R1-03 requires.
+        val panelRight = x(660f)
+        val dateMax = (panelRight - x(540f)).coerceAtLeast(1f)
+        val dateW = item.dateText?.let { text ->
+            val w = with(density) {
+                dateMeasurer.measure(
+                    text = androidx.compose.ui.text.AnnotatedString(text),
+                    style = AquaGlassType.heroLocation,
+                ).size.width.toDp().value
+            }
+            w.coerceIn(1f, dateMax)
+        } ?: 0f
+        val dateLeft = panelRight - dateW
+        val locationRight = (dateLeft - 8f).coerceAtLeast(x(244f) + 1f)
         item.locationText?.let { line ->
             // R2-07: the location marker is no longer an ad-hoc Box-backed shape — it draws the
             // formal vector drawable `location_dot_v12` (single filled circle, 50% of
@@ -516,7 +552,7 @@ private fun AquaGlassPanelText(
                 style = AquaGlassType.heroLocation,
                 baselineDp = y(1337f),
                 modifier = Modifier.offset(x(244f).dp, 0.dp),
-                widthDp = locationWidth,
+                widthDp = (locationRight - x(244f)).coerceAtLeast(1f),
                 testTag = "aqua-home-hero-metadata",
             )
         }
@@ -525,8 +561,8 @@ private fun AquaGlassPanelText(
                 text = line,
                 style = AquaGlassType.heroLocation,
                 baselineDp = y(1337f),
-                modifier = Modifier.offset(x(540f).dp, 0.dp),
-                widthDp = dateWidth,
+                modifier = Modifier.offset(dateLeft.dp, 0.dp),
+                widthDp = dateW.coerceAtLeast(1f),
                 textAlign = TextAlign.End,
                 testTag = "aqua-home-hero-date",
             )

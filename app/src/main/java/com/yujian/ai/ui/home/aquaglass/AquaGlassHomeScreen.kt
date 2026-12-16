@@ -205,7 +205,15 @@ internal fun AquaGlassHomeContent(
                     verticalInsets.calculateLeftPadding(layoutDirection).value,
                     verticalInsets.calculateRightPadding(layoutDirection).value,
                 ),
-                inheritedHeroWidthDp = inherited.cardWidthDp,
+                // R3-09: the frozen hero occupies 65.99% of the viewport width (HERO_WIDTH_FRACTION).
+                // The shared card solver additionally enforces a track/peek model that the frozen
+                // master itself overflows, so on a 365.7dp viewport it returns a card as narrow as
+                // 0.57W. Inheriting that value shrank the hero by 13.4% and opened a 40dp hole above
+                // the pager. Only a solved width that actually reaches the frozen fraction may
+                // override the frozen geometry; anything narrower falls back to the frozen solve.
+                inheritedHeroWidthDp = inherited.cardWidthDp.takeIf {
+                    it >= viewportWidthDp * AquaGlassReference.HERO_WIDTH_FRACTION - 0.5f
+                },
                 inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
                 textMetrics = textMetrics,
             )
