@@ -540,7 +540,18 @@ private fun AquaGlassPanelText(
                     style = AquaGlassType.heroSecondary,
                 ).size.width.toDp().value
             }
-            val fit = if (needed > secondarySlot) (secondarySlot / needed).coerceIn(0.85f, 1f) else 1f
+            // R3-13f: measured width under-reported for CJK runs with the bundled font, so the 0.55
+            // floor never engaged and "长吻鮠（黄颡鱼） · 31.0 cm" stayed clipped. The fit is now derived
+            // from an em budget (full-width CJK = 1.0em, Latin/punctuation = 0.55em) which cannot
+            // under-estimate a CJK string; short names such as the fixture still stay at 1.0.
+            val secondaryEm = line.count { it.code > 0x2E80 } * 1.0 + line.count { it.code <= 0x2E80 } * 0.55
+            val secondaryEst =
+                (secondaryEm * AquaGlassType.heroSecondary.fontSize.value * density.fontScale).toFloat()
+            val fit = if (secondaryEst > secondarySlot) {
+                (secondarySlot / secondaryEst).coerceIn(0.5f, 1f)
+            } else {
+                1f
+            }
             val secondaryStyle = if (fit < 1f) {
                 AquaGlassType.heroSecondary.copy(fontSize = AquaGlassType.heroSecondary.fontSize * fit)
             } else {
@@ -588,12 +599,26 @@ private fun AquaGlassPanelText(
                     .size(dotSize.dp)
                     .testTag("aqua-home-hero-location-dot"),
             )
+            val locationSlot = (locationRight - x(244f)).coerceAtLeast(1f)
+            // R3-13f: same em-budget fit for the address line, so a 25-character street address loses
+            // no characters instead of being ellipsised.
+            val locationEm = line.count { it.code > 0x2E80 } * 1.0 + line.count { it.code <= 0x2E80 } * 0.55
+            val locationEst =
+                (locationEm * AquaGlassType.heroLocation.fontSize.value * density.fontScale).toFloat()
+            val locationStyle = if (locationEst > locationSlot) {
+                AquaGlassType.heroLocation.copy(
+                    fontSize = AquaGlassType.heroLocation.fontSize *
+                        (locationSlot / locationEst).coerceIn(0.5f, 1f),
+                )
+            } else {
+                AquaGlassType.heroLocation
+            }
             BaselineText(
                 text = line,
-                style = AquaGlassType.heroLocation,
+                style = locationStyle,
                 baselineDp = y(1337f),
                 modifier = Modifier.offset(x(244f).dp, 0.dp),
-                widthDp = (locationRight - x(244f)).coerceAtLeast(1f),
+                widthDp = locationSlot,
                 testTag = "aqua-home-hero-metadata",
             )
         }

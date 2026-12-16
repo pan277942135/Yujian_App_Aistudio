@@ -98,6 +98,43 @@ internal fun drawAquaGlassPlan(
         dstH = srcH * fit
         dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f
         dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f
+
+        // R3-13e (V06): a contained photo leaves glass uncovered above and below. That band used to
+        // read as a solid dark teal stripe — the one thing the contract forbids for a low-coverage
+        // catch. The band is now the same photo, cover-scaled and blurred, under a frost wash, so the
+        // uncovered area melts into the frame instead of showing a colour block.
+        val cover = maxOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH)
+        val coverW = srcW * cover
+        val coverH = srcH * cover
+        val coverLeft = d.dstLeftPx + (d.dstWidthPx - coverW) / 2f
+        val coverTop = d.dstTopPx + (d.dstHeightPx - coverH) / 2f
+        val backdrop = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            isDither = true
+            alpha = 255
+            maskFilter = android.graphics.BlurMaskFilter(18f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.save()
+        canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
+        canvas.drawBitmap(
+            bitmap,
+            src,
+            Rect(
+                coverLeft.roundToInt(),
+                coverTop.roundToInt(),
+                (coverLeft + coverW).roundToInt(),
+                (coverTop + coverH).roundToInt(),
+            ),
+            backdrop,
+        )
+        // frost wash: lifts the blurred backdrop toward the glass tone so the seam never reads as a
+        // second photo pasted behind the first
+        val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x66EAF6F4
+        }
+        canvas.drawRect(
+            d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, wash,
+        )
+        canvas.restore()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     canvas.drawBitmap(

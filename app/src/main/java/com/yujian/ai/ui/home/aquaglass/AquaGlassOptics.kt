@@ -247,6 +247,10 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
     private val waveShader = RuntimeShader(waveSource)
     private val frameShader = RuntimeShader(frameSource)
     private val wavePaint = Paint().apply { shader = waveShader; isAntiAlias = true }
+
+    /** R3-13c: strength (0..255) of the program wave panel mixed over the frozen panel. */
+    private val waveOverlayAlpha = 140
+
     private val framePaint = Paint().apply { shader = frameShader; isAntiAlias = true }
 
     /**
@@ -378,6 +382,10 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
         // Compositing the program *over* the frozen base keeps the master highlight and adds the real
         // curved refraction on top, so the panel gains structure without losing the frozen look.
         wavePaint.blendMode = BlendMode.SRC_OVER
+        // R3-13c: full-strength compositing pushed hero_panel away from the master (SSIM 0.586 -> 0.571).
+        // The refraction structure is what must be visible, not the shader's own tone, so the program
+        // layer is mixed at about half strength on top of the frozen panel.
+        wavePaint.alpha = waveOverlayAlpha
         waveShader.setInputShader("uUnder", BitmapShader(input, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) return false
         if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) return false
