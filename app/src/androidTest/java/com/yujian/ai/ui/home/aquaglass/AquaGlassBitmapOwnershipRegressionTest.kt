@@ -9,8 +9,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -120,6 +122,83 @@ class AquaGlassBitmapOwnershipRegressionTest {
         cardWidthPx = width,
         cardHeightPx = height,
     )
+
+    // ---- R3-01: stale async results may not be committed ----------------------
+
+    @Test
+    fun slowRequestCannotPublishOverFastRequest() {
+        AquaGlassCardLayerCache.clear()
+        AquaGlassResourceGeneration.resetForTest()
+        val slowToken = newAquaGlassRenderToken()
+        val fastToken = newAquaGlassRenderToken()
+        val stale = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val fresh = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+        try {
+            // B (fast) commits first.
+            assertTrue(
+                AquaGlassCardLayerCache.putIfCurrent(
+                    fastToken, key("card-race", 3, 3), fresh, true, "SHADER", true,
+                ),
+            )
+            // A (slow) resolves afterwards. A is older than B, so it must be dropped.
+            val slowAccepted = AquaGlassCardLayerCache.putIfCurrent(
+                slowToken, key("card-race", 3, 3), stale, true, "SHADER", true,
+            )
+            assertFalse("an older request must not overwrite a newer frame", slowAccepted)
+            val stored = requireNotNull(AquaGlassCardLayerCache.get(key("card-race", 3, 3))).c1
+            val destination = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(destination).drawBitmap(stored, 0f, 0f, Paint())
+                assertEquals("the fast frame must survive", Color.GREEN, destination.getPixel(1, 1))
+            } finally {
+                destination.recycle()
+            }
+        } finally {
+            AquaGlassCardLayerCache.clear()
+            stale.recycle()
+            fresh.recycle()
+        }
+    }
+
+    @Test
+    fun lateCallbackAfterPageDestroyCannotPublish() {
+        AquaGlassCardLayerCache.clear()
+        AquaGlassResourceGeneration.resetForTest()
+        val token = newAquaGlassRenderToken()
+        val late = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        try {
+            // The page is destroyed and the low-memory hook fires while the job is still running.
+            AquaGlassFrozenStore.releaseForLowMemory()
+            val accepted = AquaGlassCardLayerCache.putIfCurrent(
+                token, key("card-late", 2, 2), late, true, "SHADER", true,
+            )
+            assertFalse("a callback that outlived its page must not publish", accepted)
+            assertNull(AquaGlassCardLayerCache.get(key("card-late", 2, 2)))
+        } finally {
+            AquaGlassCardLayerCache.clear()
+            late.recycle()
+        }
+    }
+
+    @Test
+    fun accountSwitchDropsThePreviousAccountsFrame() {
+        AquaGlassCardLayerCache.clear()
+        AquaGlassResourceGeneration.resetForTest()
+        val firstAccountKey = key("card-a", 3, 3)
+        val previous = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.YELLOW) }
+        try {
+            AquaGlassCardLayerCache.put(firstAccountKey, previous, true, "SHADER", true)
+            assertNotNull(AquaGlassCardLayerCache.get(firstAccountKey))
+            AquaGlassResourceGeneration.newSession("account_switch")
+            assertNull(
+                "the previous account's cached layer must not be reused",
+                AquaGlassCardLayerCache.get(firstAccountKey),
+            )
+        } finally {
+            AquaGlassCardLayerCache.clear()
+            previous.recycle()
+        }
+    }
 
     private fun drawAndAssert(source: Bitmap, destination: Bitmap) {
         assertFalse("retained Compose bitmap must stay valid", source.isRecycled)

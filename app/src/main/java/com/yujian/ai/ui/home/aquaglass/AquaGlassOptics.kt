@@ -52,10 +52,52 @@ internal data class OpticsLayerResult(
     val reason: String,
 )
 
+/**
+ * R3-01: weak registry of live background programs, so `releaseForLowMemory` can drop every B0
+ * reference in the process without the store having to know which composition created it.
+ *
+ * Weak references only — registering never keeps a program alive. Dropping B0 clears *our*
+ * reference; any shader or frame still sampling those pixels keeps them valid.
+ */
+internal object AquaGlassB0Registry {
+    private val programs = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<AquaGlassBackgroundProgram>>()
+
+    @RequiresApi(33)
+    fun register(program: AquaGlassBackgroundProgram) {
+        programs.removeAll { it.get() == null }
+        programs.add(java.lang.ref.WeakReference(program))
+    }
+
+    @RequiresApi(33)
+    fun releaseAll() {
+        val iterator = programs.iterator()
+        while (iterator.hasNext()) {
+            val live = iterator.next().get()
+            if (live == null) {
+                iterator.remove()
+            } else {
+                live.releaseB0()
+            }
+        }
+    }
+}
+
+
 @RequiresApi(33)
 internal class AquaGlassBackgroundProgram(source: String) {
     private val shader = RuntimeShader(source)
     private val paint = Paint().apply { isAntiAlias = false }
+
+    init {
+        // R3-01: register so the low-memory release can drop every live B0 reference without
+        // knowing which composable created it.
+        AquaGlassB0Registry.register(this)
+    }
+
+    companion object {
+        /** R3-01: process-level release of every live B0 snapshot (see [AquaGlassB0Registry]). */
+        fun releaseAllB0() = AquaGlassB0Registry.releaseAll()
+    }
 
     private fun bindMaps(maps: AquaGlassFrozenMaps): Boolean {
         val field = maps.fieldRgb ?: return false
@@ -105,6 +147,22 @@ internal class AquaGlassBackgroundProgram(source: String) {
         b0Shader = BitmapShader(created, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         b0W = width; b0H = height
         return created
+    }
+
+    /**
+     * R3-01: drop this pass's B0 references without recycling them.
+     *
+     * A `BitmapShader` or an in-flight Compose frame may still be sampling the previous snapshot, so
+     * the pixels stay valid until the last consumer releases them; only *our* reference is cleared
+     * so the next frame re-materialises B0 against the current resource generation.
+     */
+    internal fun releaseB0() {
+        b0 = null
+        b0Canvas = null
+        b0Shader = null
+        b0W = 0
+        b0H = 0
+        b0FrameId = -1L
     }
 
     /**

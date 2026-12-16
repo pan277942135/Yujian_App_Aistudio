@@ -184,7 +184,17 @@ internal fun AquaGlassHomeContent(
                 cardAspect = AquaGlassReference.HERO_RATIO,
             )
         }
-        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, inherited) {
+        // R3-02: the production layout consumes *measured* text sizes at the real fontScale. Same
+        // TextMeasurer instance as the drawing pass, so measurement and paint cannot disagree.
+        val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 32)
+        val textMetrics = remember(viewportWidthDp, density.fontScale, density.density, textMeasurer) {
+            measureAquaGlassTextMetrics(
+                measurer = textMeasurer,
+                density = density,
+                viewportWidthDp = viewportWidthDp,
+            )
+        }
+        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, inherited, textMetrics) {
             solveAquaGlassLayout(
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
@@ -197,7 +207,14 @@ internal fun AquaGlassHomeContent(
                 ),
                 inheritedHeroWidthDp = inherited.cardWidthDp,
                 inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
+                textMetrics = textMetrics,
             )
+        }
+        LaunchedEffect(layout.geometryEvidence?.geometryVersion) {
+            layout.geometryEvidence?.let { evidence ->
+                AquaGlassMetrics.recordGeometry(evidence)
+                AquaGlassEvidenceLog.recordGeometry(evidence)
+            }
         }
         AquaGlassBackdrop(
             maps = maps,

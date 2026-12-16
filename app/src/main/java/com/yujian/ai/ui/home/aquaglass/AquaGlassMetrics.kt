@@ -29,6 +29,12 @@ internal object AquaGlassMetrics {
     private val gpuReleased = AtomicLong(0)
     private val logs = CopyOnWriteArrayList<String>()
     private val lastFrameClockNanos = AtomicLong(-1)
+    private val geometry = java.util.concurrent.atomic.AtomicReference<AquaGlassGeometryEvidence?>(null)
+
+    /** R3-02: the last solved geometry (single source of truth for bounds/overflows/version). */
+    fun recordGeometry(evidence: AquaGlassGeometryEvidence) { geometry.set(evidence) }
+
+    fun geometryEvidence(): AquaGlassGeometryEvidence? = geometry.get()
 
     fun recordFirstFrame(elapsedMs: Long) {
         if (elapsedMs >= 0 && firstFrameMs.get() < 0) firstFrameMs.compareAndSet(-1, elapsedMs)
@@ -88,6 +94,8 @@ internal object AquaGlassMetrics {
         append(",\"frameSampleCount\":").append(logs.size)
         append(",\"bitmapBytesPeak\":").append(if (bitmapBytesPeak.get() < 0) "\"$NOT_MEASURED\"" else bitmapBytesPeak.get().toString())
         append(",\"gpuResourcesReleased\":").append(gpuReleased.get())
+        append(",\"geometryVersion\":\"").append(geometry.get()?.geometryVersion ?: NOT_MEASURED).append("\"")
+        append(",\"geometryPolicy\":\"").append(geometry.get()?.policy ?: NOT_MEASURED).append("\"")
         append("}")
     }
 
@@ -95,6 +103,57 @@ internal object AquaGlassMetrics {
     fun resetForTest() {
         firstFrameMs.set(-1); mapsDecodeMs.set(-1)
         cacheHits.set(0); cacheMisses.set(0); bitmapBytesPeak.set(-1); gpuReleased.set(0)
-        logs.clear(); lastFrameClockNanos.set(-1)
+        logs.clear(); lastFrameClockNanos.set(-1); geometry.set(null)
+    }
+}
+
+/**
+ * R3-02 evidence sink. Holds the solver's own record of every geometry it produced so an Evidence
+ * dump can prove which bounds, baselines and overflows the *production* solve returned — not a
+ * re-derived value computed later by the report.
+ */
+internal object AquaGlassEvidenceLog {
+    private val geometries = CopyOnWriteArrayList<String>()
+
+    fun recordGeometry(evidence: AquaGlassGeometryEvidence) {
+        val line = geometryJson(evidence)
+        geometries.add(line)
+        while (geometries.size > MAX_GEOMETRY_RECORDS) geometries.removeAt(0)
+        android.util.Log.i("AquaGlassGeometry", line)
+    }
+
+    fun geometryRecords(): List<String> = geometries.toList()
+
+    fun clearForTest() { geometries.clear() }
+
+    private const val MAX_GEOMETRY_RECORDS = 32
+
+    /** One flat JSON object per solve; strings kept verbatim so evidence files cite production. */
+    fun geometryJson(e: AquaGlassGeometryEvidence): String = buildString {
+        append("{\"geometryVersion\":\"").append(e.geometryVersion).append("\"")
+        append(",\"policy\":\"").append(e.policy).append("\"")
+        append(",\"viewportDp\":\"").append(e.viewportWidthDp).append('x').append(e.viewportHeightDp).append("\"")
+        append(",\"safeTopDp\":").append(e.safeTopDp)
+        append(",\"safeBottomDp\":").append(e.safeBottomDp)
+        append(",\"safeAreaCenterYDp\":").append(e.safeAreaCenterYDp)
+        append(",\"heroCenterYDp\":").append(e.heroCenterYDp)
+        append(",\"heroCenterOffsetDp\":").append(e.heroCenterOffsetDp)
+        append(",\"fontScale\":").append(e.fontScale)
+        append(",\"scrollRangeDp\":").append(e.scrollRangeDp)
+        append(",\"heroPagerGapDp\":").append(e.heroPagerGapDp)
+        append(",\"pagerCtaGapDp\":").append(e.pagerCtaGapDp)
+        append(",\"albumHeroGapDp\":").append(e.albumHeroGapDp)
+        append(",\"statBrandGapDp\":").append(e.statBrandGapDp)
+        append(",\"heroHeightOverflowDp\":").append(e.heroHeightOverflowDp)
+        append(",\"ctaOverflowDp\":").append(e.ctaOverflowDp)
+        append(",\"panelTextOverflowDp\":").append(e.panelTextOverflowDp)
+        append(",\"heroWidthFraction\":").append(e.heroWidthFraction)
+        append(",\"heroHeightFraction\":").append(e.heroHeightFraction)
+        append(",\"textMetricSource\":\"").append(e.textMetricSource).append("\"")
+        append(",\"bounds\":{")
+        append(e.bounds.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" })
+        append("},\"baselines\":{")
+        append(e.baselines.entries.joinToString(",") { "\"${it.key}\":${it.value}" })
+        append("}}")
     }
 }

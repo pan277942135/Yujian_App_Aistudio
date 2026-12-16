@@ -227,16 +227,24 @@ internal object AquaGlassFrozenStore {
     }
 
     /**
-     * R2-09 low-memory hook. Drops process-cache references after UI_HIDDEN. Compose may retain a
-     * previously loaded snapshot while its Activity is stopped, so shared bitmaps are never
+     * R2-09 / R3-01 low-memory hook. Drops process-cache references after UI_HIDDEN. Compose may
+     * retain a previously loaded snapshot while its Activity is stopped, so shared bitmaps are never
      * recycled here. A fresh composition can lazily decode a new set after the store reference drops.
+     *
+     * R3-01: the release also moves the resource generation forward, so any async job that started
+     * before the drop is now stale and may not commit its result, and every card-layer/cache key
+     * captured under the old generation becomes a miss instead of handing out dropped pixels.
      */
     @Synchronized
     fun releaseForLowMemory() {
         // R2-09E: clear the card-layer cache first (its copies are derived from the same
         // bitmaps), then drop the store. Both are re-created lazily on the next composition.
         AquaGlassCardLayerCache.clear()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            AquaGlassBackgroundProgram.releaseAllB0()
+        }
         release()
+        AquaGlassResourceGeneration.bump("low_memory_release")
         AquaGlassMetrics.recordGpuResourceRelease()
     }
 }

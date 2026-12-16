@@ -18,7 +18,14 @@ internal data class AquaGlassCardCacheKey(
     val density: Float,
     val cardWidthPx: Int,
     val cardHeightPx: Int,
+    /**
+     * R3-01: resource generation the entry was computed against. A low-memory bump moves the
+     * generation, so every older key becomes a miss instead of returning pixels that a release
+     * path already dropped.
+     */
+    val resourceGeneration: Long = 1L,
 )
+
 
 internal data class AquaGlassCacheStats(
     val hits: Int,
