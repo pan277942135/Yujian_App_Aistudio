@@ -12,7 +12,7 @@ import org.junit.Test
  * Hero card photo gate — frozen Data.md semantics (R1-06).
  *
  * The 80% number is the coverage of the EXIF-corrected, centre-fitted source photo over the
- * **complete card outline** (panel still counted in the denominator). It is *not* a subject-retention
+ * **complete rounded card** (panel still counted in the denominator). It is *not* a subject-retention
  * rate: subject retention and wave-panel occlusion are two independent保护 gates.
  */
 class AquaGlassPhotoPolicyTest {
@@ -128,11 +128,31 @@ class AquaGlassPhotoPolicyTest {
     }
 
     @Test
-    fun `coverage denominator is the full card outline not the media viewport`() {
+    fun `coverage uses the complete rounded card instead of the media viewport`() {
         val decision = decide(3000, 4000, bbox(0.1f, 0.1f, 0.9f, 0.9f))
-        // media coverage is slightly higher than card coverage because of the frozen 10 px inset
+        // Media coverage is higher because it excludes both the frozen inset and rounded corners.
         assertTrue(decision.coverageMedia > decision.coverageCard)
         assertTrue(decision.coverageCard > 0.85f)
+    }
+
+    @Test
+    fun `coverage clips fit photo pixels outside rounded card corners`() {
+        val rectangleCoverage = 90f * 90f / (100f * 100f - (4f - Math.PI.toFloat()) * 20f * 20f)
+        val actualCoverage = roundedCardCoverage(
+            photoWidthDp = 90f,
+            photoHeightDp = 90f,
+            cardWidthDp = 100f,
+            cardHeightDp = 100f,
+            cornerRadiusDp = 20f,
+        )
+
+        assertTrue("corner-clipped $actualCoverage, rectangle $rectangleCoverage", actualCoverage < rectangleCoverage)
+        assertTrue(actualCoverage > 0.83f)
+        assertEquals(
+            1f,
+            roundedCardCoverage(100f, 100f, 100f, 100f, 20f),
+            1e-6f,
+        )
     }
 
     @Test

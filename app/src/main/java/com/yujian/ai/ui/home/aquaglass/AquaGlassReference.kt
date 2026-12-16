@@ -136,7 +136,7 @@ internal object AquaGlassReference {
      * body. This is *protection*, not the 80% fill switch — the fill switch is [COVERAGE_FILL_THRESHOLD].
      */
     const val SUBJECT_RETENTION_THRESHOLD = 0.80f
-    /** Data.md: coverage = area(fit rect ∩ card outline) / area(card outline). */
+    /** Data.md: coverage = area(EXIF-corrected fit image ∩ rounded card) / area(rounded card). */
     const val COVERAGE_FILL_THRESHOLD = 0.80f
     /**
      * Share of the trusted subject that may sit under the wave panel before a full-bleed fill is

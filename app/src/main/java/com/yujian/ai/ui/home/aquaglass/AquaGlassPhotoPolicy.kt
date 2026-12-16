@@ -4,6 +4,11 @@ import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
 import com.yujian.ai.ui.imagery.FishPhotoCropPlan
 import com.yujian.ai.ui.imagery.FishPhotoCropPlanner
 import com.yujian.ai.ui.imagery.FishPhotoDisplayMode
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * KF00 Aqua Glass V2.2 photo gate for the hero card — restored to the frozen Data.md contract by
@@ -18,7 +23,8 @@ import com.yujian.ai.ui.imagery.FishPhotoDisplayMode
  *  - a photo with *no trusted subject* could still be forced full-bleed from coverage alone.
  *
  * Contract semantics kept here:
- *  - `coverage = area(Rfit ∩ F) / area(F)`, F = full card outline, panel not removed;
+ *  - `coverage = area(Rfit ∩ F) / area(F)`, F = the complete rounded card silhouette, panel not
+ *    removed;
  *  - `>= 0.80` → *attempt* a 100% safe fill, gated by subject safety and wave-panel occlusion;
  *  - `< 0.80` → keep the subject-first maximum safe scale, never force a fill;
  *  - no trusted subject / ambiguous multi-fish / version mismatch → conservative fit + band fusion;
@@ -29,7 +35,7 @@ internal enum class AquaGlassPhotoMode { FULL_BLEED, FIT_WITH_FROSTED_BANDS, NO_
 
 internal data class AquaGlassPhotoDecision(
     val mode: AquaGlassPhotoMode,
-    /** Data.md metric against the full card outline. */
+    /** Data.md metric against the complete rounded card silhouette. */
     val coverageCard: Float,
     /** Same fit share measured against the media viewport (diagnostic only, never a switch). */
     val coverageMedia: Float,
@@ -99,10 +105,22 @@ internal fun decideAquaGlassPhoto(
     val mediaW = (cardWidthDp - 2f * photoInsetDp).coerceAtLeast(1f)
     val mediaH = (cardHeightDp - 2f * photoInsetDp).coerceAtLeast(1f)
     val mediaAspect = mediaW / mediaH
-    val cardArea = cardWidthDp * cardHeightDp
-
     val mediaFit = FishPhotoCropPlanner.fitCoverage(sourceWidthPx, sourceHeightPx, mediaAspect)
-    val coverageCard = (mediaFit * mediaW * mediaH / cardArea).coerceIn(0f, 1f)
+    val sourceAspect = sourceWidthPx.toFloat() / sourceHeightPx.toFloat()
+    val (fitPhotoWidth, fitPhotoHeight) = if (sourceAspect >= mediaAspect) {
+        mediaW to (mediaW / sourceAspect)
+    } else {
+        (mediaH * sourceAspect) to mediaH
+    }
+    val cardCornerRadius = cardWidthDp * AquaGlassReference.HERO_CORNER_RADIUS_PX /
+        AquaGlassReference.HERO_W_PX
+    val coverageCard = roundedCardCoverage(
+        photoWidthDp = fitPhotoWidth,
+        photoHeightDp = fitPhotoHeight,
+        cardWidthDp = cardWidthDp,
+        cardHeightDp = cardHeightDp,
+        cornerRadiusDp = cardCornerRadius,
+    )
 
     // Same planner, same inputs as the inherited renderer — never a second crop solver.
     val plan = FishPhotoCropPlanner.plan(
@@ -208,6 +226,57 @@ internal fun decideAquaGlassPhoto(
         reason = reason,
         renderPlan = renderPlan,
     )
+}
+
+/**
+ * Area of a centre-fitted photo inside the card's actual rounded-rectangle silhouette.
+ *
+ * The rendered fit photo is centred in the symmetric media viewport, so its rectangle is centred
+ * in card coordinates as well. Rounded-corner loss is clipped from that photo rectangle and the
+ * denominator is the full rounded card area (the wave panel remains part of it).
+ */
+internal fun roundedCardCoverage(
+    photoWidthDp: Float,
+    photoHeightDp: Float,
+    cardWidthDp: Float,
+    cardHeightDp: Float,
+    cornerRadiusDp: Float,
+): Float {
+    if (photoWidthDp <= 0f || photoHeightDp <= 0f || cardWidthDp <= 0f || cardHeightDp <= 0f) return 0f
+
+    val cardWidth = cardWidthDp.toDouble()
+    val cardHeight = cardHeightDp.toDouble()
+    val radius = cornerRadiusDp.toDouble().coerceIn(0.0, min(cardWidth, cardHeight) / 2.0)
+    val roundedCardArea = cardWidth * cardHeight - (4.0 - PI) * radius * radius
+    if (roundedCardArea <= 0.0) return 0f
+
+    val photoWidth = min(photoWidthDp.toDouble(), cardWidth)
+    val photoHeight = min(photoHeightDp.toDouble(), cardHeight)
+    val cornerOverlapX = (photoWidth / 2.0 - (cardWidth / 2.0 - radius)).coerceIn(0.0, radius)
+    val cornerOverlapY = (photoHeight / 2.0 - (cardHeight / 2.0 - radius)).coerceIn(0.0, radius)
+    val squareCornerArea = cornerOverlapX * cornerOverlapY
+    val roundedCornerArea = quarterCircleIntersectionArea(radius, cornerOverlapX, cornerOverlapY)
+    val outsideRoundedCorners = (squareCornerArea - roundedCornerArea).coerceAtLeast(0.0)
+    val photoInsideCard = photoWidth * photoHeight - 4.0 * outsideRoundedCorners
+
+    return (photoInsideCard / roundedCardArea).toFloat().coerceIn(0f, 1f)
+}
+
+private fun quarterCircleIntersectionArea(radius: Double, width: Double, height: Double): Double {
+    if (radius <= 0.0 || width <= 0.0 || height <= 0.0) return 0.0
+    val xEnd = min(width, radius)
+    val yLimit = min(height, radius)
+    val xFlat = sqrt(max(0.0, radius * radius - yLimit * yLimit))
+    val flatArea = min(xEnd, xFlat) * yLimit
+    if (xEnd <= xFlat) return flatArea
+
+    fun primitive(x: Double): Double {
+        val boundedX = x.coerceIn(0.0, radius)
+        val root = sqrt(max(0.0, radius * radius - boundedX * boundedX))
+        return 0.5 * (boundedX * root + radius * radius * asin((boundedX / radius).coerceIn(-1.0, 1.0)))
+    }
+
+    return flatArea + primitive(xEnd) - primitive(xFlat)
 }
 
 /**
