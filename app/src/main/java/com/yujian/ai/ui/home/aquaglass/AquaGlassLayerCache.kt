@@ -24,6 +24,8 @@ internal data class AquaGlassCardCacheKey(
      * path already dropped.
      */
     val resourceGeneration: Long = 1L,
+    /** R3-04: the solved geometry version this C1 was composed for (R3-02 single geometry). */
+    val geometryVersion: String = "no-geometry",
 )
 
 

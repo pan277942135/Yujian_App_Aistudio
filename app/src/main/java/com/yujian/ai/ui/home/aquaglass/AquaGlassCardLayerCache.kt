@@ -106,6 +106,8 @@ internal object AquaGlassCardLayerCache {
         cardHeightPx: Int,
         /** R3-01: captured generation; pass the token's value for async work. */
         resourceGeneration: Long = AquaGlassResourceGeneration.current(),
+        /** R3-02/R3-04: the solved geometry version this layer belongs to. */
+        geometryVersion: String = "no-geometry",
     ): AquaGlassCardCacheKey = AquaGlassCardCacheKey(
         accountKey = accountKey,
         cardId = cardId,
@@ -120,6 +122,7 @@ internal object AquaGlassCardLayerCache {
         cardWidthPx = cardWidthPx,
         cardHeightPx = cardHeightPx,
         resourceGeneration = resourceGeneration,
+        geometryVersion = geometryVersion,
     )
 
     /** SHA-256 of the cache's photo identity string, independent of the render layer. */

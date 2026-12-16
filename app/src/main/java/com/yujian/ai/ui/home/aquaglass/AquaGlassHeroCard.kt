@@ -165,6 +165,9 @@ internal fun AquaGlassHeroCard(
     val cardLayerCacheKey = remember(
         accessToken, item.recordId, catch.id, catch.imageUrl, sourceSize, cardW, cardH,
         decision?.renderPlan?.planHash, maps.manifestFingerprint(),
+        // R3-04: the geometry version is part of the identity — a different solved layout means a
+        // different C1, even when the photo, plan and material are unchanged.
+        layout.geometryEvidence?.geometryVersion,
     ) {
         val size = sourceSize
         if (size == null) null else AquaGlassCardLayerCache.keyFor(
@@ -180,6 +183,7 @@ internal fun AquaGlassHeroCard(
             density = density.density,
             cardWidthPx = with(density) { cardW.dp.toPx() }.roundToInt(),
             cardHeightPx = with(density) { cardH.dp.toPx() }.roundToInt(),
+            geometryVersion = layout.geometryEvidence?.geometryVersion ?: "no-geometry",
         )
     }
     var cardLayerCacheHit by remember(item.recordId) { mutableStateOf(false) }

@@ -160,17 +160,14 @@ internal fun decideAquaGlassPhoto(
     val occlusionOk = coreOcclusion == null || coreOcclusion <= panelOcclusionLimit
     val retentionOk = retention != null && retention >= subjectRetentionThreshold
 
-    val mode = when {
-        // No trusted subject: the contract forbids forcing a fill we cannot prove safe.
-        !hasTrustedSubject -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-        // Trusted subject pushed mostly behind the wave panel is never an accepted fill.
-        !occlusionOk -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-        // Coverage >= 80% of the full card: attempt a 100% safe fill (subject must survive).
-        coverageCard >= coverageThreshold && plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL &&
-            retentionOk -> AquaGlassPhotoMode.FULL_BLEED
-        // Coverage < 80%: keep the subject-first maximum safe scale instead of forcing a fill.
-        else -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-    }
+    val mode = aquaGlassFillGate(
+        coverageCard = coverageCard,
+        coverageThreshold = coverageThreshold,
+        hasTrustedSubject = hasTrustedSubject,
+        occlusionOk = occlusionOk,
+        retentionOk = retentionOk,
+        safeFillPlanned = plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL,
+    )
     val reason = when {
         mode == AquaGlassPhotoMode.FULL_BLEED -> "COVERAGE_${"%.3f".format(coverageCard)}_SAFE_FILL"
         !hasTrustedSubject && subjectAmbiguous -> "SUBJECT_AMBIGUOUS_FIT"
@@ -367,3 +364,30 @@ internal const val KEY_PART_TIP_INSET_FRACTION = 0.20f
 
 internal const val HERO_CLEAR_PHOTO_TOP_PX = 652f
 internal const val HERO_CLEAR_PHOTO_BOTTOM_PX = 1193f
+
+/**
+ * R3-03: the single fill decision, extracted so the exact boundary can be tested at 0.799 / 0.800 /
+ * 0.801 with the *production* predicate instead of a re-implementation.
+ *
+ * `coverage >= threshold` is the frozen comparison: 0.800 clears the gate, 0.799 does not. Coverage
+ * alone is never permission to fill — a trusted subject, an acceptable key-part occlusion and a
+ * surviving subject are all required.
+ */
+internal fun aquaGlassFillGate(
+    coverageCard: Float,
+    coverageThreshold: Float,
+    hasTrustedSubject: Boolean,
+    occlusionOk: Boolean,
+    retentionOk: Boolean,
+    safeFillPlanned: Boolean,
+): AquaGlassPhotoMode = when {
+    // No trusted subject: the contract forbids forcing a fill we cannot prove safe.
+    !hasTrustedSubject -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+    // Trusted subject pushed mostly behind the wave panel is never an accepted fill.
+    !occlusionOk -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+    // Coverage >= 80% of the complete rounded card: attempt a 100% safe fill.
+    coverageCard >= coverageThreshold && safeFillPlanned && retentionOk -> AquaGlassPhotoMode.FULL_BLEED
+    // Coverage < 80%: keep the subject-first maximum safe scale instead of forcing a fill.
+    else -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+}
+

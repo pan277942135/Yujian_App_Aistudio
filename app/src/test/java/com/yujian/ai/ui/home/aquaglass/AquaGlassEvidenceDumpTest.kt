@@ -116,5 +116,91 @@ class AquaGlassEvidenceDumpTest {
         assertTrue(samples.isNotEmpty())
     }
 
+    /**
+     * R3-02: dumps the *measured-metric* matrix (8 viewports x 5 font scales) exactly as the
+     * production solver returns it: one geometryVersion per cell plus real bounds, baselines, gaps,
+     * overflows, insets and scroll range. The metric source is labelled `synthetic-cpu` on purpose —
+     * this is a CPU derivation, not a Compose measurement.
+     */
+    @Test
+    fun `dump r3 measured geometry matrix`() {
+        val sizes = listOf(
+            320f to 480f, 320f to 640f, 360f to 640f, 360f to 800f,
+            393f to 852f, 412f to 915f, 600f to 960f, 800f to 360f,
+        )
+        val scales = listOf(1.0f, 1.15f, 1.3f, 1.5f, 2.0f)
+        fun metrics(fontScale: Float): AquaGlassTextMetrics {
+            fun a(sp: Float) = sp * 0.912f * fontScale
+            fun d(sp: Float) = sp * 0.2645f * fontScale
+            return AquaGlassTextMetrics(
+                ctaLabelAscentDp = a(AquaGlassReference.CTA_LABEL_SP),
+                ctaLabelDescentDp = d(AquaGlassReference.CTA_LABEL_SP),
+                statNumberAscentDp = a(AquaGlassReference.STAT_NUMBER_SP),
+                statNumberDescentDp = d(AquaGlassReference.STAT_NUMBER_SP),
+                statLabelAscentDp = a(AquaGlassReference.STAT_LABEL_SP),
+                statLabelDescentDp = d(AquaGlassReference.STAT_LABEL_SP),
+                albumTitleAscentDp = a(AquaGlassReference.ALBUM_TITLE_SP),
+                albumTitleDescentDp = d(AquaGlassReference.ALBUM_TITLE_SP),
+                allEntryAscentDp = a(AquaGlassReference.ALBUM_ALL_SP),
+                allEntryDescentDp = d(AquaGlassReference.ALBUM_ALL_SP),
+                panelTextHeightsDp = emptyList(),
+                source = "synthetic-cpu:fs$fontScale",
+            )
+        }
+        val sb = StringBuilder()
+        sb.append("{\n  \"generated_by\": \"AquaGlassEvidenceDumpTest.dump r3 measured geometry matrix\",\n")
+        sb.append("  \"solver\": \"solveAquaGlassLayout\",\n")
+        sb.append("  \"layer\": \"CPU_DERIVATION\",\n")
+        sb.append("  \"note\": \"text metrics are the Noto line fractions applied to the frozen sp sizes; a Compose measurement is DEVICE_PENDING\",\n")
+        sb.append("  \"matrix\": [\n")
+        val rows = ArrayList<String>()
+        for ((w, h) in sizes) {
+            for (fs in scales) {
+                val l = solveAquaGlassLayout(
+                    viewportWidthDp = w,
+                    viewportHeightDp = h,
+                    safeTopDp = 30f,
+                    safeBottomDp = 16f,
+                    fontScale = fs,
+                    textMetrics = metrics(fs),
+                )
+                val e = requireNotNull(l.geometryEvidence) { "no evidence for ${w}x$h fs$fs" }
+                rows.add(AquaGlassEvidenceLog.geometryJson(e))
+            }
+        }
+        sb.append(rows.joinToString(",\n"))
+        sb.append("\n  ]\n}\n")
+        File(outDir, "geometry_r3.json").writeText(sb.toString())
+        assertTrue("the matrix must produce 40 cells", rows.size == 40)
+    }
+
+    /** R3-03: dumps the 0.799 / 0.800 / 0.801 boundary through the production gate. */
+    @Test
+    fun `dump r3 photo gate boundary`() {
+        val values = listOf(0.799f, 0.800f, 0.801f)
+        val sb = StringBuilder()
+        sb.append("{\n  \"generated_by\": \"AquaGlassEvidenceDumpTest.dump r3 photo gate boundary\",\n")
+        sb.append("  \"layer\": \"CPU_DERIVATION\",\n")
+        sb.append("  \"coverage_threshold\": ${AquaGlassReference.COVERAGE_FILL_THRESHOLD},\n")
+        sb.append("  \"panel_occlusion_limit\": ${AquaGlassReference.PANEL_OCCLUSION_LIMIT},\n")
+        sb.append("  \"cases\": [\n")
+        sb.append(
+            values.joinToString(",\n") { coverage ->
+                val mode = aquaGlassFillGate(
+                    coverageCard = coverage,
+                    coverageThreshold = AquaGlassReference.COVERAGE_FILL_THRESHOLD,
+                    hasTrustedSubject = true,
+                    occlusionOk = true,
+                    retentionOk = true,
+                    safeFillPlanned = true,
+                )
+                "    {\"coverage_card\": $coverage, \"mode\": \"$mode\"}"
+            },
+        )
+        sb.append("\n  ]\n}\n")
+        File(outDir, "photo_gate_r3.json").writeText(sb.toString())
+    }
+
     private fun f(value: Float): String = String.format(java.util.Locale.US, "%.4f", value)
+
 }
