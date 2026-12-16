@@ -13,10 +13,11 @@ MODULES = {
     "recognition-runtime": {"recognition-domain"},
     "waterlight-renderer": {"recognition-domain", "recognition-runtime"},
     "application-core": {"recognition-domain"},
-    "recognition-ui": {"application-core", "recognition-domain", "recognition-runtime", "waterlight-renderer"},
+    "magictouch-runtime": {"application-core"},
+    "recognition-ui": {"application-core", "recognition-domain", "recognition-runtime", "waterlight-renderer", "magictouch-runtime"},
     "recognition-result-components": {"application-core", "recognition-domain", "recognition-runtime", "recognition-ui"},
     "recognition-result-ui": {"application-core", "recognition-domain", "recognition-runtime", "recognition-ui", "recognition-result-components"},
-    "app": {"application-core", "recognition-domain", "recognition-runtime", "waterlight-renderer", "recognition-ui", "recognition-result-ui"},
+    "app": {"application-core", "recognition-domain", "recognition-runtime", "waterlight-renderer", "recognition-ui", "recognition-result-ui", "magictouch-runtime"},
 }
 BASELINE_TEST_SOURCE_COUNT = 144
 MOVED_RESOURCES = {

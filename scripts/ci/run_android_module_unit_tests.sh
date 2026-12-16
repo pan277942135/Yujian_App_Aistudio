@@ -21,6 +21,7 @@ module_tasks=(
   "recognition-ui|:recognition-ui:testDebugUnitTest"
   "recognition-result-components|:recognition-result-components:testDebugUnitTest"
   "recognition-result-ui|:recognition-result-ui:testDebugUnitTest"
+  "magictouch-runtime|:magictouch-runtime:testDebugUnitTest"
   "app|:app:testDebugUnitTest"
 )
 
