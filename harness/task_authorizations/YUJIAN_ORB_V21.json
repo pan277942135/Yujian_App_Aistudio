@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "task_id": "YUJIAN_ORB_V21",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "branch": "codex/yujian-orb-v21-final",
+  "source_main_sha": "5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756",
+  "contract": {
+    "path": "harness/task_contracts/YUJIAN_ORB_V21_FINAL.md",
+    "sha256": "384bfbc7b62739c6e4dc396471c8fe354dffb99452e012a73ef342707d481918",
+    "bytes": 35701
+  },
+  "authorization": {
+    "product_architecture_restructure": true,
+    "control_plane_minimum_exception": true,
+    "branch_product_development": true,
+    "tests_and_ci": true,
+    "commit_and_push_to_authorized_branch": true,
+    "force_push": false,
+    "automatic_merge_to_main": false,
+    "manual_review_before_product_merge": true
+  },
+  "admission": {
+    "task_id_exact": true,
+    "branch_exact": true,
+    "source_main_must_be_ancestor_of_candidate": true,
+    "current_origin_main_must_be_ancestor_of_candidate": true,
+    "clean_worktree_required": true,
+    "trusted_control_plane_paths_must_match_origin_main": [
+      "AGENTS.md",
+      "CONTROL_PLANE_CHANGE_SYNC.md",
+      "CONTROL_PLANE_REGISTRY.yaml",
+      "PROJECT_MASTER_STATE.yaml",
+      "WORK_EXECUTION_STATE.json",
+      "harness/build-log.md",
+      "scripts/validate_control_plane_registry.py",
+      "harness/task_authorizations/YUJIAN_ORB_V21.json",
+      "harness/task_contracts/YUJIAN_ORB_V21_FINAL.md",
+      "scripts/validate_control_plane_admission.py",
+      "scripts/validate_control_plane_sync.py",
+      "tests/test_control_plane_main_promotion.py",
+      "tests/test_control_plane_task_branch_admission.py",
+      "tools/work_execution_v2/delivery_guard.py",
+      "tools/work_execution_v2/test_delivery_guard.py",
+      ".github/workflows/control-plane-admission.yml"
+    ]
+  },
+  "review": {
+    "main_product_merge_requires_human_review": true,
+    "device_acceptance_required_after_software_closure": "HUAWEI_CMS-AL20_ANDROID_16"
+  }
+}

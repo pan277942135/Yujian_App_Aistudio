@@ -67,6 +67,37 @@ def canonical_identity(root: Path) -> tuple[str, str]:
     return repository, branch
 
 
+def authorized_task_branch(root: Path, task_id: str | None) -> dict[str, Any] | None:
+    """Resolve one task-scoped branch from Main's indexed authorization record."""
+    if not task_id:
+        return None
+    try:
+        registry = yaml.safe_load((root / "CONTROL_PLANE_REGISTRY.yaml").read_text(encoding="utf-8"))
+        entries = registry.get("admission", {}).get("authorized_task_branches", [])
+    except (OSError, AttributeError, yaml.YAMLError) as exc:
+        raise GuardError("CONTROL_PLANE_REGISTRY_UNAVAILABLE") from exc
+    if not isinstance(entries, list):
+        raise GuardError("AUTHORIZED_TASK_BRANCH_REGISTRY_INVALID")
+    matches = []
+    root_real = root.resolve()
+    for entry in entries:
+        path_value = entry.get("authorization_file") if isinstance(entry, dict) else entry
+        if not isinstance(path_value, str):
+            raise GuardError("AUTHORIZED_TASK_BRANCH_ENTRY_INVALID")
+        path = (root / path_value).resolve()
+        if not path.is_relative_to(root_real) or not path.is_file():
+            raise GuardError("TASK_AUTHORIZATION_FILE_UNAVAILABLE")
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise GuardError("TASK_AUTHORIZATION_FILE_INVALID") from exc
+        if record.get("task_id") == task_id:
+            matches.append(record)
+    if len(matches) != 1:
+        raise GuardError("TASK_ID_NOT_UNIQUELY_AUTHORIZED")
+    return matches[0]
+
+
 def record_repository(root: Path, metadata: dict[str, Any]) -> str:
     """Return a verified repository identity for evidence; label isolated fixtures."""
     value = metadata.get("repository")
@@ -553,11 +584,32 @@ def commit_stage(root: Path, checkpoint_root: Path, manifest: dict[str, Any]) ->
     return {"status": "COMMITTED_PENDING_STATE_ADMISSION_AND_PUSH", "commit_sha": commit_sha, "parent_sha": parent, "receipt": str(receipt_path), "test_report": str(report_path)}
 
 
-def _admission(root: Path) -> tuple[bool, str]:
-    script = root / "scripts/validate_control_plane_admission.py"
-    if not script.is_file():
-        return False, "ADMISSION_SCRIPT_MISSING"
-    result = _run(root, [sys.executable, str(script)], check=False, timeout=1800)
+def _admission(root: Path, task_id: str | None = None,
+               base_main_sha: str | None = None) -> tuple[bool, str]:
+    fetched = _run(
+        root,
+        ["git", "fetch", "origin", "refs/heads/main:refs/remotes/origin/main"],
+        check=False,
+        timeout=1800,
+    )
+    if fetched.returncode:
+        return False, "CURRENT_ORIGIN_MAIN_REFRESH_FAILED\n" + fetched.stderr + fetched.stdout
+    trusted = _run(
+        root,
+        ["git", "show", "origin/main:scripts/validate_control_plane_admission.py"],
+        check=False,
+    )
+    if trusted.returncode:
+        return False, "MAIN_ADMISSION_SCRIPT_UNAVAILABLE\n" + trusted.stderr + trusted.stdout
+    with tempfile.TemporaryDirectory(prefix="yujian-main-admission-") as tmp:
+        script = Path(tmp) / "validate_control_plane_admission.py"
+        script.write_text(trusted.stdout, encoding="utf-8")
+        args = [sys.executable, str(script), "--repo-root", str(root)]
+        if task_id:
+            args.extend(["--task-id", task_id])
+        if base_main_sha:
+            args.extend(["--base-main-sha", base_main_sha])
+        result = _run(root, args, check=False, timeout=1800)
     return result.returncode == 0, result.stdout + result.stderr
 
 
@@ -625,8 +677,14 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
         repository = authorized_repository
     if repository != authorized_repository and not (allow_local_fixture_remote and repository is None and authorized_repository is None):
         raise GuardError("REPOSITORY_IDENTITY_MISMATCH")
+    task_id = metadata.get("task_id")
+    task_authorization = None
     if branch != authorized_branch:
-        raise GuardError("NON_CANONICAL_TARGET_BRANCH")
+        task_authorization = authorized_task_branch(root, task_id)
+        if not task_authorization or branch != task_authorization.get("branch"):
+            raise GuardError("NON_CANONICAL_TARGET_BRANCH")
+        if metadata.get("base_main_sha") != task_authorization.get("source_main_sha"):
+            raise GuardError("TASK_BASE_MAIN_SHA_MISMATCH")
     remote_url = _git(root, "remote", "get-url", remote)
     if "github.com" in remote_url.casefold():
         if re.match(r"(?:ssh://)?git@github\.com[:/].+", remote_url, re.IGNORECASE):
@@ -645,11 +703,15 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
     if not test_status.startswith("PASS"):
         snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "test_result": metadata.get("test_result", "NOT_RECORDED")}, reason="TARGETED_TEST_NOT_PASS")
         return {"status": "TARGETED_TEST_NOT_PASS", "snapshot": str(snap)}
-    admission_ok, admission_output = _admission(root)
+    admission_ok, admission_output = _admission(
+        root,
+        task_id if task_authorization else None,
+        metadata.get("base_main_sha") if task_authorization else None,
+    )
     if not admission_ok:
         snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "admission_result": "FAIL", "test_result": metadata.get("test_result", "NOT_RECORDED")}, reason="CONTROL_PLANE_ADMISSION_BLOCKED")
         return {"status": "CONTROL_PLANE_ADMISSION_BLOCKED", "snapshot": str(snap), "admission": admission_output[-4000:]}
-    fetched = _run(root, ["git", "fetch", remote, "main", branch], check=False, timeout=1800)
+    fetched = _run(root, ["git", "fetch", remote, "main"], check=False, timeout=1800)
     if fetched.returncode:
         details = fetched.stderr + fetched.stdout
         reason = _classify_transport_failure(details)
@@ -658,18 +720,35 @@ def push_stage(root: Path, checkpoint_root: Path, metadata: dict[str, Any],
     try:
         remote_sha = _remote_sha(root, remote, branch)
     except GuardError as exc:
-        reason = _classify_transport_failure(str(exc))
-        snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "failure_classification": reason}, reason=reason)
-        return {"status": reason, "snapshot": str(snap), "details": _redact(str(exc))[-2000:]}
+        if task_authorization and str(exc).startswith("REMOTE_BRANCH_MISSING:"):
+            remote_sha = None
+        else:
+            reason = _classify_transport_failure(str(exc))
+            snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "failure_classification": reason}, reason=reason)
+            return {"status": reason, "snapshot": str(snap), "details": _redact(str(exc))[-2000:]}
     head = _git(root, "rev-parse", "HEAD")
+    if task_authorization:
+        source_main_sha = task_authorization.get("source_main_sha")
+        remote_main_sha = _remote_sha(root, remote, authorized_branch)
+        if not isinstance(source_main_sha, str) or not SHA40.fullmatch(source_main_sha):
+            snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "failure_classification": "TASK_SOURCE_MAIN_SHA_INVALID"}, reason="TASK_SOURCE_MAIN_SHA_INVALID")
+            return {"status": "TASK_SOURCE_MAIN_SHA_INVALID", "snapshot": str(snap)}
+        if not _is_ancestor(root, source_main_sha, head) or not _is_ancestor(root, remote_main_sha, head):
+            snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "remote_sha_override": remote_main_sha, "failure_classification": "TASK_BRANCH_STALE_OR_WRONG_BASE"}, reason="TASK_BRANCH_STALE_OR_WRONG_BASE")
+            return {"status": "TASK_BRANCH_STALE_OR_WRONG_BASE", "snapshot": str(snap), "remote_main_sha": remote_main_sha, "head_sha": head}
     if remote_sha == head:
         _refresh_pending_queue(checkpoint_root, root, branch, remote_sha, "ALREADY_AT_REMOTE_HEAD")
         return {"status": "ALREADY_AT_REMOTE_HEAD", "remote_sha": remote_sha}
-    if _is_ancestor(root, remote_sha, head):
+    if remote_sha is None:
+        relation = "NEW_AUTHORIZED_TASK_BRANCH"
+    elif _is_ancestor(root, remote_sha, head):
         relation = "FAST_FORWARD"
     elif _is_ancestor(root, head, remote_sha):
         _refresh_pending_queue(checkpoint_root, root, branch, remote_sha, "ALREADY_INCLUDED_BY_REMOTE")
         return {"status": "ALREADY_INCLUDED_BY_REMOTE", "head_sha": head, "remote_sha": remote_sha}
+    elif resume and task_authorization:
+        snap = snapshot(root, checkpoint_root, {**metadata, "skip_remote_lookup": True, "remote_sha_override": remote_sha, "failure_classification": "REMOTE_BRANCH_CONFLICT"}, reason="TASK_BRANCH_CONCURRENT_UPDATE_REQUIRES_MANUAL_SYNC")
+        return {"status": "REMOTE_BRANCH_CONFLICT", "reason": "task-scoped branches are never rewritten; fetch and merge the authorized branch head, rerun tests and admission, then retry", "snapshot": str(snap), "head_sha": head, "remote_sha": remote_sha}
     elif resume:
         reconciled = _reconcile_nonconflicting(root, remote_sha, checkpoint_root, metadata)
         if reconciled["status"] != "REBASED_NEEDS_TESTS_AND_ADMISSION":

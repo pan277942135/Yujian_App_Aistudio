@@ -73,6 +73,23 @@ class MainPromotionAdmissionTest(unittest.TestCase):
                           "PHASE_TASK_STATE_MACHINE", "UNIFIED_CONTRACT"], names)
         self.assertFalse(state_checked)
 
+    def test_exact_authorized_task_branch_runs_branch_gate_not_main_state(self):
+        branch = "codex/yujian-orb-v21-final"
+        with mock.patch.dict(os.environ, {
+            "GITHUB_EVENT_NAME": "push",
+            "YUJIAN_TASK_ID": "YUJIAN_ORB_V21",
+        }, clear=True), \
+             mock.patch.object(module, "branch_name", return_value=branch), \
+             mock.patch.object(module, "run", return_value=True) as gates, \
+             mock.patch.object(module, "validate_task_branch", return_value=(True, "TASK_BRANCH_ADMISSION=PASS")) as task_gate, \
+             mock.patch.object(module, "validate_main_owned_state") as state, \
+             mock.patch.object(sys, "argv", ["validator", "--no-fetch-main", "--task-id", "YUJIAN_ORB_V21"]):
+            rc = module.main()
+        self.assertEqual(0, rc)
+        self.assertEqual("YUJIAN_ORB_V21", task_gate.call_args.args[1])
+        self.assertIn("CONTROL_PLANE_SYNC", [call.args[0] for call in gates.call_args_list])
+        self.assertFalse(state.called)
+
     def test_real_main_state_presence_requires_both_files(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

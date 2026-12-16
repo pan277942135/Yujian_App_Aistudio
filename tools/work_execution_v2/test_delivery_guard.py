@@ -332,6 +332,66 @@ class PushTests(unittest.TestCase):
             with self.assertRaisesRegex(guard.GuardError, "GIT_REMOTE_USES_SSH"):
                 guard.push_stage(repo, Path(td) / "checkpoints", metadata)
 
+    def test_task_branch_requires_exact_authorization_and_base_main_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "harness/task_authorizations").mkdir(parents=True)
+            (root / "CONTROL_PLANE_REGISTRY.yaml").write_text(
+                "canonical_repository: pan277942135/Yujian_App_Aistudio\n"
+                "canonical_branch: main\n"
+                "admission:\n"
+                "  authorized_task_branches:\n"
+                "    - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json\n",
+                encoding="utf-8",
+            )
+            record = {
+                "task_id": "YUJIAN_ORB_V21",
+                "branch": "codex/yujian-orb-v21-final",
+                "source_main_sha": "5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756",
+            }
+            (root / "harness/task_authorizations/YUJIAN_ORB_V21.json").write_text(
+                json.dumps(record), encoding="utf-8",
+            )
+            self.assertEqual(record, guard.authorized_task_branch(root, "YUJIAN_ORB_V21"))
+            with self.assertRaisesRegex(guard.GuardError, "TASK_ID_NOT_UNIQUELY_AUTHORIZED"):
+                guard.authorized_task_branch(root, "OTHER_TASK")
+            self.assertIsNone(guard.authorized_task_branch(root, None))
+
+    def test_admission_executes_the_main_owned_validator(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            remote = base / "remote.git"
+            seed = base / "seed"
+            work = base / "work"
+            init_repo(remote, bare=True)
+            init_repo(seed)
+            trusted_script = (
+                "import argparse\n"
+                "parser = argparse.ArgumentParser()\n"
+                "parser.add_argument('--repo-root')\n"
+                "parser.add_argument('--task-id')\n"
+                "parser.add_argument('--base-main-sha')\n"
+                "args = parser.parse_args()\n"
+                "print('TRUSTED_MAIN_ADMISSION ' + args.repo_root)\n"
+            )
+            commit_file(seed, "scripts/validate_control_plane_admission.py", trusted_script, "trusted admission")
+            run(seed, "remote", "add", "origin", str(remote))
+            run(seed, "push", "origin", "main:main")
+            run(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+            run(base, "clone", str(remote), str(work))
+            run(work, "config", "user.name", "Delivery Guard Test")
+            run(work, "config", "user.email", "delivery-guard@example.invalid")
+            run(work, "checkout", "-b", "codex/yujian-orb-v21-final")
+            (work / "scripts/validate_control_plane_admission.py").write_text(
+                "raise RuntimeError('UNTRUSTED CANDIDATE VALIDATOR RAN')\n", encoding="utf-8",
+            )
+
+            ok, output = guard._admission(work, "YUJIAN_ORB_V21", "5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756")
+
+            self.assertTrue(ok, output)
+            self.assertIn("TRUSTED_MAIN_ADMISSION", output)
+            self.assertNotIn("UNTRUSTED CANDIDATE VALIDATOR RAN", output)
+
 
 class ClassificationTests(unittest.TestCase):
     def test_transport_failure_classes_are_distinct(self) -> None:

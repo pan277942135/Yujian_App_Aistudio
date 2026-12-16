@@ -1,13 +1,20 @@
 name: control-plane-admission
-# Product and control-plane Work are maintained directly on Main.
+# Control-plane Work remains Main-owned; the one task-scoped branch exception is checked by the trusted Main policy.
 
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, codex/yujian-orb-v21-final]
   workflow_dispatch:
+    inputs:
+      task_id:
+        description: Authorized task ID for an exact task branch
+        required: false
+        type: choice
+        options:
+          - YUJIAN_ORB_V21
   merge_group:
     types: [checks_requested]
 
@@ -21,6 +28,10 @@ permissions:
 jobs:
   control-plane-admission:
     runs-on: ubuntu-latest
+    env:
+      YUJIAN_BASE_MAIN_SHA: 5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756
+      YUJIAN_EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      YUJIAN_REQUESTED_TASK_ID: ${{ inputs.task_id || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -32,9 +43,29 @@ jobs:
           python-version: "3.12"
       - name: Install YAML dependency
         run: python -m pip install PyYAML
-      - name: Single control-plane admission
-        run: python scripts/validate_control_plane_admission.py
+      - name: Bind exact task ID to the registered branch
+        shell: bash
+        run: |
+          candidate_branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          if [[ "$candidate_branch" == "codex/yujian-orb-v21-final" ]]; then
+            if [[ -n "$YUJIAN_REQUESTED_TASK_ID" && "$YUJIAN_REQUESTED_TASK_ID" != "YUJIAN_ORB_V21" ]]; then
+              echo "workflow task ID does not match the registered branch" >&2
+              exit 1
+            fi
+            echo "YUJIAN_TASK_ID=YUJIAN_ORB_V21" >> "$GITHUB_ENV"
+          elif [[ -n "$YUJIAN_REQUESTED_TASK_ID" ]]; then
+            echo "YUJIAN_TASK_ID=$YUJIAN_REQUESTED_TASK_ID" >> "$GITHUB_ENV"
+          fi
+      - name: Run Main-owned control-plane admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          git show origin/main:scripts/validate_control_plane_admission.py > "$RUNNER_TEMP/validate_control_plane_admission.py"
+          python "$RUNNER_TEMP/validate_control_plane_admission.py" --repo-root "$GITHUB_WORKSPACE" --task-id "${YUJIAN_TASK_ID:-}" --base-main-sha "$YUJIAN_BASE_MAIN_SHA" --head-sha "$YUJIAN_EXPECTED_HEAD_SHA"
       - name: Canonical main promotion admission regression
         run: python -m unittest discover -s tests -p 'test_control_plane_main_promotion.py' -v
+      - name: Task-branch admission regression
+        run: python -m unittest discover -s tests -p 'test_control_plane_task_branch_admission.py' -v
       - name: Work checkpoint and contract alias regression
         run: python -m unittest discover -s tests -p 'test_work_execution_state_provenance.py' -v

@@ -7,8 +7,8 @@ Keep task design, product design authority, execution contracts, evidence gates 
 Every Work starts with `CONTROL_PLANE_REGISTRY.yaml`. No alternate task list, design task file, chat instruction, PR-local plan or branch-local registry may become an execution authority.
 
 ## Main-first rule
-Task/design/control-plane changes and product implementation changes are committed directly to `main`.
-Product branches are read-only historical sources; new Work and state checkpoints are committed on `main`. The Main-owned Project/Work state remains the single live execution record.
+Task/design/control-plane changes are committed directly to `main`. Product implementation work is Main-only by default. The sole exception is a task ID and exact branch explicitly listed in the Main-owned registry and authorization record; that exception cannot authorize other tasks or branches. Main remains the only control-plane authority, and product changes are never merged automatically.
+The canonical Main Project/Work state remains authoritative. An authorized branch may carry only its task-scoped source and CI evidence; it cannot edit Main-owned state or trusted admission tools.
 
 ## Required propagation
 For every material task or design change, update the affected authoritative source(s) and then synchronize:
@@ -23,13 +23,13 @@ The change is incomplete until all affected references validate.
 
 ## Main admission
 Before Work executes:
-1. Work from the repository's `main` branch in a preserved or isolated worktree.
+1. Work from the repository's `main` branch in a preserved or isolated worktree, unless the exact task-and-branch exception is active in the canonical registry.
 2. Resolve `CONTROL_PLANE_REGISTRY.yaml` and all six registered authorities.
 3. Run `scripts/validate_control_plane_admission.py` on the exact Main checkout.
 4. Require static Control Plane, Project Master State, Work state, and source/checkpoint provenance validation to pass.
 5. Commit the scoped change to Main, then update state and evidence in a separate Main checkpoint when necessary.
 
-Any non-canonical branch is a read-only source. No task, implementation, evidence, or state update is made there.
+Any non-canonical branch without an exact current authorization record is read-only. An authorized task branch must bind its source Main SHA, task ID, exact branch, and exact HEAD; it must contain the latest `origin/main` before admission, have a clean worktree, and preserve the trusted control-plane files. No other task, implementation, or Main-owned state update is made there.
 
 ## Main-owned dynamic state
 - `PROJECT_MASTER_STATE.yaml`
@@ -41,6 +41,7 @@ Dynamic state references the exact canonical control-plane revision and the sour
 
 ## Forbidden
 - independent branch or PR task plans becoming authoritative;
+- broad branch write access or borrowing a task-scoped branch exception;
 - modifying Feature Matrix/Phase Task/Unified Contract to create a branch-specific interpretation;
 - design authority changes that are not reflected in downstream task/contract/gate bindings;
 - declaring PASS while control-plane sync is stale;
@@ -53,7 +54,8 @@ A task/design change is complete only when:
 - validators pass;
 - branch admission passes;
 - the exact resulting main control-plane commit is recorded;
-- product Work then executes against that synchronized control-plane revision.
+- authorized product Work then executes against that synchronized control-plane revision;
+- Main product code remains subject to human review and is never auto-merged.
 
 
 ## Static / Dynamic Boundary V1.1
@@ -63,7 +65,7 @@ Static on main: registry, Feature Matrix, Phase/Task Machine, Unified Contract, 
 
 Dynamic on main: PROJECT_MASTER_STATE.yaml, generic WORK_EXECUTION_STATE.json, checkpoints, CI/runtime observations, evidence manifests, APK provenance and next action.
 
-A Work status change updates the Main-owned state and checkpoint. A task/design/contract/gate/recovery rule change requires a Control Plane change on main first, validation, and a fresh Main admission before dependent Work.
+A Mainline Work status change updates the Main-owned state and checkpoint. A task/design/contract/gate/recovery rule change requires a Control Plane change on main first, validation, and a fresh Main admission before dependent Work. A task-scoped branch exception records its branch-local source/CI facts against the Main authorization and does not replace or update the canonical Main Work state.
 
 
 ## Code merge and release separation V1.2

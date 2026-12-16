@@ -16,7 +16,7 @@
 4. Keep `source_sha`, `base_sha`, `control_plane_revision`, and `current_work.exact_head` on real Aistudio commits. A checkpoint must not cite the commit that contains that checkpoint as its own `source_sha`.
 5. For a control-plane change, commit the localized static authorities first, then make a state-only checkpoint that cites the actual static revision and source commit. Run admission again on the exact resulting `main` head.
 
-Product work is Mainline-only. Do not force push, rewrite history, merge unrelated histories, or disable a validator. Commit authorized changes only after the exact-source gates pass.
+Product work is Mainline-only by default. The only branch exception is an exact task and branch listed in `CONTROL_PLANE_REGISTRY.yaml` and backed by its Main-owned authorization record. That exception is limited to the recorded task scope and source Main SHA; the current `origin/main` must remain an ancestor of the candidate head, and the branch must not change the trusted control-plane files. Do not force push, rewrite history, merge unrelated histories, enable automatic Main merges, or disable a validator. Commit authorized changes only after the exact-source gates pass.
 
 ## Source and product boundaries
 

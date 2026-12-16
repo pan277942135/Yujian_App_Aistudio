@@ -12,8 +12,8 @@ purpose: Single Aistudio Work entrypoint for Main-owned project state, feature s
   evidence gates and bounded recovery.
 source_of_truth_rule: This repository main is the sole Aistudio Work/control-plane authority. External repositories
   provide static design, contract and test-standard references only.
-product_branch_rule: main is the only writable Aistudio product-development line; other branches are read-only history
-  and must not receive Work commits.
+product_branch_rule: Main-only by default; only an exact task ID and branch listed under admission.authorized_task_branches
+  and its Main-owned authorization record may receive scoped product Work. All other branches remain read-only.
 write_rule: This file only indexes authorities, versions, routing metadata and synchronization policy. It never
   stores Work progress.
 startup:
@@ -133,6 +133,8 @@ canonical_static_control_plane:
   - harness/task_contracts/YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3.md
   - harness/task_contracts/YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4.md
   - harness/task_contracts/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1.md
+  - harness/task_contracts/YUJIAN_ORB_V21_FINAL.md
+  - harness/task_authorizations/YUJIAN_ORB_V21.json
   - harness/task_contracts/YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1.md
   - harness/UNIFIED_CONTRACT_SCHEMA_V1.md
   - harness/CONTRACT_RESOLUTION_PROTOCOL.md
@@ -148,6 +150,8 @@ canonical_static_control_plane:
   - scripts/validate_control_plane_sync.py
   - scripts/validate_work_execution_state.py
   - scripts/validate_control_plane_admission.py
+  - tests/test_control_plane_main_promotion.py
+  - tests/test_control_plane_task_branch_admission.py
   - scripts/run_android_runtime_gate.sh
   - scripts/run_recognition_frozen_emulator_gate.sh
   - design/README.md
@@ -161,6 +165,7 @@ canonical_static_control_plane:
   - scripts/design/validate_responsive_page_freeze_checklist.py
   - scripts/verify_private_visual_references.py
   - tools/work_execution_v2/delivery_guard.py
+  - tools/work_execution_v2/test_delivery_guard.py
   - tools/work_execution_v2/work_control.py
   - tools/work_execution_v2/test_work_control.py
   - .github/workflows/control-plane-admission.yml
@@ -194,6 +199,10 @@ mainline_commit_gate:
 admission:
   script: scripts/validate_control_plane_admission.py
   product_work: MAIN_ONLY + STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
+  authorized_task_branches:
+  - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json
+  default_product_branch_policy: MAIN_ONLY
+  task_branch_policy: EXACT_TASK_ID + EXACT_BRANCH + SOURCE_MAIN_ANCESTOR + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
   control_plane_change: STATIC_CONTROL_PLANE_ONLY
   canonical_main: STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
   refresh_main_before_check: true
