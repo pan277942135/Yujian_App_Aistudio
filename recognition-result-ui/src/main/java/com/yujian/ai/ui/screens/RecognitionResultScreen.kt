@@ -66,7 +66,6 @@ import com.yujian.ai.ai.ProductionRecognitionResult
 import com.yujian.ai.ai.FishInputStatus
 import com.yujian.ai.ai.recognitionRequiresDiscardConfirmation
 import com.yujian.ai.ai.subject.FishSubjectResult
-import com.yujian.ai.ai.subject.SubjectModelState
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.ui.recognition.reveal.RecognitionGeometryTrustState
 import com.yujian.ai.ui.recognition.reveal.RecognitionResultSnapshot
@@ -158,8 +157,6 @@ fun RecognitionResultScreen(
     prediction: RecognitionPrediction,
     productionResult: ProductionRecognitionResult? = null,
     subjectResult: FishSubjectResult = FishSubjectResult(SubjectStatus.IDLE),
-    subjectModelState: SubjectModelState = SubjectModelState(),
-    onPrepareSubjectModel: () -> Unit = {},
     onGenerateSubject: () -> Unit = {},
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -386,7 +383,7 @@ fun RecognitionResultScreen(
             requestedSaveDestination = null
         }
     }
-    // Production handoffs carry the one completed Classifier × SlimSAM decision.
+    // Production handoffs carry the one completed Classifier × MagicTouch decision.
     // Older isolated Result previews without that field keep their existing preview behavior.
     val revealRuntime = RecognitionResultRevealCoordinator(
         RecognitionResultRevealCoordinatorInput(

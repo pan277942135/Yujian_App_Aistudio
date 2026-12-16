@@ -40,7 +40,7 @@ object RecognitionResultProductionEvidenceWriter {
         currentStage: String,
         failureCode: String,
         classifierStatus: String,
-        slimSamStatus: String,
+        magicTouchStatus: String,
         maskTrusted: Boolean,
         fishPathStatus: String,
     ) {
@@ -57,7 +57,7 @@ object RecognitionResultProductionEvidenceWriter {
             .put("failureCode", failureCode)
             .put("failureTimestamp", SystemClock.elapsedRealtime())
             .put("classifierStatus", classifierStatus)
-            .put("slimSamStatus", slimSamStatus)
+            .put("magicTouchStatus", magicTouchStatus)
             .put("maskTrusted", maskTrusted)
             .put("fishPathStatus", fishPathStatus))
     }
@@ -219,7 +219,7 @@ object RecognitionResultProductionEvidenceWriter {
             .put("expectedSpeciesKey", "yellow_catfish")
             .put("speciesConfidence", snapshot.prediction.top1.confidence.toDouble())
             .put("revealEligibility", snapshot.revealEligibility.name)
-            .put("slimSamReady", subject.status.name == "READY" && subject.maskSha256.isNotBlank())
+            .put("magicTouchReady", subject.status.name == "READY" && subject.maskSha256.isNotBlank())
             .put("maskQualityGood", subject.quality?.name == "GOOD" && geometry?.quality?.name == "GOOD")
             .put("maskGeometryMapsToOriginalPhoto", geometryPass)
             .put("pathLedgerSnapshotPresent", pathPass)
@@ -247,7 +247,7 @@ object RecognitionResultProductionEvidenceWriter {
             "T04_DETECTOR" to (snapshot.productionResult.ready to "model_release_contract.json"),
             "T05_CLASSIFIER" to ((snapshot.prediction.top1.speciesKey == "yellow_catfish" &&
                 snapshot.prediction.top1.confidence >= .55f) to "result_handoff_trace.json"),
-            "T06_SLIMSAM" to ((subject.status.name == "READY" && subject.quality?.name == "GOOD") to "path_identity_trace.json"),
+            "T06_MAGIC_TOUCH" to ((subject.status.name == "READY" && subject.quality?.name == "GOOD") to "path_identity_trace.json"),
             "T07_MASK_GEOMETRY" to (geometryPass to "result_stability_report.json"),
             "T08_PATH_LEDGER" to (pathPass to "path_identity_trace.json"),
             "T09_RETURN" to ((returnEvent != null && pathPass) to "return_event_trace.json"),

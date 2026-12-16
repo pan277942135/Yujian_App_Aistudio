@@ -67,11 +67,14 @@ data class RecognitionSubjectGeometrySnapshot(
     val maskSize: Int,
     val expectedMaskSize: Int,
     val contourSourceSpace: String = "SEGMENTATION_ROI_NORMALIZED",
-    /** SlimSAM bitmap generation identity retained with the normalized contour. */
+    /** MagicTouch bitmap generation identity retained with the normalized contour. */
     val maskVersion: Long = 0L,
     /** SHA-256 of the exact cleaned transparent PNG from which this contour was derived. */
     val maskSha256: String = "",
     val photoIdentity: PhotoIdentity? = null,
+    /** Content hash of the contour carried from the true Mask adapter. */
+    val contourContentHash: String = "",
+    val runtimeGeneration: Long = 0L,
 )
 
 data class RecognitionProcessingPhotoSnapshot(
@@ -107,7 +110,7 @@ data class RecognitionRevealHandoff(
     val subjectRoiInSource: NormalizedSourceRect?,
     val subjectAnchorNormalizedSource: DisplayPoint?,
     val contourSourceSpace: String,
-    /** Present only when the trusted contour is bound to an emitted SlimSAM mask file. */
+    /** Present only when the trusted contour is bound to an emitted MagicTouch mask file. */
     val maskSha256: String = "",
     val geometryTrustState: RecognitionGeometryTrustState,
     val processingPhotoViewportBounds: RecognitionRevealWindowRect?,
@@ -120,7 +123,7 @@ data class RecognitionRevealHandoff(
     val processingPhotoCornerRadiusPx: Float = 0f,
     val processingOrbCenterInWindow: DisplayPoint? = null,
     val processingOrbCoreDiameterPx: Float = 0f,
-    /** Final Classifier × SlimSAM decision captured before production Result navigation. */
+    /** Final Classifier × MagicTouch decision captured before production Result navigation. */
     val revealDecision: RecognitionRevealDecisionState? = null,
     val maskVersion: Long = 0L,
     val contactPointGeometryVersion: Long = 0L,

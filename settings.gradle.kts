@@ -22,5 +22,6 @@ include(
     ":recognition-ui",
     ":recognition-result-components",
     ":recognition-result-ui",
+    ":magictouch-runtime",
     ":app",
 )

@@ -31,6 +31,12 @@ import org.json.JSONObject
 internal class OrbGlyphGlyphMaskPrewarmCache(
     private val species: List<DemoSpeciesCatalog.DemoSpecies> = DemoSpeciesCatalog.SPECIES,
     private val maxCachedMasks: Int = DEFAULT_MAX_CACHED_MASKS,
+    /** Production builds masks with [OrbGlyphTextMaskFactory.createMask]; tests inject a fake. */
+    private val maskFactory: (String, AssetManager?, List<VisualGlyphStroke>?) -> OrbGlyphTextMaskFactory.GlyphMask =
+        { text, assets, strokes ->
+            checkNotNull(assets) { "GLYPH_CACHE_ASSETS_MISSING" }
+            OrbGlyphTextMaskFactory.createMask(text, assets, strokes)
+        },
 ) {
     enum class State { NOT_PREWARMED, BUILDING, CACHED, CONSUMED, FAILED }
 
@@ -73,7 +79,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
      * @return true when this call actually started the prewarm, false when it was already started.
      */
     fun prewarmAll(
-        assets: AssetManager,
+        assets: AssetManager?,
         authoredStrokes: List<VisualGlyphStroke>?,
         executor: ExecutorService,
     ): Boolean {
@@ -111,7 +117,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
     /** Rebuilds one species in the background after an attempt consumed it. */
     fun requestRefill(
         speciesKey: String,
-        assets: AssetManager,
+        assets: AssetManager?,
         authoredStrokes: List<VisualGlyphStroke>?,
         executor: ExecutorService,
     ): Boolean {
@@ -128,7 +134,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
 
     private fun submitBuild(
         target: DemoSpeciesCatalog.DemoSpecies,
-        assets: AssetManager,
+        assets: AssetManager?,
         authoredStrokes: List<VisualGlyphStroke>?,
         executor: ExecutorService,
         isRefill: Boolean,
@@ -147,7 +153,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
                 try {
                     val startedAt = System.nanoTime()
                     val result = runCatching {
-                        OrbGlyphTextMaskFactory.createMask(target.displayNameZh, assets, strokes)
+                        maskFactory(target.displayNameZh, assets, strokes)
                     }
                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
                     synchronized(lock) {

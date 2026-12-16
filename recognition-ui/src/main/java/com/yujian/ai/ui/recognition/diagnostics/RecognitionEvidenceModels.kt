@@ -74,7 +74,7 @@ internal fun RecognitionSceneStageEvent.toEvidencePayload(): Map<String, Any?> =
 internal fun RecognitionSceneModelGates.toJsonObject(): JSONObject = JSONObject()
     .put("detector", detector.name)
     .put("classifier", classifier.name)
-    .put("slimSam", slimSam.name)
+    .put("magicTouch", magicTouch.name)
     .put("mask", mask.name)
     .put("geometry", geometry.name)
     .put("runState", runState.name)

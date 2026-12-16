@@ -2,23 +2,52 @@ package com.yujian.ai
 
 import android.app.Application
 import android.content.ComponentCallbacks2
-import android.os.SystemClock
-import com.yujian.ai.ai.subject.SlimSamRuntimeManager
 import com.yujian.ai.diagnostics.StartupCrashReporter
 import com.yujian.ai.ui.designsystem.lakeglass.releaseLakeGlassAssetCache
 import com.yujian.ai.network.DebugHttpTrust
+import com.yujian.ai.magictouch.runtime.MagicTouchRuntimeManager
+import com.yujian.ai.magictouch.runtime.MagicTouchModelReadiness
+import com.yujian.ai.ai.FishRecognitionPipeline
+import com.example.waterworld.host.WaterWorldProductionPreloader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class YujianApplication : Application() {
-    lateinit var slimSamRuntimeManager: SlimSamRuntimeManager
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    lateinit var magicTouchRuntimeManager: MagicTouchRuntimeManager
+        private set
+    lateinit var recognitionPipeline: FishRecognitionPipeline
         private set
 
     override fun onCreate() {
-        val appCreateStartedAtNs = SystemClock.elapsedRealtimeNanos()
         super.onCreate()
         DebugHttpTrust.installIfDebug()
         StartupCrashReporter.install(this)
-        slimSamRuntimeManager = SlimSamRuntimeManager(this)
-        slimSamRuntimeManager.startPreload(appCreateStartedAtNs)
+        magicTouchRuntimeManager = MagicTouchRuntimeManager(this)
+        recognitionPipeline = FishRecognitionPipeline(this)
+        magicTouchRuntimeManager.startPreload()
+        applicationScope.launch {
+            magicTouchRuntimeManager.state.first { snapshot ->
+                snapshot.readiness in setOf(
+                    MagicTouchModelReadiness.WARM_READY,
+                    MagicTouchModelReadiness.FAILED,
+                    MagicTouchModelReadiness.RELEASED,
+                )
+            }
+            recognitionPipeline.startPrewarm(applicationScope)
+            recognitionPipeline.prewarmStateFlow.first { state ->
+                state in setOf(
+                    FishRecognitionPipeline.PrewarmState.WARM_READY,
+                    FishRecognitionPipeline.PrewarmState.FAILED,
+                    FishRecognitionPipeline.PrewarmState.RELEASED,
+                )
+            }
+            WaterWorldProductionPreloader.startPreload(this@YujianApplication)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -26,6 +55,18 @@ class YujianApplication : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             releaseLakeGlassAssetCache()
         }
-        if (::slimSamRuntimeManager.isInitialized) slimSamRuntimeManager.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE && ::magicTouchRuntimeManager.isInitialized) {
+            applicationScope.launch {
+                magicTouchRuntimeManager.releaseBestEffort()
+                if (::recognitionPipeline.isInitialized) recognitionPipeline.releaseForMemoryPressure()
+            }
+        }
+    }
+
+    override fun onTerminate() {
+        if (::magicTouchRuntimeManager.isInitialized) magicTouchRuntimeManager.releaseBestEffort()
+        if (::recognitionPipeline.isInitialized) recognitionPipeline.close()
+        applicationScope.cancel()
+        super.onTerminate()
     }
 }

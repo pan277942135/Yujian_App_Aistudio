@@ -9,7 +9,7 @@ import org.junit.Test
 class RecognitionControllerFailureStateTest {
 
     @Test
-    fun blockingGateFailureSetsFailedAndRecordsFailureCodeUntilReset() {
+    fun softRenderTimeoutIsStageLocalAndDoesNotTerminateTheAttempt() {
         val controller = RecognitionSceneAnimationController()
         val identity = RecognitionSceneIdentity(
             sessionId = "sess-1",
@@ -27,9 +27,13 @@ class RecognitionControllerFailureStateTest {
             failureCode = "RELEASE_RENDER_TIMEOUT",
             nowMs = 2_500L,
         )
-        assertTrue(accepted)
-        assertTrue(controller.isFailed())
+        assertFalse(accepted)
+        assertFalse(controller.isFailed())
         assertEquals("RELEASE_RENDER_TIMEOUT", controller.lastGateFailureCode())
+        assertEquals(
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            controller.stageOutcome(RecognitionSceneStage.ORB_RELEASE),
+        )
 
         // Observational evidence-only gate failure must not overwrite or fail a fresh session.
         controller.beginNewSession(identity.copy(attemptId = "att-2"), debugBuild = false, nowMs = 3_000L)
@@ -44,6 +48,38 @@ class RecognitionControllerFailureStateTest {
         assertFalse(observational)
         assertFalse(controller.isFailed())
         assertNull(controller.lastGateFailureCode())
+    }
+
+    @Test
+    fun returnRenderTimeoutRetainsRealFailureAndPermitsOnlyThatStageToDegrade() {
+        val controller = RecognitionSceneAnimationController()
+        val identity = RecognitionSceneIdentity(
+            sessionId = "sess-soft",
+            attemptId = "att-soft",
+            imageId = "img-soft",
+            photoSha256 = "sha-soft",
+            photoContentVersion = 1L,
+        )
+        controller.beginNewSession(identity, debugBuild = false, nowMs = 1_000L)
+        controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, nowMs = 1_100L)
+
+        assertFalse(controller.onGateFailure(
+            gateId = RecognitionGateId.RETURN_RENDER,
+            failureCode = "RETURN_RENDER_TIMEOUT",
+            nowMs = 2_000L,
+        ))
+
+        assertFalse(controller.isFailed())
+        assertFalse(controller.orbReturnComplete())
+        assertNull(controller.orbReturnRenderReceiptSnapshot())
+        assertEquals(
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            controller.stageOutcome(RecognitionSceneStage.ORB_RETURN),
+        )
+        assertEquals(
+            RecognitionSceneStageOutcome.PENDING,
+            controller.stageOutcome(RecognitionSceneStage.ORB_TO_NAME),
+        )
     }
 
     @Test
@@ -66,7 +102,11 @@ class RecognitionControllerFailureStateTest {
 
         assertFalse(delivered)
         assertFalse(controller.isFailed())
-        assertNull(controller.lastGateFailureCode())
+        assertEquals("RETURN_RENDER_TIMEOUT", controller.lastGateFailureCode())
+        assertEquals(
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            controller.stageOutcome(RecognitionSceneStage.ORB_RETURN),
+        )
         assertFalse(controller.orbReturnComplete())
         assertNull(controller.orbReturnRenderReceiptSnapshot())
     }

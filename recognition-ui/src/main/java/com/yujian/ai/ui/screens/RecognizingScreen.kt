@@ -98,8 +98,8 @@ import com.yujian.ai.ai.RecognitionProgress
 import com.yujian.ai.ai.RecognitionStageFailureException
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.FishSubjectQuality
-import com.yujian.ai.ai.subject.SlimSamMaskQualityGate
-import com.yujian.ai.ai.subject.SlimSamSegmenter
+import com.yujian.ai.ai.subject.FishMaskQualityGate
+import com.yujian.ai.magictouch.runtime.MagicTouchModelSpec
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionImageTransform
@@ -226,7 +226,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private const val LOG_TAG = "RecognitionProcessingScene"
-typealias SlimSamTimingCallback = (identity: RecognitionModelIdentity, stage: String, event: String, startUptimeNs: Long, endUptimeNs: Long, result: String) -> Unit
+typealias MagicTouchTimingCallback = (identity: RecognitionModelIdentity, stage: String, event: String, startUptimeNs: Long, endUptimeNs: Long, result: String) -> Unit
 
 private fun recognitionMonotonicNowMs(): Long = SystemClock.uptimeMillis()
 
@@ -265,7 +265,7 @@ private fun commitControllerOnlyFishPathForFixture(
 }
 
 /**
- * Only arm the shared 60s detector/classifier/SlimSAM deadline when a photo is present and,
+ * Only arm the shared 60s detector/classifier/MagicTouch deadline when a photo is present and,
  * if bound to a recognition session, an active attempt ID is present. Cleared or restored scenes
  * without an image/attempt must never wait 60s and emit a spurious DETECTOR timeout.
  */
@@ -306,7 +306,7 @@ fun RecognizingScreen(
     generateSubjectWithConfidence: (suspend (SelectedImage, NormalizedFishBox, Float) -> FishSubjectResult)? = null,
     recognitionAttemptDeadline: RecognitionAttemptDeadline? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
-    onSlimSamTiming: SlimSamTimingCallback = { _, _, _, _, _, _ -> },
+    onMagicTouchTiming: MagicTouchTimingCallback = { _, _, _, _, _, _ -> },
     onPhotoFrameRequested: (() -> Unit)? = null,
     onPhotoFrameCommitted: ((Long) -> Unit)? = null,
     onFinishedAccepted: (ProductionRecognitionResult) -> Boolean = { true },
@@ -331,7 +331,7 @@ fun RecognizingScreen(
     generateSubjectWithConfidence = generateSubjectWithConfidence,
     recognitionAttemptDeadline = recognitionAttemptDeadline,
     prepareSubject = prepareSubject,
-    onSlimSamTiming = onSlimSamTiming,
+    onMagicTouchTiming = onMagicTouchTiming,
     onPhotoFrameRequested = onPhotoFrameRequested,
     onPhotoFrameCommitted = onPhotoFrameCommitted,
     onFinishedAccepted = onFinishedAccepted,
@@ -371,7 +371,7 @@ fun RecognitionProcessingScene(
     generateSubjectWithConfidence: (suspend (SelectedImage, NormalizedFishBox, Float) -> FishSubjectResult)? = null,
     recognitionAttemptDeadline: RecognitionAttemptDeadline? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
-    onSlimSamTiming: SlimSamTimingCallback = { _, _, _, _, _, _ -> },
+    onMagicTouchTiming: MagicTouchTimingCallback = { _, _, _, _, _, _ -> },
     onPhotoFrameRequested: (() -> Unit)? = null,
     onPhotoFrameCommitted: ((Long) -> Unit)? = null,
     onFinishedAccepted: (ProductionRecognitionResult) -> Boolean = { true },
@@ -396,7 +396,7 @@ fun RecognitionProcessingScene(
     }
     val phasePresentedCallback by rememberUpdatedState(onVisualPhasePresented)
     val prepareSubjectCallback = rememberUpdatedState(prepareSubject)
-    val slimSamTimingCallback = rememberUpdatedState(onSlimSamTiming)
+    val magicTouchTimingCallback = rememberUpdatedState(onMagicTouchTiming)
     val photoFrameCommittedCallback = rememberUpdatedState(onPhotoFrameCommitted)
     val photoFrameRequestedCallback = rememberUpdatedState(onPhotoFrameRequested)
     val fishPathSnapshotCallback = rememberUpdatedState(onFishPathSnapshot)
@@ -415,7 +415,7 @@ fun RecognitionProcessingScene(
     val debugBudgetContext = androidx.compose.ui.platform.LocalContext.current
     val attemptDeadline = remember(sceneKey, recognitionAttemptDeadline) {
         // Debug-only budget override: a 4-6 vCPU x86 emulator needs far longer than the 60 s
-        // production budget for the 1024x1024 SlimSAM encoder. In release builds
+        // production budget for the 1024x1024 MagicTouch encoder. In release builds
         // debugAttemptBudgetMs() returns DEFAULT_TIMEOUT_MS, so this collapses to a no-op and the
         // caller-provided deadline is used unchanged.
         val debugTimeoutMs = debugAttemptBudgetMs(debugBudgetContext)
@@ -497,6 +497,7 @@ fun RecognitionProcessingScene(
         mutableStateOf<RecognitionProcessingPhotoSnapshot?>(null)
     }
     var subjectResult by remember(sceneKey) { mutableStateOf(FishSubjectResult(SubjectStatus.IDLE)) }
+    var magicTouchProductionEvidenceRecorded by remember(sceneKey) { mutableStateOf(false) }
     var finishedResult by remember(sceneKey) { mutableStateOf<ProductionRecognitionResult?>(null) }
     var productionGlyphReadiness by remember(sceneKey) { mutableStateOf(RecognitionGlyphReadiness()) }
     var orbCoreDissolveSurfaceAccepted by remember(sceneKey) { mutableStateOf(false) }
@@ -577,8 +578,8 @@ fun RecognitionProcessingScene(
     val currentVisualGateFallbackCallback = rememberUpdatedState(onVisualGateFallback)
     val currentProductionGlyphReadinessCallback = rememberUpdatedState(onProductionGlyphReadinessAccepted)
     val currentSubjectGeometryCallback = rememberUpdatedState(onSubjectGeometry)
-    fun recordSlimSamTiming(stage: String, event: String, startNs: Long, endNs: Long, result: String) {
-        slimSamTimingCallback.value(
+    fun recordMagicTouchTiming(stage: String, event: String, startNs: Long, endNs: Long, result: String) {
+        magicTouchTimingCallback.value(
             RecognitionModelIdentity(
                 sessionId = sceneIdentity.sessionId,
                 attemptId = sceneIdentity.attemptId,
@@ -722,7 +723,7 @@ fun RecognitionProcessingScene(
             listOf(box.x1, box.y1, box.x2, box.y2).all(Float::isFinite) && box.x1 < box.x2 && box.y1 < box.y2
         } == true
         val classifierReady = finishedResult?.ready == true && finishedResult?.assessment?.primary != null
-        val slimSamTerminal = subjectResult.status == SubjectStatus.READY || subjectResult.status == SubjectStatus.FAILED
+        val magicTouchTerminal = subjectResult.status == SubjectStatus.READY || subjectResult.status == SubjectStatus.FAILED
         val contourValid = trustedSubjectMask && contour.isNotEmpty()
         val viewport = processingPhotoSnapshotForReveal?.viewportBoundsInWindow?.let(::viewportIdentity)
         val activeGeometryVersion = photoGeometryVersion
@@ -739,11 +740,11 @@ fun RecognitionProcessingScene(
         controller.updateModelJoin(
             detectorReady = detectorReady,
             classifierReady = classifierReady,
-            slimSamTerminal = slimSamTerminal,
+            magicTouchTerminal = magicTouchTerminal,
             maskTrusted = trustedSubjectMask,
             contourValid = contourValid,
             contourClosed = contourValid && contour.lastOrNull()?.closesContour == true,
-            slimSamFailed = subjectResult.status == SubjectStatus.FAILED,
+            magicTouchFailed = subjectResult.status == SubjectStatus.FAILED,
             currentIdentity = sceneIdentity,
             maskSha256 = subjectResult.maskSha256.orEmpty(),
             maskVersion = subjectBitmap?.let { RecognitionMaskIntegrity.versionFromSha256(subjectResult.maskSha256) } ?: -1L,
@@ -758,7 +759,7 @@ fun RecognitionProcessingScene(
             "REVEAL_DECISION session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
                 "image=${image?.imageId.orEmpty()} sha256=${image?.photoSha256.orEmpty()} " +
                 "classifier=${finishedResult?.let { if (it.ready) "READY" else "FAILED" } ?: "WAITING"} " +
-                "slimsam=${subjectResult.status} mask_trusted=$trustedSubjectMask contour_valid=${contour.isNotEmpty()} " +
+                "magictouch=${subjectResult.status} mask_trusted=$trustedSubjectMask contour_valid=${contour.isNotEmpty()} " +
                 "decision=$revealDecision uptime_ms=${SystemClock.uptimeMillis()}",
         )
     }
@@ -790,7 +791,7 @@ fun RecognitionProcessingScene(
         }
     }
 
-    // Start the photo-only SlimSAM work while the detector/classifier runs. The
+    // Start the photo-only MagicTouch work while the detector/classifier runs. The
     // shared attempt deadline remains authoritative; late native results are rejected.
     LaunchedEffect(sceneKey, attemptDeadline) {
         val selected = image ?: return@LaunchedEffect
@@ -798,21 +799,21 @@ fun RecognitionProcessingScene(
         val remainingMs = attemptDeadline.remainingMs(recognitionMonotonicNowMs())
         if (remainingMs <= 0L) return@LaunchedEffect
         val startedAtMs = recognitionMonotonicNowMs()
-        Log.i(LOG_TAG, "SLIMSAM_PREWARM_REQUEST session=${recognitionSessionId.orEmpty()} " +
+        Log.i(LOG_TAG, "MAGIC_TOUCH_PREWARM_REQUEST session=${recognitionSessionId.orEmpty()} " +
             "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId} remaining_ms=$remainingMs")
         try {
             withTimeout(remainingMs) { prepare(selected) }
-            Log.i(LOG_TAG, "SLIMSAM_PREWARM_READY session=${recognitionSessionId.orEmpty()} " +
+            Log.i(LOG_TAG, "MAGIC_TOUCH_PREWARM_READY session=${recognitionSessionId.orEmpty()} " +
                 "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId} " +
                 "duration_ms=${recognitionMonotonicNowMs() - startedAtMs}")
         } catch (timeout: TimeoutCancellationException) {
-            Log.w(LOG_TAG, "SLIMSAM_PREWARM_DEADLINE session=${recognitionSessionId.orEmpty()} " +
+            Log.w(LOG_TAG, "MAGIC_TOUCH_PREWARM_DEADLINE session=${recognitionSessionId.orEmpty()} " +
                 "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId} " +
                 "attempt_timeout_ms=${RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS}")
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
-            Log.w(LOG_TAG, "SLIMSAM_PREWARM_FAILED session=${recognitionSessionId.orEmpty()} " +
+            Log.w(LOG_TAG, "MAGIC_TOUCH_PREWARM_FAILED session=${recognitionSessionId.orEmpty()} " +
                 "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId}", error)
         }
     }
@@ -836,9 +837,9 @@ fun RecognitionProcessingScene(
             if (currentSubjectStatus.value == SubjectStatus.IDLE || currentSubjectStatus.value == SubjectStatus.PROCESSING) {
                 val failed = FishSubjectResult(
                     SubjectStatus.FAILED,
-                    errorCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT,
+                    errorCode = RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT,
                 )
-                Log.e(LOG_TAG, "ATTEMPT_DEADLINE_EXCEEDED stage=SLIMSAM session=${recognitionSessionId.orEmpty()} " +
+                Log.e(LOG_TAG, "ATTEMPT_DEADLINE_EXCEEDED stage=MAGIC_TOUCH session=${recognitionSessionId.orEmpty()} " +
                     "attempt=${recognitionAttemptId.orEmpty()} image=${image?.imageId.orEmpty()} " +
                     "attempt_timeout_ms=${RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS} " +
                     "resolution=CLASSIFIER_RESULT_WITHOUT_MASK")
@@ -881,7 +882,7 @@ fun RecognitionProcessingScene(
         val selected = image ?: return@LaunchedEffect
         val primary = assessment?.primary ?: return@LaunchedEffect
         if (generateSubject == null && generateSubjectWithConfidence == null) return@LaunchedEffect
-        val slimSamUiStartedNs = SystemClock.elapsedRealtimeNanos()
+        val magicTouchUiStartedNs = SystemClock.elapsedRealtimeNanos()
         subjectBitmap = null; subjectBox = null; contour = emptyList(); trustedSubjectMask = false
         maskFileGenerated = false
         maskFileExists = false
@@ -891,13 +892,13 @@ fun RecognitionProcessingScene(
         maskPhotoIdentityMatches = false
         maskGeometryMatches = false
         maskRoiDimensions = 0 to 0
-        maskRuntimeRejectReason = "SLIMSAM_PENDING"
+        maskRuntimeRejectReason = "MAGIC_TOUCH_PENDING"
         pStarBindRejectionReason = null
         subjectResult = FishSubjectResult(SubjectStatus.PROCESSING)
         val startedAtMs = recognitionMonotonicNowMs()
         Log.i(
             LOG_TAG,
-            "SLIMSAM_START session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
+            "MAGIC_TOUCH_START session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
                 "image=${selected.imageId} sha256=${selected.photoSha256} bbox=${primary.box} uptime_ms=$startedAtMs",
         )
         val result = try {
@@ -908,13 +909,13 @@ fun RecognitionProcessingScene(
             }
         } catch (cancellation: CancellationException) {
             if (cancellation is TimeoutCancellationException) {
-                val failureCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT
+                val failureCode = RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT
                 val timeout = IllegalStateException(
                     "RECOGNITION_ATTEMPT_DEADLINE_EXCEEDED_${failureCode}_" +
                         "${RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS}MS",
                     cancellation,
                 )
-                Log.e(LOG_TAG, "ATTEMPT_DEADLINE_EXCEEDED stage=SLIMSAM session=${recognitionSessionId.orEmpty()} " +
+                Log.e(LOG_TAG, "ATTEMPT_DEADLINE_EXCEEDED stage=MAGIC_TOUCH session=${recognitionSessionId.orEmpty()} " +
                     "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId} " +
                     "attempt_timeout_ms=${RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS} remaining_ms=0 " +
                     "failure_code=$failureCode", timeout)
@@ -926,18 +927,18 @@ fun RecognitionProcessingScene(
                 )
                 return@LaunchedEffect
             }
-            Log.i(LOG_TAG, "SLIMSAM_CANCEL session=${recognitionSessionId.orEmpty()} image=${selected.imageId} duration_ms=${recognitionMonotonicNowMs() - startedAtMs}")
+            Log.i(LOG_TAG, "MAGIC_TOUCH_CANCEL session=${recognitionSessionId.orEmpty()} image=${selected.imageId} duration_ms=${recognitionMonotonicNowMs() - startedAtMs}")
             throw cancellation
         } catch (error: Throwable) {
-            Log.e(LOG_TAG, "SLIMSAM_ERROR session=${recognitionSessionId.orEmpty()} image=${selected.imageId}", error)
+            Log.e(LOG_TAG, "MAGIC_TOUCH_ERROR session=${recognitionSessionId.orEmpty()} image=${selected.imageId}", error)
             null
         }
         currentCoroutineContext().ensureActive()
         if (attemptDeadline.isExpired(recognitionMonotonicNowMs())) {
-            val failureCode = RecognitionAttemptFailureCode.SLIMSAM_TIMEOUT
+            val failureCode = RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT
             Log.e(
                 LOG_TAG,
-                "ATTEMPT_DEADLINE_EXCEEDED stage=SLIMSAM session=${recognitionSessionId.orEmpty()} " +
+                "ATTEMPT_DEADLINE_EXCEEDED stage=MAGIC_TOUCH session=${recognitionSessionId.orEmpty()} " +
                     "attempt=${recognitionAttemptId.orEmpty()} image=${selected.imageId} " +
                     "attempt_timeout_ms=${RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS} " +
                     "failure_code=$failureCode late_native_return=true",
@@ -952,19 +953,21 @@ fun RecognitionProcessingScene(
         }
         Log.i(
             LOG_TAG,
-            "SLIMSAM_END session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
+            "MAGIC_TOUCH_END session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
                 "image=${selected.imageId} uptime_ms=${recognitionMonotonicNowMs()} duration_ms=${result?.processingMs ?: (recognitionMonotonicNowMs() - startedAtMs)} " +
                 "status=${result?.status ?: SubjectStatus.FAILED} quality=${result?.quality} " +
-                "mask_area_ratio=${result?.maskAreaRatio} iou=${result?.maskIouScore?.toString() ?: "NOT_AVAILABLE"}",
+                "mask_area_ratio=${result?.maskAreaRatio} foreground_mean_probability=${result?.foregroundMeanProbability?.toString() ?: "NOT_AVAILABLE"}",
         )
         // Model READY is not Mask acceptance. Keep the visual join pending until
         // the PNG bytes, geometry and contour have all been checked below.
         val generatedSubject = result ?: FishSubjectResult(SubjectStatus.FAILED, errorCode = "SUBJECT_GENERATION_NULL")
-        maskFileGenerated = !result?.bitmapPath.isNullOrBlank()
+        maskFileGenerated = result?.maskPngBytes != null || !result?.bitmapPath.isNullOrBlank()
         maskFileExists = result?.bitmapPath?.let { path -> java.io.File(path).isFile } == true
         maskRoiDimensions = (result?.roiWidth ?: 0) to (result?.roiHeight ?: 0)
-        if (result?.status != SubjectStatus.READY || result.bitmapPath.isNullOrBlank()) {
-            val rejectCode = result?.errorCode ?: "MASK_FILE_NOT_GENERATED"
+        if (result?.status != SubjectStatus.READY || result.bitmapPath.isNullOrBlank() ||
+            (result.maskPngBytes == null && result.bitmapPath?.let { java.io.File(it).isFile } != true)
+        ) {
+            val rejectCode = result?.errorCode ?: "MASK_ARTIFACT_NOT_AVAILABLE"
             maskRuntimeRejectReason = rejectCode
             subjectResult = generatedSubject.copy(status = SubjectStatus.FAILED, errorCode = rejectCode)
             onSubjectGeometry(subjectResult, null)
@@ -982,19 +985,19 @@ fun RecognitionProcessingScene(
             return@LaunchedEffect
         }
         val maskDecodeStartedNs = SystemClock.elapsedRealtimeNanos()
-        recordSlimSamTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_START", maskDecodeStartedNs, maskDecodeStartedNs, "STARTED")
-        // One read of the emitted PNG feeds both the decode and the SHA-256 below. The file used to
-        // be read three times on this path (decode, SHA, Evidence), and the alpha plane was then
-        // walked twice more (contour extraction and the Evidence histogram).
+        recordMagicTouchTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_START", maskDecodeStartedNs, maskDecodeStartedNs, "STARTED")
+        // Use the one PNG byte payload encoded from this real Mask. The Evidence worker receives
+        // an immutable copy and persists it after FishPath can continue; only bitmap decode and the
+        // existing PNG SHA contract remain on this UI validation path.
         val maskFile = java.io.File(requireNotNull(result.bitmapPath))
-        val maskBytes = withContext(Dispatchers.IO) {
-            runCatching { maskFile.readBytes() }.getOrNull()
+        val maskBytes = result.maskPngBytes?.copyToByteArray() ?: withContext(Dispatchers.IO) {
+            runCatching { if (maskFile.isFile) maskFile.readBytes() else null }.getOrNull()
         }
         val loaded = if (maskBytes == null) null else withContext(Dispatchers.Default) {
             BitmapFactory.decodeByteArray(maskBytes, 0, maskBytes.size, BitmapFactory.Options().apply { inScaled = false })
         }
         val maskDecodeEndedNs = SystemClock.elapsedRealtimeNanos()
-        recordSlimSamTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_END", maskDecodeStartedNs, maskDecodeEndedNs,
+        recordMagicTouchTiming("MASK_PNG_DECODE", "MASK_PNG_DECODE_END", maskDecodeStartedNs, maskDecodeEndedNs,
             if (loaded == null) "FAILED" else "PASS")
         if (loaded == null) {
             maskBitmapDecodeStatus = "MASK_BITMAP_DECODE_FAILED"
@@ -1017,24 +1020,21 @@ fun RecognitionProcessingScene(
             val metadata = result.geometry
             maskBitmapDecodeStatus = "DECODED"
             val maskShaStartedNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_START", maskShaStartedNs, maskShaStartedNs, "STARTED")
+            recordMagicTouchTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_START", maskShaStartedNs, maskShaStartedNs, "STARTED")
             val actualMaskSha256 = withContext(Dispatchers.Default) {
                 RecognitionMaskIntegrity.sha256Bytes(requireNotNull(maskBytes))
             }
             val maskShaEndedNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_END", maskShaStartedNs, maskShaEndedNs,
+            recordMagicTouchTiming("MASK_SHA_VERIFY", "MASK_SHA_VERIFY_END", maskShaStartedNs, maskShaEndedNs,
                 if (actualMaskSha256 == null) "FAILED" else "PASS")
             maskFileSha256 = actualMaskSha256
-            val alphaPlane = withContext(Dispatchers.Default) {
-                RecognitionMaskContourExtractor.extractAlpha(loaded)
-            }
-            val maskArtifactRecorded = if (actualMaskSha256 != null) withContext(Dispatchers.IO) {
+            val maskArtifactQueued = if (actualMaskSha256 != null) {
                 recognitionEvidenceRecorder?.recordMaskArtifact(
                     maskFile, loaded, actualMaskSha256, sceneIdentity,
-                    preloadedBytes = maskBytes, preloadedAlpha = alphaPlane,
+                    preloadedBytes = result.maskPngBytes,
                 ) == true
             } else false
-            Log.i(LOG_TAG, "MASK_ARTIFACT_RECORDED=$maskArtifactRecorded sha256=${actualMaskSha256 ?: "NOT_AVAILABLE"}")
+            Log.i(LOG_TAG, "MASK_ARTIFACT_QUEUED=$maskArtifactQueued sha256=${actualMaskSha256 ?: "NOT_AVAILABLE"}")
             val maskShaValid = RecognitionMaskIntegrity.matches(
                 declaredSha256 = result.maskSha256,
                 geometrySha256 = metadata?.maskSha256,
@@ -1067,46 +1067,38 @@ fun RecognitionProcessingScene(
             maskGeometryMatches = geometryMatchesPhoto
             val roiBox = metadata?.takeIf { geometryMatchesPhoto }?.normalizedRoi()
             val roi = roiBox?.let { NormalizedSourceRect(it.x1, it.y1, it.x2, it.y2) }
-            val cropDimensionsMatch = loaded.width == result.roiWidth &&
-                loaded.height == result.roiHeight &&
-                loaded.width == metadata?.roiPx?.width() && loaded.height == metadata?.roiPx?.height()
+            val maskDimensionsMatch = loaded.width == result.width && loaded.height == result.height &&
+                loaded.width == metadata?.maskGridWidth && loaded.height == metadata.maskGridHeight &&
+                result.roiWidth == loaded.width && result.roiHeight == loaded.height
             val maskShapeValid = result.quality == FishSubjectQuality.GOOD &&
-                result.maskSize >= SlimSamMaskQualityGate.MIN_MASK_PIXELS &&
+                result.maskSize >= FishMaskQualityGate.MIN_MASK_PIXELS &&
                 result.maskSize <= result.expectedMaskSize &&
                 result.expectedMaskSize == loaded.width * loaded.height &&
-                maskShaValid && cropDimensionsMatch && geometryMatchesPhoto && roi != null
+                maskShaValid && maskDimensionsMatch && geometryMatchesPhoto && roi != null
             val contourStartedAtNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("CONTOUR_EXTRACT", "CONTOUR_EXTRACT_START", contourStartedAtNs, contourStartedAtNs, "STARTED")
-            val contourExtraction = if (maskShapeValid) {
-                try {
-                    withContext(Dispatchers.Default) {
-                        // Same alpha plane that was hashed as Evidence above; the binary gate, the
-                        // largest-connected-component step and the boundary trace still run here so
-                        // this remains an independent verification of the emitted Mask, not a reuse
-                        // of the segmenter's own contour result.
-                        RecognitionMaskContourExtractor.extract(loaded.width, loaded.height, alphaPlane)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Throwable) {
-                    Log.e(LOG_TAG, "MASK_CONTOUR_EXTRACTION_FAILED maskSha=${result.maskSha256}", error)
-                    null
-                }
-            } else {
-                null
-            }
-            val contourReceiptValid = contourExtraction?.let {
-                it.traceClosed && it.terminationReason.name == result.contourTerminationReason &&
-                    it.rawPointCount >= SlimSamMaskQualityGate.MIN_CLOSED_CONTOUR_POINTS &&
-                    it.rawPointCount == result.contourRawPointCount
+            recordMagicTouchTiming("CONTOUR_PAYLOAD_VALIDATE", "CONTOUR_PAYLOAD_VALIDATE_START", contourStartedAtNs, contourStartedAtNs, "STARTED")
+            val trustedContourGeometry = result.trustedContourGeometry
+            val contourReceiptValid = trustedContourGeometry?.let {
+                it.isComplete() && it.maskGridWidth == loaded.width && it.maskGridHeight == loaded.height &&
+                    it.rawPointCount >= FishMaskQualityGate.MIN_CLOSED_CONTOUR_POINTS &&
+                    it.rawPointCount == result.contourRawPointCount &&
+                    it.terminationReason == result.contourTerminationReason &&
+                    it.contourAlgorithmVersion == metadata?.contourVersion &&
+                    it.canonicalMaskContentSha256 == metadata?.canonicalMaskContentSha256 &&
+                    it.contourContentSha256 == metadata?.contourContentSha256
             } == true
             val extractedContour = if (maskShapeValid && contourReceiptValid) {
-                WaterLightMaskAdapter.toPhotoSpace(requireNotNull(metadata), requireNotNull(contourExtraction).segments)
+                runCatching {
+                    WaterLightMaskAdapter.toPhotoSpace(requireNotNull(metadata), requireNotNull(trustedContourGeometry))
+                }.getOrElse { error ->
+                    Log.e(LOG_TAG, "TRUSTED_CONTOUR_GEOMETRY_REJECTED maskSha=${result.maskSha256}", error)
+                    emptyList()
+                }
             } else emptyList()
             val contourEndedAtNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("CONTOUR_EXTRACT", "CONTOUR_EXTRACT_END", contourStartedAtNs, contourEndedAtNs,
+            recordMagicTouchTiming("CONTOUR_PAYLOAD_VALIDATE", "CONTOUR_PAYLOAD_VALIDATE_END", contourStartedAtNs, contourEndedAtNs,
                 if (extractedContour.isEmpty()) "EMPTY" else "PASS")
-            Log.i(LOG_TAG, "MASK_CONTOUR_EXTRACTION maskSha=${result.maskSha256} " +
+            Log.i(LOG_TAG, "MASK_TRUSTED_CONTOUR_REUSE maskSha=${result.maskSha256} " +
                 "input=${loaded.width}x${loaded.height} attempted=$maskShapeValid " +
                 "segments=${extractedContour.size} closed=${extractedContour.lastOrNull()?.closesContour == true} " +
                 "durationMs=${(contourEndedAtNs - contourStartedAtNs) / 1_000_000}")
@@ -1129,9 +1121,11 @@ fun RecognitionProcessingScene(
                 maskVersion = RecognitionMaskIntegrity.versionFromSha256(result.maskSha256),
                 maskSha256 = result.maskSha256,
                 photoIdentity = selected.photoIdentity,
+                contourContentHash = trustedContourGeometry?.contourContentSha256.orEmpty(),
+                runtimeGeneration = result.runtimeGeneration,
             ) else null
             val trustStartedNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("MASK_TRUST_GATE", "MASK_TRUST_GATE_START", trustStartedNs, trustStartedNs, "STARTED")
+            recordMagicTouchTiming("MASK_TRUST_GATE", "MASK_TRUST_GATE_START", trustStartedNs, trustStartedNs, "STARTED")
             val trustState = RecognitionRevealPolicy.geometryTrust(
                 detectorBox = primary.box,
                 subject = geometry,
@@ -1147,13 +1141,13 @@ fun RecognitionProcessingScene(
                 !recognitionSessionId.isNullOrBlank() && !recognitionAttemptId.isNullOrBlank() &&
                 selected.imageId.isNotBlank() && selected.photoSha256.isNotBlank()
             val trustEndedNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("MASK_TRUST_GATE", "MASK_TRUST_GATE_END", trustStartedNs, trustEndedNs,
+            recordMagicTouchTiming("MASK_TRUST_GATE", "MASK_TRUST_GATE_END", trustStartedNs, trustEndedNs,
                 if (isTrustedForCurrentPhoto) "TRUSTED" else "REJECTED")
-            recordSlimSamTiming("TRUSTED_MASK", if (isTrustedForCurrentPhoto) "TRUSTED_MASK_READY" else "TRUSTED_MASK_FAILED",
+            recordMagicTouchTiming("TRUSTED_MASK", if (isTrustedForCurrentPhoto) "TRUSTED_MASK_READY" else "TRUSTED_MASK_FAILED",
                 trustStartedNs, trustEndedNs, if (isTrustedForCurrentPhoto) "READY" else "FAILED")
             // Use the actually presented phase as the acceptance boundary. Calling
             // controller.current() here would advance the visual state from the
-            // asynchronous SlimSAM coroutine and desynchronize the shared clock.
+            // asynchronous MagicTouch coroutine and desynchronize the shared clock.
             val maskAcceptancePhase = if (diagnosticModeState.value) {
                 // Manual inspection must not close the mask window while the real model runs.
                 RecognitionPhase.OUTLINE
@@ -1163,7 +1157,7 @@ fun RecognitionProcessingScene(
                 controller.presentedPhase()
             }
             // Trust is a property of the actual Mask and photo identity, not of the UI phase.
-            // A late SlimSAM result is still valid for the same attempt and Result handoff.
+            // A late MagicTouch result is still valid for the same attempt and Result handoff.
             val trustedForReveal = isTrustedForCurrentPhoto
             if (trustedForReveal) {
                 subjectBitmap = loaded
@@ -1192,12 +1186,12 @@ fun RecognitionProcessingScene(
             val maskRejectReason = when {
                 result.quality == FishSubjectQuality.WARNING -> "MASK_QUALITY_WARNING"
                 result.quality != FishSubjectQuality.GOOD -> "MASK_QUALITY_${result.quality}"
-                result.maskSize < SlimSamMaskQualityGate.MIN_MASK_PIXELS ||
+                result.maskSize < FishMaskQualityGate.MIN_MASK_PIXELS ||
                     result.maskSize > result.expectedMaskSize || result.expectedMaskSize != loaded.width * loaded.height -> "MASK_SIZE_MISMATCH"
                 !maskShaValid -> "MASK_SHA_MISMATCH"
                 !photoIdentityMatches -> "MASK_IDENTITY_MISMATCH"
                 !geometryMatchesPhoto -> "MASK_GEOMETRY_MISMATCH"
-                !cropDimensionsMatch -> "MASK_SIZE_MISMATCH"
+                !maskDimensionsMatch -> "MASK_SIZE_MISMATCH"
                 extractedContour.isEmpty() -> "EMPTY_CONTOUR"
                 !contourReceiptValid -> "MASK_CONTOUR_RECEIPT_INVALID"
                 extractedContour.lastOrNull()?.closesContour != true -> "CONTOUR_NOT_CLOSED"
@@ -1207,9 +1201,9 @@ fun RecognitionProcessingScene(
                 else -> "NONE"
             }
             maskRuntimeRejectReason = maskRejectReason
-            val slimSamUiEndedNs = SystemClock.elapsedRealtimeNanos()
-            recordSlimSamTiming("SLIMSAM_UI_RESULT", if (trustedForReveal) "SLIMSAM_UI_RESULT_READY" else "SLIMSAM_UI_RESULT_FAILED",
-                slimSamUiStartedNs, slimSamUiEndedNs, if (trustedForReveal) "READY" else maskRejectReason)
+            val magicTouchUiEndedNs = SystemClock.elapsedRealtimeNanos()
+            recordMagicTouchTiming("MAGIC_TOUCH_UI_RESULT", if (trustedForReveal) "MAGIC_TOUCH_UI_RESULT_READY" else "MAGIC_TOUCH_UI_RESULT_FAILED",
+                magicTouchUiStartedNs, magicTouchUiEndedNs, if (trustedForReveal) "READY" else maskRejectReason)
             subjectResult = if (trustedForReveal) generatedSubject else generatedSubject.copy(
                 status = SubjectStatus.FAILED, errorCode = maskRejectReason,
             )
@@ -1225,7 +1219,7 @@ fun RecognitionProcessingScene(
                     "MASK_REJECT session=${recognitionSessionId.orEmpty()} attempt=${recognitionAttemptId.orEmpty()} " +
                         "image=${selected.imageId} sha256=${selected.photoSha256} quality=${result.quality} " +
                         "mask=${result.maskSize}/${result.expectedMaskSize} roi=${loaded.width}x${loaded.height} " +
-                        "mask_area_ratio=${result.maskAreaRatio} iou=${result.maskIouScore?.toString() ?: "NOT_AVAILABLE"} " +
+                        "mask_area_ratio=${result.maskAreaRatio} foreground_mean_probability=${result.foregroundMeanProbability?.toString() ?: "NOT_AVAILABLE"} " +
                         "contours=0 acceptance_phase=$maskAcceptancePhase trust=${RecognitionGeometryTrustState.UNTRUSTED} " +
                         "reject_reason=$maskRejectReason",
                 )
@@ -1683,7 +1677,7 @@ fun RecognitionProcessingScene(
                 "reference_ms=${diagnosticSceneFrame.opticalReferenceElapsedMs} uptime_ms=${diagnosticSceneFrame.monotonicTimestampMs} " +
                 "playback=${diagnosticSceneFrame.playbackMode} " +
                 "paused=${diagnosticSceneFrame.paused} detector=${assessment?.status} " +
-                "bbox=${assessment?.primary?.box} slimsam=${subjectResult.status} trusted_mask=$trustedSubjectMask",
+                "bbox=${assessment?.primary?.box} magictouch=${subjectResult.status} trusted_mask=$trustedSubjectMask",
         )
     }
     LaunchedEffect(sceneKey, recognitionEvidenceRecorder) {
@@ -1732,7 +1726,7 @@ fun RecognitionProcessingScene(
                 result != null -> "FAILED"
                 else -> "WAITING"
             },
-            slimSamStatus = subjectResult.status.name,
+            magicTouchStatus = subjectResult.status.name,
             maskStatus = if (trustedSubjectMask) "TRUSTED" else "BBOX_ONLY",
             waitingReason = diagnosticSceneFrame.modelGates.waitingReason,
             geometryVersion = diagnosticSceneFrame.geometryVersion,
@@ -1767,12 +1761,48 @@ fun RecognitionProcessingScene(
                 "classifierInputSize" to prediction?.modelInputBitmap?.let { listOf(it.width, it.height) },
                 "top1" to (prediction?.top1?.speciesName ?: "NOT_RECORDED"),
                 "confidence" to prediction?.top1?.confidence,
-                "slimSamModelSha256" to (geometry?.modelSha256 ?: "NOT_RECORDED"),
+                "magicTouchModelSha256" to (geometry?.modelSha256 ?: "NOT_RECORDED"),
+                "selectedEngine" to "MAGIC_TOUCH_V2",
+                "productionInference" to if (magicTouchProductionEvidenceRecorded) "SUCCESS" else "NOT_ACCEPTED",
+                "fallbackEngine" to "NONE",
+                "sessionId" to sceneIdentity.sessionId,
+                "attemptId" to sceneIdentity.attemptId,
+                "imageId" to sceneIdentity.imageId,
+                "photoSha256" to sceneIdentity.photoSha256,
+                "promptSource" to subjectResult.productionEvidence?.promptSource,
+                "detectorBbox" to subjectResult.productionEvidence?.detectorBbox?.let {
+                    listOf(it.x1, it.y1, it.x2, it.y2)
+                },
+                "detectorConfidence" to subjectResult.productionEvidence?.detectorConfidence,
+                "promptCoordinateSpace" to subjectResult.productionEvidence?.coordinateSpace,
+                "promptPoints" to subjectResult.productionEvidence?.promptPoints?.map { listOf(it.x, it.y) },
+                "maskGridWidth" to subjectResult.productionEvidence?.maskGridWidth,
+                "maskGridHeight" to subjectResult.productionEvidence?.maskGridHeight,
+                "floatMaskSha256" to subjectResult.productionEvidence?.floatMaskSha256,
+                "maskThreshold" to subjectResult.productionEvidence?.threshold,
+                "maskCoverage" to subjectResult.productionEvidence?.maskCoverage,
+                "maskMajorSpan" to subjectResult.productionEvidence?.maskMajorSpan,
+                "maskPostProcessMs" to subjectResult.productionEvidence?.postProcessingMs,
+                "qualityGateMs" to subjectResult.productionEvidence?.qualityGateMs,
+                "runtimeInitializeMs" to subjectResult.productionEvidence?.timings?.runtimeInitializeMs,
+                "modelLoadMs" to subjectResult.productionEvidence?.timings?.modelLoadMs,
+                "setImageMs" to subjectResult.productionEvidence?.timings?.setImageMs,
+                "segmentMs" to subjectResult.productionEvidence?.timings?.segmentMs,
+                "runtimeInstancesCreated" to subjectResult.productionEvidence?.runtimeInstancesCreated,
+                "runtimeInstancesReleased" to subjectResult.productionEvidence?.runtimeInstancesReleased,
+                "internalBitmapsCreated" to subjectResult.productionEvidence?.internalBitmapsCreated,
+                "internalBitmapsReleased" to subjectResult.productionEvidence?.internalBitmapsReleased,
+                "inputMpImagesCreated" to subjectResult.productionEvidence?.inputMpImagesCreated,
+                "inputMpImagesReleased" to subjectResult.productionEvidence?.inputMpImagesReleased,
+                "maskMpImagesCreated" to subjectResult.productionEvidence?.maskMpImagesCreated,
+                "maskMpImagesReleased" to subjectResult.productionEvidence?.maskMpImagesReleased,
+                "maskBuffersCreated" to subjectResult.productionEvidence?.maskBuffersCreated,
+                "maskBuffersReleased" to subjectResult.productionEvidence?.maskBuffersReleased,
                 "maskVersion" to subjectBitmap?.let { RecognitionMaskIntegrity.versionFromSha256(subjectResult.maskSha256) },
                 "maskGeometryVersion" to diagnosticSceneFrame.geometryVersion,
                 "maskFallbackReason" to if (trustedSubjectMask) "NONE" else (subjectResult.errorCode ?: "MASK_UNTRUSTED"),
                 "contourPointCount" to contour.size,
-                "slimSamInferenceStatus" to subjectResult.status.name,
+                "magicTouchInferenceStatus" to subjectResult.status.name,
                 "maskFileGenerated" to maskFileGenerated,
                 "maskFileExists" to maskFileExists,
                 "maskBitmapDecodeStatus" to maskBitmapDecodeStatus,
@@ -1804,18 +1834,54 @@ fun RecognitionProcessingScene(
             geometryVersion = diagnosticSceneFrame.geometryVersion,
             fallbackReason = if (trustedSubjectMask) null else subjectResult.errorCode ?: "MASK_UNTRUSTED",
             extra = mapOf(
-                "slimSamInferenceStatus" to subjectResult.status.name,
+                "selectedEngine" to "MAGIC_TOUCH_V2",
+                "productionInference" to if (magicTouchProductionEvidenceRecorded) "SUCCESS" else "NOT_ACCEPTED",
+                "fallbackEngine" to "NONE",
+                "sessionId" to sceneIdentity.sessionId,
+                "attemptId" to sceneIdentity.attemptId,
+                "imageId" to sceneIdentity.imageId,
+                "photoSha256" to sceneIdentity.photoSha256,
+                "promptSource" to subjectResult.productionEvidence?.promptSource,
+                "detectorBbox" to subjectResult.productionEvidence?.detectorBbox?.let {
+                    listOf(it.x1, it.y1, it.x2, it.y2)
+                },
+                "detectorConfidence" to subjectResult.productionEvidence?.detectorConfidence,
+                "promptCoordinateSpace" to subjectResult.productionEvidence?.coordinateSpace,
+                "promptPoints" to subjectResult.productionEvidence?.promptPoints?.map { listOf(it.x, it.y) },
+                "maskGridWidth" to subjectResult.productionEvidence?.maskGridWidth,
+                "maskGridHeight" to subjectResult.productionEvidence?.maskGridHeight,
+                "floatMaskSha256" to subjectResult.productionEvidence?.floatMaskSha256,
+                "maskThreshold" to subjectResult.productionEvidence?.threshold,
+                "maskCoverage" to subjectResult.productionEvidence?.maskCoverage,
+                "maskMajorSpan" to subjectResult.productionEvidence?.maskMajorSpan,
+                "maskPostProcessMs" to subjectResult.productionEvidence?.postProcessingMs,
+                "qualityGateMs" to subjectResult.productionEvidence?.qualityGateMs,
+                "runtimeInitializeMs" to subjectResult.productionEvidence?.timings?.runtimeInitializeMs,
+                "modelLoadMs" to subjectResult.productionEvidence?.timings?.modelLoadMs,
+                "setImageMs" to subjectResult.productionEvidence?.timings?.setImageMs,
+                "segmentMs" to subjectResult.productionEvidence?.timings?.segmentMs,
+                "runtimeInstancesCreated" to subjectResult.productionEvidence?.runtimeInstancesCreated,
+                "runtimeInstancesReleased" to subjectResult.productionEvidence?.runtimeInstancesReleased,
+                "internalBitmapsCreated" to subjectResult.productionEvidence?.internalBitmapsCreated,
+                "internalBitmapsReleased" to subjectResult.productionEvidence?.internalBitmapsReleased,
+                "inputMpImagesCreated" to subjectResult.productionEvidence?.inputMpImagesCreated,
+                "inputMpImagesReleased" to subjectResult.productionEvidence?.inputMpImagesReleased,
+                "maskMpImagesCreated" to subjectResult.productionEvidence?.maskMpImagesCreated,
+                "maskMpImagesReleased" to subjectResult.productionEvidence?.maskMpImagesReleased,
+                "maskBuffersCreated" to subjectResult.productionEvidence?.maskBuffersCreated,
+                "maskBuffersReleased" to subjectResult.productionEvidence?.maskBuffersReleased,
+                "magicTouchInferenceStatus" to subjectResult.status.name,
                 "maskFileGenerated" to maskFileGenerated,
                 "maskFileExists" to maskFileExists,
                 "maskBitmapDecodeStatus" to maskBitmapDecodeStatus,
                 "maskFileSha256" to maskFileSha256,
                 "maskShaMatchesGeometry" to maskShaMatchesGeometry,
                 "quality" to subjectResult.quality?.name,
-                "slimSamErrorCode" to subjectResult.errorCode,
-                "slimSamErrorMessage" to subjectResult.errorMessage,
-                "slimSamExceptionClass" to subjectResult.exceptionClass,
-                "slimSamRootCause" to subjectResult.rootCause,
-                "slimSamTensorMetadata" to subjectResult.tensorMetadata,
+                "magicTouchErrorCode" to subjectResult.errorCode,
+                "magicTouchErrorMessage" to subjectResult.errorMessage,
+                "magicTouchExceptionClass" to subjectResult.exceptionClass,
+                "magicTouchRootCause" to subjectResult.rootCause,
+                "magicTouchTensorMetadata" to subjectResult.tensorMetadata,
                 "maskSize" to subjectResult.maskSize,
                 "expectedMaskSize" to subjectResult.expectedMaskSize,
                 "roiDimensions" to listOf(maskRoiDimensions.first, maskRoiDimensions.second),
@@ -1889,7 +1955,7 @@ fun RecognitionProcessingScene(
         when (reason) {
             "WAITING_FOR_PHOTO_FIRST_FRAME" -> "等待照片真实首帧呈现"
             "RESULT_GEOMETRY_INVALID" -> "Result 几何无效 · 揭晓已静态降级"
-            "WAITING_FOR_MODEL_JOIN" -> "等待 Classifier 与 SlimSAM 汇合"
+            "WAITING_FOR_MODEL_JOIN" -> "等待 Classifier 与 MagicTouch 汇合"
             "WAITING_FOR_TRUSTED_MASK" -> "等待可信鱼体 Mask"
             "WAITING_FOR_REAL_CLASSIFIER_GLYPH" -> "等待真实鱼种 Glyph"
             "WAITING_FOR_ORB_ANCHOR" -> "等待原始 Orb 锚点"
@@ -1901,7 +1967,7 @@ fun RecognitionProcessingScene(
             "CONTOUR_NOT_CLOSED" -> "真实 Mask 轮廓未闭合 · 降级 ORB_ONLY"
             "MASK_GEOMETRY_INVALID" -> "真实 Mask 几何身份无效 · 降级 ORB_ONLY"
             "WAITING_FOR_PSTAR_PATH_UNAVAILABLE" -> "等待真实 Mask 绑定 P* 路径"
-            "WAITING_FOR_CLASSIFIER_AND_SLIMSAM_TERMINAL_JOIN" -> "等待 Classifier 与 SlimSAM 终态"
+            "WAITING_FOR_CLASSIFIER_AND_MAGIC_TOUCH_TERMINAL_JOIN" -> "等待 Classifier 与 MagicTouch 终态"
             "WAITING_FOR_TRUSTED_MASK_AND_CONTOUR" -> "等待可信 Mask 和真实轮廓"
             "WAITING_FOR_RETURN_RENDER_RECEIPT_OR_COMPLETION" -> "等待 RETURN 渲染回执与完成"
             "WAITING_FOR_ORB_TO_GLYPH_COMPLETION" -> "等待原始 Orb 向 Glyph 完成转换"
@@ -1911,8 +1977,8 @@ fun RecognitionProcessingScene(
             else -> "等待：$reason"
         }
     } ?: when {
-        finishedResult?.ready == true && revealDecision == RecognitionRevealDecisionState.WAITING_SLIMSAM ->
-            "鱼种已识别 · 等待 SlimSAM 最终质量判断"
+        finishedResult?.ready == true && revealDecision == RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH ->
+            "鱼种已识别 · 等待 MagicTouch 最终质量判断"
         finishedResult?.ready == true && manualStepDiagnosticState.value &&
             diagnosticSceneFrame.stage.ordinal < RecognitionSceneStage.ORB_RETURN.ordinal ->
             "真实识别结果已就绪 · 等待分步诊断推进"
@@ -1949,7 +2015,7 @@ fun RecognitionProcessingScene(
                 "preview_ms=" + playbackController.previewElapsedMs(recognitionMonotonicNowMs()) +
                 " preview_remaining_ms=" + playbackController.previewRemainingMs(recognitionMonotonicNowMs()) +
                 " preview_completed=" + playbackController.previewCompleted +
-                " detector_box=${assessment?.primary?.box} slimsam_status=${subjectResult.status} " +
+                " detector_box=${assessment?.primary?.box} magictouch_status=${subjectResult.status} " +
                 "mask_trusted=$trustedSubjectMask contours=${contour.size} uptime_ms=${recognitionMonotonicNowMs()}",
         )
     }
@@ -2522,6 +2588,7 @@ fun RecognitionProcessingScene(
         }
         var stage045GlPresented by remember(sceneKey) { mutableStateOf(false) }
         var stage045ContourPresented by remember(sceneKey) { mutableStateOf(false) }
+        val rejectedReceiptKeys = remember(sceneIdentity) { mutableSetOf<String>() }
         var cachedFishPath by remember(sceneIdentity.attemptId, waterLightFrame.geometryVersion) {
             mutableStateOf<WaterLightPathGeometry?>(null)
         }
@@ -2536,6 +2603,126 @@ fun RecognitionProcessingScene(
         val activeFishPath = liveFishPath ?: cachedFishPath
         val committedFishPathSnapshot = energyProducerSnapshot?.fishPathSnapshot?.takeIf {
             controller.fishPathSnapshotReady() && controller.fishPathBindingCommitReceiptId()?.isNotBlank() == true
+        }
+        LaunchedEffect(
+            sceneKey,
+            magicTouchProductionEvidenceRecorded,
+            committedFishPathSnapshot,
+            subjectResult.status,
+            subjectResult.maskSha256,
+            trustedSubjectMask,
+            photoFrameCommittedAtMs,
+        ) {
+            if (magicTouchProductionEvidenceRecorded || subjectResult.status != SubjectStatus.READY ||
+                !trustedSubjectMask || subjectResult.quality != FishSubjectQuality.GOOD
+            ) return@LaunchedEffect
+            val evidence = subjectResult.productionEvidence ?: return@LaunchedEffect
+            val geometry = subjectResult.geometry ?: return@LaunchedEffect
+            val path = committedFishPathSnapshot?.takeIf { it.isValid() } ?: return@LaunchedEffect
+            val bindingReceiptId = controller.fishPathBindingCommitReceiptId()
+                ?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+            val currentPhoto = image ?: return@LaunchedEffect
+            val sameIdentity = path.sessionId == sceneIdentity.sessionId &&
+                path.attemptId == sceneIdentity.attemptId && path.imageId == sceneIdentity.imageId &&
+                path.photoSha256 == sceneIdentity.photoSha256 && path.photoSha256 == currentPhoto.photoSha256 &&
+                path.maskSha256 == subjectResult.maskSha256 &&
+                path.maskVersion == RecognitionMaskIntegrity.versionFromSha256(subjectResult.maskSha256) &&
+                path.snapshotSha256 == path.calculateContentSha256() &&
+                geometry.matches(
+                    sceneIdentity.sessionId,
+                    sceneIdentity.attemptId,
+                    sceneIdentity.imageId,
+                    sceneIdentity.photoSha256.orEmpty(),
+                    currentPhoto.bitmap.width,
+                    currentPhoto.bitmap.height,
+                ) && (currentPhoto.photoIdentity == null || path.photoIdentity == currentPhoto.photoIdentity)
+            if (!sameIdentity || !controller.fishPathSnapshotReady() ||
+                path.modelVersion != MagicTouchModelSpec.MODEL_VERSION ||
+                evidence.selectedEngine != "MAGIC_TOUCH_V2" || evidence.modelSha256 != geometry.modelSha256 ||
+                evidence.inferenceCompletedAtUptimeMs <= 0L ||
+                !evidence.floatMaskSha256.matches(Regex("(?i)^[a-f0-9]{64}$")) ||
+                contour.lastOrNull()?.closesContour != true
+            ) return@LaunchedEffect
+
+            val fishPathReadyAtUptimeMs = path.creationTimestampMonotonicMs
+            val firstFrameAtUptimeMs = photoFrameCommittedAtMs ?: return@LaunchedEffect
+            val fishPathElapsedMs = (fishPathReadyAtUptimeMs - evidence.inferenceCompletedAtUptimeMs).coerceAtLeast(0L)
+            val photoToFishPathMs = (fishPathReadyAtUptimeMs - firstFrameAtUptimeMs).coerceAtLeast(0L)
+            val evidenceRecorder = recognitionEvidenceRecorder ?: return@LaunchedEffect
+            evidenceRecorder.recordGateDiagnostic(
+                "MAGICTOUCH_PRODUCTION_INFERENCE_ACCEPTED",
+                mapOf(
+                    "selectedEngine" to evidence.selectedEngine,
+                    "productionInference" to "SUCCESS",
+                    "productionInferenceAccepted" to true,
+                    "promptSource" to evidence.promptSource,
+                    "detectorModel" to com.yujian.ai.ai.FishDetectorEngine.MODEL_VERSION,
+                    "detectorBbox" to listOf(
+                        evidence.detectorBbox.x1, evidence.detectorBbox.y1,
+                        evidence.detectorBbox.x2, evidence.detectorBbox.y2,
+                    ),
+                    "detectorConfidence" to evidence.detectorConfidence,
+                    "promptCoordinateSpace" to evidence.coordinateSpace,
+                    "promptPoints" to evidence.promptPoints.map { listOf(it.x, it.y) },
+                    "magicTouchModelSha256" to evidence.modelSha256,
+                    "maskSource" to evidence.selectedEngine,
+                    "inputWidth" to evidence.inputWidth,
+                    "inputHeight" to evidence.inputHeight,
+                    "maskWidth" to evidence.maskGridWidth,
+                    "maskHeight" to evidence.maskGridHeight,
+                    "floatMaskSha256" to evidence.floatMaskSha256,
+                    "maskSha256" to subjectResult.maskSha256,
+                    "maskThreshold" to evidence.threshold,
+                    "maskQuality" to subjectResult.quality?.name,
+                    "maskCoverage" to evidence.maskCoverage,
+                    "maskMajorSpan" to evidence.maskMajorSpan,
+                    "foregroundMeanProbability" to subjectResult.foregroundMeanProbability,
+                    "contourClosed" to true,
+                    "contourRawPointCount" to subjectResult.contourRawPointCount,
+                    "contourTerminationReason" to subjectResult.contourTerminationReason,
+                    "fishPathStatus" to "READY",
+                    "fishPathId" to path.fishPathId,
+                    "fishPathSnapshotSha256" to path.snapshotSha256,
+                    "fishPathContentSha256" to path.calculateContentSha256(),
+                    "fishPathGeometryVersion" to path.geometryVersion,
+                    "fishPathBindingCommitReceiptId" to bindingReceiptId,
+                    "fallbackEngine" to "NONE",
+                    "failureStage" to "NONE",
+                    "failureCode" to "NONE",
+                    "sessionId" to sceneIdentity.sessionId,
+                    "attemptId" to sceneIdentity.attemptId,
+                    "imageId" to sceneIdentity.imageId,
+                    "photoSha256" to sceneIdentity.photoSha256,
+                    "sourceWidth" to currentPhoto.bitmap.width,
+                    "sourceHeight" to currentPhoto.bitmap.height,
+                    "runtimeInitializeMs" to evidence.timings.runtimeInitializeMs,
+                    "modelLoadMs" to evidence.timings.modelLoadMs,
+                    "assetVerifyMs" to null,
+                    "setImageMs" to evidence.timings.setImageMs,
+                    "segmentMs" to evidence.timings.segmentMs,
+                    "maskExtractMs" to evidence.timings.maskExtractMs,
+                    "maskPostProcessMs" to evidence.postProcessingMs,
+                    "qualityGateMs" to evidence.qualityGateMs,
+                    "fishPathReadyElapsedMs" to fishPathElapsedMs,
+                    "photoToFishPathMs" to photoToFishPathMs,
+                    "totalInferenceMs" to evidence.timings.totalMs,
+                    "photoFirstFrameUptimeMs" to firstFrameAtUptimeMs,
+                    "maskInferenceCompletedUptimeMs" to evidence.inferenceCompletedAtUptimeMs,
+                    "fishPathReadyUptimeMs" to fishPathReadyAtUptimeMs,
+                    "runtimeInstancesCreated" to evidence.runtimeInstancesCreated,
+                    "runtimeInstancesReleased" to evidence.runtimeInstancesReleased,
+                    "internalBitmapsCreated" to evidence.internalBitmapsCreated,
+                    "internalBitmapsReleased" to evidence.internalBitmapsReleased,
+                    "inputMpImagesCreated" to evidence.inputMpImagesCreated,
+                    "inputMpImagesReleased" to evidence.inputMpImagesReleased,
+                    "maskMpImagesCreated" to evidence.maskMpImagesCreated,
+                    "maskMpImagesReleased" to evidence.maskMpImagesReleased,
+                    "maskBuffersCreated" to evidence.maskBuffersCreated,
+                    "maskBuffersReleased" to evidence.maskBuffersReleased,
+                    "activeNativeCalls" to evidence.activeNativeCalls,
+                ),
+            )
+            magicTouchProductionEvidenceRecorded = true
         }
         val viewportFishContour = remember(
             sceneIdentity.attemptId,
@@ -3024,6 +3211,10 @@ fun RecognitionProcessingScene(
                 onFishContourFramePresented = { stage045ContourPresented = true },
                 onContourRenderComplete = { receipt ->
                     val accepted = controller.onContourRenderComplete(receipt, sceneIdentity)
+                    val rejectionDetails = if (accepted) emptyMap() else controller.contourReceiptDiagnostics(receipt)
+                    val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
+                        ?.joinToString(",") { it.toString() }.orEmpty()
+                    val rejectionKey = "${receipt.stage.name}:$rejectionFields"
                     val eventName = when (receipt.stage) {
                         RecognitionSceneStage.CONTOUR_A -> "CONTOUR_A_DRAWN"
                         RecognitionSceneStage.CONTOUR_B -> "CONTOUR_B_DRAWN"
@@ -3040,7 +3231,7 @@ fun RecognitionProcessingScene(
                         "geometryVersion" to receipt.geometryVersion,
                         "maskSha256" to receipt.maskSha256,
                         "fishPathHash" to receipt.fishPathHash,
-                        "modelIdentity" to SlimSamSegmenter.MODEL_VERSION,
+                        "modelIdentity" to MagicTouchModelSpec.MODEL_VERSION,
                         "monotonicTimestampMs" to receipt.presentedAtUptimeMs,
                         "drawCallId" to receipt.drawCallId,
                         "frameId" to receipt.frameId,
@@ -3053,18 +3244,44 @@ fun RecognitionProcessingScene(
                         "gpuSubmitted" to receipt.gpuSubmitted,
                         "drawCallCount" to receipt.drawCallCount,
                         "result" to if (accepted) "ACCEPTED" else "REJECTED",
-                        "failureReason" to if (accepted) null else "CONTROLLER_RECEIPT_REJECTED",
+                        "failureReason" to if (accepted) null else rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
+                        "expectedActual" to rejectionDetails,
                     )
-                    recognitionEvidenceRecorder?.recordGateDiagnostic(
-                        if (accepted) eventName else "${eventName}_REJECTED",
-                        evidence,
-                    )
-                    Log.i("RecognitionFishRender", "${if (accepted) eventName else "${eventName}_REJECTED"} $evidence")
+                    if (accepted || rejectedReceiptKeys.add(rejectionKey)) {
+                        recognitionEvidenceRecorder?.recordGateDiagnostic(
+                            if (accepted) eventName else "${eventName}_REJECTED",
+                            evidence,
+                        )
+                        Log.i("RecognitionFishRender", "${if (accepted) eventName else "${eventName}_REJECTED"} $evidence")
+                    }
                 },
                 onFishGoldRenderFrame = { receipt ->
                     val stableBefore = controller.fishStabilitySnapshot().stable
                     val accepted = controller.onFishGoldRenderComplete(receipt, sceneIdentity)
                     val stability = controller.fishStabilitySnapshot()
+                    if (!accepted) {
+                        val rejectionDetails = controller.fishGoldReceiptDiagnostics(receipt)
+                        val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
+                            ?.joinToString(",") { it.toString() }.orEmpty()
+                        val rejectionKey = "FISH_GOLD:${rejectionFields}"
+                        if (rejectedReceiptKeys.add(rejectionKey)) {
+                            val rejection = mapOf(
+                                "sessionId" to receipt.identity.sessionId,
+                                "attemptId" to receipt.identity.attemptId,
+                                "photoSha256" to receipt.identity.photoSha256,
+                                "maskSha256" to receipt.maskSha256,
+                                "geometryVersion" to receipt.geometryVersion,
+                                "fishPathHash" to receipt.fishPathHash,
+                                "stage" to receipt.stage.name,
+                                "frameSequence" to receipt.drawPassSequence,
+                                "presentTimestamp" to receipt.presentedAtUptimeMs,
+                                "expectedActual" to rejectionDetails,
+                                "failureReason" to rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
+                            )
+                            recognitionEvidenceRecorder?.recordGateDiagnostic("FISH_GOLD_RENDER_REJECTED", rejection)
+                            Log.w("RecognitionFishRender", "FISH_GOLD_RENDER_REJECTED $rejection")
+                        }
+                    }
                     if (accepted && !stableBefore && stability.stable) {
                         recognitionEvidenceRecorder?.recordGateDiagnostic(
                             "FISH_GOLD_STABLE",
@@ -3078,7 +3295,7 @@ fun RecognitionProcessingScene(
                                 "geometryVersion" to receipt.geometryVersion,
                                 "maskSha256" to receipt.maskSha256,
                                 "fishPathHash" to receipt.fishPathHash,
-                                "modelIdentity" to SlimSamSegmenter.MODEL_VERSION,
+                                "modelIdentity" to MagicTouchModelSpec.MODEL_VERSION,
                                 "monotonicTimestampMs" to receipt.presentedAtUptimeMs,
                                 "stableStartedAtUptimeMs" to stability.startedAtMs,
                                 "stableCompletedAtUptimeMs" to stability.completedAtMs,
@@ -3350,7 +3567,7 @@ fun RecognitionProcessingScene(
                     assessment?.primary?.box != null -> "排队"
                     else -> "等待"
                 },
-                slimSamStatus = diagnosticSceneFrame.modelGates.slimSam.name,
+                magicTouchStatus = diagnosticSceneFrame.modelGates.magicTouch.name,
                 maskStatus = when {
                     trustedSubjectMask -> "Mask TRUSTED"
                     subjectResult.status == SubjectStatus.PROCESSING -> "Mask 计算中"
@@ -4261,7 +4478,7 @@ private fun createRecognitionEnergyProducerSnapshot(
             maskSha256,
             maskVersion,
             stableContact,
-            modelVersion = SlimSamSegmenter.MODEL_VERSION,
+            modelVersion = MagicTouchModelSpec.MODEL_VERSION,
         )
     } else null
     var pathGeometry: com.yujian.ai.ui.waterlight.core.WaterLightPathGeometry? = null
@@ -4336,7 +4553,7 @@ private fun createRecognitionEnergyProducerSnapshot(
                     maskSha256,
                     maskVersion,
                     requireNotNull(stableContact),
-                    modelVersion = SlimSamSegmenter.MODEL_VERSION,
+                    modelVersion = MagicTouchModelSpec.MODEL_VERSION,
                 )
                 if (fishPathSnapshot?.isValid() == true) {
                     pathSegments = requireNotNull(fishPathSnapshot).returnPathSegments
@@ -4428,13 +4645,13 @@ private fun logFocusDiagnostic(
 
 /**
  * Debug/QA only: the 60 s shared model budget is a product contract for real devices. A software
- * rendered x86 emulator needs 45-70 s just for the SlimSAM 1024x1024 encoder, so a full-chain
+ * rendered x86 emulator needs 45-70 s just for the MagicTouch 1024x1024 encoder, so a full-chain
  * capture there is impossible without a longer budget. Release builds ignore this entirely.
  */
 private fun debugAttemptBudgetMs(context: android.content.Context): Long {
     if (!BuildConfig.DEBUG) return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
     return runCatching {
-        val file = java.io.File(context.getExternalFilesDir(null), "slimsam_tuning.properties")
+        val file = java.io.File(context.getExternalFilesDir(null), "magictouch_tuning.properties")
         if (!file.isFile) return@runCatching RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
         val properties = java.util.Properties().apply { file.inputStream().use { load(it) } }
         properties.getProperty("attempt_budget_ms")?.trim()?.toLongOrNull()

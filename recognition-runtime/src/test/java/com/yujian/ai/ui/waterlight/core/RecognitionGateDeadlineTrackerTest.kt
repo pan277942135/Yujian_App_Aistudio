@@ -360,7 +360,7 @@ class RecognitionGateDeadlineTrackerTest {
     @Test fun deferredMaskContourPStarArmAtPathToFishAvoidsPrematureTimeoutAndUnlocksContourRender() {
         val tracker = RecognitionGateDeadlineTracker("a1")
         // Simulate early stages (PHOTO_STABLE / ORB_WAKE / ORB_RELEASE / PERIMETER_ARRIVAL) taking 3.5s
-        // after SlimSAM finishes: MASK_CONTOUR_PSTAR is NOT prematurely armed before PATH_TO_FISH.
+        // after MagicTouch finishes: MASK_CONTOUR_PSTAR is NOT prematurely armed before PATH_TO_FISH.
         tracker.setRuntimeContext(nowUptimeMs = 0L, autoPlayback = true, modelRunning = false)
         assertNull(tracker.snapshot(3_500L).firstFailure)
 
@@ -436,6 +436,8 @@ class RecognitionGateDeadlineTrackerTest {
 
         val snapshot = tracker.snapshot(3_900L)
         assertEquals(RecognitionGateRunStatus.SATISFIED, snapshot.gates.getValue(RecognitionGateId.RETURN_RENDER).status)
+        assertFalse(snapshot.gates.getValue(RecognitionGateId.RETURN_RENDER).renderSucceeded)
+        assertTrue(snapshot.gates.getValue(RecognitionGateId.RETURN_RENDER).advancePermitted)
         assertEquals(
             RecognitionGateArmDisposition.READY,
             tracker.armDisposition(RecognitionGateId.ORB_TO_GLYPH_RENDER),
@@ -483,10 +485,37 @@ class RecognitionGateDeadlineTrackerTest {
         assertEquals(RecognitionGateRunStatus.SATISFIED, gate.status)
         assertTrue(gate.degraded)
         assertEquals("GATE_RECEIPT_INVALID", gate.degradedReason)
+        assertFalse(gate.renderSucceeded)
+        assertTrue(gate.advancePermitted)
         assertEquals(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR), tracker.degradedGates())
         assertTrue(tracker.authorizeAdvance(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
         // Strict authorization is the release-facing view: this was NOT a real render success.
         assertFalse(tracker.authorizeAdvanceStrict(setOf(RecognitionGateId.MASK_CONTOUR_PSTAR)))
+    }
+
+    @Test fun validPresentedReceiptDeliveredAfterSoftTimeoutRestoresRenderSuccess() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val gateId = RecognitionGateId.GLYPH_PATH
+        val armed = requireNotNull(tracker.armOnce(gateId, 0L))
+        assertTrue(tracker.evaluateTimeouts(armed.deadlineUptimeMs + 1L).contains(gateId))
+        val timedOut = tracker.snapshot(armed.deadlineUptimeMs + 1L).gates.getValue(gateId)
+        assertTrue(timedOut.degraded)
+        assertFalse(timedOut.renderSucceeded)
+        assertTrue(timedOut.advancePermitted)
+
+        // Resource readiness happened before the deadline; its identity-bound receipt arrived
+        // asynchronously while the same Gate/Attempt was still active.
+        val deliveredLate = receiptFor(
+            gateId,
+            armed.deadlineUptimeMs - 1L,
+            receiptId = "glyph-path-ready-before-deadline",
+        )
+        assertTrue(tracker.acceptReceipt(deliveredLate, armed.deadlineUptimeMs + 2L))
+        val recovered = tracker.snapshot(armed.deadlineUptimeMs + 2L).gates.getValue(gateId)
+        assertTrue(recovered.renderSucceeded)
+        assertTrue(recovered.advancePermitted)
+        assertFalse(recovered.degraded)
+        assertTrue(tracker.failureRecordsSnapshot().any { it.failureCode == "GLYPH_PATH_TIMEOUT" })
     }
 
     @Test fun lateReceiptOnNonDegradableGateStillFailsClosed() {

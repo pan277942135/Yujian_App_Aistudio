@@ -48,18 +48,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.yujian.ai.ai.FishRecognitionPipeline
 import com.yujian.ai.ai.RecognitionModelIdentity
 import com.yujian.ai.ai.RecognitionAttemptDeadline
 import com.yujian.ai.ai.ProductionRecognitionResult
-import com.yujian.ai.ai.subject.FastFishSubjectSegmenter
-import com.yujian.ai.ai.subject.SlimSamRuntimeState
-import com.yujian.ai.ai.subject.FishSubjectPreviewEngine
-import com.yujian.ai.ai.subject.FishSubjectModelManager
-import com.yujian.ai.ai.subject.SubjectModelState
-import com.yujian.ai.ai.subject.SubjectModelStatus
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.SubjectStatus
+import com.yujian.ai.magictouch.runtime.MagicTouchProductionSegmenter
 import com.yujian.ai.auth.ApiException
 import com.yujian.ai.auth.AuthRepository
 import com.yujian.ai.catches.CatchRepository
@@ -221,46 +215,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val catchRepository = remember { CatchRepository() }
     val localCatchOverlays = remember(context) { CatchLocalOverlayStore(context) }
     val guestCatchRepository = remember(guestId) { GuestCatchRepository(context) }
-    val slimSamRuntime = remember(context) { (context as YujianApplication).slimSamRuntimeManager }
-    val slimSamRuntimeState by slimSamRuntime.state.collectAsState()
-    val recognitionPipeline = remember { FishRecognitionPipeline(context) }
-    // P1-01: build Detector Session and Classifier interpreter while the user is still on the
-    // home screen instead of inside the first recognition. Deliberately gated on the SlimSAM
-    // preload reaching a terminal state: with all three model initialisations running at once the
-    // measured result on a 4-vCPU device was an ANR ("failed to complete startup", 83% kernel),
-    // so the two lighter runtimes start only after the heavy one has settled.
-    LaunchedEffect(recognitionPipeline, slimSamRuntimeState.state) {
-        val slimSamSettled = when (slimSamRuntimeState.state) {
-            SlimSamRuntimeState.READY,
-            SlimSamRuntimeState.DEGRADED,
-            SlimSamRuntimeState.DEGRADED_POISONED,
-            SlimSamRuntimeState.CLOSED,
-            -> true
-            else -> false
-        }
-        if (slimSamSettled) recognitionPipeline.startPrewarm(scope)
-    }
-    val subjectPreviewEngine = remember(slimSamRuntime) { FishSubjectPreviewEngine(slimSamRuntime) }
-    val fastSubjectSegmenter = remember { FastFishSubjectSegmenter() }
+    val magicTouchRuntime = remember(context) { (context as YujianApplication).magicTouchRuntimeManager }
+    val recognitionPipeline = remember(context) { (context.applicationContext as YujianApplication).recognitionPipeline }
     val recognitionEvidenceRecorder = remember(context) { RecognitionSessionEvidenceRecorder(context) }
-    DisposableEffect(slimSamRuntime, recognitionEvidenceRecorder) {
-        val timingSubscription = slimSamRuntime.observeTimingEvents { event ->
-            recognitionEvidenceRecorder.recordSlimSamTimingEvent(event)
+    val magicTouchSegmenter = remember(context, magicTouchRuntime, recognitionEvidenceRecorder) {
+        MagicTouchProductionSegmenter(context, magicTouchRuntime) { type, payload ->
+            recognitionEvidenceRecorder.recordGateDiagnostic(type, payload)
         }
-        onDispose { timingSubscription.close() }
     }
-    val subjectAttemptRunner = remember(scope, subjectPreviewEngine, fastSubjectSegmenter, recognitionEvidenceRecorder) {
-        // Production: fastPathEnabled defaults false -> FAST_PATH_DISABLED_NON_MODEL is recorded and
-        // SlimSAM stays authoritative. EXPERIMENTAL_PREVIEW can opt in via the constructor flag.
-        RecognitionSubjectAttemptRunner(
-            scope = scope,
-            engine = subjectPreviewEngine,
-            fastSegmenter = fastSubjectSegmenter,
-            fastPathEnabled = false,
-            evidenceSink = { type, payload -> recognitionEvidenceRecorder.recordGateDiagnostic(type, payload) },
-        )
+    val subjectAttemptRunner = remember(scope, magicTouchSegmenter) {
+        RecognitionSubjectAttemptRunner(scope = scope, segmenter = magicTouchSegmenter)
     }
-    val subjectModelManager = remember(slimSamRuntime) { FishSubjectModelManager(slimSamRuntime) }
     val feedbackRepository = remember { FeedbackRepository(context) }
     val inferenceRecorder = remember { InferenceRecorder(context) }
     val fishKnowledgeRepository = remember { FishKnowledgeRepository() }
@@ -304,10 +269,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     }
     var subjectResult by remember(revealSessionStore) {
         mutableStateOf(revealSessionStore.snapshot?.subjectResult ?: FishSubjectResult(SubjectStatus.IDLE))
-    }
-    var subjectModelState by remember { mutableStateOf(SubjectModelState()) }
-    LaunchedEffect(slimSamRuntimeState) {
-        subjectModelState = subjectModelManager.checkStatus()
     }
     var prediction by remember(revealSessionStore) { mutableStateOf(revealSessionStore.snapshot?.prediction) }
     var inferenceAsset by remember(revealSessionStore) { mutableStateOf(revealSessionStore.snapshot?.inferenceAsset) }
@@ -614,10 +575,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             tracker.failureRecordsSnapshot().forEach { failure ->
                 val failureId = "${failure.attemptId}:${failure.eventSequence}:${failure.gateId?.name}:${failure.failureCode}"
                 val affectsStage = gateAffectsCurrentStage(failure.gateId)
-                val isObservational = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
-                    ?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OBSERVATIONAL
-                val isOptional = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
-                    ?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OPTIONAL
+                val failureSpec = failure.gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
+                val isObservational = failureSpec?.category in setOf(
+                    com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OBSERVATIONAL,
+                    com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.EVIDENCE_ONLY,
+                )
+                val isOptional = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OPTIONAL
+                val isSoftVisual = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL
+                val isStageLocalDegradation = isSoftVisual &&
+                    failureSpec?.action == com.yujian.ai.ui.waterlight.core.RecognitionGateFailureAction.DEGRADED_SATISFY &&
+                    !failure.failureCode.contains("IDENTITY", ignoreCase = true) &&
+                    !failure.failureCode.contains("ATTEMPT_MISMATCH", ignoreCase = true) &&
+                    !failure.failureCode.contains("PHOTO_MISMATCH", ignoreCase = true)
                 if (diagnosticRecorded.add(failureId)) {
                     if (trackerSnapshot.firstFailure == failure) {
                         recognitionEvidenceRecorder.recordGateDiagnostic(
@@ -664,7 +633,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         ),
                     )
                 }
-                if (affectsStage && propagationAttempted.add(failureId)) {
+                if ((affectsStage || isStageLocalDegradation) && propagationAttempted.add(failureId)) {
                     val delivered = diagnosticPlaybackController.onGateFailure(
                         failure.gateId,
                         failure.failureCode,
@@ -693,7 +662,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             "propagationPending" to false,
                             "controllerFailureDelivered" to delivered,
                             "deliveryTimestamp" to SystemClock.uptimeMillis(),
-                            "deliveryResult" to if (delivered) "DELIVERED" else "CONTROLLER_ALREADY_TERMINAL",
+                            "deliveryResult" to when {
+                                delivered -> "DELIVERED"
+                                isStageLocalDegradation -> "STAGE_LOCAL_ADVANCE_PERMISSION"
+                                else -> "CONTROLLER_ALREADY_TERMINAL"
+                            },
                         ),
                     )
                 }
@@ -762,7 +735,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             if (event.attemptId != activeAttempt) return
             val now = SystemClock.uptimeMillis()
             val modelsRunning = event.modelGates.detector.name == "WAITING" ||
-                event.modelGates.classifier.name == "WAITING" || event.modelGates.slimSam.name == "PENDING"
+                event.modelGates.classifier.name == "WAITING" || event.modelGates.magicTouch.name == "PENDING"
             tracker.setRuntimeContext(
                 nowUptimeMs = now,
                 autoPlayback = event.playbackMode.name == "AUTO",
@@ -788,7 +761,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         RecognitionSceneStage.PERIMETER_ARRIVAL -> if (event.modelGates.detector.name != "WAITING") {
                             startStageGate(RecognitionGateId.PERIMETER_ARRIVAL_RENDER)
                         }
-                        RecognitionSceneStage.PATH_TO_FISH -> if (event.modelGates.slimSam.name != "PENDING") {
+                        RecognitionSceneStage.PATH_TO_FISH -> if (event.modelGates.magicTouch.name != "PENDING") {
                             startStageGate(RecognitionGateId.MASK_CONTOUR_PSTAR)
                         }
                         RecognitionSceneStage.CONTOUR_A,
@@ -1190,7 +1163,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             .getOrDefault(false)
     }
 
-    DisposableEffect(Unit) { onDispose { recognitionPipeline.close(); subjectModelManager.close() } }
     // Inference uploads are consent-scoped. Existing queued artifacts are not
     // flushed automatically because their original-photo provenance predates
     // the current server consent check.
@@ -1376,7 +1348,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         if (!result.ready || activeRecognitionAttemptId != attemptId || currentRoute != "recognizing") return false
         if (diagnosticDisplayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) return false
         // PART 4.2/4.5: a still-running Mask must never be cancelled by a visual-gate fallback.
-        // The recognition screen owns the SlimSAM effect; navigating away kills it and the user
+        // The recognition screen owns the MagicTouch effect; navigating away kills it and the user
         // loses the real fish contour that KF10-KF13 are supposed to draw.
         val maskState = diagnosticPlaybackController.maskTerminalState()
         if (maskState == RecognitionMaskTerminalState.PENDING || maskState == RecognitionMaskTerminalState.RUNNING) {
@@ -1608,9 +1580,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             ?: return "当前识别尝试身份已失效"
         if (!RecognitionRevealDecisionGate.isReady(decision)) {
             return when (decision) {
-                RecognitionRevealDecisionState.WAITING_SLIMSAM -> "等待 SlimSAM 完成质量判断；Next 可继续检查诊断阶段"
+                RecognitionRevealDecisionState.WAITING_MAGIC_TOUCH -> "等待 MagicTouch 完成质量判断；Next 可继续检查诊断阶段"
                 RecognitionRevealDecisionState.WAITING_CLASSIFIER -> "等待 Classifier 返回真实鱼种名称"
-                RecognitionRevealDecisionState.WAITING_BOTH -> "等待 Classifier 与 SlimSAM 完成；Next 可继续检查诊断阶段"
+                RecognitionRevealDecisionState.WAITING_BOTH -> "等待 Classifier 与 MagicTouch 完成；Next 可继续检查诊断阶段"
                 RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> "等待真实 P* 路径绑定；路径终态不可用时将降级为 Orb-only"
                 RecognitionRevealDecisionState.STATIC_RESULT -> "当前分类置信度使用静态候选或手动确认 Result"
                 RecognitionRevealDecisionState.RECOGNITION_FAILED -> "Classifier 结果未达到揭晓条件"
@@ -2083,7 +2055,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             subjectResult = FishSubjectResult(SubjectStatus.PROCESSING)
                             Log.i(
                                 "RecognitionSubjectRunner",
-                                "SLIMSAM_QUEUED session=$sessionId attempt=$activeAttempt image=${selected.imageId} " +
+                                "MAGIC_TOUCH_QUEUED session=$sessionId attempt=$activeAttempt image=${selected.imageId} " +
                                     "sha256=${selected.photoSha256} detector_confidence=$confidence bbox=$box",
                             )
                             subjectAttemptRunner.request(
@@ -2113,27 +2085,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 }
                             }.await()
                         },
-                        prepareSubject = { selected ->
-                            subjectPreviewEngine.prepare(
-                                selected,
-                                RecognitionModelIdentity(
-                                    sessionId = recognitionSessionId.orEmpty(),
-                                    attemptId = attemptId.orEmpty(),
-                                    imageId = selected.imageId,
-                                    photoSha256 = selected.photoSha256,
-                                    photoIdentity = selected.photoIdentity,
-                                    attemptDeadline = recognitionAttemptDeadline,
+                        prepareSubject = { magicTouchRuntime.initialize() },
+                        onMagicTouchTiming = { identity, stage, event, startNs, endNs, result ->
+                            recognitionEvidenceRecorder.recordGateDiagnostic(
+                                "MAGICTOUCH_PHASE_TIMING",
+                                mapOf(
+                                    "selectedEngine" to "MAGIC_TOUCH_V2",
+                                    "sessionId" to identity.sessionId,
+                                    "attemptId" to identity.attemptId,
+                                    "imageId" to identity.imageId,
+                                    "photoSha256" to identity.photoSha256,
+                                    "stage" to stage,
+                                    "event" to event,
+                                    "startUptimeNs" to startNs,
+                                    "endUptimeNs" to endNs,
+                                    "durationMs" to ((endNs - startNs) / 1_000_000L).coerceAtLeast(0L),
+                                    "result" to result,
                                 ),
-                            )
-                        },
-                        onSlimSamTiming = { identity, stage, event, startNs, endNs, result ->
-                            slimSamRuntime.recordPhotoStage(
-                                identity,
-                                stage = stage,
-                                event = event,
-                                startUptimeNs = startNs,
-                                endUptimeNs = endNs,
-                                result = result,
                             )
                         },
                         onPhotoFrameRequested = { armRecognitionGate(RecognitionGateId.PHOTO_FIRST_FRAME) },
@@ -2644,9 +2612,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 "uptime_ms=${SystemClock.uptimeMillis()}",
                         )
                     }
-                    LaunchedEffect(Unit) {
-                        subjectModelState = subjectModelManager.checkStatus()
-                    }
                     if (resultSnapshot == null) {
                         LaunchedEffect(Unit) {
                             if (!navigatingFromResult) {
@@ -2691,13 +2656,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             prediction = resultSnapshot.prediction,
                             productionResult = resultSnapshot.productionResult,
                             subjectResult = resultSnapshot.subjectResult,
-                            subjectModelState = subjectModelState,
-                            onPrepareSubjectModel = {
-                                scope.launch {
-                                    subjectModelState = SubjectModelState(SubjectModelStatus.DOWNLOADING)
-                                    subjectModelState = subjectModelManager.prepareSubjectModel()
-                                }
-                            },
                             onGenerateSubject = {
                                 val selected = resultSnapshot.image
                                 val primary = resultSnapshot.productionResult.assessment.primary
@@ -3157,7 +3115,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     currentRoute in setOf("recognizing", "result")
             }
             orbHost?.let { host ->
-                val renderOrbScene = currentRoute == "recognizing" || externalGlyphRuntimeVisible
+                val renderOrbScene = currentRoute == "recognizing" ||
+                    (currentRoute == "result" && waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE)
                 WaterWorldProductionOrb(
                     bitmap = host.bitmap,
                     photoTransform = host.photoTransform,
@@ -3306,7 +3265,7 @@ internal fun isRecognizingRouteReady(
 private fun debugRecognitionAttemptTimeoutMs(context: android.content.Context): Long {
     if (!BuildConfig.DEBUG) return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
     val raw = runCatching {
-        val file = java.io.File(context.getExternalFilesDir(null), "slimsam_tuning.properties")
+        val file = java.io.File(context.getExternalFilesDir(null), "magictouch_tuning.properties")
         if (!file.isFile) return@runCatching null
         java.util.Properties().apply { file.inputStream().use { load(it) } }.getProperty("attempt_budget_ms")
     }.getOrNull() ?: return RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS

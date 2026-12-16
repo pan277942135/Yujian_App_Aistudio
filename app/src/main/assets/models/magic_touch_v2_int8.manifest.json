@@ -11,6 +11,8 @@
   "model_input_shape": [768, 768, 3],
   "model_license": "Apache-2.0",
   "runtime_artifact": "com.google.mediapipe:tasks-vision:1.3.0",
-  "production_route_enabled": false,
-  "note": "Round 01 candidate asset; SlimSAM remains the production segmentation engine until later gates pass."
+  "production_route_enabled": true,
+  "production_engine": "MAGIC_TOUCH_V2",
+  "fallback_engine": "NONE",
+  "note": "Production model bundle for the single MagicTouch V2 segmentation route."
 }

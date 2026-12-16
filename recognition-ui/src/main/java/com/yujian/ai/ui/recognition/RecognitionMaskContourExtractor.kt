@@ -2,7 +2,7 @@ package com.yujian.ai.ui.recognition
 
 import android.graphics.Bitmap
 import com.yujian.ai.ai.subject.BoundaryTerminationReason
-import com.yujian.ai.ai.subject.SlimSamContourGeometry
+import com.yujian.ai.ai.subject.FishContourGeometry
 
 /** Converts the emitted binary-alpha mask through the pinned Fish-Mask contour pipeline. */
 internal object RecognitionMaskContourExtractor {
@@ -56,12 +56,12 @@ internal object RecognitionMaskContourExtractor {
         val binaryMask = ByteArray(alpha.size) { index ->
             if ((alpha[index].toInt() and 0xff) >= cut) 0xff.toByte() else 0
         }
-        val lcc = SlimSamContourGeometry.getLargestConnectedComponent(binaryMask, width, height)
+        val lcc = FishContourGeometry.getLargestConnectedComponent(binaryMask, width, height)
         binaryMask.fill(0)
         val trace = if (lcc.pixelCount > 0) {
-            SlimSamContourGeometry.extractBoundaryTrace(lcc.cleanMask, width, height, lcc.startX, lcc.startY)
+            FishContourGeometry.extractBoundaryTrace(lcc.cleanMask, width, height, lcc.startX, lcc.startY)
         } else null
-        val contour = trace?.let { SlimSamContourGeometry.contourFromBoundaryTrace(it, 2.2f, 3) }
+        val contour = trace?.let { FishContourGeometry.contourFromBoundaryTrace(it, 2.2f, 3) }
         lcc.cleanMask.fill(0)
         if (trace == null || contour == null || !trace.traceClosed ||
             trace.terminationReason != BoundaryTerminationReason.RETURNED_TO_START) {

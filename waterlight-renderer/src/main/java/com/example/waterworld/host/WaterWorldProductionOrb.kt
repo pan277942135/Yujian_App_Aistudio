@@ -40,12 +40,12 @@ import com.example.waterworld.WaterWorldMotionEvaluator
 import com.example.waterworld.WaterWorldStaticRenderer
 import com.example.waterworld.WaterWorldRenderGraph
 import com.example.waterworld.transition.DemoSpeciesCatalog
+import com.example.waterworld.transition.OrbGlyphGlyphMaskPrewarmCache
 import com.example.waterworld.transition.OrbGlyphTextMaskFactory
 import com.example.waterworld.transition.OrbGlyphTransitionController
 import com.example.waterworld.transition.OrbGlyphTransitionRenderer
 import com.example.waterworld.transition.OrbGlyphVisualExecutionResources
 import com.yujian.ai.ui.identify.RecognitionImageTransform
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -234,11 +234,16 @@ private class WaterWorldProductionTextureView(
     @Volatile private var hostResumed = false
     @Volatile private var renderingActive = true
     @Volatile private var assetsReady = false
+    @Volatile private var glyphCpuResourcesReady = false
+    @Volatile private var glyphResourcesInstalled = false
+    @Volatile private var glyphRuntimeFailure: String? = null
+    @Volatile private var glyphAttemptRuntimeReady = false
     @Volatile private var terminalRenderFailure = false
     @Volatile private var photoBitmap: Bitmap? = null
     @Volatile private var photoCropRect: Rect? = null
     private var stagedScene: WaterWorldAssetStaging.StagedScene? = null
     @Volatile private var stagedGlyphResources: OrbGlyphVisualExecutionResources? = null
+    @Volatile private var glyphMaskPrewarmCache: OrbGlyphGlyphMaskPrewarmCache? = null
     @Volatile private var productionSpeciesByIndex: Map<Int, WaterWorldGlyphSpeciesIdentity>? = null
     @Volatile private var surfaceTextureRef: SurfaceTexture? = null
     @Volatile private var surface: Surface? = null
@@ -251,6 +256,9 @@ private class WaterWorldProductionTextureView(
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var frameSequence = 0L
+    private var glContextGeneration = 0L
+    private var glRecoveryAttemptsThisSurface = 0
+    private var orbGlReady = false
     private var renderLoopQueued = false
     private var sceneReady = false
     private var coreReady = false
@@ -294,29 +302,80 @@ private class WaterWorldProductionTextureView(
         notifyLegacyFallbackRequired("HOST_INITIALIZING")
         stagingExecutor.execute {
             try {
-                val staged = WaterWorldAssetStaging.stageAndLoad(context, isCancelled = { released.get() })
+                val stageStartedNs = System.nanoTime()
+                val staged = WaterWorldProductionPreloader.awaitOrbScene(context, isCancelled = { released.get() })
                 if (released.get()) return@execute
-                val assetTreeSha = validateAssetProvenance(staged.rootDir)
-                val glyphResources = OrbGlyphVisualExecutionResources.load(context.assets)
-                val speciesByIndex = loadProductionSpeciesMap()
-                check(speciesByIndex.size == 15 && speciesByIndex.keys == (0 until 15).toSet()) {
-                    "PRODUCTION_CLASS_MAP_15_IDENTITY_CONTRACT"
+                emit("TAB3_STAGE_DIAGNOSTIC", mapOf("stage" to "ASSET_STAGE_AND_LOAD", "status" to "PASS",
+                    "durationMs" to (System.nanoTime() - stageStartedNs) / 1_000_000L,
+                    "assetRoot" to staged.rootDir.absolutePath))
+                val provenanceStartedNs = System.nanoTime()
+                val assetTreeSha = try {
+                    validateAssetProvenance(staged.rootDir)
+                } catch (failure: Throwable) {
+                    emitFailureDiagnostic("ASSET_PROVENANCE_VERIFY", failure)
+                    throw failure
                 }
+                emit("TAB3_STAGE_DIAGNOSTIC", mapOf("stage" to "ASSET_PROVENANCE_VERIFY", "status" to "PASS",
+                    "durationMs" to (System.nanoTime() - provenanceStartedNs) / 1_000_000L,
+                    "assetTreeSha256" to assetTreeSha))
                 stagedScene = staged
-                stagedGlyphResources = glyphResources
-                productionSpeciesByIndex = speciesByIndex
                 assetsReady = true
                 emit("TAB3_SCENE_BINDINGS_READY", mapOf(
                     "stagingState" to "ASSETS_STAGED",
                     "stagingElapsedMs" to staged.stagingElapsedMs,
                     "bindingCount" to staged.scene.bindings.size,
                     "assetTreeSha256" to assetTreeSha,
-                    "glyphVisualManifestSha256" to glyphResources.manifestSha256,
-                    "productionSpeciesClassCount" to speciesByIndex.size,
+                    "orbSceneReady" to true,
+                    "glyphRuntimeReady" to false,
                 ))
                 glHandler.post(::tryInitializeScene)
             } catch (failure: Throwable) {
-                if (!released.get()) failTerminal("ASSET_STAGE_${failure.javaClass.simpleName}")
+                if (!released.get()) {
+                    emitFailureDiagnostic("ASSET_STAGE_AND_LOAD", failure)
+                    failTerminal("ASSET_STAGE_${failure.javaClass.simpleName}")
+                }
+            }
+        }
+        glyphPreparationExecutor.execute {
+            var glyphStage = "GLYPH_RESOURCE_LOAD"
+            try {
+                val glyphAssets = WaterWorldProductionPreloader.awaitGlyphCpuAssets(context)
+                val glyphResources = glyphAssets.resources
+                stagedGlyphResources = glyphResources
+                glyphMaskPrewarmCache = glyphAssets.maskPrewarmCache
+                productionSpeciesByIndex = glyphAssets.speciesByIndex
+                glyphCpuResourcesReady = true
+                glyphRuntimeFailure = null
+                emit("TAB3_GLYPH_CPU_RESOURCES_READY", mapOf(
+                    "state" to "GLYPH_CPU_RESOURCES_READY",
+                    "glyphVisualManifestSha256" to glyphResources.manifestSha256,
+                    "productionSpeciesClassCount" to glyphAssets.speciesByIndex.size,
+                    "glyphMaskPrewarmStarted" to glyphAssets.maskPrewarmCache.isStarted,
+                    "glyphMaskCacheCapacity" to DemoSpeciesCatalog.SPECIES.size,
+                    "glyphMaskCacheReadyCount" to glyphAssets.maskPrewarmCache.readyCount(),
+                    "durationMs" to glyphAssets.loadDurationMs,
+                ))
+                glHandler.post {
+                    if (sceneReady && !released.get()) {
+                        renderer?.installStagedVisualExecutionResources(glyphResources)
+                        glyphResourcesInstalled = renderer != null
+                        scheduleFrame()
+                    }
+                }
+            } catch (failure: Throwable) {
+                glyphCpuResourcesReady = false
+                glyphRuntimeFailure = failure.message ?: failure.javaClass.simpleName
+                val stageFailure = generateSequence(failure) { it.cause }
+                    .filterIsInstance<WaterWorldPreloadStageFailure>()
+                    .firstOrNull()
+                glyphStage = stageFailure?.stage ?: glyphStage
+                emitFailureDiagnostic(glyphStage, stageFailure?.cause ?: failure)
+                emitGlyphEvent("TAB3_GLYPH_RUNTIME_UNAVAILABLE", mapOf(
+                    "state" to "GLYPH_RUNTIME_FAILED",
+                    "stage" to glyphStage,
+                    "errorCode" to failure.javaClass.simpleName,
+                    "errorMessage" to (failure.message ?: "").take(512),
+                ))
             }
         }
     }
@@ -399,14 +458,16 @@ private class WaterWorldProductionTextureView(
         surfaceWidth = width
         surfaceHeight = height
         glHandler.post {
+            glRecoveryAttemptsThisSurface = 0
+            firstFrameReported.set(false)
+            terminalRenderFailure = false
             try {
-                if (assetsReady) terminalRenderFailure = false
                 createEgl(surfaceTexture)
                 tryInitializeScene()
                 scheduleFrame()
             } catch (failure: Throwable) {
-                failTerminal("GL_CONTEXT_${failure.javaClass.simpleName}")
-                releaseEgl()
+                emitFailureDiagnostic("EGL_CONTEXT_INITIALIZATION", failure)
+                recoverGlAfterFailure("EGL_CONTEXT_INITIALIZATION", failure)
             }
         }
     }
@@ -471,11 +532,14 @@ private class WaterWorldProductionTextureView(
 
     private fun createEgl(texture: SurfaceTexture) {
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) return
-        eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        check(eglDisplay != EGL14.EGL_NO_DISPLAY) { "EGL_DISPLAY_UNAVAILABLE" }
+        eglDisplay = runGlStage("EGL_GET_DISPLAY") {
+            EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY).also { check(it != EGL14.EGL_NO_DISPLAY) { "EGL_DISPLAY_UNAVAILABLE" } }
+        }
         val major = IntArray(1)
         val minor = IntArray(1)
-        check(EGL14.eglInitialize(eglDisplay, major, 0, minor, 0)) { "EGL_INITIALIZE_FAILED" }
+        runGlStage("EGL_INITIALIZE") {
+            check(EGL14.eglInitialize(eglDisplay, major, 0, minor, 0)) { "EGL_INITIALIZE_FAILED" }
+        }
         val configAttrs = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
@@ -486,23 +550,34 @@ private class WaterWorldProductionTextureView(
         )
         val configs = arrayOfNulls<EGLConfig>(1)
         val count = IntArray(1)
-        check(EGL14.eglChooseConfig(eglDisplay, configAttrs, 0, configs, 0, 1, count, 0) && count[0] > 0) {
-            "EGL_RGBA8888_ES3_CONFIG_UNAVAILABLE"
+        runGlStage("EGL_CHOOSE_CONFIG") {
+            check(EGL14.eglChooseConfig(eglDisplay, configAttrs, 0, configs, 0, 1, count, 0) && count[0] > 0) {
+                "EGL_RGBA8888_ES3_CONFIG_UNAVAILABLE"
+            }
         }
         val eglConfig = checkNotNull(configs[0])
         val alphaBits = IntArray(1)
-        check(EGL14.eglGetConfigAttrib(eglDisplay, eglConfig, EGL14.EGL_ALPHA_SIZE, alphaBits, 0) && alphaBits[0] >= 8) {
-            "EGL_ALPHA_CHANNEL_UNAVAILABLE:${alphaBits[0]}"
+        runGlStage("EGL_GET_CONFIG_ATTRIB") {
+            check(EGL14.eglGetConfigAttrib(eglDisplay, eglConfig, EGL14.EGL_ALPHA_SIZE, alphaBits, 0) && alphaBits[0] >= 8) {
+                "EGL_ALPHA_CHANNEL_UNAVAILABLE:${alphaBits[0]}"
+            }
         }
-        eglContext = EGL14.eglCreateContext(
-            eglDisplay, eglConfig, EGL14.EGL_NO_CONTEXT,
-            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
-        )
-        check(eglContext != EGL14.EGL_NO_CONTEXT) { "EGL_ES3_CONTEXT_CREATE_FAILED" }
+        eglContext = runGlStage("EGL_CREATE_CONTEXT") {
+            EGL14.eglCreateContext(
+                eglDisplay, eglConfig, EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0,
+            ).also { check(it != EGL14.EGL_NO_CONTEXT) { "EGL_ES3_CONTEXT_CREATE_FAILED" } }
+        }
         surface = Surface(texture)
-        eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, surface, intArrayOf(EGL14.EGL_NONE), 0)
-        check(eglSurface != EGL14.EGL_NO_SURFACE) { "EGL_WINDOW_SURFACE_CREATE_FAILED" }
-        check(EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) { "EGL_MAKE_CURRENT_FAILED" }
+        eglSurface = runGlStage("EGL_CREATE_WINDOW_SURFACE") {
+            EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, surface, intArrayOf(EGL14.EGL_NONE), 0)
+                .also { check(it != EGL14.EGL_NO_SURFACE) { "EGL_WINDOW_SURFACE_CREATE_FAILED" } }
+        }
+        runGlStage("EGL_MAKE_CURRENT") {
+            check(EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) { "EGL_MAKE_CURRENT_FAILED" }
+        }
+        glContextGeneration += 1L
+        orbGlReady = false
         glVendor = GLES30.glGetString(GLES30.GL_VENDOR).orEmpty()
         glRenderer = GLES30.glGetString(GLES30.GL_RENDERER).orEmpty()
         glVersion = GLES30.glGetString(GLES30.GL_VERSION).orEmpty()
@@ -513,9 +588,56 @@ private class WaterWorldProductionTextureView(
             "alphaBits" to alphaBits[0], "surfaceWidth" to surfaceWidth, "surfaceHeight" to surfaceHeight,
         ))
         clearTransparentSurface()
-        check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "EGL_INITIAL_TRANSPARENT_SWAP_FAILED" }
+        runGlStage("EGL_INITIAL_TRANSPARENT_SWAP") {
+            check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "EGL_INITIAL_TRANSPARENT_SWAP_FAILED" }
+        }
         emit("TAB3_TRANSPARENT_SURFACE_READY", mapOf("outsideOrbAlpha" to 0, "transparentFrameSequence" to frameSequence))
         if (uploadPhotoTexture()) emitPhotoTextureBound()
+    }
+
+    private inline fun <T> runGlStage(stage: String, block: () -> T): T {
+        val startedNs = System.nanoTime()
+        return try {
+            block().also {
+                emit("TAB3_STAGE_DIAGNOSTIC", mapOf(
+                    "stage" to stage,
+                    "status" to "PASS",
+                    "durationMs" to (System.nanoTime() - startedNs) / 1_000_000L,
+                    "glContextGeneration" to glContextGeneration,
+                    "glThread" to Thread.currentThread().name,
+                ))
+            }
+        } catch (failure: Throwable) {
+            emitFailureDiagnostic(stage, failure)
+            throw failure
+        }
+    }
+
+    private fun emitFailureDiagnostic(stage: String, failure: Throwable) {
+        val stack = java.io.StringWriter().also { writer ->
+            java.io.PrintWriter(writer).use { failure.printStackTrace(it) }
+        }.toString()
+        val causes = generateSequence(failure as Throwable?) { it.cause }
+            .map { "${it.javaClass.name}:${it.message.orEmpty()}" }
+            .take(12)
+            .toList()
+        val eglError = runCatching { "0x${EGL14.eglGetError().toString(16)}" }.getOrDefault("UNAVAILABLE")
+        val glError = runCatching { "0x${GLES30.glGetError().toString(16)}" }.getOrDefault("UNAVAILABLE")
+        emit("TAB3_STAGE_DIAGNOSTIC", mapOf(
+            "stage" to stage,
+            "status" to "FAIL",
+            "errorClass" to failure.javaClass.name,
+            "errorMessage" to failure.message.orEmpty(),
+            "causeChain" to causes,
+            "stackTrace" to stack.take(12_000),
+            "eglError" to eglError,
+            "glError" to glError,
+            "glContextGeneration" to glContextGeneration,
+            "glThread" to Thread.currentThread().name,
+            "glVendor" to glVendor,
+            "glRenderer" to glRenderer,
+            "glVersion" to glVersion,
+        ))
     }
 
     private fun tryInitializeScene() {
@@ -526,13 +648,12 @@ private class WaterWorldProductionTextureView(
                 root = staged.rootDir,
                 assetManager = context.assets,
                 backdropMode = WaterWorldStaticRenderer.BackdropMode.TRANSPARENT_COMPOSITE,
-                stagedVisualExecutionResources = checkNotNull(stagedGlyphResources) {
-                    "GLYPH_VISUAL_RESOURCES_NOT_STAGED"
-                },
+                stagedVisualExecutionResources = stagedGlyphResources,
                 stagedMotionProfile = staged.profile,
                 transitionRuntimeEnabled = true,
             )
             renderer = candidate
+            glyphResourcesInstalled = stagedGlyphResources != null
             candidate.initialize(staged.scene)
             bindGlyphRuntimeListeners(candidate)
             if (photoTextureId > 0) candidate.setExternalPhotoTexture(photoTextureId)
@@ -549,6 +670,7 @@ private class WaterWorldProductionTextureView(
             check(readiness.renderPassCount == 11) { "WATER_WORLD_RENDER_GRAPH_CONTRACT:${readiness.renderPassCount}" }
             sceneReady = true
             sceneStartedNs = System.nanoTime()
+            emit("TAB3_ORB_SCENE_READY", mapOf("state" to "ORB_SCENE_READY", "glContextGeneration" to glContextGeneration))
             emit("TAB3_FISH_MESH_READY", mapOf(
                 "fishObjectCount" to readiness.fishObjectCount,
                 "fishMeshCount" to readiness.fishMeshCount,
@@ -567,10 +689,11 @@ private class WaterWorldProductionTextureView(
             ))
             scheduleFrame()
         } catch (failure: Throwable) {
-            failTerminal("SCENE_INIT_${failure.javaClass.simpleName}")
+            emitFailureDiagnostic("ORB_RENDERER_CREATE", failure)
             renderer?.release()
             renderer = null
             sceneReady = false
+            throw failure
         }
     }
 
@@ -601,7 +724,19 @@ private class WaterWorldProductionTextureView(
                     scheduleFrame(100L)
                     return
                 }
-                serviceGlyphRuntime(activeRenderer)
+                if (glyphResourcesInstalled) {
+                    runCatching { serviceGlyphRuntime(activeRenderer) }
+                        .onFailure { failure ->
+                            glyphAttemptRuntimeReady = false
+                            glyphRuntimeFailure = failure.message ?: failure.javaClass.simpleName
+                            emitFailureDiagnostic("GLYPH_RUNTIME_SERVICE", failure)
+                            emitGlyphEvent("TAB3_GLYPH_RUNTIME_UNAVAILABLE", mapOf(
+                                "state" to "GLYPH_RUNTIME_FAILED",
+                                "errorCode" to failure.javaClass.simpleName,
+                                "errorMessage" to (failure.message ?: "").take(512),
+                            ))
+                        }
+                }
                 val nowSeconds = (System.nanoTime() - sceneStartedNs) / 1_000_000_000.0
                 val snapshot = WaterWorldMotionEvaluator.evaluate(
                     profile = checkNotNull(stagedScene).profile,
@@ -612,7 +747,7 @@ private class WaterWorldProductionTextureView(
                 val receipt = activeRenderer.renderDynamic(
                     snapshot = snapshot,
                     mode = WaterWorldRenderGraph.DiagnosticMode.FINAL_SCENE,
-                    includeTransitionOverlay = true,
+                    includeTransitionOverlay = glyphAttemptRuntimeReady,
                 )
                 check(receipt.optInt("passCount", 0) == 11) { "RENDER_GRAPH_FRAME_PASS_COUNT_MISMATCH" }
                 val externalFrameId = activeRenderer.onExternalSurfaceFrameSubmitted()
@@ -623,6 +758,17 @@ private class WaterWorldProductionTextureView(
                 check(swapped) { "EGL_SWAP_BUFFERS_FAILED" }
                 activeRenderer.onExternalSurfaceFramePresented(externalFrameId)
                 frameSequence += 1L
+                if (!orbGlReady) {
+                    orbGlReady = true
+                    emit("TAB3_ORB_GL_READY", mapOf(
+                        "state" to "ORB_GL_READY",
+                        "glContextGeneration" to glContextGeneration,
+                        "frameSequence" to frameSequence,
+                        "framePresented" to true,
+                        "eglContext" to eglContext.toString(),
+                        "eglSurface" to eglSurface.toString(),
+                    ))
+                }
                 val durationMs = (System.nanoTime() - startNs) / 1_000_000.0
                 lastFrameDurationMs = durationMs
                 val reportedPasses = receipt.optInt("passCount", 0)
@@ -648,8 +794,61 @@ private class WaterWorldProductionTextureView(
                 }
                 scheduleFrame(FRAME_INTERVAL_MS)
             } catch (failure: Throwable) {
-                failTerminal("FRAME_${failure.javaClass.simpleName}")
+                emitFailureDiagnostic("ORB_RENDERER_FIRST_DRAW", failure)
+                recoverGlAfterFailure("ORB_RENDERER_FIRST_DRAW", failure)
             }
+        }
+    }
+
+    /**
+     * A Surface gets one explicit GL teardown/recreate attempt. Further failures become
+     * terminal for this Surface and wait for TextureView to deliver a genuinely new one.
+     */
+    private fun recoverGlAfterFailure(stage: String, failure: Throwable) {
+        if (released.get()) return
+        val texture = surfaceTextureRef
+        if (texture == null || glRecoveryAttemptsThisSurface >= MAX_GL_RECOVERY_ATTEMPTS_PER_SURFACE) {
+            emit("TAB3_GL_RECOVERY_EXHAUSTED", mapOf(
+                "stage" to stage,
+                "attempts" to glRecoveryAttemptsThisSurface,
+                "hasSurface" to (texture != null),
+                "glContextGeneration" to glContextGeneration,
+            ))
+            failTerminal("GL_RECOVERY_EXHAUSTED_${failure.javaClass.simpleName}")
+            runCatching { releaseEgl() }
+            return
+        }
+
+        glRecoveryAttemptsThisSurface += 1
+        val wasPresented = firstFrameReported.get()
+        terminalRenderFailure = false
+        emit("TAB3_GL_RECOVERY_ATTEMPT", mapOf(
+            "stage" to stage,
+            "attempt" to glRecoveryAttemptsThisSurface,
+            "maxAttempts" to MAX_GL_RECOVERY_ATTEMPTS_PER_SURFACE,
+            "previousGeneration" to glContextGeneration,
+            "previouslyPresented" to wasPresented,
+        ))
+        try {
+            releaseEgl()
+            firstFrameReported.set(wasPresented)
+            createEgl(texture)
+            tryInitializeScene()
+            check(eglContext != EGL14.EGL_NO_CONTEXT && !terminalRenderFailure) {
+                "GL_RECOVERY_CONTEXT_NOT_READY"
+            }
+            if (assetsReady) check(sceneReady) { "GL_RECOVERY_SCENE_NOT_READY" }
+            emit("TAB3_GL_RECOVERY_READY", mapOf(
+                "attempt" to glRecoveryAttemptsThisSurface,
+                "glContextGeneration" to glContextGeneration,
+                "orbSceneReady" to sceneReady,
+            ))
+            scheduleFrame()
+        } catch (recoveryFailure: Throwable) {
+            emitFailureDiagnostic("GL_RECOVERY_RECREATE", recoveryFailure)
+            firstFrameReported.set(wasPresented)
+            failTerminal("GL_RECOVERY_${recoveryFailure.javaClass.simpleName}")
+            runCatching { releaseEgl() }
         }
     }
 
@@ -681,9 +880,19 @@ private class WaterWorldProductionTextureView(
             ) {
                 glyphTransitionPreparedId = status.transitionId
                 glyphPreparationQueuedId = null
+                glyphAttemptRuntimeReady = true
+                glyphRuntimeFailure = null
                 emitGlyphEvent("TAB3_GLYPH_ATTEMPT_READY", glyphStatusPayload(status) + mapOf(
                     "preparedBeforeStageTrigger" to true,
                     "readinessStage" to "ATTEMPT_READY",
+                ))
+                emitGlyphEvent("TAB3_GLYPH_RUNTIME_READY", glyphStatusPayload(status) + mapOf(
+                    "state" to "GLYPH_RUNTIME_READY",
+                    "glContextGeneration" to glContextGeneration,
+                    "attemptId" to attemptId,
+                    "photoSha256" to photoSha256,
+                    "geometryVersion" to glyphControlRef.get()?.geometryVersion,
+                    "cpuResourcesReady" to glyphCpuResourcesReady,
                 ))
             }
             if (status.state == OrbGlyphTransitionController.TransitionState.COMPLETE &&
@@ -705,6 +914,8 @@ private class WaterWorldProductionTextureView(
                     OrbGlyphTransitionController.TransitionState.CONTEXT_LOST,
                 )
             ) {
+                glyphAttemptRuntimeReady = false
+                glyphRuntimeFailure = status.errorMessage ?: status.errorCode?.name ?: status.state.name
                 emitGlyphEvent("TAB3_GLYPH_RUNTIME_FAILURE", glyphStatusPayload(status) + mapOf(
                     "errorCode" to status.errorCode?.name,
                     "errorMessage" to status.errorMessage?.take(240),
@@ -1182,11 +1393,23 @@ private class WaterWorldProductionTextureView(
             try {
                 val maskStartedNs = System.nanoTime()
                 val authoredStrokes = if (identity.speciesKey == "crucian_carp") resources.requireForCrucian() else null
-                glyphMask = OrbGlyphTextMaskFactory.createMask(
+                val maskCache = glyphMaskPrewarmCache
+                val cachedSnapshot = maskCache?.snapshotOf(identity.speciesKey)
+                val cachedMask = maskCache?.take(identity.speciesKey)
+                val cacheHit = cachedMask != null
+                glyphMask = cachedMask ?: OrbGlyphTextMaskFactory.createMask(
                     text = identity.displayNameZh,
                     assets = context.assets,
                     authoredStrokes = authoredStrokes,
                 )
+                if (cacheHit && maskCache != null) {
+                    WaterWorldProductionPreloader.requestGlyphMaskRefill(
+                        cache = maskCache,
+                        context = context,
+                        resources = resources,
+                        speciesKey = identity.speciesKey,
+                    )
+                }
                 check(glyphMask.glyphCoverageStatus == "FULL") {
                     "GLYPH_FONT_COVERAGE_NOT_FULL:${glyphMask.glyphCoverageStatus}"
                 }
@@ -1214,7 +1437,9 @@ private class WaterWorldProductionTextureView(
                     transitionId = transitionId,
                     attemptStartedNs = requestedAtNs,
                     prewarmId = prewarmId,
-                    glyphCpuBuildDurationNs = (completedAtNs - maskStartedNs).coerceAtLeast(0L),
+                    glyphCpuBuildDurationNs = if (cacheHit) {
+                        ((cachedSnapshot?.buildMs ?: 0.0) * 1_000_000.0).toLong().coerceAtLeast(0L)
+                    } else (completedAtNs - maskStartedNs).coerceAtLeast(0L),
                     glyphCpuBuildCompletedAtNs = completedAtNs,
                     prewarmSnapshotFingerprint = snapshotFingerprint,
                     prewarmSceneGeneration = prewarm.sceneGeneration,
@@ -1252,6 +1477,9 @@ private class WaterWorldProductionTextureView(
                     "prewarmGlContextGeneration" to prewarm.glContextGeneration,
                     "preparedBeforeStageTrigger" to true,
                     "glyphCpuBuildDurationNs" to request.glyphCpuBuildDurationNs,
+                    "glyphCpuBuildSource" to if (cacheHit) "APPLICATION_PREWARM_CACHE" else "ATTEMPT_FALLBACK_BUILD",
+                    "glyphPrewarmCacheState" to cachedSnapshot?.state?.name,
+                    "glyphPrewarmCacheMissReason" to if (cacheHit) null else maskCache?.missReason(identity.speciesKey),
                 )
                 Handler(context.mainLooper).post {
                     if (released.get() || glyphControlRef.get()?.identity != identity ||
@@ -1360,29 +1588,6 @@ private class WaterWorldProductionTextureView(
         val characters = text.length
         check(characters > 0 && components > 0 && perimeter > 1) { "GLYPH_PATH_GEOMETRY_EMPTY" }
         return GlyphPathMetrics(characters, components, perimeter.toFloat())
-    }
-
-    private fun loadProductionSpeciesMap(): Map<Int, WaterWorldGlyphSpeciesIdentity> {
-        val root = JSONObject(context.assets.open("class_map.json").bufferedReader().use { it.readText() })
-        val classes = root.getJSONArray("classes")
-        val result = LinkedHashMap<Int, WaterWorldGlyphSpeciesIdentity>(classes.length())
-        for (index in 0 until classes.length()) {
-            val row = classes.getJSONObject(index)
-            val classIndex = row.getInt("class_index")
-            val item = WaterWorldGlyphSpeciesIdentity(
-                classIndex = classIndex,
-                speciesKey = row.getString("species_key"),
-                displayNameZh = row.getString("common_name_zh"),
-            )
-            check(item.classIndex == index && item.speciesKey.isNotBlank() && item.displayNameZh.isNotBlank()) {
-                "PRODUCTION_CLASS_MAP_ORDER_OR_IDENTITY_INVALID:$index"
-            }
-            check(result.put(classIndex, item) == null) { "PRODUCTION_CLASS_MAP_DUPLICATE_INDEX:$classIndex" }
-        }
-        check(result.values.map(WaterWorldGlyphSpeciesIdentity::speciesKey).distinct().size == result.size) {
-            "PRODUCTION_CLASS_MAP_DUPLICATE_SPECIES_KEY"
-        }
-        return result
     }
 
     private fun prewarmIdFor(sessionId: String, attemptId: String, photoSha256: String): String =
@@ -1544,6 +1749,21 @@ private class WaterWorldProductionTextureView(
         renderer = null
         sceneReady = false
         coreReady = false
+        orbGlReady = false
+        glyphResourcesInstalled = false
+        glyphAttemptRuntimeReady = false
+        if (!released.get()) {
+            glyphPrewarmId = null
+            glyphPrewarmEvidenceDirectory = null
+            glyphTransitionRequest = null
+            glyphTransitionPreparedId = null
+            glyphPreparationQueuedId = null
+            glyphTransitionActivatedId = null
+            glyphRuntimeCompletedFrameId = 0L
+            glyphFinalPixelCopyAccepted = false
+            glyphNameStablePixelCopyAccepted = false
+            glyphNameStablePixelCopyAttemptCount = 0
+        }
         if (photoTextureId > 0 && eglDisplay != EGL14.EGL_NO_DISPLAY) {
             GLES30.glDeleteTextures(1, intArrayOf(photoTextureId), 0)
         }
@@ -1657,38 +1877,43 @@ private class WaterWorldProductionTextureView(
 
     private fun linkProgram(vertex: String, fragment: String): Int {
         fun compile(type: Int, source: String): Int {
-            val shader = GLES30.glCreateShader(type)
-            GLES30.glShaderSource(shader, source)
-            GLES30.glCompileShader(shader)
-            val status = IntArray(1)
-            GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
-            check(status[0] == GLES30.GL_TRUE) {
-                val log = GLES30.glGetShaderInfoLog(shader)
-                GLES30.glDeleteShader(shader)
-                "COMPOSITE_SHADER_COMPILE_FAILED:$log"
+            return runGlStage("GL_COMPOSITE_SHADER_COMPILE") {
+                val shader = GLES30.glCreateShader(type)
+                GLES30.glShaderSource(shader, source)
+                GLES30.glCompileShader(shader)
+                val status = IntArray(1)
+                GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+                check(status[0] == GLES30.GL_TRUE) {
+                    val log = GLES30.glGetShaderInfoLog(shader)
+                    GLES30.glDeleteShader(shader)
+                    "COMPOSITE_SHADER_COMPILE_FAILED:$log"
+                }
+                shader
             }
-            return shader
         }
         val vs = compile(GLES30.GL_VERTEX_SHADER, vertex)
         val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragment)
         val program = GLES30.glCreateProgram()
         GLES30.glAttachShader(program, vs)
         GLES30.glAttachShader(program, fs)
-        GLES30.glLinkProgram(program)
         val status = IntArray(1)
-        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
+        runGlStage("GL_COMPOSITE_PROGRAM_LINK") {
+            GLES30.glLinkProgram(program)
+            GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
+            check(status[0] == GLES30.GL_TRUE) {
+                val log = GLES30.glGetProgramInfoLog(program)
+                GLES30.glDeleteProgram(program)
+                "COMPOSITE_PROGRAM_LINK_FAILED:$log"
+            }
+        }
         GLES30.glDeleteShader(vs)
         GLES30.glDeleteShader(fs)
-        check(status[0] == GLES30.GL_TRUE) {
-            val log = GLES30.glGetProgramInfoLog(program)
-            GLES30.glDeleteProgram(program)
-            "COMPOSITE_PROGRAM_LINK_FAILED:$log"
-        }
         return program
     }
 
     private companion object {
         const val EGL_OPENGL_ES3_BIT = 0x0040
+        const val MAX_GL_RECOVERY_ATTEMPTS_PER_SURFACE = 1
         const val FRAME_INTERVAL_MS = 33L
         const val MAX_SURFACE_PIXELCOPY_ATTEMPTS = 6
         const val SURFACE_PIXELCOPY_RETRY_DELAY_MS = 80L

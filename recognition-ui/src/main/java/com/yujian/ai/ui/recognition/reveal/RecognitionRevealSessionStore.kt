@@ -836,7 +836,7 @@ class RecognitionRevealSessionStore : ViewModel() {
         return true
     }
 
-    /** Retain the real Classifier result immediately while the independent SlimSAM task continues. */
+    /** Retain the real Classifier result immediately while the independent MagicTouch task continues. */
     @Synchronized
     fun recordClassifierResult(
         key: RecognitionRevealKey,
@@ -1305,11 +1305,9 @@ class RecognitionRevealSessionStore : ViewModel() {
         val detectorSha = detectorRun.onnxSha256.takeIf(String::isSha256) ?: return null
         val classifierSha = prediction?.modelSha256?.takeIf(String::isSha256)
             ?: FishRecognitionEngine.FROZEN_CLASSIFIER_SHA256
-        val geometryModels = source.subjectResult.geometry?.modelSha256.orEmpty()
-        val encoderSha = Regex("vision:([a-fA-F0-9]{64})").find(geometryModels)?.groupValues?.get(1)
-            ?: com.yujian.ai.ai.subject.SlimSamSegmenter.VISION_ENCODER_SHA256
-        val decoderSha = Regex("decoder:([a-fA-F0-9]{64})").find(geometryModels)?.groupValues?.get(1)
-            ?: com.yujian.ai.ai.subject.SlimSamSegmenter.DECODER_MODEL_SHA256
+        val segmenterSha = source.subjectResult.productionEvidence?.modelSha256
+            ?: source.subjectResult.geometry?.modelSha256
+            ?: com.yujian.ai.magictouch.runtime.MagicTouchModelSpec.MODEL_SHA256
         val candidate = FrozenRecognitionResultSnapshot.create(
             snapshotId = snapshotId,
             recognitionSessionId = source.recognitionSessionId,
@@ -1322,15 +1320,10 @@ class RecognitionRevealSessionStore : ViewModel() {
                     prediction?.modelVersion ?: FishRecognitionEngine.PRODUCTION_RELEASE_TAG,
                     classifierSha,
                 ),
-                visionEncoder = FrozenModelIdentity(
-                    com.yujian.ai.ai.subject.SlimSamSegmenter.VISION_ENCODER_MODEL,
-                    com.yujian.ai.ai.subject.SlimSamSegmenter.MODEL_VERSION,
-                    encoderSha,
-                ),
-                maskDecoder = FrozenModelIdentity(
-                    com.yujian.ai.ai.subject.SlimSamSegmenter.MASK_DECODER_MODEL,
-                    com.yujian.ai.ai.subject.SlimSamSegmenter.MODEL_VERSION,
-                    decoderSha,
+                subjectSegmenter = FrozenModelIdentity(
+                    com.yujian.ai.magictouch.runtime.MagicTouchModelSpec.MODEL_ASSET_PATH,
+                    com.yujian.ai.magictouch.runtime.MagicTouchModelSpec.MODEL_VERSION,
+                    segmenterSha,
                 ),
             ),
             detectorResult = FrozenDetectorResult(

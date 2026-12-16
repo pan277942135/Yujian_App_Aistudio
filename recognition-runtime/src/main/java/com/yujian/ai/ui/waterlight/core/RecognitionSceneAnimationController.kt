@@ -36,6 +36,16 @@ enum class EnergyEventRejectionReason {
     EVENT_ATTEMPT_TERMINAL,
 }
 
+enum class RecognitionSceneStageOutcome {
+    PENDING,
+    RUNNING,
+    COMPLETED,
+    DEGRADED_TIMEOUT,
+    DEGRADED_RESOURCE_UNAVAILABLE,
+    FAILED,
+    CANCELLED_BY_USER,
+}
+
 data class EnergyEventAcceptanceResult(
     val accepted: Boolean,
     val rejectionReason: EnergyEventRejectionReason? = null,
@@ -134,6 +144,9 @@ class RecognitionSceneAnimationController(
     private val stageTimeline = mutableListOf<RecognitionSceneStageTraceEntry>()
     private var stageGateWaitStartedAtMs: Long? = null
     private var stageGateWaitReason: String? = null
+    private val stageOutcomes = RecognitionSceneStage.entries.associateWithTo(mutableMapOf()) {
+        RecognitionSceneStageOutcome.PENDING
+    }
     private var stageEventObserver: ((RecognitionSceneStageEvent) -> Unit)? = null
     private var gateProducerObserver: ((RecognitionGateProducerEvent) -> Boolean)? = null
     private var stageAdvanceAuthorizer: ((RecognitionSceneStage, Long) -> Boolean)? = null
@@ -165,49 +178,47 @@ class RecognitionSceneAnimationController(
 
     fun isFailed(): Boolean = failed
     fun lastGateFailureCode(): String? = lastGateFailureCode
+    fun stageOutcome(stage: RecognitionSceneStage): RecognitionSceneStageOutcome =
+        stageOutcomes[stage] ?: RecognitionSceneStageOutcome.PENDING
 
-    /** A blocking Gate failure terminates the current production attempt; it never advances it. */
+    /** Hard data/identity failures terminate the attempt; soft visual failures only release their stage. */
     fun onGateFailure(gateId: RecognitionGateId?, failureCode: String, nowMs: Long): Boolean {
         if (failureCode.isBlank() || failed) return false
         val spec = gateId?.let(RecognitionGateDeadlinePolicyV1.specs::get)
         if (spec?.action == RecognitionGateFailureAction.EVIDENCE_ONLY) return false
-        if (gateId == RecognitionGateId.RETURN_RENDER && failureCode == "RETURN_RENDER_TIMEOUT") {
-            // The Result host may already be mounted so it can draw the RETURN path, but an absent
-            // receipt cannot leave the production scene waiting at ORB_RETURN forever. Terminate
-            // this visual attempt into the existing static-result fallback; do not synthesize the
-            // render receipt, RETURN EnergyEvent, or successful reveal completion.
-            if (currentStage != RecognitionSceneStage.ORB_RETURN) return false
-            failed = true
+        val identityFailure = failureCode.contains("IDENTITY", ignoreCase = true) ||
+            failureCode.contains("ATTEMPT_MISMATCH", ignoreCase = true) ||
+            failureCode.contains("PHOTO_MISMATCH", ignoreCase = true)
+        val timeoutOrLateReceipt = spec?.category == RecognitionGateCategory.SOFT_VISUAL &&
+            spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY && !identityFailure
+        val glyphResourceUnavailable = gateId in setOf(
+            RecognitionGateId.GLYPH_PATH,
+            RecognitionGateId.ORB_TO_GLYPH_RENDER,
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+        ) && failureCode in setOf("GLYPH_RUNTIME_UNAVAILABLE", "GLYPH_RESOURCE_UNAVAILABLE", "GLYPH_PATH_RESOURCE_UNAVAILABLE")
+        val targetStage = stageForGate(gateId)
+        if ((timeoutOrLateReceipt || glyphResourceUnavailable) && targetStage != null &&
+            stageOutcome(targetStage) !in setOf(RecognitionSceneStageOutcome.COMPLETED, RecognitionSceneStageOutcome.FAILED)
+        ) {
+            val outcome = if (glyphResourceUnavailable) {
+                RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE
+            } else {
+                RecognitionSceneStageOutcome.DEGRADED_TIMEOUT
+            }
+            stageOutcomes[targetStage] = outcome
             lastGateFailureCode = failureCode
-            emitStageEvent(
+            if (targetStage == currentStage) emitStageEvent(
                 action = RecognitionSceneStageEventAction.BLOCKED,
-                stage = currentStage,
+                stage = targetStage,
                 nowMs = nowMs,
                 progress = stageProgress(nowMs),
-                waitingReason = "RETURN_RENDER_TIMEOUT_STATIC_RESULT_FALLBACK",
+                waitingReason = "${outcome.name}_$failureCode",
             )
-            return true
-        }
-        if (spec?.degradeOnTimeout == true && failureCode == "GATE_RECEIPT_INVALID") {
-            // A render Gate whose producer receipt arrived late (or whose measured timestamp
-            // predated arm) is a timing symptom of the frame pipeline, not a Mask Trust or
-            // identity failure. The Gate spec already declares degradeOnTimeout, so the visual
-            // clock keeps ownership: report the degraded receipt once and let the attempt live.
-            // Mask Trust, contour validity and the reveal decision are untouched here.
-            if (lastGateFailureCode != failureCode) {
-                lastGateFailureCode = failureCode
-                emitStageEvent(
-                    action = RecognitionSceneStageEventAction.BLOCKED,
-                    stage = currentStage,
-                    nowMs = nowMs,
-                    progress = stageProgress(nowMs),
-                    waitingReason = "DEGRADED_$failureCode",
-                )
-            }
             return false
         }
         failed = true
         lastGateFailureCode = failureCode
+        stageOutcomes[currentStage] = RecognitionSceneStageOutcome.FAILED
         emitStageEvent(
             action = RecognitionSceneStageEventAction.BLOCKED,
             stage = currentStage,
@@ -228,8 +239,8 @@ class RecognitionSceneAnimationController(
 
     private var detectorReady = false
     private var classifierReady = false
-    private var slimSamTerminal = false
-    private var slimSamFailed = false
+    private var magicTouchTerminal = false
+    private var magicTouchFailed = false
     private var maskTerminalState: RecognitionMaskTerminalState = RecognitionMaskTerminalState.PENDING
     private var maskTerminalCommitted = false
     private var maskTrusted = false
@@ -266,6 +277,7 @@ class RecognitionSceneAnimationController(
     private var fishPathBindingStatus = RecognitionFishPathBindingStatus.WAITING_FOR_PHOTO_GEOMETRY
     private val contourRenderReceipts = mutableMapOf<RecognitionSceneStage, RecognitionContourRenderReceipt>()
     private var lastContourDrawPassSequence = 0L
+    private var lastAcceptedFishGoldReceipt: RecognitionFishGoldRenderReceipt? = null
     private var fishGoldComplete = false
     private var fishStabilityStartedAtMs: Long? = null
     private var fishStabilityCompletedAtMs: Long? = null
@@ -344,16 +356,16 @@ class RecognitionSceneAnimationController(
                 else -> SceneResourceState.WAITING
             },
             classifier = if (classifierReady) SceneResourceState.READY else if (failed) SceneResourceState.FAILED else SceneResourceState.WAITING,
-            slimSam = when {
+            magicTouch = when {
                 maskTrusted -> SceneMaskState.TRUSTED
-                slimSamFailed -> SceneMaskState.FAILED
-                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                magicTouchFailed -> SceneMaskState.FAILED
+                magicTouchTerminal -> SceneMaskState.UNTRUSTED
                 else -> SceneMaskState.PENDING
             },
             mask = when {
                 maskTrusted -> SceneMaskState.TRUSTED
-                slimSamFailed -> SceneMaskState.FAILED
-                slimSamTerminal -> SceneMaskState.UNTRUSTED
+                magicTouchFailed -> SceneMaskState.FAILED
+                magicTouchTerminal -> SceneMaskState.UNTRUSTED
                 detectorReady -> SceneMaskState.PENDING
                 else -> SceneMaskState.NONE
             },
@@ -407,6 +419,7 @@ class RecognitionSceneAnimationController(
     }
 
     fun cancelSession() {
+        RecognitionSceneStage.entries.forEach { stageOutcomes[it] = RecognitionSceneStageOutcome.CANCELLED_BY_USER }
         identity = null
         resetClockState(0L)
         clearPinnedGateIdentities()
@@ -425,6 +438,7 @@ class RecognitionSceneAnimationController(
     ): Boolean {
         if (!isCurrent(currentIdentity) || photoFirstFrameCommitted) return false
         recordClockObservation(nowMs)
+        stageOutcomes[RecognitionSceneStage.PHOTO_STABLE] = RecognitionSceneStageOutcome.RUNNING
         photoFirstFrameCommitted = true
         firstFrameCommittedTimestampMs = nowMs
         sceneStartedAtMs = nowMs
@@ -850,8 +864,8 @@ class RecognitionSceneAnimationController(
         }
         maskTerminalCommitted = true
         maskTerminalState = targetState
-        slimSamTerminal = true
-        slimSamFailed = targetState in setOf(
+        magicTouchTerminal = true
+        magicTouchFailed = targetState in setOf(
             RecognitionMaskTerminalState.FAILED,
             RecognitionMaskTerminalState.TIMED_OUT,
             RecognitionMaskTerminalState.CANCELLED,
@@ -867,7 +881,7 @@ class RecognitionSceneAnimationController(
             activeMaskSha256 != null && activeMaskVersion != null
         this.contourValid = maskTrusted && contourValid
         this.contourClosed = maskTrusted && contourClosed
-        if (!maskTrusted || slimSamFailed) emitGateProducerReceipt(
+        if (!maskTrusted || magicTouchFailed) emitGateProducerReceipt(
             RecognitionGateId.MASK_CONTOUR_PSTAR,
             sourceEvent = when (targetState) {
                 RecognitionMaskTerminalState.FAILED -> "MASK_FAILED_TERMINAL"
@@ -964,6 +978,7 @@ class RecognitionSceneAnimationController(
         currentIdentity: RecognitionSceneIdentity? = null,
     ): Boolean {
         if (!isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.FISH_GOLD_PEAK) return false
+        if (lastAcceptedFishGoldReceipt == receipt) return true
         val activeIdentity = identity ?: return false
         val maskSha256 = activeMaskSha256 ?: return false
         val maskVersion = activeMaskVersion ?: return false
@@ -997,6 +1012,7 @@ class RecognitionSceneAnimationController(
             fishGoldComplete = false
         }
         fishGoldLastFrameSequence = receipt.drawPassSequence
+        lastAcceptedFishGoldReceipt = receipt
         fishGoldLastPresentedAtMs = presentedAt
         val stableStartedAt = fishStabilityStartedAtMs ?: presentedAt
         if (receipt.renderedProgress >= .999f && presentedAt - stableStartedAt >= minimum(RecognitionSceneStage.FISH_GOLD_PEAK)) {
@@ -1005,6 +1021,7 @@ class RecognitionSceneAnimationController(
         }
         if (!fishGoldComplete) return true
         if (wasComplete) return true
+        stageOutcomes[RecognitionSceneStage.FISH_GOLD_PEAK] = RecognitionSceneStageOutcome.COMPLETED
         emitGateProducerReceipt(
             RecognitionGateId.FISH_GOLD_RENDER,
             sourceEvent = "FISH_GOLD_RENDER_RECEIPT:${receipt.drawPassSequence}",
@@ -1017,10 +1034,56 @@ class RecognitionSceneAnimationController(
         return true
     }
 
+    fun fishGoldReceiptDiagnostics(receipt: RecognitionFishGoldRenderReceipt): Map<String, Any?> {
+        val active = identity
+        val path = fishPathSnapshot
+        val checks = linkedMapOf(
+            "sessionId" to (active?.sessionId == receipt.identity.sessionId),
+            "attemptId" to (active?.attemptId == receipt.identity.attemptId),
+            "photoSha256" to (active?.photoSha256 == receipt.identity.photoSha256),
+            "maskSha256" to (activeMaskSha256 == receipt.maskSha256),
+            "maskVersion" to (activeMaskVersion == receipt.maskVersion),
+            "geometryVersion" to (activeMaskGeometryVersion == receipt.geometryVersion),
+            "fishPathId" to (activeFishContactPathId == receipt.fishPathId),
+            "fishPathHash" to (path?.calculateContentSha256() == receipt.fishPathHash),
+            "stage" to (currentStage == receipt.stage),
+            "frameSequence" to (receipt.drawPassSequence > fishGoldLastFrameSequence),
+            "presentTimestamp" to (receipt.presentedAtUptimeMs >= receipt.drawCompletedAtUptimeMs &&
+                (stageStartedAtMs == UNSET || receipt.presentedAtUptimeMs >= stageStartedAtMs)),
+            "renderCompletionContract" to (active != null && activeMaskSha256 != null &&
+                activeMaskVersion != null && activeMaskGeometryVersion != null && activeFishContactPathId != null &&
+                RecognitionFishGoldRenderContract.isComplete(
+                    active, activeMaskSha256!!, activeMaskVersion!!, activeMaskGeometryVersion!!,
+                    activeFishContactPathId!!, receipt,
+                )),
+            "fishPathBindingReceipt" to !fishPathBindingCommitReceiptId.isNullOrBlank(),
+        )
+        return receiptDiagnosticPayload(
+            expected = mapOf(
+                "sessionId" to active?.sessionId, "attemptId" to active?.attemptId,
+                "photoSha256" to active?.photoSha256, "maskSha256" to activeMaskSha256,
+                "maskVersion" to activeMaskVersion, "geometryVersion" to activeMaskGeometryVersion,
+                "fishPathId" to activeFishContactPathId, "fishPathHash" to path?.calculateContentSha256(),
+                "stage" to currentStage.name, "frameSequence" to "> $fishGoldLastFrameSequence",
+                "presentTimestamp" to "presentedAt >= drawCompletedAt and stageStart",
+            ),
+            actual = mapOf(
+                "sessionId" to receipt.identity.sessionId, "attemptId" to receipt.identity.attemptId,
+                "photoSha256" to receipt.identity.photoSha256, "maskSha256" to receipt.maskSha256,
+                "maskVersion" to receipt.maskVersion, "geometryVersion" to receipt.geometryVersion,
+                "fishPathId" to receipt.fishPathId, "fishPathHash" to receipt.fishPathHash,
+                "stage" to receipt.stage.name, "frameSequence" to receipt.drawPassSequence,
+                "presentTimestamp" to receipt.presentedAtUptimeMs,
+            ),
+            checks = checks,
+        )
+    }
+
     fun onContourRenderComplete(
         receipt: RecognitionContourRenderReceipt,
         currentIdentity: RecognitionSceneIdentity? = null,
     ): Boolean {
+        if (contourRenderReceipts[receipt.stage] == receipt) return true
         if (!isCurrent(currentIdentity) || currentStage != receipt.stage ||
             receipt.identity != identity || !RecognitionContourRenderContract.isComplete(receipt)
         ) return false
@@ -1036,6 +1099,7 @@ class RecognitionSceneAnimationController(
         ) return false
         contourRenderReceipts[receipt.stage] = receipt
         lastContourDrawPassSequence = receipt.drawPassSequence
+        stageOutcomes[receipt.stage] = RecognitionSceneStageOutcome.COMPLETED
         bumpEventSequence()
         emitGateProducerReceipt(
             RecognitionGateId.CONTOUR_RENDER,
@@ -1052,6 +1116,51 @@ class RecognitionSceneAnimationController(
             nowMs = currentReceiptTimestampMs(),
         )
         return true
+    }
+
+    fun contourReceiptDiagnostics(receipt: RecognitionContourRenderReceipt): Map<String, Any?> {
+        val active = identity
+        val path = fishPathSnapshot
+        val checks = linkedMapOf(
+            "sessionId" to (active?.sessionId == receipt.identity.sessionId),
+            "attemptId" to (active?.attemptId == receipt.identity.attemptId),
+            "photoSha256" to (active?.photoSha256 == receipt.identity.photoSha256),
+            "maskSha256" to (activeMaskSha256 == receipt.maskSha256),
+            "maskVersion" to (activeMaskVersion == receipt.maskVersion),
+            "geometryVersion" to (activeMaskGeometryVersion == receipt.geometryVersion),
+            "fishPathId" to (activeFishContactPathId == receipt.fishPathId),
+            "fishPathHash" to (path?.calculateContentSha256() == receipt.fishPathHash),
+            "stage" to (currentStage == receipt.stage),
+            "frameSequence" to (receipt.drawPassSequence > lastContourDrawPassSequence),
+            "presentTimestamp" to (receipt.presentedAtUptimeMs >= receipt.drawCompletedAtUptimeMs &&
+                (stageStartedAtMs == UNSET || receipt.presentedAtUptimeMs >= stageStartedAtMs)),
+            "renderCompletionContract" to RecognitionContourRenderContract.isComplete(receipt),
+            "fishPathBindingReceipt" to !fishPathBindingCommitReceiptId.isNullOrBlank(),
+            "maskTrusted" to maskTrusted,
+            "contourClosed" to (contourValid && contourClosed),
+        )
+        return receiptDiagnosticPayload(
+            expected = mapOf(
+                "sessionId" to active?.sessionId, "attemptId" to active?.attemptId,
+                "photoSha256" to active?.photoSha256, "maskSha256" to activeMaskSha256,
+                "maskVersion" to activeMaskVersion, "geometryVersion" to activeMaskGeometryVersion,
+                "fishPathId" to activeFishContactPathId, "fishPathHash" to path?.calculateContentSha256(),
+                "stage" to currentStage.name, "frameSequence" to "> $lastContourDrawPassSequence",
+                "presentTimestamp" to "presentedAt >= drawCompletedAt and stageStart",
+                "fishPathBindingReceipt" to "nonblank", "maskTrusted" to true, "contourClosed" to true,
+            ),
+            actual = mapOf(
+                "sessionId" to receipt.identity.sessionId, "attemptId" to receipt.identity.attemptId,
+                "photoSha256" to receipt.identity.photoSha256, "maskSha256" to receipt.maskSha256,
+                "maskVersion" to receipt.maskVersion, "geometryVersion" to receipt.geometryVersion,
+                "fishPathId" to receipt.fishPathId, "fishPathHash" to receipt.fishPathHash,
+                "stage" to receipt.stage.name, "frameSequence" to receipt.drawPassSequence,
+                "presentTimestamp" to receipt.presentedAtUptimeMs,
+                "fishPathBindingReceipt" to fishPathBindingCommitReceiptId,
+                "maskTrusted" to maskTrusted, "contourClosed" to (contourValid && contourClosed),
+            ),
+            checks = checks,
+        )
     }
 
     fun onGlyphAvailable(ready: Boolean, currentIdentity: RecognitionSceneIdentity? = null) {
@@ -1135,6 +1244,7 @@ class RecognitionSceneAnimationController(
             )
         ) return false
         glyphReadiness = stableReadiness
+        stageOutcomes[RecognitionSceneStage.SPECIES_NAME_REVEAL] = RecognitionSceneStageOutcome.COMPLETED
         bumpEventSequence()
         emitGateProducerReceipt(
             RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
@@ -1157,6 +1267,7 @@ class RecognitionSceneAnimationController(
         ) return false
         orbCoreDissolveReceipt = receipt
         orbToGlyphComplete = true
+        stageOutcomes[RecognitionSceneStage.ORB_TO_NAME] = RecognitionSceneStageOutcome.COMPLETED
         bumpEventSequence()
         emitGateProducerReceipt(
             RecognitionGateId.ORB_TO_GLYPH_RENDER,
@@ -1196,6 +1307,7 @@ class RecognitionSceneAnimationController(
         if (existing != null && receipt.drawPassSequence <= existing.drawPassSequence) return false
         residueRenderReceipt = receipt
         residueSettleComplete = true
+        stageOutcomes[RecognitionSceneStage.RESIDUE_SETTLE] = RecognitionSceneStageOutcome.COMPLETED
         bumpEventSequence()
         emitGateProducerReceipt(
             RecognitionGateId.RESIDUE_SETTLE_RENDER,
@@ -1590,6 +1702,9 @@ class RecognitionSceneAnimationController(
                     event.target == EnergyAnchor.ORB_CORE &&
                     event.source in setOf(EnergyAnchor.FISH_CONTOUR, EnergyAnchor.PHOTO_PERIMETER)
                 orbReturnComplete = orbReturnEventAccepted && orbReturnRenderReceipt != null
+                if (orbReturnComplete) {
+                    stageOutcomes[RecognitionSceneStage.ORB_RETURN] = RecognitionSceneStageOutcome.COMPLETED
+                }
             }
             EnergyFeedback.TRANSLATE -> Unit
             EnergyFeedback.REVEAL -> Unit
@@ -1609,11 +1724,11 @@ class RecognitionSceneAnimationController(
     fun updateModelJoin(
         detectorReady: Boolean,
         classifierReady: Boolean,
-        slimSamTerminal: Boolean,
+        magicTouchTerminal: Boolean,
         maskTrusted: Boolean,
         contourValid: Boolean,
         contourClosed: Boolean,
-        slimSamFailed: Boolean = false,
+        magicTouchFailed: Boolean = false,
         currentIdentity: RecognitionSceneIdentity? = null,
         maskSha256: String = "",
         maskVersion: Long = -1L,
@@ -1626,13 +1741,13 @@ class RecognitionSceneAnimationController(
         }
         val suppliedMaskSha = maskSha256.trim()
         val nextMaskSha = suppliedMaskSha.takeIf {
-            maskTrusted && slimSamTerminal && maskVersion >= 0L &&
+            maskTrusted && magicTouchTerminal && maskVersion >= 0L &&
                 it.matches(Regex("(?i)^[a-f0-9]{64}$"))
         }?.lowercase()
         val nextMaskVersion = nextMaskSha?.let { maskVersion }
         val proposedMaskState = when {
-            !slimSamTerminal -> if (detectorReady) RecognitionMaskTerminalState.RUNNING else RecognitionMaskTerminalState.PENDING
-            slimSamFailed -> RecognitionMaskTerminalState.FAILED
+            !magicTouchTerminal -> if (detectorReady) RecognitionMaskTerminalState.RUNNING else RecognitionMaskTerminalState.PENDING
+            magicTouchFailed -> RecognitionMaskTerminalState.FAILED
             maskTrusted && nextMaskSha != null && nextMaskVersion != null -> RecognitionMaskTerminalState.READY_TRUSTED
             else -> RecognitionMaskTerminalState.READY_UNTRUSTED
         }
@@ -1641,8 +1756,8 @@ class RecognitionSceneAnimationController(
             // conflicting asynchronous join update cannot overwrite the committed terminal state.
             return
         }
-        this.slimSamTerminal = slimSamTerminal
-        this.slimSamFailed = slimSamFailed && slimSamTerminal
+        this.magicTouchTerminal = magicTouchTerminal
+        this.magicTouchFailed = magicTouchFailed && magicTouchTerminal
         if (!maskTerminalCommitted) {
             maskTerminalState = proposedMaskState
         }
@@ -1652,7 +1767,7 @@ class RecognitionSceneAnimationController(
             invalidateMaskContactPath()
             resetFishStabilityWindow(currentReceiptTimestampMs())
         }
-        this.maskTrusted = maskTrusted && slimSamTerminal && nextMaskSha != null && nextMaskVersion != null
+        this.maskTrusted = maskTrusted && magicTouchTerminal && nextMaskSha != null && nextMaskVersion != null
         this.contourValid = this.maskTrusted && contourValid
         this.contourClosed = this.maskTrusted && contourClosed
     }
@@ -1833,6 +1948,7 @@ class RecognitionSceneAnimationController(
         receipt: RecognitionOrbReturnRenderReceipt,
         currentIdentity: RecognitionSceneIdentity? = null,
     ): Boolean {
+        if (orbReturnRenderReceipt == receipt) return true
         if (failed || !isCurrent(currentIdentity) || currentStage != RecognitionSceneStage.ORB_RETURN) return false
         val active = identity ?: return false
         if (!RecognitionOrbReturnRenderContract.isComplete(
@@ -1852,6 +1968,9 @@ class RecognitionSceneAnimationController(
         orbReturnRenderReceipt = receipt
         bumpEventSequence()
         orbReturnComplete = orbReturnEventAccepted
+        if (orbReturnComplete) {
+            stageOutcomes[RecognitionSceneStage.ORB_RETURN] = RecognitionSceneStageOutcome.COMPLETED
+        }
         emitGateProducerReceipt(
             RecognitionGateId.RETURN_RENDER,
             sourceEvent = "ORB_RETURN_RENDER_RECEIPT:${receipt.drawPassSequence}",
@@ -1864,6 +1983,59 @@ class RecognitionSceneAnimationController(
             nowMs = currentReceiptTimestampMs(),
         )
         return true
+    }
+
+    fun orbReturnReceiptDiagnostics(receipt: RecognitionOrbReturnRenderReceipt): Map<String, Any?> {
+        val active = identity
+        val fishPath = fishPathSnapshot.takeIf { revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY }
+        val orbOnlyPath = orbOnlyReturnPathSnapshot.takeIf { revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY }
+        val expectedPathId = fishPath?.returnPathId ?: orbOnlyPath?.pathId
+        val expectedMaskSha = fishPath?.maskSha256
+        val expectedMaskVersion = fishPath?.maskVersion
+        val expectedPathGeometryVersion = fishPath?.geometryVersion ?: orbOnlyPath?.geometryVersion
+        val expectedSegmentCount = if (fishPath != null) 3 else 1
+        val checks = linkedMapOf(
+            "sessionId" to (active?.sessionId == receipt.identity.sessionId),
+            "attemptId" to (active?.attemptId == receipt.identity.attemptId),
+            "photoSha256" to (active?.photoSha256 == receipt.identity.photoSha256),
+            "pathId" to (expectedPathId == receipt.pathId),
+            "maskSha256" to (expectedMaskSha == receipt.maskSha256),
+            "maskVersion" to (expectedMaskVersion == receipt.maskVersion),
+            "geometryVersion" to (expectedPathGeometryVersion == receipt.pathGeometryVersion),
+            "stage" to (currentStage == receipt.stage),
+            "frameSequence" to (orbReturnRenderReceipt == null || receipt.drawPassSequence >
+                (orbReturnRenderReceipt?.drawPassSequence ?: 0L)),
+            "renderCompletionContract" to (active != null && RecognitionOrbReturnRenderContract.isComplete(
+                identity = active, snapshot = fishPath,
+                resultGeometryVersion = receipt.resultGeometryVersion, receipt = receipt,
+                orbOnlySnapshot = orbOnlyPath,
+            )),
+            "canvasSubmitted" to receipt.pathCanvasSubmitted,
+            "renderedSegments" to (receipt.renderedSegmentCount == expectedSegmentCount),
+            "renderedProgress" to (receipt.renderedProgress.isFinite() && receipt.renderedProgress >= .999f),
+        )
+        return receiptDiagnosticPayload(
+            expected = mapOf(
+                "sessionId" to active?.sessionId, "attemptId" to active?.attemptId,
+                "photoSha256" to active?.photoSha256, "pathId" to expectedPathId,
+                "maskSha256" to expectedMaskSha, "maskVersion" to expectedMaskVersion,
+                "geometryVersion" to expectedPathGeometryVersion, "stage" to currentStage.name,
+                "frameSequence" to "> ${orbReturnRenderReceipt?.drawPassSequence ?: 0L}",
+                "renderedSegments" to expectedSegmentCount, "renderedProgress" to ">= 0.999",
+                "canvasSubmitted" to true,
+            ),
+            actual = mapOf(
+                "sessionId" to receipt.identity.sessionId, "attemptId" to receipt.identity.attemptId,
+                "photoSha256" to receipt.identity.photoSha256, "pathId" to receipt.pathId,
+                "maskSha256" to receipt.maskSha256, "maskVersion" to receipt.maskVersion,
+                "geometryVersion" to receipt.pathGeometryVersion, "stage" to receipt.stage.name,
+                "frameSequence" to receipt.drawPassSequence,
+                "resultGeometryVersion" to receipt.resultGeometryVersion,
+                "renderedSegments" to receipt.renderedSegmentCount,
+                "renderedProgress" to receipt.renderedProgress, "canvasSubmitted" to receipt.pathCanvasSubmitted,
+            ),
+            checks = checks,
+        )
     }
 
     fun orbReturnRenderReceiptReady(): Boolean = orbReturnRenderReceipt != null
@@ -1927,6 +2099,9 @@ class RecognitionSceneAnimationController(
         val next = next(currentStage, successfulRevealAllowed)
         if (next == currentStage) return currentStage
         val previousStage = currentStage
+        if (stageOutcome(previousStage) == RecognitionSceneStageOutcome.RUNNING) {
+            stageOutcomes[previousStage] = RecognitionSceneStageOutcome.COMPLETED
+        }
         bumpEventSequence()
         closeStage(
             stage = previousStage,
@@ -1934,6 +2109,9 @@ class RecognitionSceneAnimationController(
             sequence = eventSequence,
         )
         currentStage = next
+        if (stageOutcome(next) == RecognitionSceneStageOutcome.PENDING) {
+            stageOutcomes[next] = RecognitionSceneStageOutcome.RUNNING
+        }
         stageStartedAtMs = nowMs
         stageGateWaitStartedAtMs = null
         stageGateWaitReason = null
@@ -1947,6 +2125,7 @@ class RecognitionSceneAnimationController(
             fishStabilityCompletedAtMs = null
             fishStabilitySignature = computeFishStabilitySignature()
             fishGoldLastFrameSequence = 0L
+            lastAcceptedFishGoldReceipt = null
             fishGoldLastPresentedAtMs = null
             fishGoldComplete = minimum(RecognitionSceneStage.FISH_GOLD_PEAK) <= 0L
         }
@@ -2034,7 +2213,7 @@ class RecognitionSceneAnimationController(
 
     /** Result host may mount at Stage 10 to draw RETURN; mount readiness is not RETURN completion. */
     fun resultHostMountReady(nowMs: Long): Boolean = !failed && photoFirstFrameCommitted &&
-        currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && slimSamTerminal &&
+        currentStage == RecognitionSceneStage.ORB_RETURN && classifierReady && magicTouchTerminal &&
         revealDecisionReady && orbAnchorReady &&
         (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
             (contourValid && fishPathSnapshot != null)) &&
@@ -2042,7 +2221,7 @@ class RecognitionSceneAnimationController(
 
     /** True only after the active Attempt's production Glyph is rendered and name-stable. */
     fun resultVisualReady(nowMs: Long): Boolean {
-        val commonReady = !failed && photoFirstFrameCommitted && classifierReady && slimSamTerminal &&
+        val commonReady = !failed && photoFirstFrameCommitted && classifierReady && magicTouchTerminal &&
             revealDecisionReady && orbAnchorReady &&
             (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
                 (contourValid && fishPathSnapshot != null))
@@ -2087,7 +2266,7 @@ class RecognitionSceneAnimationController(
             }
             RecognitionSceneStage.PATH_TO_FISH -> {
                 requireGate("detectorReady", detectorReady); requireGate("photoTransformReady", photoTransformReady)
-                requireGate("classifierReady", classifierReady); requireGate("slimSamTerminal", slimSamTerminal)
+                requireGate("classifierReady", classifierReady); requireGate("magicTouchTerminal", magicTouchTerminal)
                 requireGate("revealDecisionReady", revealDecisionReady)
                 requireGate("revealDecisionState", revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
                     revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY)
@@ -2133,8 +2312,8 @@ class RecognitionSceneAnimationController(
         return linkedMapOf(
             "stage" to currentStage.name, "stageElapsedMs" to stageElapsedMs(nowMs),
             "sceneElapsedMs" to sceneElapsedMs(nowMs), "minVisibleMs" to minimum(currentStage),
-            "modelTerminal" to (classifierReady && slimSamTerminal), "classifierReady" to classifierReady,
-            "slimSamTerminal" to slimSamTerminal, "revealDecisionReady" to revealDecisionReady,
+            "modelTerminal" to (classifierReady && magicTouchTerminal), "classifierReady" to classifierReady,
+            "magicTouchTerminal" to magicTouchTerminal, "revealDecisionReady" to revealDecisionReady,
             "revealDecisionState" to revealDecisionState.name, "maskTrusted" to maskTrusted,
             "contourValid" to contourValid, "contourClosed" to contourClosed,
             "photoGeometryVersion" to activePhotoGeometryVersion, "maskGeometryVersion" to activeMaskGeometryVersion,
@@ -2183,6 +2362,7 @@ class RecognitionSceneAnimationController(
         }
         mode = ScenePlaybackMode.MANUAL
         currentStage = stage
+        stageOutcomes[stage] = RecognitionSceneStageOutcome.RUNNING
         paused = !startImmediately
         previewCompleted = false
         previewElapsedBeforePauseMs = 0L
@@ -2317,43 +2497,65 @@ class RecognitionSceneAnimationController(
     private fun canAdvance(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): Boolean = when (stage) {
         RecognitionSceneStage.PHOTO_STABLE -> photoFirstFrameCommitted && photoTransformReady
         RecognitionSceneStage.ORB_WAKE -> photoTransformReady && orbAnchorReady
-        // Stage 03/04 keep their authored WaterLight route as a hard precondition. The earlier
-        // loosening (clock-only advance) was a workaround for the RELEASE_RENDER gate deadlock;
-        // that deadlock is now fixed at the gate layer (degradeOnTimeout + DEGRADED_SATISFY), so a
-        // missing release/arrival route must block the stage again instead of silently skipping it.
-        RecognitionSceneStage.ORB_RELEASE -> releasePathReady && orbAnchorReady && photoTransformReady
+        RecognitionSceneStage.ORB_RELEASE -> orbAnchorReady && photoTransformReady &&
+            (releasePathReady || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.PERIMETER_ARRIVAL -> detectorReady && photoTransformReady &&
-            perimeterArrivalPathReady && perimeterArrivalPresented
+            (hasStageLocalVisualAdvance(stage) || (perimeterArrivalPathReady && perimeterArrivalPresented))
         RecognitionSceneStage.PATH_TO_FISH -> detectorReady && photoTransformReady && classifierReady &&
-            slimSamTerminal && revealDecisionReady && when (revealDecisionState) {
+            magicTouchTerminal && revealDecisionReady && when (revealDecisionState) {
                 RecognitionRevealDecisionState.FISH_FOCUS_READY -> maskTrusted && hasCommittedFishPathBinding()
                 RecognitionRevealDecisionState.ORB_ONLY_READY -> true
                 else -> false
             }
         RecognitionSceneStage.CONTOUR_A -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() &&
+            (hasContourReceipt(stage) || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.CONTOUR_B -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() &&
+            (hasContourReceipt(stage) || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.CONTOUR_C -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
-            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() && hasContourReceipt(stage)
+            maskTrusted && contourValid && contourClosed && hasCommittedFishPathBinding() &&
+            (hasContourReceipt(stage) || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.FISH_GOLD_PEAK -> revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
             maskTrusted && contourValid && contourClosed &&
-            hasCommittedFishPathBinding() && fishGoldComplete && classifierReady && revealDecisionReady &&
-            (mode == ScenePlaybackMode.MANUAL || fishStabilityCompletedAtMs != null)
+            hasCommittedFishPathBinding() && classifierReady && revealDecisionReady &&
+            (hasStageLocalVisualAdvance(stage) || (fishGoldComplete &&
+                (mode == ScenePlaybackMode.MANUAL || fishStabilityCompletedAtMs != null)))
         RecognitionSceneStage.ORB_RETURN -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
             (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY || hasCommittedFishPathBinding()) &&
-            orbReturnRenderReceipt != null && orbReturnComplete && orbAnchorReady
+            (hasStageLocalVisualAdvance(stage) || (orbReturnRenderReceipt != null && orbReturnComplete && orbAnchorReady))
         RecognitionSceneStage.ORB_TO_NAME -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
-            orbToGlyphComplete
+            (orbToGlyphComplete || hasStageLocalVisualAdvance(stage))
         RecognitionSceneStage.SPECIES_NAME_REVEAL -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
-            glyphRevealComplete && glyphAvailable &&
-            ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages
+            (hasStageLocalVisualAdvance(stage) || (glyphRevealComplete && glyphAvailable &&
+                ResultHandoffSubstage.NAME_STABLE in completedResultHandoffSubstages))
         RecognitionSceneStage.RESIDUE_SETTLE -> successfulRevealAllowed &&
             revealDecisionState in setOf(RecognitionRevealDecisionState.FISH_FOCUS_READY, RecognitionRevealDecisionState.ORB_ONLY_READY) &&
-            residueSettleComplete
+            (residueSettleComplete || hasStageLocalVisualAdvance(stage))
+    }
+
+    private fun hasStageLocalVisualAdvance(stage: RecognitionSceneStage): Boolean =
+        stageOutcome(stage) in setOf(
+            RecognitionSceneStageOutcome.DEGRADED_TIMEOUT,
+            RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE,
+        )
+
+    private fun stageForGate(gateId: RecognitionGateId?): RecognitionSceneStage? = when (gateId) {
+        RecognitionGateId.MASK_CONTOUR_PSTAR -> RecognitionSceneStage.PATH_TO_FISH
+        RecognitionGateId.RELEASE_RENDER -> RecognitionSceneStage.ORB_RELEASE
+        RecognitionGateId.PERIMETER_ARRIVAL_RENDER -> RecognitionSceneStage.PERIMETER_ARRIVAL
+        RecognitionGateId.CONTOUR_RENDER -> currentStage.takeIf {
+            it in setOf(RecognitionSceneStage.CONTOUR_A, RecognitionSceneStage.CONTOUR_B, RecognitionSceneStage.CONTOUR_C)
+        } ?: RecognitionSceneStage.CONTOUR_A
+        RecognitionGateId.FISH_GOLD_RENDER -> RecognitionSceneStage.FISH_GOLD_PEAK
+        RecognitionGateId.RETURN_RENDER -> RecognitionSceneStage.ORB_RETURN
+        RecognitionGateId.GLYPH_PATH, RecognitionGateId.ORB_TO_GLYPH_RENDER -> RecognitionSceneStage.ORB_TO_NAME
+        RecognitionGateId.GLYPH_REVEAL_NAME_STABLE -> RecognitionSceneStage.SPECIES_NAME_REVEAL
+        RecognitionGateId.RESIDUE_SETTLE_RENDER -> RecognitionSceneStage.RESIDUE_SETTLE
+        else -> null
     }
 
     /** One predicate owns both AUTO transition authorization and the emitted stage-complete flag. */
@@ -2376,6 +2578,18 @@ class RecognitionSceneAnimationController(
             path.maskVersion == activeMaskVersion && path.geometryVersion == activeMaskGeometryVersion &&
             path.fishPathId == activeFishContactPathId && path.calculateContentSha256().matches(Regex("(?i)^[a-f0-9]{64}$"))
     }
+
+    private fun receiptDiagnosticPayload(
+        expected: Map<String, Any?>,
+        actual: Map<String, Any?>,
+        checks: Map<String, Boolean>,
+    ): Map<String, Any?> = mapOf(
+        "expected" to expected,
+        "actual" to actual,
+        "fieldChecks" to checks,
+        "failedFields" to checks.filterValues { !it }.keys.toList(),
+        "contractAccepted" to checks["renderCompletionContract"],
+    )
 
     private fun next(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): RecognitionSceneStage = when (stage) {
         RecognitionSceneStage.PHOTO_STABLE -> RecognitionSceneStage.ORB_WAKE
@@ -2429,7 +2643,7 @@ class RecognitionSceneAnimationController(
                 !detectorReady -> "WAITING_FOR_DETECTOR_TARGET"
                 !photoTransformReady -> "WAITING_FOR_PHOTO_TRANSFORM"
                 !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                 revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> fishPathBindingStatus.name
                 revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT -> "WAITING_FOR_STATIC_RESULT_NAVIGATION"
                 !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
@@ -2442,7 +2656,7 @@ class RecognitionSceneAnimationController(
             RecognitionSceneStage.CONTOUR_C,
             RecognitionSceneStage.FISH_GOLD_PEAK -> when {
                 !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                 !maskTrusted -> "WAITING_FOR_TRUSTED_MASK"
                 !fishContactPathReady -> "WAITING_FOR_MASK_BOUND_PSTAR_ABSORB_EVENT"
                 !contourValid -> "WAITING_FOR_REAL_MASK_CONTOUR"
@@ -2452,7 +2666,7 @@ class RecognitionSceneAnimationController(
                 else -> null
             }
             RecognitionSceneStage.ORB_RETURN -> when {
-                !classifierReady || !slimSamTerminal -> "WAITING_FOR_MODEL_JOIN"
+                !classifierReady || !magicTouchTerminal -> "WAITING_FOR_MODEL_JOIN"
                 !revealDecisionReady -> "WAITING_FOR_REVEAL_BRANCH_DECISION"
                 !orbAnchorReady -> "WAITING_FOR_ORB_ANCHOR"
                 maskTrusted && !contourValid -> "WAITING_FOR_TRUSTED_CONTOUR"
@@ -2499,7 +2713,7 @@ class RecognitionSceneAnimationController(
                     }
                     RecognitionSceneStage.PATH_TO_FISH -> when {
                         !classifierReady -> "WAITING_FOR_CLASSIFIER"
-                        !slimSamTerminal -> "WAITING_FOR_SLIMSAM_TERMINAL"
+                        !magicTouchTerminal -> "WAITING_FOR_MAGIC_TOUCH_TERMINAL"
                         revealDecisionState == RecognitionRevealDecisionState.WAITING_PSTAR_PATH -> "WAITING_FOR_PSTAR_PATH"
                         revealDecisionState == RecognitionRevealDecisionState.STATIC_RESULT ->
                             "WAITING_FOR_STATIC_RESULT_NAVIGATION"
@@ -2567,6 +2781,7 @@ class RecognitionSceneAnimationController(
         fishStabilitySignature = computeFishStabilitySignature()
         fishStabilityResetCount += 1
         fishGoldLastFrameSequence = 0L
+        lastAcceptedFishGoldReceipt = null
         fishGoldLastPresentedAtMs = null
         fishGoldComplete = false
     }
@@ -2584,6 +2799,7 @@ class RecognitionSceneAnimationController(
             fishStabilityCompletedAtMs = null
             fishStabilitySignature = null
             fishGoldLastFrameSequence = 0L
+            lastAcceptedFishGoldReceipt = null
             fishGoldLastPresentedAtMs = null
             fishGoldComplete = false
             return
@@ -2632,6 +2848,7 @@ class RecognitionSceneAnimationController(
         fishStabilityCompletedAtMs = null
         fishStabilitySignature = null
         fishGoldLastFrameSequence = 0L
+        lastAcceptedFishGoldReceipt = null
         fishGoldLastPresentedAtMs = null
         orbReturnComplete = false
         orbReturnEventAccepted = false
@@ -2651,6 +2868,7 @@ class RecognitionSceneAnimationController(
 
     private fun resetClockState(nowMs: Long) {
         currentStage = RecognitionSceneStage.PHOTO_STABLE
+        stageOutcomes.keys.forEach { stageOutcomes[it] = RecognitionSceneStageOutcome.PENDING }
         paused = false
         previewCompleted = false
         previewStartedAtMs = null
@@ -2689,8 +2907,8 @@ class RecognitionSceneAnimationController(
         resultSceneOwnerTransferReceiptId = null
         detectorReady = false
         classifierReady = false
-        slimSamTerminal = false
-        slimSamFailed = false
+        magicTouchTerminal = false
+        magicTouchFailed = false
         maskTerminalState = RecognitionMaskTerminalState.PENDING
         maskTerminalCommitted = false
         maskTrusted = false
@@ -2734,6 +2952,7 @@ class RecognitionSceneAnimationController(
         fishStabilityResetCount = 0
         fishStabilitySignature = null
         fishGoldLastFrameSequence = 0L
+        lastAcceptedFishGoldReceipt = null
         fishGoldLastPresentedAtMs = null
         orbReturnComplete = false
         orbReturnEventAccepted = false

@@ -40,7 +40,7 @@ class RecognitionModelWatchdogTest {
         val realModelResult = CompletableDeferred<String>()
         val task = async {
             RecognitionModelWatchdog.execute(
-                modelName = "SLIMSAM",
+                modelName = "MAGIC_TOUCH",
                 identity = null,
                 nowMs = { 20L },
                 log = { records.add(it) },
@@ -50,8 +50,8 @@ class RecognitionModelWatchdogTest {
         yield()
         assertTrue(task.isActive)
         assertEquals(2, records.size)
-        assertTrue(records.first().contains("MODEL_START model=SLIMSAM"))
-        assertTrue(records.last().contains("MODEL_MEMORY_PROFILE model=SLIMSAM"))
+        assertTrue(records.first().contains("MODEL_START model=MAGIC_TOUCH"))
+        assertTrue(records.last().contains("MODEL_MEMORY_PROFILE model=MAGIC_TOUCH"))
 
         realModelResult.complete("trusted-mask")
         assertEquals("trusted-mask", task.await())

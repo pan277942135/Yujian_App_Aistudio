@@ -85,9 +85,39 @@ internal data class OrbGlyphVisualExecutionResources(
             "UPWARD_DRIFT_THEN_GLYPH_SIDE_ORBIT",
         )
 
-        fun load(assets: AssetManager): OrbGlyphVisualExecutionResources {
+        /** Decoded ARGB pixels of a frozen material PNG; [release] frees the backing bitmap. */
+        class DecodedMaterialBitmap(
+            val width: Int,
+            val height: Int,
+            val pixels: IntArray,
+            private val onRelease: () -> Unit,
+        ) {
+            fun release() = onRelease()
+        }
+
+        private fun decodeWithBitmapFactory(bytes: ByteArray): DecodedMaterialBitmap? {
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            return DecodedMaterialBitmap(bitmap.width, bitmap.height, pixels) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
+
+        fun load(assets: AssetManager): OrbGlyphVisualExecutionResources =
+            load(openAsset = { path -> assets.open(path) })
+
+        /**
+         * P0-01 test seam: identical verification code path (SHA gate, byte gate, manifest gate,
+         * CRLF, asset existence) over an arbitrary byte source so all failure modes are exercised
+         * on a plain JVM. Production always calls [load] with the real AssetManager.
+         */
+        internal fun load(
+            openAsset: (String) -> java.io.InputStream,
+            decodeBitmap: (ByteArray) -> DecodedMaterialBitmap? = { bytes -> decodeWithBitmapFactory(bytes) },
+        ): OrbGlyphVisualExecutionResources {
             val manifestPath = "$ASSET_ROOT/PRODUCTION_ASSET_MANIFEST.json"
-            val manifestBytes = assets.open(manifestPath).use { it.readBytes() }
+            val manifestBytes = openAsset(manifestPath).use { it.readBytes() }
             val manifest = JSONObject(manifestBytes.toString(Charsets.UTF_8))
             require(manifest.getString("schema") == "water-world-v21-production-asset-manifest/1.0") {
                 "VISUAL_RESOURCE_MANIFEST_SCHEMA_MISMATCH"
@@ -111,7 +141,11 @@ internal data class OrbGlyphVisualExecutionResources(
                 require(path.startsWith("$ASSET_ROOT/") && !path.contains("..")) {
                     "VISUAL_RESOURCE_PATH_OUTSIDE_ROOT:$id:$path"
                 }
-                val payload = assets.open(path).use { it.readBytes() }
+                val payload = try {
+                    openAsset(path).use { it.readBytes() }
+                } catch (missing: java.io.IOException) {
+                    throw java.io.IOException("VISUAL_RESOURCE_ID_MISSING:$id:${missing.message}", missing)
+                }
                 val expected = row.getString("productionSha256")
                 verifySha256(id, payload, expected)
                 require(row.getLong("bytes") == payload.size.toLong()) { "VISUAL_RESOURCE_SIZE_MISMATCH:$id" }
@@ -322,37 +356,33 @@ internal data class OrbGlyphVisualExecutionResources(
             for ((id, bytes) in bytesById) {
                 if (id !in requiredFields) continue
                 val row = checkNotNull(metadataById[id])
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bitmap = decodeBitmap(bytes)
                     ?: error("VISUAL_MATERIAL_DECODE_FAILED:$id")
-                try {
-                    val isNormal = id == "crucian_glyph_normal_map"
-                    val channels = if (isNormal) 3 else 1
-                    val pixels = IntArray(bitmap.width * bitmap.height)
-                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                    val samples = ByteArray(bitmap.width * bitmap.height * channels)
-                    for (pixelIndex in pixels.indices) {
-                        val pixel = pixels[pixelIndex]
-                        val offset = pixelIndex * channels
-                        if (isNormal) {
-                            samples[offset] = ((pixel shr 16) and 0xff).toByte()
-                            samples[offset + 1] = ((pixel shr 8) and 0xff).toByte()
-                            samples[offset + 2] = (pixel and 0xff).toByte()
-                        } else {
-                            samples[offset] = ((pixel shr 16) and 0xff).toByte()
-                        }
+                val isNormal = id == "crucian_glyph_normal_map"
+                val channels = if (isNormal) 3 else 1
+                val pixels = bitmap.pixels
+                val samples = ByteArray(bitmap.width * bitmap.height * channels)
+                for (pixelIndex in pixels.indices) {
+                    val pixel = pixels[pixelIndex]
+                    val offset = pixelIndex * channels
+                    if (isNormal) {
+                        samples[offset] = ((pixel shr 16) and 0xff).toByte()
+                        samples[offset + 1] = ((pixel shr 8) and 0xff).toByte()
+                        samples[offset + 2] = (pixel and 0xff).toByte()
+                    } else {
+                        samples[offset] = ((pixel shr 16) and 0xff).toByte()
                     }
-                    fields[id] = VisualMaterialField(
-                        resourceId = id,
-                        productionPath = row.getString("productionPath"),
-                        sha256 = row.getString("productionSha256"),
-                        width = bitmap.width,
-                        height = bitmap.height,
-                        channels = channels,
-                        pixels = samples,
-                    )
-                } finally {
-                    bitmap.recycle()
                 }
+                fields[id] = VisualMaterialField(
+                    resourceId = id,
+                    productionPath = row.getString("productionPath"),
+                    sha256 = row.getString("productionSha256"),
+                    width = bitmap.width,
+                    height = bitmap.height,
+                    channels = channels,
+                    pixels = samples,
+                )
+                bitmap.release()
             }
             require(fields.keys == requiredFields) { "VISUAL_MATERIAL_FIELD_SET_MISMATCH:${fields.keys}" }
             val fieldShapes = fields.values.map { it.width to it.height }.distinct()

@@ -292,6 +292,68 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
     }
     private val interpreter get() = interpreterLazy.value
 
+    /** Loads and validates the frozen model bundle without claiming an inference warm-up. */
+    fun warmUpSession(): Long {
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
+        interpreter
+        return (android.os.SystemClock.uptimeMillis() - startedAtMs).coerceAtLeast(0L)
+    }
+
+    /** Executes one private neutral input and discards its logits; it creates no prediction. */
+    suspend fun warmUpInference(): Long = withContext(Dispatchers.Default) {
+        val info = modelInfo
+        val inputShape = info.inputShape.toIntArray()
+        val nchw = inputShape[1] == 3
+        val nhwc = inputShape[3] == 3
+        require(nchw || nhwc) { "CLASSIFIER_WARMUP_INPUT_LAYOUT_INVALID" }
+        val height = if (nchw) inputShape[2] else inputShape[1]
+        val width = if (nchw) inputShape[3] else inputShape[2]
+        val warmupSource = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLACK)
+        }
+        val prepared = prepareModelBitmap(warmupSource, width, height)
+        val input = makeInputBuffer(prepared.bitmap, nchw, recordTensorHead = false)
+        val inputTensor = interpreter.getInputTensor(0)
+        require(inputTensor.name() == FrozenClassifierTensorBinding.input(info.modelId, info.sha256, info.inputTensorName))
+        require(inputTensor.dataType() == DataType.FLOAT32 && inputTensor.shape().contentEquals(inputShape))
+        val outputTensor = interpreter.getOutputTensor(0)
+        val outputShape = info.outputShape.toIntArray()
+        require(outputTensor.name() == FrozenClassifierTensorBinding.output(info.modelId, info.sha256, info.outputTensorName))
+        require(outputTensor.dataType() == DataType.FLOAT32 && outputTensor.shape().contentEquals(outputShape))
+        val output = ByteBuffer.allocateDirect(outputShape.last() * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        val token = nativeRunLifecycle.begin(
+            inferenceId = "PREWARM_ONLY:CLASSIFIER:$modelSessionId",
+            attemptId = "PREWARM_ONLY:$modelSessionId",
+            deadline = null,
+        )
+        var nativeSubmitted = false
+        var nativeReturned = false
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
+        try {
+            check(nativeRunLifecycle.startNative(token, input.buffer.capacity().toLong(), output.capacity().toLong())) {
+                "CLASSIFIER_PREWARM_NATIVE_SUBMISSION_REJECTED"
+            }
+            nativeSubmitted = true
+            interpreter.run(input.buffer, output)
+            nativeReturned = nativeRunLifecycle.nativeReturned(token)
+            check(nativeReturned) { "CLASSIFIER_PREWARM_NATIVE_RESULT_UNAVAILABLE" }
+            output.rewind()
+            repeat(outputShape.last()) { check(output.float.isFinite()) { "CLASSIFIER_PREWARM_OUTPUT_NON_FINITE" } }
+            val durationMs = (android.os.SystemClock.uptimeMillis() - startedAtMs).coerceAtLeast(0L)
+            Log.i(LOG_TAG, "CLASSIFIER_PREWARM status=WARM_READY duration_ms=$durationMs model_session_id=$modelSessionId")
+            durationMs
+        } catch (failure: Throwable) {
+            if (nativeSubmitted && !nativeReturned) {
+                nativeReturned = nativeRunLifecycle.nativeReturned(token)
+            }
+            throw failure
+        } finally {
+            if (nativeRunLifecycle.finish(token)) closeInterpreterAfterSafeReturn()
+            if (!prepared.bitmap.isRecycled) prepared.bitmap.recycle()
+            if (!warmupSource.isRecycled) warmupSource.recycle()
+        }
+    }
+
     suspend fun recognize(
         bitmap: Bitmap,
         pipelineContext: InferenceTrace.PipelineContext? = null,
@@ -541,7 +603,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
         )
     }
 
-    private fun makeInputBuffer(bitmap: Bitmap, nchw: Boolean): ModelInput {
+    private fun makeInputBuffer(bitmap: Bitmap, nchw: Boolean, recordTensorHead: Boolean = true): ModelInput {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val pixelCount = pixels.size
@@ -563,7 +625,7 @@ class FishRecognitionEngine(private val context: Context) : AutoCloseable {
             }
         }
 
-        InferenceTrace.tensorHead(values)
+        if (recordTensorHead) InferenceTrace.tensorHead(values)
         val buffer = ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).also { out ->
             out.asFloatBuffer().put(values)
             out.rewind()

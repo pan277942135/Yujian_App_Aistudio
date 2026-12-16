@@ -213,7 +213,7 @@ class RecognitionSceneFrameTest {
         playback.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,

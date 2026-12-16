@@ -171,7 +171,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -190,7 +190,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = false,
+            magicTouchTerminal = false,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -207,7 +207,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = false,
+            magicTouchTerminal = false,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -215,21 +215,21 @@ class RecognitionVisualStateControllerTest {
         )
         controller.onRevealDecisionReady(identity)
         controller.onOrbAnchorAvailable(true, identity)
-        assertEquals(SceneMaskState.PENDING, controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.PENDING, controller.modelGates.magicTouch)
         controller.beginStepPreview(RecognitionSceneStage.ORB_RETURN, 200L)
         assertFalse(controller.resultHostMountReady(200L))
 
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
-            slimSamFailed = true,
+            magicTouchFailed = true,
             currentIdentity = identity,
         )
-        assertEquals(SceneMaskState.FAILED, controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.FAILED, controller.modelGates.magicTouch)
         assertTrue(controller.resultHostMountReady(201L))
     }
 
@@ -242,11 +242,11 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
-            slimSamFailed = true,
+            magicTouchFailed = true,
             currentIdentity = identity,
         )
         controller.onRevealDecisionReady(identity)
@@ -318,7 +318,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -438,7 +438,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -520,7 +520,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -553,7 +553,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -784,7 +784,7 @@ class RecognitionVisualStateControllerTest {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,

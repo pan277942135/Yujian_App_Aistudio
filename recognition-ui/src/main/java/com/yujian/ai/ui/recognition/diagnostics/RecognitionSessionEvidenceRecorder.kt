@@ -2,11 +2,12 @@ package com.yujian.ai.ui.recognition.diagnostics
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.SystemClock
 import android.view.Window
+import com.yujian.ai.ai.subject.ImmutableMaskBytes
 import com.yujian.ai.recognition.ui.BuildConfig
-import com.yujian.ai.ai.subject.SlimSamRuntimeEvent
 import com.yujian.ai.ui.waterlight.core.EnergyEvent
 import com.yujian.ai.ui.waterlight.core.EnergyFeedback
 import com.yujian.ai.ui.waterlight.core.EnergyEventRejectionReason
@@ -26,7 +27,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -55,14 +56,12 @@ class RecognitionSessionEvidenceRecorder(
 ) {
     private val applicationContext = context.applicationContext
     private val store = RecognitionSessionEvidenceStore(applicationContext)
-    private val pixelIo = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "yujian-pixelcopy-evidence").apply { isDaemon = true }
-    }
+    private val pixelIo = RecognitionEvidenceWorkQueue()
+    private val pendingMaskEvidenceBytes = AtomicLong(0L)
     private val captureLock = ReentrantLock()
     private val capturesIdle = captureLock.newCondition()
     private var pendingCaptures = 0
     private val lock = Any()
-    private val pixelFileLock = Any()
     private var activeGeneration = 0L
     private var activeIdentity: RecognitionEvidenceIdentity? = null
     private var activeAttempt: RecognitionSessionEvidenceStore.AttemptStore? = null
@@ -117,7 +116,6 @@ class RecognitionSessionEvidenceRecorder(
             eventSink?.flush()
             eventSink?.dispose()
             activeIdentity = identity
-            slimSamTimingStore.beginAttempt(identity)
             activeAttempt = store.begin(identity)
             eventSink = RecognitionEvidenceEventSink(requireNotNull(activeAttempt).directory, clockMs)
             stageStatuses.clear()
@@ -298,7 +296,7 @@ class RecognitionSessionEvidenceRecorder(
                 "modelGates" to mapOf(
                     "detector" to modelGates.detector.name,
                     "classifier" to modelGates.classifier.name,
-                    "slimSam" to modelGates.slimSam.name,
+                    "magicTouch" to modelGates.magicTouch.name,
                     "mask" to modelGates.mask.name,
                     "geometry" to modelGates.geometry.name,
                     "waitingReason" to modelGates.waitingReason,
@@ -445,7 +443,7 @@ class RecognitionSessionEvidenceRecorder(
         sceneElapsedMs: Long,
         detectorStatus: String,
         classifierStatus: String,
-        slimSamStatus: String,
+        magicTouchStatus: String,
         maskStatus: String,
         waitingReason: String?,
         /**
@@ -466,7 +464,7 @@ class RecognitionSessionEvidenceRecorder(
                 "sceneElapsedMs" to sceneElapsedMs,
                 "detectorStatus" to detectorStatus,
                 "classifierStatus" to classifierStatus,
-                "slimSamStatus" to slimSamStatus,
+                "magicTouchStatus" to magicTouchStatus,
                 "maskStatus" to maskStatus,
                 "geometryVersion" to geometryVersion,
                 "waitingReason" to waitingReason,
@@ -567,56 +565,113 @@ class RecognitionSessionEvidenceRecorder(
         )
     }
 
-    /** Preserve the exact decoded SlimSAM PNG and its alpha distribution for postmortem QA. */
+    /** Queue one immutable MagicTouch PNG payload for production-file and Evidence persistence. */
     fun recordMaskArtifact(
         source: File, bitmap: Bitmap, expectedSha256: String,
         sceneIdentity: RecognitionSceneIdentity,
         /**
-         * Bytes already read (and already hashed) by the caller for the same file. Reusing them
-         * avoids re-reading the PNG a third time for this evidence write while keeping the
-         * SHA re-computation and the [expectedSha256] match, so the artifact stays verifiable.
+         * The one in-memory PNG payload already hashed by the caller. It is immutable, so the
+         * worker can retain it without making another large copy on the recognition path.
          */
-        preloadedBytes: ByteArray? = null,
+        preloadedBytes: ImmutableMaskBytes? = null,
         /** Alpha plane already extracted by the caller for this bitmap; identical values. */
-        preloadedAlpha: ByteArray? = null,
+        preloadedAlpha: ImmutableMaskBytes? = null,
     ): Boolean {
-        if (!source.isFile || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
-        val bytes = preloadedBytes ?: source.readBytes()
-        val actualSha = MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
-        if (!actualSha.equals(expectedSha256, ignoreCase = true)) return false
-        val pixelCount = bitmap.width * bitmap.height
-        val histogram = IntArray(256)
-        val alpha = preloadedAlpha
-        if (alpha != null && alpha.size == pixelCount) {
-            for (value in alpha) histogram[value.toInt() and 0xff]++
-        } else {
-            val pixels = IntArray(pixelCount)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            pixels.forEach { histogram[it ushr 24]++ }
+        if ((preloadedBytes == null && !source.isFile) || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixelCount = width * height
+        val selected = synchronized(lock) {
+            if (activeIdentity?.matches(sceneIdentity) == true) {
+                Triple(activeAttempt, activeGeneration, eventSink)
+            } else null
+        } ?: return false
+        val attempt = selected.first ?: return false
+        val generation = selected.second
+        val selectedSink = selected.third
+        if (preloadedBytes == null && !source.isFile) {
+            selectedSink?.markIncomplete("MASK_EVIDENCE_INPUT_SNAPSHOT_FAILED")
+            return false
         }
-        synchronized(pixelFileLock) {
-            val attempt = synchronized(lock) {
-                if (activeIdentity?.matches(sceneIdentity) == true) activeAttempt else null
-            } ?: return false
-            val folder = File(attempt.directory, "mask").apply { mkdirs() }
-            File(folder, "original_mask.png").writeBytes(bytes)
-            File(folder, "alpha_statistics.json").writeText(
-                JSONObject().put("maskSha256", actualSha)
-                    .put("width", bitmap.width).put("height", bitmap.height)
-                    .put("alphaMin", histogram.indexOfFirst { it > 0 })
-                    .put("alphaMax", histogram.indexOfLast { it > 0 })
-                    .put("alphaNonZeroCount", pixelCount - histogram[0])
-                    .put("alphaAbove36Count", histogram.slice(37..255).sum())
-                    .put("alphaAbove128Count", histogram.slice(129..255).sum())
-                    .put("alphaAt128Count", histogram[128])
-                    .put("alphaAtLeast128Count", histogram.slice(128..255).sum())
-                    .put("alphaAt255Count", histogram[255])
-                    .put("histogram", JSONArray(histogram.toList()))
-                    .toString(2), Charsets.UTF_8,
+        val retainedBytes = preloadedBytes?.size?.toLong() ?: source.length()
+        if (!reserveMaskEvidenceBytes(retainedBytes)) {
+            selectedSink?.markIncomplete("MASK_EVIDENCE_MEMORY_BUDGET_EXCEEDED")
+            record(
+                "MASK_EVIDENCE_MEMORY_BUDGET_EXCEEDED",
+                "recognition_events.jsonl",
+                mapOf("attemptId" to sceneIdentity.attemptId, "bytes" to retainedBytes),
+                generation = generation,
+            )
+            return false
+        }
+        synchronized(lock) { pendingBitmapWrites++ }
+        val accepted = runCatching {
+            pixelIo.execute {
+                var decodedBitmap: Bitmap? = null
+                try {
+                    val bytes = preloadedBytes?.copyToByteArray() ?: source.readBytes()
+                    val actualSha = sha256(bytes)
+                    check(actualSha.equals(expectedSha256, ignoreCase = true)) { "MASK_EVIDENCE_SHA_MISMATCH" }
+                    val alpha = preloadedAlpha?.takeIf { it.size == pixelCount }?.copyToByteArray() ?: run {
+                        val decoded = BitmapFactory.decodeByteArray(
+                            bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false },
+                        ) ?: error("MASK_EVIDENCE_PNG_DECODE_FAILED")
+                        decodedBitmap = decoded
+                        check(decoded.width == width && decoded.height == height) { "MASK_EVIDENCE_DIMENSIONS_MISMATCH" }
+                        alphaFromBitmap(decoded)
+                    }
+                    val histogram = IntArray(256)
+                    alpha.forEach { histogram[it.toInt() and 0xff]++ }
+                    writeAtomically(source, bytes)
+                    val folder = File(attempt.directory, "mask")
+                    writeAtomically(File(folder, "original_mask.png"), bytes)
+                    val statistics = JSONObject().put("maskSha256", actualSha)
+                        .put("width", width).put("height", height)
+                        .put("alphaMin", histogram.indexOfFirst { it > 0 })
+                        .put("alphaMax", histogram.indexOfLast { it > 0 })
+                        .put("alphaNonZeroCount", pixelCount - histogram[0])
+                        .put("alphaAbove36Count", histogram.slice(37..255).sum())
+                        .put("alphaAbove128Count", histogram.slice(129..255).sum())
+                        .put("alphaAt128Count", histogram[128])
+                        .put("alphaAtLeast128Count", histogram.slice(128..255).sum())
+                        .put("alphaAt255Count", histogram[255])
+                        .put("histogram", JSONArray(histogram.toList()))
+                        .toString(2).toByteArray(Charsets.UTF_8)
+                    writeAtomically(File(folder, "alpha_statistics.json"), statistics)
+                } catch (failure: Throwable) {
+                    selectedSink?.markIncomplete("MASK_EVIDENCE_WRITE_FAILED:${failure.javaClass.simpleName}")
+                    record(
+                        "MASK_EVIDENCE_WRITE_FAILED",
+                        "recognition_events.jsonl",
+                        mapOf("attemptId" to sceneIdentity.attemptId, "error" to failure.javaClass.name, "message" to failure.message),
+                        generation = generation,
+                    )
+                } finally {
+                    decodedBitmap?.takeIf { !it.isRecycled }?.recycle()
+                    pendingMaskEvidenceBytes.addAndGet(-retainedBytes)
+                    synchronized(lock) { pendingBitmapWrites = (pendingBitmapWrites - 1).coerceAtLeast(0) }
+                }
+            }
+        }.isSuccess
+        if (!accepted) {
+            pendingMaskEvidenceBytes.addAndGet(-retainedBytes)
+            synchronized(lock) { pendingBitmapWrites = (pendingBitmapWrites - 1).coerceAtLeast(0) }
+            selectedSink?.markIncomplete("MASK_EVIDENCE_QUEUE_FULL")
+            record(
+                "MASK_EVIDENCE_QUEUE_FULL",
+                "recognition_events.jsonl",
+                mapOf("attemptId" to sceneIdentity.attemptId),
+                generation = generation,
+            )
+        } else {
+            record(
+                "MASK_EVIDENCE_QUEUED",
+                "recognition_events.jsonl",
+                mapOf("attemptId" to sceneIdentity.attemptId, "maskSha256" to expectedSha256),
+                generation = generation,
             )
         }
-        return true
+        return accepted
     }
 
     fun recordOrbRuntime(fileName: String, type: String, payload: Map<String, Any?>) {
@@ -625,31 +680,6 @@ class RecognitionSessionEvidenceRecorder(
 
     fun recordGateDiagnostic(type: String, payload: Map<String, Any?>) {
         record(type, "recognition_events.jsonl", payload, RecognitionEvidencePriority.CRITICAL)
-    }
-
-    private val slimSamTimingStore = AttemptScopedSlimSamTimingStore()
-
-    /**
-     * Retains the SlimSAM stage timings on the recorder itself.
-     *
-     * The export path must not depend on a Compose provider lambda being non-empty: the previous
-     * field Evidence came back with `logs/slimsam_timing.jsonl = FILE_NOT_CREATED` because the
-     * provider resolved to its default `{ emptyList() }` at export time. Keeping a recorder-owned
-     * mirror means the perf data survives any recomposition or call-site wiring mistake.
-     */
-    fun recordSlimSamTimingEvents(events: List<SlimSamRuntimeEvent>) {
-        slimSamTimingStore.recordAll(events)
-    }
-
-    fun recordSlimSamTimingEvent(event: SlimSamRuntimeEvent): Boolean = slimSamTimingStore.record(event)
-
-    /** Recorder-owned SlimSAM timings, newest last. */
-    fun snapshotSlimSamTimingEvents(): List<SlimSamRuntimeEvent> = slimSamTimingStore.snapshot()
-
-    /** Record the timings when the provider is backed by a real runtime; merge is idempotent. */
-    fun captureSlimSamTimingEventsFrom(provider: (() -> List<SlimSamRuntimeEvent>)?) {
-        val events = runCatching { provider?.invoke().orEmpty() }.getOrDefault(emptyList())
-        recordSlimSamTimingEvents(events)
     }
 
     /** Stores a platform presentation-fence receipt only for the active Attempt identity. */
@@ -911,17 +941,10 @@ class RecognitionSessionEvidenceRecorder(
             eventSink?.markIncomplete("PIXELCOPY_FLUSH_TIMEOUT")
         }
         val pixelIoWaitMs = (deadline - clockMs()).coerceAtLeast(DEFAULT_TAIL_FLUSH_WAIT_MS)
-        val pixelWritesDrained = runCatching {
-            pixelIo.submit {}.get(pixelIoWaitMs, TimeUnit.MILLISECONDS)
-            true
-        }.getOrElse { failure ->
-            val reason = if (failure is java.util.concurrent.TimeoutException) {
-                "PIXEL_WRITE_FLUSH_TIMEOUT"
-            } else {
-                "PIXEL_WRITE_FLUSH_FAILED:${failure.javaClass.simpleName}"
-            }
+        val pixelWritesDrained = pixelIo.flush(pixelIoWaitMs)
+        if (!pixelWritesDrained) {
+            val reason = "PIXEL_WRITE_FLUSH_TIMEOUT_OR_FAILURE"
             eventSink?.markIncomplete(reason)
-            false
         }
         val sinkWaitMs = (deadline - clockMs()).coerceAtLeast(DEFAULT_TAIL_FLUSH_WAIT_MS)
             .coerceAtMost(RecognitionEvidenceEventSink.DEFAULT_FLUSH_TIMEOUT_MS)
@@ -938,8 +961,20 @@ class RecognitionSessionEvidenceRecorder(
         flushTimeoutMs: Long = DEFAULT_FLUSH_TIMEOUT_MS,
     ): RecognitionEvidenceExportSnapshot? {
         flush(flushTimeoutMs)
-        val (attempt, sink) = synchronized(lock) { activeAttempt to eventSink }
-        if (attempt == null) return null
+        val exportStart = synchronized(lock) {
+            val attempt = activeAttempt ?: return null
+            finalizeCheckpointStatusesLocked()
+            ExportStart(
+                attempt = attempt,
+                sink = eventSink,
+                identity = activeIdentity,
+                summary = summaryJson(),
+                captureIndex = captureIndexJson(),
+                checkpointIndex = checkpointIndexJsonLocked(),
+            )
+        }
+        val attempt = exportStart.attempt
+        val sink = exportStart.sink
 
         val degradedReasons = mutableListOf<String>()
         val targetLogs = File(stagingDirectory, "logs").apply { mkdirs() }
@@ -951,12 +986,11 @@ class RecognitionSessionEvidenceRecorder(
             degradedReasons += "LOG_SNAPSHOT_SIZE_CAP_REACHED:${logSnapshot.truncatedFiles.joinToString(",")}"
         }
 
-        return synchronized(pixelFileLock) {
-            synchronized(lock) { finalizeCheckpointStatusesLocked() }
-            val (identity, summary, captureIndex) = synchronized(lock) {
-                Triple(activeIdentity, summaryJson(), captureIndexJson())
-            }
-            val checkpointIndex = synchronized(lock) { checkpointIndexJsonLocked() }
+        return run {
+            val identity = exportStart.identity
+            val summary = exportStart.summary
+            val captureIndex = exportStart.captureIndex
+            val checkpointIndex = exportStart.checkpointIndex
             val sessionIdentitySource = attempt.file("session/session_identity.json")
             if (sessionIdentitySource.isFile) {
                 val targetIdentity = File(stagingDirectory, "session/session_identity.json")
@@ -1037,8 +1071,9 @@ class RecognitionSessionEvidenceRecorder(
             if (glyphEvidence.omitted.isNotEmpty()) {
                 degradedReasons += "GLYPH_RUNTIME_EVIDENCE_OMITTED:${glyphEvidence.omitted.size}"
             }
-            val finalDiagnostics = diagnostics()
-            val refreshedSummary = synchronized(lock) { summaryJson() }
+            val finalDiagnostics = sink?.diagnostics()
+                ?: RecognitionEvidenceQueueDiagnostics(0L, 0L, 0L, emptyList(), 0L)
+            val refreshedSummary = JSONObject(summary.toString())
             refreshedSummary.put("droppedSampleCaptureCount", summary.optLong("droppedSampleCaptureCount") + droppedSamples)
                 .put("snapshotFrameBytes", copiedFrameBytes)
                 .put("snapshotFrameBudgetBytes", MAX_EXPORT_FRAMES_BYTES)
@@ -1061,6 +1096,15 @@ class RecognitionSessionEvidenceRecorder(
             )
         }
     }
+
+    private data class ExportStart(
+        val attempt: RecognitionSessionEvidenceStore.AttemptStore,
+        val sink: RecognitionEvidenceEventSink?,
+        val identity: RecognitionEvidenceIdentity?,
+        val summary: JSONObject,
+        val captureIndex: JSONArray,
+        val checkpointIndex: JSONArray,
+    )
 
     private data class GlyphEvidenceCopyResult(
         val copied: List<String>,
@@ -1610,7 +1654,8 @@ class RecognitionSessionEvidenceRecorder(
             val suffix = if (encoding.format == "PNG") "png" else "webp"
             val fileName = "${checkpointId?.let { "${it}_" }.orEmpty()}${frame.stage.name}_${captureId}.$suffix"
             val file = attempt.file("frames/$directoryName/$fileName")
-            val (accepted, digest) = synchronized(pixelFileLock) {
+            val temporary = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
+            val (accepted, digest) = run {
                 file.parentFile?.mkdirs()
                 val bitmapFormat = when (encoding.format) {
                     "PNG" -> Bitmap.CompressFormat.PNG
@@ -1618,11 +1663,12 @@ class RecognitionSessionEvidenceRecorder(
                         Bitmap.CompressFormat.WEBP_LOSSY
                     } else Bitmap.CompressFormat.WEBP
                 }
-                val compressed = file.outputStream().use {
+                val compressed = temporary.outputStream().use {
                     bitmap.compress(bitmapFormat, encoding.quality ?: 100, it)
                 }
-                if (!compressed || !file.isFile) error("${encoding.format}_WRITE_FAILED")
-                val hash = file.sha256()
+                if (!compressed || !temporary.isFile) error("${encoding.format}_WRITE_FAILED")
+                val hash = temporary.sha256()
+                commitTemporaryFile(temporary, file)
                 val row = JSONObject()
                     .put("captureId", captureId)
                     .put("checkpointId", checkpointId ?: JSONObject.NULL)
@@ -1685,6 +1731,11 @@ class RecognitionSessionEvidenceRecorder(
                 )
             }
         } finally {
+            // A failed compression/hash never leaves a partial Evidence artifact behind.
+            // The normal path has already atomically renamed this unique temporary file.
+            runCatching { File(attempt.directory, "frames/$directoryName").listFiles()
+                ?.filter { it.name.endsWith(".tmp") && it.name.contains(captureId) }
+                ?.forEach(File::delete) }
             if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
@@ -1794,6 +1845,45 @@ class RecognitionSessionEvidenceRecorder(
 
     private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { get(it) }
 
+    private fun alphaFromBitmap(bitmap: Bitmap): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(Math.multiplyExact(width, height))
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val alpha = ByteArray(pixels.size) { index -> (pixels[index] ushr 24).toByte() }
+        pixels.fill(0)
+        return alpha
+    }
+
+    private fun reserveMaskEvidenceBytes(bytes: Long): Boolean {
+        if (bytes <= 0L || bytes > MAX_QUEUED_MASK_EVIDENCE_BYTES) return false
+        while (true) {
+            val current = pendingMaskEvidenceBytes.get()
+            if (current + bytes > MAX_QUEUED_MASK_EVIDENCE_BYTES) return false
+            if (pendingMaskEvidenceBytes.compareAndSet(current, current + bytes)) return true
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun writeAtomically(target: File, bytes: ByteArray) {
+        target.parentFile?.mkdirs()
+        val temporary = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.tmp")
+        try {
+            temporary.outputStream().buffered().use { it.write(bytes) }
+            commitTemporaryFile(temporary, target)
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+    }
+
+    private fun commitTemporaryFile(temporary: File, target: File) {
+        if (temporary.renameTo(target)) return
+        if (target.exists()) check(target.delete()) { "EVIDENCE_TARGET_REPLACE_FAILED:${target.name}" }
+        check(temporary.renameTo(target)) { "EVIDENCE_ATOMIC_RENAME_FAILED:${target.name}" }
+    }
+
     private fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
         inputStream().buffered().use { input ->
@@ -1820,6 +1910,7 @@ class RecognitionSessionEvidenceRecorder(
         const val MAX_GLYPH_RUNTIME_EXPORT_BYTES = 24L * 1024L * 1024L
         const val MAX_GLYPH_RUNTIME_RECORD_BYTES = 4L * 1024L * 1024L
         const val MAX_GLYPH_PROOF_IMAGE_BYTES = 8L * 1024L * 1024L
-        const val MAX_RETAINED_SLIM_SAM_EVENTS = 8_192
+        const val MAX_QUEUED_MASK_EVIDENCE_BYTES = 8L * 1024L * 1024L
+        const val MAX_RETAINED_SEGMENTATION_EVENTS = 8_192
     }
 }

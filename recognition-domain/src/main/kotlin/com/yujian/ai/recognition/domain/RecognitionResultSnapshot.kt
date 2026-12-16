@@ -12,11 +12,10 @@ data class ModelIdentity(val id: String, val version: String, val sha256: String
 data class ModelBundleIdentity(
     val detector: ModelIdentity,
     val classifier: ModelIdentity,
-    val visionEncoder: ModelIdentity?,
-    val maskDecoder: ModelIdentity?,
+    val subjectSegmenter: ModelIdentity?,
 ) {
     fun isValid(): Boolean = detector.isValid() && classifier.isValid() &&
-        (visionEncoder == null || visionEncoder.isValid()) && (maskDecoder == null || maskDecoder.isValid())
+        (subjectSegmenter == null || subjectSegmenter.isValid())
 }
 
 data class DetectorDetection(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val confidence: Float) {
@@ -149,7 +148,7 @@ class RecognitionResultSnapshot private constructor(
     ).joinToString(separator = "\n") { "${it.length}:$it" }
 
     private fun ModelBundleIdentity.canonical() = listOfNotNull(
-        detector.canonical(), classifier.canonical(), visionEncoder?.canonical(), maskDecoder?.canonical(),
+        detector.canonical(), classifier.canonical(), subjectSegmenter?.canonical(),
     ).joinToString("|")
 
     private fun ModelIdentity.canonical() = "$id|$version|$sha256"

@@ -514,7 +514,7 @@ object RecognitionRevealGeometryResolver {
         val originalOrb = handoff.processingOrbCenterInWindow?.takeIf { point ->
             point.x.isFinite() && point.y.isFinite() && point.x in root.left..root.right && point.y in root.top..root.bottom
         } ?: return rejected("ORIGINAL_ORB_ANCHOR_MISSING")
-        // When SlimSAM has no trusted contour, the perimeter is the only valid
+        // When MagicTouch has no trusted contour, the perimeter is the only valid
         // energy source. Return from its measured photo edge; never substitute a
         // detector box or a fabricated fish anchor for the missing Mask.
         val orbPathSnapshot = handoff.orbOnlyReturnPathSnapshot

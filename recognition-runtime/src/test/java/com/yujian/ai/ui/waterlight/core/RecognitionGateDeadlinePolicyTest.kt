@@ -14,11 +14,11 @@ class RecognitionGateDeadlinePolicyTest {
             // be charged against the attempt budget.
             Triple(1_500L, 2, false), Triple(1_500L, 2, false), Triple(1_000L, 0, true),
             Triple(2_000L, 0, true), Triple(2_000L, 1, true), Triple(1_500L, 1, true),
-            Triple(1_500L, 2, true), Triple(1_500L, 2, true), Triple(800L, 0, false),
-            Triple(2_500L, 1, true), Triple(2_000L, 2, true), Triple(2_000L, 2, true),
+            Triple(1_500L, 2, false), Triple(1_500L, 2, false), Triple(800L, 0, false),
+            Triple(2_500L, 1, false), Triple(2_000L, 2, false), Triple(2_000L, 2, false),
             Triple(3_000L, 2, true), Triple(2_000L, 1, true), Triple(1_000L, 0, true),
             Triple(1_000L, 0, true), Triple(1_500L, 1, true), Triple(2_000L, 1, true),
-            Triple(1_500L, 2, true), Triple(1_500L, 0, false),
+            Triple(1_500L, 2, false), Triple(1_500L, 0, false),
         )
         assertEquals(23, RecognitionGateDeadlinePolicyV1.specs.size)
         assertEquals(expected, RecognitionGateId.entries.map { id ->
@@ -38,7 +38,7 @@ class RecognitionGateDeadlinePolicyTest {
         assertEquals("ALL_REQUIRED_MODELS_TERMINAL", RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.REVEAL_DECISION).startEvent)
         assertEquals("MASK_CALLBACK_TERMINAL", RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.MASK_CONTOUR_PSTAR).startEvent)
         assertEquals("PIXELCOPY_REQUEST_SUBMITTED", RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PIXELCOPY_CAPTURE).startEvent)
-        assertEquals(RecognitionGateCategory.OBSERVATIONAL, RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PIXELCOPY_CAPTURE).category)
+        assertEquals(RecognitionGateCategory.EVIDENCE_ONLY, RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PIXELCOPY_CAPTURE).category)
         assertEquals(RecognitionGateFailureAction.EVIDENCE_ONLY, RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.PIXELCOPY_CAPTURE).action)
         assertEquals(
             listOf(setOf(RecognitionGateId.PATH_BOUND, RecognitionGateId.ORB_ONLY_RETURN_PATH)),
@@ -60,5 +60,24 @@ class RecognitionGateDeadlinePolicyTest {
         assertFalse(RecognitionGateDeadlinePolicyV1.mayRetry(RecognitionGateRetryReason.INVALID_IDENTITY))
         assertFalse(RecognitionGateDeadlinePolicyV1.mayRetry(RecognitionGateRetryReason.INVALID_FISH_PATH))
         assertFalse(RecognitionGateDeadlinePolicyV1.mayRetry(RecognitionGateRetryReason.UNTRUSTED_MASK))
+    }
+
+    @Test fun visualStagesMayDegradeWithoutBeingCountedAsHardAttemptFailures() {
+        val softVisualGates = setOf(
+            RecognitionGateId.CONTOUR_RENDER,
+            RecognitionGateId.FISH_GOLD_RENDER,
+            RecognitionGateId.RETURN_RENDER,
+            RecognitionGateId.GLYPH_PATH,
+            RecognitionGateId.ORB_TO_GLYPH_RENDER,
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            RecognitionGateId.RESIDUE_SETTLE_RENDER,
+        )
+        softVisualGates.forEach { id ->
+            val spec = RecognitionGateDeadlinePolicyV1.spec(id)
+            assertTrue("$id must retain a real timeout record", spec.degradeOnTimeout)
+            assertEquals(RecognitionGateFailureAction.DEGRADED_SATISFY, spec.action)
+            assertEquals(RecognitionGateCategory.SOFT_VISUAL, spec.category)
+            assertFalse("$id cannot consume the hard attempt wait budget", spec.countsTowardAttemptBudget)
+        }
     }
 }

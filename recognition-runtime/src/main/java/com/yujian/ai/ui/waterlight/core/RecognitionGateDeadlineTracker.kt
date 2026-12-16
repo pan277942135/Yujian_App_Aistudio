@@ -107,7 +107,13 @@ data class RecognitionGateRunSnapshot(
     val degraded: Boolean = false,
     /** Non-null only for degraded Gates; carries GATE_RECEIPT_INVALID / GATE_TIMEOUT etc. */
     val degradedReason: String? = null,
-)
+) {
+    /** A degraded visual Gate never claims that the renderer presented a frame. */
+    val renderSucceeded: Boolean get() = status == RecognitionGateRunStatus.SATISFIED && !degraded
+
+    /** A degraded soft Gate can release its stage wait while its render result remains failed. */
+    val advancePermitted: Boolean get() = status == RecognitionGateRunStatus.SATISFIED
+}
 
 data class RecognitionFirstFailureRecord(
     val attemptId: String,
@@ -293,7 +299,19 @@ class RecognitionGateDeadlineTracker(
         accountBlockedUnion(nowUptimeMs)
         val run = runs[gateId] ?: return orderFailure(gateId, event, nowUptimeMs, "armed Gate", "satisfaction before arm")
         if (!validateReceipt(run, event, run.spec.successEvent, nowUptimeMs)) return false
-        if (run.status == RecognitionGateRunStatus.SATISFIED) return true
+        if (run.status == RecognitionGateRunStatus.SATISFIED) {
+            if (!run.degraded) return true
+            // A real, still-valid receipt may arrive after the soft timeout while this exact
+            // Attempt and stage remain active. Keep the timeout failure record, but let the real
+            // receipt restore renderSucceeded without changing the already-issued advance permit.
+            run.degraded = false
+            run.degradedReason = null
+            run.failureCode = null
+            run.lastSequence = event.eventSequence
+            latestSequence = maxOf(latestSequence, event.eventSequence)
+            accountBlockedUnion(nowUptimeMs)
+            return true
+        }
         if (run.status !in ACTIVE_STATUSES) return false
         run.status = RecognitionGateRunStatus.SATISFIED
         run.degraded = false
@@ -305,8 +323,9 @@ class RecognitionGateDeadlineTracker(
     }
 
     /**
-     * Degraded success for render-synchronization Gates only. The Gate remains dependency-satisfied
-     * and the timeout is still emitted as a diagnostic record, but it never blocks downstream work.
+     * Stage-local advance permission for a soft render Gate. The Gate remains dependency-satisfied
+     * so later stages can start, while the snapshot keeps renderSucceeded=false and the failure
+     * remains visible to evidence and strict acceptance checks.
      */
     @Synchronized
     fun markDegradedSatisfied(gateId: RecognitionGateId, sequence: Long, nowUptimeMs: Long, timeoutCode: String): Boolean {
@@ -316,6 +335,7 @@ class RecognitionGateDeadlineTracker(
         run.status = RecognitionGateRunStatus.SATISFIED
         run.degraded = true
         run.degradedReason = timeoutCode
+        run.failureCode = timeoutCode
         run.lastSequence = sequence
         latestSequence = maxOf(latestSequence, sequence)
         recordFailure(RecognitionFirstFailureRecord(
@@ -447,6 +467,12 @@ class RecognitionGateDeadlineTracker(
         val run = runs[gateId] ?: return orderFailure(gateId, event, nowUptimeMs, "armed Gate", "failure before arm")
         if (!validateReceipt(run, event, "failure event", nowUptimeMs, allowEventName = true)) return false
         if (run.status !in ACTIVE_STATUSES) return false
+        if (run.spec.category == RecognitionGateCategory.SOFT_VISUAL &&
+            run.spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY &&
+            !failureCode.contains("IDENTITY", ignoreCase = true)
+        ) {
+            return markDegradedSatisfied(gateId, event.eventSequence, nowUptimeMs, failureCode)
+        }
         failRun(gateId, run, failureCategory, failureCode, event.eventSequence, nowUptimeMs,
             run.spec.successEvent, event.name)
         accountBlockedUnion(nowUptimeMs)

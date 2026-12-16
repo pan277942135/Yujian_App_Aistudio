@@ -261,7 +261,7 @@ class WaterLightPathLedger {
 
     /**
      * Record the one authoritative Stage-04 route from the Stage-03 release endpoint into the
-     * current photo. This route is independent of SlimSAM, Mask trust, and P*.
+     * current photo. This route is independent of MagicTouch, Mask trust, and P*.
      */
     fun recordPerimeterArrivalPath(
         frame: WaterLightFrame,

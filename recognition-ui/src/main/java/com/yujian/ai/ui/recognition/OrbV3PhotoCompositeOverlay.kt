@@ -32,17 +32,17 @@ internal fun OrbV3PhotoCompositeOverlay(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     /**
-     * False freezes the Orb on its last frame without releasing the ES3 context. Used while SlimSAM
+     * False freezes the Orb on its last frame without releasing the ES3 context. Used while MagicTouch
      * inference is running so the recognition pipeline always gets the CPU first.
      */
     renderingActive: Boolean = true,
-    /** Frame pacing in ms; raise it while inference runs to hand CPU back to SlimSAM. */
+    /** Frame pacing in ms; raise it while inference runs to hand CPU back to MagicTouch. */
     frameIntervalMs: Long = 33L,
 ) {
     if (!enabled) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val holder = remember { arrayOfNulls<OrbV3TextureView>(1) }
-    // LOW tier on purpose: the recognition device also has to run SlimSAM inference. A full-resolution
+    // LOW tier on purpose: the recognition device also has to run MagicTouch inference. A full-resolution
     // HIGH-tier volume raymarch starved the CPU and pushed the encoder past its 5s guard.
     val config = remember {
         AIOrbConfig.Default.copy(

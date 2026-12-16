@@ -402,7 +402,7 @@ class RecognitionResultHandoffProductionNavigationTest {
             assertTrue("Packaged Classifier release identity is missing", modelContract.getString("sha256").isNotBlank())
 
             val pathIdentity = JSONObject(File(evidenceRoot, "path_identity_trace.json").readText())
-            assertTrue("The real SlimSAM path did not qualify for FULL_REVEAL", pathIdentity.getBoolean("fullReveal"))
+            assertTrue("The real MagicTouch path did not qualify for FULL_REVEAL", pathIdentity.getBoolean("fullReveal"))
             assertEquals("PASS", pathIdentity.getString("status"))
             val fishPathId = pathIdentity.getString("fishPathId")
             val returnId = pathIdentity.getString("returnPathId")
@@ -822,33 +822,29 @@ class RecognitionResultHandoffProductionNavigationTest {
         assertEquals(sessionId.sha256(), manifest.getString("sessionIdHash"))
         assertEquals(attemptId.sha256(), manifest.getString("attemptIdHash"))
         assertEquals(photoSha256, manifest.getString("photoSha256"))
-        val timingEntry = requireNotNull(zip.getEntry("logs/slimsam_timing.jsonl")) {
-            "Result ZIP is missing logs/slimsam_timing.jsonl"
+        val eventsEntry = requireNotNull(zip.getEntry("logs/recognition_events.jsonl")) {
+            "Result ZIP is missing logs/recognition_events.jsonl"
         }
-        val timingRows = zip.getInputStream(timingEntry).bufferedReader().readLines().filter(String::isNotBlank)
-            .map(::JSONObject)
-        assertTrue("Result ZIP has no current Attempt SlimSAM timings", timingRows.any {
-            it.optString("recognitionAttemptId") == attemptId
-        })
-        val attemptRows = timingRows.filter { it.optString("recognitionAttemptId") == attemptId }
-        assertTrue(attemptRows.all {
-            it.optString("recognitionSessionId") == sessionId &&
-                it.optString("imageId").isNotBlank() && it.optString("photoSha256") == photoSha256
-        })
-        assertTrue(attemptRows.any {
-            (it.optString("stageName") == "VISION_ENCODER" && it.optString("eventName") == "VISION_ENCODER_END" && it.optString("result") == "PASS") ||
-                (it.optString("stageName") == "EMBEDDING_CACHE" && it.optString("eventName") == "EMBEDDING_CACHE_HIT" && it.optString("result") == "HIT")
-        })
-        listOf(
-            Triple("MASK_DECODER", "MASK_DECODER_END", "PASS"),
-            Triple("SLIMSAM_RESULT", "SLIMSAM_RESULT_READY", "READY"),
-            Triple("TRUSTED_MASK", "TRUSTED_MASK_READY", "READY"),
-            Triple("SLIMSAM_UI_RESULT", "SLIMSAM_UI_RESULT_READY", "READY"),
-        ).forEach { (stage, event, result) ->
-            assertTrue("Result ZIP is missing $stage/$event", attemptRows.any {
-                it.optString("stageName") == stage && it.optString("eventName") == event && it.optString("result") == result
-            })
-        }
+        val eventRows = zip.getInputStream(eventsEntry).bufferedReader().readLines()
+            .filter(String::isNotBlank).map(::JSONObject)
+        val production = eventRows.lastOrNull {
+            it.optString("eventType") == "MAGICTOUCH_PRODUCTION_INFERENCE_ACCEPTED" &&
+                it.optString("attemptId") == attemptId
+        } ?: throw AssertionError("Result ZIP is missing the current Attempt's accepted MagicTouch→FishPath event")
+        assertEquals("MAGIC_TOUCH_V2", production.getString("selectedEngine"))
+        assertEquals("SUCCESS", production.getString("productionInference"))
+        assertTrue(production.getBoolean("productionInferenceAccepted"))
+        assertEquals("DETECTOR_BBOX_POSITIVE_STROKE", production.getString("promptSource"))
+        assertEquals("CANONICAL_EXIF_NORMALIZED_PHOTO", production.getString("promptCoordinateSpace"))
+        assertEquals("NONE", production.getString("fallbackEngine"))
+        assertEquals("READY", production.getString("fishPathStatus"))
+        assertTrue(production.getBoolean("contourClosed"))
+        assertEquals(sessionId, production.getString("sessionId"))
+        assertEquals(photoSha256, production.getString("photoSha256"))
+        assertEquals(64, production.getString("magicTouchModelSha256").length)
+        assertEquals(64, production.getString("floatMaskSha256").length)
+        assertEquals(64, production.getString("maskSha256").length)
+        assertTrue(production.getJSONArray("promptPoints").length() >= 3)
         val checkpointEntry = requireNotNull(zip.getEntry("frames/26kf_checkpoint_index.json")) {
             "Result ZIP is missing the KF00-KF25 status matrix"
         }
@@ -881,28 +877,13 @@ class RecognitionResultHandoffProductionNavigationTest {
         assertTrue("Result ZIP is missing the same-Attempt accepted stable handoff", currentHandoffEvents.any {
             it.optString("eventType") == "RESULT_HANDOFF_RESULT_SCENE_STABLE" && it.optBoolean("accepted")
         })
-        val reportNames = listOf(
-            "stage_breakdown.json", "encoder_decoder_analysis.json", "mutex_wait_analysis.json",
-            "cache_analysis.json", "before_after_comparison.json", "acceptance_targets.json",
-        )
-        val reportStatuses = JSONObject()
-        reportNames.forEach { name ->
-            val report = JSONObject(zip.getInputStream(requireNotNull(zip.getEntry("performance/$name")) {
-                "Result ZIP is missing performance/$name"
-            }).use { it.readBytes().toString(Charsets.UTF_8) })
-            reportStatuses.put(name, report.optString("status"))
-        }
-        assertTrue("Encoder/decoder report was not recalculated from the Attempt rows",
-            reportStatuses.getString("encoder_decoder_analysis.json") in setOf("COMPLETE", "PARTIAL"))
-        JSONObject().put("entry", "logs/slimsam_timing.jsonl")
-            .put("attemptTimingCount", attemptRows.size)
-            .put("allTimingRowCount", timingRows.size)
+        JSONObject().put("entry", "logs/recognition_events.jsonl")
+            .put("productionInference", production)
             .put("sha256", archive.readBytes().sha256())
             .put("bytes", archive.length())
             .put("evidenceIntegrityStatus", manifest.optString("evidenceIntegrityStatus"))
             .put("kf20ToKf24Captured", true)
             .put("kf25StatusAtExport", unsavedCheckpoint.getString("status"))
-            .put("performanceReportStatuses", reportStatuses)
     }
 
     private fun waitForDirectSaveEvent(eventLog: File, sessionId: String, attemptId: String): Boolean =
@@ -924,13 +905,13 @@ class RecognitionResultHandoffProductionNavigationTest {
         attemptDiagnostics.listFiles()?.filter(File::isFile)?.forEach { source ->
             source.copyTo(File(root, "runtime_trace/attempt_diagnostics/${source.name}"), overwrite = true)
         }
-        val runtimeLog = runCatching {
-            activeDevice?.executeShellCommand("logcat -d -s SlimSamTiming:I")
-        }.getOrNull()
-        if (!runtimeLog.isNullOrBlank()) {
-            File(root, "runtime_trace/slimsam_timing_${checkpointLabel.lowercase()}.log").apply {
+        val runtimeRows = directEvidenceRows(target).mapNotNull { (_, row) ->
+            row.takeIf { it.optString("selectedEngine") == "MAGIC_TOUCH_V2" }?.toString()
+        }
+        if (runtimeRows.isNotEmpty()) {
+            File(root, "runtime_trace/recognition_events_${checkpointLabel.lowercase()}.jsonl").apply {
                 parentFile?.mkdirs()
-                writeText(runtimeLog)
+                writeText(runtimeRows.joinToString("\n", postfix = "\n"))
             }
         }
         checkpoint("APP_RUNTIME_EVIDENCE_SAVED", "DIAGNOSTIC", mapOf(
@@ -977,7 +958,7 @@ class RecognitionResultHandoffProductionNavigationTest {
     }
 
     private fun startWatchdog() {
-        val device = activeDevice ?: return
+        if (activeDevice == null) return
         val executor = Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "api36-e2e-watchdog").apply { isDaemon = true }
         }
@@ -999,49 +980,14 @@ class RecognitionResultHandoffProductionNavigationTest {
                     }
                 }
 
-                val runtimeLog = device.executeShellCommand("logcat -d -s SlimSamTiming:I")
-                val lines = runtimeLog.lineSequence().toList()
-                val encoderStart = lines.lastOrNull { "event=VISION_ENCODER_START" in it }
-                val encoderRunId = encoderStart?.let {
-                    Regex("runOptionsId=([^ ]+)").find(it)?.groupValues?.get(1)
-                }
-                val nativeEndForCurrentRun = encoderRunId?.let { runId ->
-                    lines.lastOrNull { line ->
-                        "event=VISION_ENCODER_NATIVE_END" in line && "runOptionsId=$runId" in line
+                val runtimeRows = directEvidenceRows(requireNotNull(activeTargetContext)).map { (_, row) -> row }
+                    .filter { it.optString("selectedEngine") == "MAGIC_TOUCH_V2" }
+                val activeAttempt = flowAttemptId
+                if (activeAttempt != null && runtimeRows.any {
+                        it.optString("attemptId") == activeAttempt &&
+                            it.optString("eventType") == "MAGICTOUCH_PRODUCTION_INFERENCE_ACCEPTED"
                     }
-                }
-                if (encoderStart != null && encoderRunId != null && nativeEndForCurrentRun == null) {
-                    val startNs = encoderStart.substringAfter("startUptimeNs=", "").substringBefore(' ').toLongOrNull()
-                    val activeElapsedMs = startNs?.let { (SystemClock.elapsedRealtimeNanos() - it).coerceAtLeast(0L) / 1_000_000L }
-                    if (activeElapsedMs != null && activeElapsedMs >= 45_000L) {
-                        for (threshold in listOf(45, 55)) {
-                            if (activeElapsedMs >= threshold * 1_000L) {
-                                val marker = File(requireNotNull(activeEvidenceDir), "instrumentation/encoder-${threshold}s-captured")
-                                if (!marker.exists()) {
-                                    marker.parentFile?.mkdirs()
-                                    marker.writeText("activeEncoderMs=$activeElapsedMs\n")
-                                    checkpoint("ENCODER_WATCHDOG_${threshold}S", "DIAGNOSTIC", mapOf(
-                                        "activeEncoderMs" to activeElapsedMs,
-                                        "nativeRunStartLog" to encoderStart.take(2048),
-                                    ))
-                                    captureDiagnosticSnapshot("ENCODER_${threshold}S")
-                                }
-                            }
-                        }
-                    }
-                }
-                val nativeHeap = lines.asReversed().firstNotNullOfOrNull { line ->
-                    Regex("nativeHeapAllocatedBytes=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull()
-                }
-                if (nativeHeap != null && nativeHeap >= 2L * 1024L * 1024L * 1024L) {
-                    val marker = File(requireNotNull(activeEvidenceDir), "instrumentation/native-heap-redline-captured")
-                    if (!marker.exists()) {
-                        marker.parentFile?.mkdirs()
-                        marker.writeText("nativeHeapAllocatedBytes=$nativeHeap\n")
-                        checkpoint("NATIVE_HEAP_2GB_REDLINE", "DIAGNOSTIC", mapOf("nativeHeapAllocatedBytes" to nativeHeap))
-                        captureDiagnosticSnapshot("NATIVE_HEAP_2GB_REDLINE")
-                    }
-                }
+                ) checkpoint("MAGICTOUCH_PRODUCTION_ACCEPTED", "DIAGNOSTIC", mapOf("attemptId" to activeAttempt))
             }
         }, 5L, 5L, TimeUnit.SECONDS)
     }
@@ -1148,8 +1094,9 @@ class RecognitionResultHandoffProductionNavigationTest {
             File(root, "logcat").mkdirs()
             File(root, "logcat/logcat_${reason.lowercase().replace(Regex("[^a-z0-9]+"), "_")}.txt")
                 .writeText(logcat)
-            val runtimeLines = runCatching { device.executeShellCommand("logcat -d -s SlimSamTiming:I") }
-                .getOrDefault("").lineSequence().toList().takeLast(50)
+            val runtimeLines = directEvidenceRows(target).mapNotNull { (_, row) ->
+                row.takeIf { it.optString("selectedEngine") == "MAGIC_TOUCH_V2" }?.toString()
+            }.takeLast(50)
             File(root, "runtime_trace/recent_runtime_events.log").apply {
                 parentFile?.mkdirs()
                 writeText(runtimeLines.joinToString("\n", postfix = if (runtimeLines.isEmpty()) "" else "\n"))

@@ -92,7 +92,7 @@ class ProductionAutoFixesP0Test {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
@@ -207,7 +207,7 @@ class ProductionAutoFixesP0Test {
     }
 
     @Test
-    fun p0_3_nonReadyOrDecodeFailureMaskTerminalMarksSlimSamFailedImmediately() {
+    fun p0_3_nonReadyOrDecodeFailureMaskTerminalMarksMagicTouchFailedImmediately() {
         val controller = SceneMotionCoordinator()
         controller.beginNewSession(identity, debugBuild = false, nowMs = 0L)
         controller.markPhotoFirstFramePresented(identity, 0L)
@@ -218,7 +218,7 @@ class ProductionAutoFixesP0Test {
             failedTerminal = true,
             currentIdentity = identity,
         )
-        assertEquals(SceneMaskState.FAILED, controller.modelGates.slimSam)
+        assertEquals(SceneMaskState.FAILED, controller.modelGates.magicTouch)
         assertEquals(SceneMaskState.FAILED, controller.modelGates.mask)
     }
 
@@ -345,7 +345,7 @@ class ProductionAutoFixesP0Test {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = false,
             contourValid = false,
             contourClosed = false,
@@ -412,7 +412,7 @@ class ProductionAutoFixesP0Test {
         controller.updateModelJoin(
             detectorReady = true,
             classifierReady = true,
-            slimSamTerminal = true,
+            magicTouchTerminal = true,
             maskTrusted = true,
             contourValid = true,
             contourClosed = true,
