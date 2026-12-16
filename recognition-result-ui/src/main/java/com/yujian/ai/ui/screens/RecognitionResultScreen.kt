@@ -828,7 +828,7 @@ fun RecognitionResultScreen(
     ) {
         RecognitionResultScreenContent(
             model = RecognitionResultScreenContentModel(
-                title = if (resultHandoffMotionActive && !resultSceneHandoffAccepted) "识别中" else "识别结果",
+                title = if (resultHandoffMotionActive && !resultSceneHandoffAccepted && !resultInteractionsEnabled) "识别中" else "识别结果",
                 backEnabled = !saving && !saveRequested,
                 safeInsets = safeInsets,
                 resultPageScrollable = resultPageScrollable,

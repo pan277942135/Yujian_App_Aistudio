@@ -609,7 +609,7 @@ fun RecognitionResultRevealCoordinator(
             )
         }
     }
-    val directResultReady = directResultMode && image != null && resultSnapshot != null &&
+    val validatedSnapshotReady = image != null && resultSnapshot != null &&
         revealHandoff?.key == resultSnapshot.key && resultSnapshot.handoff.key == resultSnapshot.key &&
         RecognitionDirectResultDeliveryContract.isSnapshotReady(
             committed = resultSnapshot.committedPayload,
@@ -623,6 +623,19 @@ fun RecognitionResultRevealCoordinator(
             speciesName = prediction.top1.speciesName,
             navigationStatus = resultSnapshot.handoffState.transactionStatus,
         )
+    val directResultReady = directResultMode && validatedSnapshotReady
+    val recoveryFormReady = RecognitionResultHandoffContract.mayExposeRecoveryForm(
+        snapshotReady = validatedSnapshotReady && revealPhotoIdentityMatches,
+        nativeNameTimedOut = diagnosticPlaybackController?.nativeNamePresentationTimedOut() == true,
+    )
+    LaunchedEffect(recoveryFormReady, revealHandoff?.key) {
+        if (recoveryFormReady) {
+            input.evidenceRecorder?.recordGateDiagnostic(
+                "RESULT_FORM_RECOVERY_EXPOSED",
+                mapOf("reason" to "NATIVE_NAME_PRESENTATION_TIMEOUT", "visualCompletion" to false),
+            )
+        }
+    }
     val revealControllerFailed = diagnosticPlaybackController?.isFailed() == true &&
         diagnosticDisplayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC
     val resultHandoffMotionActive = !directResultReady && !revealMotionPolicy.reduceMotion && !revealAlreadyPlayed &&
@@ -637,7 +650,7 @@ fun RecognitionResultRevealCoordinator(
     val degradedResultInfoReady = nativeNameModeAccepted && resultSnapshot?.resultDataReady == true &&
         resultGeometryReady && ResultHandoffSubstage.RESULT_INFO_ARRIVAL in
         (resultSnapshot?.handoffState?.completedSubstages ?: emptySet())
-    val resultInteractionsEnabled = degradedResultInfoReady || RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
+    val resultInteractionsEnabled = recoveryFormReady || degradedResultInfoReady || RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
         directResultReady = directResultReady,
         legacyHandoffMotionActive = resultHandoffMotionActive,
         legacyResultSceneStable = resultSnapshot?.resultSceneStable == true,
@@ -650,6 +663,7 @@ fun RecognitionResultRevealCoordinator(
         resultSnapshot?.handoffState?.completedSubstages.orEmpty(),
     )
     val resultInfoEntranceProgress = when {
+        recoveryFormReady -> 1f
         !resultInfoArrivalPermitted -> 0f
         !resultHandoffMotionActive -> 1f
         !resultSceneHandoffAccepted || !resultInfoLayoutReady || resultInfoEntranceStartedAtUptimeMs == null -> 0f

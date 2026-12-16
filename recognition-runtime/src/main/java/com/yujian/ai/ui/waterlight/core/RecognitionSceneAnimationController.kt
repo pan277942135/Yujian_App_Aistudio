@@ -185,9 +185,11 @@ class RecognitionSceneAnimationController(
     }
 
     private var lastGateFailureCode: String? = null
+    private var nativeNamePresentationTimedOut = false
 
     fun isFailed(): Boolean = failed
     fun lastGateFailureCode(): String? = lastGateFailureCode
+    fun nativeNamePresentationTimedOut(): Boolean = nativeNamePresentationTimedOut && !failed
     fun stageOutcome(stage: RecognitionSceneStage): RecognitionSceneStageOutcome =
         stageOutcomes[stage] ?: RecognitionSceneStageOutcome.PENDING
 
@@ -209,6 +211,9 @@ class RecognitionSceneAnimationController(
                 RecognitionGateFailureKind.SOFT_TIMEOUT,
                 RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
             )
+        if (stageLocalFailure && gateId == RecognitionGateId.NATIVE_NAME_PRESENTATION &&
+            failureCode == "NATIVE_NAME_PRESENTATION_TIMEOUT" && currentStage == RecognitionSceneStage.SPECIES_NAME_REVEAL
+        ) nativeNamePresentationTimedOut = true
         val targetStage = stageForGate(gateId)
         if (stageLocalFailure && targetStage != null) {
             if (stageOutcome(targetStage) in setOf(
@@ -3082,6 +3087,7 @@ class RecognitionSceneAnimationController(
         residueRenderReceipt = null
         failed = false
         lastGateFailureCode = null
+        nativeNamePresentationTimedOut = false
         lastNowMs = nowMs
     }
 

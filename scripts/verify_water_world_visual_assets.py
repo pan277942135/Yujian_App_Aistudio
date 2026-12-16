@@ -233,7 +233,26 @@ def production_projection(source: dict[str, Any], source_sha: str) -> bytes:
     return (json.dumps(runtime, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+def verify_optical_textures(read_asset, label: str) -> None:
+    root = "water_world_v2_1/"
+    config = load_json(read_asset(root + "02_SUPPLEMENTED_ASSETS/materials/optical_config.json"), label)
+    textures = config.get("auxiliary_textures", {})
+    if set(textures) != {"water_normal", "water_depth", "caustics_height", "glass_shell_mask", "cavity_alpha", "sphere_outer_mask"}:
+        fail(f"{label} optical texture set is incomplete")
+    for key, item in textures.items():
+        path = item.get("path", "")
+        if not path.startswith("01_REUSED_ASSETS/") or ".." in Path(path).parts:
+            fail(f"{label} invalid optical texture path: {path}")
+        try:
+            actual = sha256(read_asset(root + path))
+        except (OSError, KeyError) as error:
+            fail(f"{label} missing optical texture {key}: {path}: {error}")
+        if actual != item.get("sha256"):
+            fail(f"{label} optical texture SHA mismatch {key}: {path}")
+
+
 def verify_source_assets() -> dict[str, Any]:
+    verify_optical_textures(lambda path: (ASSET_ROOT / path).read_bytes(), "source")
     class_map_bytes = CLASS_MAP.read_bytes()
     coverage_bytes = GLYPH_COVERAGE.read_bytes()
     runtime_contract_bytes = GLYPH_RUNTIME_CONTRACT.read_bytes()
@@ -333,6 +352,12 @@ def verify_apk(apk_path: Path, report: dict[str, Any]) -> None:
         counts: dict[str, int] = {}
         for name in names:
             counts[name] = counts.get(name, 0) + 1
+        def read_apk_asset(path: str) -> bytes:
+            name = "assets/" + path
+            if counts.get(name) != 1:
+                fail(f"APK optical asset must exist once: {name} count={counts.get(name, 0)}")
+            return apk.read(name)
+        verify_optical_textures(read_apk_asset, "APK")
         manifest = load_json(MANIFEST.read_bytes(), str(MANIFEST))
         for item in manifest["assets"]:
             apk_path_name = "assets/" + item["productionPath"]

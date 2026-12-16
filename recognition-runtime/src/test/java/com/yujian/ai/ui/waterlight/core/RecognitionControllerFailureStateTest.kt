@@ -9,6 +9,21 @@ import org.junit.Test
 class RecognitionControllerFailureStateTest {
 
     @Test
+    fun nativeTimeoutAfterGlyphTimeoutEnablesRecoveryOnlyForCurrentAttempt() {
+        val controller = RecognitionSceneAnimationController()
+        val identity = RecognitionSceneIdentity("session", "attempt", "photo", "sha", 1L)
+        controller.beginNewSession(identity, debugBuild = false, nowMs = 1_000L)
+        controller.beginStepPreview(RecognitionSceneStage.SPECIES_NAME_REVEAL, nowMs = 1_100L)
+        controller.onGateFailure(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE, "GLYPH_REVEAL_NAME_STABLE_TIMEOUT", 1_200L, RecognitionGateFailureKind.SOFT_TIMEOUT)
+        assertFalse(controller.nativeNamePresentationTimedOut())
+        controller.onGateFailure(RecognitionGateId.NATIVE_NAME_PRESENTATION, "NATIVE_NAME_PRESENTATION_TIMEOUT", 1_300L, RecognitionGateFailureKind.SOFT_TIMEOUT)
+        assertTrue(controller.nativeNamePresentationTimedOut())
+        assertFalse(controller.sceneComplete())
+        controller.beginNewSession(identity.copy(attemptId = "next"), debugBuild = false, nowMs = 2_000L)
+        assertFalse(controller.nativeNamePresentationTimedOut())
+    }
+
+    @Test
     fun softRenderTimeoutIsStageLocalAndDoesNotTerminateTheAttempt() {
         val controller = RecognitionSceneAnimationController()
         val identity = RecognitionSceneIdentity(
