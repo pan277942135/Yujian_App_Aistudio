@@ -4,7 +4,7 @@
   "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "607acc2",
+  "control_plane_revision": "607acc2082c6fa848b068950c26467bee2a284ea",
   "base_branch": "main",
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
@@ -12,7 +12,7 @@
   "stage": "ROUND_04_SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
   "status": "RUNNING",
   "source_sha": "7389b5e731277cada936d106d000529b84a2774a",
-  "checkpoint_updated_at": "2026-12-16T08:48:16Z",
+  "checkpoint_updated_at": "2026-12-16T08:48:31Z",
   "next_action": "Complete the authorized YUJIAN_ANDROID_MAIN_CONSOLIDATION_V1 from candidate source 7389b5e; verify exact-head Android CI, APK, and merge evidence; then create ui/kf00-aqua-glass-v22-r3 from the latest main. Keep Huawei CMS-AL20 / Android 16 acceptance pending user evidence.",
   "dependencies": [],
   "blockers": [
