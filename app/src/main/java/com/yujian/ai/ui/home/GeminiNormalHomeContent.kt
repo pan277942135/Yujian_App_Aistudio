@@ -397,77 +397,17 @@ private fun GeminiAvatarButton(
     onLoginClick: () -> Unit,
     onProfileClick: () -> Unit,
 ) {
-    val resolvedUrl = if (isLoggedIn) resolveImageUrl(avatarUrl)?.takeIf(String::isNotBlank) else null
-    val loadResult = remember(isLoggedIn, resolvedUrl, accessToken) { mutableStateOf<Boolean?>(null) }
-    val avatarState = normalHomeAvatarState(isLoggedIn, resolvedUrl, loadResult.value)
-    val description = normalHomeAvatarContentDescription(isLoggedIn)
-    val click = when (normalHomeAvatarAction(isLoggedIn)) {
-        NormalHomeAvatarAction.LOGIN -> onLoginClick
-        NormalHomeAvatarAction.PROFILE -> onProfileClick
-    }
-    val stateLabel = normalHomeAvatarStateDescription(avatarState)
-
-    Box(
-        modifier = Modifier.size(touchTargetSize)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                stateDescription = stateLabel
-            }
-            .clickable(role = Role.Button, onClick = click)
-            .testTag("gemini-home-avatar-button")
-            .captureGeminiHomeBounds("gemini-home-avatar-button"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(avatarSize)
-                .align(Alignment.CenterEnd).offset(y = (-1).dp)
-                .testTag("gemini-home-avatar-visual")
-                .captureGeminiHomeBounds("gemini-home-avatar-visual"),
-        ) {
-            // Avatar Contract V1.1: GUEST / DEFAULT / LOADING / FAILURE all render the
-            // frozen NH07 asset; only a successfully decoded profile photo replaces it.
-            // Guest identity, state description and the login click behaviour are unchanged.
-            val avatarVisual = normalHomeAvatarVisual(avatarState)
-            if (normalHomeAvatarUsesNh07(avatarVisual)) {
-                Image(
-                    painter = painterResource(R.drawable.nh07_default_avatar_3x_192),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize()
-                        .testTag("gemini-home-avatar-nh07")
-                        .semantics {
-                            this[GeminiHomeAvatarResourceKey] = NormalHomeAvatarFallbackResourceName
-                        },
-                    contentScale = ContentScale.Fit,
-                )
-            }
-            if (avatarState == NormalHomeAvatarState.PROFILE_LOADING ||
-                avatarState == NormalHomeAvatarState.PROFILE_IMAGE
-            ) {
-                key(isLoggedIn, resolvedUrl, accessToken) {
-                    RemoteImage(
-                        url = resolvedUrl,
-                        authToken = accessToken,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            .testTag("gemini-home-remote-avatar"),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        onLoadResult = { loadResult.value = it },
-                        placeholder = { Box(Modifier.fillMaxSize()) },
-                    )
-                }
-            }
-            if (avatarState == NormalHomeAvatarState.PROFILE_LOADING) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(3.dp).size(5.dp)
-                        // Low-contrast hint only: no badge, no red dot, no extra white ring
-                        // around the NH07 artwork's own baked rim.
-                        .background(GeminiHomeVisualNavy.copy(alpha = 0.30f), CircleShape)
-                        .testTag("gemini-home-avatar-loading-indicator"),
-                )
-            }
-        }
-    }
+    // One avatar state machine only: NH07 identity contract lives in NormalHomeAvatarButton.
+    NormalHomeAvatarButton(
+        isLoggedIn = isLoggedIn,
+        avatarUrl = avatarUrl,
+        resolveImageUrl = resolveImageUrl,
+        accessToken = accessToken,
+        avatarSize = avatarSize,
+        touchTargetSize = touchTargetSize,
+        onLoginClick = onLoginClick,
+        onProfileClick = onProfileClick,
+    )
 }
 
 @Composable

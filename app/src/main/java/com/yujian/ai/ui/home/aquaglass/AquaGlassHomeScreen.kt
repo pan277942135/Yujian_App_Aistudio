@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +52,7 @@ import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.home.HomeMotionState
 import com.yujian.ai.ui.home.GeminiHomeScrollPolicy
 import com.yujian.ai.ui.home.resolveHomeStatValues
+import com.yujian.ai.ui.home.NormalHomeAvatarButton
 import com.yujian.ai.ui.home.resolveResolvedHomeGeometry
 import kotlin.math.abs
 import kotlin.math.min
@@ -224,26 +227,18 @@ private fun AquaGlassAnchoredContent(
             .testTag("aqua-home-brand-stroke"),
         contentScale = ContentScale.Fit,
     ) }
-    Box(
-        modifier = Modifier
-            .offset(layout.avatar.left.dp, layout.avatar.top.dp)
-            .size(layout.avatar.width.dp)
-            .clip(CircleShape)
-            .background(Color(0x33206E78))
-            .clickable { if (isLoggedIn) onProfileClick() else onLoginClick() }
-            .testTag("aqua-home-avatar"),
-    ) {
-        if (isLoggedIn && avatarUrl != null) {
-            RemoteImage(
-                url = resolveImageUrl(avatarUrl),
-                modifier = Modifier.fillMaxSize(),
-                contentDescription = "头像",
-                contentScale = ContentScale.Crop,
-                authToken = accessToken,
-                cacheIdentity = "avatar",
-            )
-        }
-    }
+    NormalHomeAvatarButton(
+        isLoggedIn = isLoggedIn,
+        avatarUrl = avatarUrl,
+        resolveImageUrl = resolveImageUrl,
+        accessToken = accessToken,
+        avatarSize = layout.avatar.width.dp,
+        touchTargetSize = maxOf(layout.avatar.width, 48f).dp,
+        onLoginClick = onLoginClick,
+        onProfileClick = onProfileClick,
+        modifier = Modifier.offset(layout.avatar.left.dp, layout.avatar.top.dp),
+        testTagPrefix = "aqua-home-avatar",
+    )
 
     // ---- statistics ---------------------------------------------------------
     val statValues = remember(statistics, recentCatches) { resolveHomeStatValues(statistics, recentCatches) }
@@ -252,35 +247,36 @@ private fun AquaGlassAnchoredContent(
         Triple(statValues.catchCount, AquaGlassReference.STAT_LABEL_CATCHES, onCatchesClick),
         Triple(statValues.recordDays, AquaGlassReference.STAT_LABEL_DAYS, onRecordDaysClick),
     )
+    // One column width shared by number, label and touch; 0.26 W keeps 0.29 W centre spacing.
+    val statColumnWidth = layout.viewportWidthDp * 0.26f
     statItems.forEachIndexed { index, (value, label, action) ->
         val centerX = layout.statCentersXDp[index]
-        val columnWidth = layout.viewportWidthDp * 0.28f
+        val columnLeft = centerX - statColumnWidth / 2f
         BaselineText(
             text = value.toString(),
             style = AquaGlassType.statNumber,
             baselineDp = layout.statNumberBaselineYDp,
-            modifier = Modifier
-                .offset((centerX - columnWidth / 2f).dp, 0.dp)
-                .width(columnWidth.dp)
-                .testTag("aqua-home-stat-$index-value"),
-            maxWidthDp = columnWidth,
+            modifier = Modifier.offset(columnLeft.dp, 0.dp),
+            widthDp = statColumnWidth,
             textAlign = TextAlign.Center,
+            testTag = "aqua-home-stat-$index-value",
         )
         BaselineText(
             text = label,
             style = AquaGlassType.statLabel,
             baselineDp = layout.statLabelBaselineYDp,
-            modifier = Modifier
-                .offset((centerX - columnWidth / 2f).dp, 0.dp)
-                .width(columnWidth.dp)
-                .testTag("aqua-home-stat-$index-label"),
-            maxWidthDp = columnWidth,
+            modifier = Modifier.offset(columnLeft.dp, 0.dp),
+            widthDp = statColumnWidth,
             textAlign = TextAlign.Center,
+            testTag = "aqua-home-stat-$index-label",
         )
+        // Touch target covers exactly this column's statistics block, nothing above it.
+        val blockTop = layout.statLabelBaselineYDp - (AquaGlassReference.STAT_NUMBER_BASELINE_PX -
+            AquaGlassReference.STAT_LABEL_BASELINE_PX) * layout.scale / AquaGlassReference.PX_PER_DP
         Box(
             modifier = Modifier
-                .offset((centerX - columnWidth / 2f).dp, 0.dp)
-                .size(columnWidth.dp, (layout.statLabelBaselineYDp + 6f).dp)
+                .offset(columnLeft.dp, blockTop.dp)
+                .size(statColumnWidth.dp, (layout.statLabelBaselineYDp - blockTop + 8f).dp)
                 .clickable { action() }
                 .testTag("aqua-home-stat-$index"),
         )
@@ -303,17 +299,19 @@ private fun AquaGlassAnchoredContent(
         text = AquaGlassReference.ALBUM_TITLE,
         style = AquaGlassType.albumTitle,
         baselineDp = layout.albumTitleBaselineYDp,
-        modifier = Modifier.offset(layout.albumLeftDp.dp, 0.dp).testTag("aqua-home-album-title"),
+        modifier = Modifier.offset(layout.albumLeftDp.dp, 0.dp),
+        widthDp = layout.viewportWidthDp - 2f * layout.albumLeftDp,
+        testTag = "aqua-home-album-title",
     )
+    // "全部" + chevron, right-aligned inside a reserved 64 dp slot ending at the frozen right edge.
     BaselineText(
-        text = "${AquaGlassReference.ALBUM_ALL_LABEL} >",
+        text = "${AquaGlassReference.ALBUM_ALL_LABEL} ${AquaGlassReference.CHEVRON}",
         style = AquaGlassType.albumAll,
         baselineDp = layout.allEntryBaselineYDp,
-        modifier = Modifier
-            .offset((layout.albumRightDp - 52f).dp, 0.dp)
-            .testTag("aqua-home-album-all"),
-        maxWidthDp = 52f,
+        modifier = Modifier.offset((layout.albumRightDp - 64f).dp, 0.dp),
+        widthDp = 64f,
         textAlign = TextAlign.End,
+        testTag = "aqua-home-album-all",
     )
     Box(
         modifier = Modifier
@@ -324,6 +322,7 @@ private fun AquaGlassAnchoredContent(
     )
 
     // ---- achievement album (pager of real cards) -----------------------------
+    // One card, no neighbors, no dots: a single record must look like a single record.
     if (selection.items.isEmpty()) {
         AquaGlassAlbumPlaceholder(layout = layout)
     } else {
@@ -337,7 +336,6 @@ private fun AquaGlassAnchoredContent(
             onCatchClick = onCatchClick,
             initialSelectedCatchId = initialSelectedCatchId,
         )
-        AquaGlassPagerDots(layout = layout, pageCount = selection.items.size)
     }
 
     // ---- capture entry -------------------------------------------------------
@@ -346,17 +344,19 @@ private fun AquaGlassAnchoredContent(
         maps = maps,
         motionState = motionState,
         onIdentify = onIdentify,
+        modifier = Modifier.offset(
+            (layout.ctaArt.centerX - maxOf(layout.ctaArt.width, layout.ctaArt.height) / 2f).dp,
+            (layout.ctaArt.centerY - maxOf(layout.ctaArt.width, layout.ctaArt.height) / 2f).dp,
+        ),
     )
     BaselineText(
         text = AquaGlassReference.CTA_LABEL,
         style = AquaGlassType.ctaLabel,
         baselineDp = layout.ctaLabelBaselineYDp,
-        modifier = Modifier
-            .offset((layout.viewportWidthDp / 2f - 48f).dp, 0.dp)
-            .size(96.dp)
-            .testTag("aqua-home-cta-label"),
-        maxWidthDp = 96f,
+        modifier = Modifier.offset((layout.viewportWidthDp / 2f - 60f).dp, 0.dp),
+        widthDp = 120f,
         textAlign = TextAlign.Center,
+        testTag = "aqua-home-cta-label",
     )
     // capability is recorded for the runtime log line and the delivery report
     LaunchedEffect(capabilityTag) {
@@ -380,68 +380,89 @@ private fun AquaGlassAlbumPager(
     initialSelectedCatchId: String?,
 ) {
     val items = selection.items
-    val initialIndex = remember(items, initialSelectedCatchId) {
+    val ids = items.map { it.recordId }
+    val initialIndex = remember(ids, initialSelectedCatchId) {
         val explicit = selection.indexOfRecord(initialSelectedCatchId)
-        if (explicit >= 0) explicit else 0
+        (if (explicit >= 0) explicit else 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
     }
-    val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))) {
-        items.size
-    }
-    val overlapPx = with(LocalDensity.current) { (layout.heroWidthDp - layout.pagerStepDp).dp.toPx() }
+    // The pager is keyed by recordId, so edits / refreshes / deletions keep the same page for the
+    // same record instead of silently sliding to a neighbour (R1-05).
+    val pagerState = rememberPagerState(initialPage = initialIndex) { items.size }
+    val stepDp = layout.pagerStepDp
+    // Real track step: the next page's snap position IS the visible peek, not a graphics illusion.
+    val pageSpacingDp = stepDp - layout.heroWidthDp
     val sideScaleX = AquaGlassReference.SIDE_SCALE_X
     val sideScaleY = AquaGlassReference.SIDE_SCALE_Y
     val rotation = AquaGlassReference.SIDE_ROTATION_DEG
+    val single = items.size == 1
 
-    HorizontalPager(
-        state = pagerState,
+    Box(
         modifier = Modifier
             .offset(0.dp, layout.heroTopDp.dp)
             .fillMaxWidth()
-            .size(layout.viewportWidthDp.dp, layout.heroHeightDp.dp)
-            .testTag("aqua-home-album-pager"),
-        pageSize = PageSize.Fixed(layout.heroWidthDp.dp),
-        contentPadding = PaddingValues(horizontal = layout.pagerContentPaddingDp.dp),
-        pageSpacing = 0.dp,
-        beyondViewportPageCount = 1,
-    ) { index ->
-        val item = items[index]
-        val offsetFraction = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
-            .coerceIn(-1f, 1f)
-        val distance = min(1f, abs(offsetFraction))
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    translationX = overlapPx * offsetFraction
-                    scaleX = 1f - (1f - sideScaleX) * distance
-                    scaleY = 1f - (1f - sideScaleY) * distance
-                    rotationZ = -rotation * offsetFraction
-                    alpha = if (items.size == 1) 1f else 1f - 0.15f * distance
-                }
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            AquaGlassHeroCard(
-                item = item,
-                layout = layout,
-                maps = maps,
-                opticsMode = capability.mode,
-                resolveImageUrl = resolveImageUrl,
-                accessToken = accessToken,
-                onCatchClick = onCatchClick,
-                compact = false,
-            )
+            .size(layout.viewportWidthDp.dp, layout.heroHeightDp.dp),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize().testTag("aqua-home-album-pager"),
+            pageSize = PageSize.Fixed(layout.heroWidthDp.dp),
+            contentPadding = PaddingValues(horizontal = layout.pagerContentPaddingDp.dp),
+            pageSpacing = pageSpacingDp.dp,
+            beyondViewportPageCount = if (single) 0 else 1,
+            key = { items[it].recordId },
+        ) { index ->
+            val item = items[index]
+            val offsetFraction = if (single) {
+                0f
+            } else {
+                ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+            }
+            val distance = min(1f, abs(offsetFraction))
+            val isFocused = abs(offsetFraction) < 0.5f
+            Box(
+                modifier = Modifier
+                    .zIndex(if (isFocused) 1f else 0f)
+                    .graphicsLayer {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                        scaleX = 1f - (1f - sideScaleX) * distance
+                        scaleY = 1f - (1f - sideScaleY) * distance
+                        rotationZ = -rotation * offsetFraction
+                        alpha = 1f - 0.10f * distance
+                    }
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                AquaGlassHeroCard(
+                    item = item,
+                    layout = layout,
+                    maps = maps,
+                    opticsMode = capability.mode,
+                    resolveImageUrl = resolveImageUrl,
+                    accessToken = accessToken,
+                    onCatchClick = onCatchClick,
+                    compact = !isFocused,
+                )
+            }
         }
+        AquaGlassPagerDots(
+            layout = layout,
+            pageCount = items.size,
+            activeIndex = pagerState.settledPage,
+        )
     }
 }
 
 @Composable
-private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int) {
+private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIndex: Int) {
     if (pageCount <= 1) return
     val dots = min(pageCount, 5)
     val totalWidth = (dots - 1) * layout.pagerDotGapDp
     Box(
         modifier = Modifier
-            .offset(((layout.viewportWidthDp - totalWidth) / 2f).dp, (layout.pagerCenterYDp - layout.pagerDotSizeDp / 2f).dp)
+            .offset(
+                ((layout.viewportWidthDp - totalWidth) / 2f).dp,
+                (layout.pagerCenterYDp - layout.heroTopDp - layout.pagerDotSizeDp / 2f).dp,
+            )
             .size(totalWidth.dp + layout.pagerDotSizeDp.dp, layout.pagerDotSizeDp.dp)
             .testTag("aqua-home-pager-dots"),
     ) {
@@ -451,7 +472,8 @@ private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int) {
                     .offset((index * layout.pagerDotGapDp).dp, 0.dp)
                     .size(layout.pagerDotSizeDp.dp)
                     .clip(CircleShape)
-                    .background(if (index == 0) Color(0xCC0A565A) else Color(0x4D0A565A)),
+                    .background(if (index == activeIndex) Color(0xCC0A565A) else Color(0x4D0A565A))
+                    .testTag(if (index == activeIndex) "aqua-home-dot-active" else "aqua-home-dot-$index"),
             )
         }
     }
@@ -488,14 +510,18 @@ private fun AquaGlassBackdrop(
 ) {
     val density = LocalDensity.current
     val backgroundProgram = remember(capability.mode, maps.backgroundSource) {
-        if (capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram
+        ) {
             runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }.getOrNull()
         } else {
             null
         }
     }
     val bubblePrograms = remember(capability.mode, maps.bubbleSource) {
-        if (capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBubbleProgram) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBubbleProgram
+        ) {
             BubbleDepth.values().associateWith {
                 runCatching { AquaGlassBubbleProgram(maps.bubbleSource!!) }.getOrNull()
             }
@@ -508,13 +534,18 @@ private fun AquaGlassBackdrop(
         val viewport = size
         val time = if (motionState.running && !motionState.reduceMotion) motionState.sceneTimeSeconds else 0f
         var backgroundBound = false
-        val backgroundShader = backgroundProgram?.let { program ->
-            if (program.configure(maps, viewport, density.density, time)) {
-                backgroundBound = true
-                program.draw(this, viewport)
-            } else {
-                null
+        val backgroundShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backgroundProgram?.let { program ->
+                val drawn = if (program.configure(maps, viewport, density.density, time)) {
+                    program.draw(this, viewport)
+                } else {
+                    null
+                }
+                if (drawn != null) backgroundBound = true
+                drawn
             }
+        } else {
+            null
         }
         if (!backgroundBound) {
             if (cleanPlate != null) {
@@ -545,7 +576,9 @@ private fun AquaGlassBackdrop(
             val frame = bubbleFrameAt(record, time, density.density, sceneScale)
             if (!frame.visible) return@forEach
             val program = bubblePrograms[record.depth]
-            if (program != null && backgroundShader != null) {
+            if (program != null && backgroundShader != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
                 val refractPx = with(density) { bubbleRefractDp(record.depth).dp.toPx() }
                 val bound = program.bind(
                     maps = maps,

@@ -124,22 +124,26 @@ internal object AquaGlassReference {
     /** Product copy frozen by the contract — the album is "my catches", never "recent". */
     const val ALBUM_TITLE = "我的渔获"
     const val ALBUM_ALL_LABEL = "全部"
+    /** U+203A single right angle quote: the frozen affordance next to "全部". */
+    const val CHEVRON = "\u203A"
     const val CTA_LABEL = "拍照识鱼"
     const val STAT_LABEL_SPECIES = "累计鱼种"
     const val STAT_LABEL_CATCHES = "累计鱼获"
     const val STAT_LABEL_DAYS = "记录天数"
 
-    /** Photo rule: a card-ratio window must keep at least this share of the trusted fish body. */
+    /**
+     * Subject protection: a card-ratio window must keep at least this share of the trusted fish
+     * body. This is *protection*, not the 80% fill switch — the fill switch is [COVERAGE_FILL_THRESHOLD].
+     */
     const val SUBJECT_RETENTION_THRESHOLD = 0.80f
     /** Data.md: coverage = area(fit rect ∩ card outline) / area(card outline). */
     const val COVERAGE_FILL_THRESHOLD = 0.80f
     /**
      * Share of the trusted subject that may sit under the wave panel before a full-bleed fill is
-     * rejected. The panel is an authored *overlay* (geometry_v22: "info panel is overlay"), so
-     * partial overlap is the intended look; only a crop that pushes the fish mostly behind the
-     * panel is refused.
+     * rejected. Restored to the frozen Data.md value by R1-06: the previous round raised it to 0.60
+     * without authorisation, which would have legalised hiding the fish behind the panel.
      */
-    const val PANEL_OCCLUSION_LIMIT = 0.60f
+    const val PANEL_OCCLUSION_LIMIT = 0.12f
 
     /** Visual order of the card layers; text is always drawn last (contract 08/Android.md). */
     const val LAYER_ORDER =

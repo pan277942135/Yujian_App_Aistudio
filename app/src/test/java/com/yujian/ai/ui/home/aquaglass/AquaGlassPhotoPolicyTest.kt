@@ -4,15 +4,16 @@ import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Hero card photo gate.
+ * Hero card photo gate — frozen Data.md semantics (R1-06).
  *
- * The 80% rule is the V2.2 product decision: a card-ratio window may cut background and even a fin
- * tip, but it must keep at least 80% of the trusted fish body — and the fish must not end up under
- * the wave panel.
+ * The 80% number is the coverage of the EXIF-corrected, centre-fitted source photo over the
+ * **complete card outline** (panel still counted in the denominator). It is *not* a subject-retention
+ * rate: subject retention and wave-panel occlusion are two independent保护 gates.
  */
 class AquaGlassPhotoPolicyTest {
 
@@ -37,6 +38,7 @@ class AquaGlassPhotoPolicyTest {
         srcH: Int,
         box: FishPhotoBoundingBox?,
         ambiguous: Boolean = false,
+        coverageThreshold: Float = AquaGlassReference.COVERAGE_FILL_THRESHOLD,
     ) = decideAquaGlassPhoto(
         cardWidthDp = cardW,
         cardHeightDp = cardH,
@@ -46,59 +48,83 @@ class AquaGlassPhotoPolicyTest {
         sourceHeightPx = srcH,
         boundingBox = box,
         subjectAmbiguous = ambiguous,
+        coverageThreshold = coverageThreshold,
     )
 
     @Test
     fun `3 by 4 hand-held photo fills the V22 card without bands`() {
         // the exact geometry the user photographed: 3:4, fish spanning most of the frame
         val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.94f))
-        assertTrue("coverage ${decision.coverageCard}", decision.coverageCard > 0.80f)
-        assertTrue(decision.coverageCard >= 0.88f)
+        assertTrue("coverage ${decision.coverageCard}", decision.coverageCard >= 0.88f)
         assertEquals(AquaGlassPhotoMode.FULL_BLEED, decision.mode)
         assertNotNull(decision.subjectRetention)
-        assertTrue(decision.subjectRetention!! >= 0.80f)
-        // the wave panel is an overlay by design: partial overlap is expected and still fills
-        assertTrue("occlusion ${decision.panelOcclusion}", decision.panelOcclusion!! in 0.05f..0.6f)
+        assertTrue(decision.subjectRetention!! >= AquaGlassReference.SUBJECT_RETENTION_THRESHOLD)
+        // whole-body overlap may exist (the panel is an authored overlay) …
+        assertTrue("occlusion ${decision.panelOcclusion}", (decision.panelOcclusion ?: 0f) > 0f)
+        // … but the body *core* must stay clear of it.
+        assertTrue(
+            "core ${decision.panelCoreOcclusion}",
+            (decision.panelCoreOcclusion ?: 0f) <= AquaGlassReference.PANEL_OCCLUSION_LIMIT,
+        )
     }
 
     @Test
-    fun `tall 9 by 16 fish that fills the frame keeps the whole frame`() {
-        // a fish touching both ends cannot survive a 0.739 window: 20%+ of the body would be cut
+    fun `9 by 16 fish touching both ends is never force-filled`() {
         val decision = decide(1080, 1920, bbox(0.10f, 0.01f, 0.90f, 0.99f))
+        // Coverage may well clear 0.80 (the card is tall), but subject protection still refuses the
+        // window: "high coverage" alone is never permission to cut the fish.
+        assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
+        assertTrue(decision.reason, decision.reason.contains("SUBJECT_RETENTION_BELOW"))
+        assertTrue(decision.subjectRetention!! < AquaGlassReference.SUBJECT_RETENTION_THRESHOLD)
+    }
+
+    @Test
+    fun `landscape photo keeps the bands instead of cropping the fish`() {
+        val decision = decide(4000, 3000, bbox(0.05f, 0.2f, 0.95f, 0.8f))
         assertTrue(decision.coverageCard < 0.80f)
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        assertTrue(decision.reason.contains("SUBJECT_RETENTION"))
-        assertTrue(decision.subjectRetention!! < 0.80f)
     }
 
     @Test
-    fun `tall photo with a compact fish still fills`() {
-        val decision = decide(1080, 1920, bbox(0.15f, 0.32f, 0.85f, 0.68f))
-        assertEquals(AquaGlassPhotoMode.FULL_BLEED, decision.mode)
-        assertTrue(decision.subjectRetention!! >= 0.80f)
+    fun `coverage boundary is the frozen 0_80 switch`() {
+        val base = decide(3000, 4000, bbox(0.1f, 0.15f, 0.9f, 0.55f))
+        val c = base.coverageCard
+        assertTrue("coverage $c", c > 0.5f && c < 0.999f)
+        // 0.1 pp below the measured coverage: fill allowed; 0.1 pp above: no forced fill.
+        assertEquals(AquaGlassPhotoMode.FULL_BLEED, decide(3000, 4000, bbox(0.1f, 0.15f, 0.9f, 0.55f), coverageThreshold = (c - 0.001f)).mode)
+        assertEquals(
+            AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS,
+            decide(3000, 4000, bbox(0.1f, 0.15f, 0.9f, 0.55f), coverageThreshold = (c + 0.001f)).mode,
+        )
     }
 
     @Test
-    fun `fish hidden under the wave panel vetoes the fill`() {
-        // fish core sits at the very bottom of the frame -> the card window pushes it behind the panel
+    fun `fish body core behind the wave panel vetoes the fill`() {
+        // fish core sits at the very bottom of the frame -> the card window puts it behind the panel
         val decision = decide(1080, 1920, bbox(0.2f, 0.90f, 0.8f, 0.99f))
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        assertTrue("occlusion ${decision.panelOcclusion}", (decision.panelOcclusion ?: 0f) > 0.6f)
+        assertTrue(
+            "core ${decision.panelCoreOcclusion}",
+            (decision.panelCoreOcclusion ?: 0f) > AquaGlassReference.PANEL_OCCLUSION_LIMIT,
+        )
+        assertTrue(decision.reason, decision.reason.startsWith("PANEL_CORE_OCCLUSION"))
     }
 
     @Test
-    fun `no trusted subject keeps the frame and never invents a box`() {
-        val decision = decide(1080, 1920, null)
+    fun `no trusted subject keeps the frame even at full coverage`() {
+        // a 3:4 source covers ~92% of the card, but without a trusted box no fill may be forced
+        val decision = decide(3000, 4000, null)
+        assertTrue(decision.coverageCard > 0.80f)
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        assertEquals(null, decision.subjectRetention)
-        assertTrue(decision.plan!!.fallbackReason.name.contains("MISSING_BBOX"))
+        assertNull(decision.subjectRetention)
+        assertTrue(decision.reason, decision.reason.contains("NO_TRUSTED_SUBJECT"))
     }
 
     @Test
     fun `ambiguous subject is treated as unsafe`() {
-        val decision = decide(1080, 1920, bbox(0.1f, 0.2f, 0.9f, 0.8f), ambiguous = true)
+        val decision = decide(3000, 4000, bbox(0.1f, 0.2f, 0.9f, 0.8f), ambiguous = true)
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        assertTrue(decision.plan!!.fallbackReason.name.contains("AMBIGUOUS"))
+        assertTrue(decision.reason, decision.reason.contains("AMBIGUOUS"))
     }
 
     @Test
@@ -107,6 +133,13 @@ class AquaGlassPhotoPolicyTest {
         // media coverage is slightly higher than card coverage because of the frozen 10 px inset
         assertTrue(decision.coverageMedia > decision.coverageCard)
         assertTrue(decision.coverageCard > 0.85f)
+    }
+
+    @Test
+    fun `plan identity is recorded for the production render`() {
+        val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.94f))
+        assertTrue(decision.planId, decision.planId.startsWith("plan:full_bleed"))
+        assertTrue(decision.planId, decision.planId.contains("cov="))
     }
 
     @Test

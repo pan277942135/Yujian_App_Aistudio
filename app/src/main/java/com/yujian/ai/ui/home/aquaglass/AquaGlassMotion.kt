@@ -42,7 +42,15 @@ internal data class BubbleFrame(
     val radiusPx: Float,
     val fade: Float,
 ) {
-    val visible: Boolean get() = fade > 0.01f && radiusPx > 0.5f
+    /**
+     * R1-07: an object existing on screen is not the same as an object being *seen*. The acceptance
+     * count uses the frozen visibility gate (alpha > 0.45) instead of "anything above zero", so a
+     * barely-there bubble can no longer be counted towards the three required visible targets.
+     */
+    val visible: Boolean get() = fade > VISIBLE_ALPHA_GATE && radiusPx > 0.5f
+
+    /** Fully transparent tail of the trajectory: still drawn, never counted as visible. */
+    val onScreen: Boolean get() = fade > 0.01f && radiusPx > 0.5f
 }
 
 internal val AquaGlassBubbles: List<BubbleRecord> = listOf(
@@ -91,6 +99,9 @@ internal fun bubbleRefractDp(depth: BubbleDepth): Float = when (depth) {
     BubbleDepth.MID -> 1.7f
     BubbleDepth.FAR -> 0.8f
 }
+
+/** Frozen visibility gate: below this alpha the object is not counted as visible (R1-07). */
+internal const val VISIBLE_ALPHA_GATE = 0.45f
 
 /** At least this many bubbles are visible at every sampled moment of the reference trajectory. */
 internal const val BUBBLE_VISIBLE_MIN = 3

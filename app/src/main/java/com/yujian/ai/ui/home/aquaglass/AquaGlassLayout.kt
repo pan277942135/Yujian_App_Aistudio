@@ -218,8 +218,10 @@ internal fun solveAquaGlassLayout(
 
     val pagerStep = viewportWidthDp * 0.327586f + 0.42f * heroW
 
+    // SCROLL must expose the *whole* content: the height is the lowest real element, not the
+    // clamped CTA bottom (that clamp is exactly why the button could sit outside the scroll range).
     val contentHeight = if (scrollRequired) {
-        ctaBottom + safeBottom + 8f
+        maxOf(ctaBottom, heroTop + nominalHeroH * heroScale) + safeBottom + 8f
     } else {
         viewportHeightDp
     }

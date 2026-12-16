@@ -57,7 +57,7 @@ internal class AquaGlassBackgroundProgram(source: String) {
     }
 
     /** Draws one full-viewport background pass. Returns the shader for downstream samplers. */
-    fun draw(scope: DrawScope, viewportPx: Size): RuntimeShader? {
+    fun draw(scope: DrawScope, viewportPx: Size): Shader? {
         if (paint.shader == null) return null
         scope.drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)

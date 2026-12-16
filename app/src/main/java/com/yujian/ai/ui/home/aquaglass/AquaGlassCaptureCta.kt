@@ -1,47 +1,26 @@
 package com.yujian.ai.ui.home.aquaglass
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.yujian.ai.ui.home.CaptureNavigationTransition
+import com.yujian.ai.ui.home.HomeCameraButton
 import com.yujian.ai.ui.home.HomeMotionState
-import com.yujian.ai.ui.home.captureClickHaptic
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideStore
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
- * Capture entry: frozen crystal artwork (`06_CAPTURE_CTA`) plus the existing business activation.
+ * R1-01 — capture entry.
  *
- * The activation order is intentionally identical to the inherited `HomeCameraButton`:
- * first-run guide → camera permission → `CaptureNavigationTransition` morph → navigation. Only the
- * artwork is new, so the capture flow itself is not at risk.
+ * The previous implementation copied the permission/guide/transition logic and painted the frozen
+ * `dynamic_highlight_mask.png` (an L-channel grayscale image, (0,0)=0) with `Image`, which produced
+ * the grey rectangular plate seen on device and pushed the highlight far above the frozen .06 alpha.
+ * Both are gone.
+ *
+ * What is left is a *geometry adapter*: the verified `HomeCameraButton` (frozen `AIOrbCore`
+ * CAPTURE_BUTTON_IDLE artwork, breathing, sweep, camera-provider prewarm, permission, first-run
+ * guide, haptic, re-entry guard, back-cancel, `CaptureNavigationTransition`) is hosted at the V2.2
+ * optical geometry. There is exactly one capture state machine and one click path.
  */
 @Composable
 internal fun AquaGlassCaptureCta(
@@ -51,84 +30,25 @@ internal fun AquaGlassCaptureCta(
     onIdentify: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val guideStore = remember(context) { RecognitionFirstCaptureGuideStore(context) }
-    val activationJob = remember { arrayOfNulls<Job>(1) }
-    val transitionActive = CaptureNavigationTransition.active.value
-
-    fun activate() {
-        if (CaptureNavigationTransition.active.value) return
-        CaptureNavigationTransition.homeDiameterDp = layout.ctaOpticalDp
-        CaptureNavigationTransition.begin()
-        activationJob[0] = scope.launch {
-            delay(CaptureNavigationTransition.HeroExpandMs)
-            CaptureNavigationTransition.entering.value = true
-            onIdentify()
-        }
-    }
-
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) activate() else onIdentify()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            activationJob[0]?.cancel()
-            if (!CaptureNavigationTransition.entering.value) CaptureNavigationTransition.finish()
-        }
-    }
-
-    val artW = layout.heroWidthDp * AquaGlassReference.CTA_ART_W_PX / AquaGlassReference.HERO_W_PX
-    val artH = layout.heroHeightDp * AquaGlassReference.CTA_ART_H_PX / AquaGlassReference.HERO_H_PX
-    val active = motionState.running && !motionState.reduceMotion
-    val sceneTime = if (active) motionState.sceneTimeSeconds else 0f
-    val highlightAlpha = if (active) {
-        (0.18f + 0.22f * (0.5f + 0.5f * sin(2f * PI.toFloat() * sceneTime / 4.6f))).coerceIn(0f, 0.5f)
-    } else {
-        0.22f
-    }
+    // Artwork slot: the frozen CTA box (228 x 220 px reference). AIOrbCore draws a square visual, so
+    // the box is the square that contains the frozen artwork and `opticalRatio` carries the frozen
+    // 201 px optical sphere inside it. ART / optical / touch stay three different sizes.
+    val artVisualDp = maxOf(layout.ctaArt.width, layout.ctaArt.height)
+    val opticalRatio = (layout.ctaOpticalDp / artVisualDp).coerceIn(0.5f, 1f)
+    val touchDp = maxOf(layout.ctaTouchDp, 48f)
 
     Box(
         modifier = modifier
-            .size(artW.dp, artH.dp)
-            .offset(layout.ctaArt.left.dp, layout.ctaArt.top.dp)
-            .alpha(if (transitionActive) 0f else 1f)
-            .onGloballyPositioned {
-                val bounds = it.boundsInWindow()
-                CaptureNavigationTransition.homeCenter = bounds.center
-                CaptureNavigationTransition.homeDiameterDp = layout.ctaOpticalDp
-            }
             .testTag("aqua-home-cta")
-            .clickable(role = Role.Button) {
-                if (!transitionActive) captureClickHaptic(context, view)
-                if (!guideStore.isCompleted()) {
-                    onIdentify()
-                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    activate()
-                } else {
-                    permission.launch(Manifest.permission.CAMERA)
-                }
-            },
+            .size(artVisualDp.dp),
     ) {
-        maps.ctaCrystal?.let { crystal ->
-            Image(
-                bitmap = crystal.asImageBitmap(),
-                contentDescription = AquaGlassReference.CTA_LABEL,
-                modifier = Modifier.fillMaxSize().testTag("aqua-home-cta-art"),
-                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-            )
-        }
-        maps.ctaHighlight?.let { highlight ->
-            Image(
-                bitmap = highlight.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().alpha(highlightAlpha),
-                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-            )
-        }
+        HomeCameraButton(
+            onClick = onIdentify,
+            motionState = motionState,
+            visualSize = artVisualDp.dp,
+            touchTargetSize = touchDp.dp,
+            opticalRatio = opticalRatio,
+            modifier = Modifier.testTag("aqua-home-cta-button"),
+        )
     }
 }

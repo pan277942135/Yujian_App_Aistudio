@@ -53,6 +53,48 @@ class AquaGlassLayoutTest {
     }
 
     @Test
+    fun `scroll content height always reaches below the CTA`() {
+        val l = solveAquaGlassLayout(
+            viewportWidthDp = 320f,
+            viewportHeightDp = 480f,
+            safeTopDp = 24f,
+            safeBottomDp = 16f,
+            fontScale = 1.3f,
+        )
+        assertEquals(AquaGlassScrollPolicy.SCROLL, l.policy)
+        // The scroll range must contain the whole button, not a viewport-clamped stub of it.
+        assertTrue("content ${l.contentHeightDp} cta ${l.ctaArt.bottom}", l.contentHeightDp > l.ctaArt.bottom)
+        assertTrue(l.contentHeightDp > l.ctaLabelBaselineYDp)
+    }
+
+    @Test
+    fun `single record keeps the hero centred with no neighbour budget`() {
+        val l = solveAquaGlassLayout(
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            safeTopDp = 24f,
+            safeBottomDp = 16f,
+        )
+        assertEquals(0f, l.heroLeftDp - (l.viewportWidthDp - l.heroWidthDp) / 2f, 0.01f)
+        // the peek is a frozen fraction of the viewport, independent of how many records exist
+        assertEquals(0.172414f, l.sideVisibleDp / l.viewportWidthDp, 0.001f)
+    }
+
+    @Test
+    fun `pager track step is the measured step not the card width`() {
+        val l = solveAquaGlassLayout(
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            safeTopDp = 24f,
+            safeBottomDp = 16f,
+        )
+        assertTrue(l.pagerPageSpacingDp < 0f)
+        assertEquals(l.pagerStepDp - l.heroWidthDp, l.pagerPageSpacingDp, 0.001f)
+        // step must expose the frozen peek on both sides
+        assertEquals(0.327586f * 360f + 0.42f * l.heroWidthDp, l.pagerStepDp, 0.5f)
+    }
+
+    @Test
     fun `side card visible band matches the frozen 17 percent`() {
         val l = layout(360f, 800f)
         // neighbour centre after the pager step, then its scaled half width

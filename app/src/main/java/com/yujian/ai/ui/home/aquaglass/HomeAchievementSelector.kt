@@ -37,8 +37,12 @@ internal data class HomeAchievementItem(
     val unit: String?,
     /** "鳜鱼 · 42 cm" */
     val secondaryLine: String?,
-    /** "苏州 · 12月12日" */
+    /** "苏州 · 12月12日" — combined form kept for tests/telemetry. */
     val metadataLine: String?,
+    /** Location alone, bounded to one line in the panel (null when the record has none). */
+    val locationText: String?,
+    /** Date alone, reserved at the right end of the panel so a long place cannot push it out. */
+    val dateText: String?,
     val timestampMillis: Long?,
 )
 
@@ -176,6 +180,8 @@ internal fun selectHomeAchievements(
             unit = primary.unit,
             secondaryLine = secondaryLine(catch),
             metadataLine = metadataLine(catch),
+            locationText = PresentationSanitizer.sanitizeOptionalText(catch.location),
+            dateText = PresentationSanitizer.formatDayLabel(catch.capturedAt, catch.createdAt),
             timestampMillis = timestamps[catch.id],
         )
     }.sortedWith(
