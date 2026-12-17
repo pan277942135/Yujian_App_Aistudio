@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import subprocess
 import sys
@@ -23,6 +24,7 @@ STAGES = [
 HANDOFF = ["NAME_STABLE", "PHOTO_SETTLE", "RESULT_SCENE_HANDOFF", "RESULT_INFO_ARRIVAL", "RESULT_SCENE_STABLE"]
 NAVIGATION = ["CREATED", "PROCESSING_COMPLETE", "HANDOFF_READY", "NAVIGATION_REQUESTED", "RESULT_ATTACHED", "HANDOFF_COMPLETED"]
 HOST_ONLY_CHECKS = {"T02_ATTEMPT_ISOLATION", "T13_60S_DEADLINE", "T28_EVIDENCE_INTEGRITY"}
+PERCENTILE_MINIMUM_SAMPLES = 20
 
 
 def sha256(path: Path) -> str:
@@ -45,6 +47,35 @@ def read_json(path: Path) -> dict[str, Any]:
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def percentile_summary(samples_ms: list[int]) -> dict[str, Any]:
+    """Report percentiles only when there are enough independent flow samples."""
+    if any(type(value) is not int or value < 0 for value in samples_ms):
+        raise ValueError("performance samples must be nonnegative integer milliseconds")
+    ordered = sorted(samples_ms)
+    result: dict[str, Any] = {
+        "sampleCount": len(ordered),
+        "minimumSampleCount": PERCENTILE_MINIMUM_SAMPLES,
+        "status": "INSUFFICIENT_SAMPLE_COUNT",
+        "p50Ms": None,
+        "p90Ms": None,
+        "p95Ms": None,
+    }
+    if len(ordered) < PERCENTILE_MINIMUM_SAMPLES:
+        return result
+
+    def nearest_rank(percentile: int) -> int:
+        rank = math.ceil((percentile / 100.0) * len(ordered))
+        return ordered[max(0, rank - 1)]
+
+    result.update({
+        "status": "QUALIFIED",
+        "p50Ms": nearest_rank(50),
+        "p90Ms": nearest_rank(90),
+        "p95Ms": nearest_rank(95),
+    })
+    return result
 
 
 def log_events(path: Path, name: str, identity: dict[str, Any]) -> list[dict[str, str]]:
@@ -271,6 +302,11 @@ def verify(args: argparse.Namespace) -> dict[str, Any]:
     result_ready_ms = int(matrix.get("resultStableTimestampMs") or 0)
     first_frame_ms = int(matrix.get("firstFrameCommittedTimestampMs") or 0)
     require(result_ready_ms > first_frame_ms > 0, "Result-ready timestamp does not follow the first presented frame")
+    flow_elapsed_ms = flow.get("observedFlowElapsedMs")
+    require(type(flow_elapsed_ms) is int and flow_elapsed_ms > 0,
+            "production E2E report is missing its measured full-flow elapsed time")
+    photo_to_result_ms = result_ready_ms - first_frame_ms
+    simulator_samples_ms = [photo_to_result_ms]
     performance = {
         "status": "PASS",
         "schemaVersion": 1,
@@ -303,10 +339,30 @@ def verify(args: argparse.Namespace) -> dict[str, Any]:
         "resultReady": {
             "firstFrameAtUptimeMs": first_frame_ms,
             "resultSceneStableAtUptimeMs": result_ready_ms,
-            "photoToResultStableMs": result_ready_ms - first_frame_ms,
+            "photoToResultStableMs": photo_to_result_ms,
             "navigationRequestedAtUptimeMs": matrix.get("resultNavigationTimestampMs"),
         },
-        "fullUserFlowElapsedMs": flow.get("observedFlowElapsedMs"),
+        "completeRecognitionPerformance": {
+            "simulator": {
+                "runtimeTarget": "API28_ANDROID_EMULATOR",
+                "t0Definition": "firstFrameCommittedTimestampMs",
+                "resultDefinition": "resultStableTimestampMs",
+                "targetMs": 6_000,
+                "sampleCount": len(simulator_samples_ms),
+                "sampleMs": simulator_samples_ms,
+                "sampleComparison": "AT_OR_BELOW_6000_MS" if photo_to_result_ms <= 6_000 else "ABOVE_6000_MS",
+                "targetDeltaMs": photo_to_result_ms - 6_000,
+                "percentiles": percentile_summary(simulator_samples_ms),
+            },
+            "arm64Device": {
+                "runtimeTarget": "HUAWEI_CMS_AL20_ANDROID_16",
+                "status": "PENDING_DEVICE_VALIDATION",
+                "targetMs": 6_000,
+                "sampleCount": 0,
+                "percentiles": percentile_summary([]),
+            },
+        },
+        "fullUserFlowElapsedMs": flow_elapsed_ms,
         "animationBudgetMs": matrix.get("requiredAnimationBudgetMs"),
         "measuredActiveAnimationMs": active_total,
         "generatedAtUtc": datetime.now(timezone.utc).isoformat(),

@@ -7,6 +7,8 @@ ENTRYPOINT="$ROOT_DIR/scripts/run_android_runtime_gate.sh"
 HANDOFF_ENTRYPOINT="$ROOT_DIR/scripts/run_recognition_result_handoff_gate.sh"
 FAKE_ADB="$ROOT_DIR/scripts/android_runtime/tests/fake_adb.sh"
 
+python3 "$ROOT_DIR/scripts/android_runtime/tests/test_v21_performance_summary.py"
+
 grep -q 'gemini-home-v2' "$ENTRYPOINT" || {
   echo "Gemini Home V2 runtime gate is not registered" >&2
   exit 1
