@@ -938,12 +938,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var correctionPromptVisible by remember { mutableStateOf(false) }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val externalGlyphRuntimeVisible = currentRoute == "result" &&
-        waterWorldGlyphT0Accepted && !waterWorldGlyphRuntimeFailed &&
-        waterWorldGlyphStage in setOf(
-            RecognitionSceneStage.ORB_TO_NAME,
-            RecognitionSceneStage.SPECIES_NAME_REVEAL,
-        )
     val externalGlyphRuntimeOwnsName = currentRoute == "result" &&
         waterWorldOrbHostState?.attemptId == activeRecognitionAttemptId && !waterWorldGlyphRuntimeFailed &&
         waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE
@@ -2690,7 +2684,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else {
                         RecognitionResultScreen(
                             directStaticResult = false,
-                            externalGlyphRuntimeVisible = externalGlyphRuntimeVisible,
                             externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
                             onDirectResultFormDrawn = { receipt ->
                                 val accepted = revealSessionStore.markDirectResultFormDrawn(

@@ -44,6 +44,25 @@ class ProductionOrbOwnershipSourceTest {
     }
 
     @Test
+    fun resultPhotoContinuationCannotRestoreAnOrbOrGenericGlyphDissolve() {
+        val overlay = source(
+            "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultPhotoEnergyOverlay.kt",
+        )
+        val resultComponents = source(
+            "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt",
+        )
+
+        assertTrue(resultComponents.contains("RecognitionResultPhotoEnergyOverlay("))
+        assertFalse(resultComponents.contains("RecognitionRevealOpticalOverlay"))
+        assertFalse(overlay.contains("AIOrbCore"))
+        assertFalse(overlay.contains("AIOrbVisualState"))
+        assertFalse(overlay.contains("orbToGlyph"))
+        assertFalse(overlay.contains("ORB_TO_NAME"))
+        assertTrue(overlay.contains("onOrbReturnRenderComplete"))
+        assertTrue(overlay.contains("onResidueRenderComplete"))
+    }
+
+    @Test
     fun oneProductionSceneOwnsTheThirteenRecognitionStages() {
         val source = source("recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneFrame.kt")
         val block = source.substringAfter("enum class RecognitionSceneStage").substringBefore("\n}\n")

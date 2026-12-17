@@ -154,7 +154,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealCubicPath
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealMotionPolicy
-import com.yujian.ai.ui.recognition.reveal.RecognitionRevealOpticalOverlay
+import com.yujian.ai.ui.recognition.reveal.RecognitionResultPhotoEnergyOverlay
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhotoGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhase
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealTitleMode
@@ -203,7 +203,6 @@ data class RecognitionResultOpticalLayerModel(
     val productionResult: ProductionRecognitionResult?,
     val revealHandoff: RecognitionRevealHandoff?,
     val subjectResult: FishSubjectResult,
-    val externalGlyphRuntimeVisible: Boolean = false,
     val externalGlyphRuntimeOwnsName: Boolean = false,
 )
 
@@ -479,7 +478,7 @@ fun RecognitionResultOpticalLayer(
         if (revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(
                 hostType, resultFrame.geometryVersion,
                 hostBounds.left, hostBounds.top, hostBounds.right, hostBounds.bottom,
-            ))) RecognitionRevealOpticalOverlay(
+            ))) RecognitionResultPhotoEnergyOverlay(
             modifier = Modifier.fillMaxSize(),
             bitmap = image?.bitmap,
             handoff = presentedHandoff,
@@ -488,16 +487,10 @@ fun RecognitionResultOpticalLayer(
             fallbackOrbReturnPathSegments = fallbackReturnPathSegments,
             frameState = revealFrameState,
             holdPhotoUntilHeroReady = !heroRenderReady,
-            drawProcessingOrbCore = !externalGlyphRuntimeVisible,
             material = resultHost.material,
             energyEvent = resultEnergyEvent,
             waterLightFrame = resultFrame,
             sceneIdentity = resultSceneIdentity,
-            onOrbCoreDissolveRendered = { receipt ->
-                if (receipt.identity == resultSceneIdentity) {
-                    diagnosticPlaybackController?.onOrbCoreDissolveRendered(receipt) ?: true
-                } else false
-            },
             onOrbReturnRenderComplete = { receipt ->
                 val accepted = if (receipt.identity == resultSceneIdentity) {
                     diagnosticPlaybackController?.onOrbReturnRenderComplete(receipt, resultSceneIdentity) ?: false
@@ -671,7 +664,6 @@ data class RecognitionResultDecisionContentModel(
     val resultInfoAlpha: Float,
     val resultInfoTranslationY: Dp,
     val resultInfoDrawPassSequence: AtomicLong,
-    val externalGlyphRuntimeVisible: Boolean = false,
     val externalGlyphRuntimeOwnsName: Boolean = false,
     val diagnosticFrame: RecognitionSceneFrame?,
     val resultSceneHandoffAccepted: Boolean,

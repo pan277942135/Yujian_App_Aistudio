@@ -22,6 +22,7 @@ app = read("app/src/main/java/com/yujian/ai/YujianApp.kt")
 recognition = read("recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt")
 host = read("waterlight-renderer/src/main/java/com/example/waterworld/host/WaterWorldProductionOrb.kt")
 scene = read("recognition-runtime/src/main/java/com/yujian/ai/ui/waterlight/core/RecognitionSceneFrame.kt")
+result_overlay = read("recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultPhotoEnergyOverlay.kt")
 capture = read("recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt")
 home = read("app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt")
 shared_gl = read("waterlight-renderer/src/main/java/com/example/graphics/gl/SharedGlSurfaceHost.kt")
@@ -40,6 +41,14 @@ require("check(readiness.renderPassCount == 11)" in host,
         "production must validate the Water World render graph")
 require("OrbGlyphTransitionRenderer" in host and "PixelCopy" in host,
         "Tab3 Glyph transition and Android surface proof must stay connected")
+require("fun RecognitionResultPhotoEnergyOverlay(" in result_overlay,
+        "Result must use the photo and energy continuation overlay")
+require("AIOrbCore" not in result_overlay and "AIOrbVisualState" not in result_overlay,
+        "Result photo continuation must not draw a competing Orb")
+require("orbToGlyph" not in result_overlay and "ORB_TO_NAME" not in result_overlay,
+        "generic Result Orb-to-name drawing must stay removed")
+require("onOrbReturnRenderComplete" in result_overlay and "onResidueRenderComplete" in result_overlay,
+        "Result photo continuation must preserve FishPath and residue render receipts")
 
 stages_block = scene.split("enum class RecognitionSceneStage", 1)[1].split("\n}\n", 1)[0]
 stages = re.findall(r"^\s{4}([A-Z][A-Z0-9_]*)\(", stages_block, flags=re.MULTILINE)

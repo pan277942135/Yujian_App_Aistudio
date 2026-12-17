@@ -197,8 +197,6 @@ fun RecognitionResultScreen(
     onPlaybackInterrupted: (RecognitionRevealKey) -> Unit = {},
     /** DIRECT_RESULT_MODE_V1: show the real species name directly as text, skipping particle-glyph reveal. */
     directStaticResult: Boolean = false,
-    /** The persistent Water World GLES host currently owns Orb dissolve and Glyph presentation. */
-    externalGlyphRuntimeVisible: Boolean = false,
     /** Hold the Result title and prevent a competing Compose path while Water World owns it. */
     externalGlyphRuntimeOwnsName: Boolean = false,
     /** Accepts only a measured draw of this Attempt's visible, interactive Result form. */
@@ -870,7 +868,6 @@ fun RecognitionResultScreen(
                     resultInfoAlpha = resultInfoAlpha,
                     resultInfoTranslationY = resultInfoTranslationY,
                     resultInfoDrawPassSequence = resultInfoDrawPassSequence,
-                    externalGlyphRuntimeVisible = externalGlyphRuntimeVisible,
                     externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
                     diagnosticFrame = diagnosticFrame,
                     resultSceneHandoffAccepted = resultSceneHandoffAccepted,
@@ -928,7 +925,6 @@ fun RecognitionResultScreen(
                     productionResult = productionResult,
                     revealHandoff = revealHandoff,
                     subjectResult = subjectResult,
-                    externalGlyphRuntimeVisible = externalGlyphRuntimeVisible,
                     externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
                 ),
                 evidenceExportEnabled = BuildConfig.DEBUG && recognitionEvidenceRecorder != null,
