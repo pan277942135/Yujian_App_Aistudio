@@ -3221,7 +3221,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         alpha = if (renderOrbScene) 1f else 0f
                     },
-                    onLegacyFallbackRequired = host.onLegacyFallbackRequired,
                     onFirstFramePresented = host.onFirstFramePresented,
                     onDiagnostic = host.onDiagnostic,
                     onGlyphRuntimeEvent = { event, payload ->

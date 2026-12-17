@@ -1,7 +1,7 @@
 package com.yujian.ai.ui.recognition
 
-import com.yujian.ai.ui.waterlight.renderer.GlBloomExecution
-import com.yujian.ai.ui.waterlight.renderer.RenderPassStatus
+import com.example.graphics.gl.GlBloomExecution
+import com.example.graphics.gl.RenderPassStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

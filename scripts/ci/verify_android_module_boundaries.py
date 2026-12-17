@@ -33,10 +33,6 @@ MOVED_RESOURCES = {
         "recognition-ui/src/main/res/drawable-nodpi/capture_button_main_v1.png",
         "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327",
     ),
-    "app/src/main/res/drawable-nodpi/processing_water_core_v1.webp": (
-        "recognition-ui/src/main/res/drawable-nodpi/processing_water_core_v1.webp",
-        "daa85a1fc13fac4a7ca562959c2d19172ee0f1e94277c3eeb32ef1f09a1a7b09",
-    ),
 }
 REQUIRED_OWNERS = {
     "application-core/src/main/java/com/yujian/ai/ai/FishRecognitionPipeline.kt": "app/src/main/java/com/yujian/ai/ai/FishRecognitionPipeline.kt",

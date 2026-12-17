@@ -1,8 +1,7 @@
 package com.yujian.ai.ui.screens
 
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbVisualState
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.designsystem.components.CaptureButtonOptics
 
 import android.Manifest
@@ -908,7 +907,7 @@ fun IdentifyScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
-                        painterResource(AIOrbCaptureVisualAssets.HOME_IDLE),
+                        painterResource(YuJianCaptureButtonAssets.HOME_IDLE),
                         contentDescription = null,
                         modifier = Modifier.size(shutterDiameter),
                     )
@@ -1039,7 +1038,7 @@ fun IdentifyScreen(
                     .alpha(if (captureHandoffActive) 0f else 1f),
                 contentAlignment = Alignment.Center,
             ) {
-                AIOrbCore(state = AIOrbVisualState.CAPTURE_BUTTON_IDLE,
+                YuJianCaptureButton(
                     onClick = {
                         if (shutterClickElapsed == null) scope.launch {
                             val pressedAt = android.os.SystemClock.uptimeMillis()
@@ -1068,7 +1067,7 @@ fun IdentifyScreen(
                     clickElapsedMs = shutterClickElapsed,
                     onCaptureHaptic = { if (shutterClickElapsed == null) com.yujian.ai.ui.home.captureClickHaptic(context, view) },
                     frozenVisual = true,
-                    frozenVisualResource = AIOrbCaptureVisualAssets.HOME_IDLE,
+                    frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
                 )
             }
             Box(

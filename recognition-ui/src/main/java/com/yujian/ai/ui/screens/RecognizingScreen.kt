@@ -119,12 +119,6 @@ import com.yujian.ai.ui.recognition.RecognitionFishFocusLevel
 import com.yujian.ai.ui.recognition.RecognitionMotionPolicy
 import com.yujian.ai.ui.recognition.RecognitionMotionTraceSample
 import com.yujian.ai.ui.recognition.RecognitionPerimeterShaderOverlay
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
-import com.yujian.ai.ui.designsystem.components.aiorb.OrbRenderIsolationMode
-import com.yujian.ai.ui.designsystem.components.aiorb.orbDebugIsolationModeWithHostPriority
-import com.yujian.ai.ui.designsystem.components.aiorb.aiOrbOpticalEffectEnabled
-import com.yujian.ai.ui.designsystem.components.aiorb.aiOrbPresentationCompletion
-import com.yujian.ai.ui.designsystem.components.aiorb.aiOrbProcessingState
 import com.yujian.ai.ui.designsystem.lakeglass.LakeGlassBackgroundHost
 import com.yujian.ai.ui.waterlight.core.WaterLightFrame
 import com.yujian.ai.ui.waterlight.core.WaterLightPhase
@@ -159,19 +153,9 @@ import com.yujian.ai.ui.waterlight.core.WaterLightMaterialProfile
 import com.yujian.ai.ui.waterlight.renderer.WaterDropletRenderer
 import com.yujian.ai.ui.waterlight.renderer.WaterLightEnergyPathRenderer
 import com.yujian.ai.ui.waterlight.renderer.WaterGrassField
-import com.yujian.ai.ui.waterlight.renderer.OrbRuntimeProfileV1
-import com.yujian.ai.ui.waterlight.renderer.OrbFilamentRendererMode
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02VisualProfile
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02LayerIsolation
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02MaxVisualProfile
-import com.yujian.ai.ui.waterlight.renderer.OrbInteriorOpticalField
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02RenderTrace
-import com.yujian.ai.ui.waterlight.renderer.OrbR06RenderPass
-import com.yujian.ai.ui.waterlight.renderer.OrbR06PathDiagnostic
-import com.yujian.ai.ui.waterlight.renderer.OrbShaderRoute
-import com.yujian.ai.ui.waterlight.renderer.OrbResidentFilamentMotionV1
 
-import com.yujian.ai.ui.recognition.processingOrbMotionFrame
+import com.yujian.ai.ui.recognition.recognitionPhotoHandoffProgress
+import com.yujian.ai.ui.recognition.recognitionPresentationCompletion
 import com.yujian.ai.ui.recognition.RecognitionVisualStateController
 import com.yujian.ai.ui.recognition.recognitionMaskContourRevealProgress
 import com.yujian.ai.ui.recognition.recognitionFishGoldStrength
@@ -198,7 +182,6 @@ import com.yujian.ai.ui.recognition.recognitionThreeStageState
 import com.yujian.ai.ui.recognition.RecognitionUserProgressStatus
 import com.yujian.ai.ui.recognition.interpolateRecognitionPhotoTransform
 import com.yujian.ai.ui.recognition.RecognitionStepDiagnosticControls
-import com.yujian.ai.ui.recognition.OrbStage02VisualEvidenceExport
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
 import com.example.waterworld.host.WaterWorldProductionOrbHostState
 import com.example.waterworld.host.WaterWorldGlyphSpeciesIdentity
@@ -411,7 +394,6 @@ fun RecognitionProcessingScene(
     ) {
         "${image?.imageId.orEmpty()}|${image?.photoSha256.orEmpty()}|${recognitionSessionId.orEmpty()}|${recognitionAttemptId.orEmpty()}"
     }
-    var waterWorldOrbPresented by remember(sceneKey) { mutableStateOf(false) }
     val debugBudgetContext = androidx.compose.ui.platform.LocalContext.current
     val attemptDeadline = remember(sceneKey, recognitionAttemptDeadline) {
         // Debug-only budget override: a 4-6 vCPU x86 emulator needs far longer than the 60 s
@@ -430,35 +412,6 @@ fun RecognitionProcessingScene(
     }
     val displayMode = diagnosticDisplayMode ?: localDisplayMode
     val diagnosticUiAvailable = false
-    var debugOrbIsolationMode by remember(sceneKey) {
-        mutableStateOf(OrbRenderIsolationMode.NORMAL)
-    }
-    var debugOrbVisualProfile by remember(sceneKey) {
-        mutableStateOf(OrbStage02VisualProfile.PRODUCTION_V1)
-    }
-    var debugOrbLayerIsolation by remember(sceneKey) {
-        mutableStateOf(OrbStage02LayerIsolation.R03_R06)
-    }
-    var debugOrbShaderStage by remember(sceneKey) { mutableStateOf("PHOTO_STABLE") }
-    var debugOrbShaderRoute by remember(sceneKey) { mutableStateOf("UNAVAILABLE") }
-    var debugOrbShaderStatus by remember(sceneKey) { mutableStateOf("UNAVAILABLE") }
-    var debugR06BackPaths by remember(sceneKey) { mutableStateOf<Set<String>>(emptySet()) }
-    var debugR06BackTransmissionPaths by remember(sceneKey) { mutableStateOf<Set<String>>(emptySet()) }
-    var debugR06FrontPaths by remember(sceneKey) { mutableStateOf<Set<String>>(emptySet()) }
-    var debugR06Diagnostics by remember(sceneKey) { mutableStateOf<List<OrbR06PathDiagnostic>>(emptyList()) }
-    val r06EvidenceSampleBuckets = remember(sceneKey) { mutableMapOf<String, Long>() }
-    var debugOrbEvidenceBounds by remember(sceneKey) { mutableStateOf(android.graphics.Rect()) }
-    var debugOrbEvidenceCoreSizePx by remember(sceneKey) { mutableFloatStateOf(0f) }
-    var debugOrbEvidenceProgress by remember(sceneKey) { mutableFloatStateOf(0f) }
-    var debugOrbOpticalSampleMs by remember(sceneKey) { mutableStateOf<Long?>(null) }
-    var debugOrbCaptureId by remember(sceneKey) { mutableStateOf<String?>(null) }
-    var debugOrbExcludedPathId by remember(sceneKey) { mutableStateOf<String?>(null) }
-    var debugOrbIsolationHostAccepted by remember(sceneKey) { mutableStateOf(false) }
-    LaunchedEffect(sceneKey, displayMode, diagnosticUiAvailable) {
-        if (!diagnosticUiAvailable || displayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) {
-            debugOrbIsolationMode = OrbRenderIsolationMode.NORMAL
-        }
-    }
     val stepDiagnosticActive = diagnosticUiAvailable && displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC
     // The diagnostic shell is a fixed Debug-session policy, independent of its display toggle.
     val diagnosticModeState = rememberUpdatedState(false)
@@ -2026,7 +1979,7 @@ fun RecognitionProcessingScene(
     DisposableEffect(waterLightEngine) { onDispose { waterLightEngine.release() } }
     val activeSceneStage = if (stepDiagnosticActive) diagnosticSceneFrame.stage else productionSceneStage
     val activeStageProgress = if (stepDiagnosticActive) diagnosticSceneFrame.stageProgress else productionStageProgress
-    val orbPresentationCompletion = aiOrbPresentationCompletion(activeSceneStage, orbCompletion)
+    val orbPresentationCompletion = recognitionPresentationCompletion(activeSceneStage, orbCompletion)
     val maskContourRevealProgress = recognitionMaskContourRevealProgress(
         stage = activeSceneStage,
         stageProgress = activeStageProgress,
@@ -2152,9 +2105,7 @@ fun RecognitionProcessingScene(
         }
         val producerOrbGeometry = if (image != null && photoFlowPlan != null) {
             val captureForOrb = image.capturePresentation
-            val eased = processingOrbMotionFrame(
-                entranceElapsedMs, captureForOrb != null, motionPolicy.reduceMotion, orbPresentationCompletion,
-            ).destinationProgress
+            val eased = recognitionPhotoHandoffProgress(entranceElapsedMs, motionPolicy.reduceMotion)
             val fromX = captureForOrb?.shutterCenterX?.minus(rootOrigin.x)
                 ?.takeIf(Float::isFinite) ?: photoFlowPlan.statusCenterXPx
             val fromY = captureForOrb?.shutterCenterY?.minus(rootOrigin.y)
@@ -2812,16 +2763,9 @@ fun RecognitionProcessingScene(
                     displayNameZh = top1.speciesName,
                 )
             },
-            waterWorldOrbPresented = waterWorldOrbPresented,
             onWaterWorldOrbPresented = { payload ->
-                waterWorldOrbPresented = true
-                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_LEGACY_SUPPRESSED", payload)
-                Log.i("Tab3WaterWorld", "TAB3_ORB_LEGACY_SUPPRESSED $payload")
-            },
-            onWaterWorldOrbLegacyRestored = { payload ->
-                waterWorldOrbPresented = false
-                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_LEGACY_RESTORED", payload)
-                Log.w("Tab3WaterWorld", "TAB3_ORB_LEGACY_RESTORED $payload")
+                recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_SURFACE_PRESENTED", payload)
+                Log.i("Tab3WaterWorld", "TAB3_ORB_SURFACE_PRESENTED $payload")
             },
             onWaterWorldDiagnostic = { event, payload ->
                 recognitionEvidenceRecorder?.recordGateDiagnostic(event, payload)
@@ -3336,193 +3280,8 @@ fun RecognitionProcessingScene(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = safeInsets.calculateTopPadding() + 14.dp))
         photoFlowPlan?.let { plan ->
             val capture = image?.capturePresentation
-            val orbEntranceMs = entranceElapsedMs
-            val eased = processingOrbMotionFrame(orbEntranceMs, capture != null, motionPolicy.reduceMotion, orbPresentationCompletion).destinationProgress
-            val fromX = capture?.shutterCenterX?.minus(rootOrigin.x)?.takeIf { it.isFinite() } ?: plan.statusCenterXPx
-            val fromY = capture?.shutterCenterY?.minus(rootOrigin.y)?.takeIf { it.isFinite() } ?: plan.orbCenterYPx
-            val initialCorePx = capture?.shutterSizePx?.takeIf { it.isFinite() && it > 0f } ?: plan.orbCoreSizePx
-            val currentCorePx = initialCorePx + (plan.orbCoreSizePx - initialCorePx) * eased
-            val core = with(density) { currentCorePx.toDp() }
-            val outerPx = currentCorePx + plan.orbOuterPaddingPx
-            val orbCenter = Offset(
-                fromX + (plan.statusCenterXPx - fromX) * eased,
-                fromY + (plan.orbCenterYPx - fromY) * eased,
-            )
-            val orbX = orbCenter.x - outerPx / 2f
-            val orbY = orbCenter.y - outerPx / 2f
-            SideEffect {
-                val nextBounds = android.graphics.Rect(
-                    orbX.roundToInt(),
-                    orbY.roundToInt(),
-                    (orbX + outerPx).roundToInt(),
-                    (orbY + outerPx).roundToInt(),
-                )
-                if (debugOrbEvidenceBounds != nextBounds) debugOrbEvidenceBounds = nextBounds
-                if (debugOrbEvidenceCoreSizePx != currentCorePx) debugOrbEvidenceCoreSizePx = currentCorePx
-            }
             val statusWidth = if (plan.landscape) maxWidth * .34f else maxWidth
-            val orbHost = remember(waterLightEngine, sceneIdentity) {
-                WaterLightHostBinding(
-                    WaterLightHost.ORB, WaterLightMaterialProfile.ORB_LEGACY, waterLightEngine, sceneIdentity,
-                )
-            }
-            val orbGeometry = WaterLightHostGeometry(
-                WaterLightHost.ORB, waterLightFrame.geometryVersion, orbX, orbY, orbX + outerPx, orbY + outerPx,
-            )
-            val orbHostRejectReason = orbHost.rejectionReason(waterLightFrame, orbGeometry)
-            val hostOrbRenderIsolationMode = when {
-                orbHostRejectReason == null -> OrbRenderIsolationMode.NORMAL
-                orbHost.canUseSourceCoreFallback(waterLightFrame, orbGeometry) -> OrbRenderIsolationMode.RAW_CORE
-                else -> OrbRenderIsolationMode.SUPPRESSED
-            }
-            val debugOrbIsolationEligible = BuildConfig.DEBUG && diagnosticUiAvailable &&
-                displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                waterLightFrame.sceneFrame.stage == RecognitionSceneStage.ORB_WAKE &&
-                orbHostRejectReason == null
-            val orbRenderIsolationMode = orbDebugIsolationModeWithHostPriority(
-                hostRejectReason = orbHostRejectReason,
-                hostMode = hostOrbRenderIsolationMode,
-                requestedDebugMode = debugOrbIsolationMode,
-                debugSelectionEligible = debugOrbIsolationEligible,
-            )
-            SideEffect {
-                debugOrbIsolationHostAccepted = orbHostRejectReason == null &&
-                    waterLightFrame.sceneFrame.stage == RecognitionSceneStage.ORB_WAKE
-            }
-            val orbLifeState = if (waterLightFrame.sceneFrame.stage == RecognitionSceneStage.PHOTO_STABLE ||
-                (waterLightFrame.sceneFrame.stage == RecognitionSceneStage.ORB_WAKE &&
-                    waterLightFrame.sceneFrame.stageProgress < .5f)
-            ) OrbRuntimeProfileV1.LifeState.S1_IDLE else OrbRuntimeProfileV1.LifeState.S2_ACTIVE
-            LaunchedEffect(
-                sceneIdentity, waterLightFrame.sceneFrame.stage, orbHostRejectReason, orbRenderIsolationMode,
-            ) {
-                val frame = waterLightFrame.sceneFrame
-                val completionAlpha = 1f - orbPresentationCompletion.coerceIn(0f, 1f)
-                val opticalGateEligible = orbHostRejectReason == null &&
-                    aiOrbOpticalEffectEnabled(frame.stage, frame.stageProgress)
-                Log.i("YujianOrbVisibility", "ORB_HOST_GATE sessionId=${sceneIdentity.sessionId} " +
-                    "attemptId=${sceneIdentity.attemptId} imageId=${sceneIdentity.imageId} stage=${frame.stage.name} " +
-                    "stageProgress=${frame.stageProgress} semanticLocalMs=${frame.stageProgress * frame.stage.minimumVisibleMs} " +
-                    "hostAccepted=${orbHostRejectReason == null} " +
-                    "rejectReason=${orbHostRejectReason ?: "NONE"} geometryVersion=${waterLightFrame.geometryVersion} " +
-                    "orbCenterX=${orbCenter.x} orbCenterY=${orbCenter.y} orbCoreSizePx=${currentCorePx} " +
-                    "orbOuterBounds=${orbGeometry.leftPx},${orbGeometry.topPx},${orbGeometry.rightPx},${orbGeometry.bottomPx} " +
-                    "completion=${orbPresentationCompletion} completionAlpha=${completionAlpha} " +
-                    "opticalGateEligible=${opticalGateEligible} renderIsolationMode=${orbRenderIsolationMode.name} " +
-                    "orbLifeState=${orbLifeState.name} " +
-                    "r06RendererMode=${OrbFilamentRendererMode.ORB_V1_CANDIDATE.name}")
-            }
-            if (!waterWorldOrbPresented) AIOrbCore(
-                state = aiOrbProcessingState(orbEntranceMs, capture != null, motionPolicy.reduceMotion, orbPresentationCompletion),
-                coreSize = core,
-                entranceElapsedMs = orbEntranceMs,
-                elapsedMs = sceneElapsedMs,
-                completion = orbPresentationCompletion,
-                reduceMotion = motionPolicy.reduceMotion,
-                lowPerformance = motionPolicy.lowPerformance,
-                fromCamera = capture != null,
-                orbLifeState = orbLifeState,
-                waterLightFrame = waterLightFrame,
-                energyEvent = energyProducerEvent,
-                waterLightMaterial = orbHost.material,
-                // Source-core fallback requires the expected scene identity and geometry to validate.
-                renderIsolationMode = orbRenderIsolationMode,
-                hostRejectReason = orbHostRejectReason,
-                visualProfile = OrbStage02VisualProfile.PRODUCTION_V1,
-                stage02LayerIsolation = debugOrbLayerIsolation,
-                debugOpticalSampleMs = debugOrbOpticalSampleMs,
-                debugCaptureId = debugOrbCaptureId,
-                debugExcludedPathId = debugOrbExcludedPathId,
-                onShaderRuntimeStatus = { stage, route, status ->
-                    debugOrbShaderStage = stage
-                    debugOrbShaderRoute = route
-                    debugOrbShaderStatus = status
-                },
-                onOrbRuntimeDiagnostics = { payload ->
-                    recognitionEvidenceRecorder?.recordOrbRuntime(
-                        fileName = "orb_render_trace.jsonl",
-                        type = payload["eventType"]?.toString() ?: "ORB_RUNTIME_SAMPLE",
-                        payload = payload + mapOf(
-                            "sessionIdHash" to com.yujian.ai.ui.recognition.diagnostics.sha256(sceneIdentity.sessionId),
-                            "attemptIdHash" to com.yujian.ai.ui.recognition.diagnostics.sha256(sceneIdentity.attemptId),
-                            "imageIdHash" to com.yujian.ai.ui.recognition.diagnostics.sha256(sceneIdentity.imageId),
-                        ),
-                    )
-                },
-                onGlRenderDiagnostics = { identity, payload ->
-                    recognitionEvidenceRecorder?.recordGpuRenderResult(identity, payload)
-                },
-                onR06RenderedPaths = { front, renderPass, pathIds ->
-                    if (BuildConfig.DEBUG && waterLightFrame.sceneFrame.stage == RecognitionSceneStage.ORB_WAKE) {
-                        val actual = pathIds.toSet()
-                        if (front) {
-                            if (debugR06FrontPaths != actual) debugR06FrontPaths = actual
-                        } else if (renderPass == OrbR06RenderPass.GLASS_TRANSMISSION) {
-                            if (debugR06BackTransmissionPaths != actual) debugR06BackTransmissionPaths = actual
-                        } else if (debugR06BackPaths != actual) {
-                            debugR06BackPaths = actual
-                        }
-                    }
-                },
-                onR06PathDiagnostics = { front, renderPass, metrics ->
-                    val frame = waterLightFrame.sceneFrame
-                    val sampleBucket = frame.sceneElapsedMs / 250L
-                    val throttleKey = "${frame.stage.name}|$front|${renderPass.name}"
-                    if (r06EvidenceSampleBuckets[throttleKey] != sampleBucket) {
-                        r06EvidenceSampleBuckets[throttleKey] = sampleBucket
-                        val resident = OrbResidentFilamentMotionV1.lifecycle(
-                            frame.stage,
-                            frame.stageProgress,
-                            frame.orbToGlyphAccepted,
-                        )
-                        recognitionEvidenceRecorder?.recordOrbRuntime(
-                            fileName = "orb_render_trace.jsonl",
-                            type = "R06_RESIDENT_PATH_RENDER_SAMPLE",
-                            payload = mapOf(
-                                "stage" to frame.stage.name,
-                                "stageProgress" to frame.stageProgress,
-                                "sceneElapsedMs" to frame.sceneElapsedMs,
-                                "geometryVersion" to frame.geometryVersion,
-                                "front" to front,
-                                "renderPass" to renderPass.name,
-                                "residentLifecycle" to resident.lifecycle.name,
-                                "residentAlpha" to resident.effectiveAlpha,
-                                "orbToGlyphAccepted" to frame.orbToGlyphAccepted,
-                                "pathDataSource" to "CANVAS_RENDER_METRICS_NOT_PIXEL_READBACK",
-                                "paths" to metrics.map { metric ->
-                                    val spec = OrbRuntimeProfileV1.paths.firstOrNull { it.id == metric.pathId }
-                                    val motion = spec?.let(OrbResidentFilamentMotionV1::parameters)
-                                    mapOf(
-                                        "pathId" to metric.pathId,
-                                        "role" to OrbResidentFilamentMotionV1.role(metric.pathId).name,
-                                        "periodMs" to motion?.periodMs,
-                                        "phase" to motion?.phase,
-                                        "direction" to motion?.direction,
-                                        "validSampleCount" to metric.validSampleCount,
-                                        "bodyValidSegmentCount" to metric.bodyValidSegmentCount,
-                                        "drawnRunCount" to metric.bodyDrawnRunCount,
-                                        "bodyPaintAlpha" to metric.bodyPaintAlpha,
-                                        "bodyStrokeWidthPx" to metric.bodyStrokeWidthPx,
-                                        "bodyAlpha" to metric.bodyFinalAlpha,
-                                        "transmissionFactor" to metric.transmissionFactor,
-                                        "edgeFade" to metric.edgeFade,
-                                        "pathPhaseU" to metric.pathPhaseU,
-                                        "trailStartU" to metric.effectiveTrailStartU,
-                                        "trailEndU" to metric.effectiveTrailEndU,
-                                    )
-                                },
-                            ),
-                        )
-                    }
-                    if (BuildConfig.DEBUG && waterLightFrame.sceneFrame.stage == RecognitionSceneStage.ORB_WAKE) {
-                        val next = debugR06Diagnostics.filterNot {
-                            it.front == front && it.renderPass == renderPass
-                        } + metrics
-                        if (debugR06Diagnostics != next) debugR06Diagnostics = next
-                    }
-                },
-                modifier = Modifier.offset { IntOffset(orbX.roundToInt(), orbY.roundToInt()) },
-            )
+            // Recognition Orb pixels are produced only by the app-root Tab3 WaterWorld host.
             // Single clean status line: fixed "鱼类识别中..." during recognition, honest on real failure.
             // The three small stage labels/segments are intentionally not rendered.
             RecognitionUserProgressStatus(
@@ -3614,199 +3373,6 @@ fun RecognitionProcessingScene(
                     diagnosticActionStatus = null
                     playbackRevision++
                 },
-                orbIsolationMode = if (
-                    diagnosticUiAvailable &&
-                    displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE &&
-                    debugOrbIsolationHostAccepted
-                ) debugOrbIsolationMode else null,
-                onOrbIsolationModeChange = { mode ->
-                    if (debugOrbIsolationHostAccepted && mode != OrbRenderIsolationMode.SUPPRESSED) {
-                        debugOrbIsolationMode = mode
-                        debugR06BackPaths = emptySet()
-                        debugR06BackTransmissionPaths = emptySet()
-                        debugR06FrontPaths = emptySet()
-                        debugR06Diagnostics = emptyList()
-                    }
-                },
-                orbVisualProfile = if (
-                    diagnosticUiAvailable && displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE && debugOrbIsolationHostAccepted
-                ) debugOrbVisualProfile else null,
-                onOrbVisualProfileChange = { profile ->
-                    if (debugOrbIsolationHostAccepted) {
-                        debugOrbVisualProfile = profile
-                        if (profile == OrbStage02VisualProfile.BASELINE) {
-                            debugR06BackTransmissionPaths = emptySet()
-                            debugR06Diagnostics = debugR06Diagnostics.filterNot {
-                                it.renderPass == OrbR06RenderPass.GLASS_TRANSMISSION
-                            }
-                        }
-                    }
-                },
-                orbLayerIsolation = if (
-                    diagnosticUiAvailable && displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE && debugOrbIsolationHostAccepted
-                ) debugOrbLayerIsolation else null,
-                onOrbLayerIsolationChange = { isolation ->
-                    if (debugOrbIsolationHostAccepted) {
-                        debugOrbLayerIsolation = isolation
-                        debugR06BackPaths = emptySet()
-                        debugR06BackTransmissionPaths = emptySet()
-                        debugR06FrontPaths = emptySet()
-                        debugR06Diagnostics = emptyList()
-                    }
-                },
-                orbEvidenceProgress = if (
-                    BuildConfig.DEBUG && diagnosticUiAvailable &&
-                    displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE && debugOrbIsolationHostAccepted
-                ) debugOrbEvidenceProgress else null,
-                onOrbEvidenceProgressChange = { progress ->
-                    if (debugOrbIsolationHostAccepted && progress in 0f..1f) {
-                        val nowMs = recognitionMonotonicNowMs()
-                        val targetPreviewMs = (progress * DIAGNOSTIC_STEP_DURATION_MS).roundToLong()
-                        // First anchor the scene clock to real uptime, then use its existing
-                        // manual-preview start point to select an exact paused diagnostic frame.
-                        playbackController.seek(RecognitionSceneStage.ORB_WAKE, nowMs)
-                        playbackController.seek(RecognitionSceneStage.ORB_WAKE, nowMs - targetPreviewMs)
-                        playbackController.pause(authoritativeOpticalReferenceElapsedMs, nowMs)
-                        debugOrbEvidenceProgress = progress
-                        diagnosticActionStatus = null
-                        playbackRevision++
-                    }
-                },
-                orbRuntimeStatus = if (
-                    diagnosticUiAvailable && displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE && debugOrbIsolationHostAccepted
-                ) {
-                    val requestedField = OrbInteriorOpticalField.frame(
-                        currentStage,
-                        diagnosticSceneFrame.stageProgress,
-                        motionPolicy.reduceMotion,
-                        debugOrbVisualProfile,
-                        waterLightFrame.elapsedMs,
-                    )
-                    val fluidRuntimeEligible = debugOrbIsolationMode == OrbRenderIsolationMode.NORMAL &&
-                        debugOrbLayerIsolation != OrbStage02LayerIsolation.R06_ONLY &&
-                        debugOrbLayerIsolation != OrbStage02LayerIsolation.R06_BACK_TRANSMISSION_ONLY &&
-                        debugOrbVisualProfile == OrbStage02VisualProfile.MAX &&
-                        debugOrbShaderRoute == OrbShaderRoute.FLUID_GRASS_V1_2_CANDIDATE.name &&
-                        debugOrbShaderStatus == "READY"
-                    val flowStrength = if (fluidRuntimeEligible) requestedField.wakeStrength else 0f
-                    val displacementD = if (fluidRuntimeEligible) requestedField.maxDisplacementD else 0f
-                    "${debugOrbShaderStage} ${(diagnosticSceneFrame.stageProgress * 100f).roundToInt()}% · " +
-                        "${debugOrbVisualProfile.name} · ${debugOrbShaderRoute}/${debugOrbShaderStatus} · " +
-                        "reduce=${motionPolicy.reduceMotion} low=${motionPolicy.lowPerformance} · " +
-                        "runtimeEligibility(inferred)=$fluidRuntimeEligible flow=$flowStrength d=$displacementD · " +
-                        "R06VisiblePathCount=${debugR06BackPaths.union(debugR06BackTransmissionPaths).union(debugR06FrontPaths).size} " +
-                        "back=${debugR06BackPaths.joinToString()} glass=${debugR06BackTransmissionPaths.joinToString()} " +
-                        "front=${debugR06FrontPaths.joinToString()}"
-                } else null,
-                onExportOrbVisualEvidence = if (
-                    BuildConfig.DEBUG && diagnosticUiAvailable &&
-                    displayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC &&
-                    currentStage == RecognitionSceneStage.ORB_WAKE && debugOrbIsolationHostAccepted
-                ) {
-                    {
-                        orbEvidenceScope.launch {
-                            val wasPaused = playbackController.paused
-                            val pinnedOpticalMs = authoritativeOpticalReferenceElapsedMs
-                            if (!wasPaused) playbackController.pause(pinnedOpticalMs, recognitionMonotonicNowMs())
-                            playbackRevision++
-                            val originalMode = debugOrbIsolationMode
-                            val originalLayer = debugOrbLayerIsolation
-                            val originalSampleMs = debugOrbOpticalSampleMs
-                            val originalCaptureId = debugOrbCaptureId
-                            val originalExcludedPathId = debugOrbExcludedPathId
-                            try {
-                                val requestedField = OrbInteriorOpticalField.frame(
-                                    diagnosticSceneFrame.stage,
-                                    diagnosticSceneFrame.stageProgress,
-                                    motionPolicy.reduceMotion,
-                                    debugOrbVisualProfile,
-                                    waterLightFrame.elapsedMs,
-                                )
-                                val fluidRuntimeEligibilityInferred = debugOrbIsolationMode == OrbRenderIsolationMode.NORMAL &&
-                                    debugOrbLayerIsolation != OrbStage02LayerIsolation.R06_ONLY &&
-                                    debugOrbLayerIsolation != OrbStage02LayerIsolation.R06_BACK_TRANSMISSION_ONLY &&
-                                    debugOrbVisualProfile == OrbStage02VisualProfile.MAX &&
-                                    debugOrbShaderRoute == OrbShaderRoute.FLUID_GRASS_V1_2_CANDIDATE.name &&
-                                    debugOrbShaderStatus == "READY"
-                                OrbStage02VisualEvidenceExport.share(
-                                    context = pageContext,
-                                    view = pageView,
-                                    orbBoundsInView = android.graphics.Rect(debugOrbEvidenceBounds),
-                                    metadata = OrbStage02VisualEvidenceExport.Metadata(
-                                        sessionId = waterLightFrame.sessionId,
-                                        attemptId = waterLightFrame.attemptId,
-                                        imageId = waterLightFrame.imageId,
-                                        stage = diagnosticSceneFrame.stage,
-                                        stageProgress = diagnosticSceneFrame.stageProgress,
-                                        sceneElapsedMs = waterLightFrame.elapsedMs,
-                                        geometryVersion = diagnosticSceneFrame.geometryVersion,
-                                        visualProfile = debugOrbVisualProfile,
-                                        renderIsolationMode = debugOrbIsolationMode,
-                                        layerIsolation = debugOrbLayerIsolation,
-                                        shaderRoute = debugOrbShaderRoute,
-                                        shaderStatus = debugOrbShaderStatus,
-                                        coreSizePx = debugOrbEvidenceCoreSizePx,
-                                        reducedMotion = motionPolicy.reduceMotion,
-                                        lowPerformance = motionPolicy.lowPerformance,
-                                        interiorFlowStrength = requestedField.wakeStrength,
-                                        interiorDisplacementD = requestedField.maxDisplacementD,
-                                        fluidRuntimeEligibilityInferred = fluidRuntimeEligibilityInferred,
-                                        r06BackPathIds = debugR06BackPaths,
-                                        r06BackTransmissionPathIds = debugR06BackTransmissionPaths,
-                                        r06FrontPathIds = debugR06FrontPaths,
-                                        r06PathDiagnostics = debugR06Diagnostics.filter {
-                                            it.stage == diagnosticSceneFrame.stage &&
-                                                kotlin.math.abs(it.stageProgress - diagnosticSceneFrame.stageProgress) <= .01f &&
-                                                it.geometryVersion == diagnosticSceneFrame.geometryVersion
-                                        },
-                                    ),
-                                ) { capture ->
-                                    debugOrbIsolationMode = capture.mode
-                                    debugOrbLayerIsolation = capture.layer
-                                    debugOrbOpticalSampleMs = capture.sampledSceneElapsedMs
-                                    debugOrbCaptureId = capture.captureId
-                                    debugOrbExcludedPathId = capture.excludedPathId
-                                }
-                            } catch (failure: Throwable) {
-                                if (failure is CancellationException) throw failure
-                                val errorCode = failure::class.simpleName ?: "EXPORT_FAILURE"
-                                diagnosticActionStatus = "Orb证据导出失败 · $errorCode"
-                                android.util.Log.e(
-                                    "ORB_CAPTURE",
-                                    "eventType=PIXEL_COPY_FAILED errorCode=$errorCode stage=${diagnosticSceneFrame.stage.name} " +
-                                        "stageProgress=${diagnosticSceneFrame.stageProgress} geometryVersion=${waterLightFrame.geometryVersion}",
-                                    failure,
-                                )
-                                OrbStage02RenderTrace.record(
-                                    eventType = "PIXEL_COPY_FAILED",
-                                    dataSource = "RUNTIME_STATE",
-                                    fields = mapOf(
-                                        "exceptionType" to (failure::class.qualifiedName ?: failure.javaClass.name),
-                                        "reason" to failure.message,
-                                        "stage" to diagnosticSceneFrame.stage.name,
-                                        "stageProgress" to diagnosticSceneFrame.stageProgress,
-                                        "geometryVersion" to waterLightFrame.geometryVersion,
-                                    ),
-                                )
-                            } finally {
-                                debugOrbIsolationMode = originalMode
-                                debugOrbLayerIsolation = originalLayer
-                                debugOrbOpticalSampleMs = originalSampleMs
-                                debugOrbCaptureId = originalCaptureId
-                                debugOrbExcludedPathId = originalExcludedPathId
-                                if (!wasPaused) {
-                                    playbackController.resume(pinnedOpticalMs, recognitionMonotonicNowMs())
-                                    playbackRevision++
-                                }
-                            }
-                        }
-                    }
-                } else null,
             )
             // P0 V1.0 — Evidence ZIP export stays in the developer diagnostics entry.
             // The whole entry is gated by diagnosticUiAvailable (false for normal users,
@@ -3955,9 +3521,7 @@ private fun RecognitionPhoto(
     photoSha256: String,
     attemptEvidenceDirectory: java.io.File?,
     glyphIdentity: WaterWorldGlyphSpeciesIdentity?,
-    waterWorldOrbPresented: Boolean,
     onWaterWorldOrbPresented: (Map<String, Any?>) -> Unit,
-    onWaterWorldOrbLegacyRestored: (Map<String, Any?>) -> Unit,
     onWaterWorldDiagnostic: (String, Map<String, Any?>) -> Unit,
     onWaterWorldOrbHostUpdate: ((WaterWorldProductionOrbHostState) -> Unit)?,
     onGlyphRuntimeEvent: (String, Map<String, Any?>) -> Unit,
@@ -4171,7 +3735,6 @@ private fun RecognitionPhoto(
                     glyphIdentity = glyphIdentity,
                     geometryVersion = waterLightFrame.geometryVersion,
                     attemptEvidenceDirectory = attemptEvidenceDirectory,
-                    onLegacyFallbackRequired = onWaterWorldOrbLegacyRestored,
                     onFirstFramePresented = onWaterWorldOrbPresented,
                     onDiagnostic = onWaterWorldDiagnostic,
                     onGlyphRuntimeEvent = onGlyphRuntimeEvent,

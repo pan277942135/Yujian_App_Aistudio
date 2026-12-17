@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.waterlight.renderer
 
+import com.example.graphics.gl.isSoftwareGlRenderer
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

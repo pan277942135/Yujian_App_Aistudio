@@ -47,7 +47,7 @@ internal class WaterWorldShaders(private val glContextGeneration: Long = 0L) {
         present
     )
 
-    fun readinessReceipts(): List<com.example.orb.gl.ShaderProgramReadinessReceipt> =
+    fun readinessReceipts(): List<com.example.graphics.gl.ShaderProgramReadinessReceipt> =
         allPrograms().map { it.readinessReceipt(glContextGeneration) }
 
     fun release() {
@@ -460,7 +460,7 @@ internal class WaterWorldShaders(private val glContextGeneration: Long = 0L) {
             uniform float uWaterbedBlend;
             uniform int uDiagnosticOnly;
             // Work 3.1 dynamic water surface/normal/meniscus uniforms (zero at T=0).
-            // Internal Core 3D fluid motion is owned exclusively by OrbFluidVolumeRenderer (32 Z-slice GL_TEXTURE_3D),
+            // Internal Core 3D fluid motion is owned exclusively by WaterWorldCoreVolumeRenderer (32 Z-slice GL_TEXTURE_3D),
             // never faked by 2D sin/cos swirl in WATER_FRAGMENT.
             uniform vec2 uWaterNormalOffset;
             uniform vec2 uMeniscusPhases;
@@ -515,7 +515,7 @@ internal class WaterWorldShaders(private val glContextGeneration: Long = 0L) {
                     float basinGlow = exp(-basinD * basinD * 1.4) * 0.26;
                     col += vec3(0.04, 0.74, 0.78) * basinGlow;
                     // Real 32 Z-slice GL_TEXTURE_3D Core Volume is composited immediately after Water Base
-                    // inside Pass 04_WATER_INTERIOR via OrbFluidVolumeRenderer.drawVolumeOnly().
+                    // inside Pass 04_WATER_INTERIOR via WaterWorldCoreVolumeRenderer.drawVolumeOnly().
                     col = mix(preS, col, 0.91);
                 }
 

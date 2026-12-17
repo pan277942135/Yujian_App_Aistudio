@@ -34,8 +34,8 @@ internal object OrbGlyphShaderIdentity {
     )
 
     val VOLUME_LABELS: List<String> = listOf(
-        "OrbFluidVolumeRenderer",
-        "OrbFluidVolumeDensitySliceDiagnostic",
+        "WaterWorldCoreVolumeRenderer",
+        "WaterWorldCoreVolumeDensitySliceDiagnostic",
     )
 
     val MASK_LABELS: List<String> = listOf(

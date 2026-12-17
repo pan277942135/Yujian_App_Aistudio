@@ -70,7 +70,7 @@ data class TaskEnergySnapshot(
 
 /**
  * Deterministic 6-keyframe Task Energy & Perimeter WaterLight state machine driven strictly
- * by the unified monotonic clock delta from `AIOrbMotionController` (zero second frame clock!).
+ * by the unified monotonic clock delta from `WaterWorldMotionRuntime` (zero second frame clock!).
  *
  * Guarantees:
  * - Fixed sub-step integration (`1/120s`) so 20 FPS and 60 FPS produce identical trajectories
@@ -139,7 +139,7 @@ class TaskEnergyController {
 
   /**
    * Advances the state machine using the exact monotonic simulation delta [deltaSec]
-   * supplied by `AIOrbMotionController`, synchronized to the live [perimeter] arc-length milestones.
+   * supplied by `WaterWorldMotionRuntime`, synchronized to the live [perimeter] arc-length milestones.
    */
   fun step(deltaSec: Double, perimeter: PerimeterPathGeometry): TaskEnergySnapshot {
     if (!hasStarted) {

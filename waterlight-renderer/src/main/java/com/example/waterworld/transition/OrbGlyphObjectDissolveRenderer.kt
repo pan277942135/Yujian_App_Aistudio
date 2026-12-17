@@ -4,8 +4,8 @@ import android.opengl.GLES30
 import com.example.waterworld.TransitionGlStateSnapshot
 import com.example.waterworld.WaterWorldProgram
 import com.example.waterworld.WaterWorldRenderTarget
-import com.example.orb.gl.ShaderProgramReadinessAdmission
-import com.example.orb.gl.ShaderProgramReadinessReceipt
+import com.example.graphics.gl.ShaderProgramReadinessAdmission
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 

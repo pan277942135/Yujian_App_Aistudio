@@ -2,8 +2,8 @@ package com.example.orb.task
 
 import android.content.res.AssetManager
 import android.opengl.GLES30
-import com.example.orb.gl.GlBufferUtils
-import com.example.orb.gl.GlShaderProgram
+import com.example.graphics.gl.GlBufferUtils
+import com.example.graphics.gl.GlShaderProgram
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer

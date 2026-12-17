@@ -1,8 +1,7 @@
 package com.yujian.ai.ui.home
 
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbVisualState
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -68,14 +67,13 @@ fun CaptureEntryButtonHandoff() {
                 .size(containerSize),
             contentAlignment = Alignment.Center,
         ) {
-            AIOrbCore(
-                state = AIOrbVisualState.CAPTURE_BUTTON_IDLE,
+            YuJianCaptureButton(
                 onClick = {},
                 motionEnabled = true,
                 visualSize = diameter,
                 touchTargetSize = diameter,
                 frozenVisual = true,
-                frozenVisualResource = AIOrbCaptureVisualAssets.HOME_IDLE,
+                frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
                 cameraReady = true,
                 onCaptureHaptic = {},
                 clickElapsedMs = elapsedMs,
