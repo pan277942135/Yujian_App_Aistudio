@@ -561,6 +561,18 @@ jobs:
             --output-dir build/v21-build-only-delivery \
             --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          (cd build/v21-build-only-delivery && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          provenance = json.loads(Path("build/v21-build-only-delivery/apk-provenance.json").read_text(encoding="utf-8"))
+          print("::notice title=V2.1 Debug APK body::" + json.dumps(provenance, sort_keys=True, separators=(",", ":")))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("### V2.1 Debug APK body provenance\n\n```json\n")
+              summary.write(json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
+          PY
 
       - name: Upload single build-only V2.1 Debug APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
