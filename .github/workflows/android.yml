@@ -1789,6 +1789,7 @@ jobs:
             echo "RUNTIME_GATE_LOG_END file=$file"
           done < <(find "$evidence_dir" -maxdepth 4 -type f \
             \( -name 'instrumentation.log' -o -name '*instrumentation.log' -o -name '*failure*.log' \
+            -o -name 'normal-home-evidence-collection.log' \
             -o -name '*pretest.log' \
             -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
             -o -name 'runtime_timings.log' \) | sort)
@@ -1802,6 +1803,16 @@ jobs:
             \( -name 'readiness_failure_diagnostics.txt' -o -name 'camera_runtime_log.txt' \
             -o -name 'camera_preflight.txt' -o -name 'camera_service_after_test.txt' \
             -o -name 'final-pager-swipe-failure.json' -o -name 'carousel_*_failed.json' \) | sort)
+          if [[ "${{ matrix.gate }}" == "normal-home-v1" ]]; then
+            visual_log="$evidence_dir/normal-home-evidence-collection.log"
+            visual_failure=""
+            if [[ -s "$visual_log" ]]; then
+              visual_failure="$(grep -F 'NORMAL_HOME_VISUAL_EVIDENCE_INVALID:' "$visual_log" | tail -n 1 | tr '\r\n' ' ' | cut -c1-1500 || true)"
+            fi
+            if [[ -n "$visual_failure" ]]; then
+              echo "::error title=Normal Home visual evidence::$visual_failure"
+            fi
+          fi
 
       - name: Print recognition module instrumentation failures
         if: ${{ always() && matrix.gate == 'recognition-frozen' && steps.recognition_module_tests.outcome == 'failure' }}
