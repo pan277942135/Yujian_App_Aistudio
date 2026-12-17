@@ -35,6 +35,16 @@
 | Compile Release Kotlin | 2m29s |
 | build job 合计 | ≈15m40s |
 
+### 收口后实测（PR #7，run 50076876707 @5e3e6ad）
+
+| 步骤 | 耗时 |
+| --- | --- |
+| Acceptance APK contract gate self-tests | <1s（13 例） |
+| Unit tests（新，1 次调用） | **3m45s**（较 5m32s 减少 1m47s，−32%） |
+| Assemble debug APK | 47s |
+| Compile androidTest APK | 52s |
+| `build` 作业 | success |
+
 > 事实更正：本轮实测该运行在约 16 分钟内正常跑完 build 作业（unit tests 步骤仅 5m32s）。此前把"步骤长时间无输出"判为 hang 并反复 force-cancel，是误判——被取消的运行本来会成功。真正的失败只有 `Package exact-head V2.1 Evidence ZIP`（缺少 runtime gate 结果，因未跑模拟器）。
 
 ## 3. ARM64 验收构建
