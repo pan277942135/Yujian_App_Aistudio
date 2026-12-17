@@ -1,0 +1,157 @@
+name: KF00 R3 FIX3 V2 Build (unit + debug APK, no emulator)
+
+# R3 FIX3 V2 delivery pipeline. This entry intentionally performs NO emulator,
+# instrumentation or runtime visual gate: those are explicitly DEVICE_PENDING on the
+# Huawei CMS-AL20. It proves compilation, JVM unit tests, lint and the CI Debug APK
+# identity for the exact pushed HEAD. The legacy Android CI keeps its own gates.
+on:
+  push:
+    branches:
+      - codex/kf00-aqua-glass-r3-fix3
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Unit tests + Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact HEAD
+        uses: actions/checkout@v4
+
+      - name: Record source identity
+        run: |
+          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "TREE_SHA=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+          echo "source_sha=$(git rev-parse HEAD)"
+          echo "tree_sha=$(git rev-parse HEAD^{tree})"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (preinstalled cmdline-tools; avoid deprecated `tools` package)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: JVM unit tests (recognition-ui + app)
+        id: unit
+        run: ./gradlew --no-daemon :recognition-ui:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Lint debug (errors fail; warnings are reported only)
+        id: lint
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Compile AndroidTest sources (instrumentation NOT executed)
+        id: androidtest_compile
+        run: ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin
+
+      - name: Assemble Debug APK
+        id: apk_assemble
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Report APK size and SHA-256
+        id: apk
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          echo "apk_size=$SIZE"
+          echo "apk_sha256=$SHA"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$SHA" >> "$GITHUB_ENV"
+          mkdir -p ci-meta
+          {
+            echo "source_sha=$SOURCE_SHA"
+            echo "tree_sha=$TREE_SHA"
+            echo "apk_size=$SIZE"
+            echo "apk_sha256=$SHA"
+          } > ci-meta/apk-identity.txt
+          cp "$APK" "kf00-r3-fix3-v2-${SOURCE_SHA:0:12}.apk"
+
+      - name: Upload APK artifact (raw APK, not a zip hash)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-r3-fix3-v2-apk-${{ github.sha }}
+          path: kf00-r3-fix3-v2-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package complete build evidence
+        if: always()
+        env:
+          UNIT_STATUS: ${{ steps.unit.outcome || 'not-run' }}
+          LINT_STATUS: ${{ steps.lint.outcome || 'not-run' }}
+          ANDROIDTEST_COMPILE_STATUS: ${{ steps.androidtest_compile.outcome || 'not-run' }}
+          APK_ASSEMBLE_STATUS: ${{ steps.apk_assemble.outcome || 'not-run' }}
+        run: |
+          set +e
+          mkdir -p ci-evidence/tests ci-evidence/lint ci-evidence/metadata
+          cp -R app/build/test-results/testDebugUnitTest ci-evidence/tests/app 2>/dev/null
+          cp -R recognition-ui/build/test-results/testDebugUnitTest ci-evidence/tests/recognition-ui 2>/dev/null
+          cp app/build/reports/lint-results-debug.* ci-evidence/lint/ 2>/dev/null
+          cp ci-meta/apk-identity.txt ci-evidence/metadata/ 2>/dev/null
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK_BYTES="unavailable"
+          APK_SHA="unavailable"
+          if [ -f "$APK" ]; then
+            APK_BYTES=$(stat -c%s "$APK")
+            APK_SHA=$(sha256sum "$APK" | awk '{print $1}')
+          fi
+          cat > ci-evidence/evidence-summary.md <<EOF
+          # KF00 R3 FIX3 V2 CI evidence
+
+          - Source commit: $SOURCE_SHA
+          - Source tree: $TREE_SHA
+          - Audit baseline: 52a0ab29a6d11091ca73f3d569fbfbc372310bec
+          - Branch: ${GITHUB_REF_NAME}
+          - Workflow run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Unit tests (app + recognition-ui): $UNIT_STATUS
+          - Debug lint: $LINT_STATUS
+          - AndroidTest Kotlin compile only: $ANDROIDTEST_COMPILE_STATUS
+          - Debug APK assemble: $APK_ASSEMBLE_STATUS
+          - Emulator / instrumentation execution: not run by contract
+          - APK bytes: $APK_BYTES
+          - APK SHA-256: $APK_SHA
+          EOF
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          total = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for name in glob.glob("ci-evidence/tests/**/*.xml", recursive=True):
+              try:
+                  root = ET.parse(name).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for suite in suites:
+                  for key in total:
+                      total[key] += int(suite.attrib.get(key, "0"))
+          with open("ci-evidence/test-counts.txt", "w", encoding="utf-8") as out:
+              for key, value in total.items():
+                  out.write(f"{key}={value}\n")
+          PY
+          find ci-evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > ci-evidence/SHA256SUMS
+          zip -qr kf00-r3-fix3-v2-evidence.zip ci-evidence
+
+      - name: Upload complete evidence archive
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-r3-fix3-v2-evidence-${{ github.sha }}
+          path: kf00-r3-fix3-v2-evidence.zip
+          if-no-files-found: warn
+          retention-days: 30

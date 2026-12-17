@@ -66,7 +66,7 @@ class HomeCardSequenceTest {
         assertEquals(3, r1.selection.items.size)
         assertNull(r1.selection.items.single { it.recordId == "c2" }.primaryMetric)
 
-        // Missing photo stays a card (UI shows its placeholder), never filtered.
+        // Missing photo stays a card (image fallback applies), never filtered.
         val missingPhoto = listOf(catch("c1"), catch("c2", photo = ""), catch("c3"))
         assertEquals(3, build(missingPhoto).selection.items.size)
 
@@ -87,6 +87,19 @@ class HomeCardSequenceTest {
         assertTrue(line.contains("homeCardCount=3"))
         assertTrue(line.contains("pagerPageCount=3"))
         assertTrue(line.contains("excludedReasons=none"))
+    }
+
+    @Test fun debugAuditDistinguishesMissingInvalidAndValidWithoutRawIdentity() {
+        val records = listOf(
+            catch("private-record-1", weight = null, length = 12f, photo = "private-image-1"),
+            catch("private-record-2", weight = Float.NaN, length = 0f, photo = "private-image-2"),
+        )
+        val line = homeCardFieldAudit(records, loggedIn = false)
+        assertTrue(line.contains("weight=missing length=valid"))
+        assertTrue(line.contains("weight=nonfinite length=nonpositive"))
+        assertFalse(line.contains("private-record"))
+        assertFalse(line.contains("private-image"))
+        assertEquals(2, Regex(" detail=").findAll(line).count())
     }
 
     @Test fun dedupesOnlyByRecordIdAndCountsDuplicates() {
@@ -117,10 +130,10 @@ class HomeCardSequenceTest {
         assertEquals(listOf("b", "d", "c", "a"), build(records).selection.items.map { it.recordId })
     }
 
-    @Test fun missingSpeciesUsesPlaceholderButRecordIsKept() {
+    @Test fun missingSpeciesIsOmittedButRecordIsKept() {
         val result = build(listOf(catch("c1", species = "")))
         val item = result.selection.items.single()
-        assertEquals("未知鱼种", item.title)
+        assertEquals("", item.title)
         assertEquals("c1", item.recordId)
     }
 

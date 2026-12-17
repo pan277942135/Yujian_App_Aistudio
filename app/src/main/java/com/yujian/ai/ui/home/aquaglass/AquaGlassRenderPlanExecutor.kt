@@ -94,8 +94,8 @@ internal fun aquaGlassDrawBlocker(
 /**
  * Draws [bitmap] through the plan: source rect = plan crop window, destination = media viewport.
  *  - FULL_BLEED: the crop covers the entire media viewport (cover scale, centred).
- *  - FIT_WITH_FROSTED_BANDS: the crop is contained inside the media viewport (fit scale, centred);
- *    the uncovered band belongs to the backdrop/edges, not to a second crop decision.
+ *  - FIT_WITH_FROSTED_BANDS: the full source uses the policy's largest safe scale and translation;
+ *    its protected subject box stays in the clear region while the same-photo blur fills any bands.
  *
  * F03: returns [AquaGlassPlanDrawResult] instead of Unit. Early returns and canvas exceptions are
  * explicit rejections; only a completed draw returns [AquaGlassPlanDrawResult.Success].
@@ -135,13 +135,14 @@ internal fun drawAquaGlassPlan(
         dstW = d.dstWidthPx
         dstH = d.dstHeightPx
     } else {
-        // P0-02: contain fit, then the policy's translate-first / scale-second avoidance. The
-        // crop here is the FULL source (a rejected fill never inherits the fill crop), so the whole
-        // fish is present and only placement/size changes.
-        val fit = minOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH) *
-            plan.fitScaleFactor.coerceIn(AVOIDANCE_MIN_SCALE_FACTOR, 1f)
-        dstW = srcW * fit
-        dstH = srcH * fit
+        // The crop here is the FULL source (a rejected fill never inherits the fill crop), so the
+        // whole fish is present. The plan carries the largest scale and translation that keep its
+        // complete trusted box inside the media window and above the actual wave boundary.
+        // The policy has already chosen a safe intermediate scale. Use its source-space matrix
+        // directly; the sampled bitmap size must not trigger a second FIT decision.
+        val sourceScale = plan.scale * density
+        dstW = plan.cropWidthPx * sourceScale
+        dstH = plan.cropHeightPx * sourceScale
         dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f + plan.offsetXDp * density
         dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f + plan.offsetYDp * density
 
@@ -192,7 +193,12 @@ internal fun drawAquaGlassPlan(
         canvas.restore()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
+    var layer = -1
     return try {
+        val seam = if (plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) 0f else 5f * density
+        layer = if (seam > 0f) canvas.saveLayer(
+            dstLeft, dstTop, dstLeft + dstW, dstTop + dstH, null,
+        ) else -1
         canvas.drawBitmap(
             bitmap,
             src,
@@ -204,8 +210,34 @@ internal fun drawAquaGlassPlan(
             ),
             paint,
         )
+        if (layer >= 0) {
+            // Fade only the seam into the same-source backdrop; never blur clear subject pixels.
+            val fade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            }
+            fun strip(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, horizontal: Boolean) {
+                fade.shader = android.graphics.LinearGradient(
+                    x0, y0, if (horizontal) x1 else x0, if (horizontal) y0 else y1,
+                    colors, null, android.graphics.Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(x0, y0, x1, y1, fade)
+            }
+            val left = dstLeft
+            val top = dstTop
+            val right = dstLeft + dstW
+            val bottom = dstTop + dstH
+            val sx = minOf(seam, dstW / 4f)
+            val sy = minOf(seam, dstH / 4f)
+            strip(left, top, left + sx, bottom, intArrayOf(0x00FFFFFF, -1), true)
+            strip(right - sx, top, right, bottom, intArrayOf(-1, 0x00FFFFFF), true)
+            strip(left, top, right, top + sy, intArrayOf(0x00FFFFFF, -1), false)
+            strip(left, bottom - sy, right, bottom, intArrayOf(-1, 0x00FFFFFF), false)
+            canvas.restoreToCount(layer)
+            layer = -1
+        }
         AquaGlassPlanDrawResult.Success
     } catch (failure: Throwable) {
+        if (layer >= 0) runCatching { canvas.restoreToCount(layer) }
         AquaGlassPlanDrawResult.Rejected("CANVAS_DRAW_FAILED:${failure.javaClass.simpleName}")
     }
 }

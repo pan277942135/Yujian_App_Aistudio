@@ -2,6 +2,7 @@ package com.yujian.ai.ui.home.aquaglass
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,7 +72,8 @@ class AquaGlassMetricsTest {
         assertTrue("store must record maps decode duration", assets.contains("AquaGlassMetrics.recordMapsDecode("))
         assertTrue("store must record decoded bitmap bytes", assets.contains("AquaGlassMetrics.recordBitmapBytes("))
         assertTrue("low-memory release must be counted", assets.contains("AquaGlassMetrics.recordGpuResourceRelease()"))
-        assertTrue("hero must record cache hits", hero.contains("AquaGlassMetrics.recordCardLayerCacheHit()"))
-        assertTrue("hero must record cache misses", hero.contains("AquaGlassMetrics.recordCardLayerCacheMiss()"))
+        assertTrue("hero must log a completed C0 snapshot", hero.contains("material_c0_ready"))
+        assertTrue("hero must log a pending C0 snapshot", hero.contains("material_c0_wait"))
+        assertFalse("removed C1 cache must not claim a hit", hero.contains("AquaGlassMetrics.recordCardLayerCacheHit()"))
     }
 }
