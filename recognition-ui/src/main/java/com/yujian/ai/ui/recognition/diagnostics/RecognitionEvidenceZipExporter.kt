@@ -919,6 +919,41 @@ object RecognitionEvidenceZipExporter {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+    private fun lastJsonLine(file: File): JSONObject = runCatching {
+        file.useLines { lines ->
+            lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }.lastOrNull()
+                ?: JSONObject()
+        }
+    }.getOrDefault(JSONObject())
+
+    private fun lastEvent(file: File, eventType: String): JSONObject = runCatching {
+        file.useLines { lines ->
+            lines.mapNotNull { line ->
+                runCatching { JSONObject(line) }.getOrNull()
+                    ?.takeIf { it.optString("eventType") == eventType }
+            }.lastOrNull() ?: JSONObject()
+        }
+    }.getOrDefault(JSONObject())
+
+    private fun recordedString(source: JSONObject?, key: String): String =
+        source?.optString(key).orEmpty().takeIf {
+            it.isNotBlank() && it != "NOT_RECORDED" && it != "null"
+        } ?: "NOT_RECORDED"
+
+    private fun listAssets(context: Context, path: String): List<String> {
+        val entries = runCatching { context.assets.list(path).orEmpty() }.getOrDefault(emptyArray())
+        if (entries.isEmpty()) return if (path.isNotBlank()) listOf(path) else emptyList()
+        return entries.flatMap { name ->
+            val child = if (path.isBlank()) name else "$path/$name"
+            val nested = runCatching { context.assets.list(child).orEmpty() }.getOrDefault(emptyArray())
+            if (nested.isEmpty()) listOf(child) else listAssets(context, child)
+        }
+    }
+
     private val MODEL_EXTENSIONS = setOf("onnx", "tflite", "task", "model", "bin")
     internal const val LOGCAT_TIMEOUT_MS = 2_500L
     internal const val MAX_LOGCAT_TIMEOUT_MS = 5_000L
