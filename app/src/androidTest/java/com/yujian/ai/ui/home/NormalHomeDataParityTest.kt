@@ -822,10 +822,12 @@ class NormalHomeDataParityTest {
 
         compose.waitUntil(timeoutMillis = 10_000) {
             observedInsets != null &&
-                compose.onAllNodesWithTag(
-                    "gemini-home-content",
-                    useUnmergedTree = true,
-                ).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("aqua-home-brand-wordmark", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag("aqua-home-cta-label", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag("aqua-home-cta-button", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
 
@@ -833,48 +835,44 @@ class NormalHomeDataParityTest {
         val density = context.resources.displayMetrics.density
         val fontScale = context.resources.configuration.fontScale
         val composeWindow = compose.onRoot().fetchSemanticsNode().boundsInWindow
-        val screenWindow = compose.onNodeWithTag("gemini-home-screen", useUnmergedTree = true)
+        val brandWindow = compose.onNodeWithTag("aqua-home-brand-wordmark", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        val contentWindow = compose.onNodeWithTag("gemini-home-content", useUnmergedTree = true)
+        val ctaLabelWindow = compose.onNodeWithTag("aqua-home-cta-label", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        val headerWindow = compose.onNodeWithTag("gemini-home-header-bar", useUnmergedTree = true)
+        val ctaWindow = compose.onNodeWithTag("aqua-home-cta", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        val ctaContainerWindow = compose.onNodeWithTag("gemini-home-footer-cta", useUnmergedTree = true)
+        val cameraTouchWindow = compose.onNodeWithTag("aqua-home-cta-button", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        val ctaTextWindow = compose.onNodeWithTag("gemini-home-cta-label", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInWindow
-        val cameraTouchWindow = compose.onNodeWithTag("gemini-home-camera", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInWindow
+        val usesScrollPolicy = compose.onAllNodesWithTag("aqua-home-scroll", useUnmergedTree = true)
+            .fetchSemanticsNodes().isNotEmpty()
 
-        val expectedContentTop = composeWindow.top + insets.top.value * density
-        val expectedContentBottom = composeWindow.bottom - insets.bottom.value * density
-        val expectedHeaderTop = contentWindow.top + 8f * density
+        val safeTopPx = insets.top.value * density
+        val safeBottomPx = insets.bottom.value * density
 
         android.util.Log.i(
             "NORMAL_HOME_WINDOW_METRICS",
             "density=$density fontScale=$fontScale safeInsetsPx=" +
                 "${insets.start.value * density},${insets.top.value * density}," +
                 "${insets.end.value * density},${insets.bottom.value * density} " +
-                "composeWindowBounds=$composeWindow screenBoundsInWindow=$screenWindow " +
-                "contentBoundsInWindow=$contentWindow " +
-                "headerBoundsInWindow=$headerWindow ctaContainerBoundsInWindow=$ctaContainerWindow " +
-                "ctaTextBoundsInWindow=$ctaTextWindow cameraTouchBoundsInWindow=$cameraTouchWindow " +
-                "expectedContentTop=$expectedContentTop expectedContentBottom=$expectedContentBottom " +
-                "expectedHeaderTop=$expectedHeaderTop",
+                "composeWindowBounds=$composeWindow brandBoundsInWindow=$brandWindow " +
+                "ctaBoundsInWindow=$ctaWindow ctaLabelBoundsInWindow=$ctaLabelWindow " +
+                "cameraTouchBoundsInWindow=$cameraTouchWindow usesScrollPolicy=$usesScrollPolicy",
         )
         assertEquals("The composition root must begin at the edge-to-edge window origin", 0f, composeWindow.top, 1f)
-        assertEquals("Home scene must share the composition window origin", composeWindow.top, screenWindow.top, 1f)
-        assertEquals("Home content applies the safe drawing top inset once", expectedContentTop, contentWindow.top, 1f)
-        assertEquals("Home content applies the safe drawing bottom inset once", expectedContentBottom, contentWindow.bottom, 1f)
-        assertEquals(
-            "Home header begins after its local 8dp spacing beneath the system safe area",
-            expectedHeaderTop,
-            headerWindow.top,
-            1f,
+        assertTrue(
+            "Aqua Glass brand begins below the system safe drawing inset",
+            brandWindow.top >= composeWindow.top + safeTopPx - 1f,
         )
-        assertTrue("Home footer CTA remains inside the safe drawing viewport", ctaContainerWindow.bottom <= contentWindow.bottom)
-        assertTrue("Home camera touch target remains inside the safe drawing viewport", cameraTouchWindow.bottom <= contentWindow.bottom)
-        assertTrue("Home CTA label remains visible in the measured footer", ctaTextWindow.height > 0f)
+        assertTrue("Aqua Glass CTA artwork has measurable bounds", ctaWindow.width > 0f && ctaWindow.height > 0f)
+        assertTrue("Aqua Glass CTA label has measurable bounds", ctaLabelWindow.width > 0f && ctaLabelWindow.height > 0f)
+        assertTrue("Aqua Glass camera touch target has measurable bounds", cameraTouchWindow.width > 0f && cameraTouchWindow.height > 0f)
+        assertTrue("Aqua Glass CTA label remains within the composition window", ctaLabelWindow.bottom <= composeWindow.bottom + 1f)
+        assertTrue("Aqua Glass camera touch target remains within the composition window", cameraTouchWindow.bottom <= composeWindow.bottom + 1f)
+        if (!usesScrollPolicy) {
+            val safeBottom = composeWindow.bottom - safeBottomPx
+            assertTrue("Fixed-layout CTA artwork remains above the navigation safe area", ctaWindow.bottom <= safeBottom + 1f)
+            assertTrue("Fixed-layout camera touch target remains above the navigation safe area", cameraTouchWindow.bottom <= safeBottom + 1f)
+        }
     }
 
     @Test
