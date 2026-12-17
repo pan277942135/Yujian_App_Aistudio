@@ -820,7 +820,7 @@ class NormalHomeDataParityTest {
         // waiting for semantics and the inset SideEffect; keep later frames frozen.
         compose.mainClock.advanceTimeByFrame()
 
-        compose.waitUntil(timeoutMillis = 10_000) {
+        val edgeToEdgeContentReady = {
             observedInsets != null &&
                 compose.onAllNodesWithTag("aqua-home-brand-wordmark", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty() &&
@@ -829,6 +829,18 @@ class NormalHomeDataParityTest {
                 compose.onAllNodesWithTag("aqua-home-cta-button", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()
         }
+        val contentDeadline = android.os.SystemClock.uptimeMillis() + 10_000L
+        while (!edgeToEdgeContentReady() && android.os.SystemClock.uptimeMillis() < contentDeadline) {
+            // Aqua Glass decodes its frozen maps on Dispatchers.IO. The test clock is paused to
+            // freeze perpetual decoration, so explicitly render frames for the async Ready state
+            // to recompose after the decode completes.
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(16L)
+        }
+        assertTrue(
+            "Aqua Glass content and safe insets did not become ready within 10 seconds",
+            edgeToEdgeContentReady(),
+        )
         compose.waitForIdle()
 
         val insets = checkNotNull(observedInsets)
