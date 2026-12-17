@@ -9,11 +9,11 @@
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "MAIN_UNIFIED_V2_SOFTWARE_PASS_DEVICE_PENDING",
+  "stage": "MAIN_UNIFIED_V2_MAIN_MERGED_BUILD_PENDING",
   "status": "BLOCKED",
   "source_sha": "48615b239f73130e48937720be0955177226ee64",
-  "checkpoint_updated_at": "2026-12-17T13:01:54Z",
-  "next_action": "Resume this paused R2.4 Work from the unified Main baseline. The Orb V2.1 control-plane window is closed: PR #6 merged Orb V2.1 + KF00 R3 FINAL + Visual Diagnostics into Main. Huawei CMS-AL20 acceptance of the unified Main APK remains user-side; no device PASS is claimed here.",
+  "checkpoint_updated_at": "2026-12-17T13:19:40Z",
+  "next_action": "Obtain the acceptance APK from a Main-exact-HEAD CI run once the Android CI runner completes 'Unit tests (all source modules)'. Runs 50058695309, 50061311645 and 50061637687 all stalled on that step on GitHub-hosted runners while the same suite passes locally (967 tests / 0 failures), so the APK is not yet available. Then execute the arm64-only Huawei acceptance build (P1-01) and the user-side CMS-AL20 device acceptance.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -3446,7 +3446,28 @@
       "local_gate": "967 unit tests / 0 failures; lint 0 errors; debug+release compile; AndroidTest APK compile",
       "device_acceptance": "PENDING_USER_HUAWEI_CMS_AL20",
       "runtime_gates": "NOT_EXECUTED_NO_KVM_NO_GPU",
-      "report_root": "harness/reports/MAIN_UNIFIED_V2/"
+      "report_root": "harness/reports/MAIN_UNIFIED_V2/",
+      "ci": {
+        "admission_run": 50059033222,
+        "admission": "PASS",
+        "apk_runs_attempted": [
+          50058695309,
+          50060276232,
+          50060995627,
+          50061311645,
+          50061637687
+        ],
+        "apk_run_state": "STALLED_AT_UNIT_TEST_STEP_ON_HOSTED_RUNNER",
+        "acceptance_apk": "NOT_AVAILABLE_CI_PENDING"
+      },
+      "local_apk": {
+        "source_sha": "817fc6a7d7fd5f07760dab73fc4f7105dd3b7d2d",
+        "size_bytes": 297981458,
+        "sha256": "ab7045a3810923e955be16c6a9d0098d473b106b2f446d13e29cc323bce122d4",
+        "provenance": "LOCAL_GRADLE_ASSEMBLE_DEBUG",
+        "is_acceptance_apk": false
+      },
+      "p1_01": "NOT_COMPLIANT: 4 ABIs + 3 .pth/.pt training assets still packaged; dedicated arm64 acceptance build pending"
     }
   },
   "round_01_compile_fix_02": {
