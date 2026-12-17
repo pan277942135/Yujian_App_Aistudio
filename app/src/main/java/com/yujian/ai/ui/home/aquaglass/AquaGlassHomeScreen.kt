@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalContext
+import com.yujian.ai.visualdiagnostics.VisualDiagnostics
+import com.yujian.ai.visualdiagnostics.VisualDiagnosticsFab
+import com.yujian.ai.visualdiagnostics.findActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -164,6 +169,19 @@ internal fun AquaGlassHomeContent(
         android.util.Log.i("KF00HomeCards", cardSequence.audit.toLogLine())
     }
 
+    // VisualDiagnostics: register the read-only background probe and arm T1/T2 sampling.
+    // DisposableEffect only wires diagnostics; it never changes home layout or data flow.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val probe = AquaBackgroundDiagnosticProbe()
+        com.yujian.ai.visualdiagnostics.VisualDiagnostics.registerBackgroundProbe(probe)
+        onDispose {
+            com.yujian.ai.visualdiagnostics.VisualDiagnostics.unregisterBackgroundProbe(probe)
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.yujian.ai.visualdiagnostics.VisualDiagnostics.onHomeFirstDisplay()
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF0B4E5C))) {
         val verticalInsets = insets
         val viewportWidthDp = maxWidth.value
@@ -272,6 +290,18 @@ internal fun AquaGlassHomeContent(
             }
         } else {
             Box(Modifier.fillMaxSize()) { content() }
+        }
+
+        // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
+        // 96dp bottom clearance keeps it clear of the central capture orb.
+        val diagActivity = LocalContext.current.findActivity()
+        if (diagActivity != null) {
+            VisualDiagnosticsFab(
+                activity = diagActivity,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 96.dp),
+            )
         }
     }
 }
@@ -634,7 +664,9 @@ private fun AquaGlassBackdrop(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram
         ) {
-            runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }.getOrNull()
+            runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }
+                .onFailure { AquaBackgroundDiagnosticHub.onCompileFailure(it) }
+                .getOrNull()
         } else {
             null
         }
@@ -670,6 +702,9 @@ private fun AquaGlassBackdrop(
         }
         if (!backgroundBound) {
             if (cleanPlate != null) {
+                AquaBackgroundDiagnosticHub.onCleanPlateFallback(
+                    "shader/configure/draw unavailable; drawing frozen clean plate",
+                )
                 drawImage(
                     image = cleanPlate,
                     srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
@@ -678,6 +713,9 @@ private fun AquaGlassBackdrop(
                     dstSize = androidx.compose.ui.unit.IntSize(viewport.width.toInt(), viewport.height.toInt()),
                 )
             } else {
+                AquaBackgroundDiagnosticHub.onGradientFallback(
+                    "clean plate missing; drawing code gradient",
+                )
                 drawRect(
                     brush = Brush.verticalGradient(
                         listOf(Color(0xFF9EE6EA), Color(0xFF6FD3DD), Color(0xFF2FA4B6)),

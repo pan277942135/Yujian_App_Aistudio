@@ -93,7 +93,22 @@ internal class AquaGlassBackgroundProgram(source: String) {
         // R3-01: register so the low-memory release can drop every live B0 reference without
         // knowing which composable created it.
         AquaGlassB0Registry.register(this)
+        // VisualDiagnostics: read-only creation event. No rendering state is changed.
+        runCatching {
+            AquaBackgroundDiagnosticHub.attachProgram(this)
+            AquaBackgroundDiagnosticHub.onProgramCreated(source, this)
+        }
     }
+
+    /**
+     * Diagnostic-only pixel copy of the current B0. The production bitmap is owned by a
+     * BitmapShader and may still be sampled, so we copy rather than expose/recycle it.
+     */
+    internal fun copyB0ForDiagnostics(): Bitmap? = runCatching {
+        val current = b0
+        if (current == null || current.isRecycled) null
+        else current.copy(Bitmap.Config.ARGB_8888, false)
+    }.getOrNull()
 
     companion object {
         /** R3-01: process-level release of every live B0 snapshot (see [AquaGlassB0Registry]). */
@@ -105,10 +120,15 @@ internal class AquaGlassBackgroundProgram(source: String) {
         val sun = maps.sunRgb ?: return false
         val normals = maps.flowNormal ?: return false
         val flow = maps.flowResidual ?: return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uField", field)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uSun", sun)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)) return false
+        val fieldBound = AquaGlassRawBinding.bindRaw(shader, "uField", field)
+        val sunBound = AquaGlassRawBinding.bindRaw(shader, "uSun", sun)
+        val flowBound = AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)
+        val normalsBound = AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)
+        AquaBackgroundDiagnosticHub.onInputBound("uField", fieldBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uSun", sunBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uFlow", flowBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uNormals", normalsBound)
+        if (!fieldBound || !sunBound || !flowBound || !normalsBound) return false
         paint.shader = shader
         return true
     }
@@ -121,6 +141,13 @@ internal class AquaGlassBackgroundProgram(source: String) {
             shader.setFloatUniform("uTime", timeSeconds)
         }.onFailure { return false }
         b0TimeSeconds = timeSeconds
+        AquaBackgroundDiagnosticHub.onConfigure(
+            maps,
+            viewportPx.width.toInt().coerceAtLeast(1),
+            viewportPx.height.toInt().coerceAtLeast(1),
+            density,
+            timeSeconds,
+        )
         return true
     }
 
@@ -179,9 +206,13 @@ internal class AquaGlassBackgroundProgram(source: String) {
         val c = b0Canvas ?: return null
         runCatching {
             c.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
-        }.onFailure { return null }
+        }.onFailure {
+            AquaBackgroundDiagnosticHub.onDrawFailure("drawRect failed: ${it.message}")
+            return null
+        }
         b0RenderPasses++
         b0FrameId = b0RenderPasses
+        AquaBackgroundDiagnosticHub.onDrawSuccess(w, h)
         scope.drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawBitmap(target, 0f, 0f, null)
         }
