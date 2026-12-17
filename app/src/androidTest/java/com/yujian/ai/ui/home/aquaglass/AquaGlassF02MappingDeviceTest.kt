@@ -164,7 +164,9 @@ class AquaGlassF02MappingDeviceTest {
         // stretching the fish).
         val asset = "performance/fishmask-demo/preset_snakehead.jpg"
         val full = fullDecode(asset)
-        val bbox = FishPhotoBoundingBox(NormalizedFishBox(0.04f, 0.04f, 0.96f, 0.96f), 0.96f)
+        // the contract's own full-bleed geometry (3:4 hand-held shot, fish spanning the frame but the
+        // body core clear of the authored panel) -- not a widened box that the policy would refuse
+        val bbox = FishPhotoBoundingBox(NormalizedFishBox(0.08f, 0.06f, 0.92f, 0.94f), 0.94f)
         val decision = decideAquaGlassPhoto(cardW, cardH, inset, panel, full.width, full.height, bbox, false)
         val plan = decision.renderPlan!!
 
@@ -209,7 +211,10 @@ class AquaGlassF02MappingDeviceTest {
                 appendLine("  \"oldClampCrop\": [${plan.cropLeftPx.coerceAtMost(sampled.width.toFloat())}, ${plan.cropTopPx.coerceAtMost(sampled.height.toFloat())}, $oldClampWidth, $oldClampHeight],")
                 appendLine("  \"dst\": [${draw.dstLeftPx}, ${draw.dstTopPx}, ${draw.dstWidthPx}, ${draw.dstHeightPx}],")
                 appendLine("  \"coverageCard\": ${decision.coverageCard},")
-                appendLine("  \"subjectRetention\": ${decision.subjectRetention}")
+                appendLine("  \"subjectRetention\": ${decision.subjectRetention},")
+                appendLine("  \"panelOcclusion\": ${decision.panelOcclusion},")
+                appendLine("  \"panelCoreOcclusion\": ${decision.panelCoreOcclusion},")
+                appendLine("  \"reason\": \"${decision.reason}\"")
                 append("}")
             },
         )
