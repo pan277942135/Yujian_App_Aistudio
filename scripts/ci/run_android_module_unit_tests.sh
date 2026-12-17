@@ -64,11 +64,25 @@ for item in "${module_tasks[@]}"; do
     if [[ -n "${GITHUB_ACTIONS:-}" && -s "$log_file" ]]; then
       python3 - "$module" "$log_file" <<'PY'
 from pathlib import Path
+import re
 import sys
 
 module, filename = sys.argv[1:]
 lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
-message = "\n".join(lines[-80:])[:24000]
+signal = re.compile(
+    r"(?i)(unresolved reference|compilation error|error:|what went wrong|build failed|"
+    r"execution failed|caused by:|there were failing tests|no tests found|assertionerror|"
+    r"failed tests|tests? failed|expected:.*but was:|> task .* failed|failure:)"
+)
+selected = set()
+for index, line in enumerate(lines):
+    if signal.search(line):
+        selected.update(range(max(0, index - 1), min(len(lines), index + 3)))
+excerpt = [f"LOG_LINES={len(lines)} MODULE={module}"]
+excerpt.extend(lines[index] for index in sorted(selected))
+if len(excerpt) == 1:
+    excerpt.extend(lines[-80:])
+message = "\n".join(excerpt)[:24000]
 message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 print(f"::error file=.github/workflows/android.yml,line=468,title=Gradle unit test failure ({module})::{message}")
 PY

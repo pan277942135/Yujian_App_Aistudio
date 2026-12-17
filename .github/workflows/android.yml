@@ -545,6 +545,21 @@ jobs:
           test -s build/runtime-apks/app-debug.apk
           test -s build/runtime-apks/app-debug-androidTest.apk
 
+      - name: Record exact-head APK digest in check metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/runtime-apks/app-debug.apk"
+          digest="$(sha256sum "$apk" | awk '{print $1}')"
+          bytes="$(stat -c '%s' "$apk")"
+          printf '::notice title=Exact-head APK provenance::source_sha=%s apk_sha256=%s bytes=%s\n' \
+            "$SOURCE_SHA" "$digest" "$bytes"
+          {
+            printf '\n### Exact-head APK provenance\n\n'
+            printf -- '- Source SHA: `%s`\n- APK SHA256: `%s`\n- APK bytes: `%s`\n' \
+              "$SOURCE_SHA" "$digest" "$bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload frozen runtime APK pair
         uses: actions/upload-artifact@v4
         with:
