@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "e7efe426b3cc166b490fb09c11d72227722820a7",
+  "control_plane_revision": "48615b239f73130e48937720be0955177226ee64",
   "base_branch": "main",
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "PAUSED_FOR_YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW",
+  "stage": "MAIN_UNIFIED_V2_SOFTWARE_PASS_DEVICE_PENDING",
   "status": "BLOCKED",
-  "source_sha": "e7efe426b3cc166b490fb09c11d72227722820a7",
-  "checkpoint_updated_at": "2026-12-16T16:38:34Z",
-  "next_action": "Resume the paused R2.4 Work after the YUJIAN_ORB_V21 control-plane window closes; reconcile the current Main exact HEAD and complete the single final Huawei CMS-AL20 / Android 16 acceptance. Keep API36 runtime NOT_RUN_INFRA_UNAVAILABLE until KVM is available.",
+  "source_sha": "48615b239f73130e48937720be0955177226ee64",
+  "checkpoint_updated_at": "2026-12-17T13:01:54Z",
+  "next_action": "Resume this paused R2.4 Work from the unified Main baseline. The Orb V2.1 control-plane window is closed: PR #6 merged Orb V2.1 + KF00 R3 FINAL + Visual Diagnostics into Main. Huawei CMS-AL20 acceptance of the unified Main APK remains user-side; no device PASS is claimed here.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -26,7 +26,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "e7efe426b3cc166b490fb09c11d72227722820a7",
+    "exact_head": "48615b239f73130e48937720be0955177226ee64",
     "status": "BLOCKED",
     "stage": "PAUSED_FOR_YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
   },
@@ -3434,6 +3434,19 @@
       "writer_coordination": "User confirmed the R2.4 Work branch is paused and no active Main writer exists for this control-plane window.",
       "admission_status": "PENDING_EXACT_STATE_CHECKPOINT",
       "product_branch_work_started": false
+    },
+    "main_unified_v2": {
+      "pr": 6,
+      "merge_commit": "48615b239f73130e48937720be0955177226ee64",
+      "sources": {
+        "orb_v21": "fc74eeeff2a796e16512ca4a41b0c3f7039c5af9",
+        "kf00_r3_final": "52a0ab29a6d11091ca73f3d569fbfbc372310bec",
+        "visual_diagnostics": "37b0b0502a4a196043317bbe2c3ad11e8433d5a6"
+      },
+      "local_gate": "967 unit tests / 0 failures; lint 0 errors; debug+release compile; AndroidTest APK compile",
+      "device_acceptance": "PENDING_USER_HUAWEI_CMS_AL20",
+      "runtime_gates": "NOT_EXECUTED_NO_KVM_NO_GPU",
+      "report_root": "harness/reports/MAIN_UNIFIED_V2/"
     }
   },
   "round_01_compile_fix_02": {
