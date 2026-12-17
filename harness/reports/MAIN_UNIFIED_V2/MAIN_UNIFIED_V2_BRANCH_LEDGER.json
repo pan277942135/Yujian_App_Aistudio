@@ -1,0 +1,148 @@
+{
+  "ledger_version": "MAIN_UNIFIED_V2",
+  "generated_for": "2026-12-17 main unification",
+  "repo": "pan277942135/Yujian_App_Aistudio",
+  "main_base_sha": "d6c7a79e117805e680fc9483c9612f1dfd281437",
+  "branches": [
+    {
+      "branch": "ci/kf00-r26-gate",
+      "head": "a8a47ae10afde5fbeca2f3702b9425205c92e339",
+      "ahead": 0,
+      "behind": 225,
+      "last_commit_at": "2026-12-15T11:55:59+08:00",
+      "last_subject": "fix(kf00): give the Pager track 1dp of slack per side so the last page can centre",
+      "classification": "ARCHIVE_CANDIDATE",
+      "rationale": "ahead=0，仅 CI 试验分支，无独有提交"
+    },
+    {
+      "branch": "codex/kf00-aqua-glass-v22-clean-home",
+      "head": "557aefec61c6e4278fd84639789a9ef4e3be4055",
+      "ahead": 0,
+      "behind": 160,
+      "last_commit_at": "2026-12-16T13:45:05+08:00",
+      "last_subject": "fix(kf00): R2-01B adopt RuntimeShader.setInputBuffer for 16 raw optical maps (bindRaw, explicit failure policy)",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，由 PR #4 合入"
+    },
+    {
+      "branch": "codex/kf00-aqua-glass-v22-r3-final-closure",
+      "head": "52a0ab29a6d11091ca73f3d569fbfbc372310bec",
+      "ahead": 8,
+      "behind": 4,
+      "last_commit_at": "2026-12-17T12:04:02+08:00",
+      "last_subject": "ci(kf00): use preinstalled Android SDK packages (setup-android deprecated tools failure)",
+      "classification": "INHERITED_BY_OTHER_BRANCH",
+      "rationale": "全部 8 个提交被 codex/kf00-visual-diagnostics-v1 继承（merge-base --is-ancestor 已验证），不重复合并"
+    },
+    {
+      "branch": "codex/kf00-photo-fusion-rn-v1",
+      "head": "fa67c41b491ed97e6e71353a5bfad885cce87c31",
+      "ahead": 0,
+      "behind": 177,
+      "last_commit_at": "2026-12-16T00:33:08+08:00",
+      "last_subject": "KF00 V2.2: fill when 80% of the fish body survives the window",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，由 PR #3 合入"
+    },
+    {
+      "branch": "codex/kf00-v2.1-visual-quality-b-v1",
+      "head": "6367a5a9a9abe1632691704992987ced3927c69f",
+      "ahead": 0,
+      "behind": 184,
+      "last_commit_at": "2026-12-15T13:35:50+08:00",
+      "last_subject": "fix(kf00-r2.6): D1 small-screen budget, D2 exact pager track, single scroll policy",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，由 PR #2 合入"
+    },
+    {
+      "branch": "codex/kf00-visual-diagnostics-v1",
+      "head": "37b0b0502a4a196043317bbe2c3ad11e8433d5a6",
+      "ahead": 9,
+      "behind": 4,
+      "last_commit_at": "2026-12-17T16:50:09+08:00",
+      "last_subject": "feat(diagnostics): on-device AGSL visual evidence pipeline",
+      "classification": "MERGE_REQUIRED",
+      "rationale": "KF00 R3+Visual Diagnostics，9 ahead；R3 8 commits 为其祖先，仅合并一次"
+    },
+    {
+      "branch": "codex/magictouch-handoff",
+      "head": "c88987032e754cc7bbd7e3df71406b8e8e8d003c",
+      "ahead": 0,
+      "behind": 181,
+      "last_commit_at": "2026-12-16T09:05:06+00:00",
+      "last_subject": "fix(waterworld): restore textures and unblock result recovery",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，全部提交已在 Main 历史"
+    },
+    {
+      "branch": "codex/r1-2-runtime-parity",
+      "head": "b1535990764f91339edeab2a91648310fee2fb74",
+      "ahead": 0,
+      "behind": 255,
+      "last_commit_at": "2026-12-12T23:33:09+00:00",
+      "last_subject": "Refresh Android parity reference from iOS 9453bbf",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，全部提交已在 Main 历史"
+    },
+    {
+      "branch": "codex/yujian-orb-v21-final",
+      "head": "fc74eeeff2a796e16512ca4a41b0c3f7039c5af9",
+      "ahead": 29,
+      "behind": 0,
+      "last_commit_at": "2026-12-17T08:53:31+00:00",
+      "last_subject": "Expose verified build-only APK body provenance",
+      "classification": "MERGE_REQUIRED",
+      "rationale": "Orb V2.1 生产识鱼架构，29 commits ahead / 0 behind；已作为第一阶段合入整合分支"
+    },
+    {
+      "branch": "docs/recognition-flow-contracts-v1",
+      "head": "dd4a76566b74ed01ac630177646e92121e429ec5",
+      "ahead": 0,
+      "behind": 227,
+      "last_commit_at": "2026-12-13T14:28:04+08:00",
+      "last_subject": "docs(design): anchor KF03 motion design to KF02 master",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，由 PR #1 合入"
+    },
+    {
+      "branch": "integration/magictouch-v15-kf00-aquaglass",
+      "head": "001d9fa069958aa83498fa72922d62effc5731b4",
+      "ahead": 0,
+      "behind": 130,
+      "last_commit_at": "2026-12-16T18:15:56+08:00",
+      "last_subject": "docs(integration): delivery report for efa44b9 — APK sha ff9a8d81, CI run 49755294154 build success, android-runtime attribution (KF00 legacy androidTest debt)",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，全部提交已在 Main 历史"
+    },
+    {
+      "branch": "integration/main-unified-v1",
+      "head": "8cf923d3fc85592973a6fbc2298a7c17a855cdcd",
+      "ahead": 0,
+      "behind": 7,
+      "last_commit_at": "2026-12-16T09:09:52+00:00",
+      "last_subject": "chore(control-plane): checkpoint latest WaterWorld source",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，8cf923d 已通过 PR #5 进入 Main"
+    },
+    {
+      "branch": "main",
+      "head": "d6c7a79e117805e680fc9483c9612f1dfd281437",
+      "ahead": 0,
+      "behind": 0,
+      "last_commit_at": "2026-12-16T16:39:05+00:00",
+      "last_subject": "chore(state): checkpoint exact Main base policy",
+      "classification": "CANONICAL",
+      "rationale": "正式生产基线"
+    },
+    {
+      "branch": "ui/kf00-aqua-glass-v22-r3",
+      "head": "5f01f0ee94c611ccc83e037f6f0e2a8ea7c3e756",
+      "ahead": 0,
+      "behind": 4,
+      "last_commit_at": "2026-12-16T11:06:17+00:00",
+      "last_subject": "chore: checkpoint Main consolidation evidence",
+      "classification": "ALREADY_IN_MAIN",
+      "rationale": "ahead=0，5f01f0e 已是 Main 历史（上一版统一 Main）"
+    }
+  ]
+}
