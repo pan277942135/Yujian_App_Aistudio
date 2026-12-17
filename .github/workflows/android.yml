@@ -1391,15 +1391,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up JDK 17 for self-hosted recognition-ui module instrumentation
-        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
+      - name: Set up JDK 17 for self-hosted owning-module instrumentation
+        if: ${{ (matrix.gate == 'normal-home-v1' || matrix.gate == 'recognition-frozen') && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 9.3.1 for recognition-ui module instrumentation
-        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+      - name: Set up Gradle 9.3.1 for owning-module instrumentation
+        if: ${{ (matrix.gate == 'normal-home-v1' || matrix.gate == 'recognition-frozen') && matrix.required == true }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
@@ -1719,6 +1719,13 @@ jobs:
           printf 'FISH_PHOTO_RENDERER_EVIDENCE_SOURCE=%s\n' "$crop_evidence_source" \
             | tee -a "$module_output/module-test-provenance.txt"
 
+      - name: Run recognition runtime tests in their owning modules
+        id: recognition_module_tests
+        if: ${{ matrix.gate == 'recognition-frozen' && matrix.required == true }}
+        continue-on-error: true
+        shell: bash
+        run: bash scripts/android_runtime/run_recognition_module_tests.sh evidence/runtime/recognition-frozen/module-tests
+
       - name: Run unified Android Runtime Harness
         id: runtime_gate
         if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
@@ -1786,6 +1793,18 @@ jobs:
             -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
             -o -name 'runtime_timings.log' \) | sort)
 
+      - name: Print recognition module instrumentation failures
+        if: ${{ always() && matrix.gate == 'recognition-frozen' && steps.recognition_module_tests.outcome == 'failure' }}
+        shell: bash
+        run: |
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "OWNING_MODULE_TEST_LOG_BEGIN file=$file"
+            if [[ "$file" == *.json ]]; then cat "$file"; else tail -n 100 "$file"; fi
+            echo "OWNING_MODULE_TEST_LOG_END file=$file"
+          done < <(find evidence/runtime/recognition-frozen/module-tests -type f \
+            \( -name '*.log' -o -name 'test-results.json' \) | sort)
+
       - name: Emit KF00 visual review thumbnail
         if: ${{ always() && matrix.gate == 'gemini-home-v2' }}
         shell: bash
@@ -1840,6 +1859,11 @@ jobs:
           if [[ "$classification" != "PASS" ]]; then
             printf '::error title=Android runtime gate failure::gate=%s classification=%s diagnostic=%s\n' \
               "${{ matrix.gate }}" "$classification" "$diagnostic"
+          fi
+          if [[ "${{ matrix.gate }}" == "recognition-frozen" && \
+                "${{ steps.recognition_module_tests.outcome }}" != "success" ]]; then
+            echo '::error title=Recognition module instrumentation failure::one or more tests failed in application-core or recognition-ui'
+            exit 1
           fi
           if [[ "${{ steps.runtime_gate.outcome }}" != "success" || "$classification" != "PASS" ]]; then
             echo "Runtime gate failed: classification=$classification action_outcome=${{ steps.runtime_gate.outcome }}"
