@@ -63,3 +63,21 @@ Maleoon 935/GLES3.2 下：Orb 首帧与 11 render pass、82 GPU 捕获/Atlas 实
 ## F. 结论
 
 当前为 **R1 阶段 1–3 + 基线软件安全网 + Round01 静态根因细化** 的可复核检查点；十二项 P0/P1 的**生产代码修复与模拟器/真机闭环尚未完成**，因此不满足合同第 33–35 节，不能交付“最终 APK/CI PASS/Evidence 完整”的终态结论。后续按 D 节进入实现与实测轮次。
+
+---
+
+## G. 2026-12-17 晚增量（P0 启动补充合同 + P0-08 地基）
+
+提交：`03f9a84`（启动注册表+并行调度）、`25312be`（所有权策略+冷启动证据）；均已推送 `db/yujian-r1-production-closure`。
+
+| 新增项 | 状态 | 证据 |
+|---|---|---|
+| P0-STARTUP §06 全局 READY 注册表（11 门禁、版本/耗时/proof、反伪造） | DONE（框架与已接源） | `EngineStartupRegistry.kt` + 8 单测通过 |
+| P0-STARTUP §01–02 模型/CPU 资源启动即并行单飞 | DONE（调度层） | `YujianApplication.kt` 删除 MT→Pipeline 串行等待；冷启动实测 DETECTOR/CLASSIFIER/MAGICTOUCH 同窗口预热，MT 单实例，APP onCreate 166ms |
+| 冷启动测试 A/B | PARTIAL（软件模拟器，含负面预警） | `DB_R1_BASELINE_EVIDENCE/cold-start/`：Pipeline total 10653ms、MT warmUp 8889ms/SHA；首页渲染、无 app FATAL/ANR，但出现 `system_app_anr`（SystemUI），证明需有界并发+华为实测 |
+| GPU 三门禁/GL 线程预热、WaterWorld CPU 完成回调、SCENE/Result/Evidence 回执 | NOT-STARTED | 注册表保持 NOT_REQUESTED/LOADING，未伪造 READY |
+| 启动测试 C–F（不重复初始化/连续识别/后台 GL 恢复/内存首帧） | NOT-STARTED | 需设备自动化与 Profile |
+| P0-08 单一所有权策略 | PARTIAL（纯逻辑+10 单测，未翻转线上 Compose/导航门禁） | `ResultOwnershipPolicy.kt`；线上接线需插桩全流程验证，避免 Result 软锁 |
+| 全量单测 + HEAD 绑定 APK | 进行中/以构建日志与 APK_PROVENANCE 为准 | `logs/full-test-apk-25312be.log` |
+
+**仍未满足目标判定的硬缺口**：P0-01~07/09/10 生产修复、P1-11/12、四轮模拟器与 16 场景、6s E2E、26KF、Result 保存重读重启、测试 C–F、CI 全绿、最终 clean APK 与完整 Evidence ZIP、华为 CMS-AL20 验收。当前 APK 为**检查点包而非合同最终唯一 APK**。
