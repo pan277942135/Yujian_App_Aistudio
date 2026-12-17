@@ -14,10 +14,17 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MaskGeometryMetadataTest {
     @Test fun actualRoiAndModelGridRoundTrip() {
-        val modelToPhoto = Matrix().apply { setScale(4f / 0.8f, 4f / 0.8f) }
+        val roiPixels = Rect(240, 100, 900, 600)
+        val modelToPhoto = Matrix().apply {
+            setValues(floatArrayOf(
+                roiPixels.width() / 256f, 0f, roiPixels.left.toFloat(),
+                0f, roiPixels.height() / 256f, roiPixels.top.toFloat(),
+                0f, 0f, 1f,
+            ))
+        }
         val geometry = MaskGeometryMetadata(
             sessionId = "session", attemptId = "attempt", imageId = "image", photoSha256 = "sha",
-            canonicalWidth = 1280, canonicalHeight = 720, roiPx = Rect(240, 100, 900, 600),
+            canonicalWidth = 1280, canonicalHeight = 720, roiPx = roiPixels,
             modelInputSize = 1024, resizedWidth = 1024, resizedHeight = 576,
             padLeft = 0, padTop = 0, padRight = 0, padBottom = 448,
             maskGridWidth = 256, maskGridHeight = 256, modelToPhotoTransform = modelToPhoto,
@@ -27,10 +34,10 @@ class MaskGeometryMetadataTest {
         assertTrue(geometry.matches("session", "attempt", "image", "sha", 1280, 720))
         assertFalse(geometry.matches("old-session", "attempt", "image", "sha", 1280, 720))
         assertFalse(geometry.matches("session", "attempt", "image", "other-sha", 1280, 720))
-        val roi = geometry.normalizedRoi()
-        assertEquals(240f / 1280, roi.x1, 0.00001f)
-        assertEquals(600f / 720, roi.y2, 0.00001f)
-        val photoPoint = floatArrayOf(48f, 20f)
+        val normalizedRoi = geometry.normalizedRoi()
+        assertEquals(240f / 1280, normalizedRoi.x1, 0.00001f)
+        assertEquals(600f / 720, normalizedRoi.y2, 0.00001f)
+        val photoPoint = floatArrayOf(0f, 0f)
         modelToPhoto.mapPoints(photoPoint)
         assertEquals(240f, photoPoint[0], 0.0001f)
         assertEquals(100f, photoPoint[1], 0.0001f)
