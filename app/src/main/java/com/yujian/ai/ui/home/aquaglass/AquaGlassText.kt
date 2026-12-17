@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -203,5 +205,66 @@ private fun rememberTextMeasurement(
 
 /** Small helper so call sites can pass a sp size that came from the contract, not a magic number. */
 internal fun TextStyle.withSize(size: TextUnit): TextStyle = copy(fontSize = size)
+
+/**
+ * R3-02: measures the real production strings with the same `TextMeasurer` and the same style /
+ * width constraints the drawing pass uses, then reports dp values to the layout solver.
+ *
+ * This is the "real measurement" input the contract requires: every value below comes from an
+ * actual text layout at the real fontScale, never from a nominal line-height constant. The solver
+ * consumes it to size the capture block, the statistics block and the album row, so a 1.3x or 2.0x
+ * font scale can no longer overflow a container solved at 1.0x.
+ */
+internal fun measureAquaGlassTextMetrics(
+    measurer: TextMeasurer,
+    density: androidx.compose.ui.unit.Density,
+    viewportWidthDp: Float,
+    ctaLabelText: String = AquaGlassReference.CTA_LABEL,
+    statNumberText: String = "999",
+    statLabelText: String = AquaGlassReference.STAT_LABEL_CATCHES,
+    albumTitleText: String = AquaGlassReference.ALBUM_TITLE,
+    allEntryText: String = AquaGlassReference.ALBUM_ALL_LABEL + AquaGlassReference.CHEVRON,
+    panelTexts: List<Pair<String, TextStyle>> = emptyList(),
+    panelTextWidthDp: Float = 0f,
+): AquaGlassTextMetrics {
+    fun layoutOf(text: String, style: TextStyle, widthDp: Float?): TextLayoutResult {
+        val widthPx = widthDp?.takeIf { it > 0f }?.let { with(density) { it.dp.roundToPx() }.coerceAtLeast(1) }
+        return measurer.measure(
+            text = AnnotatedString(text),
+            style = style,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            constraints = if (widthPx != null) {
+                Constraints(minWidth = widthPx, maxWidth = widthPx)
+            } else {
+                Constraints()
+            },
+        )
+    }
+    fun Float.toDpValue(): Float = with(density) { this@toDpValue.toDp().value }
+
+    val cta = layoutOf(ctaLabelText, AquaGlassType.ctaLabel, null)
+    val statNumber = layoutOf(statNumberText, AquaGlassType.statNumber, null)
+    val statLabel = layoutOf(statLabelText, AquaGlassType.statLabel, null)
+    val albumTitle = layoutOf(albumTitleText, AquaGlassType.albumTitle, null)
+    val allEntry = layoutOf(allEntryText, AquaGlassType.albumAll, null)
+    val panelHeights = panelTexts.map { (text, style) ->
+        layoutOf(text, style, panelTextWidthDp.takeIf { it > 0f }).size.height.toFloat().toDpValue()
+    }
+    return AquaGlassTextMetrics(
+        ctaLabelAscentDp = cta.firstBaseline.toDpValue(),
+        ctaLabelDescentDp = (cta.size.height - cta.lastBaseline).toDpValue(),
+        statNumberAscentDp = statNumber.firstBaseline.toDpValue(),
+        statNumberDescentDp = (statNumber.size.height - statNumber.lastBaseline).toDpValue(),
+        statLabelAscentDp = statLabel.firstBaseline.toDpValue(),
+        statLabelDescentDp = (statLabel.size.height - statLabel.lastBaseline).toDpValue(),
+        albumTitleAscentDp = albumTitle.firstBaseline.toDpValue(),
+        albumTitleDescentDp = (albumTitle.size.height - albumTitle.lastBaseline).toDpValue(),
+        allEntryAscentDp = allEntry.firstBaseline.toDpValue(),
+        allEntryDescentDp = (allEntry.size.height - allEntry.lastBaseline).toDpValue(),
+        panelTextHeightsDp = panelHeights,
+        source = "measured:${viewportWidthDp}",
+    )
+}
 
 private fun Modifier.aquaGlassTag(tag: String): Modifier = this.testTag(tag)

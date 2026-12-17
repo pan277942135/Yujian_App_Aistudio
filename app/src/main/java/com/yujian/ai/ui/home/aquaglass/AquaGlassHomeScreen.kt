@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalContext
+import com.yujian.ai.visualdiagnostics.VisualDiagnostics
+import com.yujian.ai.visualdiagnostics.VisualDiagnosticsFab
+import com.yujian.ai.visualdiagnostics.findActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -150,12 +155,31 @@ internal fun AquaGlassHomeContent(
             statistics = statistics,
         )
     }
-    val selection = remember(recentCatches, coverage, statistics) {
-        selectHomeAchievements(
+    // R3 FINAL FIX2 P0-01: cards are the real record stream, not achievement winners. Pager,
+    // dots, selected index and detail navigation all read this one selection.
+    val cardSequence = remember(recentCatches, coverage, statistics) {
+        buildHomeCardSelection(
             catches = recentCatches,
             coverage = coverage,
             statistics = statistics,
         )
+    }
+    val selection = cardSequence.selection
+    androidx.compose.runtime.SideEffect {
+        android.util.Log.i("KF00HomeCards", cardSequence.audit.toLogLine())
+    }
+
+    // VisualDiagnostics: register the read-only background probe and arm T1/T2 sampling.
+    // DisposableEffect only wires diagnostics; it never changes home layout or data flow.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val probe = AquaBackgroundDiagnosticProbe()
+        com.yujian.ai.visualdiagnostics.VisualDiagnostics.registerBackgroundProbe(probe)
+        onDispose {
+            com.yujian.ai.visualdiagnostics.VisualDiagnostics.unregisterBackgroundProbe(probe)
+        }
+    }
+    LaunchedEffect(Unit) {
+        com.yujian.ai.visualdiagnostics.VisualDiagnostics.onHomeFirstDisplay()
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF0B4E5C))) {
@@ -184,7 +208,17 @@ internal fun AquaGlassHomeContent(
                 cardAspect = AquaGlassReference.HERO_RATIO,
             )
         }
-        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, inherited) {
+        // R3-02: the production layout consumes *measured* text sizes at the real fontScale. Same
+        // TextMeasurer instance as the drawing pass, so measurement and paint cannot disagree.
+        val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 32)
+        val textMetrics = remember(viewportWidthDp, density.fontScale, density.density, textMeasurer) {
+            measureAquaGlassTextMetrics(
+                measurer = textMeasurer,
+                density = density,
+                viewportWidthDp = viewportWidthDp,
+            )
+        }
+        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, inherited, textMetrics) {
             solveAquaGlassLayout(
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
@@ -195,9 +229,24 @@ internal fun AquaGlassHomeContent(
                     verticalInsets.calculateLeftPadding(layoutDirection).value,
                     verticalInsets.calculateRightPadding(layoutDirection).value,
                 ),
-                inheritedHeroWidthDp = inherited.cardWidthDp,
+                // R3-09: the frozen hero occupies 65.99% of the viewport width (HERO_WIDTH_FRACTION).
+                // The shared card solver additionally enforces a track/peek model that the frozen
+                // master itself overflows, so on a 365.7dp viewport it returns a card as narrow as
+                // 0.57W. Inheriting that value shrank the hero by 13.4% and opened a 40dp hole above
+                // the pager. Only a solved width that actually reaches the frozen fraction may
+                // override the frozen geometry; anything narrower falls back to the frozen solve.
+                inheritedHeroWidthDp = inherited.cardWidthDp.takeIf {
+                    it >= viewportWidthDp * AquaGlassReference.HERO_WIDTH_FRACTION - 0.5f
+                },
                 inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
+                textMetrics = textMetrics,
             )
+        }
+        LaunchedEffect(layout.geometryEvidence?.geometryVersion) {
+            layout.geometryEvidence?.let { evidence ->
+                AquaGlassMetrics.recordGeometry(evidence)
+                AquaGlassEvidenceLog.recordGeometry(evidence)
+            }
         }
         AquaGlassBackdrop(
             maps = maps,
@@ -241,6 +290,18 @@ internal fun AquaGlassHomeContent(
             }
         } else {
             Box(Modifier.fillMaxSize()) { content() }
+        }
+
+        // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
+        // 96dp bottom clearance keeps it clear of the central capture orb.
+        val diagActivity = LocalContext.current.findActivity()
+        if (diagActivity != null) {
+            VisualDiagnosticsFab(
+                activity = diagActivity,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 96.dp),
+            )
         }
     }
 }
@@ -382,6 +443,11 @@ private fun AquaGlassAnchoredContent(
             .size(12.dp)
             .testTag("aqua-home-album-chevron"),
         contentScale = ContentScale.Fit,
+        // R3 FINAL FIX2 P1-04: the shared vector ships near-white for the old home; on Aqua Glass
+        // it is tinted to the same deep teal as the "全部" label (shared asset stays untouched).
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+            AquaGlassReference.ALBUM_ALL_COLOR,
+        ),
     )
     Box(
         modifier = Modifier
@@ -598,7 +664,9 @@ private fun AquaGlassBackdrop(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram
         ) {
-            runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }.getOrNull()
+            runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }
+                .onFailure { AquaBackgroundDiagnosticHub.onCompileFailure(it) }
+                .getOrNull()
         } else {
             null
         }
@@ -634,6 +702,9 @@ private fun AquaGlassBackdrop(
         }
         if (!backgroundBound) {
             if (cleanPlate != null) {
+                AquaBackgroundDiagnosticHub.onCleanPlateFallback(
+                    "shader/configure/draw unavailable; drawing frozen clean plate",
+                )
                 drawImage(
                     image = cleanPlate,
                     srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
@@ -642,6 +713,9 @@ private fun AquaGlassBackdrop(
                     dstSize = androidx.compose.ui.unit.IntSize(viewport.width.toInt(), viewport.height.toInt()),
                 )
             } else {
+                AquaBackgroundDiagnosticHub.onGradientFallback(
+                    "clean plate missing; drawing code gradient",
+                )
                 drawRect(
                     brush = Brush.verticalGradient(
                         listOf(Color(0xFF9EE6EA), Color(0xFF6FD3DD), Color(0xFF2FA4B6)),

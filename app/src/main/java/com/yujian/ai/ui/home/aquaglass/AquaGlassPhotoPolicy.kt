@@ -41,14 +41,18 @@ internal data class AquaGlassPhotoDecision(
     val coverageMedia: Float,
     /** Share of the trusted fish body that survives the chosen window; null without a bbox. */
     val subjectRetention: Float?,
-    /** Share of the whole fish body box hidden under the wave panel; telemetry, null without a box. */
+    /**
+     * Share of the **complete trusted subject box** (head, body, fins and tail included) hidden
+     * under the wave panel. R3 FINAL FIX2 P0-02 removed the old "inset 20% per side / judge only
+     * the central 60%" heuristic: edge body parts are protected too. This is both the telemetry
+     * and the 0.12 gate metric. Null without a trusted box.
+     */
     val panelOcclusion: Float?,
     /**
-     * Share of the fish **core** (the middle 60% of the body box, i.e. body rather than fin/tail
-     * tips) hidden under the wave panel. This is the number the 0.12 gate is applied to, because the
-     * contract forbids hiding *key parts* while accepting a fin tip behind the panel.
+     * Post-composition expected occlusion after translate/scale avoidance. Null when no trusted
+     * box. The pre-composition [panelOcclusion] remains available as the raw gate input.
      */
-    val panelCoreOcclusion: Float?,
+    val panelOcclusionAfterAvoidance: Float? = panelOcclusion,
     val plan: FishPhotoCropPlan?,
     val reason: String,
     /** R2-06A immutable production plan; renderer executes this verbatim. */
@@ -61,11 +65,11 @@ internal data class AquaGlassPhotoDecision(
      * evidence can prove the production render used *this* plan and not a second solver.
      */
     val planId: String
-        get() = "plan:${mode.name.lowercase()}:cov=%.3f:ret=%s:occ=%s:core=%s:%s".format(
+        get() = "plan:${mode.name.lowercase()}:cov=%.3f:ret=%s:occ=%s:occAfter=%s:%s".format(
             coverageCard,
             subjectRetention?.let { "%.3f".format(it) } ?: "none",
             panelOcclusion?.let { "%.3f".format(it) } ?: "none",
-            panelCoreOcclusion?.let { "%.3f".format(it) } ?: "none",
+            panelOcclusionAfterAvoidance?.let { "%.3f".format(it) } ?: "none",
             reason,
         )
 }
@@ -96,7 +100,7 @@ internal fun decideAquaGlassPhoto(
             coverageMedia = 0f,
             subjectRetention = null,
             panelOcclusion = null,
-            panelCoreOcclusion = null,
+            panelOcclusionAfterAvoidance = null,
             plan = null,
             reason = "NO_GEOMETRY",
             renderPlan = null,
@@ -133,62 +137,77 @@ internal fun decideAquaGlassPhoto(
         subjectRetentionThreshold = subjectRetentionThreshold,
     )
     val retention = plan.subjectRetention.takeIf { plan.orientedBoundingBox != null }
+    // R3 FINAL FIX2 P0-02: the gate uses the COMPLETE trusted subject box. The previous
+    // "inset 20% per side, judge only the central 60%" marker could miss the head, tail and fin
+    // edges that the device screenshots showed being cut/hidden.
     val occlusion = panelOcclusionShare(
         plan = plan,
         mediaWidthDp = mediaW,
         mediaHeightDp = mediaH,
         photoInsetDp = photoInsetDp,
         panelRectCardDp = panelRectCardDp,
-        sourceWidthPx = sourceWidthPx,
-        sourceHeightPx = sourceHeightPx,
-    )
-    // R2-06B: no 0.6 "core" heuristic. The protection box is the trusted subject box itself
-    // (conservative when no keypoints are annotated).
-    val coreOcclusion = panelOcclusionShare(
-        plan = plan,
-        mediaWidthDp = mediaW,
-        mediaHeightDp = mediaH,
-        photoInsetDp = photoInsetDp,
-        panelRectCardDp = panelRectCardDp,
-        coreFraction = 1f - 2f * KEY_PART_TIP_INSET_FRACTION,
+        coreFraction = 1f,
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
     )
 
     val hasTrustedSubject = boundingBox != null && !subjectAmbiguous
-    // Key-part gate: the body core may not disappear behind the panel; fin/tail tips may.
-    val occlusionOk = coreOcclusion == null || coreOcclusion <= panelOcclusionLimit
+    val occlusionOk = occlusion == null || occlusion <= panelOcclusionLimit
     val retentionOk = retention != null && retention >= subjectRetentionThreshold
 
-    val mode = when {
-        // No trusted subject: the contract forbids forcing a fill we cannot prove safe.
-        !hasTrustedSubject -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-        // Trusted subject pushed mostly behind the wave panel is never an accepted fill.
-        !occlusionOk -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-        // Coverage >= 80% of the full card: attempt a 100% safe fill (subject must survive).
-        coverageCard >= coverageThreshold && plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL &&
-            retentionOk -> AquaGlassPhotoMode.FULL_BLEED
-        // Coverage < 80%: keep the subject-first maximum safe scale instead of forcing a fill.
-        else -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
-    }
+    val mode = aquaGlassFillGate(
+        coverageCard = coverageCard,
+        coverageThreshold = coverageThreshold,
+        hasTrustedSubject = hasTrustedSubject,
+        occlusionOk = occlusionOk,
+        retentionOk = retentionOk,
+        safeFillPlanned = plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL,
+    )
     val reason = when {
         mode == AquaGlassPhotoMode.FULL_BLEED -> "COVERAGE_${"%.3f".format(coverageCard)}_SAFE_FILL"
         !hasTrustedSubject && subjectAmbiguous -> "SUBJECT_AMBIGUOUS_FIT"
         !hasTrustedSubject -> "NO_TRUSTED_SUBJECT_FIT"
-        !occlusionOk -> "PANEL_CORE_OCCLUSION_${"%.3f".format(coreOcclusion ?: 0f)}"
+        !occlusionOk -> "PANEL_SUBJECT_OCCLUSION_${"%.3f".format(occlusion ?: 0f)}"
         retention != null && !retentionOk -> "SUBJECT_RETENTION_BELOW_${"%.2f".format(subjectRetentionThreshold)}"
         coverageCard < coverageThreshold -> "COVERAGE_BELOW_${"%.2f".format(coverageThreshold)}"
         else -> plan.fallbackReason.name
     }
-    val crop = plan.cropRect
+
+    // P0-02: a rejected fill must not inherit the planner's fill crop window (that is how a fish
+    // stayed truncated after the veto). On every non-fill path the crop is reset to the complete
+    // EXIF-oriented source and the panel-avoidance solver translates first, scales only if needed.
+    val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
+    val avoidance = if (fillAccepted) {
+        AquaGlassContainAvoidance.Identity
+    } else {
+        aquaGlassContainAvoidance(
+            mediaLeftDp = photoInsetDp,
+            mediaTopDp = photoInsetDp,
+            mediaWidthDp = mediaW,
+            mediaHeightDp = mediaH,
+            sourceWidthPx = sourceWidthPx,
+            sourceHeightPx = sourceHeightPx,
+            subjectBoxPx = plan.orientedBoundingBox?.takeIf { hasTrustedSubject },
+            panelRectCardDp = panelRectCardDp,
+        )
+    }
+
+    val fillCrop = if (fillAccepted) plan.cropRect else null
+    val cropW = fillCrop?.width?.takeIf { it > 0f } ?: sourceWidthPx.toFloat()
+    val cropH = fillCrop?.height?.takeIf { it > 0f } ?: sourceHeightPx.toFloat()
+    val baseScaleDpPerPx = if (fillAccepted && fillCrop != null) {
+        maxOf(mediaW / cropW, mediaH / cropH)
+    } else {
+        minOf(mediaW / sourceWidthPx.toFloat(), mediaH / sourceHeightPx.toFloat())
+    }
     val renderPlan = AquaGlassRenderPlan(
         sourceKey = "src:${sourceWidthPx}x$sourceHeightPx",
         sourceVersion = "exif-corrected-v1",
         exifRotationDeg = 0,
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
-        subjectBox = boundingBox?.takeIf { hasTrustedSubject }?.let {
-            AquaGlassBox(it.box.x1, it.box.y1, it.box.x2, it.box.y2)
+        subjectBox = plan.orientedBoundingBox?.let {
+            AquaGlassBox(it.left, it.top, it.right, it.bottom)
         },
         subjectShareOfCard = retention,
         cardWidthDp = cardWidthDp,
@@ -198,14 +217,15 @@ internal fun decideAquaGlassPhoto(
         mediaTopDp = photoInsetDp,
         mediaWidthDp = mediaW,
         mediaHeightDp = mediaH,
-        cropLeftPx = crop?.left ?: 0f,
-        cropTopPx = crop?.top ?: 0f,
-        cropWidthPx = crop?.width ?: sourceWidthPx.toFloat(),
-        cropHeightPx = crop?.height ?: sourceHeightPx.toFloat(),
+        cropLeftPx = fillCrop?.left ?: 0f,
+        cropTopPx = fillCrop?.top ?: 0f,
+        cropWidthPx = cropW,
+        cropHeightPx = cropH,
         fillMode = mode.name,
-        scale = if (crop != null && crop.width > 0f) maxOf(mediaW / crop.width, mediaH / crop.height) else 1f,
-        offsetXDp = 0f,
-        offsetYDp = 0f,
+        scale = baseScaleDpPerPx,
+        offsetXDp = avoidance.offsetXDp,
+        offsetYDp = avoidance.offsetYDp,
+        fitScaleFactor = avoidance.scaleFactor,
         photoInsetDp = photoInsetDp,
         density = 0f,
         panelLeftDp = panelRectCardDp.left,
@@ -213,7 +233,11 @@ internal fun decideAquaGlassPhoto(
         panelWidthDp = panelRectCardDp.width,
         panelHeightDp = panelRectCardDp.height,
         assetVersion = AquaGlassReference.FROZEN_PACK_SHA256,
-        reason = reason,
+        reason = reason + if (!fillAccepted && avoidance.engaged) {
+            "|AVOID:${if (avoidance.scaledToFit) "SCALE" else "TRANSLATE"}"
+        } else {
+            ""
+        },
     )
     return AquaGlassPhotoDecision(
         mode = mode,
@@ -221,7 +245,7 @@ internal fun decideAquaGlassPhoto(
         coverageMedia = mediaFit,
         subjectRetention = retention,
         panelOcclusion = occlusion,
-        panelCoreOcclusion = coreOcclusion,
+        panelOcclusionAfterAvoidance = avoidance.occlusionAfter ?: occlusion,
         plan = plan,
         reason = reason,
         renderPlan = renderPlan,
@@ -357,13 +381,185 @@ internal fun panelOcclusionShare(
  * not covered by the wave panel; the photo itself runs underneath the panel. Kept as telemetry so
  * the report can state both readings instead of silently redefining the contract.
  */
-/**
- * R2-06B: key-part protection. Without trusted head/tail keypoints the protected region is the
- * trusted subject box with the fin/tail tip allowance trimmed from each end along the major axis.
- * It replaces the removed SUBJECT_CORE_FRACTION switch — it is an occlusion *protection* region,
- * never a fill switch; fill still requires coverage >= 0.80 and retention >= 0.80.
- */
-internal const val KEY_PART_TIP_INSET_FRACTION = 0.20f
-
 internal const val HERO_CLEAR_PHOTO_TOP_PX = 652f
 internal const val HERO_CLEAR_PHOTO_BOTTOM_PX = 1193f
+
+/**
+ * R3 FINAL FIX2 P0-02: minimum breathing gap (card dp) between the protected full subject box and
+ * the wave panel / media top edge after avoidance.
+ */
+internal const val PANEL_SUBJECT_GAP_DP = 6f
+
+/** Avoidance may not shrink a photo to a stamp just to satisfy an extreme annotation. */
+internal const val AVOIDANCE_MIN_SCALE_FACTOR = 0.45f
+
+/**
+ * Result of the FIT-path composition solver. The executor centres the (full-source, contained)
+ * photo and then applies [offsetXDp]/[offsetYDp] and [scaleFactor]; no second crop is inferred.
+ */
+internal data class AquaGlassContainAvoidance(
+    val scaleFactor: Float,
+    val offsetXDp: Float,
+    val offsetYDp: Float,
+    val scaledToFit: Boolean,
+    val engaged: Boolean,
+    /** Residual share of the full subject box under the panel after the transform; null = no box. */
+    val occlusionAfter: Float?,
+) {
+    companion object {
+        val Identity = AquaGlassContainAvoidance(
+            scaleFactor = 1f,
+            offsetXDp = 0f,
+            offsetYDp = 0f,
+            scaledToFit = false,
+            engaged = false,
+            occlusionAfter = null,
+        )
+    }
+}
+
+/**
+ * Translate-first / scale-second panel avoidance for a contained (non-filled) photo.
+ *
+ * Coordinates are unified: [subjectBoxPx] is the EXIF-oriented, planner-space subject rect in
+ * source pixels (the same space as the crop and [panelOcclusionShare]); media and panel rects are
+ * card-local dp. The base transform is the ordinary uniform contain fit, exactly matching the
+ * executor. Only when an upward translation cannot clear the panel without pushing the subject's
+ * head out of the media viewport is an extra uniform scale applied. Blur extension remains the
+ * backdrop treatment in the executor; this solver never crops.
+ */
+internal fun aquaGlassContainAvoidance(
+    mediaLeftDp: Float,
+    mediaTopDp: Float,
+    mediaWidthDp: Float,
+    mediaHeightDp: Float,
+    sourceWidthPx: Int,
+    sourceHeightPx: Int,
+    subjectBoxPx: com.yujian.ai.ui.imagery.PhotoCropRect?,
+    panelRectCardDp: AquaGlassBox,
+    gapDp: Float = PANEL_SUBJECT_GAP_DP,
+): AquaGlassContainAvoidance {
+    if (mediaWidthDp <= 0f || mediaHeightDp <= 0f || sourceWidthPx <= 0 || sourceHeightPx <= 0) {
+        return AquaGlassContainAvoidance.Identity
+    }
+    val s0 = minOf(
+        mediaWidthDp / sourceWidthPx.toFloat(),
+        mediaHeightDp / sourceHeightPx.toFloat(),
+    )
+    val basePhotoW = sourceWidthPx * s0
+    val basePhotoH = sourceHeightPx * s0
+    val baseLeft = mediaLeftDp + (mediaWidthDp - basePhotoW) / 2f
+    val baseTop = mediaTopDp + (mediaHeightDp - basePhotoH) / 2f
+
+    if (subjectBoxPx == null || subjectBoxPx.width <= 0f || subjectBoxPx.height <= 0f) {
+        return AquaGlassContainAvoidance.Identity
+    }
+    val subjLeft0 = baseLeft + subjectBoxPx.left * s0
+    val subjTop0 = baseTop + subjectBoxPx.top * s0
+    val subjRight0 = baseLeft + subjectBoxPx.right * s0
+    val subjBottom0 = baseTop + subjectBoxPx.bottom * s0
+
+    // The bottom wave panel only matters where it horizontally overlaps the subject.
+    val horizontalOverlap = minOf(subjRight0, panelRectCardDp.right) -
+        maxOf(subjLeft0, panelRectCardDp.left)
+    if (horizontalOverlap <= 0f || subjBottom0 <= panelRectCardDp.top - gapDp) {
+        return AquaGlassContainAvoidance(
+            scaleFactor = 1f,
+            offsetXDp = 0f,
+            offsetYDp = 0f,
+            scaledToFit = false,
+            engaged = false,
+            occlusionAfter = 0f,
+        )
+    }
+
+    val topLimit = mediaTopDp + gapDp
+    val panelLimitBottom = panelRectCardDp.top - gapDp
+    val overlapDp = subjBottom0 - panelLimitBottom
+
+    // Step 1 — translate up as far as the subject top remaining inside the media viewport allows.
+    val maxUpTranslation = (subjTop0 - topLimit).coerceAtLeast(0f)
+    val translation = minOf(overlapDp, maxUpTranslation)
+    val residualOverlap = overlapDp - translation
+
+    // Step 2 — only if translation cannot solve it, shrink uniformly so the whole subject fits the
+    // clear band between the media top and the wave panel.
+    var factor = 1f
+    var scaled = false
+    if (residualOverlap > 0.5f) {
+        val clearHeight = (panelLimitBottom - topLimit).coerceAtLeast(1f)
+        val clearWidth = (mediaWidthDp - 2f * gapDp).coerceAtLeast(1f)
+        val heightFactor = clearHeight / (subjectBoxPx.height * s0)
+        val widthFactor = clearWidth / (subjectBoxPx.width * s0)
+        factor = minOf(1f, heightFactor, widthFactor)
+            .coerceAtLeast(AVOIDANCE_MIN_SCALE_FACTOR)
+        scaled = factor < 0.999f
+    }
+
+    val scaledPhotoH = basePhotoH * factor
+    val centeredTopAtFactor = mediaTopDp + (mediaHeightDp - scaledPhotoH) / 2f
+    val desiredPhotoTop = if (scaled) {
+        // Prefer resting the subject just above the panel; clamp so its head stays in view.
+        val subjectBottomFromPhotoTop = subjectBoxPx.bottom * s0 * factor
+        val subjectTopFromPhotoTop = subjectBoxPx.top * s0 * factor
+        val bottomAligned = panelLimitBottom - subjectBottomFromPhotoTop
+        val topClamped = topLimit - subjectTopFromPhotoTop
+        maxOf(bottomAligned, topClamped)
+    } else {
+        baseTop - translation
+    }
+    val offsetYDp = desiredPhotoTop - centeredTopAtFactor
+
+    // Residual occlusion under the final transform (uniform scale keeps source-relative geometry).
+    val finalPhotoLeft = mediaLeftDp + (mediaWidthDp - basePhotoW * factor) / 2f
+    val finalSubjLeft = finalPhotoLeft + subjectBoxPx.left * s0 * factor
+    val finalSubjTop = desiredPhotoTop + subjectBoxPx.top * s0 * factor
+    val finalSubjRight = finalPhotoLeft + subjectBoxPx.right * s0 * factor
+    val finalSubjBottom = desiredPhotoTop + subjectBoxPx.bottom * s0 * factor
+    val overlapW = minOf(finalSubjRight, panelRectCardDp.right) -
+        maxOf(finalSubjLeft, panelRectCardDp.left)
+    val overlapH = minOf(finalSubjBottom, panelRectCardDp.bottom) -
+        maxOf(finalSubjTop, panelRectCardDp.top)
+    val subjectArea = (finalSubjRight - finalSubjLeft) * (finalSubjBottom - finalSubjTop)
+    val occlusionAfter = if (overlapW <= 0f || overlapH <= 0f || subjectArea <= 0f) {
+        0f
+    } else {
+        ((overlapW * overlapH) / subjectArea).coerceIn(0f, 1f)
+    }
+
+    return AquaGlassContainAvoidance(
+        scaleFactor = factor,
+        offsetXDp = 0f,
+        offsetYDp = offsetYDp,
+        scaledToFit = scaled,
+        engaged = scaled || kotlin.math.abs(offsetYDp) > 0.5f,
+        occlusionAfter = occlusionAfter,
+    )
+}
+
+/**
+ * R3-03: the single fill decision, extracted so the exact boundary can be tested at 0.799 / 0.800 /
+ * 0.801 with the *production* predicate instead of a re-implementation.
+ *
+ * `coverage >= threshold` is the frozen comparison: 0.800 clears the gate, 0.799 does not. Coverage
+ * alone is never permission to fill — a trusted subject, an acceptable key-part occlusion and a
+ * surviving subject are all required.
+ */
+internal fun aquaGlassFillGate(
+    coverageCard: Float,
+    coverageThreshold: Float,
+    hasTrustedSubject: Boolean,
+    occlusionOk: Boolean,
+    retentionOk: Boolean,
+    safeFillPlanned: Boolean,
+): AquaGlassPhotoMode = when {
+    // No trusted subject: the contract forbids forcing a fill we cannot prove safe.
+    !hasTrustedSubject -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+    // Trusted subject pushed mostly behind the wave panel is never an accepted fill.
+    !occlusionOk -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+    // Coverage >= 80% of the complete rounded card: attempt a 100% safe fill.
+    coverageCard >= coverageThreshold && safeFillPlanned && retentionOk -> AquaGlassPhotoMode.FULL_BLEED
+    // Coverage < 80%: keep the subject-first maximum safe scale instead of forcing a fill.
+    else -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+}
+

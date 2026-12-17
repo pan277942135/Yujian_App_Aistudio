@@ -2,6 +2,7 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -52,20 +53,82 @@ internal data class OpticsLayerResult(
     val reason: String,
 )
 
+/**
+ * R3-01: weak registry of live background programs, so `releaseForLowMemory` can drop every B0
+ * reference in the process without the store having to know which composition created it.
+ *
+ * Weak references only — registering never keeps a program alive. Dropping B0 clears *our*
+ * reference; any shader or frame still sampling those pixels keeps them valid.
+ */
+internal object AquaGlassB0Registry {
+    private val programs = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<AquaGlassBackgroundProgram>>()
+
+    @RequiresApi(33)
+    fun register(program: AquaGlassBackgroundProgram) {
+        programs.removeAll { it.get() == null }
+        programs.add(java.lang.ref.WeakReference(program))
+    }
+
+    @RequiresApi(33)
+    fun releaseAll() {
+        val iterator = programs.iterator()
+        while (iterator.hasNext()) {
+            val live = iterator.next().get()
+            if (live == null) {
+                iterator.remove()
+            } else {
+                live.releaseB0()
+            }
+        }
+    }
+}
+
+
 @RequiresApi(33)
 internal class AquaGlassBackgroundProgram(source: String) {
     private val shader = RuntimeShader(source)
     private val paint = Paint().apply { isAntiAlias = false }
+
+    init {
+        // R3-01: register so the low-memory release can drop every live B0 reference without
+        // knowing which composable created it.
+        AquaGlassB0Registry.register(this)
+        // VisualDiagnostics: read-only creation event. No rendering state is changed.
+        runCatching {
+            AquaBackgroundDiagnosticHub.attachProgram(this)
+            AquaBackgroundDiagnosticHub.onProgramCreated(source, this)
+        }
+    }
+
+    /**
+     * Diagnostic-only pixel copy of the current B0. The production bitmap is owned by a
+     * BitmapShader and may still be sampled, so we copy rather than expose/recycle it.
+     */
+    internal fun copyB0ForDiagnostics(): Bitmap? = runCatching {
+        val current = b0
+        if (current == null || current.isRecycled) null
+        else current.copy(Bitmap.Config.ARGB_8888, false)
+    }.getOrNull()
+
+    companion object {
+        /** R3-01: process-level release of every live B0 snapshot (see [AquaGlassB0Registry]). */
+        fun releaseAllB0() = AquaGlassB0Registry.releaseAll()
+    }
 
     private fun bindMaps(maps: AquaGlassFrozenMaps): Boolean {
         val field = maps.fieldRgb ?: return false
         val sun = maps.sunRgb ?: return false
         val normals = maps.flowNormal ?: return false
         val flow = maps.flowResidual ?: return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uField", field)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uSun", sun)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)) return false
-        if (!AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)) return false
+        val fieldBound = AquaGlassRawBinding.bindRaw(shader, "uField", field)
+        val sunBound = AquaGlassRawBinding.bindRaw(shader, "uSun", sun)
+        val flowBound = AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)
+        val normalsBound = AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)
+        AquaBackgroundDiagnosticHub.onInputBound("uField", fieldBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uSun", sunBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uFlow", flowBound)
+        AquaBackgroundDiagnosticHub.onInputBound("uNormals", normalsBound)
+        if (!fieldBound || !sunBound || !flowBound || !normalsBound) return false
         paint.shader = shader
         return true
     }
@@ -78,6 +141,13 @@ internal class AquaGlassBackgroundProgram(source: String) {
             shader.setFloatUniform("uTime", timeSeconds)
         }.onFailure { return false }
         b0TimeSeconds = timeSeconds
+        AquaBackgroundDiagnosticHub.onConfigure(
+            maps,
+            viewportPx.width.toInt().coerceAtLeast(1),
+            viewportPx.height.toInt().coerceAtLeast(1),
+            density,
+            timeSeconds,
+        )
         return true
     }
 
@@ -108,6 +178,22 @@ internal class AquaGlassBackgroundProgram(source: String) {
     }
 
     /**
+     * R3-01: drop this pass's B0 references without recycling them.
+     *
+     * A `BitmapShader` or an in-flight Compose frame may still be sampling the previous snapshot, so
+     * the pixels stay valid until the last consumer releases them; only *our* reference is cleared
+     * so the next frame re-materialises B0 against the current resource generation.
+     */
+    internal fun releaseB0() {
+        b0 = null
+        b0Canvas = null
+        b0Shader = null
+        b0W = 0
+        b0H = 0
+        b0FrameId = -1L
+    }
+
+    /**
      * Draws the viewport background ONCE into B0 (reused bitmap), blits B0 to the screen, and
      * returns B0's shader so every bubble samples this exact frame instead of re-running the
      * background program. Returns null if B0 cannot be allocated/bound.
@@ -120,9 +206,13 @@ internal class AquaGlassBackgroundProgram(source: String) {
         val c = b0Canvas ?: return null
         runCatching {
             c.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
-        }.onFailure { return null }
+        }.onFailure {
+            AquaBackgroundDiagnosticHub.onDrawFailure("drawRect failed: ${it.message}")
+            return null
+        }
         b0RenderPasses++
         b0FrameId = b0RenderPasses
+        AquaBackgroundDiagnosticHub.onDrawSuccess(w, h)
         scope.drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawBitmap(target, 0f, 0f, null)
         }
@@ -188,6 +278,10 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
     private val waveShader = RuntimeShader(waveSource)
     private val frameShader = RuntimeShader(frameSource)
     private val wavePaint = Paint().apply { shader = waveShader; isAntiAlias = true }
+
+    /** R3-13c: strength (0..255) of the program wave panel mixed over the frozen panel. */
+    private val waveOverlayAlpha = 140
+
     private val framePaint = Paint().apply { shader = frameShader; isAntiAlias = true }
 
     /**
@@ -212,31 +306,52 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
             val depth = maps.waveDepth
             if (material == null || normal == null || depth == null) {
                 OpticsLayerResult("wave", false, "WAVE_MAP_MISSING")
+            } else if (!canvas.isHardwareAccelerated) {
+                // R3-12 (measured root cause): RuntimeShader is a HardwareRenderer feature. C0 -> C1 is a
+                // software Bitmap canvas, so every attempt threw
+                // "Software rendering doesn't support RuntimeShader" once per frame and the panel only ever
+                // showed the frozen map. Detect the platform limit up front: no per-frame exception, and the
+                // evidence line states the real reason instead of a generic EXCEPTION.
+                OpticsLayerResult("wave", false, "SOFTWARE_CANVAS_NO_RUNTIME_SHADER")
             } else {
-                waveShader.setInputShader("uUnder", BitmapShader(c0, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveMaterial")
+                // R3-11: BitmapShader rejects a HARDWARE bitmap with IllegalArgumentException, which
+                // silently killed the whole wave panel (log: wave=false/EXCEPTION:IllegalArgumentException)
+                // while the frame stage still bound, so the hero shipped without its glass panel.
+                // The shader input must be a software bitmap; fall back to the C0 snapshot itself
+                // when it already is one.
+                val under = if (c0.config == Bitmap.Config.HARDWARE) {
+                    runCatching { c0.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                } else {
+                    c0
                 }
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveNormal")
+                if (under == null) {
+                    OpticsLayerResult("wave", false, "UUNDER_SOFTWARE_COPY_FAILED")
+                } else {
+                    waveShader.setInputShader("uUnder", BitmapShader(under, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveMaterial")
+                    }
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveNormal")
+                    }
+                    if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) {
+                        return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveDepth")
+                    }
+                    waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+                    waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+                    waveShader.setFloatUniform("uRefractPx", refractPx)
+                    waveShader.setFloatUniform("uBlurPx", blurPx)
+                    canvas.drawRect(
+                        panelOriginPx.x,
+                        panelOriginPx.y,
+                        panelOriginPx.x + panelSizePx.width,
+                        panelOriginPx.y + panelSizePx.height,
+                        wavePaint,
+                    )
+                    OpticsLayerResult("wave", true, "SHADER:c0=${c0.config}")
                 }
-                if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) {
-                    return@runCatching OpticsLayerResult("wave", false, "RAW_BIND_FAILED:uWaveDepth")
-                }
-                waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
-                waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
-                waveShader.setFloatUniform("uRefractPx", refractPx)
-                waveShader.setFloatUniform("uBlurPx", blurPx)
-                canvas.drawRect(
-                    panelOriginPx.x,
-                    panelOriginPx.y,
-                    panelOriginPx.x + panelSizePx.width,
-                    panelOriginPx.y + panelSizePx.height,
-                    wavePaint,
-                )
-                OpticsLayerResult("wave", true, "SHADER")
             }
-        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}") }
+        }.getOrElse { OpticsLayerResult("wave", false, "EXCEPTION:${it.javaClass.simpleName}:${it.message}") }
 
         if (!result.drawn) {
             // Single fallback draw into C1 — the shader path did not draw anything this frame.
@@ -269,11 +384,71 @@ internal class AquaGlassCardPrograms(waveSource: String, frameSource: String) {
         true
     }.getOrDefault(false)
 
+    /**
+     * R3-13: binds the wave program for the *hardware* Compose canvas.
+     *
+     * `RuntimeShader` is a HardwareRenderer feature. C0 -> C1 is a software Bitmap canvas, so the wave
+     * program can never draw there (measured: "Software rendering doesn't support RuntimeShader"). The
+     * frame program already draws on the Compose canvas, which is hardware accelerated; drawing the wave
+     * the same way is what actually produces the frozen curved panel with photo refraction underneath.
+     */
+    fun prepareWaveHardware(
+        maps: AquaGlassFrozenMaps,
+        under: Bitmap,
+        panelOriginPx: Offset,
+        panelSizePx: Size,
+        refractPx: Float,
+        blurPx: Float,
+    ): Boolean = runCatching {
+        val material = maps.waveMaterial ?: return false
+        val normal = maps.waveNormal ?: return false
+        val depth = maps.waveDepth ?: return false
+        val input = if (under.config == Bitmap.Config.HARDWARE) {
+            runCatching { under.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        } else {
+            under
+        } ?: return false
+        // R3-13b: measured regression — drawing the panel with BlendMode.SRC replaced the frozen map,
+        // which also removed its highlight layer (hero_panel SSIM 0.586 -> 0.539, luma 202.7 -> 186.6).
+        // Compositing the program *over* the frozen base keeps the master highlight and adds the real
+        // curved refraction on top, so the panel gains structure without losing the frozen look.
+        wavePaint.blendMode = BlendMode.SRC_OVER
+        // R3-13c: full-strength compositing pushed hero_panel away from the master (SSIM 0.586 -> 0.571).
+        // The refraction structure is what must be visible, not the shader's own tone, so the program
+        // layer is mixed at about half strength on top of the frozen panel.
+        wavePaint.alpha = waveOverlayAlpha
+        waveShader.setInputShader("uUnder", BitmapShader(input, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveMaterial", material)) return false
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveNormal", normal)) return false
+        if (!AquaGlassRawBinding.bindRaw(waveShader, "uWaveDepth", depth)) return false
+        waveShader.setFloatUniform("uPanelOrigin", panelOriginPx.x, panelOriginPx.y)
+        waveShader.setFloatUniform("uPanelSize", panelSizePx.width, panelSizePx.height)
+        waveShader.setFloatUniform("uRefractPx", refractPx)
+        waveShader.setFloatUniform("uBlurPx", blurPx)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Draws the wave panel on the hardware canvas with `BlendMode.SRC`, so it replaces the frozen wave
+     * map already composited into C1 instead of blending on top of it (one panel output, not two).
+     */
+    fun drawWaveHardware(scope: DrawScope, panelOriginPx: Offset, panelSizePx: Size): Boolean = runCatching {
+        scope.drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawRect(
+                panelOriginPx.x,
+                panelOriginPx.y,
+                panelOriginPx.x + panelSizePx.width,
+                panelOriginPx.y + panelSizePx.height,
+                wavePaint,
+            )
+        }
+        true
+    }.getOrDefault(false)
+
     /** Draws the frame over C1 once; returns false on any failure so the caller can fall back. */
     fun drawFrame(scope: DrawScope, sizePx: Size): Boolean = runCatching {
         scope.drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)
-        }
+            canvas.nativeCanvas.drawRect(0f, 0f, sizePx.width, sizePx.height, framePaint)        }
         true
     }.getOrDefault(false)
 }

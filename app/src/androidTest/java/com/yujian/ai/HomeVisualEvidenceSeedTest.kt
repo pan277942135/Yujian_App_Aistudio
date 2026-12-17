@@ -70,12 +70,21 @@ class HomeVisualEvidenceSeedTest {
         context.assets.open("home_normal/fish_record/sample_recent_catch.jpg").use { input ->
             source.outputStream().use { output -> input.copyTo(output) }
         }
+        // R3-13 V06: the three shared 3:4 photos can never exercise the low-coverage branch (cov is
+        // always 0.929). The 黄颡鱼 record therefore gets a genuine square (1200x1200) catch photo:
+        // filling a 3:4 card with it leaves uncovered glass, which is exactly the V06 condition.
+        val lowCoverageSource = File(context.cacheDir, "kf00-v06-low-coverage.jpg")
+        InstrumentationRegistry.getInstrumentation().context.assets
+            .open("kf00/v06_low_coverage.jpg").use { input ->
+                lowCoverageSource.outputStream().use { output -> input.copyTo(output) }
+            }
         val repository = GuestCatchRepository(context)
         runBlocking {
             fixture.forEach { item ->
                 val timestamp = timestampFormatter.format(captureTime.timeInMillis - TimeUnit.MINUTES.toMillis(item.minutesBefore))
+                val image = if (item.clientRecordId == "nh01-catch-002") lowCoverageSource else source
                 repository.saveCatch(
-                    source,
+                    image,
                     CatchSaveDraft(
                         speciesId = item.speciesId,
                         speciesName = item.speciesName,
@@ -89,6 +98,7 @@ class HomeVisualEvidenceSeedTest {
             }
         }
         source.delete()
+        lowCoverageSource.delete()
 
         val repositoryRecords = runBlocking { repository.listCatches() }
         assertEquals("the running app repository must expose all three seeded catches", 3, repositoryRecords.size)

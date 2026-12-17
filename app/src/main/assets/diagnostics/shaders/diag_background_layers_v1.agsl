@@ -1,0 +1,33 @@
+// DIAGNOSTIC-ONLY staged reconstruction for VisualDiagnostics L0/L1/L2 export.
+// This is NOT the frozen production shader (kf00/ag22/shaders/aqua_glass_v22.agsl).
+// It re-evaluates the same frozen inputs and the same field/sun/fan/flow math with an
+// explicit uStage early return so layer contribution can be inspected on a real GPU/AGSL
+// path. L3 always comes from the materialised production B0, never from this file.
+uniform shader uField;
+uniform shader uSun;
+uniform shader uFlow;
+uniform shader uNormals;
+uniform float2 uViewportPx;
+uniform float uDensity;
+uniform float uTime;
+uniform int uStage;
+float2 sourcePx(float2 uv){return clamp(uv,0.0,1.0)*float2(840.0,1869.0)+0.5;}
+float2 atlasPx(float2 uv,int i){float fi=float(i);float2 tile=float2(fi-3.0*floor(fi/3.0),floor(fi/3.0));return tile*float2(421.0,935.0)+clamp(uv,0.0,1.0)*float2(420.0,934.0)+0.5;}
+float fan(float2 uv,float t){float2 d=float2(1.025-uv.x,uv.y+.035);float a=atan(d.y,d.x);float phase=.055*sin(6.2831853*t/9.5);float f=.5+.5*cos(15.0*(a-.92+phase));float f0=.5+.5*cos(15.0*(a-.92));return (f*f*f-f0*f0*f0)*exp(-length(d)*3.4)*.12;}
+half4 main(float2 p){
+ float2 vp=max(uViewportPx,float2(1.0));float2 uv=clamp(p/vp,0.0,1.0);
+ float3 field=float3(uField.eval(sourcePx(uv)).rgb);
+ if(uStage==0){return half4(field,1.0);}
+ float2 sunShift=float2(3.5*sin(6.2831853*uTime/12.0),2.0*sin(6.2831853*uTime/15.0))*uDensity/vp;
+ float3 c=field+float3(uSun.eval(sourcePx(uv+sunShift)).rgb)*(1.0+.045*sin(6.2831853*uTime/14.0));
+ c+=fan(uv,uTime)*float3(1.0,.94,.74);
+ if(uStage==1){return half4(half3(clamp(c,0.0,1.0)),1.0);}
+ for(int i=0;i<6;i++){
+  float fi=float(i);float3 n=float3(uNormals.eval(atlasPx(uv,i)).rgb);float2 normal=n.rg*2.0-1.0;
+  float phase=fi*.91;float k=.5*(sin(6.2831853*uTime/(9.0+fi*1.4)+phase)-sin(phase));
+  float2 dp=float2(2.6+fi*.28,1.6+fi*.22);
+  float2 q=uv+(normal*.65+float2(.35,-.25))*dp*k*uDensity/vp;
+  c+=(float3(uFlow.eval(atlasPx(q,i)).rgb)*255.0-128.0)/255.0;
+ }
+ return half4(half3(clamp(c,0.0,1.0)),1.0);
+}

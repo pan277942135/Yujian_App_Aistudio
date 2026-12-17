@@ -67,9 +67,16 @@ class AquaGlassLayerAndFallbackContractTest {
         ).readText()
         // Wave plate: exactly one composeWave per miss (it is the only call that writes the panel).
         assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
-        // Frame: prepareFrame is called once on the hit path and once on the miss path; no other
-        // call site may re-apply the frame shader to the same C1.
-        assertEquals(2, Regex("programs\\.prepareFrame\\(").findAll(source).count())
+        // F01: the wave program samples C0 (the pure photo snapshot) on BOTH paths — the cache-hit
+        // path must never feed C1 back into the wave, which is what caused the double refraction.
+        assertEquals(1, Regex("prepareWaveHardware\\(").findAll(source).count())
+        assertTrue(source.contains("prepareWaveHardware(maps, c0Snap"))
+        assertFalse(source.contains("prepareWaveHardware(maps, cached.c1"))
+        // Frame: exactly one call site applies the frame shader (inside bindOptics), reached once per
+        // composed layer — hit path and miss path each call it a single time, never twice for one C1.
+        assertEquals(1, Regex("programs\\.prepareFrame\\(").findAll(source).count())
+        assertEquals(1, Regex("fun bindOptics\\(").findAll(source).count())
+        assertEquals(2, Regex("= bindOptics\\(").findAll(source).count())
         // The frame shader Canvas draws through drawFrame once per composition.
         assertEquals(1, Regex("cardPrograms!!\\.drawFrame\\(").findAll(source).count())
     }
@@ -104,23 +111,22 @@ class AquaGlassLayerAndFallbackContractTest {
         }
     }
 
-    // ---- R2-07: formal location dot + chevron icons are real vector drawables -------------
-    @Test fun formalLocationDotAndChevronAreVectorDrawablesWiredIntoTheirCallSites() {
-        val dot = java.io.File("src/main/res/drawable/location_dot_v12.xml")
+    // ---- R3 card info: location removed; chevron stays a real vector ----------------------
+    @Test fun r3RemovesLocationUiButKeepsFormalChevron() {
+        // The frozen location asset may remain in the pack, but the hero card must no longer wire it.
         val chevron = java.io.File("src/main/res/drawable/all_chevron_v12.xml")
-        assertTrue("location_dot_v12.xml must exist", dot.isFile)
         assertTrue("all_chevron_v12.xml must exist", chevron.isFile)
-        val dotXml = dot.readText()
-        assertTrue(dotXml.contains("<vector"))
-        assertTrue(dotXml.contains("pathData="))
-        assertTrue(dotXml.contains("#80F5F6F1"))
         val hero = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt",
         ).readText()
-        // The ad-hoc Box-backed dot is gone; the formal drawable is painted at the frozen anchor.
-        assertTrue(hero.contains("painterResource(com.yujian.ai.R.drawable.location_dot_v12)"))
-        assertTrue(hero.contains("\"aqua-home-hero-location-dot\""))
-        assertFalse("the ad-hoc rounded-box dot must no longer exist", hero.contains("RoundedCornerShape(50)"))
+        assertFalse("R3 deletes the location icon call site", hero.contains("location_dot_v12"))
+        assertFalse("R3 deletes the location test tag", hero.contains("aqua-home-hero-location-dot"))
+        assertFalse("R3 deletes the location text slot", hero.contains("aqua-home-hero-metadata"))
+        assertFalse("R3 does not render an achievement badge row", hero.contains("aqua-home-hero-badge"))
+        // Weight/length symmetric columns and the date remain.
+        assertTrue(hero.contains("\"aqua-home-hero-weight\""))
+        assertTrue(hero.contains("\"aqua-home-hero-length\""))
+        assertTrue(hero.contains("\"aqua-home-hero-date\""))
         val screen = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHomeScreen.kt",
         ).readText()

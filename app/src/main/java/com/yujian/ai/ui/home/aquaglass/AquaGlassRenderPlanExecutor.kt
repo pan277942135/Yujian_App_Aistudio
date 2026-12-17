@@ -59,24 +59,66 @@ internal fun aquaGlassPlanDraw(plan: AquaGlassRenderPlan, density: Float): AquaG
 }
 
 /**
+ * F03 — explicit draw outcome. The caller may only write a final draw receipt on [Success];
+ * every rejection means the plan photo did NOT reach the canvas and an old receipt must stand
+ * only for its own older identity (never be renewed for this attempt).
+ */
+internal sealed interface AquaGlassPlanDrawResult {
+    data object Success : AquaGlassPlanDrawResult
+    data class Rejected(val reason: String) : AquaGlassPlanDrawResult
+}
+
+/**
+ * Pure pre-draw validation (no Canvas/Bitmap pixels), so invalid plans/crops and zero-size bitmaps
+ * are JVM-testable. Returns null when drawing may proceed.
+ */
+internal fun aquaGlassDrawBlocker(
+    plan: AquaGlassRenderPlan?,
+    bitmapWidthPx: Int,
+    bitmapHeightPx: Int,
+    density: Float,
+): AquaGlassPlanDrawResult.Rejected? = when {
+    plan == null -> AquaGlassPlanDrawResult.Rejected("NULL_PLAN")
+    density <= 0f -> AquaGlassPlanDrawResult.Rejected("BAD_DENSITY")
+    bitmapWidthPx <= 0 || bitmapHeightPx <= 0 ->
+        AquaGlassPlanDrawResult.Rejected("BITMAP_INVALID_SIZE")
+    plan.mediaWidthDp <= 0f || plan.mediaHeightDp <= 0f ->
+        AquaGlassPlanDrawResult.Rejected("INVALID_MEDIA_RECT")
+    plan.cropWidthPx <= 0f || plan.cropHeightPx <= 0f ->
+        AquaGlassPlanDrawResult.Rejected("INVALID_CROP")
+    plan.sourceWidthPx <= 0 || plan.sourceHeightPx <= 0 ->
+        AquaGlassPlanDrawResult.Rejected("INVALID_SOURCE_SIZE")
+    else -> null
+}
+
+/**
  * Draws [bitmap] through the plan: source rect = plan crop window, destination = media viewport.
  *  - FULL_BLEED: the crop covers the entire media viewport (cover scale, centred).
  *  - FIT_WITH_FROSTED_BANDS: the crop is contained inside the media viewport (fit scale, centred);
  *    the uncovered band belongs to the backdrop/edges, not to a second crop decision.
+ *
+ * F03: returns [AquaGlassPlanDrawResult] instead of Unit. Early returns and canvas exceptions are
+ * explicit rejections; only a completed draw returns [AquaGlassPlanDrawResult.Success].
  */
 internal fun drawAquaGlassPlan(
     canvas: Canvas,
     bitmap: Bitmap,
     plan: AquaGlassRenderPlan,
     density: Float,
-) {
-    val d = aquaGlassPlanDraw(plan, density) ?: return
-    val bmpW = bitmap.width.toFloat()
-    val bmpH = bitmap.height.toFloat()
-    val srcW = plan.cropWidthPx.coerceAtMost(bmpW).coerceAtLeast(1f)
-    val srcH = plan.cropHeightPx.coerceAtMost(bmpH).coerceAtLeast(1f)
-    val srcLeft = plan.cropLeftPx.coerceIn(0f, (bmpW - srcW).coerceAtLeast(0f))
-    val srcTop = plan.cropTopPx.coerceIn(0f, (bmpH - srcH).coerceAtLeast(0f))
+): AquaGlassPlanDrawResult {
+    aquaGlassDrawBlocker(plan, bitmap.width, bitmap.height, density)?.let { return it }
+    if (bitmap.isRecycled) return AquaGlassPlanDrawResult.Rejected("BITMAP_RECYCLED")
+    val d = aquaGlassPlanDraw(plan, density)
+        ?: return AquaGlassPlanDrawResult.Rejected("PLAN_DRAW_MATH_UNAVAILABLE")
+    // F02: the plan crop lives in source pixels, the decoded bitmap is the sampled source. Mapping
+    // replaces the old "clamp the crop into the bitmap" shortcut, which silently changed the visible
+    // region and stretched FULL_BLEED photos whenever decode size != plan source size.
+    val mapped = aquaGlassMapCrop(plan, bitmap.width, bitmap.height)
+        ?: return AquaGlassPlanDrawResult.Rejected("CROP_MAPPING_FAILED")
+    val srcW = mapped.width
+    val srcH = mapped.height
+    val srcLeft = mapped.left
+    val srcTop = mapped.top
     val src = Rect(
         srcLeft.roundToInt(),
         srcTop.roundToInt(),
@@ -93,24 +135,79 @@ internal fun drawAquaGlassPlan(
         dstW = d.dstWidthPx
         dstH = d.dstHeightPx
     } else {
-        val fit = minOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH)
+        // P0-02: contain fit, then the policy's translate-first / scale-second avoidance. The
+        // crop here is the FULL source (a rejected fill never inherits the fill crop), so the whole
+        // fish is present and only placement/size changes.
+        val fit = minOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH) *
+            plan.fitScaleFactor.coerceIn(AVOIDANCE_MIN_SCALE_FACTOR, 1f)
         dstW = srcW * fit
         dstH = srcH * fit
-        dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f
-        dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f
+        dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f + plan.offsetXDp * density
+        dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f + plan.offsetYDp * density
+
+        // R3-13e (V06): a contained photo leaves glass uncovered above and below. That band used to
+        // read as a solid dark teal stripe — the one thing the contract forbids for a low-coverage
+        // catch. The band is now the same photo, cover-scaled and blurred, under a frost wash, so the
+        // uncovered area melts into the frame instead of showing a colour block.
+        // F05a: the band is a REAL pixel blur of the same photo, not an alpha-mask blur. A
+        // BlurMaskFilter only blurs the draw's alpha, so the "blurred" band underneath used to be a
+        // hard-edged copy of the photo hidden by a flat wash. The blurred bitmap is generated once
+        // per (photo, crop, size) in AquaGlassBandBlurCache and upscaled with filtering.
+        val cover = maxOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH)
+        val coverW = srcW * cover
+        val coverH = srcH * cover
+        val coverLeft = d.dstLeftPx + (d.dstWidthPx - coverW) / 2f
+        val coverTop = d.dstTopPx + (d.dstHeightPx - coverH) / 2f
+        val coverDst = Rect(
+            coverLeft.roundToInt(),
+            coverTop.roundToInt(),
+            (coverLeft + coverW).roundToInt(),
+            (coverTop + coverH).roundToInt(),
+        )
+        val backdrop = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
+        canvas.save()
+        canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
+        val blurred = AquaGlassBandBlurCache.obtain(bitmap, src, coverW.roundToInt(), coverH.roundToInt())
+        var realBlurDrawn = false
+        if (blurred != null && !blurred.isRecycled) {
+            canvas.drawBitmap(blurred, null, coverDst, backdrop)
+            realBlurDrawn = true
+        } else {
+            // F04: honest allocation-failure fallback — the same photo, cover-scaled and filtered.
+            // We do NOT lay a flat light panel over the band and pretend it is frosted blur; the
+            // frost wash below is therefore skipped on this path. The degradation is counted.
+            AquaGlassMetrics.recordBandBlurFallback()
+            canvas.drawBitmap(bitmap, src, coverDst, backdrop)
+        }
+        if (realBlurDrawn) {
+            // frost wash only lifts a REAL blurred backdrop toward the glass tone so the seam
+            // never reads as a second photo pasted behind the first.
+            val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x44EAF6F4
+            }
+            canvas.drawRect(
+                d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, wash,
+            )
+        }
+        canvas.restore()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
-    canvas.drawBitmap(
-        bitmap,
-        src,
-        Rect(
-            dstLeft.roundToInt(),
-            dstTop.roundToInt(),
-            (dstLeft + dstW).roundToInt(),
-            (dstTop + dstH).roundToInt(),
-        ),
-        paint,
-    )
+    return try {
+        canvas.drawBitmap(
+            bitmap,
+            src,
+            Rect(
+                dstLeft.roundToInt(),
+                dstTop.roundToInt(),
+                (dstLeft + dstW).roundToInt(),
+                (dstTop + dstH).roundToInt(),
+            ),
+            paint,
+        )
+        AquaGlassPlanDrawResult.Success
+    } catch (failure: Throwable) {
+        AquaGlassPlanDrawResult.Rejected("CANVAS_DRAW_FAILED:${failure.javaClass.simpleName}")
+    }
 }
 
 /**
@@ -123,13 +220,19 @@ internal fun AquaGlassPlanPhoto(
     plan: AquaGlassRenderPlan?,
     density: Float,
     modifier: Modifier = Modifier,
-    onDrawn: (AquaGlassPlanDraw) -> Unit = {},
+    onResult: (AquaGlassPlanDrawResult) -> Unit = {},
 ) {
     ComposeCanvas(modifier.fillMaxSize().testTag("aqua-home-hero-photo-plan")) {
-        if (bitmap == null || plan == null) return@ComposeCanvas
-        aquaGlassPlanDraw(plan, density)?.let(onDrawn)
-        drawIntoCanvas { canvas ->
-            drawAquaGlassPlan(canvas.nativeCanvas, bitmap, plan, density)
+        if (bitmap == null || plan == null) {
+            onResult(AquaGlassPlanDrawResult.Rejected("NULL_INPUT"))
+            return@ComposeCanvas
         }
+        // The callback fires with the REAL draw result only (F03): geometry math succeeding is not
+        // enough to claim that pixels reached the canvas.
+        var result: AquaGlassPlanDrawResult? = null
+        drawIntoCanvas { canvas ->
+            result = drawAquaGlassPlan(canvas.nativeCanvas, bitmap, plan, density)
+        }
+        onResult(result ?: AquaGlassPlanDrawResult.Rejected("NO_DRAW_CALLBACK"))
     }
 }
