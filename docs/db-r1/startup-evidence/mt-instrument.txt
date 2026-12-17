@@ -1,0 +1,8 @@
+
+com.yujian.ai.MagicTouchReuseRuntimeTest:.
+
+Time: 4.339
+
+OK (1 test)
+
+
