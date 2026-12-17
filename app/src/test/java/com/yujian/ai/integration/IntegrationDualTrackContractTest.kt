@@ -76,7 +76,10 @@ class IntegrationDualTrackContractTest {
         assertTrue("recognition prepares the Tab3 host state", recognition.contains("WaterWorldProductionOrbHostState"))
         assertFalse("the old recognition Orb fallback is removed", recognition.contains("AIOrbCore("))
         assertFalse("the old Processing adapter is removed", recognition.contains("ProcessingWaterOrb"))
-        assertTrue("the Tab3 host releases GL resources on disposal", host.contains("onDispose {\n            view.release()"))
+        val releaseOnDispose = Regex("onDispose\\s*\\{([^}]*)\\}", RegexOption.DOT_MATCHES_ALL)
+            .findAll(host)
+            .any { it.groupValues[1].contains("view.release()") }
+        assertTrue("the Tab3 host releases GL resources on disposal", releaseOnDispose)
         assertFalse("the capture artwork is owned by the capture button", captureButton.contains("AIOrbCore"))
         assertTrue(captureButton.contains("val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1"))
         val assets = java.io.File(
