@@ -1,0 +1,3 @@
+12-17 22:20:31.218  4863  4863 I FishRecognitionPipeline: PREWARM_START thread=main
+12-17 22:20:35.869  4863  4880 I FishRecognitionPipeline: PREWARM_END status=WARM_READY detector_ms=2608 classifier_ms=51 total_ms=4650 thread=DefaultDispatcher-worker-2
+12-17 22:20:37.092  4863  4878 I PrewarmReuseRuntime: REUSE_RUN status1=READY ready1=true species1=grass_carp conf1=0.34030372 first_ms=709 status2=READY ready2=true species2=grass_carp conf2=0.34030372 second_ms=480 model=MODEL_CROP_M1_v0.2
