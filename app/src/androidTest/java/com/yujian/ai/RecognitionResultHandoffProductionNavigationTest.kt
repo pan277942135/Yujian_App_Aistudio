@@ -513,6 +513,7 @@ class RecognitionResultHandoffProductionNavigationTest {
                 put("status", "PASS")
                 put("test", runtimeTarget.reportName)
                 put("sourceCommitSha", BuildConfig.SOURCE_REVISION)
+                put("observedFlowElapsedMs", (SystemClock.elapsedRealtimeNanos() - flowStartedNs).coerceAtLeast(0L) / 1_000_000L)
                 put("device", runtimeDevice)
                 put("sourceFixture", FIXTURE)
                 put("sourceFixtureSha256", FIXTURE_SHA256)
@@ -932,6 +933,17 @@ class RecognitionResultHandoffProductionNavigationTest {
             File(root, "runtime_trace/recognition_events_${checkpointLabel.lowercase()}.jsonl").apply {
                 parentFile?.mkdirs()
                 writeText(runtimeRows.joinToString("\n", postfix = "\n"))
+            }
+        }
+        flowAttemptId?.let { attemptId ->
+            val attemptRows = directEvidenceRows(target).mapNotNull { (_, row) ->
+                row.takeIf { it.optString("attemptId") == attemptId }?.toString()
+            }
+            if (attemptRows.isNotEmpty()) {
+                File(root, "runtime_trace/production_attempt_events.jsonl").apply {
+                    parentFile?.mkdirs()
+                    writeText(attemptRows.joinToString("\n", postfix = "\n"))
+                }
             }
         }
         checkpoint("APP_RUNTIME_EVIDENCE_SAVED", "DIAGNOSTIC", mapOf(

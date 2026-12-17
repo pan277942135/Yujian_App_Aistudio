@@ -57,28 +57,42 @@ run_case() {
   local mode="$2"
   local expected_classification="$3"
   local expected_rc="$4"
-  local tmp rc restarts
+  local tmp rc restarts real_python
+  real_python="$(command -v python3)"
   tmp="$(mktemp -d)"
   printf 'fake-apk' > "$tmp/app-debug.apk"
   printf 'fake-test-apk' > "$tmp/app-debug-androidTest.apk"
   if [[ "$mode" == "ready" ]]; then
-    # Stub container metadata for the fake-adb PASS path. The production
-    # API28 gate uses the real ffprobe installed by its runtime workflow job.
+    # Keep the fake runtime artifact separate from the real API28 recording.
     mkdir -p "$tmp/bin"
-    printf 'synthetic test-only recording\n' > "$tmp/fake-rr09-recording.mp4"
+    printf 'synthetic test-only recording\n' > "$tmp/fake-v21-recording.mp4"
     cat > "$tmp/bin/ffprobe" <<'SH'
 #!/usr/bin/env sh
 printf '%s\n' '{"streams":[{"codec_type":"video","width":320,"height":640}],"format":{"duration":"1.0"}}'
 SH
+    cat > "$tmp/bin/python3" <<'SH'
+#!/usr/bin/env sh
+case "$1" in
+  */scripts/export_apk_model_trace.py|scripts/export_apk_model_trace.py|\
+  */scripts/android_runtime/verify_v21_production_runtime_evidence.py|scripts/android_runtime/verify_v21_production_runtime_evidence.py)
+    exit 0
+    ;;
+  *)
+    exec "$FAKE_REAL_PYTHON" "$@"
+    ;;
+esac
+SH
     chmod +x "$tmp/bin/ffprobe"
+    chmod +x "$tmp/bin/python3"
   fi
   local app_apk_sha256
   app_apk_sha256="$(sha256sum "$tmp/app-debug.apk" | awk '{print $1}')"
   set +e
     PATH="$tmp/bin:$PATH" \
+    FAKE_REAL_PYTHON="$real_python" \
     FAKE_ADB_MODE="$mode" \
     FAKE_APP_APK_SHA256="$app_apk_sha256" \
-    FAKE_RR09_VIDEO_FILE="$tmp/fake-rr09-recording.mp4" \
+    FAKE_RR09_VIDEO_FILE="$tmp/fake-v21-recording.mp4" \
     YUJIAN_CAPTURE_RECOGNITION_VIDEO=1 \
     YUJIAN_VALIDATE_RECOGNITION_VIDEO=0 \
     ADB="$FAKE_ADB" \
@@ -119,11 +133,11 @@ SH
       echo "required Recognition suite was not run as the first invocation" >&2
       exit 1
     }
-    [[ "${instrumentation_classes[1]}" == "com.yujian.ai.RecognitionOpticalFidelityRuntimeTest" ]] || {
-      echo "live optical-fidelity evidence was not isolated into its own invocation" >&2
+    [[ "${instrumentation_classes[1]}" == "com.yujian.ai.RecognitionOpticalFidelityRuntimeTest,com.yujian.ai.RecognitionResultHandoffGuardrailRuntimeTest" ]] || {
+      echo "optical-fidelity and attempt guardrail instrumentation were not isolated into their own invocation" >&2
       exit 1
     }
-    [[ "${instrumentation_timeouts[*]}" == "600 420" ]] || {
+    [[ "${instrumentation_timeouts[*]}" == "600 600" ]] || {
       echo "unexpected instrumentation timeout budgets: ${instrumentation_timeouts[*]}" >&2
       exit 1
     }
