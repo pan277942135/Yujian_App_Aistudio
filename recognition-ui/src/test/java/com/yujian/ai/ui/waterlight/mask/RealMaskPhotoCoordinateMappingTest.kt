@@ -97,7 +97,7 @@ class RealMaskPhotoCoordinateMappingTest {
         assertEquals((roi.y1 + source.startY * roi.height) / photoHeight, projected.startY, 0.00001f)
 
         val normalizedRoi = metadata.normalizedRoi()
-        photoContour.flatMap { segment ->
+        photoContour.map { segment ->
             listOf(segment.startX, segment.endX, segment.control1X, segment.control2X) to
                 listOf(segment.startY, segment.endY, segment.control1Y, segment.control2Y)
         }.forEach { (xs, ys) ->
