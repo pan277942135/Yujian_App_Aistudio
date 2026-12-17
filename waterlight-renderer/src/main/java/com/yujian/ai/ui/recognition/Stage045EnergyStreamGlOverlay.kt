@@ -27,14 +27,14 @@ import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 import com.yujian.ai.ui.waterlight.core.WaterLightFrame
 import com.yujian.ai.ui.waterlight.core.WaterLightPathGeometry
 import com.yujian.ai.ui.waterlight.core.WaterLightPathPoint
-import com.yujian.ai.ui.waterlight.renderer.GL_FLOAT_BYTES
-import com.yujian.ai.ui.waterlight.renderer.GlBloomPipeline
-import com.yujian.ai.ui.waterlight.renderer.GlBloomExecution
-import com.yujian.ai.ui.waterlight.renderer.GlFrameExecution
-import com.yujian.ai.ui.waterlight.renderer.RenderPassStatus
-import com.yujian.ai.ui.waterlight.renderer.GlSceneRenderer
-import com.yujian.ai.ui.waterlight.renderer.GlShaderUtil
-import com.yujian.ai.ui.waterlight.renderer.TransparentGlTextureView
+import com.example.graphics.gl.GL_FLOAT_BYTES
+import com.example.graphics.gl.GlBloomPipeline
+import com.example.graphics.gl.GlBloomExecution
+import com.example.graphics.gl.GlFrameExecution
+import com.example.graphics.gl.RenderPassStatus
+import com.example.graphics.gl.GlSceneRenderer
+import com.example.graphics.gl.GlShaderUtil
+import com.example.graphics.gl.TransparentGlTextureView
 import java.nio.FloatBuffer
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -609,7 +609,7 @@ private class Stage045GlRenderer : GlSceneRenderer<Stage045GlFrame> {
         glVendor = GLES20.glGetString(GLES20.GL_VENDOR).orEmpty()
         glRenderer = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
         glVersion = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
-        softwareRenderer = com.yujian.ai.ui.waterlight.renderer.isSoftwareGlRenderer(
+        softwareRenderer = com.example.graphics.gl.isSoftwareGlRenderer(
             glRenderer,
         )
         pipelineWarmed = false

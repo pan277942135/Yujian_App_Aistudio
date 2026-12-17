@@ -8,10 +8,10 @@ import org.json.JSONObject
 import android.os.Build
 import java.io.File
 import java.security.MessageDigest
-import com.example.orb.v3.OrbV3AssetManifest
-import com.example.orb.v3.OrbV3AssetPathResolver
-import com.example.orb.v3.OrbV3AssetValidationReport
-import com.example.orb.v3.OrbWebpAssetLoader
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetManifest
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetPathResolver
+import com.example.waterworld.volume.assets.WaterWorldAssetValidationReport
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetDecoder
 import com.example.BuildConfig
 import com.example.waterworld.transition.TransitionAssetFingerprintRegistry
 import com.example.waterworld.transition.TransitionAssetStageCache
@@ -26,7 +26,7 @@ internal class WaterWorldAssetLoader(private val root: File) {
         val fingerprintRegistry: TransitionAssetFingerprintRegistry,
         val particleSourceContract: String,
         val particleSourceContractSha256: String,
-        val orbV3Validation: OrbV3AssetValidationReport,
+        val orbV3Validation: WaterWorldAssetValidationReport,
     )
 
     private fun path(relative: String): File {
@@ -70,13 +70,13 @@ internal class WaterWorldAssetLoader(private val root: File) {
                 binding.objectId to checkNotNull(meshAssets[binding.meshPath]).sha256
             }
 
-            val orbV3Validation = OrbWebpAssetLoader.validateAll(assetManager)
+            val orbV3Validation = WaterWorldCoreAssetDecoder.validateAll(assetManager)
             val manifest = orbV3Validation.manifest
             val core = TransitionAssetFingerprintRegistry.stageCoreVolumeFromValidatedAssets(
                 manifest.volume.slices.map { slice ->
                     TransitionAssetFingerprintRegistry.CoreVolumeSliceSource(
                         slice.zIndex,
-                        OrbV3AssetPathResolver.validateVolumeSlice(slice.zIndex, slice.path),
+                        WaterWorldCoreAssetPathResolver.validateVolumeSlice(slice.zIndex, slice.path),
                         slice.sha256,
                     )
                 },
@@ -170,10 +170,10 @@ internal class WaterWorldAssetLoader(private val root: File) {
         internal fun writeAssetStageFailureReport(root: File, failure: Throwable, generation: Long) {
             runCatching {
                 check(root.isDirectory || root.mkdirs())
-                val sourceFailure = failure as? com.example.orb.v3.OrbV3AssetFailure
+                val sourceFailure = failure as? com.example.waterworld.volume.assets.WaterWorldAssetFailure
                 val structured = if (sourceFailure != null) {
                   if (sourceFailure.generation == null) sourceFailure.withGeneration(generation) else sourceFailure
-                } else com.example.orb.v3.OrbV3AssetFailure(
+                } else com.example.waterworld.volume.assets.WaterWorldAssetFailure(
                       stage = "ASSET_STAGE",
                       errorCode = "TRANSITION_ASSET_REGISTRY_INVALID",
                       actualValue = failure.message,

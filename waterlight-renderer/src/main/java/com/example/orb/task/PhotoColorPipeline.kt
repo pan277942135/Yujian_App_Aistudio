@@ -8,7 +8,7 @@ import kotlin.math.pow
 /**
  * Display encoding mode for [PhotoTextureRenderer]:
  * - [LEGACY_HDR_POST_COMP]: Converts sRGB photo to linear + inverse-ACES pre-compensation for
- *   [com.example.orb.scene.AIOrbScene]'s HDR FBO -> ACES tonemap -> linear-to-sRGB post pipeline.
+ *   WaterWorld's HDR FBO -> ACES tonemap -> linear-to-sRGB post pipeline.
  * - [DIRECT_DISPLAY_SRGB]: Outputs source sRGB photo directly into Tab 2's default display sRGB
  *   framebuffer (`0`), completely eliminating the double-gamma darkening defect (`pow(srgb, 2.2) * 0.84`
  *   without subsequent `pow(1/2.2)` encode) with ZERO artificial brightness hacks!

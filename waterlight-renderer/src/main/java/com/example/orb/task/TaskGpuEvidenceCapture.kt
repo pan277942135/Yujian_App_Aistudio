@@ -4,9 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.os.Build
-import com.example.orb.scene.AIOrbTelemetry
-import com.example.orb.v3.MasterFidelityV32
-import com.example.orb.v3.OrbGpuReferenceCapture
+import com.example.waterworld.volume.assets.WaterWorldCoreFidelity
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -37,6 +35,14 @@ data class TaskGpuCaptureProgress(
   val currentFile: String = "",
   val outputDirPath: String = "",
   val statusMessage: String = "",
+)
+
+/** Renderer facts captured by the Tab2 task host, independent of any Orb scene runtime. */
+data class TaskGpuRuntimeTelemetry(
+  val glVendor: String,
+  val glRenderer: String,
+  val glVersion: String,
+  val isSoftwareRenderer: Boolean,
 )
 
 /**
@@ -94,7 +100,7 @@ class TaskGpuEvidenceCapture {
     surfaceWidth: Int,
     surfaceHeight: Int,
     evidence: TaskEnergyEvidence,
-    telemetry: AIOrbTelemetry,
+    telemetry: TaskGpuRuntimeTelemetry,
   ) {
     val step: TaskGpuCaptureStep
     val dir: File
@@ -127,7 +133,7 @@ class TaskGpuEvidenceCapture {
     ioExecutor.execute {
       try {
         if (!dir.exists()) dir.mkdirs()
-        val flipped = OrbGpuReferenceCapture.flipRgbaVertically(rawRgba, w, h)
+        val flipped = flipRgbaVertically(rawRgba, w, h)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(flipped))
         FileOutputStream(File(dir, step.fileName)).use { fos ->
@@ -214,13 +220,13 @@ class TaskGpuEvidenceCapture {
 
     fun buildTelemetryJson(
       evidence: TaskEnergyEvidence,
-      telemetry: AIOrbTelemetry,
+      telemetry: TaskGpuRuntimeTelemetry,
       surfaceWidth: Int,
       surfaceHeight: Int,
     ): String {
       fun esc(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
       val draw = evidence.drawTelemetry
-      val shaderSha = MasterFidelityV32.sha256Hex(
+      val shaderSha = WaterWorldCoreFidelity.sha256Hex(
         (TaskWaterLightShaders.TASK_RIBBON_FRAG + "\n" + TaskWaterLightShaders.PERIMETER_RIBBON_FRAG)
           .toByteArray(Charsets.UTF_8)
       )
@@ -265,6 +271,16 @@ class TaskGpuEvidenceCapture {
       val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
       sdf.timeZone = TimeZone.getTimeZone("UTC")
       return sdf.format(Date())
+    }
+
+    private fun flipRgbaVertically(rgba: ByteArray, width: Int, height: Int): ByteArray {
+      val rowBytes = width * 4
+      require(rgba.size >= rowBytes * height) { "RGBA buffer too small: ${rgba.size} < ${rowBytes * height}" }
+      return ByteArray(rowBytes * height).also { output ->
+        for (y in 0 until height) {
+          System.arraycopy(rgba, (height - 1 - y) * rowBytes, output, y * rowBytes, rowBytes)
+        }
+      }
     }
   }
 }

@@ -6,8 +6,8 @@ import android.opengl.GLES30
 import android.os.Build
 import android.os.Debug
 import com.example.BuildConfig
-import com.example.orb.gl.ShaderProgramReadinessAdmission
-import com.example.orb.gl.ShaderProgramReadinessReceipt
+import com.example.graphics.gl.ShaderProgramReadinessAdmission
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
 import com.example.waterworld.TransitionGlStateSnapshot
 import com.example.waterworld.WaterWorldDynamicFrameSnapshot
 import com.example.waterworld.WaterWorldGpuRendererClassifier

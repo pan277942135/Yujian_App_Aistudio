@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  * where `theta(t) = orbitalAngularVelocityRadPerSec * globalTimeSeconds`,
  * `R` is a proper 3x3 Rodrigues rotation matrix (`det(R) = +1`, `R^T * R = I`),
  * and matrix storage is column-major matching GLSL ES 3.00 `mat3` and
- * `AIOrbMotionController.buildAxisAngleMat3`.
+ * `WaterWorldCoreMotionAdapter` rotation matrices.
  */
 object WaterWorldResidentOrbitalMath {
 

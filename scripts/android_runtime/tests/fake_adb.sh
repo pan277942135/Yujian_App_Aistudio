@@ -297,7 +297,7 @@ PY
         exit 1
       fi
       if [[ "$MODE" == "test-fail" ]]; then
-        printf 'INSTRUMENTATION_STATUS: numtests=1\nFAILURES!!!\nINSTRUMENTATION_CODE: -1\n'
+        printf 'INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS: class=com.example.SampleRuntimeTest\nINSTRUMENTATION_STATUS: test=failedAssertion\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected stable result\nINSTRUMENTATION_STATUS_CODE: -2\nFAILURES!!!\nINSTRUMENTATION_CODE: -1\n'
         exit 1
       fi
       if [[ "$MODE" == "process-crash" ]]; then

@@ -38,9 +38,13 @@ internal object AquaGlassCardLayerCache {
     /**
      * Returns the cached layer for [key]. The returned immutable bitmap may be held by Compose
      * after this entry is evicted or the cache is cleared. Neither the cache nor callers recycle it.
+     *
+     * R3-01: an entry computed under an older resource generation is never returned, even when the
+     * low-memory release only moved the generation forward without a synchronous clear.
      */
     @Synchronized
     fun get(key: AquaGlassCardCacheKey): AquaGlassCachedCardLayer? {
+        if (key.resourceGeneration != AquaGlassResourceGeneration.current()) return null
         val hit = lru.get(key) ?: return null
         return if (hit.c1.isRecycled) null else hit
     }
@@ -55,6 +59,36 @@ internal object AquaGlassCardLayerCache {
         if (c1.isRecycled) return
         val copy = runCatching { c1.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
         lru.put(key, AquaGlassCachedCardLayer(key, copy, waveDrawn, waveReason, frameShaderReady))
+    }
+
+    /**
+     * R3-01: commit an async C1 result only while its render token is still current.
+     *
+     * A slow request A that resolves after a fast request B (or after a low-memory release, or after
+     * an account switch) is dropped here instead of painting stale pixels over the live frame.
+     * Returns true when the entry was stored.
+     */
+    @Synchronized
+    fun putIfCurrent(
+        token: AquaGlassRenderToken,
+        key: AquaGlassCardCacheKey,
+        c1: Bitmap,
+        waveDrawn: Boolean,
+        waveReason: String,
+        frameShaderReady: Boolean,
+        /**
+         * F01: arbitration lane. Defaults to the logical card (account + card id), so a slow
+         * request for an old plan key cannot overwrite a newer plan's frame in the same card.
+         */
+        scope: String = "layer:${key.accountKey}|${key.cardId}",
+    ): Boolean {
+        if (token.isStale) return false
+        if (key.resourceGeneration != AquaGlassResourceGeneration.current()) return false
+        if (c1.isRecycled) return false
+        // F01: same generation is not enough — the requestId ordering decides slow-vs-fast.
+        if (!AquaGlassRequestArbiter.tryCommit(token, scope)) return false
+        put(key, c1, waveDrawn, waveReason, frameShaderReady)
+        return true
     }
 
     @Synchronized
@@ -77,6 +111,10 @@ internal object AquaGlassCardLayerCache {
         density: Float,
         cardWidthPx: Int,
         cardHeightPx: Int,
+        /** R3-01: captured generation; pass the token's value for async work. */
+        resourceGeneration: Long = AquaGlassResourceGeneration.current(),
+        /** R3-02/R3-04: the solved geometry version this layer belongs to. */
+        geometryVersion: String = "no-geometry",
     ): AquaGlassCardCacheKey = AquaGlassCardCacheKey(
         accountKey = accountKey,
         cardId = cardId,
@@ -90,6 +128,8 @@ internal object AquaGlassCardLayerCache {
         density = density,
         cardWidthPx = cardWidthPx,
         cardHeightPx = cardHeightPx,
+        resourceGeneration = resourceGeneration,
+        geometryVersion = geometryVersion,
     )
 
     /** SHA-256 of the cache's photo identity string, independent of the render layer. */

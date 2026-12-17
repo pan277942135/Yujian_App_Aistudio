@@ -37,7 +37,12 @@ class AquaGlassCardCacheWiringTest {
         ).readText()
         assertTrue("HeroCard must build a cache key", source.contains("AquaGlassCardLayerCache.keyFor("))
         assertTrue("HeroCard must look up the cache before composing", source.contains("AquaGlassCardLayerCache.get("))
-        assertTrue("HeroCard must store a composed layer", source.contains("AquaGlassCardLayerCache.put("))
+        // F03: the production path must commit through the token-checked entry point, never the
+        // unchecked `put` (which would let a stale async result overwrite the live card).
+        assertTrue("HeroCard must commit through putIfCurrent", source.contains("AquaGlassCardLayerCache.putIfCurrent("))
+        assertFalse("HeroCard must not use the unchecked put", source.contains("AquaGlassCardLayerCache.put("))
+        assertTrue("the render token must gate the async result", source.contains("newAquaGlassRenderToken()"))
+        assertTrue("a stale job must be dropped before publishing", source.contains("jobToken.isStale"))
         assertTrue("hit must be logged for evidence", source.contains("card_layers_hit"))
         assertTrue("miss must still log the compose", source.contains("card_layers record="))
         assertTrue("cancelled layer work must stop before publishing", source.contains("currentCoroutineContext().ensureActive()"))

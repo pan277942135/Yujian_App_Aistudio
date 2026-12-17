@@ -7,10 +7,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +91,11 @@ internal fun AquaGlassHeroCard(
     var c1Bitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
     var c1BitmapKey by remember(item.recordId) { mutableStateOf<AquaGlassCardCacheKey?>(null) }
     var frameBound by remember(item.recordId) { mutableStateOf(false) }
+    // R3-13: the wave program is drawn on the hardware Compose canvas (RuntimeShader needs it); the
+    // software C0 -> C1 composite can only carry the frozen map.
+    var waveBound by remember(item.recordId) { mutableStateOf(false) }
+    var waveOrigin by remember(item.recordId) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var waveSize by remember(item.recordId) { mutableStateOf(Size.Zero) }
     var layerKey by remember(item.recordId) { mutableStateOf(0) }
     var planBitmap by remember(item.recordId) { mutableStateOf<Bitmap?>(null) }
     var planBitmapDecoded by remember(item.recordId) { mutableStateOf(false) }
@@ -142,18 +151,45 @@ internal fun AquaGlassHeroCard(
         val th = with(density) { layout.heroHeightDp.dp.toPx() }.toInt().coerceAtLeast(1)
         planDrawWidth = tw
         planDrawHeight = th
-        val decoded = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap(url, accessToken, tw, th) }.getOrNull()
+        // F01: request-level arbitration for the decoded source Bitmap. A slow decode for an old
+        // url/size must not overwrite the Bitmap a newer request already published.
+        val decodeToken = newAquaGlassRenderToken()
+        val sourceScope = "source:${item.recordId}"
+        val decoded = try {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap(url, accessToken, tw, th)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // Structured concurrency: a cancelled decode must not be swallowed into a null publish.
+            throw cancelled
+        } catch (failure: Throwable) {
+            null
+        }
+        if (decodeToken.isStale || !AquaGlassRequestArbiter.tryCommit(decodeToken, sourceScope)) {
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "photo_decode_drop record=${item.recordId} $decodeToken",
+            )
+            return@LaunchedEffect
         }
         planBitmap = decoded
         planBitmapDecoded = true
         if (decoded != null) {
             // The decoded source is already oriented + sampled; its real size is the plan's source
             // size basis only when the plan was built from the same (cached) source size.
+            // F02: report the plan -> bitmap mapping actually used, so a wrong crop can never hide
+            // behind a plausible log line.
+            val mapping = aquaGlassSourceMapping(
+                plan.sourceWidthPx, plan.sourceHeightPx, decoded.width, decoded.height,
+            )
+            val mappedCrop = aquaGlassMapCrop(plan, decoded.width, decoded.height)
             android.util.Log.i(
                 "KF00AquaGlass",
                 "photo_plan_draw record=${item.recordId} planHash=${plan.planHash.take(12)} bitmap=${decoded.width}x${decoded.height} " +
-                    "planSrc=${plan.sourceWidthPx}x${plan.sourceHeightPx} mode=${plan.fillMode}",
+                    "planSrc=${plan.sourceWidthPx}x${plan.sourceHeightPx} mode=${plan.fillMode} " +
+                    "mapScale=${"%.4f".format(mapping?.scale ?: 0f)} aniso=${"%.4f".format(mapping?.anisotropy ?: 1f)} " +
+                    "exact=${mapping?.exact} crop=${"%.1f".format(mappedCrop?.left ?: -1f)},${"%.1f".format(mappedCrop?.top ?: -1f)}" +
+                    "x${"%.1f".format(mappedCrop?.width ?: -1f)}x${"%.1f".format(mappedCrop?.height ?: -1f)}",
             )
         }
     }
@@ -165,6 +201,9 @@ internal fun AquaGlassHeroCard(
     val cardLayerCacheKey = remember(
         accessToken, item.recordId, catch.id, catch.imageUrl, sourceSize, cardW, cardH,
         decision?.renderPlan?.planHash, maps.manifestFingerprint(),
+        // R3-04: the geometry version is part of the identity — a different solved layout means a
+        // different C1, even when the photo, plan and material are unchanged.
+        layout.geometryEvidence?.geometryVersion,
     ) {
         val size = sourceSize
         if (size == null) null else AquaGlassCardLayerCache.keyFor(
@@ -180,62 +219,84 @@ internal fun AquaGlassHeroCard(
             density = density.density,
             cardWidthPx = with(density) { cardW.dp.toPx() }.roundToInt(),
             cardHeightPx = with(density) { cardH.dp.toPx() }.roundToInt(),
+            geometryVersion = layout.geometryEvidence?.geometryVersion ?: "no-geometry",
         )
     }
     var cardLayerCacheHit by remember(item.recordId) { mutableStateOf(false) }
+    // F04: receipt of the final plan photo, written by the draw itself (see the photo Canvas below).
+    val finalPhotoReceipt =
+        remember(item.recordId) { java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null) }
 
-    // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
-    // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
-    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale, cardLayerCacheKey) {
+    // Frame-commit driven snapshot: wait until the recorded layer actually contains the FINAL plan
+    // photo (F04 receipt), then compose C0 -> C1 (wave) -> frame binding once for this identity.
+    LaunchedEffect(
+        photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale,
+        cardLayerCacheKey, planBitmap, renderPlan?.planHash,
+    ) {
         val requestedCacheKey = cardLayerCacheKey
         if (!photoReady) {
             c1Bitmap = null
             c1BitmapKey = null
             frameBound = false
+            waveBound = false
             return@LaunchedEffect
         }
-        withFrameNanos { }
-        withFrameNanos { }
+        // F04: never accept a snapshot of a temporary placeholder. The receipt must describe the
+        // final RenderPlan photo for exactly this record / plan / bitmap instance / geometry.
+        val expectPlanHash = renderPlan?.planHash
+        val expectBitmap = planBitmap
+        val expectGeometry = layout.geometryEvidence?.geometryVersion ?: "no-geometry"
+        var c0: Bitmap? = null
+        var attempts = 0
+        while (attempts < CAPTURE_FRAME_BUDGET && c0 == null) {
+            withFrameNanos { }
+            attempts++
+            val receipt = finalPhotoReceipt.get()
+            if (receipt == null || expectBitmap == null) continue
+            if (!receipt.matches(item.recordId, expectPlanHash, expectBitmap, expectGeometry)) continue
+            val snap = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }
+                .onFailure {
+                    android.util.Log.i(
+                        "KF00AquaGlass",
+                        "card_layers_snapshot_fail record=${item.recordId} frame=$attempts ${it::class.java.simpleName}: ${it.message}",
+                    )
+                }
+                .getOrNull()
+            if (snap != null && !snap.isRecycled) c0 = snap
+        }
         currentCoroutineContext().ensureActive()
-        val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-        if (c0 == null) {
+        val c0Snap = c0
+        if (c0Snap == null) {
+            // No receipt for the final photo yet (or the layer snapshot failed): publish nothing and
+            // keep the frozen fallback for this frame. Never cache a placeholder composition.
             c1Bitmap = null
             c1BitmapKey = requestedCacheKey
             frameBound = false
-            return@LaunchedEffect
-        }
-        val programs = cardPrograms
-        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            c1Bitmap = c0
-            c1BitmapKey = requestedCacheKey
-            frameBound = false
-            return@LaunchedEffect
-        }
-        // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
-        // The cache hands out an immutable shared snapshot. Eviction only drops its reference.
-        val cached = requestedCacheKey?.let { AquaGlassCardLayerCache.get(it) }
-        if (cached != null && !cached.c1.isRecycled) {
-            c1Bitmap = cached.c1
-            c1BitmapKey = requestedCacheKey
-            frameBound = if (cached.frameShaderReady) {
-                val frameRefract = with(density) {
-                    (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-                }
-                programs.prepareFrame(maps, cached.c1, Size(cached.c1.width.toFloat(), cached.c1.height.toFloat()), frameRefract)
-            } else {
-                false
-            }
-            cardLayerCacheHit = true
-            AquaGlassMetrics.recordCardLayerCacheHit()
-            layerKey++
+            waveBound = false
             android.util.Log.i(
                 "KF00AquaGlass",
-                "card_layers_hit record=${item.recordId} c0=${c0.width}x${c0.height} wave=${cached.waveDrawn}/${cached.waveReason} frameBound=$frameBound layerKey=$layerKey",
+                "card_layers_wait record=${item.recordId} plan=${expectPlanHash?.take(12)} " +
+                    "receipt=${finalPhotoReceipt.get()?.planHash?.take(12)} frames=$attempts",
             )
             return@LaunchedEffect
         }
-        cardLayerCacheHit = false
-        AquaGlassMetrics.recordCardLayerCacheMiss()
+        // F03: one render identity for this job. Every later commit checks it, so a slow job cannot
+        // publish over a newer one, nor survive a low-memory generation bump.
+        val jobToken = newAquaGlassRenderToken()
+        val jobKey = requestedCacheKey?.copy(resourceGeneration = jobToken.generation)
+        // F01: all C1/optics UI commits for this card share one requestId lane. A slow compose
+        // resolving after a newer run is dropped before it touches Compose state or the cache.
+        val opticsScope = "optics:${item.recordId}"
+        val programs = cardPrograms
+        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if ((!jobToken.isStale && AquaGlassRequestArbiter.tryCommit(jobToken, opticsScope))) {
+                c1Bitmap = c0Snap
+                c1BitmapKey = requestedCacheKey
+                frameBound = false
+                waveBound = false
+            }
+            return@LaunchedEffect
+        }
         val panelNow = layout.panelRectDp()
         val origin = androidx.compose.ui.geometry.Offset(
             with(density) { panelNow.left.dp.toPx() },
@@ -251,33 +312,91 @@ internal fun AquaGlassHeroCard(
         val blurWave = with(density) {
             (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
         }
-        val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
-        currentCoroutineContext().ensureActive()
+        val frameRefract = with(density) {
+            (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+
+        // F01: BOTH paths bind the wave program against C0 (the pure photo snapshot) and the frame
+        // program against C1. The cache-hit path used to feed C1 to the wave program, which meant the
+        // shader sampled a layer that already contained the panel — a second refraction on scroll
+        // return and a different tone than the first draw.
+        fun bindOptics(c1: Bitmap): Pair<Boolean, Boolean> {
+            val frameOk = programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+            val waveOk = programs.prepareWaveHardware(maps, c0Snap, origin, panelSize, refractWave, blurWave)
+            waveOrigin = origin
+            waveSize = panelSize
+            return frameOk to waveOk
+        }
+
+        // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
+        // The cache hands out an immutable shared snapshot. Eviction only drops its reference.
+        val cached = jobKey?.let { AquaGlassCardLayerCache.get(it) }
+        if (cached != null && !cached.c1.isRecycled) {
+            if (!(!jobToken.isStale && AquaGlassRequestArbiter.tryCommit(jobToken, opticsScope))) {
+                android.util.Log.i("KF00AquaGlass", "card_layers_drop_hit record=${item.recordId} $jobToken")
+                return@LaunchedEffect
+            }
+            val (frameOk, waveOk) = bindOptics(cached.c1)
+            c1Bitmap = cached.c1
+            c1BitmapKey = requestedCacheKey
+            frameBound = frameOk
+            waveBound = waveOk
+            cardLayerCacheHit = true
+            AquaGlassMetrics.recordCardLayerCacheHit()
+            layerKey++
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "card_layers_hit record=${item.recordId} c0=${c0Snap.width}x${c0Snap.height} " +
+                    "wave=${cached.waveDrawn}/${cached.waveReason} waveSrc=C0 frameBound=$frameBound " +
+                    "waveBound=$waveBound token=$jobToken layerKey=$layerKey",
+            )
+            return@LaunchedEffect
+        }
+        cardLayerCacheHit = false
+        AquaGlassMetrics.recordCardLayerCacheMiss()
+        val result = programs.composeWave(c0Snap, maps, origin, panelSize, refractWave, blurWave)
+        // F01: requestId arbitration (generation/session included) before ANY publish.
+        val canPublish = (!jobToken.isStale && AquaGlassRequestArbiter.tryCommit(jobToken, opticsScope))
+        if (!canPublish) {
+            android.util.Log.i("KF00AquaGlass", "card_layers_drop record=${item.recordId} stale=$jobToken")
+            return@LaunchedEffect
+        }
         val c1 = result.c1
-        if (c1 != null && requestedCacheKey != null) {
-            // The cache stores a shared immutable copy; eviction only drops the cache reference.
-            AquaGlassCardLayerCache.put(
-                key = requestedCacheKey,
+        if (c1 != null && jobKey != null) {
+            // F03: commit only while this job is still the current render identity. The same
+            // optics scope + requestId was just admitted, so the cache write is ordered with the
+            // UI write below and a slow older request can never win either.
+            val stored = AquaGlassCardLayerCache.putIfCurrent(
+                token = jobToken,
+                key = jobKey,
                 c1 = c1,
                 waveDrawn = result.wave.drawn,
                 waveReason = result.wave.reason,
                 frameShaderReady = result.frameShaderReady,
+                scope = opticsScope,
             )
+            if (!stored) {
+                android.util.Log.i(
+                    "KF00AquaGlass",
+                    "card_layers_skip_put record=${item.recordId} token=$jobToken gen=${AquaGlassResourceGeneration.current()}",
+                )
+            }
         }
         c1Bitmap = c1
         c1BitmapKey = requestedCacheKey
-        frameBound = if (c1 != null) {
-            val frameRefract = with(density) {
-                (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-            }
-            programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+        if (c1 != null) {
+            val (frameOk, waveOk) = bindOptics(c1)
+            frameBound = frameOk
+            waveBound = waveOk
         } else {
-            false
+            frameBound = false
+            waveBound = false
         }
         layerKey++
         android.util.Log.i(
             "KF00AquaGlass",
-            "card_layers record=${item.recordId} c0=${c0.width}x${c0.height} wave=${result.wave.drawn}/${result.wave.reason} frameBound=$frameBound layerKey=$layerKey",
+            "card_layers record=${item.recordId} c0=${c0Snap.width}x${c0Snap.height} wave=${result.wave.drawn}/${result.wave.reason} " +
+                "waveSrc=C0 frameBound=$frameBound waveBound=$waveBound token=$jobToken layerKey=$layerKey",
         )
     }
 
@@ -331,13 +450,36 @@ internal fun AquaGlassHeroCard(
                 val planBitmapNow = planBitmap
                 if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
                     // R2-06B: draw with the immutable plan only (no second crop inference).
+                    val geometryNow = layout.geometryEvidence?.geometryVersion ?: "no-geometry"
                     Canvas(
                         Modifier
                             .fillMaxSize()
                             .testTag("aqua-home-hero-photo"),
                     ) {
+                        // F03/F04: the receipt is written ONLY when the executor reports that the
+                        // final plan photo was actually drawn. An invalid crop/plan/recycled bitmap
+                        // or canvas failure returns a rejection and must not renew a success receipt.
+                        var drawResult: AquaGlassPlanDrawResult? = null
                         drawIntoCanvas { canvas ->
-                            drawAquaGlassPlan(canvas.nativeCanvas, planBitmapNow, planNow, density.density)
+                            drawResult = drawAquaGlassPlan(
+                                canvas.nativeCanvas, planBitmapNow, planNow, density.density,
+                            )
+                        }
+                        if (drawResult is AquaGlassPlanDrawResult.Success) {
+                            finalPhotoReceipt.set(
+                                AquaGlassPhotoReceipt(
+                                    recordId = item.recordId,
+                                    planHash = planNow.planHash,
+                                    bitmap = planBitmapNow,
+                                    geometryVersion = geometryNow,
+                                ),
+                            )
+                        } else {
+                            android.util.Log.i(
+                                "KF00AquaGlass",
+                                "photo_draw_rejected record=${item.recordId} " +
+                                    "reason=${(drawResult as? AquaGlassPlanDrawResult.Rejected)?.reason}",
+                            )
                         }
                     }
                     SideEffect { photoReady = true }
@@ -374,6 +516,18 @@ internal fun AquaGlassHeroCard(
                 )
                 val drawFrameShader = frameBound && cardPrograms != null &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                // R3-13: the wave panel is produced by the program on the hardware canvas, so the panel
+                // gets real thickness/refraction instead of the flat frozen map only.
+                if (waveBound && cardPrograms != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Canvas(Modifier.fillMaxSize().testTag("aqua-home-wave-shader")) {
+                        val ok = cardPrograms!!.drawWaveHardware(this, waveOrigin, waveSize)
+                        if (!ok) {
+                            maps.waveFallback?.let { fb ->
+                                drawFrozenMap(fb, waveSize.width, waveSize.height, waveOrigin.x, waveOrigin.y)
+                            }
+                        }
+                    }
+                }
                 if (drawFrameShader) {
                     Canvas(Modifier.fillMaxSize().testTag("aqua-home-frame-shader")) {
                         val ok = cardPrograms!!.drawFrame(this, Size(size.width, size.height))
@@ -431,6 +585,8 @@ private fun AquaGlassPanelText(
     val h = layout.heroHeightDp
     fun x(refPx: Float) = (refPx - AquaGlassReference.HERO_LEFT_PX) / AquaGlassReference.HERO_W_PX * w
     fun y(refPx: Float) = (refPx - AquaGlassReference.HERO_TOP_PX) / AquaGlassReference.HERO_H_PX * h
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dateMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 8)
 
     val metricText = remember(item.recordId, item.primaryMetric, item.unit) {
         buildAnnotatedString {
@@ -460,74 +616,244 @@ private fun AquaGlassPanelText(
         style = AquaGlassType.heroTitle,
         baselineDp = y(1229f),
         modifier = Modifier.offset(safeLeft.dp, 0.dp),
-        widthDp = safeRight - safeLeft,
+        // R3 FINAL FIX2: reserve the right side of row 1 for the calendar date.
+        widthDp = (x(440f) - safeLeft).coerceAtLeast(1f),
         testTag = "aqua-home-hero-title",
     )
-    BaselineAnnotatedText(
-        text = metricText,
-        style = AquaGlassType.heroMetric,
-        baselineDp = y(1297f),
-        modifier = Modifier.offset(safeLeft.dp, 0.dp),
-        widthDp = x(430f) - safeLeft,
-        testTag = "aqua-home-hero-metric",
-    )
+    if (compact) {
+        // Side cards keep the single primary metric (no date / dual columns by design).
+        BaselineAnnotatedText(
+            text = metricText,
+            style = AquaGlassType.heroMetric,
+            baselineDp = y(1297f),
+            modifier = Modifier.offset(safeLeft.dp, 0.dp),
+            widthDp = x(430f) - safeLeft,
+            testTag = "aqua-home-hero-metric",
+        )
+    }
     if (!compact) {
-        // 1 dp divider (previous code passed an absolute x through a width function).
+        // R3 FINAL FIX2 P0-03: two-row crystal panel per 00-首页-无徽章.png.
+        // Row 1: species (left) + calendar date (right). A light horizontal rule separates it
+        // from row 2: weight | length with a vertical rule. No achievement title/badge, no
+        // location, no reserved achievement blank.
+        val ruleColor = AquaGlassReference.HERO_SECONDARY_COLOR.copy(alpha = 0.28f)
+
+        // Row 1 right: calendar vector + date, vertically centered as one end-aligned group.
+        val dateGroupStart = x(452f)
+        val dateGroupTop = y(1213f)
+        val dateGroupH = (y(1237f) - dateGroupTop).coerceAtLeast(8f)
         Box(
             modifier = Modifier
-                .offset(x(430f).dp, y(1258f).dp)
-                .size(1.dp, (y(1300f) - y(1258f)).coerceAtLeast(1f).dp)
-                .background(AquaGlassReference.HERO_SECONDARY_COLOR.copy(alpha = 0.35f)),
+                .offset(dateGroupStart.dp, dateGroupTop.dp)
+                .size((safeRight - dateGroupStart).coerceAtLeast(1f).dp, dateGroupH.dp)
+                .testTag("aqua-home-hero-date-row"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        com.yujian.ai.R.drawable.aqua_ic_calendar,
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(x(15f).coerceAtLeast(9f).dp),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                        AquaGlassReference.HERO_SECONDARY_COLOR,
+                    ),
+                )
+                Spacer(Modifier.width(x(6f).coerceAtLeast(3f).dp))
+                androidx.compose.material3.Text(
+                    text = item.dateText ?: "—",
+                    style = AquaGlassType.heroLocation,
+                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.testTag("aqua-home-hero-date"),
+                )
+            }
+        }
+
+        // Horizontal divider between the two rows.
+        Box(
+            modifier = Modifier
+                .offset(safeLeft.dp, y(1252f).dp)
+                .size((safeRight - safeLeft).coerceAtLeast(1f).dp, 1.dp)
+                .background(ruleColor)
+                .testTag("aqua-home-hero-divider-h"),
         )
-        item.secondaryLine?.let { line ->
-            BaselineText(
-                text = line,
-                style = AquaGlassType.heroSecondary,
-                baselineDp = y(1286f),
-                modifier = Modifier.offset(x(460f).dp, 0.dp),
-                widthDp = (x(640f) - x(460f)).coerceAtLeast(1f),
-                testTag = "aqua-home-hero-secondary",
-            )
-        }
-        // Location is a bounded single line; the date keeps its own reserved slot at the right end so
-        // a long address can never push the date out of the card (R1-03).
-        val dateWidth = (x(640f) - x(540f)).coerceAtLeast(1f)
-        val locationWidth = (x(536f) - x(244f)).coerceAtLeast(1f)
-        item.locationText?.let { line ->
-            // R2-07: the location marker is no longer an ad-hoc Box-backed shape — it draws the
-            // formal vector drawable `location_dot_v12` (single filled circle, 50% of
-            // HERO_LOCATION_COLOR) at the frozen anchor, so it scales and anti-aliases like the
-            // other formal icons (all_chevron_v12).
-            val dotSize = (x(9f) - x(0f)).coerceIn(2f, 5f)
-            Image(
-                painter = androidx.compose.ui.res.painterResource(com.yujian.ai.R.drawable.location_dot_v12),
-                contentDescription = "位置",
-                modifier = Modifier
-                    .offset(x(210f).dp, y(1322f).dp)
-                    .size(dotSize.dp)
-                    .testTag("aqua-home-hero-location-dot"),
-            )
-            BaselineText(
-                text = line,
-                style = AquaGlassType.heroLocation,
-                baselineDp = y(1337f),
-                modifier = Modifier.offset(x(244f).dp, 0.dp),
-                widthDp = locationWidth,
-                testTag = "aqua-home-hero-metadata",
-            )
-        }
-        item.dateText?.let { line ->
-            BaselineText(
-                text = line,
-                style = AquaGlassType.heroLocation,
-                baselineDp = y(1337f),
-                modifier = Modifier.offset(x(540f).dp, 0.dp),
-                widthDp = dateWidth,
-                textAlign = TextAlign.End,
-                testTag = "aqua-home-hero-date",
-            )
-        }
+
+        // Vertical divider between weight and length.
+        Box(
+            modifier = Modifier
+                .offset(x(431f).dp, y(1269f).dp)
+                .size(1.dp, (y(1307f) - y(1269f)).coerceAtLeast(1f).dp)
+                .background(ruleColor)
+                .testTag("aqua-home-hero-divider-v"),
+        )
+
+        val weightText = item.catch.weightKg
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.let { formatMetric(it.toDouble(), maxDecimals = 2) }
+        val lengthText = item.catch.lengthCm
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.let { formatMetric(it.toDouble(), maxDecimals = 1) }
+        val metricIconSize = x(21f).coerceAtLeast(12f)
+        val metricIconTop = y(1278f)
+        val metricTextStartGap = x(29f).coerceAtLeast(16f)
+        AquaGlassMetricColumn(
+            iconRes = com.yujian.ai.R.drawable.aqua_ic_weight,
+            valueText = weightText,
+            unit = if (weightText != null) "kg" else null,
+            measurer = dateMeasurer,
+            slotDp = (x(420f) - safeLeft - metricTextStartGap).coerceAtLeast(1f),
+            baselineDp = y(1297f),
+            iconStartDp = safeLeft,
+            textStartDp = safeLeft + metricTextStartGap,
+            iconTopDp = metricIconTop,
+            iconSizeDp = metricIconSize,
+            recordId = item.recordId,
+            field = "weight",
+            testTag = "aqua-home-hero-weight",
+        )
+        AquaGlassMetricColumn(
+            iconRes = com.yujian.ai.R.drawable.aqua_ic_length,
+            valueText = lengthText,
+            unit = if (lengthText != null) "cm" else null,
+            measurer = dateMeasurer,
+            slotDp = (safeRight - x(452f) - metricTextStartGap).coerceAtLeast(1f),
+            baselineDp = y(1297f),
+            iconStartDp = x(452f),
+            textStartDp = x(452f) + metricTextStartGap,
+            iconTopDp = metricIconTop,
+            iconSizeDp = metricIconSize,
+            recordId = item.recordId,
+            field = "length",
+            testTag = "aqua-home-hero-length",
+        )
     }
 }
 
+/**
+ * One column of the symmetric weight/length row: a unified vector icon followed by the
+ * baseline-aligned numeric value/unit. Sizing uses the real [TextMeasurer] with the frozen 0.85
+ * floor (never lower); a value missing from the record renders an em dash instead of fake data.
+ */
+@Composable
+private fun AquaGlassMetricColumn(
+    @androidx.annotation.DrawableRes iconRes: Int,
+    valueText: String?,
+    unit: String?,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    slotDp: Float,
+    baselineDp: Float,
+    iconStartDp: Float,
+    textStartDp: Float,
+    iconTopDp: Float,
+    iconSizeDp: Float,
+    recordId: String,
+    field: String,
+    testTag: String,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Image(
+        painter = androidx.compose.ui.res.painterResource(iconRes),
+        contentDescription = null,
+        modifier = Modifier
+            .offset(iconStartDp.dp, iconTopDp.dp)
+            .size(iconSizeDp.dp)
+            .testTag("$testTag-icon"),
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+            AquaGlassReference.HERO_SECONDARY_COLOR,
+        ),
+    )
+    fun build(fit: Float) = buildAnnotatedString {
+        pushStyle(
+            SpanStyle(
+                fontSize = (AquaGlassReference.HERO_WEIGHT_SP * fit).sp,
+                color = AquaGlassReference.HERO_METRIC_COLOR,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            ),
+        )
+        append(valueText ?: "—")
+        pop()
+        if (unit != null) {
+            append(" ")
+            pushStyle(
+                SpanStyle(
+                    fontSize = (AquaGlassReference.HERO_UNIT_SP * fit).sp,
+                    color = AquaGlassReference.HERO_SECONDARY_COLOR,
+                ),
+            )
+            append(unit)
+            pop()
+        }
+    }
+    val fit = remember(valueText, unit, slotDp, density.fontScale) {
+        val slotPx = with(density) { slotDp.dp.toPx() }
+        var lastWidth = 0f
+        val solved = AquaGlassTextFit.solveFit(slotPx) { candidate ->
+            lastWidth = measurer.measure(
+                text = build(candidate),
+                style = AquaGlassType.heroMetric,
+            ).size.width.toFloat()
+            lastWidth
+        }
+        android.util.Log.i(
+            "KF00AquaGlass",
+            "text_fit record=$recordId field=$field fit=${"%.2f".format(solved)} " +
+                "slotPx=${slotPx.toInt()} widthPx=${lastWidth.toInt()}",
+        )
+        solved
+    }
+    BaselineAnnotatedText(
+        text = build(fit),
+        style = AquaGlassType.heroMetric,
+        baselineDp = baselineDp,
+        modifier = Modifier.offset(textStartDp.dp, 0.dp),
+        widthDp = slotDp,
+        testTag = testTag,
+    )
+}
+
 private fun Float.roundToIntSafe(): Int = if (isFinite()) roundToInt() else 0
+
+/**
+ * F05b: shrink-to-fit by REAL measurement.
+ *
+ * The style passed in already carries the frozen font family, weight, letter spacing and text size;
+ * the measurer resolves them against the live density and fontScale, so 1.0x / 1.15x / 1.3x all use
+ * the true advance widths. The floor (0.85) and step live in [AquaGlassTextFit] and are never
+ * overridden here — an over-long string is truncated by the contract's ellipsis rule instead.
+ */
+private fun fitTextToSlot(
+    text: String,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    style: androidx.compose.ui.text.TextStyle,
+    slotPx: Float,
+    field: String,
+    recordId: String,
+): Float {
+    var lastWidth = 0f
+    val fit = AquaGlassTextFit.solveFit(slotPx) { candidate ->
+        lastWidth = measurer.measure(
+            text = androidx.compose.ui.text.AnnotatedString(text),
+            style = style.copy(fontSize = style.fontSize * candidate),
+        ).size.width.toFloat()
+        lastWidth
+    }
+    android.util.Log.i(
+        "KF00AquaGlass",
+        "text_fit record=$recordId field=$field fit=${"%.2f".format(fit)} slotPx=${slotPx.toInt()} " +
+            "widthPx=${lastWidth.toInt()} atFloor=${AquaGlassTextFit.atFloor(fit)}",
+    )
+    return fit
+}
+
+/**
+ * F04: upper bound on how many frames the optical composer waits for the draw receipt. The gate is
+ * the receipt identity, not this number — a fixed frame count or delay never stands in for it; this
+ * only stops a card whose plan photo never reaches the screen (e.g. a decode failure) from waiting
+ * forever.
+ */
+private const val CAPTURE_FRAME_BUDGET = 120

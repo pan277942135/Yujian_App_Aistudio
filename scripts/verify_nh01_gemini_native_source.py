@@ -59,7 +59,7 @@ def main() -> None:
     remote_image = (ROOT / "recognition-ui/src/main/java/com/yujian/ai/ui/components/RemoteImage.kt").read_text(encoding="utf-8")
     camera_button = (ROOT / "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt").read_text(encoding="utf-8")
     policy_text = (ROOT / "app/src/main/java/com/yujian/ai/ui/home/GeminiHomeAdaptiveLayoutPolicy.kt").read_text(encoding="utf-8")
-    orb_core = (ROOT / "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt").read_text(encoding="utf-8")
+    capture_button_component = (ROOT / "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt").read_text(encoding="utf-8")
     gemini_loader = runtime.split("private fun loadGeminiNormalHomeRuntimeAssets", 1)[-1].split("\n@Composable", 1)[0]
 
     checks: list[tuple[str, bool, str]] = []
@@ -70,9 +70,9 @@ def main() -> None:
     checks.append((
         "new_page_keeps_frozen_capture_button_visual",
         "HomeCameraButton(" in page
-        and "frozenVisualResource = AIOrbCaptureVisualAssets.HOME_IDLE" in camera_button
-        and "R.drawable.ai_orb_camera_activated_v1" in orb_core,
-        "GeminiNormalHomeContent.kt + HomeCameraButton.kt + AIOrbCore.kt",
+        and "frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE" in camera_button
+        and "R.drawable.ai_orb_camera_activated_v1" in capture_button_component,
+        "GeminiNormalHomeContent.kt + HomeCameraButton.kt + YuJianCaptureButton.kt",
     ))
     v4_camera_policy = all(token in policy_text for token in (
         "contentWidthDp * (85f / 360f)", "safeHeightDp * 0.135f", "heightBound, 96f",

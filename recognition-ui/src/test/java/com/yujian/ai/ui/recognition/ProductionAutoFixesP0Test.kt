@@ -24,11 +24,6 @@ import com.yujian.ai.ui.waterlight.core.WaterLightFrame
 import com.yujian.ai.ui.waterlight.core.WaterLightPathGeometryFactory
 import com.yujian.ai.ui.waterlight.core.WaterLightPathPoint
 import com.yujian.ai.ui.waterlight.core.WaterLightPhase
-import com.yujian.ai.ui.waterlight.renderer.OrbFilamentRole
-import com.yujian.ai.ui.waterlight.renderer.OrbResidentFilamentMotionV1
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02VisualProfile
-import com.yujian.ai.ui.waterlight.renderer.OrbWakeBreathReleaseV11
-import com.yujian.ai.ui.waterlight.renderer.usesProductionOptics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -179,31 +174,6 @@ class ProductionAutoFixesP0Test {
         val maskRejection = controller.recordEnergyEventWithReason(forcedContourFrame, forcedAbsorb)
         assertFalse(maskRejection.accepted)
         assertEquals(EnergyEventRejectionReason.EVENT_MASK_IDENTITY_MISMATCH, maskRejection.rejectionReason)
-    }
-
-    @Test
-    fun p0_2_productionV1AppliesR06WakeStrokeEnvelopeAndBodyAlphaReadability() {
-        assertTrue(OrbStage02VisualProfile.PRODUCTION_V1.usesProductionOptics())
-        assertFalse(OrbStage02VisualProfile.BASELINE.usesProductionOptics())
-        assertEquals(OrbFilamentRole.RESIDENT_AMBIENT, OrbResidentFilamentMotionV1.role("G01"))
-
-        val wakeEnvelope = OrbWakeBreathReleaseV11.r06WakeReadabilityEnvelope(RecognitionSceneStage.ORB_WAKE, 1f)
-        assertEquals(1f, wakeEnvelope, .0001f)
-
-        val wakeBodyAlpha = OrbWakeBreathReleaseV11.r06WakeBodyAlpha(
-            stage = RecognitionSceneStage.ORB_WAKE,
-            stageProgress = 1f,
-            originalLayerAlpha = .03f,
-            layerId = "translucent_body",
-            front = true,
-            active = 1f,
-            endFade = 1f,
-            tailAlpha = 1f,
-            profileOpacity = 1f,
-            crossOpacity = 1f,
-        )
-        assertEquals(.12f, wakeBodyAlpha, .0001f)
-        assertTrue(wakeBodyAlpha > .03f)
     }
 
     @Test

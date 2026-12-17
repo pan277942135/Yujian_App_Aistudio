@@ -1,14 +1,15 @@
 package com.yujian.ai.ui.recognition
 
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbMotionFrame
-import com.yujian.ai.ui.designsystem.components.aiorb.aiOrbMotionFrame
+import com.yujian.ai.ui.waterlight.core.RecognitionSceneStage
 
-/** Compatibility API; the shared AI Orb Core owns the single motion-frame calculation. */
-typealias ProcessingOrbMotionFrame = AIOrbMotionFrame
+/** One measured photo-to-recognition-surface handoff curve. */
+fun recognitionPhotoHandoffProgress(entranceMs: Long, reduceMotion: Boolean): Float {
+    if (reduceMotion) return 1f
+    val progress = (entranceMs.coerceAtLeast(0L) / 900f).coerceIn(0f, 1f)
+    return progress * progress * (3f - 2f * progress)
+}
 
-fun processingOrbMotionFrame(
-    entranceMs: Long,
-    fromCamera: Boolean,
-    reduceMotion: Boolean,
-    completion: Float,
-): ProcessingOrbMotionFrame = aiOrbMotionFrame(entranceMs, fromCamera, reduceMotion, completion)
+/** Keep photo and recognition content present through the real Result handoff boundary. */
+fun recognitionPresentationCompletion(stage: RecognitionSceneStage, completion: Float): Float =
+    if (stage.ordinal <= RecognitionSceneStage.FISH_GOLD_PEAK.ordinal) 0f
+    else completion.coerceIn(0f, 1f)

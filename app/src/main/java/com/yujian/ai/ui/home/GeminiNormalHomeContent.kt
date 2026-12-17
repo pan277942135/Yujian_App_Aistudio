@@ -86,7 +86,7 @@ import com.yujian.ai.presentation.sanitizeOptionalText
 import com.yujian.ai.ui.adaptive.SafeDrawingInsetsDp
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.components.RemoteImageRuntimeProbe
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.Kf00Kf01FrozenGlobalBackground
 import com.yujian.ai.catches.CatchCompositionStore
@@ -1378,7 +1378,7 @@ private fun GeminiFooterSection(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(AIOrbCaptureVisualAssets.HOME_IDLE),
+                    painter = painterResource(YuJianCaptureButtonAssets.HOME_IDLE),
                     contentDescription = null,
                     modifier = Modifier.size(cameraVisualSize).testTag("gemini-home-camera-art")
                         .captureGeminiHomeBounds("gemini-home-camera-art"),

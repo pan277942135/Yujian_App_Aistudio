@@ -5,10 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.opengl.GLES30
 import android.opengl.GLUtils
-import com.example.orb.geometry.OrbGeometryBuilder
-import com.example.orb.gl.GlBufferUtils
-import com.example.orb.gl.GlMesh
-import com.example.orb.gl.GlShaderProgram
+import com.example.graphics.geometry.SharedGeometryBuilder
+import com.example.graphics.gl.GlBufferUtils
+import com.example.graphics.gl.GlMesh
+import com.example.graphics.gl.GlShaderProgram
 
 /**
  * Renders the Tab 2 (`TASK_PERIMETER_DEMO`) light-cyan aquatic studio background
@@ -54,7 +54,7 @@ class PhotoTextureRenderer {
       TaskWaterLightShaders.PHOTO_QUAD_FRAG,
       "TaskFishingPhoto",
     )
-    fullscreenQuad = OrbGeometryBuilder.createFullscreenQuad()
+    fullscreenQuad = SharedGeometryBuilder.createFullscreenQuad()
 
     val vaoArr = IntArray(1)
     val vboArr = IntArray(1)

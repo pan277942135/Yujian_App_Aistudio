@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 
 gate_test_classes() {
-  printf '%s\n' 'com.yujian.ai.RecognitionCameraRuntimeTest,com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideRuntimeTest'
+  printf '%s\n' 'com.yujian.ai.RecognitionCameraRuntimeTest'
+}
+
+gate_instrumentation_timeout_seconds() {
+  printf '%s\n' '600'
+}
+
+gate_additional_test_classes() {
+  printf '%s\n' 'com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideRuntimeTest'
+}
+
+gate_additional_test_timeout_seconds() {
+  printf '%s\n' '600'
 }
 
 gate_before_instrumentation() {

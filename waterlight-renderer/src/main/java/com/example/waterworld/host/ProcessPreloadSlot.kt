@@ -61,9 +61,15 @@ internal class ProcessPreloadSlot<T>(
         attemptsInCycle++
         val requestGeneration = generation
         val requestedVersion = version
-        val future = executor.submit<T> {
-            try {
-                loader().also { loaded ->
+        // Publish the shared handle before dispatch: a fast loader can finish before
+        // dispatch returns, and concurrent consumers must still coalesce onto one handle.
+        val future = CompletableFuture<T>()
+        activeFuture = future
+        lastFuture = future
+        try {
+            executor.execute {
+                try {
+                    val loaded = loader()
                     synchronized(this) {
                         if (generation == requestGeneration && resourceVersion == requestedVersion) {
                             cachedValue = loaded
@@ -73,20 +79,27 @@ internal class ProcessPreloadSlot<T>(
                             activeFuture = null
                         }
                     }
-                }
-            } catch (caught: Throwable) {
-                synchronized(this) {
-                    if (generation == requestGeneration && resourceVersion == requestedVersion) {
-                        failure = caught
-                        deterministicFailure = isDeterministicFailure(caught)
-                        activeFuture = null
+                    future.complete(loaded)
+                } catch (caught: Throwable) {
+                    synchronized(this) {
+                        if (generation == requestGeneration && resourceVersion == requestedVersion) {
+                            failure = caught
+                            deterministicFailure = isDeterministicFailure(caught)
+                            activeFuture = null
+                        }
                     }
+                    future.completeExceptionally(caught)
                 }
-                throw caught
             }
+        } catch (rejected: Throwable) {
+            synchronized(this) {
+                if (generation == requestGeneration && resourceVersion == requestedVersion) {
+                    activeFuture = null
+                    lastFuture = null
+                }
+            }
+            future.completeExceptionally(rejected)
         }
-        activeFuture = future
-        lastFuture = future
         return future
     }
 

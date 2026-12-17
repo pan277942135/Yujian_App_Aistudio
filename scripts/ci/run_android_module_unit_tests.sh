@@ -41,6 +41,67 @@ for item in "${module_tasks[@]}"; do
   else
     result="FAIL"
     failed=1
+    log_file="$diagnostics_dir/gradle-${label}.log"
+    echo "=== MODULE_UNIT_TEST_FAILURE module=${module} log_tail_begin ===" >&2
+    if [[ -s "$log_file" ]]; then
+      tail -n 100 "$log_file" >&2
+    else
+      echo "Gradle diagnostics log is missing: $log_file" >&2
+    fi
+    echo "=== MODULE_UNIT_TEST_FAILURE module=${module} log_tail_end ===" >&2
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      {
+        printf '\n### Failed module: `%s`\n\n' "$module"
+        printf 'Task: `%s`\n\n' "$task"
+        printf 'Gradle log: `build/diagnostics/gradle-%s.log`\n\n' "$label"
+        if [[ -s "$log_file" ]]; then
+          printf '```text\n'
+          tail -n 100 "$log_file"
+          printf '\n```\n'
+        fi
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
+    if [[ -n "${GITHUB_ACTIONS:-}" && -s "$log_file" ]]; then
+      python3 - "$module" "$log_file" <<'PY'
+from pathlib import Path
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+module, filename = sys.argv[1:]
+lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
+signal = re.compile(
+    r"(?i)(unresolved reference|compilation error|error:|what went wrong|build failed|"
+    r"execution failed|caused by:|there were failing tests|no tests found|assertionerror|"
+    r"failed tests|tests? failed|expected:.*but was:|> task .* failed|failure:)"
+)
+selected = set()
+for index, line in enumerate(lines):
+    if signal.search(line):
+        selected.update(range(max(0, index - 1), min(len(lines), index + 3)))
+excerpt = [f"LOG_LINES={len(lines)} MODULE={module}"]
+excerpt.extend(lines[index] for index in sorted(selected))
+result_root = Path(module) / "build" / "test-results"
+if result_root.is_dir():
+    for report in sorted(result_root.rglob("*.xml")):
+        try:
+            root = ET.parse(report).getroot()
+        except ET.ParseError:
+            continue
+        for case in root.iter("testcase"):
+            failures = [item for item in case if item.tag in {"failure", "error"}]
+            for failure in failures:
+                excerpt.append(
+                    f"TEST_FAILURE {case.attrib.get('classname', 'unknown')}#{case.attrib.get('name', 'unknown')} "
+                    f"{failure.attrib.get('message', '')}: {(failure.text or '').strip()[:2000]}"
+                )
+if len(excerpt) == 1:
+    excerpt.extend(lines[-80:])
+message = "\n".join(excerpt)[:24000]
+message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+print(f"::error file=.github/workflows/android.yml,line=468,title=Gradle unit test failure ({module})::{message}")
+PY
+    fi
   fi
 
   printf '%s|%s|%s\n' "$module" "$task" "$result" | tee -a "$results_file"

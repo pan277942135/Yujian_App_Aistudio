@@ -495,7 +495,10 @@ PY
   # still useful for a validation APK even when the frozen visual anchors do
   # not pass. Do not relax or skip the visual verifier's result.
   local visual_evidence_rc=0
-  python3 "$YUJIAN_REPO_ROOT/scripts/verify_normal_home_visual_evidence.py" "$out" || {
+  local visual_verifier_log="$out/normal-home-visual-verifier.log"
+  python3 "$YUJIAN_REPO_ROOT/scripts/verify_normal_home_visual_evidence.py" "$out" \
+    > "$visual_verifier_log" 2>&1 || {
+    cat "$visual_verifier_log" >&2
     runtime_set_failure "EVIDENCE" "NORMAL_HOME_VISUAL_EVIDENCE_FAILED"
     visual_evidence_rc=1
     printf '%s\n' 'NORMAL_HOME_VISUAL_EVIDENCE_FAILED_CONTINUING_REQUIRED_PROFILE_CAPTURE' >&2

@@ -5,22 +5,22 @@ import android.graphics.Color
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.recognition.ui.R as RecognitionUiR
 
 /** Runs against the exact installed APK, so a valid filename cannot mask corrupt bytes. */
 class CapturePresentationAssetRuntimeTest {
     @Test fun homeIdleAndHandoffBindTheGlassWaterRing() {
-        assertEquals(RecognitionUiR.drawable.ai_orb_camera_activated_v1, AIOrbCaptureVisualAssets.HOME_IDLE)
-        assertNotEquals(RecognitionUiR.drawable.capture_button_main_v1, AIOrbCaptureVisualAssets.HOME_IDLE)
+        assertEquals(RecognitionUiR.drawable.ai_orb_camera_activated_v1, YuJianCaptureButtonAssets.HOME_IDLE)
+        assertNotEquals(RecognitionUiR.drawable.capture_button_main_v1, YuJianCaptureButtonAssets.HOME_IDLE)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val bitmap = BitmapFactory.decodeResource(context.resources, AIOrbCaptureVisualAssets.HOME_IDLE)
+        val bitmap = BitmapFactory.decodeResource(context.resources, YuJianCaptureButtonAssets.HOME_IDLE)
         requireNotNull(bitmap)
         assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
         bitmap.recycle()
     }
 
-    @Test fun androidDecodesCaptureAndProcessingResourcesFromInstalledApk() {
+    @Test fun androidDecodesCaptureAndRecognitionResourcesFromInstalledApk() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val canonical = BitmapFactory.decodeResource(context.resources, RecognitionUiR.drawable.capture_button_main_v1)
         requireNotNull(canonical)
@@ -34,7 +34,6 @@ class CapturePresentationAssetRuntimeTest {
             Triple(RecognitionUiR.drawable.capture_button_main_v1, true, 192),
             Triple(RecognitionUiR.drawable.ai_orb_camera_activated_v1, true, 256),
             Triple(R.drawable.camera_mint_background_v2, false, 256),
-            Triple(RecognitionUiR.drawable.processing_water_core_v1, true, 256),
             Triple(R.drawable.processing_mint_background_v1, false, 256),
         )
         for ((id, alpha, minDimension) in assets) {

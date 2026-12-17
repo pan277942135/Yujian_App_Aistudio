@@ -1,8 +1,8 @@
 package com.yujian.ai.ai.subject
 
-import android.graphics.Matrix
-import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yujian.ai.ai.subject.MaskGridToPhotoTransform
+import com.yujian.ai.ai.subject.PixelBox
 import com.yujian.ai.ui.recognition.RecognitionContourSegment
 import com.yujian.ai.ui.waterlight.mask.WaterLightMaskAdapter
 import org.junit.Assert.assertEquals
@@ -14,10 +14,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MaskGeometryMetadataTest {
     @Test fun actualRoiAndModelGridRoundTrip() {
-        val modelToPhoto = Matrix().apply { setScale(4f / 0.8f, 4f / 0.8f) }
+        val roiPixels = PixelBox(240, 100, 900, 600)
+        val modelToPhoto = MaskGridToPhotoTransform.forRoi(roiPixels, 256, 256)
         val geometry = MaskGeometryMetadata(
             sessionId = "session", attemptId = "attempt", imageId = "image", photoSha256 = "sha",
-            canonicalWidth = 1280, canonicalHeight = 720, roiPx = Rect(240, 100, 900, 600),
+            canonicalWidth = 1280, canonicalHeight = 720, roiPx = roiPixels,
             modelInputSize = 1024, resizedWidth = 1024, resizedHeight = 576,
             padLeft = 0, padTop = 0, padRight = 0, padBottom = 448,
             maskGridWidth = 256, maskGridHeight = 256, modelToPhotoTransform = modelToPhoto,
@@ -27,18 +28,20 @@ class MaskGeometryMetadataTest {
         assertTrue(geometry.matches("session", "attempt", "image", "sha", 1280, 720))
         assertFalse(geometry.matches("old-session", "attempt", "image", "sha", 1280, 720))
         assertFalse(geometry.matches("session", "attempt", "image", "other-sha", 1280, 720))
-        val roi = geometry.normalizedRoi()
-        assertEquals(240f / 1280, roi.x1, 0.00001f)
-        assertEquals(600f / 720, roi.y2, 0.00001f)
-        val photoPoint = floatArrayOf(48f, 20f)
-        modelToPhoto.mapPoints(photoPoint)
-        assertEquals(240f, photoPoint[0], 0.0001f)
-        assertEquals(100f, photoPoint[1], 0.0001f)
-        val inverse = Matrix()
-        assertTrue(modelToPhoto.invert(inverse))
-        inverse.mapPoints(photoPoint)
-        assertEquals(48f, photoPoint[0], 0.0001f)
-        assertEquals(20f, photoPoint[1], 0.0001f)
+        val normalizedRoi = geometry.normalizedRoi()
+        assertEquals(240f / 1280, normalizedRoi.x1, 0.00001f)
+        assertEquals(600f / 720, normalizedRoi.y2, 0.00001f)
+        val photoPoint = modelToPhoto.mapGridPoint(0f, 0f)
+        assertEquals(240f, photoPoint.x, 0.0001f)
+        assertEquals(100f, photoPoint.y, 0.0001f)
+        val maskGridPoint = MaskGridToPhotoTransform.forRoi(roiPixels, 256, 256)
+            .let { transform ->
+                val atPhotoCenter = transform.mapGridPoint(128f, 128f)
+                assertEquals(570f, atPhotoCenter.x, 0.0001f)
+                assertEquals(350f, atPhotoCenter.y, 0.0001f)
+                atPhotoCenter
+            }
+        assertTrue(maskGridPoint.x in roiPixels.x1.toFloat()..roiPixels.x2.toFloat())
         val loops = listOf(
             RecognitionContourSegment(0f, 0f, 1f, 1f, .5f, .25f, .5f, .75f,
                 beginsContour = true, closesContour = true),

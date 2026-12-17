@@ -38,24 +38,31 @@ def main() -> int:
 
     contract_path = bundle / "model_release_contract.json"
     trace_path = bundle / "apk_model_trace.json"
+    orb_ownership_path = bundle / "v21_production_orb_apk_ownership.json"
     sums_path = bundle / "SHA256SUMS"
-    for required in (contract_path, trace_path, sums_path):
+    for required in (contract_path, trace_path, orb_ownership_path, sums_path):
         if not required.is_file() or required.stat().st_size == 0:
             raise SystemExit(f"FULL_SURFACE_APK_BUNDLE_FAILED: missing {required.name}")
 
     contract = json.loads(contract_path.read_text(encoding="utf-8"))
     trace = json.loads(trace_path.read_text(encoding="utf-8"))
+    orb_ownership = json.loads(orb_ownership_path.read_text(encoding="utf-8"))
     if contract.get("model_id") != args.model_id or trace.get("model_id") != args.model_id:
         raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: model id does not match the bundle name")
     if trace.get("build_sha") != args.build_sha:
         raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: APK trace belongs to a different source commit")
     if trace.get("apk_sha256") != sha256(apk):
         raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: APK digest does not match its embedded trace")
+    if (orb_ownership.get("status") != "PASS"
+            or orb_ownership.get("sourceCommitSha") != args.build_sha
+            or orb_ownership.get("apkSha256") != sha256(apk)):
+        raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: Orb ownership proof does not bind to this source and APK")
 
     expected_hashes = {
         apk.name: sha256(apk),
         contract_path.name: sha256(contract_path),
         trace_path.name: sha256(trace_path),
+        orb_ownership_path.name: sha256(orb_ownership_path),
     }
     listed_hashes = {}
     for line in sums_path.read_text(encoding="utf-8").splitlines():

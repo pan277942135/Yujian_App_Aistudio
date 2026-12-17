@@ -24,9 +24,11 @@ object WaterLightMaskAdapter {
         require(metadata.canonicalWidth > 0 && metadata.canonicalHeight > 0 &&
             metadata.maskGridWidth > 0 && metadata.maskGridHeight > 0)
         fun map(x: Float, y: Float): Pair<Float, Float> {
-            val points = floatArrayOf(x * metadata.maskGridWidth, y * metadata.maskGridHeight)
-            metadata.modelToPhotoTransform.mapPoints(points)
-            return (points[0] / metadata.canonicalWidth) to (points[1] / metadata.canonicalHeight)
+            val point = metadata.modelToPhotoTransform.mapGridPoint(
+                x * metadata.maskGridWidth,
+                y * metadata.maskGridHeight,
+            )
+            return (point.x / metadata.canonicalWidth) to (point.y / metadata.canonicalHeight)
         }
         return gridContour.map { s ->
             require(listOf(s.startX, s.startY, s.endX, s.endY, s.control1X, s.control1Y,

@@ -1,0 +1,98 @@
+name: KF00 Visual Diagnostics Build (unit + debug APK, no emulator)
+
+# Diagnostic infrastructure delivery. No emulator / instrumentation / runtime gate:
+# the APK is intended for a one-tap on-device Evidence ZIP export on HUAWEI CMS-AL20.
+on:
+  push:
+    branches:
+      - codex/kf00-visual-diagnostics-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Diagnostics unit tests + Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact HEAD
+        uses: actions/checkout@v4
+
+      - name: Record source identity
+        run: |
+          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "TREE_SHA=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+          echo "source_sha=$(git rev-parse HEAD)"
+          echo "tree_sha=$(git rev-parse HEAD^{tree})"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK (preinstalled cmdline-tools)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: JVM unit tests (diagnostics + recognition-ui + app)
+        run: ./gradlew --no-daemon :recognition-ui:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Lint debug (errors fail)
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Compile AndroidTest sources (instrumentation NOT executed)
+        run: ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin
+
+      - name: Assemble Debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Report APK size and SHA-256
+        id: apk
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          echo "apk_size=$SIZE"
+          echo "apk_sha256=$SHA"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$SHA" >> "$GITHUB_ENV"
+          mkdir -p ci-meta
+          {
+            echo "source_sha=$SOURCE_SHA"
+            echo "tree_sha=$TREE_SHA"
+            echo "apk_size=$SIZE"
+            echo "apk_sha256=$SHA"
+          } > ci-meta/apk-identity.txt
+          cp "$APK" "kf00-visual-diag-${SOURCE_SHA:0:12}.apk"
+
+      - name: Upload APK artifact (raw APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-visual-diag-apk-${{ github.sha }}
+          path: kf00-visual-diag-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test/lint metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-visual-diag-evidence-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            recognition-ui/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/lint-results-debug.*
+            ci-meta/apk-identity.txt
+          if-no-files-found: warn
+          retention-days: 30
