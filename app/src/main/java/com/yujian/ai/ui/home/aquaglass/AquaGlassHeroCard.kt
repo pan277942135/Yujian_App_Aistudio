@@ -155,10 +155,19 @@ internal fun AquaGlassHeroCard(
         if (decoded != null) {
             // The decoded source is already oriented + sampled; its real size is the plan's source
             // size basis only when the plan was built from the same (cached) source size.
+            // F02: report the plan -> bitmap mapping actually used, so a wrong crop can never hide
+            // behind a plausible log line.
+            val mapping = aquaGlassSourceMapping(
+                plan.sourceWidthPx, plan.sourceHeightPx, decoded.width, decoded.height,
+            )
+            val mappedCrop = aquaGlassMapCrop(plan, decoded.width, decoded.height)
             android.util.Log.i(
                 "KF00AquaGlass",
                 "photo_plan_draw record=${item.recordId} planHash=${plan.planHash.take(12)} bitmap=${decoded.width}x${decoded.height} " +
-                    "planSrc=${plan.sourceWidthPx}x${plan.sourceHeightPx} mode=${plan.fillMode}",
+                    "planSrc=${plan.sourceWidthPx}x${plan.sourceHeightPx} mode=${plan.fillMode} " +
+                    "mapScale=${"%.4f".format(mapping?.scale ?: 0f)} aniso=${"%.4f".format(mapping?.anisotropy ?: 1f)} " +
+                    "exact=${mapping?.exact} crop=${"%.1f".format(mappedCrop?.left ?: -1f)},${"%.1f".format(mappedCrop?.top ?: -1f)}" +
+                    "x${"%.1f".format(mappedCrop?.width ?: -1f)}x${"%.1f".format(mappedCrop?.height ?: -1f)}",
             )
         }
     }
@@ -192,78 +201,75 @@ internal fun AquaGlassHeroCard(
         )
     }
     var cardLayerCacheHit by remember(item.recordId) { mutableStateOf(false) }
+    // F04: receipt of the final plan photo, written by the draw itself (see the photo Canvas below).
+    val finalPhotoReceipt =
+        remember(item.recordId) { java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null) }
 
-    // Frame-commit driven snapshot: wait until the recorded layer actually contains the photo,
-    // then compose C0 -> C1 (wave) -> frame binding once for this (record, size, plan) version.
-    LaunchedEffect(photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale, cardLayerCacheKey) {
+    // Frame-commit driven snapshot: wait until the recorded layer actually contains the FINAL plan
+    // photo (F04 receipt), then compose C0 -> C1 (wave) -> frame binding once for this identity.
+    LaunchedEffect(
+        photoReady, underLayer, cardW, cardH, item.recordId, cardPrograms != null, layout.scale,
+        cardLayerCacheKey, planBitmap, renderPlan?.planHash,
+    ) {
         val requestedCacheKey = cardLayerCacheKey
         if (!photoReady) {
             c1Bitmap = null
             c1BitmapKey = null
             frameBound = false
+            waveBound = false
             return@LaunchedEffect
         }
-        withFrameNanos { }
-        withFrameNanos { }
+        // F04: never accept a snapshot of a temporary placeholder. The receipt must describe the
+        // final RenderPlan photo for exactly this record / plan / bitmap instance / geometry.
+        val expectPlanHash = renderPlan?.planHash
+        val expectBitmap = planBitmap
+        val expectGeometry = layout.geometryEvidence?.geometryVersion ?: "no-geometry"
+        var c0: Bitmap? = null
+        var attempts = 0
+        while (attempts < CAPTURE_FRAME_BUDGET && c0 == null) {
+            withFrameNanos { }
+            attempts++
+            val receipt = finalPhotoReceipt.get()
+            if (receipt == null || expectBitmap == null) continue
+            if (!receipt.matches(item.recordId, expectPlanHash, expectBitmap, expectGeometry)) continue
+            val snap = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }
+                .onFailure {
+                    android.util.Log.i(
+                        "KF00AquaGlass",
+                        "card_layers_snapshot_fail record=${item.recordId} frame=$attempts ${it::class.java.simpleName}: ${it.message}",
+                    )
+                }
+                .getOrNull()
+            if (snap != null && !snap.isRecycled) c0 = snap
+        }
         currentCoroutineContext().ensureActive()
-        val c0 = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-        if (c0 == null) {
+        val c0Snap = c0
+        if (c0Snap == null) {
+            // No receipt for the final photo yet (or the layer snapshot failed): publish nothing and
+            // keep the frozen fallback for this frame. Never cache a placeholder composition.
             c1Bitmap = null
             c1BitmapKey = requestedCacheKey
             frameBound = false
-            return@LaunchedEffect
-        }
-        val programs = cardPrograms
-        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            c1Bitmap = c0
-            c1BitmapKey = requestedCacheKey
-            frameBound = false
-            return@LaunchedEffect
-        }
-        // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
-        // The cache hands out an immutable shared snapshot. Eviction only drops its reference.
-        val cached = requestedCacheKey?.let { AquaGlassCardLayerCache.get(it) }
-        if (cached != null && !cached.c1.isRecycled) {
-            c1Bitmap = cached.c1
-            c1BitmapKey = requestedCacheKey
-            frameBound = if (cached.frameShaderReady) {
-                val frameRefract = with(density) {
-                    (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-                }
-                programs.prepareFrame(maps, cached.c1, Size(cached.c1.width.toFloat(), cached.c1.height.toFloat()), frameRefract)
-            } else {
-                false
-            }
-            cardLayerCacheHit = true
-            AquaGlassMetrics.recordCardLayerCacheHit()
-            // R3-13: rebind the wave program for this cached card. `uUnder` falls back to C1 here because
-            // the C0 snapshot is not retained by the cache; BlendMode.SRC replaces the frozen map first.
-            val hitPanel = layout.panelRectDp()
-            waveOrigin = androidx.compose.ui.geometry.Offset(
-                with(density) { hitPanel.left.dp.toPx() },
-                with(density) { hitPanel.top.dp.toPx() },
-            )
-            waveSize = Size(
-                with(density) { hitPanel.width.dp.toPx() },
-                with(density) { hitPanel.height.dp.toPx() },
-            )
-            waveBound = programs.prepareWaveHardware(
-                maps,
-                cached.c1,
-                waveOrigin,
-                waveSize,
-                with(density) { (WAVE_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx() },
-                with(density) { (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx() },
-            )
-            layerKey++
+            waveBound = false
             android.util.Log.i(
                 "KF00AquaGlass",
-                "card_layers_hit record=${item.recordId} c0=${c0.width}x${c0.height} wave=${cached.waveDrawn}/${cached.waveReason} frameBound=$frameBound layerKey=$layerKey",
+                "card_layers_wait record=${item.recordId} plan=${expectPlanHash?.take(12)} " +
+                    "receipt=${finalPhotoReceipt.get()?.planHash?.take(12)} frames=$attempts",
             )
             return@LaunchedEffect
         }
-        cardLayerCacheHit = false
-        AquaGlassMetrics.recordCardLayerCacheMiss()
+        // F03: one render identity for this job. Every later commit checks it, so a slow job cannot
+        // publish over a newer one, nor survive a low-memory generation bump.
+        val jobToken = newAquaGlassRenderToken()
+        val jobKey = requestedCacheKey?.copy(resourceGeneration = jobToken.generation)
+        val programs = cardPrograms
+        if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            c1Bitmap = c0Snap
+            c1BitmapKey = requestedCacheKey
+            frameBound = false
+            waveBound = false
+            return@LaunchedEffect
+        }
         val panelNow = layout.panelRectDp()
         val origin = androidx.compose.ui.geometry.Offset(
             with(density) { panelNow.left.dp.toPx() },
@@ -279,38 +285,82 @@ internal fun AquaGlassHeroCard(
         val blurWave = with(density) {
             (WAVE_BLUR_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
         }
-        // R3-13: bind the wave program for the hardware canvas. `c0` is the pure photo snapshot, which is
-        // the correct refraction source; C1 below only carries the frozen map as the software fallback.
-        waveOrigin = origin
-        waveSize = panelSize
-        waveBound = programs.prepareWaveHardware(maps, c0, origin, panelSize, refractWave, blurWave)
-        val result = programs.composeWave(c0, maps, origin, panelSize, refractWave, blurWave)
-        currentCoroutineContext().ensureActive()
+        val frameRefract = with(density) {
+            (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
+        }
+
+        // F01: BOTH paths bind the wave program against C0 (the pure photo snapshot) and the frame
+        // program against C1. The cache-hit path used to feed C1 to the wave program, which meant the
+        // shader sampled a layer that already contained the panel — a second refraction on scroll
+        // return and a different tone than the first draw.
+        fun bindOptics(c1: Bitmap): Pair<Boolean, Boolean> {
+            val frameOk = programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+            val waveOk = programs.prepareWaveHardware(maps, c0Snap, origin, panelSize, refractWave, blurWave)
+            waveOrigin = origin
+            waveSize = panelSize
+            return frameOk to waveOk
+        }
+
+        // R2-02 hit path: identity unchanged since a previous compose -> reuse C1, do not redraw.
+        // The cache hands out an immutable shared snapshot. Eviction only drops its reference.
+        val cached = jobKey?.let { AquaGlassCardLayerCache.get(it) }
+        if (cached != null && !cached.c1.isRecycled) {
+            val (frameOk, waveOk) = bindOptics(cached.c1)
+            c1Bitmap = cached.c1
+            c1BitmapKey = requestedCacheKey
+            frameBound = frameOk
+            waveBound = waveOk
+            cardLayerCacheHit = true
+            AquaGlassMetrics.recordCardLayerCacheHit()
+            layerKey++
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "card_layers_hit record=${item.recordId} c0=${c0Snap.width}x${c0Snap.height} " +
+                    "wave=${cached.waveDrawn}/${cached.waveReason} waveSrc=C0 frameBound=$frameBound " +
+                    "waveBound=$waveBound token=$jobToken layerKey=$layerKey",
+            )
+            return@LaunchedEffect
+        }
+        cardLayerCacheHit = false
+        AquaGlassMetrics.recordCardLayerCacheMiss()
+        val result = programs.composeWave(c0Snap, maps, origin, panelSize, refractWave, blurWave)
+        if (jobToken.isStale) {
+            android.util.Log.i("KF00AquaGlass", "card_layers_drop record=${item.recordId} stale=$jobToken")
+            return@LaunchedEffect
+        }
         val c1 = result.c1
-        if (c1 != null && requestedCacheKey != null) {
-            // The cache stores a shared immutable copy; eviction only drops the cache reference.
-            AquaGlassCardLayerCache.put(
-                key = requestedCacheKey,
+        if (c1 != null && jobKey != null) {
+            // F03: commit only while this job is still the current render identity.
+            val stored = AquaGlassCardLayerCache.putIfCurrent(
+                token = jobToken,
+                key = jobKey,
                 c1 = c1,
                 waveDrawn = result.wave.drawn,
                 waveReason = result.wave.reason,
                 frameShaderReady = result.frameShaderReady,
             )
+            if (!stored) {
+                android.util.Log.i(
+                    "KF00AquaGlass",
+                    "card_layers_skip_put record=${item.recordId} token=$jobToken gen=${AquaGlassResourceGeneration.current()}",
+                )
+            }
         }
         c1Bitmap = c1
         c1BitmapKey = requestedCacheKey
-        frameBound = if (c1 != null) {
-            val frameRefract = with(density) {
-                (FRAME_REFRACT_REF_PX * layout.scale / AquaGlassReference.PX_PER_DP).dp.toPx()
-            }
-            programs.prepareFrame(maps, c1, Size(c1.width.toFloat(), c1.height.toFloat()), frameRefract)
+        if (c1 != null) {
+            val (frameOk, waveOk) = bindOptics(c1)
+            frameBound = frameOk
+            waveBound = waveOk
         } else {
-            false
+            frameBound = false
+            waveBound = false
         }
         layerKey++
         android.util.Log.i(
             "KF00AquaGlass",
-            "card_layers record=${item.recordId} c0=${c0.width}x${c0.height} wave=${result.wave.drawn}/${result.wave.reason} frameBound=$frameBound layerKey=$layerKey",
+            "card_layers record=${item.recordId} c0=${c0Snap.width}x${c0Snap.height} wave=${result.wave.drawn}/${result.wave.reason} " +
+                "waveSrc=C0 frameBound=$frameBound waveBound=$waveBound token=$jobToken layerKey=$layerKey",
         )
     }
 
@@ -364,6 +414,7 @@ internal fun AquaGlassHeroCard(
                 val planBitmapNow = planBitmap
                 if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
                     // R2-06B: draw with the immutable plan only (no second crop inference).
+                    val geometryNow = layout.geometryEvidence?.geometryVersion ?: "no-geometry"
                     Canvas(
                         Modifier
                             .fillMaxSize()
@@ -372,6 +423,16 @@ internal fun AquaGlassHeroCard(
                         drawIntoCanvas { canvas ->
                             drawAquaGlassPlan(canvas.nativeCanvas, planBitmapNow, planNow, density.density)
                         }
+                        // F04: the receipt is written by the draw itself, so it can only exist once the
+                        // FINAL plan photo has really been painted into the under-layer that C0 snapshots.
+                        finalPhotoReceipt.set(
+                            AquaGlassPhotoReceipt(
+                                recordId = item.recordId,
+                                planHash = planNow.planHash,
+                                bitmap = planBitmapNow,
+                                geometryVersion = geometryNow,
+                            ),
+                        )
                     }
                     SideEffect { photoReady = true }
                 } else {
@@ -531,29 +592,16 @@ private fun AquaGlassPanelText(
             // fixture "草鱼 · 82 cm". Real records carry a longer measurement ("草鱼 · 42.6 cm"), and
             // at 1.3x the string grows another 30%, so the unit used to fall to an ellipsis — which
             // the contract forbids (信息完整). The slot now spans ref x452..x686 (still inside the
-            // card's right glass inset, divider clearance kept), and when even that is not enough the
-            // line shrinks down to 0.85 of the frozen size instead of dropping characters.
+            // card's right glass inset, divider clearance kept).
+            // F05b: fitting is by real measurement again (font family, weight, letter spacing and
+            // fontScale all come from the actual style) with the frozen 0.85 floor restored.
             val secondarySlot = (x(686f) - x(452f)).coerceAtLeast(1f)
-            val needed = with(density) {
-                dateMeasurer.measure(
-                    text = androidx.compose.ui.text.AnnotatedString(line),
-                    style = AquaGlassType.heroSecondary,
-                ).size.width.toDp().value
+            val secondaryFit = remember(line, secondarySlot, density.fontScale) {
+                val slotPx = with(density) { secondarySlot.dp.toPx() }
+                fitTextToSlot(line, dateMeasurer, AquaGlassType.heroSecondary, slotPx, "secondary", item.recordId)
             }
-            // R3-13f: measured width under-reported for CJK runs with the bundled font, so the 0.55
-            // floor never engaged and "长吻鮠（黄颡鱼） · 31.0 cm" stayed clipped. The fit is now derived
-            // from an em budget (full-width CJK = 1.0em, Latin/punctuation = 0.55em) which cannot
-            // under-estimate a CJK string; short names such as the fixture still stay at 1.0.
-            val secondaryEm = line.count { it.code > 0x2E80 } * 1.0 + line.count { it.code <= 0x2E80 } * 0.55
-            val secondaryEst =
-                (secondaryEm * AquaGlassType.heroSecondary.fontSize.value * density.fontScale).toFloat()
-            val fit = if (secondaryEst > secondarySlot) {
-                (secondarySlot / secondaryEst).coerceIn(0.5f, 1f)
-            } else {
-                1f
-            }
-            val secondaryStyle = if (fit < 1f) {
-                AquaGlassType.heroSecondary.copy(fontSize = AquaGlassType.heroSecondary.fontSize * fit)
+            val secondaryStyle = if (secondaryFit < 1f) {
+                AquaGlassType.heroSecondary.copy(fontSize = AquaGlassType.heroSecondary.fontSize * secondaryFit)
             } else {
                 AquaGlassType.heroSecondary
             }
@@ -600,16 +648,14 @@ private fun AquaGlassPanelText(
                     .testTag("aqua-home-hero-location-dot"),
             )
             val locationSlot = (locationRight - x(244f)).coerceAtLeast(1f)
-            // R3-13f: same em-budget fit for the address line, so a 25-character street address loses
-            // no characters instead of being ellipsised.
-            val locationEm = line.count { it.code > 0x2E80 } * 1.0 + line.count { it.code <= 0x2E80 } * 0.55
-            val locationEst =
-                (locationEm * AquaGlassType.heroLocation.fontSize.value * density.fontScale).toFloat()
-            val locationStyle = if (locationEst > locationSlot) {
-                AquaGlassType.heroLocation.copy(
-                    fontSize = AquaGlassType.heroLocation.fontSize *
-                        (locationSlot / locationEst).coerceIn(0.5f, 1f),
-                )
+            // F05b: real measurement again, frozen 0.85 floor. An address too long even at the floor
+            // degrades by ellipsis — the contract's own fallback — instead of shrinking to unreadable.
+            val locationFit = remember(line, locationSlot, density.fontScale) {
+                val slotPx = with(density) { locationSlot.dp.toPx() }
+                fitTextToSlot(line, dateMeasurer, AquaGlassType.heroLocation, slotPx, "location", item.recordId)
+            }
+            val locationStyle = if (locationFit < 1f) {
+                AquaGlassType.heroLocation.copy(fontSize = AquaGlassType.heroLocation.fontSize * locationFit)
             } else {
                 AquaGlassType.heroLocation
             }
@@ -637,3 +683,43 @@ private fun AquaGlassPanelText(
 }
 
 private fun Float.roundToIntSafe(): Int = if (isFinite()) roundToInt() else 0
+
+/**
+ * F05b: shrink-to-fit by REAL measurement.
+ *
+ * The style passed in already carries the frozen font family, weight, letter spacing and text size;
+ * the measurer resolves them against the live density and fontScale, so 1.0x / 1.15x / 1.3x all use
+ * the true advance widths. The floor (0.85) and step live in [AquaGlassTextFit] and are never
+ * overridden here — an over-long string is truncated by the contract's ellipsis rule instead.
+ */
+private fun fitTextToSlot(
+    text: String,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    style: androidx.compose.ui.text.TextStyle,
+    slotPx: Float,
+    field: String,
+    recordId: String,
+): Float {
+    var lastWidth = 0f
+    val fit = AquaGlassTextFit.solveFit(slotPx) { candidate ->
+        lastWidth = measurer.measure(
+            text = androidx.compose.ui.text.AnnotatedString(text),
+            style = style.copy(fontSize = style.fontSize * candidate),
+        ).size.width.toFloat()
+        lastWidth
+    }
+    android.util.Log.i(
+        "KF00AquaGlass",
+        "text_fit record=$recordId field=$field fit=${"%.2f".format(fit)} slotPx=${slotPx.toInt()} " +
+            "widthPx=${lastWidth.toInt()} atFloor=${AquaGlassTextFit.atFloor(fit)}",
+    )
+    return fit
+}
+
+/**
+ * F04: upper bound on how many frames the optical composer waits for the draw receipt. The gate is
+ * the receipt identity, not this number — a fixed frame count or delay never stands in for it; this
+ * only stops a card whose plan photo never reaches the screen (e.g. a decode failure) from waiting
+ * forever.
+ */
+private const val CAPTURE_FRAME_BUDGET = 120

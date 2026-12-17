@@ -67,9 +67,16 @@ class AquaGlassLayerAndFallbackContractTest {
         ).readText()
         // Wave plate: exactly one composeWave per miss (it is the only call that writes the panel).
         assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
-        // Frame: prepareFrame is called once on the hit path and once on the miss path; no other
-        // call site may re-apply the frame shader to the same C1.
-        assertEquals(2, Regex("programs\\.prepareFrame\\(").findAll(source).count())
+        // F01: the wave program samples C0 (the pure photo snapshot) on BOTH paths — the cache-hit
+        // path must never feed C1 back into the wave, which is what caused the double refraction.
+        assertEquals(1, Regex("prepareWaveHardware\\(").findAll(source).count())
+        assertTrue(source.contains("prepareWaveHardware(maps, c0Snap"))
+        assertFalse(source.contains("prepareWaveHardware(maps, cached.c1"))
+        // Frame: exactly one call site applies the frame shader (inside bindOptics), reached once per
+        // composed layer — hit path and miss path each call it a single time, never twice for one C1.
+        assertEquals(1, Regex("programs\\.prepareFrame\\(").findAll(source).count())
+        assertEquals(1, Regex("fun bindOptics\\(").findAll(source).count())
+        assertEquals(2, Regex("= bindOptics\\(").findAll(source).count())
         // The frame shader Canvas draws through drawFrame once per composition.
         assertEquals(1, Regex("cardPrograms!!\\.drawFrame\\(").findAll(source).count())
     }

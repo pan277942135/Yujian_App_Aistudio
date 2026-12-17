@@ -71,12 +71,14 @@ internal fun drawAquaGlassPlan(
     density: Float,
 ) {
     val d = aquaGlassPlanDraw(plan, density) ?: return
-    val bmpW = bitmap.width.toFloat()
-    val bmpH = bitmap.height.toFloat()
-    val srcW = plan.cropWidthPx.coerceAtMost(bmpW).coerceAtLeast(1f)
-    val srcH = plan.cropHeightPx.coerceAtMost(bmpH).coerceAtLeast(1f)
-    val srcLeft = plan.cropLeftPx.coerceIn(0f, (bmpW - srcW).coerceAtLeast(0f))
-    val srcTop = plan.cropTopPx.coerceIn(0f, (bmpH - srcH).coerceAtLeast(0f))
+    // F02: the plan crop lives in source pixels, the decoded bitmap is the sampled source. Mapping
+    // replaces the old "clamp the crop into the bitmap" shortcut, which silently changed the visible
+    // region and stretched FULL_BLEED photos whenever decode size != plan source size.
+    val mapped = aquaGlassMapCrop(plan, bitmap.width, bitmap.height) ?: return
+    val srcW = mapped.width
+    val srcH = mapped.height
+    val srcLeft = mapped.left
+    val srcTop = mapped.top
     val src = Rect(
         srcLeft.roundToInt(),
         srcTop.roundToInt(),
@@ -103,33 +105,35 @@ internal fun drawAquaGlassPlan(
         // read as a solid dark teal stripe — the one thing the contract forbids for a low-coverage
         // catch. The band is now the same photo, cover-scaled and blurred, under a frost wash, so the
         // uncovered area melts into the frame instead of showing a colour block.
+        // F05a: the band is a REAL pixel blur of the same photo, not an alpha-mask blur. A
+        // BlurMaskFilter only blurs the draw's alpha, so the "blurred" band underneath used to be a
+        // hard-edged copy of the photo hidden by a flat wash. The blurred bitmap is generated once
+        // per (photo, crop, size) in AquaGlassBandBlurCache and upscaled with filtering.
         val cover = maxOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH)
         val coverW = srcW * cover
         val coverH = srcH * cover
         val coverLeft = d.dstLeftPx + (d.dstWidthPx - coverW) / 2f
         val coverTop = d.dstTopPx + (d.dstHeightPx - coverH) / 2f
-        val backdrop = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            isDither = true
-            alpha = 255
-            maskFilter = android.graphics.BlurMaskFilter(18f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        }
+        val coverDst = Rect(
+            coverLeft.roundToInt(),
+            coverTop.roundToInt(),
+            (coverLeft + coverW).roundToInt(),
+            (coverTop + coverH).roundToInt(),
+        )
+        val backdrop = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
         canvas.save()
         canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
-        canvas.drawBitmap(
-            bitmap,
-            src,
-            Rect(
-                coverLeft.roundToInt(),
-                coverTop.roundToInt(),
-                (coverLeft + coverW).roundToInt(),
-                (coverTop + coverH).roundToInt(),
-            ),
-            backdrop,
-        )
+        val blurred = AquaGlassBandBlurCache.obtain(bitmap, src, coverW.roundToInt(), coverH.roundToInt())
+        if (blurred != null && !blurred.isRecycled) {
+            canvas.drawBitmap(blurred, null, coverDst, backdrop)
+        } else {
+            // last resort on allocation failure: the same photo, cover-scaled, still filtered
+            canvas.drawBitmap(bitmap, src, coverDst, backdrop)
+        }
         // frost wash: lifts the blurred backdrop toward the glass tone so the seam never reads as a
-        // second photo pasted behind the first
+        // second photo pasted behind the first (kept light — it must not hide a failed blur)
         val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x66EAF6F4
+            color = 0x44EAF6F4
         }
         canvas.drawRect(
             d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, wash,
