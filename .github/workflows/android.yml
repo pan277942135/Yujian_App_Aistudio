@@ -1909,6 +1909,126 @@ jobs:
             exit 1
           fi
 
+  package-v21-evidence:
+    name: Package exact-head V2.1 Evidence ZIP
+    if: ${{ always() && needs.build.result == 'success' }}
+    needs: [build, android-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+      MODEL_ID: ${{ needs.build.outputs.model_id }}
+    steps:
+      - name: Download all API 28 runtime gate artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-gate-*-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: evidence/runtime-gates
+          if-no-artifact-found: warn
+
+      - name: Create source-bound Evidence ZIP and checksums
+        id: evidence_zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/bundle
+          python3 - <<'PY'
+          import hashlib, json, os, sys, zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          root = Path("evidence/runtime-gates")
+          bundle = Path("evidence/bundle")
+          source_sha = os.environ["SOURCE_SHA"]
+          model_id = os.environ["MODEL_ID"]
+          expected = {
+              "normal-home-v1", "gemini-home-v2", "recognition-frozen", "camera-runtime-v1",
+              "empty-home-v2", "login-v2", "data-sanitization", "fish-guide-v1",
+          }
+          gate_results = {}
+          artifact_names = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.exists() else []
+          records = []
+          for path in sorted(root.rglob("*")) if root.exists() else []:
+              if not path.is_file():
+                  continue
+              relative = path.relative_to(root).as_posix()
+              records.append({"path": f"runtime-gates/{relative}",
+                              "size_bytes": path.stat().st_size,
+                              "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+              if path.name == "runtime_gate_result.json":
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  gate = payload.get("gate")
+                  if not gate:
+                      raise SystemExit(f"gate result is missing gate identity: {relative}")
+                  if payload.get("build_sha") != source_sha:
+                      raise SystemExit(f"gate result source SHA mismatch for {gate}: {payload.get('build_sha')}")
+                  gate_results[gate] = {
+                      "classification": payload.get("classification"),
+                      "failure_phase": payload.get("failure_phase"),
+                      "failure_reason": payload.get("failure_reason"),
+                      "api_level": payload.get("api_level"),
+                      "build_sha": payload.get("build_sha"),
+                  }
+          if not gate_results:
+              raise SystemExit("no source-bound runtime_gate_result.json files were downloaded")
+          missing = sorted(expected - gate_results.keys())
+          manifest = {
+              "schema": "yujian-orb-v21-evidence-bundle/1",
+              "task_id": "YUJIAN_ORB_V21",
+              "source_sha": source_sha,
+              "model_id": model_id,
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow_run_url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+              "runtime_artifacts": artifact_names,
+              "gate_results": gate_results,
+              "missing_required_gates": missing,
+              "files": records,
+          }
+          manifest_path = bundle / "EVIDENCE_MANIFEST.json"
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          sums = []
+          for path in sorted(p for p in bundle.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {path.relative_to(bundle).as_posix()}")
+          for path in sorted(root.rglob("*")) if root.exists() else []:
+              if path.is_file():
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  sums.append(f"{digest}  runtime-gates/{path.relative_to(root).as_posix()}")
+          (bundle / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          archive = Path(f"evidence/YUJIAN_ORB_V21_EVIDENCE_{source_sha}.zip")
+          archive.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as output:
+              for path in sorted(p for p in bundle.rglob("*") if p.is_file()):
+                  output.write(path, path.relative_to(bundle).as_posix())
+              for path in sorted(root.rglob("*")) if root.exists() else []:
+                  if path.is_file():
+                      output.write(path, f"runtime-gates/{path.relative_to(root).as_posix()}")
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          checksum = archive.with_suffix(archive.suffix + ".sha256")
+          checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+          print(f"V21_EVIDENCE_ZIP={archive}")
+          print(f"V21_EVIDENCE_ZIP_SHA256={digest}")
+          print(f"V21_EVIDENCE_GATE_COUNT={len(gate_results)}")
+          print(f"V21_EVIDENCE_MISSING_GATES={','.join(missing) if missing else 'NONE'}")
+          if missing:
+              print(f"::error title=V2.1 Evidence incomplete::missing required runtime gate artifacts: {','.join(missing)}")
+              sys.exit(1)
+          PY
+
+      - name: Upload exact-head V2.1 Evidence ZIP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YuJian-V21-Evidence-${{ needs.build.outputs.source_sha }}
+          path: |
+            evidence/YUJIAN_ORB_V21_EVIDENCE_${{ needs.build.outputs.source_sha }}.zip
+            evidence/YUJIAN_ORB_V21_EVIDENCE_${{ needs.build.outputs.source_sha }}.zip.sha256
+            evidence/bundle/EVIDENCE_MANIFEST.json
+            evidence/bundle/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 30
+
   r1-2-runtime-parity-diagnostic:
     if: ${{ needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' && github.event.inputs.run_runtime_parity == 'true' }}
     needs: build
