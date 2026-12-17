@@ -1792,6 +1792,16 @@ jobs:
             -o -name '*pretest.log' \
             -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
             -o -name 'runtime_timings.log' \) | sort)
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "RUNTIME_GATE_DIAGNOSTIC_BEGIN file=$file"
+            if [[ "$file" == *.json ]]; then head -c 16000 "$file"; else tail -n 120 "$file"; fi
+            echo
+            echo "RUNTIME_GATE_DIAGNOSTIC_END file=$file"
+          done < <(find "$evidence_dir" -maxdepth 4 -type f \
+            \( -name 'readiness_failure_diagnostics.txt' -o -name 'camera_runtime_log.txt' \
+            -o -name 'camera_preflight.txt' -o -name 'camera_service_after_test.txt' \
+            -o -name 'final-pager-swipe-failure.json' -o -name 'carousel_*_failed.json' \) | sort)
 
       - name: Print recognition module instrumentation failures
         if: ${{ always() && matrix.gate == 'recognition-frozen' && steps.recognition_module_tests.outcome == 'failure' }}
