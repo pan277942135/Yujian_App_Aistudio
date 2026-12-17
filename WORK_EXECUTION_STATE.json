@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "48615b239f73130e48937720be0955177226ee64",
+  "control_plane_revision": "74954909ca01d05365ce76869c6ae306e2f4cf76",
   "base_branch": "main",
   "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
   "phase": "P6",
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "MAIN_UNIFIED_V2_MAIN_MERGED_BUILD_PENDING",
-  "status": "BLOCKED",
-  "source_sha": "48615b239f73130e48937720be0955177226ee64",
-  "checkpoint_updated_at": "2026-12-17T13:19:40Z",
-  "next_action": "Obtain the acceptance APK from a Main-exact-HEAD CI run once the Android CI runner completes 'Unit tests (all source modules)'. Runs 50058695309, 50061311645 and 50061637687 all stalled on that step on GitHub-hosted runners while the same suite passes locally (967 tests / 0 failures), so the APK is not yet available. Then execute the arm64-only Huawei acceptance build (P1-01) and the user-side CMS-AL20 device acceptance.",
+  "status": "VALIDATING",
+  "source_sha": "74954909ca01d05365ce76869c6ae306e2f4cf76",
+  "checkpoint_updated_at": "2026-12-17T14:55:00Z",
+  "next_action": "Dispatch Android CI with build_only=true on this exact Main HEAD so the arm64-only acceptance APK is produced by the fail-closed acceptance contract, then record its SHA256/size/run id and set MAIN_UNIFIED_V2_SOFTWARE_PASS_DEVICE_PENDING. Huawei CMS-AL20 device acceptance stays with the user.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -26,9 +26,9 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "48615b239f73130e48937720be0955177226ee64",
-    "status": "BLOCKED",
-    "stage": "PAUSED_FOR_YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
+    "exact_head": "74954909ca01d05365ce76869c6ae306e2f4cf76",
+    "status": "VALIDATING",
+    "stage": "MAIN_UNIFIED_V2_BUILD_CLOSURE_APK_PENDING"
   },
   "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "requested_task_title": "Work｜四轮连续开发 V1.3｜复用当前绿证据 × 当轮快速修测 × ChatGPT 逐轮审核 × 最终一次华为验收",
@@ -3458,7 +3458,7 @@
           50061637687
         ],
         "apk_run_state": "STALLED_AT_UNIT_TEST_STEP_ON_HOSTED_RUNNER",
-        "acceptance_apk": "NOT_AVAILABLE_CI_PENDING"
+        "acceptance_apk": "PENDING_BUILD_CLOSURE_DISPATCH_ON_MAIN_HEAD"
       },
       "local_apk": {
         "source_sha": "817fc6a7d7fd5f07760dab73fc4f7105dd3b7d2d",
@@ -3467,7 +3467,50 @@
         "provenance": "LOCAL_GRADLE_ASSEMBLE_DEBUG",
         "is_acceptance_apk": false
       },
-      "p1_01": "NOT_COMPLIANT: 4 ABIs + 3 .pth/.pt training assets still packaged; dedicated arm64 acceptance build pending"
+      "p1_01": "BUILD_CLOSURE_IMPLEMENTED_APK_PENDING: acceptance builds trim to arm64-v8a at build time and the packaging gate rejects training weights, mirrored models, non-arm64 ABIs and duplicate/extra models",
+      "build_closure": {
+        "pr": 7,
+        "merge_commit": "b10f3491c4eea95ffb0b70d37b84ceb40aa01d1a",
+        "branch": "codex/main-unified-v2-build-closure",
+        "pr_build_run": 50076876707,
+        "pr_build_job": "success",
+        "unit_test_invocation": "single gradle invocation (was 9 separate --no-daemon --info --profile calls)",
+        "unit_test_step_seconds_before": 332,
+        "unit_test_step_seconds_after": 225,
+        "contract_tests": "13/13 pass (scripts/ci/tests/test_acceptance_apk_contract.py)",
+        "acceptance_contract": "scripts/ci/acceptance_apk_contract.json",
+        "local_arm64_apk": {
+          "size_bytes": 194440694,
+          "sha256": "9913aca29f4e5723b13f7196eb9fdb227699b6cdc7dc42c04f2b144f8aaf3dce",
+          "abis": [
+            "arm64-v8a"
+          ],
+          "provenance": "LOCAL_GRADLE_ASSEMBLE_DEBUG_WITH_ACCEPTANCE_ABI",
+          "is_acceptance_apk": false
+        },
+        "universal_reference_apk": {
+          "size_bytes": 297981458,
+          "sha256": "ab7045a3810923e955be16c6a9d0098d473b106b2f446d13e29cc323bce122d4",
+          "abis": [
+            "arm64-v8a",
+            "armeabi-v7a",
+            "x86",
+            "x86_64"
+          ]
+        },
+        "size_delta_bytes": -103540764,
+        "trained_assets_removed": [
+          "models_DET_FISH_v0.3_best_ckpt.pth",
+          "models_MODEL_CROP_M1_v0.2_model_state_dict.pt",
+          "models_MODEL_CROP_M1_v0.2_model_torchscript.pt",
+          "models_MODEL_CROP_M1_v0.2_confusion_matrix.csv",
+          "models_DET_FISH_v0.3_fish_detector_yolox_nano_v0_1.onnx",
+          "models_MODEL_CROP_M1_v0.2_export_MODEL_CROP_M1_v0.2.tflite"
+        ],
+        "archive_root": "model_archive/training_and_duplicate_models/",
+        "device_acceptance": "PENDING_USER_HUAWEI_CMS_AL20",
+        "runtime_gates": "NOT_EXECUTED_NO_KVM_NO_GPU"
+      }
     }
   },
   "round_01_compile_fix_02": {
