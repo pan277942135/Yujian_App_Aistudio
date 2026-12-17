@@ -29,6 +29,14 @@ object VisualDiagnostics {
     var enabled: Boolean = false
         private set
 
+    /**
+     * Evidence collection is opt-in. [enabled] only marks the debug/internal entry as available;
+     * no session, file or probe collection happens until [arm] is called explicitly.
+     */
+    @Volatile
+    var armed: Boolean = false
+        private set
+
     @Volatile
     private var appContext: Context? = null
 
@@ -75,8 +83,9 @@ object VisualDiagnostics {
     fun currentActivity(): Activity? = activityRef.get()?.get()
 
     /**
-     * Starts an auto session at Application onCreate. Safe to call from every process; only the
-     * main app process is expected to initialise this object.
+     * Marks diagnostics as available in this build. No session is created here: collection stays
+     * dormant until [arm] is called from an explicit user action, so a debug run keeps the home
+     * exactly as production renders it.
      */
     fun init(context: Context, forceEnabled: Boolean? = null) {
         val app = context.applicationContext
@@ -85,6 +94,19 @@ object VisualDiagnostics {
             ?: (BuildConfig.DEBUG || isDebuggableFlag(app))
         enabled = debuggable
         if (!enabled) return
+        if (forceEnabled == true) arm(app)
+    }
+
+    /** Starts the diagnostic session on explicit user action. Idempotent. */
+    @Synchronized
+    fun arm(context: Context, reason: String = "USER_ACTION"): Boolean {
+        if (!enabled) return false
+        val app = context.applicationContext
+        appContext = app
+        if (session != null) {
+            armed = true
+            return true
+        }
 
         val active = DiagnosticSession.create(app)
         session = active
@@ -103,9 +125,12 @@ object VisualDiagnostics {
                 "build_timestamp" to BuildConfig.BUILD_TIMESTAMP_UTC,
                 "version_name" to BuildConfig.VERSION_NAME,
                 "version_code" to BuildConfig.VERSION_CODE,
+                "arm_reason" to reason,
             ),
         )
+        armed = true
         installExceptionHook()
+        return true
     }
 
     private fun isDebuggableFlag(context: Context): Boolean =
@@ -156,7 +181,7 @@ object VisualDiagnostics {
         message: String? = null,
         fields: Map<String, Any?> = emptyMap(),
     ) {
-        if (!enabled) return
+        if (!armed) return
         recorder?.event(channel, type, status, message, fields)
     }
 
@@ -165,7 +190,7 @@ object VisualDiagnostics {
      * starts the mandatory >=10s dynamic sampling window once.
      */
     fun onHomeFirstDisplay() {
-        if (!enabled) return
+        if (!armed) return
         event(
             DiagnosticChannels.APP_STARTUP, "HOME_FIRST_DISPLAY",
             DiagnosticStatus.PASS, "T2 sampling window armed",
@@ -185,8 +210,8 @@ object VisualDiagnostics {
      * PixelCopy must happen on the main thread and is dispatched inside the exporter.
      */
     fun export(activity: Activity, onResult: (ExportResult) -> Unit) {
-        if (!enabled) {
-            onResult(ExportResult.Error("diagnostics disabled in this build"))
+        if (!armed) {
+            onResult(ExportResult.Error("diagnostics not armed in this build"))
             return
         }
         if (!exporting.compareAndSet(false, true)) {

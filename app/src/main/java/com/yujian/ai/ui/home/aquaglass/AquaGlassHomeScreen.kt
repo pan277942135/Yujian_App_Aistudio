@@ -294,7 +294,7 @@ internal fun AquaGlassHomeContent(
 
         // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
         // 96dp bottom clearance keeps it clear of the central capture orb.
-        val diagActivity = LocalContext.current.findActivity()
+        val diagActivity = if (com.yujian.ai.BuildConfig.DEBUG) LocalContext.current.findActivity() else null
         if (diagActivity != null) {
             VisualDiagnosticsFab(
                 activity = diagActivity,

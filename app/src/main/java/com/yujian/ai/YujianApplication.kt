@@ -26,7 +26,11 @@ class YujianApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // VisualDiagnostics: auto session for debug/internal builds; no-op in release.
-        com.yujian.ai.visualdiagnostics.VisualDiagnostics.init(this)
+        // Visual diagnostics is a debug/internal capability only; the release build must not
+        // reference it at all (BuildConfig.DEBUG is a compile-time constant).
+        if (BuildConfig.DEBUG) {
+            com.yujian.ai.visualdiagnostics.VisualDiagnostics.init(this)
+        }
         DebugHttpTrust.installIfDebug()
         StartupCrashReporter.install(this)
         magicTouchRuntimeManager = MagicTouchRuntimeManager(this)

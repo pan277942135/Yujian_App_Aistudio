@@ -45,7 +45,9 @@ fun VisualDiagnosticsFab(
 ) {
     if (!VisualDiagnostics.enabled) return
     var state by remember { mutableStateOf(FabUiState.IDLE) }
-    var message by remember { mutableStateOf("Visual Diagnostics") }
+    var message by remember {
+        mutableStateOf(if (VisualDiagnostics.armed) "Visual Diagnostics" else "诊断未开启 · 点击开始采集")
+    }
     val context = LocalContext.current
 
     Box(modifier = modifier) {
@@ -56,6 +58,12 @@ fun VisualDiagnosticsFab(
                 .background(DiagGlass)
                 .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(22.dp))
                 .clickable(enabled = state != FabUiState.RUNNING) {
+                    if (!VisualDiagnostics.armed) {
+                        val started = VisualDiagnostics.arm(context, reason = "FAB_TAP")
+                        message = if (started) "采集已开启 · 再次点击导出证据" else "此构建不可用诊断"
+                        if (started) VisualDiagnostics.onHomeFirstDisplay()
+                        return@clickable
+                    }
                     state = FabUiState.RUNNING
                     message = "正在采集并打包 Evidence…"
                     VisualDiagnostics.export(activity) { result ->
