@@ -893,6 +893,31 @@ object RecognitionEvidenceZipExporter {
         }
     }
 
+    private fun JSONArray.filesFrom(attemptDirectory: File): List<File> = buildList {
+        for (index in 0 until length()) {
+            val path = optJSONObject(index)?.optString("relativePath") ?: continue
+            add(File(attemptDirectory, path))
+        }
+    }
+
+    private fun listFiles(root: File): List<File> = root.walkTopDown().filter(File::isFile).toList()
+
+    private fun relativePath(root: File, child: File): String = child.relativeTo(root).invariantSeparatorsPath
+
+    private fun sha256(file: File): String = FileInputStream(file).use(::sha256)
+
+    private fun sha256(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        BufferedInputStream(input).use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private val MODEL_EXTENSIONS = setOf("onnx", "tflite", "task", "model", "bin")
     internal const val LOGCAT_TIMEOUT_MS = 2_500L

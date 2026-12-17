@@ -7,7 +7,21 @@ import org.junit.Test
 import java.io.File
 
 class ProductionOrbOwnershipSourceTest {
-    private fun source(path: String): String = File(path).readText()
+    private val repositoryRoot: File by lazy {
+        var directory = File(System.getProperty("user.dir")).canonicalFile
+        while (directory.parentFile != null &&
+            !File(directory, "settings.gradle.kts").isFile &&
+            !File(directory, "settings.gradle").isFile
+        ) {
+            directory = directory.parentFile
+        }
+        check(File(directory, "settings.gradle.kts").isFile || File(directory, "settings.gradle").isFile) {
+            "Could not locate the repository root from ${System.getProperty("user.dir")}"
+        }
+        directory
+    }
+
+    private fun source(path: String): String = File(repositoryRoot, path).readText()
 
     @Test
     fun recognitionRoutesThroughTheTab3FourFishWaterWorldHost() {
@@ -25,7 +39,8 @@ class ProductionOrbOwnershipSourceTest {
         assertTrue(host.contains("check(readiness.renderPassCount == 11)"))
         assertTrue(host.contains("OrbGlyphTransitionRenderer"))
         assertTrue(host.contains("view.release()"))
-        assertFalse(File("recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt").exists())
+        assertFalse(File(repositoryRoot,
+            "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt").exists())
     }
 
     @Test

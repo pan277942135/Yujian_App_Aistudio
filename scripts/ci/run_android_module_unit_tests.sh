@@ -66,6 +66,7 @@ for item in "${module_tasks[@]}"; do
 from pathlib import Path
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 module, filename = sys.argv[1:]
 lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
@@ -80,6 +81,20 @@ for index, line in enumerate(lines):
         selected.update(range(max(0, index - 1), min(len(lines), index + 3)))
 excerpt = [f"LOG_LINES={len(lines)} MODULE={module}"]
 excerpt.extend(lines[index] for index in sorted(selected))
+result_root = Path(module) / "build" / "test-results"
+if result_root.is_dir():
+    for report in sorted(result_root.rglob("*.xml")):
+        try:
+            root = ET.parse(report).getroot()
+        except ET.ParseError:
+            continue
+        for case in root.iter("testcase"):
+            failures = [item for item in case if item.tag in {"failure", "error"}]
+            for failure in failures:
+                excerpt.append(
+                    f"TEST_FAILURE {case.attrib.get('classname', 'unknown')}#{case.attrib.get('name', 'unknown')} "
+                    f"{failure.attrib.get('message', '')}: {(failure.text or '').strip()[:2000]}"
+                )
 if len(excerpt) == 1:
     excerpt.extend(lines[-80:])
 message = "\n".join(excerpt)[:24000]

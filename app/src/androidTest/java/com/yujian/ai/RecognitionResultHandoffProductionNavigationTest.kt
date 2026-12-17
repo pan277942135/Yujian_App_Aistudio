@@ -46,6 +46,12 @@ import java.util.zip.ZipFile
 /** Drives the installed production app from Home through the system picker and Result route. */
 @RunWith(AndroidJUnit4::class)
 class RecognitionResultHandoffProductionNavigationTest {
+    private enum class RuntimeTarget(val apiLevel: Int, val reportName: String) {
+        HUAWEI_CMS_AL20(36, "ProductionHomePickerModelPipelineAndResultHandoff"),
+        API36_EMULATOR(36, "HostedApi36HomePickerAutoRecognitionAndResultHandoff"),
+        API28_EMULATOR(28, "Api28EmulatorHomePickerAutoRecognitionAndResultHandoff"),
+    }
+
     private data class ExpectedPhotoIdentity(
         val sourceBytesSha256: String,
         val canonicalPixelSha256: String,
@@ -116,12 +122,19 @@ class RecognitionResultHandoffProductionNavigationTest {
     }
 
     @Test
-    fun productionHomePickerModelPipelineAndResultHandoffCompleteOnDevice() = runProductionFlow(true)
+    fun productionHomePickerModelPipelineAndResultHandoffCompleteOnDevice() =
+        runProductionFlow(RuntimeTarget.HUAWEI_CMS_AL20)
 
     @Test
-    fun hostedApi36HomePickerAutoRecognitionCompletesResultHandoff() = runProductionFlow(false)
+    fun hostedApi36HomePickerAutoRecognitionCompletesResultHandoff() =
+        runProductionFlow(RuntimeTarget.API36_EMULATOR)
 
-    private fun runProductionFlow(requirePhysicalHuawei: Boolean) {
+    @Test
+    fun api28EmulatorHomePickerAutoRecognitionCompletesResultHandoff() =
+        runProductionFlow(RuntimeTarget.API28_EMULATOR)
+
+    private fun runProductionFlow(runtimeTarget: RuntimeTarget) {
+        val requirePhysicalHuawei = runtimeTarget == RuntimeTarget.HUAWEI_CMS_AL20
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val testContext = instrumentation.context
@@ -385,15 +398,20 @@ class RecognitionResultHandoffProductionNavigationTest {
 
             val provenance = JSONObject(File(evidenceRoot, "runtime_provenance.json").readText())
             val runtimeDevice = provenance.getJSONObject("device")
-            assertEquals(36, runtimeDevice.getInt("sdkInt"))
-            if (requirePhysicalHuawei) {
-                assertEquals("HUAWEI", runtimeDevice.getString("manufacturer").uppercase())
-                assertEquals("CMS-AL20", runtimeDevice.getString("model"))
-            } else {
-                assertEquals(Build.MODEL, runtimeDevice.getString("model"))
-                assertTrue("Hosted test must run on the API36 emulator",
-                    Build.FINGERPRINT.contains("generic", ignoreCase = true) ||
-                        Build.HARDWARE.contains("ranchu", ignoreCase = true))
+            assertEquals(runtimeTarget.apiLevel, runtimeDevice.getInt("sdkInt"))
+            when (runtimeTarget) {
+                RuntimeTarget.HUAWEI_CMS_AL20 -> {
+                    assertEquals("HUAWEI", runtimeDevice.getString("manufacturer").uppercase())
+                    assertEquals("CMS-AL20", runtimeDevice.getString("model"))
+                }
+                RuntimeTarget.API36_EMULATOR,
+                RuntimeTarget.API28_EMULATOR -> {
+                    assertEquals(Build.MODEL, runtimeDevice.getString("model"))
+                    assertTrue("Hosted test must run on an Android emulator",
+                        Build.FINGERPRINT.contains("generic", ignoreCase = true) ||
+                            Build.HARDWARE.contains("ranchu", ignoreCase = true) ||
+                            Build.HARDWARE.contains("goldfish", ignoreCase = true))
+                }
             }
             assertEquals(targetContext.packageName, provenance.getString("packageName"))
 
@@ -493,7 +511,7 @@ class RecognitionResultHandoffProductionNavigationTest {
 
             JSONObject().apply {
                 put("status", "PASS")
-                put("test", if (requirePhysicalHuawei) "ProductionHomePickerModelPipelineAndResultHandoff" else "HostedApi36HomePickerAutoRecognitionAndResultHandoff")
+                put("test", runtimeTarget.reportName)
                 put("sourceCommitSha", BuildConfig.SOURCE_REVISION)
                 put("device", runtimeDevice)
                 put("sourceFixture", FIXTURE)
@@ -528,6 +546,7 @@ class RecognitionResultHandoffProductionNavigationTest {
                 resolvedPickerComponent = resolvedPickerComponent,
                 resumedPicker = resumedPicker,
                 requirePhysicalHuawei = requirePhysicalHuawei,
+                expectedApiLevel = runtimeTarget.apiLevel,
             )
         } finally {
             persistRuntimeEvidence(targetContext, evidenceDir, "BEFORE_ACTIVITY_CLOSE")
@@ -547,8 +566,9 @@ class RecognitionResultHandoffProductionNavigationTest {
         resolvedPickerComponent: ComponentName,
         resumedPicker: ComponentName,
         requirePhysicalHuawei: Boolean,
+        expectedApiLevel: Int,
     ) {
-        assertEquals(36, Build.VERSION.SDK_INT)
+        assertEquals(expectedApiLevel, Build.VERSION.SDK_INT)
         if (requirePhysicalHuawei) {
             assertEquals("HUAWEI", Build.MANUFACTURER.uppercase())
             assertEquals("CMS-AL20", Build.MODEL)
