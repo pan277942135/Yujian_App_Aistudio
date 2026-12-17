@@ -1813,6 +1813,24 @@ jobs:
               echo "::error title=Normal Home visual evidence::$visual_failure"
             fi
           fi
+          if [[ "${{ matrix.gate }}" == "gemini-home-v2" ]]; then
+            while IFS= read -r file; do
+              [[ -s "$file" ]] || continue
+              diagnostic="$(python3 - "$file" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          fields = ("catch_count", "page_count", "from_catch_id", "expected_catch_id",
+                    "state_before_swipe", "state_after_swipe", "screenshot", "page_trace")
+          print(json.dumps({key: data.get(key) for key in fields}, ensure_ascii=False, separators=(",", ":"))[:4000])
+          PY
+              )"
+              diagnostic="${diagnostic//%/%25}"
+              diagnostic="${diagnostic//$'\r'/%0D}"
+              diagnostic="${diagnostic//$'\n'/%0A}"
+              echo "::error title=Gemini carousel frame evidence::$diagnostic"
+            done < <(find "$evidence_dir" -maxdepth 5 -type f -name 'carousel_*_failed.json' | sort)
+          fi
 
       - name: Print recognition module instrumentation failures
         if: ${{ always() && matrix.gate == 'recognition-frozen' && steps.recognition_module_tests.outcome == 'failure' }}
