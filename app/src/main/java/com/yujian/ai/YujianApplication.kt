@@ -61,6 +61,10 @@ class YujianApplication : Application() {
         recognitionPipeline.startPrewarm(applicationScope)
         observePipelineReadiness()
 
+        // Orb/WaterLight/Glyph CPU staging runs on the preloader's bounded daemons;
+        // observe real slot completion instead of assuming object construction is READY.
+        observeWaterWorldCpuReadiness()
+
         // Orb + WaterLight + Glyph CPU staging runs on the preloader's bounded daemons.
         // GPU gates are intentionally not completed here: there is no GL context in
         // Application, and shaders/textures/FBOs must be uploaded on the GL thread.
@@ -179,6 +183,69 @@ class YujianApplication : Application() {
         }
     }
 
+    private fun observeWaterWorldCpuReadiness() {
+        applicationScope.launch {
+            val mapped = linkedMapOf(
+                WaterWorldProductionPreloader.ORB_CPU_STAGE to EngineGate.ORB_CPU_READY,
+                WaterWorldProductionPreloader.WATERLIGHT_CPU_STAGE to EngineGate.WATERLIGHT_CPU_READY,
+                WaterWorldProductionPreloader.GLYPH_CPU_STAGE to EngineGate.GLYPH_CPU_READY,
+            )
+            val settled = HashSet<EngineGate>()
+            var polls = 0
+            while (settled.size < mapped.size && polls < WATER_CPU_MAX_POLLS) {
+                polls++
+                val statuses = runCatching {
+                    WaterWorldProductionPreloader.cpuStageStatuses()
+                }.getOrDefault(emptyMap())
+
+                mapped.forEach { (stage, gate) ->
+                    if (gate in settled) return@forEach
+                    val status = statuses[stage] ?: return@forEach
+                    val version = status.resourceVersion ?: "waterworld-cpu"
+                    when {
+                        status.ready -> {
+                            val accepted = engineStartupRegistry.succeed(
+                                gate,
+                                resourceVersion = version,
+                                proof = buildMap {
+                                    put("source", "WaterWorldProductionPreloader.cpuStageStatuses")
+                                    put("attempts", status.attempts.toString())
+                                    put("cpuOnly", "true")
+                                    put("gpuUploadPending", "true")
+                                    status.sharedCpuOwner?.let { put("sharedCpuStage", it) }
+                                    if (stage == WaterWorldProductionPreloader.GLYPH_CPU_STAGE) {
+                                        put("includes", "glyph_resources,species_map_15,mask_prewarm")
+                                    } else {
+                                        put("includes", "scene_graph,mesh_bindings,optical_config,motion_profile")
+                                    }
+                                },
+                            )
+                            if (accepted) {
+                                settled.add(gate)
+                                logStartup("$stage CPU ready")
+                            }
+                        }
+                        status.failed -> {
+                            engineStartupRegistry.fail(
+                                gate,
+                                status.failure ?: "WATERWORLD_CPU_PRELOAD_FAILED",
+                                version,
+                            )
+                            settled.add(gate)
+                            logStartup("$stage CPU failed: ${status.failure}")
+                        }
+                        else -> beginCpuGate(gate, version)
+                    }
+                }
+
+                if (settled.size < mapped.size) delay(WATER_CPU_POLL_MS)
+            }
+            if (settled.size < mapped.size) {
+                logStartup("waterworld CPU observer stopped with unsettled gates=${mapped.values - settled}")
+            }
+        }
+    }
+
     private fun logStartup(reason: String) {
         Log.i(TAG, "ENGINE_STARTUP $reason")
         engineStartupRegistry.toLogLines().forEach { Log.i(TAG, it) }
@@ -208,6 +275,10 @@ class YujianApplication : Application() {
     companion object {
         private const val TAG = "YujianEngineStartup"
         private const val PIPELINE_POLL_MS = 250L
+        private const val WATER_CPU_POLL_MS = 250L
+        // Safety cap only; a genuinely hung loader leaves its gate LOADING rather than
+        // being falsely failed. 7200 * 250ms = 30min of one lightweight poll coroutine.
+        private const val WATER_CPU_MAX_POLLS = 7200
         private val PIPELINE_TERMINAL = setOf(
             FishRecognitionPipeline.PrewarmState.WARM_READY,
             FishRecognitionPipeline.PrewarmState.FAILED,

@@ -156,6 +156,57 @@ object WaterWorldProductionPreloader {
         "glyph" to glyphSlot.snapshot(),
     )
 
+    /**
+     * Public read-only CPU completion status for the P0 startup registry.
+     *
+     * The Water World scene stage ([orbSlot]) performs all CPU-side staging for both the
+     * Orb runtime and the fixed WaterLight resources (meshes, draw bindings, optical
+     * config and motion profile). GPU upload is intentionally NOT represented here:
+     * shaders/textures/FBOs are only ready after work on the GL thread.
+     */
+    @JvmStatic
+    fun cpuStageStatuses(): Map<String, CpuStageStatus> {
+        val orb = orbSlot.snapshot().toCpuStatus(
+            stage = ORB_CPU_STAGE,
+            sharedCpuOwner = null,
+        )
+        val waterlight = orbSlot.snapshot().toCpuStatus(
+            stage = WATERLIGHT_CPU_STAGE,
+            sharedCpuOwner = ORB_CPU_STAGE,
+        )
+        val glyph = glyphSlot.snapshot().toCpuStatus(
+            stage = GLYPH_CPU_STAGE,
+            sharedCpuOwner = null,
+        )
+        return linkedMapOf(
+            ORB_CPU_STAGE to orb,
+            WATERLIGHT_CPU_STAGE to waterlight,
+            GLYPH_CPU_STAGE to glyph,
+        )
+    }
+
+    private fun ProcessPreloadSlot.Snapshot.toCpuStatus(
+        stage: String,
+        sharedCpuOwner: String?,
+    ): CpuStageStatus {
+        // A terminal failure is only reported once the slot is neither loading nor cached.
+        val terminalFailure = !ready && !loading && failure != null
+        return CpuStageStatus(
+            stage = stage,
+            ready = ready,
+            loading = loading,
+            failed = terminalFailure,
+            resourceVersion = resourceVersion,
+            attempts = attemptsInCycle,
+            failure = failure,
+            sharedCpuOwner = sharedCpuOwner,
+        )
+    }
+
+    const val ORB_CPU_STAGE = "ORB_CPU"
+    const val WATERLIGHT_CPU_STAGE = "WATERLIGHT_CPU"
+    const val GLYPH_CPU_STAGE = "GLYPH_CPU"
+
     internal data class PreloadState(
         val orbAttempts: Int,
         val glyphAttempts: Int,
@@ -338,4 +389,17 @@ internal data class WaterWorldGlyphCpuAssets(
     val speciesByIndex: Map<Int, WaterWorldGlyphSpeciesIdentity>,
     val maskPrewarmCache: OrbGlyphGlyphMaskPrewarmCache,
     val loadDurationMs: Long,
+)
+
+/** Cross-module read-only receipt for a CPU preload stage; never represents GPU upload. */
+data class CpuStageStatus(
+    val stage: String,
+    val ready: Boolean,
+    val loading: Boolean,
+    val failed: Boolean,
+    val resourceVersion: String?,
+    val attempts: Int,
+    val failure: String?,
+    /** When non-null, this CPU gate is fulfilled by the same loader stage as another gate. */
+    val sharedCpuOwner: String?,
 )
