@@ -1782,6 +1782,7 @@ jobs:
             echo "RUNTIME_GATE_LOG_END file=$file"
           done < <(find "$evidence_dir" -maxdepth 4 -type f \
             \( -name 'instrumentation.log' -o -name '*instrumentation.log' -o -name '*failure*.log' \
+            -o -name '*pretest.log' \
             -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
             -o -name 'runtime_timings.log' \) | sort)
 

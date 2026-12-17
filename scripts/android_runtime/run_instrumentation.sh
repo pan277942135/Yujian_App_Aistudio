@@ -1,5 +1,22 @@
 #!/usr/bin/env bash
 
+android_runtime_instrumentation_failure_summary() {
+  local log="$1"
+  awk '
+    /^INSTRUMENTATION_STATUS: class=/ { class=substr($0, index($0, "=") + 1) }
+    /^INSTRUMENTATION_STATUS: test=/ { test=substr($0, index($0, "=") + 1) }
+    /^INSTRUMENTATION_STATUS: stack=/ && stack == "" { stack=substr($0, index($0, "=") + 1) }
+    /^INSTRUMENTATION_STATUS_CODE: -2$/ {
+      if (class != "" || test != "") {
+        printf "%s%s%s", class, (class != "" && test != "" ? "#" : ""), test
+        if (stack != "") printf ": %s", stack
+        printf "\n"
+      }
+      class=""; test=""; stack=""
+    }
+  ' "$log" | tail -n 1 | cut -c 1-320
+}
+
 android_runtime_run_instrumentation() {
   local test_classes="$1"
   local append_log="${2:-0}"
@@ -65,19 +82,7 @@ android_runtime_run_instrumentation() {
   # markers first, then require a positive completion marker below.
   if grep -Eiq 'INSTRUMENTATION_FAILED|FAILURES!!!|Process (crashed|has died)|Process .* (crashed|has died)|Assertion(Error|FailedError)|There were test failures|test failure' "$log"; then
     local failure_case
-    failure_case="$(awk '
-      /^INSTRUMENTATION_STATUS: class=/ { class=substr($0, index($0, "=") + 1) }
-      /^INSTRUMENTATION_STATUS: test=/ { test=substr($0, index($0, "=") + 1) }
-      /^INSTRUMENTATION_STATUS: stack=/ && stack == "" { stack=substr($0, index($0, "=") + 1) }
-      /^INSTRUMENTATION_STATUS_CODE: -2$/ {
-        if (class != "" || test != "") {
-          printf "%s%s%s", class, (class != "" && test != "" ? "#" : ""), test
-          if (stack != "") printf ": %s", stack
-          printf "\n"
-        }
-        class=""; test=""; stack=""
-      }
-    ' "$log" | tail -n 1 | cut -c 1-320)"
+    failure_case="$(android_runtime_instrumentation_failure_summary "$log")"
     if [[ -n "$failure_case" ]]; then
       runtime_set_failure "INSTRUMENTATION" "TEST_ASSERTION_FAILED:$failure_case"
     else

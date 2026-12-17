@@ -114,7 +114,11 @@ gate_collect_evidence() {
   mkdir -p "$app_runtime_dir" "$flow_dir" "$test_runtime_dir"
 
   if ! grep -Fxq 'PRETEST_STATUS=PASS' "$YUJIAN_EVIDENCE_DIR/recognition_v21_pretest_status.txt" 2>/dev/null; then
-    runtime_set_failure "EVIDENCE" "V21_MAGIC_TOUCH_PRODUCTION_FLOW_NOT_QUALIFIED"
+    local pretest_failure
+    pretest_failure="$(android_runtime_instrumentation_failure_summary \
+      "$YUJIAN_EVIDENCE_DIR/recognition_v21_production_pretest.log")"
+    runtime_set_failure "EVIDENCE" \
+      "V21_MAGIC_TOUCH_PRODUCTION_FLOW_NOT_QUALIFIED${pretest_failure:+:$pretest_failure}"
     return "$EXIT_FAIL_EVIDENCE"
   fi
 
