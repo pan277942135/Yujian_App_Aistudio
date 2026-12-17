@@ -239,6 +239,29 @@ class EngineStartupRegistry(
         true
     }
 
+    /**
+     * Invalidate a gate whose GPU/EGL context was lost after it had reached READY
+     * (or while loading). Unlike [degrade], this is allowed to leave READY: a lost
+     * EGL context / destroyed surface means previously uploaded GPU resources no
+     * longer exist and the gate must not keep advertising READY. Recovery is a new
+     * [begin] + [succeed] cycle carrying the new context generation.
+     */
+    fun invalidate(gate: EngineGate, reason: String): Boolean = synchronized(lock) {
+        val current = receipts.getValue(gate)
+        if (current.phase in setOf(StartupGatePhase.NOT_REQUESTED, StartupGatePhase.DEGRADED)) {
+            return false
+        }
+        val t = nowMs()
+        receipts[gate] = current.copy(
+            phase = StartupGatePhase.DEGRADED,
+            completedAtMs = t,
+            elapsedMs = current.startedAtMs?.let { (t - it).coerceAtLeast(0L) },
+            error = reason,
+            updatedAtMs = t,
+        )
+        true
+    }
+
     /** All section-06 required gates are genuinely READY. DEGRADED/FAILED do not count. */
     fun isEngineReady(): Boolean = synchronized(lock) {
         EngineGate.REQUIRED.all { receipts.getValue(it).isReady }

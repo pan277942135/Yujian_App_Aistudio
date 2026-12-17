@@ -581,6 +581,10 @@ private class WaterWorldProductionTextureView(
         glVendor = GLES30.glGetString(GLES30.GL_VENDOR).orEmpty()
         glRenderer = GLES30.glGetString(GLES30.GL_RENDERER).orEmpty()
         glVersion = GLES30.glGetString(GLES30.GL_VERSION).orEmpty()
+        ProductionGpuReadiness.onContextCreated(
+            contextGeneration = glContextGeneration,
+            glRenderer = glRenderer,
+        )
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         compositeProgram = linkProgram(
             ProductionShaderSource.compositeVertex(),
@@ -763,6 +767,17 @@ private class WaterWorldProductionTextureView(
                 frameSequence += 1L
                 if (!orbGlReady) {
                     orbGlReady = true
+                    // Real GPU completion receipt: 11-pass graph rendered and the frame
+                    // was accepted by eglSwapBuffers on this GL thread. This is the only
+                    // point that marks ORB/WATERLIGHT GPU READY for this context generation.
+                    ProductionGpuReadiness.onCompositeFramePresented(
+                        contextGeneration = glContextGeneration,
+                        glRenderer = glRenderer,
+                        frameSequence = frameSequence,
+                        renderPassCount = receipt.optInt("passCount", 0),
+                        fishObjectCount = fishCount,
+                        residentGroupCount = residentCount,
+                    )
                     emit("TAB3_ORB_GL_READY", mapOf(
                         "state" to "ORB_GL_READY",
                         "glContextGeneration" to glContextGeneration,
@@ -1796,6 +1811,14 @@ private class WaterWorldProductionTextureView(
     }
 
     private fun releaseEgl() {
+        if (eglContext != EGL14.EGL_NO_CONTEXT) {
+            // Surface destroyed / EGL_CONTEXT_LOST / explicit teardown: previously
+            // uploaded GPU resources are gone, so reset READY for this generation.
+            ProductionGpuReadiness.onContextReleased(
+                reason = "EGL_RELEASE_OR_CONTEXT_LOST",
+                contextGeneration = glContextGeneration,
+            )
+        }
         runCatching { renderer?.release() }
         renderer = null
         sceneReady = false

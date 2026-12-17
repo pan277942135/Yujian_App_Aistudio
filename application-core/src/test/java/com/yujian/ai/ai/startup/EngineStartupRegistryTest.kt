@@ -96,6 +96,39 @@ class EngineStartupRegistryTest {
     }
 
     @Test
+    fun readyGpuGateCanBeInvalidatedByContextLossAndReProvedOnNewGeneration() {
+        registry.begin(EngineGate.ORB_GPU_READY, "gl-gen-1")
+        assertTrue(
+            registry.succeed(
+                EngineGate.ORB_GPU_READY,
+                proof = mapOf("gpuContextGeneration" to "1", "frameSequence" to "42"),
+            ),
+        )
+
+        // degrade() intentionally cannot leave READY; context loss uses invalidate().
+        assertFalse(registry.degrade(EngineGate.ORB_GPU_READY, "lost"))
+        assertTrue(registry.invalidate(EngineGate.ORB_GPU_READY, "EGL_CONTEXT_LOST"))
+        val lost = registry.receipt(EngineGate.ORB_GPU_READY)
+        assertEquals(StartupGatePhase.DEGRADED, lost.phase)
+        assertEquals("EGL_CONTEXT_LOST", lost.error)
+        assertFalse(registry.isEngineReady())
+
+        // New EGL generation: fresh begin + frame proof returns to READY.
+        advance(800)
+        assertTrue(registry.begin(EngineGate.ORB_GPU_READY, "gl-gen-2"))
+        assertTrue(
+            registry.succeed(
+                EngineGate.ORB_GPU_READY,
+                proof = mapOf("gpuContextGeneration" to "2", "frameSequence" to "1"),
+            ),
+        )
+        val recovered = registry.receipt(EngineGate.ORB_GPU_READY)
+        assertEquals(StartupGatePhase.READY, recovered.phase)
+        assertEquals("gl-gen-2", recovered.resourceVersion)
+        assertEquals("2", recovered.proof["gpuContextGeneration"])
+    }
+
+    @Test
     fun optionalGatesAreNotRequiredForAggregate() {
         assertEquals(11, EngineGate.REQUIRED.size)
         assertTrue(EngineGate.RESULT_RESOURCES_READY !in EngineGate.REQUIRED)

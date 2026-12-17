@@ -11,7 +11,9 @@ import com.yujian.ai.magictouch.runtime.MagicTouchModelReadiness
 import com.yujian.ai.ai.FishRecognitionPipeline
 import com.yujian.ai.ai.startup.EngineGate
 import com.yujian.ai.ai.startup.EngineStartupRegistry
+import com.yujian.ai.ai.startup.StartupGatePhase
 import com.example.waterworld.host.WaterWorldProductionPreloader
+import com.example.waterworld.host.ProductionGpuReadiness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,9 +67,19 @@ class YujianApplication : Application() {
         // observe real slot completion instead of assuming object construction is READY.
         observeWaterWorldCpuReadiness()
 
+        // GPU gates have no EGL context in Application and must be completed by the GL
+        // thread after a real presented frame. Queue them now and bridge the production
+        // GL lifecycle (context generation / loss / recreate) into the registry.
+        listOf(
+            EngineGate.ORB_GPU_READY,
+            EngineGate.WATERLIGHT_GPU_READY,
+            EngineGate.GLYPH_GPU_READY,
+        ).forEach { gate ->
+            engineStartupRegistry.queue(gate, "waiting-for-production-gl-context")
+        }
+        observeWaterWorldGpuReadiness()
+
         // Orb + WaterLight + Glyph CPU staging runs on the preloader's bounded daemons.
-        // GPU gates are intentionally not completed here: there is no GL context in
-        // Application, and shaders/textures/FBOs must be uploaded on the GL thread.
         beginCpuGate(EngineGate.ORB_CPU_READY, "waterworld-orb-cpu")
         beginCpuGate(EngineGate.WATERLIGHT_CPU_READY, "waterlight-fixed-cpu")
         beginCpuGate(EngineGate.GLYPH_CPU_READY, "glyph-cpu-assets")
@@ -246,6 +258,93 @@ class YujianApplication : Application() {
         }
     }
 
+    private fun observeWaterWorldGpuReadiness() {
+        applicationScope.launch {
+            // GLYPH_GPU is intentionally not mapped from Orb composite frames: glyph
+            // atlas/runtime upload needs its own GL completion signal and must stay
+            // QUEUED until that owner reports. ORB/WATERLIGHT share the production
+            // WaterWorld GL surface and are proven by a swapped 11-pass frame.
+            val mapped = linkedMapOf(
+                ProductionGpuReadiness.Engine.ORB to EngineGate.ORB_GPU_READY,
+                ProductionGpuReadiness.Engine.WATERLIGHT to EngineGate.WATERLIGHT_GPU_READY,
+            )
+            val lastSignature = HashMap<EngineGate, String>()
+            while (true) {
+                val snapshot = runCatching { ProductionGpuReadiness.snapshot() }
+                    .getOrDefault(emptyMap())
+
+                mapped.forEach { (gpuEngine, gate) ->
+                    val receipt = snapshot[gpuEngine] ?: return@forEach
+                    val signature = "${receipt.state}:${receipt.contextGeneration}:" +
+                        "${receipt.frameSequence}:${receipt.reason}"
+                    if (lastSignature[gate] == signature) return@forEach
+                    lastSignature[gate] = signature
+
+                    val version = "waterworld-gl-gen-${receipt.contextGeneration}"
+                    when (receipt.state) {
+                        ProductionGpuReadiness.GpuState.READY -> {
+                            val current = engineStartupRegistry.receipt(gate)
+                            val alreadyForGeneration = current.phase == StartupGatePhase.READY &&
+                                current.proof["gpuContextGeneration"] ==
+                                receipt.contextGeneration.toString()
+                            if (!alreadyForGeneration) {
+                                // begin is single-flight; from QUEUED/DEGRADED it opens a
+                                // new attempt, then succeed requires real frame proof.
+                                engineStartupRegistry.begin(gate, version)
+                                val accepted = engineStartupRegistry.succeed(
+                                    gate,
+                                    resourceVersion = receipt.glRenderer?.takeIf { it.isNotBlank() }
+                                        ?: version,
+                                    proof = receipt.proof + mapOf(
+                                        "gpuContextGeneration" to receipt.contextGeneration.toString(),
+                                        "glThreadConfined" to "true",
+                                        "presentationProof" to
+                                            "EGL_SWAP_BUFFERS_AFTER_11_PASS_GRAPH",
+                                    ),
+                                )
+                                if (accepted) {
+                                    logStartup(
+                                        "${gate.contractName} READY " +
+                                            "gen=${receipt.contextGeneration} " +
+                                            "frame=${receipt.frameSequence}",
+                                    )
+                                }
+                            }
+                        }
+
+                        ProductionGpuReadiness.GpuState.LOST -> {
+                            val current = engineStartupRegistry.receipt(gate)
+                            if (current.phase == StartupGatePhase.READY ||
+                                current.phase == StartupGatePhase.LOADING ||
+                                current.phase == StartupGatePhase.QUEUED
+                            ) {
+                                engineStartupRegistry.invalidate(
+                                    gate,
+                                    receipt.reason ?: "EGL_CONTEXT_LOST",
+                                )
+                                logStartup("${gate.contractName} invalidated: ${receipt.reason}")
+                            }
+                        }
+
+                        ProductionGpuReadiness.GpuState.NO_CONTEXT -> {
+                            if (receipt.contextGeneration > 0L) {
+                                engineStartupRegistry.begin(gate, version)
+                            }
+                        }
+
+                        ProductionGpuReadiness.GpuState.REJECTED -> {
+                            logStartup(
+                                "${gate.contractName} GPU receipt rejected: ${receipt.reason}",
+                            )
+                        }
+                    }
+                }
+
+                delay(GPU_POLL_MS)
+            }
+        }
+    }
+
     private fun logStartup(reason: String) {
         Log.i(TAG, "ENGINE_STARTUP $reason")
         engineStartupRegistry.toLogLines().forEach { Log.i(TAG, it) }
@@ -276,6 +375,7 @@ class YujianApplication : Application() {
         private const val TAG = "YujianEngineStartup"
         private const val PIPELINE_POLL_MS = 250L
         private const val WATER_CPU_POLL_MS = 250L
+        private const val GPU_POLL_MS = 250L
         // Safety cap only; a genuinely hung loader leaves its gate LOADING rather than
         // being falsely failed. 7200 * 250ms = 30min of one lightweight poll coroutine.
         private const val WATER_CPU_MAX_POLLS = 7200
