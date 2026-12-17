@@ -15,8 +15,8 @@ import java.util.zip.DeflaterOutputStream
 import kotlin.math.roundToInt
 import com.example.waterworld.transition.TransitionPboReadbackQueue
 import com.example.waterworld.transition.TransitionCaptureIdentity
-import com.example.orb.gl.ShaderProgramReadinessAdmission
-import com.example.orb.gl.ShaderProgramReadinessReceipt
+import com.example.graphics.gl.ShaderProgramReadinessAdmission
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
 
 internal data class TransitionMaskBindingKey(
     val objectId: String,

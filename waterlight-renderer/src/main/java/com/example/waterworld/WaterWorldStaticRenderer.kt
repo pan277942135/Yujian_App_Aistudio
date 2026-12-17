@@ -6,10 +6,10 @@ import android.graphics.BitmapFactory
 import android.opengl.EGL14
 import android.opengl.GLES30
 import android.os.Debug
-import com.example.orb.scene.OrbFluidVolumeRenderer
-import com.example.orb.gl.ShaderProgramReadinessAdmission
-import com.example.orb.v3.CoreVolumeLifecycleState
-import com.example.orb.v3.MasterFidelityV32
+import com.example.waterworld.volume.WaterWorldCoreVolumeRenderer
+import com.example.graphics.gl.ShaderProgramReadinessAdmission
+import com.example.waterworld.volume.assets.WaterWorldCoreVolumeLifecycleState
+import com.example.waterworld.volume.assets.WaterWorldCoreFidelity
 import com.example.waterworld.transition.OrbGlyphTransitionController
 import com.example.waterworld.transition.OrbGlyphTransitionRenderer
 import com.example.waterworld.transition.TransitionRuntimeContract
@@ -23,9 +23,9 @@ import com.example.waterworld.transition.TransitionAssetStageCache
 import com.example.waterworld.transition.TransitionWorkerPool
 import com.example.waterworld.transition.OrbGlyphVisualExecutionResources
 import com.example.waterworld.transition.OrbGlyphShaderIdentity
-import com.example.orb.gl.ShaderProgramReadinessReceipt
-import com.example.orb.v3.OrbV3AssetPathResolver
-import com.example.orb.v3.OrbWebpAssetLoader
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetPathResolver
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetDecoder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -43,7 +43,7 @@ import kotlin.math.sin
  * Executes all 11 canonical composition stages and 5 independent optical nodes via
  * [WaterWorldRenderGraph], [WaterWorldRenderTargetPool], [WaterWorldTextureCache], and [WaterWorldShaders],
  * plus AI Orb V3's real 32 Z-slice `GL_TEXTURE_3D` (`256x256x32`) raymarched Core fluid volume inside
- * Pass `04_WATER_INTERIOR` via [OrbFluidVolumeRenderer.drawVolumeOnly] (zero duplicate glass shell).
+ * Pass `04_WATER_INTERIOR` via [WaterWorldCoreVolumeRenderer.drawVolumeOnly] (zero duplicate glass shell).
  */
 internal class WaterWorldStaticRenderer(
     private val root: File,
@@ -188,15 +188,15 @@ internal class WaterWorldStaticRenderer(
     private var waterDepthTex = 0
     private var causticsHeightTex = 0
     private var glassShellMaskTex = 0
-    private var coreVolumeRenderer: OrbFluidVolumeRenderer? = null
+    private var coreVolumeRenderer: WaterWorldCoreVolumeRenderer? = null
     /** Optional photo crop rendered as the V2.1 scene backdrop so the glass passes refract it. */
     @Volatile private var externalPhotoTextureId: Int = 0
     private var coreVolumeCamera: WaterWorldCoreMotionAdapter.AlignedVolumeCamera? = null
-    private var coreFidelity: MasterFidelityV32? = null
-    private var coreQualityTier: MasterFidelityV32.QualityFit.Tier = MasterFidelityV32.QualityFit.Tier.BALANCED
-    private var detectedCoreQualityTier: MasterFidelityV32.QualityFit.Tier = MasterFidelityV32.QualityFit.Tier.BALANCED
-    private var coreQualityTierOverride: MasterFidelityV32.QualityFit.Tier? = null
-    private var coreRaymarchSteps: Int = MasterFidelityV32.QualityFit().raymarchStepsBalanced
+    private var coreFidelity: WaterWorldCoreFidelity? = null
+    private var coreQualityTier: WaterWorldCoreFidelity.QualityFit.Tier = WaterWorldCoreFidelity.QualityFit.Tier.BALANCED
+    private var detectedCoreQualityTier: WaterWorldCoreFidelity.QualityFit.Tier = WaterWorldCoreFidelity.QualityFit.Tier.BALANCED
+    private var coreQualityTierOverride: WaterWorldCoreFidelity.QualityFit.Tier? = null
+    private var coreRaymarchSteps: Int = WaterWorldCoreFidelity.QualityFit().raymarchStepsBalanced
     private val residentVisibilityOverrides = mutableMapOf<String, Boolean>()
     private val orbGlyphTransitionRenderer = OrbGlyphTransitionRenderer()
     private val transitionMaskCapture = TransitionMaskCapture()
@@ -215,7 +215,7 @@ internal class WaterWorldStaticRenderer(
     private var transitionPrewarmSceneSnapshot: TransitionSceneSnapshot? = null
     private var stagedParticleSourceContract: Pair<String, String>? = null
     private var coreVolumeUploadTrace: WaterWorldR1_4Diagnostics.Span? = null
-    @Volatile private var lastCoreInspection: OrbFluidVolumeRenderer.CoreGpuInspection? = null
+    @Volatile private var lastCoreInspection: WaterWorldCoreVolumeRenderer.CoreGpuInspection? = null
     @Volatile private var lastPresentViewport: PresentViewport? = null
     @Volatile private var presentedFrameId: Long = 0L
     @Volatile private var glErrorCount: Int = 0
@@ -690,10 +690,10 @@ internal class WaterWorldStaticRenderer(
                     )
                 })
             }
-            add(ShaderAdmissionStep("A16_DENSITY_SLICE_SHADER_ADMISSION", "OrbFluidVolumeRenderer", 2) {
+            add(ShaderAdmissionStep("A16_DENSITY_SLICE_SHADER_ADMISSION", "WaterWorldCoreVolumeRenderer", 2) {
                 volume.beginProductionShaderReadiness(0)
             })
-            add(ShaderAdmissionStep("A16_DENSITY_SLICE_SHADER_ADMISSION", "OrbFluidVolumeDensitySliceDiagnostic", 2) {
+            add(ShaderAdmissionStep("A16_DENSITY_SLICE_SHADER_ADMISSION", "WaterWorldCoreVolumeDensitySliceDiagnostic", 2) {
                 volume.beginProductionShaderReadiness(1)
             })
             val maskLabels = listOf("TransitionMask.Mesh", "TransitionMask.Resident", "TransitionMask.Fullscreen")
@@ -1178,8 +1178,8 @@ internal class WaterWorldStaticRenderer(
     internal val requiresCoreVolume: Boolean get() = assetManager != null
     internal val isCoreVolumeReady: Boolean
         get() = coreVolumeRenderer?.isVolumeReady ?: (assetManager == null)
-    internal val coreVolumeLifecycleState: CoreVolumeLifecycleState
-        get() = coreVolumeRenderer?.lifecycleState ?: CoreVolumeLifecycleState.CORE_VOLUME_LOADING
+    internal val coreVolumeLifecycleState: WaterWorldCoreVolumeLifecycleState
+        get() = coreVolumeRenderer?.lifecycleState ?: WaterWorldCoreVolumeLifecycleState.CORE_VOLUME_LOADING
     internal val coreVolumeStatusMessage: String
         get() = coreVolumeRenderer?.volumeTelemetry?.statusMessage ?: "Pending Core 3D Volume"
 
@@ -1198,7 +1198,7 @@ internal class WaterWorldStaticRenderer(
                         .put("lifecycleState", coreVol.lifecycleState.name),
                 )
                 coreVolumeUploadTrace = null
-            } else if (coreVol.lifecycleState == com.example.orb.v3.CoreVolumeLifecycleState.CORE_VOLUME_ERROR) {
+            } else if (coreVol.lifecycleState == com.example.waterworld.volume.assets.WaterWorldCoreVolumeLifecycleState.CORE_VOLUME_ERROR) {
                 val failure = IllegalStateException("CORE_VOLUME_ERROR:${coreVol.volumeTelemetry.statusMessage}")
                 WaterWorldR1_4Diagnostics.end(trace, failure = failure)
                 coreVolumeUploadTrace = null
@@ -1221,7 +1221,7 @@ internal class WaterWorldStaticRenderer(
         coreVolumeRenderer?.handleContextLost(glContextGeneration)
     }
 
-    internal fun setCoreQualityTierOverride(tier: MasterFidelityV32.QualityFit.Tier?) {
+    internal fun setCoreQualityTierOverride(tier: WaterWorldCoreFidelity.QualityFit.Tier?) {
         val fidelity = checkNotNull(coreFidelity) { "CORE_FIDELITY_CONFIG_NOT_LOADED_FOR_PRODUCTION_DRAW" }
         coreQualityTierOverride = tier
         coreQualityTier = tier ?: detectedCoreQualityTier
@@ -1263,7 +1263,7 @@ internal class WaterWorldStaticRenderer(
         renderGraph.validateGraph()
         try {
             val fidelity = if (assetManager != null) {
-                (coreFidelity ?: MasterFidelityV32.loadVerifiedFromAssets(assetManager)).also {
+                (coreFidelity ?: WaterWorldCoreFidelity.loadVerifiedFromAssets(assetManager)).also {
                     it.requireProductionConfiguration()
                 }
             } else {
@@ -1275,13 +1275,13 @@ internal class WaterWorldStaticRenderer(
             val glVersion = GLES30.glGetString(GLES30.GL_VERSION).orEmpty()
             val gpuClass = WaterWorldGpuRendererClassifier.classify(glVendor, glRenderer, glVersion)
             detectedCoreQualityTier = if (gpuClass == "HARDWARE_GPU_VERIFIED") {
-                MasterFidelityV32.QualityFit.Tier.HIGH
+                WaterWorldCoreFidelity.QualityFit.Tier.HIGH
             } else {
-                MasterFidelityV32.QualityFit.Tier.BALANCED
+                WaterWorldCoreFidelity.QualityFit.Tier.BALANCED
             }
             coreQualityTier = coreQualityTierOverride ?: detectedCoreQualityTier
             coreRaymarchSteps = fidelity?.quality?.raymarchStepsFor(coreQualityTier)
-                ?: MasterFidelityV32.QualityFit().raymarchStepsBalanced
+                ?: WaterWorldCoreFidelity.QualityFit().raymarchStepsBalanced
             if (fidelity != null) {
                 WaterWorldR1_4Diagnostics.event(
                     "CORE_FIDELITY_READY",
@@ -1379,13 +1379,13 @@ internal class WaterWorldStaticRenderer(
             stagedParticleSourceContract = stagedContract
 
             transitionAssetFingerprintRegistry = stagedTransitionAssets?.fingerprintRegistry ?: assetManager?.let { manager ->
-                val orbV3Validation = OrbWebpAssetLoader.validateAll(manager)
+                val orbV3Validation = WaterWorldCoreAssetDecoder.validateAll(manager)
                 val manifest = orbV3Validation.manifest
                 val coreFingerprints = TransitionAssetFingerprintRegistry.stageCoreVolumeFromValidatedAssets(
                     manifest.volume.slices.map { slice ->
                         TransitionAssetFingerprintRegistry.CoreVolumeSliceSource(
                             index = slice.zIndex,
-                            path = OrbV3AssetPathResolver.validateVolumeSlice(slice.zIndex, slice.path),
+                            path = WaterWorldCoreAssetPathResolver.validateVolumeSlice(slice.zIndex, slice.path),
                             expectedSha256 = slice.sha256,
                         )
                     },
@@ -1412,7 +1412,7 @@ internal class WaterWorldStaticRenderer(
             )
             if (assetManager != null) {
                 check(stagedParticleSourceContract != null) { "TRANSITION_SOURCE_CONTRACT_NOT_STAGED" }
-                val volRenderer = OrbFluidVolumeRenderer()
+                val volRenderer = WaterWorldCoreVolumeRenderer()
                 volRenderer.configureRuntimeEvidence(root, sceneGeneration, glContextGeneration)
                 WaterWorldR1_4Diagnostics.trace(
                     "A11_CORE_VOLUME_INIT",
@@ -1715,7 +1715,7 @@ internal class WaterWorldStaticRenderer(
                         }
                         if (coreVol.isVolumeReady) {
                             pool.copyColor(pool.scene, pool.snapshot, "pass04_pre_core_3d_volume")
-                            val orbMotion = WaterWorldCoreMotionAdapter.toAIOrbMotionSnapshot(snapshot)
+                            val orbMotion = WaterWorldCoreMotionAdapter.toCoreMotionSnapshot(snapshot)
                             orbGlyphTransitionRenderer.drawSceneObject(pool.scene, "water", fullscreenVao, transitionFrameParams) {
                                 pool.scene.bind()
                                 lastCoreInspection = coreVol.drawVolumeOnly(
@@ -1730,7 +1730,7 @@ internal class WaterWorldStaticRenderer(
                                     motion = orbMotion,
                                     densityScale = snapshot.coreState.densityScale,
                                     colorShift = snapshot.coreState.colorShift,
-                                    diagMode = OrbFluidVolumeRenderer.CoreDiagMode.PRODUCTION_COMPOSITE,
+                                    diagMode = WaterWorldCoreVolumeRenderer.CoreDiagMode.PRODUCTION_COMPOSITE,
                                     fidelity = checkNotNull(coreFidelity) { "CORE_FIDELITY_CONFIG_NOT_LOADED_FOR_PRODUCTION_DRAW" },
                                     raymarchSteps = coreRaymarchSteps,
                                 )
@@ -1994,7 +1994,7 @@ internal class WaterWorldStaticRenderer(
         val coreValidation = WaterWorldCoreMotionAdapter.validateRotationMatrix(snapshot.coreState.rotationMat3)
         val coreInspectionJson = lastCoreInspection?.toJson() ?: JSONObject()
             .put("core3DVolumeEnabled", false)
-            .put("coreRenderMode", OrbFluidVolumeRenderer.CoreRenderMode.CORE_VOLUME_ONLY.name)
+            .put("coreRenderMode", WaterWorldCoreVolumeRenderer.CoreRenderMode.CORE_VOLUME_ONLY.name)
             .put("coreVolumeLifecycleState", coreVolumeLifecycleState.name)
             .put("statusMessage", coreVolumeStatusMessage)
 
@@ -2239,7 +2239,7 @@ internal class WaterWorldStaticRenderer(
         check(renderer.isVolumeReady) { "Core 3D 32-slice volume is not ready" }
         pool.copyColor(pool.transitionT0SceneSource, pool.snapshot, "mask_core_volume_t0_refraction_source")
         pool.maskCapture.bind()
-        val coreMotion = WaterWorldCoreMotionAdapter.toAIOrbMotionSnapshot(request.snapshot)
+        val coreMotion = WaterWorldCoreMotionAdapter.toCoreMotionSnapshot(request.snapshot)
         renderer.drawVolumeOnly(
             modelMatrix = camera.modelMatrix,
             invModelMatrix = camera.invModelMatrix,
@@ -2252,7 +2252,7 @@ internal class WaterWorldStaticRenderer(
             motion = coreMotion,
             densityScale = request.snapshot.coreState.densityScale,
             colorShift = request.snapshot.coreState.colorShift,
-            diagMode = OrbFluidVolumeRenderer.CoreDiagMode.CORE_DENSITY,
+            diagMode = WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_DENSITY,
             fidelity = checkNotNull(coreFidelity) { "CORE_FIDELITY_CONFIG_NOT_LOADED_FOR_PRODUCTION_DRAW" },
             raymarchSteps = coreRaymarchSteps,
         )
@@ -2862,13 +2862,13 @@ internal class WaterWorldStaticRenderer(
             "sphere_front",
         )
 
-        internal fun coreDiagModeFor(mode: WaterWorldRenderGraph.DiagnosticMode): OrbFluidVolumeRenderer.CoreDiagMode? = when (mode) {
-            WaterWorldRenderGraph.DiagnosticMode.CORE_VOLUME_ONLY -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_VOLUME_ONLY_ISOLATED
-            WaterWorldRenderGraph.DiagnosticMode.CORE_DENSITY -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_DENSITY
-            WaterWorldRenderGraph.DiagnosticMode.CORE_FLOW -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_FLOW
-            WaterWorldRenderGraph.DiagnosticMode.CORE_CAUSTICS -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_CAUSTICS
-            WaterWorldRenderGraph.DiagnosticMode.CORE_OPTICAL_DEPTH -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_OPTICAL_DEPTH
-            WaterWorldRenderGraph.DiagnosticMode.CORE_ROTATION -> OrbFluidVolumeRenderer.CoreDiagMode.CORE_ROTATION
+        internal fun coreDiagModeFor(mode: WaterWorldRenderGraph.DiagnosticMode): WaterWorldCoreVolumeRenderer.CoreDiagMode? = when (mode) {
+            WaterWorldRenderGraph.DiagnosticMode.CORE_VOLUME_ONLY -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_VOLUME_ONLY_ISOLATED
+            WaterWorldRenderGraph.DiagnosticMode.CORE_DENSITY -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_DENSITY
+            WaterWorldRenderGraph.DiagnosticMode.CORE_FLOW -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_FLOW
+            WaterWorldRenderGraph.DiagnosticMode.CORE_CAUSTICS -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_CAUSTICS
+            WaterWorldRenderGraph.DiagnosticMode.CORE_OPTICAL_DEPTH -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_OPTICAL_DEPTH
+            WaterWorldRenderGraph.DiagnosticMode.CORE_ROTATION -> WaterWorldCoreVolumeRenderer.CoreDiagMode.CORE_ROTATION
             else -> null
         }
 

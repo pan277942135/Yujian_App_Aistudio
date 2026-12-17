@@ -1,8 +1,6 @@
 package com.example.waterworld
 
-import com.example.orb.geometry.Vec3
-import com.example.orb.scene.AIOrbMotionController
-import com.example.orb.scene.AIOrbMotionSnapshot
+import com.example.graphics.geometry.Vec3
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -10,7 +8,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Unified AI Orb Core motion adapter for Water World V2.1 (Work 3 + Work 3.1 3D Volume GPU Closure).
+ * Owns Water World's core-volume motion projection from the single WaterWorld timeline.
  *
  * Architectural contract:
  * - Strictly preserves `CORE_VOLUME_SLICE_COUNT = 32` and
@@ -18,8 +16,8 @@ import kotlin.math.sqrt
  * - Drives all 8 `CORE_*` canonical motion elements (`CORE_VOLUME`, `CORE_FLUID`, `CORE_DENSITY`,
  *   `CORE_COLOR`, `CORE_CAUSTICS`, `CORE_GLASS`, `CORE_PARTICLES`, `CORE_FILAMENT`) from Water World's
  *   single timeline at underwater pacing (`2..6 deg/s`, NOT AI Orb's standalone `26 deg/s`).
- * - Bridges [WaterWorldDynamicFrameSnapshot] directly into [AIOrbMotionSnapshot] for
- *   [com.example.orb.scene.OrbFluidVolumeRenderer.drawVolumeOnly] with zero duplicate clock/controller.
+ * - Bridges [WaterWorldDynamicFrameSnapshot] directly into [WaterWorldCoreMotionSnapshot] for
+ *   [com.example.waterworld.volume.WaterWorldCoreVolumeRenderer.drawVolumeOnly] with zero duplicate clock/controller.
  * - Provides mathematically exact off-axis perspective projection ([buildAlignedVolumeCamera]) so
  *   the 3D unit bounding sphere projects onto `(sphereCenterX, sphereCenterY)` with silhouette radius
  *   `sphereInnerRadiusPx` (`<= 0.01 px` error on `1254x1254`).
@@ -28,6 +26,15 @@ import kotlin.math.sqrt
  * - Explicitly discloses `CORE_FILAMENT` as `ASSET_GAP_PROCEDURAL_RUNTIME_HYPOTHESIS`.
  */
 object WaterWorldCoreMotionAdapter {
+
+    data class WaterWorldCoreMotionSnapshot(
+        val coreRotationAxis: Vec3,
+        val coreRotationAngleDeg: Float,
+        val coreRotationMat3: FloatArray,
+        val fluidPhase: Float,
+        val meniscusPhase: Float,
+        val causticsPhase: Float,
+    )
 
     data class RotationMatrixValidation(
         val determinant: Float,
@@ -90,7 +97,7 @@ object WaterWorldCoreMotionAdapter {
                 sliceSemantics = coreProfile.coreVolumeSliceSemantics,
                 rotationAngleDeg = 0f,
                 angularVelocityDegPerSec = 0f,
-                rotationMat3 = AIOrbMotionController.buildAxisAngleMat3(axis, 0f),
+                rotationMat3 = buildAxisAngleMat3(axis, 0f),
                 fluidPhaseRad = 0f,
                 densityScale = 1f,
                 colorShift = 0f,
@@ -106,7 +113,7 @@ object WaterWorldCoreMotionAdapter {
         val t = timeSeconds
         val angleDeg = (t * coreProfile.rotationDegPerSec.toDouble()).toFloat()
         val angleRad = Math.toRadians(angleDeg.toDouble()).toFloat()
-        val rotMat3 = AIOrbMotionController.buildAxisAngleMat3(axis, angleRad)
+        val rotMat3 = buildAxisAngleMat3(axis, angleRad)
 
         val fluidPhase = (t * coreProfile.fluidRadPerSec.toDouble()).toFloat()
         val densityPulse = 1f + coreProfile.densityPulseAmp * sin(2.0 * PI * coreProfile.densityPulseHz * t).toFloat()
@@ -136,43 +143,48 @@ object WaterWorldCoreMotionAdapter {
     }
 
     /**
-     * Converts Water World's single-timeline [WaterWorldDynamicFrameSnapshot] directly into an
-     * [AIOrbMotionSnapshot] consumed by [com.example.orb.scene.OrbFluidVolumeRenderer.drawVolumeOnly].
+     * Converts Water World's single-timeline snapshot into the minimal volume-render input.
      *
      * Guarantees:
-     * - Exact `simTimeSec == snapshot.globalTimeSeconds` (single timeline, zero second clock).
-     * - Outer glass shell stays rigid identity (`scale=1`, `yaw/pitch/roll=0`) because Water World's
-     *   Pass 03 / Pass 09 own the crystal glass sphere exclusively.
      * - `coreRotationMat3` is verified column-major orthogonal (`det ≈ +1.0`).
      */
-    fun toAIOrbMotionSnapshot(
+    fun toCoreMotionSnapshot(
         snapshot: WaterWorldDynamicFrameSnapshot,
         rotationAxis: Vec3 = Vec3(0.14f, 0.98f, -0.14f).normalized(),
-    ): AIOrbMotionSnapshot {
+    ): WaterWorldCoreMotionSnapshot {
         val core = snapshot.coreState
-        val wo = snapshot.waterOptics
         val rotCopy = core.rotationMat3.copyOf()
         val validation = validateRotationMatrix(rotCopy)
         require(validation.isValid) {
             "Invalid coreRotationMat3: det=${validation.determinant}, orthoErr=${validation.maxOrthogonalityError}"
         }
-        return AIOrbMotionSnapshot(
-            simTimeSec = snapshot.globalTimeSeconds,
-            outerGlassScaleX = 1f,
-            outerGlassScaleY = 1f,
-            outerGlassScaleZ = 1f,
-            outerGlassYawDeg = 0f,
-            outerGlassPitchDeg = 0f,
-            outerGlassRollDeg = 0f,
+        return WaterWorldCoreMotionSnapshot(
             coreRotationAxis = rotationAxis.normalized(),
             coreRotationAngleDeg = core.rotationAngleDeg,
-            coreAngularVelocityDegPerSec = core.angularVelocityDegPerSec,
             coreRotationMat3 = rotCopy,
             fluidPhase = core.fluidPhaseRad,
-            meniscusPhase = wo.meniscusWavePhaseRad,
+            meniscusPhase = snapshot.waterOptics.meniscusWavePhaseRad,
             causticsPhase = core.causticsPhaseRad,
-            ribbonTimeSec = snapshot.globalTimeSeconds.toFloat(),
-            secondaryOpticsPhase = core.particlesPhaseRad,
+        )
+    }
+
+    private fun buildAxisAngleMat3(axis: Vec3, angleRad: Float): FloatArray {
+        val c = cos(angleRad)
+        val s = sin(angleRad)
+        val oneMinusC = 1f - c
+        val x = axis.x
+        val y = axis.y
+        val z = axis.z
+        return floatArrayOf(
+            c + x * x * oneMinusC,
+            y * x * oneMinusC + z * s,
+            z * x * oneMinusC - y * s,
+            x * y * oneMinusC - z * s,
+            c + y * y * oneMinusC,
+            z * y * oneMinusC + x * s,
+            x * z * oneMinusC + y * s,
+            y * z * oneMinusC - x * s,
+            c + z * z * oneMinusC,
         )
     }
 

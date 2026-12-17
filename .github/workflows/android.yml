@@ -62,6 +62,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      build_only:
+        description: Build and upload one exact-source ARM64-compatible Debug APK; skip emulator, API 36, device, and V2.1 runtime evidence jobs
+        required: false
+        default: false
+        type: boolean
       run_runtime_parity:
         description: Run the heavy Empty Home and Design System parity evidence gate
         required: false
@@ -106,7 +111,7 @@ env:
 
 jobs:
   api36-kvm-preflight-primary:
-    if: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -168,7 +173,7 @@ jobs:
           retention-days: 30
 
   api36-kvm-preflight-fallback:
-    if: ${{ always() && needs.api36-kvm-preflight-primary.outputs.classification != 'KVM_READY' && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.api36-kvm-preflight-primary.outputs.classification != 'KVM_READY' && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     needs: api36-kvm-preflight-primary
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -231,7 +236,7 @@ jobs:
           retention-days: 30
 
   api36-kvm-preflight-summary:
-    if: ${{ always() && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     needs:
       - api36-kvm-preflight-primary
       - api36-kvm-preflight-fallback
@@ -337,7 +342,8 @@ jobs:
           ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           ADMISSION_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ADMISSION_MARKER_PRESENT: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]') }}
-          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true' }}
+          BUILD_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+          ANDROID_RUNTIME_JOB_IF: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true') }}
           KF00_MATRIX_REQUIRED: ${{ steps.kf00_runtime_request.outputs.required == 'true' }}
         run: |
           echo "RUNTIME_TRIGGER_EVENT=$RUNTIME_TRIGGER_EVENT"
@@ -346,6 +352,7 @@ jobs:
           echo "ADMISSION_CONCLUSION=$ADMISSION_CONCLUSION"
           echo "ADMISSION_HEAD_SHA=$ADMISSION_HEAD_SHA"
           echo "ADMISSION_MARKER_PRESENT=$ADMISSION_MARKER_PRESENT"
+          echo "BUILD_ONLY=$BUILD_ONLY"
           echo "ANDROID_RUNTIME_JOB_IF=$ANDROID_RUNTIME_JOB_IF"
           echo "KF00_MATRIX_REQUIRED=$KF00_MATRIX_REQUIRED"
 
@@ -458,17 +465,11 @@ jobs:
       - name: Verify capture and Processing raster decoding
         run: python3 scripts/verify_capture_presentation_assets.py
 
-      - name: Verify generated AI Orb runtime profile parity
-        run: python3 scripts/android_runtime/generate_orb_runtime_profile.py --check
-
       - name: Verify Android module boundaries
         run: python3 scripts/ci/verify_android_module_boundaries.py
 
-      - name: Verify immutable AI Orb core WebP
-        run: python3 scripts/android_runtime/verify_orb_runtime_asset.py
-
-      - name: Verify P0-2 frozen Orb wake, release and R01B resources
-        run: python3 scripts/android_runtime/verify_orb_wake_breath_release_assets_v1_1.py
+      - name: Verify V2.1 production Orb ownership and stage contract
+        run: python3 scripts/verify_v21_production_orb_ownership.py
 
       - name: Unit tests (all source modules)
         run: bash scripts/ci/run_android_module_unit_tests.sh "$YUJIAN_AAPT2"
@@ -497,6 +498,7 @@ jobs:
           --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
 
       - name: Compile Android runtime test APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-androidtest
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2"
@@ -512,6 +514,13 @@ jobs:
       - name: Verify packaged recognition assets in APK
         run: python3 scripts/verify_packaged_android_apk.py
 
+      - name: Verify packaged V2.1 Orb ownership
+        run: |
+          python3 scripts/verify_v21_production_orb_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --source-sha "$SOURCE_SHA" \
+            --report build/runtime-apks/v21_production_orb_apk_ownership.json
+
       - name: Verify packaged MagicTouch V2 model identity
         run: python3 scripts/verify_magictouch_model_asset.py --apk app/build/outputs/apk/debug/app-debug.apk
 
@@ -520,9 +529,6 @@ jobs:
 
       - name: Decode capture and Processing rasters from actual APK
         run: python3 scripts/verify_capture_presentation_assets.py --apk app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Verify packaged AI Orb core WebP and alpha
-        run: python3 scripts/android_runtime/verify_orb_runtime_asset.py --apk app/build/outputs/apk/debug/app-debug.apk
 
       - name: Export model trace from the actual APK
         run: >-
@@ -538,6 +544,7 @@ jobs:
           --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
 
       - name: Compile Release Kotlin from the same candidate runtime
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh compile-release
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:compileReleaseKotlin
@@ -545,16 +552,65 @@ jobs:
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.
+      - name: Stage build-only Debug APK and provenance
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        run: |
+          python3 scripts/ci/package_v21_build_only_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --source-sha "$SOURCE_SHA" \
+            --output-dir build/v21-build-only-delivery \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          (cd build/v21-build-only-delivery && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          provenance = json.loads(Path("build/v21-build-only-delivery/apk-provenance.json").read_text(encoding="utf-8"))
+          print("::notice title=V2.1 Debug APK body::" + json.dumps(provenance, sort_keys=True, separators=(",", ":")))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("### V2.1 Debug APK body provenance\n\n```json\n")
+              summary.write(json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
+          PY
+
+      - name: Upload single build-only V2.1 Debug APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: YUJIAN-V21-DEBUG-APK-${{ env.SOURCE_SHA }}
+          path: build/v21-build-only-delivery
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Stage frozen runtime APK pair
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: |
           mkdir -p build/runtime-apks
           cp app/build/outputs/apk/debug/app-debug.apk build/runtime-apks/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk build/runtime-apks/app-debug-androidTest.apk
-          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json > SHA256SUMS)
+          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
           test -s build/runtime-apks/app-debug.apk
           test -s build/runtime-apks/app-debug-androidTest.apk
 
+      - name: Record exact-head APK digest in check metadata
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/runtime-apks/app-debug.apk"
+          digest="$(sha256sum "$apk" | awk '{print $1}')"
+          bytes="$(stat -c '%s' "$apk")"
+          printf '::notice title=Exact-head APK provenance::source_sha=%s apk_sha256=%s bytes=%s\n' \
+            "$SOURCE_SHA" "$digest" "$bytes"
+          {
+            printf '\n### Exact-head APK provenance\n\n'
+            printf -- '- Source SHA: `%s`\n- APK SHA256: `%s`\n- APK bytes: `%s`\n' \
+              "$SOURCE_SHA" "$digest" "$bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload frozen runtime APK pair
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-runtime-apks-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -563,9 +619,11 @@ jobs:
           retention-days: 14
 
       - name: Prepare YuJian debug APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/YuJian-debug.apk
 
       - name: Prepare Recognition Processing V1.3 QA APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         id: recognition_qa_apk
         run: |
           filename="YuJian_Recognition_Visual_V1_3_QA_${SOURCE_SHA:0:12}_${{ steps.model_trace.outputs.model_id }}.apk"
@@ -573,6 +631,7 @@ jobs:
           echo "filename=${filename}" >> "$GITHUB_OUTPUT"
 
       - name: Upload installable debug APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-debug-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -580,23 +639,27 @@ jobs:
             app/build/outputs/apk/debug/YuJian-debug.apk
             build/runtime-apks/model_release_contract.json
             build/runtime-apks/apk_model_trace.json
+            build/runtime-apks/v21_production_orb_apk_ownership.json
           if-no-files-found: error
           retention-days: 7
 
       - name: Prepare YuJian Full-Surface APK bundle
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: |
           filename="YuJian_Full_Surface_Android_${SOURCE_SHA:0:12}_${{ steps.model_trace.outputs.model_id }}.apk"
           mkdir -p build/full-surface-apk
           cp app/build/outputs/apk/debug/app-debug.apk "build/full-surface-apk/${filename}"
           cp build/runtime-apks/model_release_contract.json build/full-surface-apk/model_release_contract.json
           cp build/runtime-apks/apk_model_trace.json build/full-surface-apk/apk_model_trace.json
-          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json > SHA256SUMS)
+          cp build/runtime-apks/v21_production_orb_apk_ownership.json build/full-surface-apk/v21_production_orb_apk_ownership.json
+          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
           python3 scripts/verify_full_surface_apk_bundle.py \
             --bundle-dir build/full-surface-apk \
             --build-sha "$SOURCE_SHA" \
             --model-id "${{ steps.model_trace.outputs.model_id }}"
 
       - name: Upload Full-Surface Android APK and provenance
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-Full-Surface-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -605,6 +668,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Recognition Processing V1.3 QA APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.recognition_qa_apk.outputs.filename }}
@@ -616,7 +680,7 @@ jobs:
           retention-days: 14
 
       - name: Upload compiler and memory diagnostics
-        if: ${{ always() }}
+        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-compiler-diagnostics-${{ env.SOURCE_SHA }}
@@ -1312,200 +1376,8 @@ jobs:
 
   # One job, one Harness, and one frozen APK pair.  The optional parity row is
   # part of this same matrix so it cannot grow a second ADB/install path.
-  orb-visual-evidence:
-    if: ${{ github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'push' && github.ref_name == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/android-ai-orb-r02-r06-runtime-v1') || (github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted')) }}
-    needs: build
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 35
-    env:
-      YUJIAN_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-
-    steps:
-      - name: Checkout exact source for visual evidence
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.source_sha }}
-
-      - name: Set up JDK 17 for API 28 visual evidence
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Android SDK for API 28 visual evidence
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Provision Pixel 2 API 28 emulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          test -n "$sdk_root"
-          avd_home="$HOME/.android/avd"
-          mkdir -p "$avd_home"
-          export ANDROID_AVD_HOME="$avd_home"
-          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
-          sdkmanager --install "emulator" "system-images;android-28;google_apis;arm64-v8a"
-          printf 'no\n' | avdmanager create avd \
-            --name yujian_pixel2_api28 \
-            --package "system-images;android-28;google_apis;arm64-v8a" \
-            --device pixel_2 \
-            -p "$avd_home/yujian_pixel2_api28.avd" \
-            --force
-          test -s "$avd_home/yujian_pixel2_api28.ini"
-
-      - name: Prepare API 28 hosted emulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          output="build/orb-visual-evidence"
-          mkdir -p "$output"
-          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          test -n "$sdk_root"
-          avd_home="$HOME/.android/avd"
-          export ANDROID_AVD_HOME="$avd_home"
-          echo "$sdk_root/platform-tools" >> "$GITHUB_PATH"
-          echo "$sdk_root/emulator" >> "$GITHUB_PATH"
-          echo "$sdk_root/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          adb="$sdk_root/platform-tools/adb"
-          emulator="$sdk_root/emulator/emulator"
-          test -x "$adb"
-          test -x "$emulator"
-          uname -a | tee "$output/host-architecture.log"
-          "$emulator" -accel-check 2>&1 | tee "$output/accel-check.log" || true
-          "$adb" start-server > "$output/adb-start.log" 2>&1
-
-          existing_device="$("$adb" devices | awk 'NR > 1 && $2 == "device" {print $1; exit}')"
-          if [[ -n "$existing_device" ]]; then
-            existing_api="$("$adb" -s "$existing_device" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
-            if [[ "$existing_api" != "28" ]]; then
-              "$adb" -s "$existing_device" emu kill >> "$output/adb-start.log" 2>&1 || true
-              for attempt in $(seq 1 30); do
-                if ! "$adb" devices | awk 'NR > 1 && $2 == "device" {found=1} END {exit !found}'; then break; fi
-                sleep 1
-              done
-              existing_device=""
-            fi
-          fi
-
-          if [[ -z "$existing_device" ]]; then
-            avd_name=yujian_pixel2_api28
-            emulator_options=(-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
-              -camera-back none -partition-size 4096 -skin 1080x1920)
-            if [[ ! -e /dev/kvm ]]; then emulator_options+=( -accel off ); fi
-            nohup "$emulator" -avd "$avd_name" -no-snapshot \
-              "${emulator_options[@]}" > "$output/emulator.log" 2>&1 &
-          fi
-
-          if ! timeout 300s "$adb" wait-for-device; then
-            "$adb" devices -l | tee "$output/adb-devices-on-startup-failure.log" || true
-            tail -n 120 "$output/emulator.log" | tee "$output/emulator-startup-failure.log" || true
-            exit 1
-          fi
-          ready=0
-          for attempt in $(seq 1 180); do
-            state="$("$adb" get-state 2>/dev/null | tr -d '\r' || true)"
-            boot="$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            api="$("$adb" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
-            printf 'READINESS attempt=%s state=%s boot=%s api=%s\n' "$attempt" "$state" "$boot" "$api" | tee -a "$output/runner-readiness.log"
-            if [[ "$state" == "device" && "$boot" == "1" && "$api" == "28" ]]; then ready=1; break; fi
-            sleep 2
-          done
-          test "$ready" = 1
-          "$adb" shell wm size 1080x1920 | tee "$output/wm-size.log"
-          "$adb" shell wm density 420 | tee "$output/wm-density.log"
-          "$adb" shell settings put global animator_duration_scale 0
-          "$adb" shell settings put global transition_animation_scale 0
-          "$adb" shell settings put global window_animation_scale 0
-
-      - name: Download and verify exact-head runtime APK pair
-        uses: actions/download-artifact@v4
-        with:
-          name: YuJian-runtime-apks-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
-          path: build/runtime-apks
-
-      - name: Install exact-head Debug APK and save runtime provenance
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd build/runtime-apks && sha256sum -c SHA256SUMS)
-          adb install -r build/runtime-apks/app-debug.apk
-          cat > build/orb-visual-evidence/runtime-provenance.txt <<EOF
-          source_sha=$YUJIAN_SOURCE_SHA
-          api_level=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
-          apk_sha256=$(sha256sum build/runtime-apks/app-debug.apk | awk '{print $1}')
-          activity=com.yujian.ai.uiv2/com.yujian.ai.ui.designsystem.components.aiorb.AIOrbRuntimeLabActivity
-          EOF
-
-      - name: Capture real AIOrbCore candidate visual matrix
-        shell: bash
-        run: |
-          set -euo pipefail
-          activity="com.yujian.ai.uiv2/com.yujian.ai.ui.designsystem.components.aiorb.AIOrbRuntimeLabActivity"
-          output="build/orb-visual-evidence"
-          capture() {
-            local name="$1"
-            shift
-            adb shell am force-stop com.yujian.ai.uiv2
-            adb shell am start -W -n "$activity" "$@" > /dev/null
-            sleep 2
-            adb exec-out screencap -p > "$output/$name.png"
-            test -s "$output/$name.png"
-          }
-          for state in S1 S2; do
-            for size in 68 80; do
-              for dark in false true; do
-                background=light
-                [[ "$dark" == "true" ]] && background=dark
-                capture "${state}-${size}dp-${background}" \
-                  --es mode ORB_V1_CANDIDATE --es state "$state" \
-                  --ei size_dp "$size" --ez dark "$dark" --ez low false \
-                  --el optical_ms 2700 --ez droplets true --ez sunlight true --ez caustics true
-              done
-            done
-          done
-          for sample in 0 900 1800 2700; do
-            capture "R06-S2-80dp-dark-${sample}ms" \
-              --es mode ORB_V1_CANDIDATE --es state S2 --ei size_dp 80 \
-              --ez dark true --ez low false --el optical_ms "$sample"
-          done
-          capture "legacy-fallback-S2-80dp-dark" \
-            --es mode LEGACY --es state S2 --ei size_dp 80 --ez dark true --el optical_ms 1800
-          capture "release-before-1200ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-            --ei size_dp 80 --ez dark true --el optical_ms 1200 --es event NONE --el event_start_ms 1200
-          capture "release-after-260ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-            --ei size_dp 80 --ez dark true --el optical_ms 1460 --es event RELEASE --el event_start_ms 1200
-          capture "return-before-1200ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-            --ei size_dp 80 --ez dark true --el optical_ms 1200 --es event NONE --el event_start_ms 1200
-          capture "return-after-260ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-            --ei size_dp 80 --ez dark true --el optical_ms 1460 --es event RETURN --el event_start_ms 1200
-          capture "return-after-310ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-            --ei size_dp 80 --ez dark true --el optical_ms 1510 --es event RETURN --el event_start_ms 1200
-          for sample in 0 225 450; do
-            capture "S1-to-S2-${sample}ms" --es mode ORB_V1_CANDIDATE --es state S1 \
-              --es transition_target S2 --el transition_sample_ms "$sample" --el optical_ms 0 \
-              --ei size_dp 80 --ez dark true
-          done
-          for sample in 0 310 620; do
-            capture "S2-to-S1-${sample}ms" --es mode ORB_V1_CANDIDATE --es state S2 \
-              --es transition_target S1 --el transition_sample_ms "$sample" --el optical_ms 0 \
-              --ei size_dp 80 --ez dark true
-          done
-          adb logcat -d -s OrbCausticsRuntime:I > "$output/orb-caustics-runtime.log"
-          find "$output" -maxdepth 1 -type f -name '*.png' -printf '%f\n' | sort > "$output/screenshot-index.txt"
-
-      - name: Upload API 28 Orb runtime screenshots and provenance
-        uses: actions/upload-artifact@v4
-        with:
-          name: AI-ORB-runtime-visual-${{ needs.build.outputs.source_sha }}
-          path: build/orb-visual-evidence
-          if-no-files-found: error
-          retention-days: 14
-
   android-runtime:
-    if: ${{ always() && needs.build.result == 'success' && github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' && github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
     needs: build
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1568,15 +1440,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up JDK 17 for self-hosted recognition-ui module instrumentation
-        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
+      - name: Set up JDK 17 for self-hosted owning-module instrumentation
+        if: ${{ (matrix.gate == 'normal-home-v1' || matrix.gate == 'recognition-frozen') && matrix.required == true && env.YUJIAN_RUNTIME_BACKEND == 'self-hosted' }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 9.3.1 for recognition-ui module instrumentation
-        if: ${{ matrix.gate == 'normal-home-v1' && matrix.required == true }}
+      - name: Set up Gradle 9.3.1 for owning-module instrumentation
+        if: ${{ (matrix.gate == 'normal-home-v1' || matrix.gate == 'recognition-frozen') && matrix.required == true }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
@@ -1896,6 +1768,13 @@ jobs:
           printf 'FISH_PHOTO_RENDERER_EVIDENCE_SOURCE=%s\n' "$crop_evidence_source" \
             | tee -a "$module_output/module-test-provenance.txt"
 
+      - name: Run recognition runtime tests in their owning modules
+        id: recognition_module_tests
+        if: ${{ matrix.gate == 'recognition-frozen' && matrix.required == true }}
+        continue-on-error: true
+        shell: bash
+        run: bash scripts/android_runtime/run_recognition_module_tests.sh evidence/runtime/recognition-frozen/module-tests
+
       - name: Run unified Android Runtime Harness
         id: runtime_gate
         if: ${{ matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true) }}
@@ -1959,8 +1838,60 @@ jobs:
             echo "RUNTIME_GATE_LOG_END file=$file"
           done < <(find "$evidence_dir" -maxdepth 4 -type f \
             \( -name 'instrumentation.log' -o -name '*instrumentation.log' -o -name '*failure*.log' \
+            -o -name 'normal-home-visual-verifier.log' \
+            -o -name '*pretest.log' \
             -o -name 'display_profile.log' -o -name 'workflow_preflight.log' -o -name 'preflight.log' \
             -o -name 'runtime_timings.log' \) | sort)
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "RUNTIME_GATE_DIAGNOSTIC_BEGIN file=$file"
+            if [[ "$file" == *.json ]]; then head -c 16000 "$file"; else tail -n 120 "$file"; fi
+            echo
+            echo "RUNTIME_GATE_DIAGNOSTIC_END file=$file"
+          done < <(find "$evidence_dir" -maxdepth 4 -type f \
+            \( -name 'readiness_failure_diagnostics.txt' -o -name 'camera_runtime_log.txt' \
+            -o -name 'camera_preflight.txt' -o -name 'camera_service_after_test.txt' \
+            -o -name 'final-pager-swipe-failure.json' -o -name 'carousel_*_failed.json' \) | sort)
+          if [[ "${{ matrix.gate }}" == "normal-home-v1" ]]; then
+            visual_log="$evidence_dir/normal-home-v1/normal-home-visual-verifier.log"
+            visual_failure=""
+            if [[ -s "$visual_log" ]]; then
+              visual_failure="$(grep -F 'NORMAL_HOME_VISUAL_EVIDENCE_INVALID:' "$visual_log" | tail -n 1 | tr '\r\n' ' ' | cut -c1-1500 || true)"
+            fi
+            if [[ -n "$visual_failure" ]]; then
+              echo "::error title=Normal Home visual evidence::$visual_failure"
+            fi
+          fi
+          if [[ "${{ matrix.gate }}" == "gemini-home-v2" ]]; then
+            while IFS= read -r file; do
+              [[ -s "$file" ]] || continue
+              diagnostic="$(python3 - "$file" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          fields = ("catch_count", "page_count", "from_catch_id", "expected_catch_id",
+                    "state_before_swipe", "state_after_swipe", "screenshot", "page_trace")
+          print(json.dumps({key: data.get(key) for key in fields}, ensure_ascii=False, separators=(",", ":"))[:4000])
+          PY
+              )"
+              diagnostic="${diagnostic//%/%25}"
+              diagnostic="${diagnostic//$'\r'/%0D}"
+              diagnostic="${diagnostic//$'\n'/%0A}"
+              echo "::error title=Gemini carousel frame evidence::$diagnostic"
+            done < <(find "$evidence_dir" -maxdepth 5 -type f -name 'carousel_*_failed.json' | sort)
+          fi
+
+      - name: Print recognition module instrumentation failures
+        if: ${{ always() && matrix.gate == 'recognition-frozen' && steps.recognition_module_tests.outcome == 'failure' }}
+        shell: bash
+        run: |
+          while IFS= read -r file; do
+            [[ -s "$file" ]] || continue
+            echo "OWNING_MODULE_TEST_LOG_BEGIN file=$file"
+            if [[ "$file" == *.json ]]; then cat "$file"; else tail -n 100 "$file"; fi
+            echo "OWNING_MODULE_TEST_LOG_END file=$file"
+          done < <(find evidence/runtime/recognition-frozen/module-tests -type f \
+            \( -name '*.log' -o -name 'test-results.json' \) | sort)
 
       - name: Emit KF00 visual review thumbnail
         if: ${{ always() && matrix.gate == 'gemini-home-v2' }}
@@ -2000,11 +1931,152 @@ jobs:
         if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
         run: |
           result="evidence/runtime/${{ matrix.gate }}/runtime_gate_result.json"
-          classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
+          read -r classification diagnostic <<EOF
+          $(python3 - "$result" <<'PY'
+          import json, pathlib, sys
+          payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          classification = str(payload.get("classification", "UNKNOWN"))
+          phase = str(payload.get("failure_phase", ""))
+          reason = str(payload.get("failure_reason", ""))
+          diagnostic = " / ".join(item for item in (phase, reason) if item) or "no diagnostic recorded"
+          diagnostic = diagnostic.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace(":", "%3A")
+          print(classification, diagnostic)
+          PY
+          )
+          EOF
+          if [[ "$classification" != "PASS" ]]; then
+            printf '::error title=Android runtime gate failure::gate=%s classification=%s diagnostic=%s\n' \
+              "${{ matrix.gate }}" "$classification" "$diagnostic"
+          fi
+          if [[ "${{ matrix.gate }}" == "recognition-frozen" && \
+                "${{ steps.recognition_module_tests.outcome }}" != "success" ]]; then
+            echo '::error title=Recognition module instrumentation failure::one or more tests failed in application-core or recognition-ui'
+            exit 1
+          fi
           if [[ "${{ steps.runtime_gate.outcome }}" != "success" || "$classification" != "PASS" ]]; then
             echo "Runtime gate failed: classification=$classification action_outcome=${{ steps.runtime_gate.outcome }}"
             exit 1
           fi
+
+  package-v21-evidence:
+    name: Package exact-head V2.1 Evidence ZIP
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' }}
+    needs: [build, android-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+      MODEL_ID: ${{ needs.build.outputs.model_id }}
+    steps:
+      - name: Download all API 28 runtime gate artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-gate-*-${{ needs.build.outputs.source_sha }}-${{ needs.build.outputs.model_id }}
+          path: evidence/runtime-gates
+          if-no-artifact-found: warn
+
+      - name: Create source-bound Evidence ZIP and checksums
+        id: evidence_zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/bundle
+          python3 - <<'PY'
+          import hashlib, json, os, sys, zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          root = Path("evidence/runtime-gates")
+          bundle = Path("evidence/bundle")
+          source_sha = os.environ["SOURCE_SHA"]
+          model_id = os.environ["MODEL_ID"]
+          expected = {
+              "normal-home-v1", "gemini-home-v2", "recognition-frozen", "camera-runtime-v1",
+              "empty-home-v2", "login-v2", "data-sanitization", "fish-guide-v1",
+          }
+          gate_results = {}
+          artifact_names = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.exists() else []
+          records = []
+          for path in sorted(root.rglob("*")) if root.exists() else []:
+              if not path.is_file():
+                  continue
+              relative = path.relative_to(root).as_posix()
+              records.append({"path": f"runtime-gates/{relative}",
+                              "size_bytes": path.stat().st_size,
+                              "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+              if path.name == "runtime_gate_result.json":
+                  payload = json.loads(path.read_text(encoding="utf-8"))
+                  gate = payload.get("gate")
+                  if not gate:
+                      raise SystemExit(f"gate result is missing gate identity: {relative}")
+                  if payload.get("build_sha") != source_sha:
+                      raise SystemExit(f"gate result source SHA mismatch for {gate}: {payload.get('build_sha')}")
+                  gate_results[gate] = {
+                      "classification": payload.get("classification"),
+                      "failure_phase": payload.get("failure_phase"),
+                      "failure_reason": payload.get("failure_reason"),
+                      "api_level": payload.get("api_level"),
+                      "build_sha": payload.get("build_sha"),
+                  }
+          if not gate_results:
+              raise SystemExit("no source-bound runtime_gate_result.json files were downloaded")
+          missing = sorted(expected - gate_results.keys())
+          manifest = {
+              "schema": "yujian-orb-v21-evidence-bundle/1",
+              "task_id": "YUJIAN_ORB_V21",
+              "source_sha": source_sha,
+              "model_id": model_id,
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow_run_url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+              "runtime_artifacts": artifact_names,
+              "gate_results": gate_results,
+              "missing_required_gates": missing,
+              "files": records,
+          }
+          manifest_path = bundle / "EVIDENCE_MANIFEST.json"
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          sums = []
+          for path in sorted(p for p in bundle.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {path.relative_to(bundle).as_posix()}")
+          for path in sorted(root.rglob("*")) if root.exists() else []:
+              if path.is_file():
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  sums.append(f"{digest}  runtime-gates/{path.relative_to(root).as_posix()}")
+          (bundle / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          archive = Path(f"evidence/YUJIAN_ORB_V21_EVIDENCE_{source_sha}.zip")
+          archive.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as output:
+              for path in sorted(p for p in bundle.rglob("*") if p.is_file()):
+                  output.write(path, path.relative_to(bundle).as_posix())
+              for path in sorted(root.rglob("*")) if root.exists() else []:
+                  if path.is_file():
+                      output.write(path, f"runtime-gates/{path.relative_to(root).as_posix()}")
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          checksum = archive.with_suffix(archive.suffix + ".sha256")
+          checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+          print(f"V21_EVIDENCE_ZIP={archive}")
+          print(f"V21_EVIDENCE_ZIP_SHA256={digest}")
+          print(f"V21_EVIDENCE_GATE_COUNT={len(gate_results)}")
+          print(f"V21_EVIDENCE_MISSING_GATES={','.join(missing) if missing else 'NONE'}")
+          if missing:
+              print(f"::error title=V2.1 Evidence incomplete::missing required runtime gate artifacts: {','.join(missing)}")
+              sys.exit(1)
+          PY
+
+      - name: Upload exact-head V2.1 Evidence ZIP
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YuJian-V21-Evidence-${{ needs.build.outputs.source_sha }}
+          path: |
+            evidence/YUJIAN_ORB_V21_EVIDENCE_${{ needs.build.outputs.source_sha }}.zip
+            evidence/YUJIAN_ORB_V21_EVIDENCE_${{ needs.build.outputs.source_sha }}.zip.sha256
+            evidence/bundle/EVIDENCE_MANIFEST.json
+            evidence/bundle/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 30
 
   r1-2-runtime-parity-diagnostic:
     if: ${{ needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/r1-2-runtime-parity' && github.event.inputs.run_runtime_parity == 'true' }}
@@ -2208,7 +2280,7 @@ jobs:
 
   # Exact-head physical evidence gate, enabled by the P0 marker commit.
   recognition-result-handoff-api36-physical:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff == true) || (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[run-recognition-result-handoff]')) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff == true) || (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[run-recognition-result-handoff]'))) }}
     needs: build
     runs-on: [self-hosted, yujian-android]
     timeout-minutes: 60

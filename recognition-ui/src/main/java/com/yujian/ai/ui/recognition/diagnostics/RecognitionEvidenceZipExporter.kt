@@ -10,7 +10,6 @@ import android.util.Log
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.yujian.ai.recognition.ui.BuildConfig
-import com.yujian.ai.ui.waterlight.renderer.OrbStage02RenderTrace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -105,15 +104,6 @@ object RecognitionEvidenceZipExporter {
             File(sessionFolder, "stage_timeline.json").writeText(stageTimelineJson(summary).toString(2), Charsets.UTF_8)
             File(framesFolder, "frame_index.json").writeText(captureIndex.toString(2), Charsets.UTF_8)
             File(framesFolder, "26kf_checkpoint_index.json").writeText(checkpointIndex.toString(2), Charsets.UTF_8)
-
-            val rawOrbTrace = OrbStage02RenderTrace.snapshotJsonLines().toByteArray(Charsets.UTF_8)
-            val orbTraceBytes = if (rawOrbTrace.size <= MAX_ORB_TRACE_BYTES) {
-                rawOrbTrace
-            } else {
-                degradedReasons += "ORB_RENDER_TRACE_TRUNCATED"
-                tailAlignedUtf8Bytes(rawOrbTrace, MAX_ORB_TRACE_BYTES)
-            }
-            File(logsFolder, "orb_render_trace.jsonl").writeBytes(orbTraceBytes)
 
             // Anchor the logcat window to the attempt start when the recorder exposes a scene clock
             // offset; otherwise fall back to "last N lines" so the file is never empty.
@@ -474,30 +464,15 @@ object RecognitionEvidenceZipExporter {
             .put("classifierPackagedInputShape", classifierContract?.optJSONArray("input_shape") ?: JSONArray().put("NOT_RECORDED"))
             .put("classifierPackagedOutputShape", classifierContract?.optJSONArray("output_shape") ?: JSONArray().put("NOT_RECORDED"))
         File(reports, "model_summary.json").writeText(modelSummary.toString(2), Charsets.UTF_8)
-        File(reports, "r03_rotation_summary.json").writeText(
+        File(reports, "production_render_summary.json").writeText(
             JSONObject()
-                .put("profile", "OrbCoreRotationProfileV1")
-                .put("enabled", true)
-                .put("periodMs", 7_000)
-                .put("phaseSource", "WaterLightFrame.elapsedMs")
-                .put("shaderPixelsMeasured", false)
+                .put("visualOwner", "AI-Orb-Demo Tab3 WaterWorldProductionOrb")
+                .put("stageSource", "logs/stage_timeline.jsonl and logs/recognition_events.jsonl")
+                .put("gpuReceiptSource", "logs/gpu_trace.jsonl")
+                .put("glyphEvidenceSource", "transition/glyph_runtime/")
+                .put("shaderReceiptStatus", "RECORDED_WHEN_AVAILABLE")
                 .put("pixelEvidenceStatus", "NOT_DEVICE_VERIFIED")
-                .toString(2), Charsets.UTF_8,
-        )
-        File(reports, "r06_summary.json").writeText(
-            JSONObject()
-                .put("residentPathIds", JSONArray(listOf("G01", "G02", "A01", "A02", "C01")))
-                .put("roles", "RESIDENT_AMBIENT")
-                .put("renderTraceFile", "logs/orb_render_trace.jsonl")
-                .put("pixelContributionMeasured", false)
-                .put("pixelEvidenceStatus", "NOT_DEVICE_VERIFIED")
-                .toString(2), Charsets.UTF_8,
-        )
-        File(reports, "resident_lifecycle_summary.json").writeText(
-            JSONObject()
-                .put("lifecycle", "OFF -> WAKE_IN -> ACTIVE -> DISSOLVE -> DISPOSED")
-                .put("stageStatuses", summary.optJSONArray("stageStatuses") ?: JSONArray())
-                .put("taskCompletionControlsAlpha", false)
+                .put("result", "Evidence follows the same recognition attempt and source identity")
                 .toString(2), Charsets.UTF_8,
         )
         File(reports, "task_energy_summary.json").writeText(
@@ -606,12 +581,11 @@ object RecognitionEvidenceZipExporter {
     ): List<String> {
         val expected = buildList {
             listOf(
-                "recognition_events.jsonl", "orb_render_trace.jsonl", "model_inference.jsonl", "mask_runtime.jsonl",
+                "recognition_events.jsonl", "gpu_trace.jsonl", "model_inference.jsonl", "mask_runtime.jsonl",
                 "waterlight_paths.jsonl", "result_handoff.jsonl", "stage_timeline.jsonl", "logcat.txt",
             ).forEach { add("logs/$it" to File(logs, it)) }
             listOf(
-                "model_summary.json", "r03_rotation_summary.json", "r06_summary.json",
-                "resident_lifecycle_summary.json", "task_energy_summary.json", "capture_integrity.json",
+                "model_summary.json", "production_render_summary.json", "task_energy_summary.json", "capture_integrity.json",
                 "result_evidence_status.json",
             ).forEach { add("reports/$it" to File(reports, it)) }
         }
@@ -919,44 +893,6 @@ object RecognitionEvidenceZipExporter {
         }
     }
 
-    private fun tailAlignedUtf8Bytes(raw: ByteArray, maxBytes: Int): ByteArray {
-        if (raw.size <= maxBytes) return raw
-        var start = raw.size - maxBytes
-        while (start < raw.size && raw[start] != '\n'.code.toByte()) {
-            start++
-        }
-        if (start < raw.size && raw[start] == '\n'.code.toByte()) start++
-        return if (start >= raw.size) raw.copyOfRange(raw.size - maxBytes, raw.size)
-        else raw.copyOfRange(start, raw.size)
-    }
-
-    private fun lastJsonLine(file: File): JSONObject = runCatching {
-        file.useLines { lines ->
-            lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }.lastOrNull()
-                ?: JSONObject()
-        }
-    }.getOrDefault(JSONObject())
-
-    private fun lastEvent(file: File, eventType: String): JSONObject = runCatching {
-        file.readLines().asReversed().firstNotNullOfOrNull { line ->
-            runCatching { JSONObject(line) }.getOrNull()?.takeIf { it.optString("eventType") == eventType }
-        } ?: JSONObject()
-    }.getOrDefault(JSONObject())
-
-    private fun recordedString(source: JSONObject?, key: String): String =
-        source?.optString(key).orEmpty().takeIf { it.isNotBlank() && it != "NOT_RECORDED" && it != "null" }
-            ?: "NOT_RECORDED"
-
-    private fun listAssets(context: Context, path: String): List<String> {
-        val entries = runCatching { context.assets.list(path).orEmpty() }.getOrDefault(emptyArray())
-        if (entries.isEmpty()) return if (path.isNotBlank()) listOf(path) else emptyList()
-        return entries.flatMap { name ->
-            val child = if (path.isBlank()) name else "$path/$name"
-            val nested = runCatching { context.assets.list(child).orEmpty() }.getOrDefault(emptyArray())
-            if (nested.isEmpty()) listOf(child) else listAssets(context, child)
-        }
-    }
-
     private fun JSONArray.filesFrom(attemptDirectory: File): List<File> = buildList {
         for (index in 0 until length()) {
             val path = optJSONObject(index)?.optString("relativePath") ?: continue
@@ -987,6 +923,37 @@ object RecognitionEvidenceZipExporter {
         .digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
+    private fun lastJsonLine(file: File): JSONObject = runCatching {
+        file.useLines { lines ->
+            lines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }.lastOrNull()
+                ?: JSONObject()
+        }
+    }.getOrDefault(JSONObject())
+
+    private fun lastEvent(file: File, eventType: String): JSONObject = runCatching {
+        file.useLines { lines ->
+            lines.mapNotNull { line ->
+                runCatching { JSONObject(line) }.getOrNull()
+                    ?.takeIf { it.optString("eventType") == eventType }
+            }.lastOrNull() ?: JSONObject()
+        }
+    }.getOrDefault(JSONObject())
+
+    private fun recordedString(source: JSONObject?, key: String): String =
+        source?.optString(key).orEmpty().takeIf {
+            it.isNotBlank() && it != "NOT_RECORDED" && it != "null"
+        } ?: "NOT_RECORDED"
+
+    private fun listAssets(context: Context, path: String): List<String> {
+        val entries = runCatching { context.assets.list(path).orEmpty() }.getOrDefault(emptyArray())
+        if (entries.isEmpty()) return if (path.isNotBlank()) listOf(path) else emptyList()
+        return entries.flatMap { name ->
+            val child = if (path.isBlank()) name else "$path/$name"
+            val nested = runCatching { context.assets.list(child).orEmpty() }.getOrDefault(emptyArray())
+            if (nested.isEmpty()) listOf(child) else listAssets(context, child)
+        }
+    }
+
     private val MODEL_EXTENSIONS = setOf("onnx", "tflite", "task", "model", "bin")
     internal const val LOGCAT_TIMEOUT_MS = 2_500L
     internal const val MAX_LOGCAT_TIMEOUT_MS = 5_000L
@@ -995,7 +962,6 @@ object RecognitionEvidenceZipExporter {
     internal const val MAX_LOGCAT_BYTES_HARD_LIMIT = 2 * 1024 * 1024
     /** Upper bound on how far back logcat may be anchored to the attempt start. */
     internal const val MAX_LOGCAT_LOOKBACK_MS = 30 * 60 * 1000L
-    internal const val MAX_ORB_TRACE_BYTES = 4 * 1024 * 1024
     private const val STALE_TEMP_CLEANUP_AGE_MS = 10 * 60 * 1000L
     internal const val STANDARD_FRAME_BUDGET_BYTES = 18L * 1024L * 1024L
 }

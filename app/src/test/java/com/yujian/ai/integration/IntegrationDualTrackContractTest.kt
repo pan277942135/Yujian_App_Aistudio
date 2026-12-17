@@ -62,11 +62,26 @@ class IntegrationDualTrackContractTest {
     }
 
     @Test fun gpuAndBitmapLifecycleOwnersAreUnified() {
-        val orbCore = java.io.File(
-            "../recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt",
+        val app = java.io.File("src/main/java/com/yujian/ai/YujianApp.kt").readText()
+        val recognition = java.io.File(
+            "../recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
         ).readText()
-        assertTrue("Orb optical effect must close on dispose", orbCore.contains("effectForDispose?.close()"))
-        assertTrue(orbCore.contains("DisposableEffect(effectForDispose)"))
+        val host = java.io.File(
+            "../waterlight-renderer/src/main/java/com/example/waterworld/host/WaterWorldProductionOrb.kt",
+        ).readText()
+        val captureButton = java.io.File(
+            "../recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt",
+        ).readText()
+        assertTrue("the app root owns the sole production visual surface", app.contains("WaterWorldProductionOrb("))
+        assertTrue("recognition prepares the Tab3 host state", recognition.contains("WaterWorldProductionOrbHostState"))
+        assertFalse("the old recognition Orb fallback is removed", recognition.contains("AIOrbCore("))
+        assertFalse("the old Processing adapter is removed", recognition.contains("ProcessingWaterOrb"))
+        val releaseOnDispose = Regex("onDispose\\s*\\{([^}]*)\\}", RegexOption.DOT_MATCHES_ALL)
+            .findAll(host)
+            .any { it.groupValues[1].contains("view.release()") }
+        assertTrue("the Tab3 host releases GL resources on disposal", releaseOnDispose)
+        assertFalse("the capture artwork is owned by the capture button", captureButton.contains("AIOrbCore"))
+        assertTrue(captureButton.contains("val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1"))
         val assets = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassAssets.kt",
         ).readText()

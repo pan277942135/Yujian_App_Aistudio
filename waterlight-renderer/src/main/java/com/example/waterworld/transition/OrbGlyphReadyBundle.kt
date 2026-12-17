@@ -1,6 +1,6 @@
 package com.example.waterworld.transition
 
-import com.example.orb.gl.ShaderProgramReadinessReceipt
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest

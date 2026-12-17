@@ -1,8 +1,8 @@
 package com.example.waterworld
 
 import android.opengl.GLES30
-import com.example.orb.gl.ShaderProgramReadinessAdmission
-import com.example.orb.gl.ShaderProgramReadinessReceipt
+import com.example.graphics.gl.ShaderProgramReadinessAdmission
+import com.example.graphics.gl.ShaderProgramReadinessReceipt
 
 /** Reusable GLSL ES 3.0 program with strict compile/link validation and uniform caching. */
 internal open class WaterWorldProgram(

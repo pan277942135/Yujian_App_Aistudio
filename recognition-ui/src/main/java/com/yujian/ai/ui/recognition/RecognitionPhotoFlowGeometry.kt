@@ -14,7 +14,7 @@ data class RecognitionPhotoFlowPlan(
     val orbCenterYPx: Float,
     /** Final Orb core diameter in px — the single source shared by render, energy anchor and evidence. */
     val orbCoreSizePx: Float,
-    /** Transparent outer halo added around the core; shared by geometry and AIOrbCore container. */
+    /** Transparent outer halo added around the capture control visual. */
     val orbOuterPaddingPx: Float,
     val landscape: Boolean,
 )

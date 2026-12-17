@@ -2,9 +2,9 @@ package com.example.waterworld.transition
 
 import java.security.MessageDigest
 import java.io.InputStream
-import com.example.orb.v3.OrbV3AssetFailure
-import com.example.orb.v3.OrbV3AssetValidationReport
-import com.example.orb.v3.OrbV3AssetPathResolver
+import com.example.waterworld.volume.assets.WaterWorldAssetFailure
+import com.example.waterworld.volume.assets.WaterWorldAssetValidationReport
+import com.example.waterworld.volume.assets.WaterWorldCoreAssetPathResolver
 
 /** Immutable source identities assembled while scene and volume assets are staged. */
 internal class TransitionAssetFingerprintRegistry private constructor(
@@ -46,7 +46,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
             open: (String) -> InputStream,
         ): StagedCoreVolumeFingerprints {
             if (sources.size != 32) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "MANIFEST_SLICE_COUNT_MISMATCH",
                     expectedValue = "32",
@@ -54,7 +54,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                 )
             }
             if (sources.map { it.index } != (0..31).toList()) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "MANIFEST_SLICE_INDEX_INVALID",
                     expectedValue = (0..31).joinToString(","),
@@ -65,9 +65,9 @@ internal class TransitionAssetFingerprintRegistry private constructor(
             val sliceHashes = ArrayList<String>(32)
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             sources.forEach { source ->
-                val expectedPath = OrbV3AssetPathResolver.resolveVolumeSlicePath(source.index)
+                val expectedPath = WaterWorldCoreAssetPathResolver.resolveVolumeSlicePath(source.index)
                 if (source.path != expectedPath) {
-                    throw OrbV3AssetFailure(
+                    throw WaterWorldAssetFailure(
                         stage = "FINGERPRINT_REGISTRY",
                         errorCode = "CORE_VOLUME_SLICE_PATH_MISMATCH",
                         assetPath = source.path,
@@ -88,7 +88,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                         }
                     }
                 } catch (failure: Throwable) {
-                    throw OrbV3AssetFailure(
+                    throw WaterWorldAssetFailure(
                         stage = "FINGERPRINT_REGISTRY",
                         errorCode = "CORE_VOLUME_SLICE_MISSING",
                         assetPath = source.path,
@@ -101,7 +101,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                 }
                 val actual = sliceDigest.digest().toHex()
                 if (actual != source.expectedSha256) {
-                    throw OrbV3AssetFailure(
+                    throw WaterWorldAssetFailure(
                         stage = "FINGERPRINT_REGISTRY",
                         errorCode = "CORE_VOLUME_SLICE_SHA_MISMATCH",
                         assetPath = source.path,
@@ -118,10 +118,10 @@ internal class TransitionAssetFingerprintRegistry private constructor(
         /** Reuses the ordered path+bytes aggregate computed during strict one-read asset validation. */
         fun stageCoreVolumeFromValidatedAssets(
             sources: List<CoreVolumeSliceSource>,
-            validation: OrbV3AssetValidationReport,
+            validation: WaterWorldAssetValidationReport,
         ): StagedCoreVolumeFingerprints {
             if (sources.size != 32) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "MANIFEST_SLICE_COUNT_MISMATCH",
                     expectedValue = "32",
@@ -129,7 +129,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                 )
             }
             if (sources.map { it.index } != (0..31).toList()) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "MANIFEST_SLICE_INDEX_INVALID",
                     expectedValue = (0..31).joinToString(","),
@@ -138,7 +138,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
             }
             val verified = validation.entries.filter { it.sliceIndex != null }
             if (verified.size != 32 || verified.mapNotNull { it.sliceIndex } != (0..31).toList()) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "MANIFEST_SLICE_COUNT_MISMATCH",
                     expectedValue = "validated z00..z31",
@@ -146,9 +146,9 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                 )
             }
             sources.zip(verified).forEach { (source, entry) ->
-                val expectedPath = OrbV3AssetPathResolver.resolveVolumeSlicePath(source.index)
+                val expectedPath = WaterWorldCoreAssetPathResolver.resolveVolumeSlicePath(source.index)
                 if (source.path != expectedPath || entry.assetPath != expectedPath) {
-                    throw OrbV3AssetFailure(
+                    throw WaterWorldAssetFailure(
                         stage = "FINGERPRINT_REGISTRY",
                         errorCode = "CORE_VOLUME_SLICE_PATH_MISMATCH",
                         assetPath = source.path,
@@ -158,7 +158,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                     )
                 }
                 if (entry.sha256 != source.expectedSha256) {
-                    throw OrbV3AssetFailure(
+                    throw WaterWorldAssetFailure(
                         stage = "FINGERPRINT_REGISTRY",
                         errorCode = "CORE_VOLUME_SLICE_SHA_MISMATCH",
                         assetPath = source.path,
@@ -169,7 +169,7 @@ internal class TransitionAssetFingerprintRegistry private constructor(
                 }
             }
             if (!validation.coreVolumeAggregateSha256.matches(Regex("[0-9a-f]{64}"))) {
-                throw OrbV3AssetFailure(
+                throw WaterWorldAssetFailure(
                     stage = "FINGERPRINT_REGISTRY",
                     errorCode = "TRANSITION_ASSET_REGISTRY_INVALID",
                     expectedValue = "64-character lowercase SHA256 aggregate",

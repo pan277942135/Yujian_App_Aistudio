@@ -1,13 +1,13 @@
 package com.yujian.ai.magictouch.runtime
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.graphics.Rect
 import android.os.SystemClock
 import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ai.subject.BoundaryTerminationReason
 import com.yujian.ai.ai.subject.FishContourGeometry
 import com.yujian.ai.ai.subject.FishMaskQualityGate
+import com.yujian.ai.ai.subject.MaskGridToPhotoTransform
+import com.yujian.ai.ai.subject.PixelBox
 import com.yujian.ai.ai.subject.FishSubjectQuality
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.ImmutableMaskBytes
@@ -177,13 +177,8 @@ object MagicTouchMaskAdapter {
         )
         val photoWidth = image.bitmap.width
         val photoHeight = image.bitmap.height
-        val gridToPhoto = Matrix().apply {
-            setValues(floatArrayOf(
-                photoWidth.toFloat() / width, 0f, 0f,
-                0f, photoHeight.toFloat() / height, 0f,
-                0f, 0f, 1f,
-            ))
-        }
+        val photoRoi = PixelBox(0, 0, photoWidth, photoHeight)
+        val gridToPhoto = MaskGridToPhotoTransform.forRoi(photoRoi, width, height)
         val geometry = MaskGeometryMetadata(
             sessionId = sessionId,
             attemptId = attemptId,
@@ -191,7 +186,7 @@ object MagicTouchMaskAdapter {
             photoSha256 = image.photoSha256,
             canonicalWidth = photoWidth,
             canonicalHeight = photoHeight,
-            roiPx = Rect(0, 0, photoWidth, photoHeight),
+            roiPx = photoRoi,
             modelInputSize = maxOf(inputWidth, inputHeight),
             resizedWidth = inputWidth,
             resizedHeight = inputHeight,

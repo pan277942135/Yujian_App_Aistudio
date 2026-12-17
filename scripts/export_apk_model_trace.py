@@ -38,7 +38,8 @@ def main() -> int:
                 ANDROID_MODEL_FILE, ANDROID_METADATA_FILE, ANDROID_CLASS_MAP_FILE,
                 ANDROID_TENSOR_CONTRACT_FILE, ANDROID_SNAPSHOT_FILE,
                 "fish_detector_yolox_nano_v0_1.onnx", "detector_metadata.json",
-                "recognition_pipeline_v1.json",
+                "recognition_pipeline_v1.json", "models/magic_touch_v2_int8.task",
+                "models/magic_touch_v2_int8.manifest.json",
             ))
             if any(names.count(name) != 1 for name in required):
                 raise ModelContractError("missing or duplicate packaged model contract asset")
@@ -50,10 +51,11 @@ def main() -> int:
             detector = archive.read("assets/fish_detector_yolox_nano_v0_1.onnx")
             detector_metadata_bytes = archive.read("assets/detector_metadata.json")
             detector_contract_bytes = archive.read("assets/recognition_pipeline_v1.json")
-            # MagicTouch V1.5 removed SlimSAM from the production APK (the production feature
-            # extractor migrated to the frozen ONNX chain). When SlimSAM is absent the trace
-            # records the removal explicitly instead of failing the build; when present the
-            # original byte/identity checks below still run unchanged.
+            magic_touch = archive.read("assets/models/magic_touch_v2_int8.task")
+            magic_touch_manifest_bytes = archive.read("assets/models/magic_touch_v2_int8.manifest.json")
+            # MagicTouch V2 is the production segmenter. Record a legacy SlimSAM bundle only
+            # if it is still packaged; the runtime trace below separately verifies the actual
+            # MagicTouch task asset and its pinned manifest.
             slim_sam_present = (
                 names.count("assets/slimsam/vision_encoder_quantized.onnx") == 1
                 and names.count("assets/slimsam/prompt_encoder_mask_decoder_quantized.onnx") == 1
@@ -68,6 +70,7 @@ def main() -> int:
                 raise ModelContractError(f"APK model snapshot missing required runtime field: {key}")
         detector_metadata = json.loads(detector_metadata_bytes.decode("utf-8"))
         detector_contract = json.loads(detector_contract_bytes.decode("utf-8"))
+        magic_touch_manifest = json.loads(magic_touch_manifest_bytes.decode("utf-8"))
         verified = verify_model_snapshot(
             model=model,
             metadata_bytes=metadata,
@@ -94,6 +97,14 @@ def main() -> int:
     if (detector_contract.get("contract_version") != "RECOGNITION_PIPELINE_v1"
             or (detector_contract.get("detector") or {}).get("nms_iou") != 0.45):
         raise SystemExit("APK_MODEL_TRACE_FAILED: packaged recognition contract mismatch")
+    magic_touch_sha = sha256_bytes(magic_touch)
+    if (magic_touch_manifest.get("model_id") != "MAGICTOUCH_V2_INT8"
+            or magic_touch_manifest.get("production_route_enabled") is not True
+            or magic_touch_manifest.get("production_engine") != "MAGIC_TOUCH_V2"
+            or magic_touch_manifest.get("fallback_engine") != "NONE"
+            or magic_touch_manifest.get("sha256") != magic_touch_sha
+            or int(magic_touch_manifest.get("bytes") or 0) != len(magic_touch)):
+        raise SystemExit("APK_MODEL_TRACE_FAILED: packaged MagicTouch V2 INT8 production identity mismatch")
     if verified["sha256"] != "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18":
         raise SystemExit("APK_MODEL_TRACE_FAILED: frozen classifier v0.2 SHA mismatch")
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -121,6 +132,16 @@ def main() -> int:
             "output_shape": (detector_metadata.get("onnx") or {}).get("output_shape"),
             "metadata_sha256": sha256_bytes(detector_metadata_bytes),
             "contract_sha256": sha256_bytes(detector_contract_bytes),
+        },
+        "magic_touch": {
+            "model_id": magic_touch_manifest["model_id"],
+            "asset": magic_touch_manifest["asset"],
+            "production_engine": magic_touch_manifest["production_engine"],
+            "fallback_engine": magic_touch_manifest["fallback_engine"],
+            "sha256": magic_touch_sha,
+            "bytes": len(magic_touch),
+            "manifest_sha256": sha256_bytes(magic_touch_manifest_bytes),
+            "manifest_bytes": len(magic_touch_manifest_bytes),
         },
         "slim_sam": ({
             "model_id": "SlimSAM quantized ONNX",

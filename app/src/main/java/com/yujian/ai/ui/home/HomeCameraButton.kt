@@ -1,8 +1,7 @@
 package com.yujian.ai.ui.home
 
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCore
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbVisualState
-import com.yujian.ai.ui.designsystem.components.aiorb.AIOrbCaptureVisualAssets
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideStore
 
 import android.graphics.Bitmap
@@ -139,7 +138,7 @@ internal fun HomeCameraButton(
     }
     val sceneTime = if (active) motionState.sceneTimeSeconds else 0f
     val sweep = cameraSweepState(sceneTime)
-    AIOrbCore(state = AIOrbVisualState.CAPTURE_BUTTON_IDLE,
+    YuJianCaptureButton(
         onClick = {
             if (!guideStore.isCompleted()) {
                 onClick()
@@ -171,7 +170,7 @@ internal fun HomeCameraButton(
             .then(if (allowVisualOverflow) Modifier.requiredSize(resolvedSize) else Modifier)
             .captureGeminiHomeBounds("gemini-home-camera-art"),
         frozenVisual = true,
-        frozenVisualResource = AIOrbCaptureVisualAssets.HOME_IDLE,
+        frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
         onCaptureHaptic = { if (!transitionActive) captureClickHaptic(context, view) },
         clickElapsedMs = if (transitionActive) clickElapsedMs else null,
     )

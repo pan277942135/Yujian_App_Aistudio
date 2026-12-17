@@ -15,14 +15,13 @@ ASSETS = {
     "capture_button_main_v1": {"alpha": True, "min_dimension": 192},
     "ai_orb_camera_activated_v1": {"alpha": True, "min_dimension": 256},
     "camera_mint_background_v2": {"alpha": False, "min_dimension": 256},
-    "processing_water_core_v1": {"alpha": True, "min_dimension": 256},
     "processing_mint_background_v1": {"alpha": False, "min_dimension": 256},
 }
 
 HOME_IDLE_SHA256 = "f8114d5d6d1b2211ce3527e849b07ed9434d8d102f88b247bac28aa2eaea870a"
 LIBRARY_DRAWABLES = ROOT / "recognition-ui/src/main/res/drawable-nodpi"
 APP_DRAWABLES = ROOT / "app/src/main/res/drawable-nodpi"
-LIBRARY_ASSET_STEMS = {"capture_button_main_v1", "ai_orb_camera_activated_v1", "processing_water_core_v1"}
+LIBRARY_ASSET_STEMS = {"capture_button_main_v1", "ai_orb_camera_activated_v1"}
 
 
 def verify_home_binding():
@@ -34,13 +33,13 @@ def verify_home_binding():
         raise ValueError("Activated WebP path drift")
     if hashlib.sha256((ROOT / expected).read_bytes()).hexdigest() != HOME_IDLE_SHA256:
         raise ValueError("Home idle WebP identity drift")
-    core = (ROOT / "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/aiorb/AIOrbCore.kt").read_text()
+    capture_button = (ROOT / "recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt").read_text()
     home = (ROOT / "app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt").read_text()
     handoff = (ROOT / "app/src/main/java/com/yujian/ai/ui/home/CaptureEntryButtonHandoff.kt").read_text()
-    if "val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1" not in core:
+    if "val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1" not in capture_button:
         raise ValueError("Home idle resource identity drift")
     for name, source in (("HomeCameraButton", home), ("CaptureEntryButtonHandoff", handoff)):
-        if "frozenVisualResource = AIOrbCaptureVisualAssets.HOME_IDLE" not in source:
+        if "frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE" not in source:
             raise ValueError(f"{name}: home/handoff resource binding drift")
     print("HOME_IDLE_RESOURCE_IDENTITY=PASS")
 

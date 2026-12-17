@@ -86,7 +86,6 @@ data class WaterWorldProductionOrbHostState(
     val glyphIdentity: WaterWorldGlyphSpeciesIdentity?,
     val geometryVersion: Long,
     val attemptEvidenceDirectory: File?,
-    val onLegacyFallbackRequired: (Map<String, Any?>) -> Unit,
     val onFirstFramePresented: (Map<String, Any?>) -> Unit,
     val onDiagnostic: (String, Map<String, Any?>) -> Unit,
     val onGlyphRuntimeEvent: (String, Map<String, Any?>) -> Unit,
@@ -112,7 +111,6 @@ fun WaterWorldProductionOrb(
     imageId: String,
     photoSha256: String,
     modifier: Modifier = Modifier,
-    onLegacyFallbackRequired: (Map<String, Any?>) -> Unit,
     onFirstFramePresented: (Map<String, Any?>) -> Unit,
     onDiagnostic: (String, Map<String, Any?>) -> Unit,
     glyphIdentity: WaterWorldGlyphSpeciesIdentity? = null,
@@ -137,7 +135,6 @@ fun WaterWorldProductionOrb(
     }
     val latestFirstFrame = rememberUpdatedState(onFirstFramePresented)
     val latestDiagnostic = rememberUpdatedState(onDiagnostic)
-    val latestLegacyFallback = rememberUpdatedState(onLegacyFallbackRequired)
     val latestGlyphRuntime = rememberUpdatedState(onGlyphRuntimeEvent)
     val identityKey = "$sessionId|$attemptId|$imageId|$photoSha256"
     val view = remember(context, identityKey) {
@@ -147,7 +144,6 @@ fun WaterWorldProductionOrb(
             attemptId = attemptId,
             imageId = imageId,
             photoSha256 = photoSha256,
-            onLegacyFallbackRequired = { payload -> latestLegacyFallback.value(payload) },
             onFirstFramePresented = { payload -> latestFirstFrame.value(payload) },
             onDiagnostic = { event, payload -> latestDiagnostic.value(event, payload) },
             onGlyphRuntimeEvent = { event, payload -> latestGlyphRuntime.value(event, payload) },
@@ -213,7 +209,6 @@ private class WaterWorldProductionTextureView(
     private val attemptId: String,
     private val imageId: String,
     private val photoSha256: String,
-    private val onLegacyFallbackRequired: (Map<String, Any?>) -> Unit,
     private val onFirstFramePresented: (Map<String, Any?>) -> Unit,
     private val onDiagnostic: (String, Map<String, Any?>) -> Unit,
     private val onGlyphRuntimeEvent: (String, Map<String, Any?>) -> Unit,
@@ -302,7 +297,6 @@ private class WaterWorldProductionTextureView(
             "assetRoot" to WaterWorldAssetStaging.DEFAULT_ASSET_ROOT_PATH,
             "stagingState" to "STARTED",
         ))
-        notifyLegacyFallbackRequired("HOST_INITIALIZING")
         stagingExecutor.execute {
             try {
                 val stageStartedNs = System.nanoTime()
@@ -495,7 +489,6 @@ private class WaterWorldProductionTextureView(
             // The host is already releasing; let TextureView release this SurfaceTexture.
             return true
         }
-        notifyLegacyFallbackRequired("SURFACE_DESTROYED")
         glHandler.removeCallbacks(frameLoop)
         renderLoopQueued = false
         val cleanupPosted = glHandler.post {
@@ -725,7 +718,7 @@ private class WaterWorldProductionTextureView(
                 activeRenderer.pollCoreVolumeUpload()
                 coreReady = activeRenderer.isCoreVolumeReady
                 if (!coreReady) {
-                    if (activeRenderer.coreVolumeLifecycleState == com.example.orb.v3.CoreVolumeLifecycleState.CORE_VOLUME_ERROR) {
+                    if (activeRenderer.coreVolumeLifecycleState == com.example.waterworld.volume.assets.WaterWorldCoreVolumeLifecycleState.CORE_VOLUME_ERROR) {
                         failTerminal("CORE_VOLUME_${activeRenderer.coreVolumeStatusMessage.take(96)}")
                         return
                     }
@@ -1852,21 +1845,7 @@ private class WaterWorldProductionTextureView(
 
     private fun failTerminal(errorCode: String) {
         terminalRenderFailure = true
-        val wasPresented = firstFrameReported.get()
         emitFailure(errorCode)
-        if (wasPresented) notifyLegacyFallbackRequired("RENDER_FAILURE:$errorCode")
-    }
-
-    private fun notifyLegacyFallbackRequired(reason: String) {
-        if (released.get()) return
-        firstFrameReported.set(false)
-        val event = "TAB3_ORB_LEGACY_RESTORED"
-        val payload = diagnosticPayload(mapOf("reason" to reason, "fallbackRequired" to true))
-        Log.i(TAG, "$event $payload")
-        onDiagnostic(event, payload)
-        Handler(context.mainLooper).post {
-            if (!released.get()) onLegacyFallbackRequired(payload)
-        }
     }
 
     private fun emit(event: String, extra: Map<String, Any?> = emptyMap()) {

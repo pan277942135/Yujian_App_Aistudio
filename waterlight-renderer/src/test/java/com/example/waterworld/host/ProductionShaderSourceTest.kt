@@ -1,6 +1,7 @@
 package com.example.waterworld.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +18,30 @@ class ProductionShaderSourceTest {
             assertEquals(0, finalSource.indexOf("#version"))
             assertEquals(1, finalSource.lineSequence().count { it.trimStart().startsWith("#version") })
         }
+    }
+
+    @Test
+    fun productionCompositeVertexUsesTheWholeTextureForItsOversizedTriangle() {
+        val vertex = ProductionShaderSource.compositeVertex()
+
+        // The generated triangle has NDC vertices (-1,-1), (3,-1), and (-1,3).
+        // With vUv = p, clipping that triangle to the visible viewport maps all four
+        // visible corners to the complete [0,1] texture rectangle.
+        assertTrue(vertex.contains("vUv = p;"))
+        assertTrue(vertex.contains("gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);"))
+        assertFalse(vertex.contains("vUv = p * 0.5;"))
+
+        val visibleNdcCorners = listOf(
+            -1f to -1f,
+            1f to -1f,
+            -1f to 1f,
+            1f to 1f,
+        )
+        val visibleUvs = visibleNdcCorners.map { (x, y) ->
+            ((x + 1f) / 2f) to ((y + 1f) / 2f)
+        }
+        assertEquals(listOf(0f, 1f), visibleUvs.map { it.first }.distinct().sorted())
+        assertEquals(listOf(0f, 1f), visibleUvs.map { it.second }.distinct().sorted())
     }
 
     @Test

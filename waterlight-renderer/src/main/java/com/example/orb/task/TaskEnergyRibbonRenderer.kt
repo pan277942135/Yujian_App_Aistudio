@@ -1,8 +1,8 @@
 package com.example.orb.task
 
 import android.opengl.GLES30
-import com.example.orb.gl.GlBufferUtils
-import com.example.orb.gl.GlShaderProgram
+import com.example.graphics.gl.GlBufferUtils
+import com.example.graphics.gl.GlShaderProgram
 
 /**
  * Snapshot of real GPU draw metrics for [TaskEnergyRibbonRenderer].

@@ -49,6 +49,11 @@ private val CaptureVisualSize = 56.dp
 private val CaptureIconSize = 24.dp
 private val RasterCaptureVisualSize = 64.dp
 
+/** Frozen idle art belongs to the capture control, not to an Orb renderer. */
+object YuJianCaptureButtonAssets {
+    val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1
+}
+
 /** Frozen Empty Home V2 raster masters, passed by the home renderer. */
 data class YuJianCaptureButtonRasterAssets(
     val base: ImageBitmap,

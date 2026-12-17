@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.opengl.GLES30
 import android.opengl.GLUtils
-import com.example.orb.gl.GlShaderProgram
+import com.example.graphics.gl.GlShaderProgram
 import java.security.MessageDigest
 import kotlin.math.max
 
