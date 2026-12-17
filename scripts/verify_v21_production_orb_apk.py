@@ -32,8 +32,17 @@ FORBIDDEN_DEX_MARKERS = {
     "legacy Orb filament renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbFilamentRenderer",
     "legacy Orb fluid renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbFluidRefractionProgramV1",
     "legacy Orb grass renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbGrassWarpProgramV11",
+    "legacy Orb grass motion profile": b"com/yujian/ai/ui/waterlight/renderer/OrbGrassMotionProfileV11",
+    "legacy Orb grass shared current": b"com/yujian/ai/ui/waterlight/renderer/OrbGrassSharedCurrentV12",
+    "legacy Orb grass v1.2 renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbGrassWarpProgramV12",
+    "legacy Orb crystal result": b"com/yujian/ai/ui/waterlight/renderer/OrbCrystalRenderResult",
+    "legacy Orb filament path math": b"com/yujian/ai/ui/waterlight/renderer/OrbFilamentPathMathV1",
+    "legacy Orb optical profile": b"com/yujian/ai/ui/waterlight/renderer/OrbFluidOpticalProfileV1",
     "legacy Orb Resident systems": b"com/yujian/ai/ui/waterlight/renderer/OrbResidentSystemsV1",
+    "legacy Orb runtime profile models": b"com/yujian/ai/ui/waterlight/renderer/OrbRuntimeProfileModels",
+    "legacy Orb runtime profile": b"com/yujian/ai/ui/waterlight/renderer/OrbRuntimeProfileV1",
     "legacy Orb stage renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbStage02MaxVisualProfile",
+    "legacy Orb stage trace": b"com/yujian/ai/ui/waterlight/renderer/OrbStage02RenderTrace",
     "legacy Orb wake renderer": b"com/yujian/ai/ui/waterlight/renderer/OrbWakeBreathReleaseV11",
 }
 FORBIDDEN_ASSET_NAMES = (
