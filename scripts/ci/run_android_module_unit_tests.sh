@@ -41,6 +41,26 @@ for item in "${module_tasks[@]}"; do
   else
     result="FAIL"
     failed=1
+    log_file="$diagnostics_dir/gradle-${label}.log"
+    echo "=== MODULE_UNIT_TEST_FAILURE module=${module} log_tail_begin ===" >&2
+    if [[ -s "$log_file" ]]; then
+      tail -n 100 "$log_file" >&2
+    else
+      echo "Gradle diagnostics log is missing: $log_file" >&2
+    fi
+    echo "=== MODULE_UNIT_TEST_FAILURE module=${module} log_tail_end ===" >&2
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      {
+        printf '\n### Failed module: `%s`\n\n' "$module"
+        printf 'Task: `%s`\n\n' "$task"
+        printf 'Gradle log: `build/diagnostics/gradle-%s.log`\n\n' "$label"
+        if [[ -s "$log_file" ]]; then
+          printf '```text\n'
+          tail -n 100 "$log_file"
+          printf '\n```\n'
+        fi
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
   fi
 
   printf '%s|%s|%s\n' "$module" "$task" "$result" | tee -a "$results_file"
