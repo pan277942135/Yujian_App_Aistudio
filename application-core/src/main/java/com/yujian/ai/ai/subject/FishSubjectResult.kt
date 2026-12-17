@@ -1,7 +1,5 @@
 package com.yujian.ai.ai.subject
 
-import android.graphics.Matrix
-import android.graphics.Rect
 import com.yujian.ai.recognition.domain.PhotoIdentity
 import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ai.subject.segmentation.SegmentationPhaseTimings
@@ -144,7 +142,7 @@ data class MaskGeometryMetadata(
     val photoSha256: String,
     val canonicalWidth: Int,
     val canonicalHeight: Int,
-    val roiPx: Rect,
+    val roiPx: PixelBox,
     val modelInputSize: Int,
     val resizedWidth: Int,
     val resizedHeight: Int,
@@ -155,7 +153,7 @@ data class MaskGeometryMetadata(
     val maskGridWidth: Int,
     val maskGridHeight: Int,
     /** Maps the model decoder grid to the EXIF-normalized bitmap's pixels. */
-    val modelToPhotoTransform: Matrix,
+    val modelToPhotoTransform: MaskGridToPhotoTransform,
     val pixelCenterConvention: String,
     val threshold: Float,
     val contourVersion: String,
@@ -174,13 +172,13 @@ data class MaskGeometryMetadata(
             (photoIdentity == null || photoIdentity.photoId == image) &&
             (photoIdentity == null || photoIdentity.canonicalPixelSha256 == sha) &&
             (photoIdentity == null || (photoIdentity.width == width && photoIdentity.height == height)) &&
-            roiPx.left >= 0 && roiPx.top >= 0 && roiPx.right <= width && roiPx.bottom <= height &&
-            roiPx.width() > 0 && roiPx.height() > 0
+            roiPx.x1 >= 0 && roiPx.y1 >= 0 && roiPx.x2 <= width && roiPx.y2 <= height &&
+            roiPx.width > 0 && roiPx.height > 0
 
     fun normalizedRoi(): com.yujian.ai.ai.NormalizedFishBox = com.yujian.ai.ai.NormalizedFishBox(
-        roiPx.left.toFloat() / canonicalWidth,
-        roiPx.top.toFloat() / canonicalHeight,
-        roiPx.right.toFloat() / canonicalWidth,
-        roiPx.bottom.toFloat() / canonicalHeight,
+        roiPx.x1.toFloat() / canonicalWidth,
+        roiPx.y1.toFloat() / canonicalHeight,
+        roiPx.x2.toFloat() / canonicalWidth,
+        roiPx.y2.toFloat() / canonicalHeight,
     )
 }

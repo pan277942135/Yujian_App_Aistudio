@@ -62,6 +62,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      build_only:
+        description: Build and upload one exact-source ARM64-compatible Debug APK; skip emulator, API 36, device, and V2.1 runtime evidence jobs
+        required: false
+        default: false
+        type: boolean
       run_runtime_parity:
         description: Run the heavy Empty Home and Design System parity evidence gate
         required: false
@@ -106,7 +111,7 @@ env:
 
 jobs:
   api36-kvm-preflight-primary:
-    if: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -168,7 +173,7 @@ jobs:
           retention-days: 30
 
   api36-kvm-preflight-fallback:
-    if: ${{ always() && needs.api36-kvm-preflight-primary.outputs.classification != 'KVM_READY' && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.api36-kvm-preflight-primary.outputs.classification != 'KVM_READY' && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     needs: api36-kvm-preflight-primary
     runs-on: ubuntu-22.04
     timeout-minutes: 10
@@ -231,7 +236,7 @@ jobs:
           retention-days: 30
 
   api36-kvm-preflight-summary:
-    if: ${{ always() && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'push' && github.ref != 'refs/heads/main' && (contains(github.event.head_commit.message, '[api36-kvm-preflight-only]') || contains(github.event.head_commit.message, '[recognition-result-api36-smoke]'))) || (github.event_name == 'workflow_dispatch' && inputs.api36_kvm_preflight_only)) }}
     needs:
       - api36-kvm-preflight-primary
       - api36-kvm-preflight-fallback
@@ -337,7 +342,8 @@ jobs:
           ADMISSION_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           ADMISSION_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ADMISSION_MARKER_PRESENT: ${{ github.event_name == 'workflow_run' && contains(github.event.workflow_run.head_commit.message, '[kf00-visual-runtime-after-admission]') }}
-          ANDROID_RUNTIME_JOB_IF: ${{ (github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true' }}
+          BUILD_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+          ANDROID_RUNTIME_JOB_IF: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || steps.kf00_runtime_request.outputs.required == 'true') }}
           KF00_MATRIX_REQUIRED: ${{ steps.kf00_runtime_request.outputs.required == 'true' }}
         run: |
           echo "RUNTIME_TRIGGER_EVENT=$RUNTIME_TRIGGER_EVENT"
@@ -346,6 +352,7 @@ jobs:
           echo "ADMISSION_CONCLUSION=$ADMISSION_CONCLUSION"
           echo "ADMISSION_HEAD_SHA=$ADMISSION_HEAD_SHA"
           echo "ADMISSION_MARKER_PRESENT=$ADMISSION_MARKER_PRESENT"
+          echo "BUILD_ONLY=$BUILD_ONLY"
           echo "ANDROID_RUNTIME_JOB_IF=$ANDROID_RUNTIME_JOB_IF"
           echo "KF00_MATRIX_REQUIRED=$KF00_MATRIX_REQUIRED"
 
@@ -491,6 +498,7 @@ jobs:
           --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
 
       - name: Compile Android runtime test APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-androidtest
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2"
@@ -536,6 +544,7 @@ jobs:
           --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
 
       - name: Compile Release Kotlin from the same candidate runtime
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh compile-release
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:compileReleaseKotlin
@@ -543,7 +552,27 @@ jobs:
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.
+      - name: Stage build-only Debug APK and provenance
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        run: |
+          python3 scripts/ci/package_v21_build_only_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --source-sha "$SOURCE_SHA" \
+            --output-dir build/v21-build-only-delivery \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+
+      - name: Upload single build-only V2.1 Debug APK
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: YUJIAN-V21-DEBUG-APK-${{ env.SOURCE_SHA }}
+          path: build/v21-build-only-delivery
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Stage frozen runtime APK pair
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: |
           mkdir -p build/runtime-apks
           cp app/build/outputs/apk/debug/app-debug.apk build/runtime-apks/app-debug.apk
@@ -553,6 +582,7 @@ jobs:
           test -s build/runtime-apks/app-debug-androidTest.apk
 
       - name: Record exact-head APK digest in check metadata
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -568,6 +598,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload frozen runtime APK pair
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-runtime-apks-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -576,9 +607,11 @@ jobs:
           retention-days: 14
 
       - name: Prepare YuJian debug APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/YuJian-debug.apk
 
       - name: Prepare Recognition Processing V1.3 QA APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         id: recognition_qa_apk
         run: |
           filename="YuJian_Recognition_Visual_V1_3_QA_${SOURCE_SHA:0:12}_${{ steps.model_trace.outputs.model_id }}.apk"
@@ -586,6 +619,7 @@ jobs:
           echo "filename=${filename}" >> "$GITHUB_OUTPUT"
 
       - name: Upload installable debug APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-debug-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -598,6 +632,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare YuJian Full-Surface APK bundle
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: |
           filename="YuJian_Full_Surface_Android_${SOURCE_SHA:0:12}_${{ steps.model_trace.outputs.model_id }}.apk"
           mkdir -p build/full-surface-apk
@@ -612,6 +647,7 @@ jobs:
             --model-id "${{ steps.model_trace.outputs.model_id }}"
 
       - name: Upload Full-Surface Android APK and provenance
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-Full-Surface-${{ env.SOURCE_SHA }}-${{ steps.model_trace.outputs.model_id }}
@@ -620,6 +656,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Recognition Processing V1.3 QA APK
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.recognition_qa_apk.outputs.filename }}
@@ -631,7 +668,7 @@ jobs:
           retention-days: 14
 
       - name: Upload compiler and memory diagnostics
-        if: ${{ always() }}
+        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-compiler-diagnostics-${{ env.SOURCE_SHA }}
@@ -1328,7 +1365,7 @@ jobs:
   # One job, one Harness, and one frozen APK pair.  The optional parity row is
   # part of this same matrix so it cannot grow a second ADB/install path.
   android-runtime:
-    if: ${{ always() && needs.build.result == 'success' && github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' && github.ref_name != 'codex/r1-2-runtime-parity' && ((github.event_name == 'workflow_dispatch' && (inputs.run_recognition_result_handoff == false || inputs.run_kf00_visual_runtime == true)) || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) }}
     needs: build
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runtime_backend == 'github-hosted') || (github.event_name == 'workflow_run' && needs.build.outputs.kf00_visual_runtime_required == 'true')) && 'ubuntu-latest' || fromJSON('["self-hosted", "yujian-android", "api28"]') }}
     timeout-minutes: 60
@@ -1911,7 +1948,7 @@ jobs:
 
   package-v21-evidence:
     name: Package exact-head V2.1 Evidence ZIP
-    if: ${{ always() && needs.build.result == 'success' }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' }}
     needs: [build, android-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -2231,7 +2268,7 @@ jobs:
 
   # Exact-head physical evidence gate, enabled by the P0 marker commit.
   recognition-result-handoff-api36-physical:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff == true) || (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[run-recognition-result-handoff]')) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) && ((github.event_name == 'workflow_dispatch' && inputs.run_recognition_result_handoff == true) || (github.event_name == 'push' && github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[run-recognition-result-handoff]'))) }}
     needs: build
     runs-on: [self-hosted, yujian-android]
     timeout-minutes: 60
