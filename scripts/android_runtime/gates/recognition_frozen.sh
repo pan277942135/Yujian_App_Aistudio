@@ -172,16 +172,30 @@ gate_collect_evidence() {
     RecognitionProcessingScene:I RecognitionResultHandoff:I RecognitionResultEvidence:I \
     RecognitionRevealHandoff:I MainActivity:I > "$output_dir/recognition_runtime_logcat.txt" 2>&1 || true
 
+  local model_trace_log="$output_dir/apk_model_trace_failure.log"
   if ! python3 "$YUJIAN_REPO_ROOT/scripts/export_apk_model_trace.py" \
-    --apk "$YUJIAN_APP_APK" --output-dir "$output_dir/apk-model" --build-sha "$YUJIAN_BUILD_SHA"; then
-    runtime_set_failure "EVIDENCE" "V21_APK_MODEL_TRACE_FAILED"
+    --apk "$YUJIAN_APP_APK" --output-dir "$output_dir/apk-model" --build-sha "$YUJIAN_BUILD_SHA" \
+    > "$model_trace_log" 2>&1; then
+    cat "$model_trace_log" >&2
+    local model_trace_error
+    model_trace_error="$(grep -m 1 'APK_MODEL_TRACE_FAILED:' "$model_trace_log" | cut -c 1-240 || true)"
+    runtime_set_failure "EVIDENCE" "V21_APK_MODEL_TRACE_FAILED${model_trace_error:+:$model_trace_error}"
     return "$EXIT_FAIL_EVIDENCE"
   fi
+  rm -f "$model_trace_log"
+  local runtime_evidence_log="$output_dir/v21_production_evidence_failure.log"
+  local runtime_evidence_stdout="$output_dir/runtime_evidence_verification.log"
   if ! python3 "$YUJIAN_REPO_ROOT/scripts/android_runtime/verify_v21_production_runtime_evidence.py" \
     --evidence-dir "$output_dir" --app-apk "$YUJIAN_APP_APK" \
-    --build-sha "$YUJIAN_BUILD_SHA" --expected-api-level "$YUJIAN_API_LEVEL"; then
-    runtime_set_failure "EVIDENCE" "V21_PRODUCTION_EVIDENCE_CONTRACT_FAILED"
+    --build-sha "$YUJIAN_BUILD_SHA" --expected-api-level "$YUJIAN_API_LEVEL" \
+    > "$runtime_evidence_stdout" 2> "$runtime_evidence_log"; then
+    cat "$runtime_evidence_log" >&2
+    local runtime_evidence_error
+    runtime_evidence_error="$(grep -m 1 'V21_PRODUCTION_EVIDENCE_FAILED:' "$runtime_evidence_log" | cut -c 1-240 || true)"
+    runtime_set_failure "EVIDENCE" "V21_PRODUCTION_EVIDENCE_CONTRACT_FAILED${runtime_evidence_error:+:$runtime_evidence_error}"
     return "$EXIT_FAIL_EVIDENCE"
   fi
+  rm -f "$runtime_evidence_log"
+  rm -f "$runtime_evidence_stdout"
   return "$EXIT_PASS"
 }

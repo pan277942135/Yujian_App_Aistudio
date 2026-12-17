@@ -1814,7 +1814,23 @@ jobs:
         if: ${{ always() && (matrix.required == true || (github.event_name == 'workflow_dispatch' && inputs.run_runtime_parity == true)) }}
         run: |
           result="evidence/runtime/${{ matrix.gate }}/runtime_gate_result.json"
-          classification="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["classification"])' "$result")"
+          read -r classification diagnostic <<EOF
+          $(python3 - "$result" <<'PY'
+          import json, pathlib, sys
+          payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          classification = str(payload.get("classification", "UNKNOWN"))
+          phase = str(payload.get("failure_phase", ""))
+          reason = str(payload.get("failure_reason", ""))
+          diagnostic = " / ".join(item for item in (phase, reason) if item) or "no diagnostic recorded"
+          diagnostic = diagnostic.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace(":", "%3A")
+          print(classification, diagnostic)
+          PY
+          )
+          EOF
+          if [[ "$classification" != "PASS" ]]; then
+            printf '::error title=Android runtime gate failure::gate=%s classification=%s diagnostic=%s\n' \
+              "${{ matrix.gate }}" "$classification" "$diagnostic"
+          fi
           if [[ "${{ steps.runtime_gate.outcome }}" != "success" || "$classification" != "PASS" ]]; then
             echo "Runtime gate failed: classification=$classification action_outcome=${{ steps.runtime_gate.outcome }}"
             exit 1

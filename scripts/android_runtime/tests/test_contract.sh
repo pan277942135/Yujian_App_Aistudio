@@ -109,6 +109,17 @@ SH
   rc=$?
   set -e
   assert_result "$tmp/evidence/runtime_gate_result.json" "$expected_classification" "$expected_rc" "$rc" "$tmp/output.log"
+  if [[ "$name" == "test-failure" ]]; then
+    python3 - "$tmp/evidence/runtime_gate_result.json" <<'PY'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+reason = payload.get("failure_reason", "")
+if "com.example.SampleRuntimeTest#failedAssertion" not in reason:
+    raise SystemExit(f"failed test identity was not retained: {reason}")
+if "java.lang.AssertionError: expected stable result" not in reason:
+    raise SystemExit(f"failed assertion summary was not retained: {reason}")
+PY
+  fi
   if [[ "$name" == "offline" ]]; then
     restarts="$(cat "$tmp/evidence/infra/adb_restart_count")"
     [[ "$restarts" == "1" ]] || {
