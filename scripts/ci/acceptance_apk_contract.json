@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "application_id": "com.yujian.ai.uiv2",
+  "expected_variant": "debug",
+  "required_abis": ["arm64-v8a"],
+  "forbidden_extensions": [".pth", ".pt", ".ckpt", ".safetensors", ".pkl", ".h5", ".npy", ".npz"],
+  "forbidden_asset_prefixes": ["assets/models_"],
+  "forbidden_name_markers": ["best_ckpt", "state_dict", "torchscript", "confusion_matrix"],
+  "model_binary_extensions": [".onnx", ".tflite", ".task"],
+  "uncompressed_required_suffixes": [".task"],
+  "required_assets": [
+    {
+      "path": "assets/fish_detector_yolox_nano_v0_1.onnx",
+      "sha256": "98257b953b0e9f8aa673572fe4a9749a730ed8a2c014a42b7c492a0e3592c9a1"
+    },
+    {
+      "path": "assets/fish_classifier.tflite",
+      "sha256": "29c2f2fd1608178f023b8e35edf632c0dd685df4a7ae1c3562220a7352ccce18"
+    },
+    {
+      "path": "assets/class_map.json",
+      "sha256": "dcf7ef7b85e7a88fda6669cf5681e41413755a73d4367c2c90a5d5861bc95d5e"
+    },
+    {
+      "path": "assets/tensor_contract.json",
+      "sha256": "78f74bd1deddfb4815e2a80db7ae83774abc10be4e68b822902172ed91c9fd1b"
+    },
+    {
+      "path": "assets/models/magic_touch_v2_int8.manifest.json",
+      "sha256": "27bfa9516f06c32439ffb874b4a1c31c2ac85bb6014b452a13911654a652452e"
+    },
+    {
+      "path": "assets/models/magic_touch_v2_int8.task",
+      "sha256": "38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03"
+    },
+    {
+      "path": "assets/kf00/ag22/shaders/aqua_glass_v22.agsl",
+      "sha256": "074983e5ba3cb3e80c9d30353106ce0142c61e86dfb5d791d3919fa41b5c3cd8"
+    },
+    {
+      "path": "assets/orb_v3/manifest/SHA256SUMS",
+      "sha256": "216f4c4cebf43dc18b1d17c3e6f6573fb75e57eef5ca3e151c95da261dd6f957"
+    },
+    {
+      "path": "assets/orb_v3/manifest/ORB_V3_ASSET_MANIFEST.json",
+      "sha256": "774ae2c4a8ab388f5e310a815912488d7287230cf4304b11668e5be6db41e902"
+    },
+    {
+      "path": "assets/fonts/NotoSansSC-variable.ttf",
+      "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+    },
+    {
+      "path": "assets/fonts/MaShanZheng-Regular.ttf",
+      "sha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb"
+    }
+  ],
+  "orb_asset_prefixes": ["assets/orb_v3/", "assets/kf00/ag22/"]
+}
