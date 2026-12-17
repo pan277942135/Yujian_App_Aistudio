@@ -1,0 +1,95 @@
+name: KF00 R3 FIX2 Build (unit + debug APK, no emulator)
+
+# R3 FINAL FIX2 delivery pipeline. This entry intentionally performs NO emulator,
+# instrumentation or runtime visual gate: those are explicitly DEVICE_PENDING on the
+# Huawei CMS-AL20. It proves compilation, JVM unit tests, lint and the CI Debug APK
+# identity for the exact pushed HEAD. The legacy Android CI keeps its own gates.
+on:
+  push:
+    branches:
+      - codex/kf00-aqua-glass-v22-r3-final-closure
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Unit tests + Debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact HEAD
+        uses: actions/checkout@v4
+
+      - name: Record source identity
+        run: |
+          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "TREE_SHA=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+          echo "source_sha=$(git rev-parse HEAD)"
+          echo "tree_sha=$(git rev-parse HEAD^{tree})"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: JVM unit tests (recognition-ui + app)
+        run: ./gradlew --no-daemon :recognition-ui:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Lint debug (errors fail; warnings are reported only)
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Compile AndroidTest sources (instrumentation NOT executed)
+        run: ./gradlew --no-daemon :app:compileDebugAndroidTestKotlin
+
+      - name: Assemble Debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Report APK size and SHA-256
+        id: apk
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          echo "apk_size=$SIZE"
+          echo "apk_sha256=$SHA"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$SHA" >> "$GITHUB_ENV"
+          mkdir -p ci-meta
+          {
+            echo "source_sha=$SOURCE_SHA"
+            echo "tree_sha=$TREE_SHA"
+            echo "apk_size=$SIZE"
+            echo "apk_sha256=$SHA"
+          } > ci-meta/apk-identity.txt
+          cp "$APK" "kf00-r3-fix2-${SOURCE_SHA:0:12}.apk"
+
+      - name: Upload APK artifact (raw APK, not a zip hash)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-r3-fix2-apk-${{ github.sha }}
+          path: kf00-r3-fix2-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test results and identity metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kf00-r3-fix2-evidence-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            recognition-ui/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/lint-results-debug.*
+            ci-meta/apk-identity.txt
+          if-no-files-found: warn
+          retention-days: 30

@@ -27,6 +27,7 @@ internal object AquaGlassMetrics {
     private val cacheMisses = AtomicLong(0)
     private val bitmapBytesPeak = AtomicLong(-1)
     private val gpuReleased = AtomicLong(0)
+    private val blurFallbacks = AtomicLong(0)
     private val logs = CopyOnWriteArrayList<String>()
     private val lastFrameClockNanos = AtomicLong(-1)
     private val geometry = java.util.concurrent.atomic.AtomicReference<AquaGlassGeometryEvidence?>(null)
@@ -52,6 +53,9 @@ internal object AquaGlassMetrics {
     }
 
     fun recordGpuResourceRelease() { gpuReleased.incrementAndGet() }
+
+    /** F04: a real-blur allocation failed and the honest filtered-photo fallback was used. */
+    fun recordBandBlurFallback() { blurFallbacks.incrementAndGet() }
 
     /**
      * Frame interval sample taken from the motion clock. Repeated timestamps (same frame) are
@@ -94,6 +98,7 @@ internal object AquaGlassMetrics {
         append(",\"frameSampleCount\":").append(logs.size)
         append(",\"bitmapBytesPeak\":").append(if (bitmapBytesPeak.get() < 0) "\"$NOT_MEASURED\"" else bitmapBytesPeak.get().toString())
         append(",\"gpuResourcesReleased\":").append(gpuReleased.get())
+        append(",\"blurFallbacks\":").append(blurFallbacks.get())
         append(",\"geometryVersion\":\"").append(geometry.get()?.geometryVersion ?: NOT_MEASURED).append("\"")
         append(",\"geometryPolicy\":\"").append(geometry.get()?.policy ?: NOT_MEASURED).append("\"")
         append("}")
@@ -103,6 +108,7 @@ internal object AquaGlassMetrics {
     fun resetForTest() {
         firstFrameMs.set(-1); mapsDecodeMs.set(-1)
         cacheHits.set(0); cacheMisses.set(0); bitmapBytesPeak.set(-1); gpuReleased.set(0)
+        blurFallbacks.set(0)
         logs.clear(); lastFrameClockNanos.set(-1); geometry.set(null)
     }
 }

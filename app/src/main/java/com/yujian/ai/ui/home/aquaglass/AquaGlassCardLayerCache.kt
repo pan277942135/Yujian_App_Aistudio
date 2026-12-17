@@ -76,10 +76,17 @@ internal object AquaGlassCardLayerCache {
         waveDrawn: Boolean,
         waveReason: String,
         frameShaderReady: Boolean,
+        /**
+         * F01: arbitration lane. Defaults to the logical card (account + card id), so a slow
+         * request for an old plan key cannot overwrite a newer plan's frame in the same card.
+         */
+        scope: String = "layer:${key.accountKey}|${key.cardId}",
     ): Boolean {
         if (token.isStale) return false
         if (key.resourceGeneration != AquaGlassResourceGeneration.current()) return false
         if (c1.isRecycled) return false
+        // F01: same generation is not enough — the requestId ordering decides slow-vs-fast.
+        if (!AquaGlassRequestArbiter.tryCommit(token, scope)) return false
         put(key, c1, waveDrawn, waveReason, frameShaderReady)
         return true
     }

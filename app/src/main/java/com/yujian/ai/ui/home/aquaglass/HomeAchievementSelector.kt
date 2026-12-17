@@ -248,9 +248,16 @@ private fun metadataLine(catch: RemoteCatch): String? {
     }
 }
 
-/** One decimal for weights, integer-looking for lengths; never a fake zero. */
-internal fun formatMetric(value: Double): String {
+/**
+ * Precision-preserving metric formatting (R3 FINAL FIX2 P0-03): weights keep up to 2 decimals so
+ * a real `1.28 kg` is never collapsed to `1.3 kg`; lengths use up to 1 decimal. Integral values
+ * render without a decimal point. Never invents a zero for invalid input.
+ */
+internal fun formatMetric(value: Double, maxDecimals: Int = 2): String {
     if (!value.isFinite() || value <= 0.0) return "—"
-    val rounded = kotlin.math.round(value * 10.0) / 10.0
-    return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else String.format(java.util.Locale.US, "%.1f", rounded)
+    val scale = maxDecimals.coerceIn(0, 3)
+    val bd = java.math.BigDecimal.valueOf(value)
+        .setScale(scale, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+    return if (bd.scale() <= 0) bd.toBigInteger().toString() else bd.toPlainString()
 }

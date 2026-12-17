@@ -22,12 +22,10 @@ internal fun decodeOrientedEvidenceSampled(bytes: ByteArray, targetWidthPx: Int,
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     val orientation = readExifOrientation(bytes)
-    val swapsAxes = orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
-        orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
-        orientation == ExifInterface.ORIENTATION_TRANSVERSE ||
-        orientation == ExifInterface.ORIENTATION_ROTATE_270
-    val requiredRawWidth = (if (swapsAxes) targetHeightPx else targetWidthPx).coerceAtLeast(1)
-    val requiredRawHeight = (if (swapsAxes) targetWidthPx else targetHeightPx).coerceAtLeast(1)
+    // F02: axis swap / sampling targets come from the single EXIF rule shared with the coordinate
+    // tests; the decoded bitmap is rotated before its size is ever reported to the planner.
+    val (requiredRawWidth, requiredRawHeight) =
+        ExifOrientationMath.rawSampleTargets(targetWidthPx, targetHeightPx, orientation)
     var sampleSize = 1
     while (bounds.outWidth / (sampleSize * 2) >= requiredRawWidth &&
         bounds.outHeight / (sampleSize * 2) >= requiredRawHeight

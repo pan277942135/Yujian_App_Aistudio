@@ -30,6 +30,12 @@ internal data class AquaGlassRenderPlan(
     val scale: Float,
     val offsetXDp: Float,
     val offsetYDp: Float,
+    /**
+     * R3 FINAL FIX2 P0-02: extra contain-scale multiplier (<= 1) used by the subject-avoidance
+     * solver when translation alone cannot keep the full fish box above the wave panel. Only
+     * consumed on the FIT path; FULL_BLEED always uses 1.
+     */
+    val fitScaleFactor: Float = 1f,
     val photoInsetDp: Float,
     val density: Float,
     val panelLeftDp: Float,
@@ -50,6 +56,7 @@ internal data class AquaGlassRenderPlan(
         append("|media=").append(f(mediaLeftDp)).append(',').append(f(mediaTopDp)).append(',').append(f(mediaWidthDp)).append('x').append(f(mediaHeightDp))
         append("|crop=").append(f(cropLeftPx)).append(',').append(f(cropTopPx)).append(',').append(f(cropWidthPx)).append('x').append(f(cropHeightPx))
         append("|mode=").append(fillMode).append("|scale=").append(f(scale))
+        append("|fitK=").append(f(fitScaleFactor))
         append("|off=").append(f(offsetXDp)).append(',').append(f(offsetYDp))
         append("|inset=").append(f(photoInsetDp)).append("|density=").append(f(density))
         append("|panel=").append(f(panelLeftDp)).append(',').append(f(panelTopDp)).append(',').append(f(panelWidthDp)).append('x').append(f(panelHeightDp))

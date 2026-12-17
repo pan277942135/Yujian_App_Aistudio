@@ -240,6 +240,8 @@ internal object AquaGlassFrozenStore {
         // R2-09E: clear the card-layer cache first (its copies are derived from the same
         // bitmaps), then drop the store. Both are re-created lazily on the next composition.
         AquaGlassCardLayerCache.clear()
+        // F04: derived blur bitmaps drop with the rest of the derived caches (refs only, no recycle).
+        AquaGlassBandBlurCache.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             AquaGlassBackgroundProgram.releaseAllB0()
         }

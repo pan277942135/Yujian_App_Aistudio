@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,21 +69,21 @@ class AquaGlassR3PhotoGateTest {
         assertEquals(0.80f, AquaGlassReference.COVERAGE_FILL_THRESHOLD, 0f)
         assertEquals(0.12f, AquaGlassReference.PANEL_OCCLUSION_LIMIT, 0f)
         assertEquals(0.80f, AquaGlassReference.SUBJECT_RETENTION_THRESHOLD, 0f)
-        assertEquals(0.20f, KEY_PART_TIP_INSET_FRACTION, 0f)
+        // FIX2 P0-02: translate-first / scale-second avoidance tuning stays bounded.
+        assertEquals(6f, PANEL_SUBJECT_GAP_DP, 0f)
+        assertTrue(AVOIDANCE_MIN_SCALE_FACTOR in 0.3f..0.9f)
     }
 
     @Test
-    fun `R3-P-09 the removed 0_6 core fraction is not a production constant`() {
-        // The contract forbids SUBJECT_CORE_FRACTION = 0.6 as a key-part judge. It only survives as a
-        // comment explaining its removal, never as a value the solver can read.
-        val declared = AquaGlassReference::class.java.declaredFields.map { it.name }
-        assertTrue(
-            "no core-fraction switch may be declared on the reference contract",
-            declared.none { it.contains("CORE_FRACTION", ignoreCase = true) },
-        )
-        assertTrue(
-            "the key-part protection region comes from the trusted subject box plus tip allowance",
-            KEY_PART_TIP_INSET_FRACTION == 0.20f,
-        )
+    fun `R3-P-09 the center-inset heuristics are removed from production code`() {
+        // FIX2 P0-02 supersedes the old "inset 20% per side / central 60% core" judge: the full
+        // trusted BBox/Mask participates in occlusion and avoidance.
+        val policy = java.io.File(
+            "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassPhotoPolicy.kt",
+        ).readText()
+        assertFalse(policy.contains("KEY_PART_TIP_INSET_FRACTION"))
+        assertFalse(policy.contains("1f - 2f *"))
+        assertTrue(policy.contains("coreFraction = 1f"))
+        assertTrue(policy.contains("aquaGlassContainAvoidance("))
     }
 }

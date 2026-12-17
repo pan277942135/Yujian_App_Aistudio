@@ -64,6 +64,7 @@ internal object AquaGlassResourceGeneration {
         sessionEpoch.set(1)
         requestIds.set(0)
         reasons.clear()
+        AquaGlassRequestArbiter.resetForTest()
     }
 
     private const val MAX_REASONS = 32
@@ -90,3 +91,54 @@ internal fun newAquaGlassRenderToken(): AquaGlassRenderToken = AquaGlassRenderTo
     generation = AquaGlassResourceGeneration.current(),
     sessionEpoch = AquaGlassResourceGeneration.session(),
 )
+
+/**
+ * F01 (R3): requestId-level commit arbitration, independent of generation/session.
+ *
+ * Generation bumps only happen on low-memory/session events, so two requests of the *same*
+ * generation (a slow request A and a fast request B for the same card/lane) used to both pass
+ * [AquaGlassRenderToken.isStale], letting A overwrite B's Bitmap, cache entry and UI state when it
+ * resolved last. The arbiter remembers the highest requestId that has committed per logical
+ * `scope` (e.g. `"source:<recordId>"`, `"optics:<recordId>"`); an older id is rejected even when its
+ * generation and session are still current.
+ *
+ * Different cards and different lanes never block each other.
+ */
+internal object AquaGlassRequestArbiter {
+    private val latestCommitted = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Atomically checks [token] against [scope] and, when it may commit, records its requestId.
+     * Returns false when:
+     *  - the token's generation/session is no longer current, or
+     *  - a newer request has already committed for the same scope.
+     *
+     * Re-checking the same requestId twice (e.g. cache put followed by UI state write) is allowed.
+     */
+    fun tryCommit(token: AquaGlassRenderToken, scope: String): Boolean {
+        if (token.isStale) return false
+        var accepted = false
+        latestCommitted.compute(scope) { _, previous ->
+            val last = previous ?: -1L
+            when {
+                token.requestId < last -> {
+                    accepted = false
+                    previous
+                }
+                else -> {
+                    accepted = true
+                    token.requestId
+                }
+            }
+        }
+        return accepted
+    }
+
+    /** Highest committed requestId for a scope, or -1 when none. Test/diagnostic use. */
+    fun latestRequestId(scope: String): Long = latestCommitted[scope] ?: -1L
+
+    @Synchronized
+    fun resetForTest() {
+        latestCommitted.clear()
+    }
+}

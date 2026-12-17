@@ -150,12 +150,18 @@ internal fun AquaGlassHomeContent(
             statistics = statistics,
         )
     }
-    val selection = remember(recentCatches, coverage, statistics) {
-        selectHomeAchievements(
+    // R3 FINAL FIX2 P0-01: cards are the real record stream, not achievement winners. Pager,
+    // dots, selected index and detail navigation all read this one selection.
+    val cardSequence = remember(recentCatches, coverage, statistics) {
+        buildHomeCardSelection(
             catches = recentCatches,
             coverage = coverage,
             statistics = statistics,
         )
+    }
+    val selection = cardSequence.selection
+    androidx.compose.runtime.SideEffect {
+        android.util.Log.i("KF00HomeCards", cardSequence.audit.toLogLine())
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF0B4E5C))) {
@@ -407,6 +413,11 @@ private fun AquaGlassAnchoredContent(
             .size(12.dp)
             .testTag("aqua-home-album-chevron"),
         contentScale = ContentScale.Fit,
+        // R3 FINAL FIX2 P1-04: the shared vector ships near-white for the old home; on Aqua Glass
+        // it is tinted to the same deep teal as the "全部" label (shared asset stays untouched).
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+            AquaGlassReference.ALBUM_ALL_COLOR,
+        ),
     )
     Box(
         modifier = Modifier

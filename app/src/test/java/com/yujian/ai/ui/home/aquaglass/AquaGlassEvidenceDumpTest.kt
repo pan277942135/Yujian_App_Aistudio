@@ -81,7 +81,7 @@ class AquaGlassEvidenceDumpTest {
         )
         val sb = StringBuilder()
         sb.append("{\n  \"card_dp\": [${f(cardW)}, ${f(cardH)}],\n  \"inset_dp\": ${f(inset)},\n")
-        sb.append("  \"thresholds\": {\"coverage\": ${AquaGlassReference.COVERAGE_FILL_THRESHOLD}, \"subject_retention\": ${AquaGlassReference.SUBJECT_RETENTION_THRESHOLD}, \"panel_core_occlusion\": ${AquaGlassReference.PANEL_OCCLUSION_LIMIT}},\n")
+        sb.append("  \"thresholds\": {\"coverage\": ${AquaGlassReference.COVERAGE_FILL_THRESHOLD}, \"subject_retention\": ${AquaGlassReference.SUBJECT_RETENTION_THRESHOLD}, \"panel_subject_occlusion\": ${AquaGlassReference.PANEL_OCCLUSION_LIMIT}},\n")
         sb.append("  \"cases\": [\n")
         sb.append(cases.joinToString(",\n") { c ->
             val d = decideAquaGlassPhoto(
@@ -94,7 +94,7 @@ class AquaGlassEvidenceDumpTest {
                 boundingBox = c.box,
                 subjectAmbiguous = c.ambiguous,
             )
-            """    {"case": "${c.name}", "source": [${c.w}, ${c.h}], "mode": "${d.mode}", "coverage_card": ${f(d.coverageCard)}, "coverage_media": ${f(d.coverageMedia)}, "subject_retention": ${d.subjectRetention?.let { f(it) } ?: "null"}, "panel_occlusion": ${d.panelOcclusion?.let { f(it) } ?: "null"}, "panel_core_occlusion": ${d.panelCoreOcclusion?.let { f(it) } ?: "null"}, "plan_id": "${d.planId}", "reason": "${d.reason}"}"""
+            """    {"case": "${c.name}", "source": [${c.w}, ${c.h}], "mode": "${d.mode}", "coverage_card": ${f(d.coverageCard)}, "coverage_media": ${f(d.coverageMedia)}, "subject_retention": ${d.subjectRetention?.let { f(it) } ?: "null"}, "panel_occlusion": ${d.panelOcclusion?.let { f(it) } ?: "null"}, "panel_occlusion_after_avoidance": ${d.panelOcclusionAfterAvoidance?.let { f(it) } ?: "null"}, "plan_id": "${d.planId}", "reason": "${d.reason}"}"""
         })
         sb.append("\n  ]\n}\n")
         File(outDir, "plan_trace.json").writeText(sb.toString())

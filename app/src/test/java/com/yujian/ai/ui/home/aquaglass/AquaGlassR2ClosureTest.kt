@@ -204,7 +204,10 @@ class AquaGlassR2ClosureTest {
         val source = java.io.File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassPhotoPolicy.kt").readText()
         assertFalse("legacy 0.6 heuristic must stay removed: no declaration", source.contains("const val SUBJECT_CORE_FRACTION"))
         assertTrue("only a comment may mention it", !source.contains("SUBJECT_CORE_FRACTION = 0.6f"))
-        assertTrue(source.contains("KEY_PART_TIP_INSET_FRACTION"))
+        // R3 FINAL FIX2 P0-02: the 20% tip-inset marker is also gone; the complete box is judged and
+        // the translate/scale avoidance solver is the replacement.
+        assertFalse(source.contains("KEY_PART_TIP_INSET_FRACTION"))
+        assertTrue(source.contains("aquaGlassContainAvoidance"))
     }
 
     // ---- R2-09: store contract -----------------------------------------------------

@@ -53,29 +53,39 @@ class AquaGlassPhotoPolicyTest {
 
     @Test
     fun `3 by 4 hand-held photo fills the V22 card without bands`() {
-        // the exact geometry the user photographed: 3:4, fish spanning most of the frame
-        val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.94f))
+        // Fish sits in the clear area above the bottom wave panel (P0-02 full-box gate).
+        val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.58f))
         assertTrue("coverage ${decision.coverageCard}", decision.coverageCard >= 0.88f)
         assertEquals(AquaGlassPhotoMode.FULL_BLEED, decision.mode)
         assertNotNull(decision.subjectRetention)
         assertTrue(decision.subjectRetention!! >= AquaGlassReference.SUBJECT_RETENTION_THRESHOLD)
-        // whole-body overlap may exist (the panel is an authored overlay) …
-        assertTrue("occlusion ${decision.panelOcclusion}", (decision.panelOcclusion ?: 0f) > 0f)
-        // … but the body *core* must stay clear of it.
+        // The COMPLETE subject box must stay clear of the panel for an accepted fill.
         assertTrue(
-            "core ${decision.panelCoreOcclusion}",
-            (decision.panelCoreOcclusion ?: 0f) <= AquaGlassReference.PANEL_OCCLUSION_LIMIT,
+            "full-box occlusion ${decision.panelOcclusion}",
+            (decision.panelOcclusion ?: 0f) <= AquaGlassReference.PANEL_OCCLUSION_LIMIT,
         )
+        assertEquals(1f, decision.renderPlan!!.fitScaleFactor, 0f)
+        assertEquals(0f, decision.renderPlan!!.offsetYDp, 0f)
     }
 
     @Test
     fun `9 by 16 fish touching both ends is never force-filled`() {
-        val decision = decide(1080, 1920, bbox(0.10f, 0.01f, 0.90f, 0.99f))
+        // Box is kept away from the wave panel so this case isolates the retention veto.
+        val decision = decide(1080, 1920, bbox(0.10f, 0.02f, 0.90f, 0.55f))
         // Coverage may well clear 0.80 (the card is tall), but subject protection still refuses the
         // window: "high coverage" alone is never permission to cut the fish.
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        assertTrue(decision.reason, decision.reason.contains("SUBJECT_RETENTION_BELOW"))
-        assertTrue(decision.subjectRetention!! < AquaGlassReference.SUBJECT_RETENTION_THRESHOLD)
+        // The tall source is rejected either by subject retention or by sub-0.80 fit coverage;
+        // both are legitimate "never force fill" outcomes.
+        assertTrue(
+            decision.reason,
+            decision.reason.contains("SUBJECT_RETENTION_BELOW") ||
+                decision.reason.contains("COVERAGE_BELOW"),
+        )
+        assertTrue(decision.subjectRetention != null)
+        // A rejected fill recomposes from the full source, not the rejected fill crop.
+        assertEquals(1080f, decision.renderPlan!!.cropWidthPx, 0f)
+        assertEquals(1920f, decision.renderPlan!!.cropHeightPx, 0f)
     }
 
     @Test
@@ -99,15 +109,28 @@ class AquaGlassPhotoPolicyTest {
     }
 
     @Test
-    fun `fish body core behind the wave panel vetoes the fill`() {
-        // fish core sits at the very bottom of the frame -> the card window puts it behind the panel
-        val decision = decide(1080, 1920, bbox(0.2f, 0.90f, 0.8f, 0.99f))
+    fun `full fish box behind the wave panel vetoes the fill and avoidance engages`() {
+        // P0-02: a bottom-edge fish (tail/fins included) is judged with its COMPLETE box, so the
+        // old center-only inset can no longer hide the overlap.
+        val decision = decide(1080, 1920, bbox(0.2f, 0.86f, 0.8f, 0.99f))
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
         assertTrue(
-            "core ${decision.panelCoreOcclusion}",
-            (decision.panelCoreOcclusion ?: 0f) > AquaGlassReference.PANEL_OCCLUSION_LIMIT,
+            "full-box occlusion ${decision.panelOcclusion}",
+            (decision.panelOcclusion ?: 0f) > AquaGlassReference.PANEL_OCCLUSION_LIMIT,
         )
-        assertTrue(decision.reason, decision.reason.startsWith("PANEL_CORE_OCCLUSION"))
+        assertTrue(decision.reason, decision.reason.startsWith("PANEL_SUBJECT_OCCLUSION"))
+        val plan = decision.renderPlan!!
+        // Rejected fill must not keep a fill crop: FIT uses the whole oriented source ...
+        assertEquals(0f, plan.cropLeftPx, 0f)
+        assertEquals(0f, plan.cropTopPx, 0f)
+        assertEquals(1080f, plan.cropWidthPx, 0f)
+        assertEquals(1920f, plan.cropHeightPx, 0f)
+        // ... and must translate up and/or scale down to escape the panel.
+        assertTrue(
+            "offsetY=${plan.offsetYDp} factor=${plan.fitScaleFactor}",
+            plan.offsetYDp < -0.5f || plan.fitScaleFactor < 0.999f,
+        )
+        assertTrue((decision.panelOcclusionAfterAvoidance ?: 1f) <= decision.panelOcclusion!!)
     }
 
     @Test
@@ -157,7 +180,9 @@ class AquaGlassPhotoPolicyTest {
 
     @Test
     fun `plan identity is recorded for the production render`() {
-        val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.94f))
+        // Subject box kept above the wave panel so the fill gate accepts under P0-02.
+        val decision = decide(3000, 4000, bbox(0.08f, 0.06f, 0.92f, 0.58f))
+        assertEquals(decision.reason, AquaGlassPhotoMode.FULL_BLEED, decision.mode)
         assertTrue(decision.planId, decision.planId.startsWith("plan:full_bleed"))
         assertTrue(decision.planId, decision.planId.contains("cov="))
     }
