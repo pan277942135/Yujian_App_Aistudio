@@ -144,7 +144,10 @@ jobs:
               for key, value in total.items():
                   out.write(f"{key}={value}\n")
           PY
-          find ci-evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > ci-evidence/SHA256SUMS
+          (
+            cd ci-evidence
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+          )
 
       - name: Upload complete evidence archive
         if: always()
