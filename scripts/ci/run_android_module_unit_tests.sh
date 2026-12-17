@@ -61,6 +61,18 @@ for item in "${module_tasks[@]}"; do
         fi
       } >> "$GITHUB_STEP_SUMMARY"
     fi
+    if [[ -n "${GITHUB_ACTIONS:-}" && -s "$log_file" ]]; then
+      python3 - "$module" "$log_file" <<'PY'
+from pathlib import Path
+import sys
+
+module, filename = sys.argv[1:]
+lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
+message = "\n".join(lines[-80:])[:24000]
+message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+print(f"::error file=.github/workflows/android.yml,line=468,title=Gradle unit test failure ({module})::{message}")
+PY
+    fi
   fi
 
   printf '%s|%s|%s\n' "$module" "$task" "$result" | tee -a "$results_file"
