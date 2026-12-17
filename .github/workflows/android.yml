@@ -471,7 +471,12 @@ jobs:
       - name: Verify V2.1 production Orb ownership and stage contract
         run: python3 scripts/verify_v21_production_orb_ownership.py
 
+      - name: Acceptance APK contract gate self-tests
+        run: python3 scripts/ci/tests/test_acceptance_apk_contract.py
+
       - name: Unit tests (all source modules)
+        env:
+          UNIT_TEST_MAX_WORKERS: '2'
         run: bash scripts/ci/run_android_module_unit_tests.sh "$YUJIAN_AAPT2"
 
       - name: Camera runtime harness contract tests
@@ -492,10 +497,19 @@ jobs:
           keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
 
       - name: Assemble debug APK
-        run: >-
-          bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-debug
-          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:assembleDebug
-          --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+        run: |
+          set -euo pipefail
+          extra=()
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]]; then
+            # Acceptance APKs are trimmed to arm64-v8a during the build itself.
+            extra+=("-PyujianAcceptanceAbi=arm64-v8a")
+            echo "ASSEMBLY_ABI_SCOPE=acceptance-arm64-v8a"
+          else
+            echo "ASSEMBLY_ABI_SCOPE=universal"
+          fi
+          bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-debug \
+            gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:assembleDebug \
+            "${extra[@]}" --console=plain --stacktrace --max-workers=2
 
       - name: Compile Android runtime test APK
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
@@ -506,7 +520,7 @@ jobs:
           :waterlight-renderer:assembleDebugAndroidTest
           :recognition-ui:assembleDebugAndroidTest
           :app:assembleDebugAndroidTest
-          --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+          --console=plain --stacktrace --max-workers=2
 
       - name: Verify packaged launcher icon in APK
         run: python3 scripts/verify_packaged_launcher_icon.py
@@ -541,14 +555,14 @@ jobs:
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh lint-debug
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:lintDebug
-          --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+          --console=plain --stacktrace --max-workers=2
 
       - name: Compile Release Kotlin from the same candidate runtime
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh compile-release
           gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:compileReleaseKotlin
-          --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
+          --console=plain --stacktrace --max-workers=2
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.

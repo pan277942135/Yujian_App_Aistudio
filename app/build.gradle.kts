@@ -35,6 +35,18 @@ val userApiBaseUrl = validHttpBaseUrl(
 val feedbackIngestKey = providers.gradleProperty("YUJIAN_FEEDBACK_INGEST_KEY")
     .orElse(providers.environmentVariable("YUJIAN_FEEDBACK_INGEST_KEY")).orElse("").get()
 
+// Acceptance ABI trimming is opt-in: `-PyujianAcceptanceAbi=arm64-v8a` (or
+// YUJIAN_ACCEPTANCE_ABI=arm64-v8a). Empty means "package every ABI the dependencies ship",
+// which is what the emulator/runtime jobs need.
+val acceptanceAbiFilters: List<String> = (
+    providers.gradleProperty("yujianAcceptanceAbi")
+        .orElse(providers.environmentVariable("YUJIAN_ACCEPTANCE_ABI")).orNull
+        ?.split(',')
+        ?.map(String::trim)
+        ?.filter(String::isNotEmpty)
+        ?: emptyList()
+    )
+
 android {
     namespace = "com.yujian.ai"
     compileSdk = 35
@@ -55,6 +67,15 @@ android {
         versionName = "2.3.3-orb-wake-v1.1-20261103"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        // Huawei acceptance builds restrict packaged native libraries to an explicit ABI list
+        // at build time (no post-signing APK surgery). The universal build stays the default so
+        // emulator/runtime jobs keep their x86_64 libraries.
+        if (acceptanceAbiFilters.isNotEmpty()) {
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(acceptanceAbiFilters)
+            }
+        }
         buildConfigField("String", "FEEDBACK_BASE_URL", quotedBuildConfig(feedbackBaseUrl))
         buildConfigField("String", "FEEDBACK_INGEST_KEY", quotedBuildConfig(feedbackIngestKey))
         buildConfigField("String", "FISH_KNOWLEDGE_BASE_URL", quotedBuildConfig(fishKnowledgeBaseUrl))
