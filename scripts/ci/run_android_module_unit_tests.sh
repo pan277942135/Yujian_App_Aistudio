@@ -76,7 +76,8 @@ if root_dir.is_dir():
     # failure/error or a non-zero Gradle exit still fails this script below.
     ok = (failures == 0 and errors == 0)
 else:
-    ok = False
+    # Task produced no JUnit XML (e.g. NO-SOURCE module with zero test sources).
+    ok = True
 result = "PASS" if ok else "FAIL"
 line = f"{module}|{task}|{result}|tests={tests}|failures={failures}|errors={errors}|skipped={skipped}"
 print(line)
