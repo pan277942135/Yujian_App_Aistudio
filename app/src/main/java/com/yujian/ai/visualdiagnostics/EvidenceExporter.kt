@@ -85,47 +85,51 @@ class EvidenceExporter(
 
         // 3. Layers + B0.
         val b0 = probe?.copyMaterializedB0()
-        if (b0 != null) {
-            savePng(b0, File(session.layersDir, "B0_OUTPUT.png"))
-            savePng(b0, File(session.layersDir, "L3_FULL_SHADER.png"))
-            pass("RENDER_LAYERS", "B0 copied ${b0.width}x${b0.height}; L3 is the production B0",
-                listOf("04_RENDER_LAYERS/B0_OUTPUT.png", "04_RENDER_LAYERS/L3_FULL_SHADER.png"))
-            recorder.event(
-                DiagnosticChannels.B0_GENERATION, "B0_CAPTURED_FOR_EXPORT",
-                DiagnosticStatus.PASS, "${b0.width}x${b0.height} ${b0.config}",
-            )
-        } else {
-            fail("RENDER_LAYERS", "B0 unavailable: production path may be on clean-plate/gradient fallback")
-            recorder.event(
-                DiagnosticChannels.B0_GENERATION, "B0_EXPORT_COPY_UNAVAILABLE",
-                DiagnosticStatus.FAIL,
-            )
-        }
-        listOf(0 to "L0_FIELD.png", 1 to "L1_FIELD_SUN.png", 2 to "L2_FIELD_SUN_FLOW.png").forEach { (s, name) ->
-            val layer = runCatching { probe?.renderDiagnosticLayer(s) }.getOrNull()
-            if (layer != null) {
-                savePng(layer, File(session.layersDir, name))
-                val st = stages["RENDER_LAYERS"]
-                st?.evidenceFiles = st.evidenceFiles + "04_RENDER_LAYERS/$name"
-                layer.recycle()
+        try {
+            if (b0 != null) {
+                savePng(b0, File(session.layersDir, "B0_OUTPUT.png"))
+                savePng(b0, File(session.layersDir, "L3_FULL_SHADER.png"))
+                pass("RENDER_LAYERS", "B0 copied ${b0.width}x${b0.height}; L3 is the production B0",
+                    listOf("04_RENDER_LAYERS/B0_OUTPUT.png", "04_RENDER_LAYERS/L3_FULL_SHADER.png"))
+                recorder.event(
+                    DiagnosticChannels.B0_GENERATION, "B0_CAPTURED_FOR_EXPORT",
+                    DiagnosticStatus.PASS, "${b0.width}x${b0.height} ${b0.config}",
+                )
             } else {
-                File(session.layersDir, name.removeSuffix(".png") + ".NOT_EXECUTED.txt").writeText(
-                    "Diagnostic staged reconstruction unavailable for stage $s.\n" +
-                        "Reason: probe=null or diagnostic shader/offscreen render failed.\n" +
-                        "This file is NOT a render and must not be interpreted as PASS.\n",
+                fail("RENDER_LAYERS", "B0 unavailable: production path may be on clean-plate/gradient fallback")
+                recorder.event(
+                    DiagnosticChannels.B0_GENERATION, "B0_EXPORT_COPY_UNAVAILABLE",
+                    DiagnosticStatus.FAIL,
                 )
             }
+            listOf(0 to "L0_FIELD.png", 1 to "L1_FIELD_SUN.png", 2 to "L2_FIELD_SUN_FLOW.png").forEach { (s, name) ->
+                val layer = runCatching { probe?.renderDiagnosticLayer(s) }.getOrNull()
+                if (layer != null) {
+                    savePng(layer, File(session.layersDir, name))
+                    val st = stages["RENDER_LAYERS"]
+                    st?.evidenceFiles = st.evidenceFiles + "04_RENDER_LAYERS/$name"
+                    layer.recycle()
+                } else {
+                    File(session.layersDir, name.removeSuffix(".png") + ".NOT_EXECUTED.txt").writeText(
+                        "Diagnostic staged reconstruction unavailable for stage $s.\n" +
+                            "Reason: probe=null or diagnostic shader/offscreen render failed.\n" +
+                            "This file is NOT a render and must not be interpreted as PASS.\n",
+                    )
+                }
+            }
+
+            // 4. Color pipeline.
+            writeColorEvidence(probe, assetJson)
+
+            // 5. Performance.
+            writePerformanceEvidence()
+
+            // 6. Master comparison.
+            writeMasterComparison(b0, screenshot)
+        } finally {
+            runCatching { b0?.recycle() }
+            runCatching { screenshot?.recycle() }
         }
-        b0?.recycle()
-
-        // 4. Color pipeline.
-        writeColorEvidence(probe, assetJson)
-
-        // 5. Performance.
-        writePerformanceEvidence()
-
-        // 6. Master comparison.
-        writeMasterComparison(b0, screenshot)
 
         // 7. Reports + manifests.
         writeFailureClassification()
@@ -607,10 +611,41 @@ class EvidenceExporter(
     }
 
     private fun savePng(bitmap: Bitmap, file: File) {
+        if (bitmap.isRecycled) {
+            throw IllegalStateException("Cannot compress recycled bitmap for ${file.name}")
+        }
         file.parentFile?.mkdirs()
-        ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            file.writeBytes(out.toByteArray())
+        val workingBmp = if (bitmap.config != Bitmap.Config.ARGB_8888) {
+            runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: bitmap
+        } else {
+            bitmap
+        }
+        val tempFile = File(file.parentFile, "${file.name}.tmp-${System.nanoTime()}")
+        try {
+            ByteArrayOutputStream().use { out ->
+                val ok = workingBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (!ok) {
+                    throw IllegalStateException("Bitmap.compress returned false for ${file.name}")
+                }
+                tempFile.writeBytes(out.toByteArray())
+            }
+            if (!tempFile.exists() || tempFile.length() == 0L) {
+                throw IllegalStateException("Failed to write non-empty PNG to temporary file for ${file.name}")
+            }
+            if (file.exists()) {
+                file.delete()
+            }
+            if (!tempFile.renameTo(file)) {
+                tempFile.copyTo(file, overwrite = true)
+                tempFile.delete()
+            }
+        } finally {
+            if (workingBmp !== bitmap) {
+                runCatching { workingBmp.recycle() }
+            }
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
         }
     }
 
