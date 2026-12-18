@@ -14,7 +14,7 @@ import com.yujian.ai.presentation.PresentationSanitizer
  *  - one card per unique non-blank [RemoteCatch.id];
  *  - newest catch time first; equal timestamps ordered by stable record id;
  *  - no filtering by species, weight, length, photo or achievement;
- *  - missing weight/length/photo stay on the card and render as explicit placeholders;
+ *  - missing weight/length/date are omitted; a missing photo uses the image loading fallback;
  *  - the only cap is the pre-existing frozen album budget [ACHIEVEMENT_MAX_CARDS].
  */
 internal data class HomeCardAudit(
@@ -34,13 +34,39 @@ internal data class HomeCardAudit(
         append(" distinctRecordCount=").append(distinctRecordCount)
         append(" homeCardCount=").append(homeCardCount)
         append(" pagerPageCount=").append(pagerPageCount)
-        append(" recordIds=").append(recordIds.joinToString(",", prefix = "[", postfix = "]"))
+        append(" recordHashes=").append(recordIds.joinToString(",", prefix = "[", postfix = "]") { homeAuditHash(it) })
         append(" excludedReasons=")
         if (excludedReasons.isEmpty()) {
             append("none")
         } else {
             append(excludedReasons.entries.joinToString(",") { "${it.key}=${it.value}" })
         }
+    }
+}
+
+/** Stable within a run, short enough to compare a card with its detail target without logging IDs. */
+internal fun homeAuditHash(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(value.toByteArray(Charsets.UTF_8))
+    .take(6)
+    .joinToString("") { "%02x".format(it) }
+
+/** Emitted once for each changed record snapshot by the home screen's LaunchedEffect. */
+internal fun homeCardFieldAudit(catches: List<RemoteCatch>, loggedIn: Boolean): String = buildString {
+    append("HOME_FIELDS source=").append(if (loggedIn) "account_or_overlay" else "guest_or_overlay")
+    catches.forEachIndexed { index, catch ->
+        fun status(value: Float?): String = when {
+            value == null -> "missing"
+            !value.isFinite() -> "nonfinite"
+            value <= 0f -> "nonpositive"
+            else -> "valid"
+        }
+        append(" page=").append(index)
+        append(" record=").append(homeAuditHash(catch.id))
+        append(" image=").append(homeAuditHash(catch.imageUrl))
+        append(" version=").append(homeAuditHash(catch.createdAt + "|" + catch.capturedAt + "|" + catch.weightKg + "|" + catch.lengthCm))
+        append(" weight=").append(status(catch.weightKg))
+        append(" length=").append(status(catch.lengthCm))
+        append(" detail=").append(homeAuditHash(catch.id))
     }
 }
 
@@ -91,8 +117,7 @@ internal fun buildHomeCardSelection(
     val page = ordered.take(limit.coerceAtLeast(0))
     val items = page.map { catch ->
         val species = PresentationSanitizer.sanitizeOptionalText(catch.speciesName)
-            ?.takeIf { it.isNotBlank() }
-            ?: "未知鱼种"
+            ?.takeIf { it.isNotBlank() }.orEmpty()
         val weight = catch.weightKg?.takeIf { it.isFinite() && it > 0f }?.toDouble()
         val length = catch.lengthCm?.takeIf { it.isFinite() && it > 0f }?.toDouble()
         HomeAchievementItem(

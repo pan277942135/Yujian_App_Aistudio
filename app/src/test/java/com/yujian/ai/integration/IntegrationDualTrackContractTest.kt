@@ -9,7 +9,9 @@ import org.junit.Test
  * Dual-track integration regression (MagicTouch V1.5 × KF00 Aqua Glass V2.2 R2).
  *
  * Verifies the integration-only contracts that neither branch could prove alone:
- *  - unified initialization order (model readiness -> recognition prewarm -> waterworld preload)
+ *  - unified initialization contract: P0 cold-start parallel dispatch of model,
+ *    recognition prewarm and WaterWorld CPU preload, with real readiness reporting
+ *    (no serial wait for MagicTouch terminal state before recognition prewarm)
  *  - unified low-memory release chain (lake glass -> aqua glass -> MagicTouch runtime)
  *  - unified GPU / Bitmap lifecycle ownership (Orb optical effect closed on dispose; AquaGlass
  *    frozen store released on low memory; card layer cache cleared)
@@ -21,19 +23,36 @@ class IntegrationDualTrackContractTest {
         "src/main/java/com/yujian/ai/YujianApplication.kt",
     ).readText()
 
-    @Test fun unifiedInitOrder_ModelThenRecognitionThenWaterWorldPreloader() {
+    @Test fun unifiedParallelPreload_AllEnginesDispatchedImmediatelyAndReadinessReported() {
         val source = applicationSource()
         val idxModel = source.indexOf("magicTouchRuntimeManager.startPreload()")
         val idxRecognition = source.indexOf("recognitionPipeline.startPrewarm(")
         val idxWaterWorld = source.indexOf("WaterWorldProductionPreloader.startPreload(")
+
+        // All process-owned preloads are dispatched directly from onCreate. Textual
+        // order is irrelevant under the P0 parallel contract; only presence matters.
         assertTrue("MagicTouch model preload must be started in onCreate", idxModel > 0)
-        assertTrue("recognition prewarm must follow model readiness", idxRecognition > idxModel)
-        // MagicTouch 9982354: Water World Orb/Glyph CPU preload runs in onCreate on its own
-        // process-owned single-flight slot (ProcessPreloadSlot), independent of model readiness.
+        assertTrue("recognition prewarm must be dispatched in onCreate", idxRecognition > 0)
         assertTrue("WaterWorld preload must be started in onCreate", idxWaterWorld > 0)
-        assertTrue("WaterWorld preload is staged in onCreate, not inside the warm-up coroutine", idxWaterWorld < idxRecognition)
-        // Model preload happens outside the coroutine (immediate); the rest waits on readiness.
-        assertTrue(source.contains("snapshot.readiness in setOf("))
+
+        // The old serial gate awaited a MagicTouch terminal state before starting the
+        // recognition pipeline. P0 supplementary contract §01–02 forbids that chain.
+        assertFalse(
+            "recognition prewarm must not wait on MagicTouch state.first{...}",
+            source.contains("magicTouchRuntimeManager.state.first"),
+        )
+        assertFalse(
+            "recognition prewarm must not be nested in a MagicTouch readiness await",
+            source.contains("snapshot.readiness in setOf("),
+        )
+
+        // Real per-engine readiness is mapped into the global registry; object creation
+        // alone must not be treated as READY (registry enforces start + proof/version).
+        assertTrue(source.contains("EngineStartupRegistry"))
+        assertTrue(source.contains("EngineGate.MAGICTOUCH_READY"))
+        assertTrue(source.contains("EngineGate.DETECTOR_READY"))
+        assertTrue(source.contains("EngineGate.CLASSIFIER_READY"))
+        assertTrue(source.contains("MagicTouchModelReadiness.WARM_READY"))
         assertTrue(source.contains("FishRecognitionPipeline.PrewarmState.WARM_READY"))
     }
 

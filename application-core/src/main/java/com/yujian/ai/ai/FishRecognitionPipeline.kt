@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class RecognitionProgress(
     val phase: RecognitionPhase,
@@ -165,12 +166,12 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         onProgress: (RecognitionProgress) -> Unit,
         modelIdentity: RecognitionModelIdentity?,
         onDiagnostic: (String, String, String, Map<String, Any?>, Throwable?) -> Unit = { _, _, _, _, _ -> },
-    ): ProductionRecognitionResult {
+    ): ProductionRecognitionResult = withContext(Dispatchers.Default) {
         prewarmJob?.takeIf { it.isActive }?.let { pending ->
             pending.cancel(CancellationException("USER_RECOGNITION_PREEMPTS_PREWARM"))
             pending.join()
         }
-        return try {
+        try {
             modelUseMutex.withLock {
                 recognizeInternal(bitmap, onProgress, modelIdentity, onDiagnostic)
             }

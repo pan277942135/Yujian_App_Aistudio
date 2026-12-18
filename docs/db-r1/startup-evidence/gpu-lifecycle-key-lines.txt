@@ -1,0 +1,90 @@
+12-18 07:09:45.469  8166  8166 I YujianEngineStartup: ENGINE_STARTUP application onCreate dispatched all CPU/model preloads
+12-18 07:09:45.477  8166  8166 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=1
+12-18 07:09:45.478  8166  8166 I YujianEngineStartup: DETECTOR_READY=LOADING class=CPU_INFERENCE version=detector-session age_ms=90
+12-18 07:09:45.478  8166  8166 I YujianEngineStartup: CLASSIFIER_READY=LOADING class=CPU_INFERENCE version=classifier-session age_ms=90
+12-18 07:09:45.478  8166  8166 I YujianEngineStartup: MAGICTOUCH_READY=LOADING class=CPU_INFERENCE version=magictouch-runtime age_ms=142
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: ORB_CPU_READY=LOADING class=CPU_ASSET version=waterworld-orb-cpu age_ms=67
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=71
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: WATERLIGHT_CPU_READY=LOADING class=CPU_ASSET version=waterlight-fixed-cpu age_ms=67
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=71
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: GLYPH_CPU_READY=LOADING class=CPU_ASSET version=glyph-cpu-assets age_ms=67
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=71
+12-18 07:09:45.479  8166  8166 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=440
+12-18 07:09:45.480  8166  8166 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=440
+12-18 07:09:45.481  8166  8166 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=440
+12-18 07:09:45.481  8166  8166 I YujianEngineStartup: YUJIAN_ENGINE_READY=false
+12-18 07:09:46.822  8166  8184 I YujianEngineStartup: ENGINE_STARTUP ORB_CPU CPU ready
+12-18 07:09:46.827  8166  8184 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=1353
+12-18 07:09:46.827  8166  8184 I YujianEngineStartup: DETECTOR_READY=LOADING class=CPU_INFERENCE version=detector-session age_ms=1442
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: CLASSIFIER_READY=LOADING class=CPU_INFERENCE version=classifier-session age_ms=1442
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: MAGICTOUCH_READY=LOADING class=CPU_INFERENCE version=magictouch-runtime age_ms=1494
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: ORB_CPU_READY=READY class=CPU_ASSET elapsed_ms=1419 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=0
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1423
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: WATERLIGHT_CPU_READY=LOADING class=CPU_ASSET version=waterlight-fixed-cpu age_ms=1419
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1423
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: GLYPH_CPU_READY=LOADING class=CPU_ASSET version=glyph-cpu-assets age_ms=1419
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1423
+12-18 07:09:46.828  8166  8184 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=1792
+12-18 07:09:46.829  8166  8184 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=1792
+12-18 07:09:46.829  8166  8184 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=1792
+12-18 07:09:46.829  8166  8184 I YujianEngineStartup: YUJIAN_ENGINE_READY=false
+12-18 07:09:46.829  8166  8184 I YujianEngineStartup: ENGINE_STARTUP WATERLIGHT_CPU CPU ready
+12-18 07:09:46.833  8166  8184 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=1364
+12-18 07:09:46.834  8166  8184 I YujianEngineStartup: DETECTOR_READY=LOADING class=CPU_INFERENCE version=detector-session age_ms=1453
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: CLASSIFIER_READY=LOADING class=CPU_INFERENCE version=classifier-session age_ms=1453
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: MAGICTOUCH_READY=LOADING class=CPU_INFERENCE version=magictouch-runtime age_ms=1505
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: ORB_CPU_READY=READY class=CPU_ASSET elapsed_ms=1419 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=11
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1434
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: WATERLIGHT_CPU_READY=READY class=CPU_ASSET elapsed_ms=1426 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,sharedCpuStage=ORB_CPU,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=4
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1434
+12-18 07:09:46.835  8166  8184 I YujianEngineStartup: GLYPH_CPU_READY=LOADING class=CPU_ASSET version=glyph-cpu-assets age_ms=1430
+12-18 07:09:46.836  8166  8184 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=1434
+12-18 07:09:46.836  8166  8184 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=1803
+12-18 07:09:46.842  8166  8184 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=1803
+12-18 07:09:46.843  8166  8184 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=1803
+12-18 07:09:46.846  8166  8184 I YujianEngineStartup: YUJIAN_ENGINE_READY=false
+12-18 07:09:53.724  8166  8191 I YujianEngineStartup: ENGINE_STARTUP GLYPH_CPU CPU ready
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=8256
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: DETECTOR_READY=READY class=CPU_INFERENCE elapsed_ms=7801 version=detector_ready-tflite-ort proof=prewarmState=WARM_READY,source=FishRecognitionPipeline.modelPrewarmStates age_ms=544
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: CLASSIFIER_READY=LOADING class=CPU_INFERENCE version=classifier-session age_ms=8345
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: MAGICTOUCH_READY=LOADING class=CPU_INFERENCE version=magictouch-runtime age_ms=8397
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: ORB_CPU_READY=READY class=CPU_ASSET elapsed_ms=1419 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=6903
+12-18 07:09:53.725  8166  8191 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8326
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: WATERLIGHT_CPU_READY=READY class=CPU_ASSET elapsed_ms=1426 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,sharedCpuStage=ORB_CPU,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=6896
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8326
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: GLYPH_CPU_READY=READY class=CPU_ASSET elapsed_ms=8321 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=glyph_resources,species_map_15,mask_prewarm age_ms=1
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8326
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=8695
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=8695
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=8695
+12-18 07:09:53.726  8166  8191 I YujianEngineStartup: YUJIAN_ENGINE_READY=false
+12-18 07:09:54.220  8166  8183 I YujianEngineStartup: ENGINE_STARTUP MagicTouch warm ready
+12-18 07:09:54.221  8166  8183 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=8752
+12-18 07:09:54.224  8166  8183 I YujianEngineStartup: DETECTOR_READY=READY class=CPU_INFERENCE elapsed_ms=7801 version=detector_ready-tflite-ort proof=prewarmState=WARM_READY,source=FishRecognitionPipeline.modelPrewarmStates age_ms=1040
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: CLASSIFIER_READY=LOADING class=CPU_INFERENCE version=classifier-session age_ms=8841
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: MAGICTOUCH_READY=READY class=CPU_INFERENCE elapsed_ms=8892 version=38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03 proof=warmUpMs=7135,runtimeInstancesCreated=1,runtimeGeneration=1,state=READY age_ms=1
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: ORB_CPU_READY=READY class=CPU_ASSET elapsed_ms=1419 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=7399
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8822
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: WATERLIGHT_CPU_READY=READY class=CPU_ASSET elapsed_ms=1426 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,sharedCpuStage=ORB_CPU,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=7392
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8822
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: GLYPH_CPU_READY=READY class=CPU_ASSET elapsed_ms=8321 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=glyph_resources,species_map_15,mask_prewarm age_ms=497
+12-18 07:09:54.225  8166  8183 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=8822
+12-18 07:09:54.226  8166  8183 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=9191
+12-18 07:09:54.226  8166  8183 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=9191
+12-18 07:09:54.226  8166  8183 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=9191
+12-18 07:09:54.226  8166  8183 I YujianEngineStartup: YUJIAN_ENGINE_READY=false
+12-18 07:09:54.480  8166  8185 I YujianEngineStartup: ENGINE_STARTUP pipeline terminal aggregate=WARM_READY
+12-18 07:09:54.481  8166  8185 I YujianEngineStartup: APP_READY=READY class=MAIN elapsed_ms=241 version=2.3.3-orb-wake-v1.1-20261103 proof=lifecycle=APPLICATION_ON_CREATE_COMPLETED,mainThreadBlockingWork=dispatch-only age_ms=9011
+12-18 07:09:54.481  8166  8185 I YujianEngineStartup: DETECTOR_READY=READY class=CPU_INFERENCE elapsed_ms=7801 version=detector_ready-tflite-ort proof=prewarmState=WARM_READY,source=FishRecognitionPipeline.modelPrewarmStates age_ms=1299
+12-18 07:09:54.481  8166  8185 I YujianEngineStartup: CLASSIFIER_READY=READY class=CPU_INFERENCE elapsed_ms=9100 version=classifier_ready-tflite-ort proof=prewarmState=WARM_READY,source=FishRecognitionPipeline.modelPrewarmStates age_ms=0
+12-18 07:09:54.482  8166  8185 I YujianEngineStartup: MAGICTOUCH_READY=READY class=CPU_INFERENCE elapsed_ms=8892 version=38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03 proof=warmUpMs=7135,runtimeInstancesCreated=1,runtimeGeneration=1,state=READY age_ms=260
+12-18 07:09:54.482  8166  8185 I YujianEngineStartup: ORB_CPU_READY=READY class=CPU_ASSET elapsed_ms=1419 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=7658
+12-18 07:09:54.482  8166  8185 I YujianEngineStartup: ORB_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=9081
+12-18 07:09:54.483  8166  8185 I YujianEngineStartup: WATERLIGHT_CPU_READY=READY class=CPU_ASSET elapsed_ms=1426 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,sharedCpuStage=ORB_CPU,includes=scene_graph,mesh_bindings,optical_config,motion_profile age_ms=7651
+12-18 07:09:54.483  8166  8185 I YujianEngineStartup: WATERLIGHT_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=9081
+12-18 07:09:54.486  8166  8185 I YujianEngineStartup: GLYPH_CPU_READY=READY class=CPU_ASSET elapsed_ms=8321 version=com.yujian.ai.uiv2:LOCAL_UNVERIFIED proof=source=WaterWorldProductionPreloader.cpuStageStatuses,attempts=1,cpuOnly=true,gpuUploadPending=true,includes=glyph_resources,species_map_15,mask_prewarm age_ms=756
+12-18 07:09:54.487  8166  8185 I YujianEngineStartup: GLYPH_GPU_READY=QUEUED class=GPU_GL version=waiting-for-production-gl-context age_ms=9081
+12-18 07:09:54.487  8166  8185 I YujianEngineStartup: SCENE_ENGINE_READY=NOT_REQUESTED class=STATE_MACHINE age_ms=9450
+12-18 07:09:54.487  8166  8185 I YujianEngineStartup: RESULT_RESOURCES_READY=NOT_REQUESTED class=CPU_ASSET age_ms=9450
+12-18 07:09:54.488  8166  8185 I YujianEngineStartup: EVIDENCE_WRITER_READY=NOT_REQUESTED class=BACKGROUND_IO age_ms=9450
+12-18 07:09:54.488  8166  8185 I YujianEngineStartup: YUJIAN_ENGINE_READY=false

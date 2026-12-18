@@ -1,0 +1,34 @@
+{
+  "schema": "DB_R1_APK_PROVENANCE_V1",
+  "builtAtLocal": "2026-12-17 20:43:02 +08:00",
+  "builtFromCommitAtBuildStart": "fc74eeeff2a796e16512ca4a41b0c3f7039c5af9",
+  "workingTreeDeltaAtBuild": "仅 waterlight-renderer 单元测试 WaterWorldGlyphRuntimePathsTest.kt 的 Windows 分隔符修复（test 源集，不进入主 APK）",
+  "commitAfterTestFix": "870d08c59d87a05a22ee8bb51f8561a9331ba799",
+  "treeAfterTestFix": "a1853f6ed3976749ad937cd0252c9ecc40ad632f",
+  "apkPath": "D:\\DB\\Yujian_App_Aistudio\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+  "apkSizeBytes": 298808546,
+  "apkSha256": "C4BAB34CA3258A33D0017A1180BF53AB305E951A7D52171C0863F5F5B12648CB",
+  "applicationId": "com.yujian.ai.uiv2",
+  "versionCode": 6,
+  "versionName": "2.3.3-orb-wake-v1.1-20261103",
+  "abi": "待由 APK 内 lib/ 核验（交接资料为 arm64-v8a；本机为 x86_64 模拟器，若仅 arm64 则依赖镜像翻译，需记录）",
+  "claimedHandoverApkSha256": "53bebad62decde6d669135d431c427cf04390a4ab0b4b80e3bbd7ce8175c4a86",
+  "handoverApkFoundLocally": false,
+  "shaEqualityNote": "本机 clean 构建产物，与交接 SHA 不同属预期（构建机/时间戳/签名/测试源差异）；不得宣称与交接 APK 字节一致。最终交付 APK 将从 R1 最终 HEAD clean 重建并重新绑定。",
+  "testRun": {
+    "command": "gradlew assembleDebug testDebugUnitTest",
+    "result": "BUILD SUCCESSFUL in 10m35s",
+    "xmlSuitesInRunWindow": 135,
+    "tests": 724,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "note": "首次运行 waterlight-renderer 53 测试中 1 例 Windows 路径分隔符断言失败，修复后全量通过；CI Linux 上该失败本不存在。"
+  },
+  "runtimeTarget": {
+    "serial": "emulator-5554",
+    "api": 36,
+    "display": "1280x2832",
+    "renderMode": "KF00 遗留无窗口软件渲染会话；R1 硬件 GPU 结论待重新核验，禁止等同华为 CMS-AL20 Maleoon"
+  }
+}

@@ -1,0 +1,1 @@
+12-17 22:29:28.766  5280  5296 I MagicTouchReuseRuntime: MT_REUSE instancesBefore=1 instancesAfter=1 generationBefore=1 generationAfter=1 warmUpMs=2352 sha=38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03

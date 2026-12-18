@@ -31,25 +31,20 @@ class AquaGlassCardCacheWiringTest {
         density = 3f, cardWidthPx = 720, cardHeightPx = 960,
     )
 
-    @Test fun productionHeroCardUsesTheCardLayerCache() {
+    @Test fun productionHeroCardGuardsTheSingleMaterialSnapshot() {
         val source = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt",
         ).readText()
-        assertTrue("HeroCard must build a cache key", source.contains("AquaGlassCardLayerCache.keyFor("))
-        assertTrue("HeroCard must look up the cache before composing", source.contains("AquaGlassCardLayerCache.get("))
-        // F03: the production path must commit through the token-checked entry point, never the
-        // unchecked `put` (which would let a stale async result overwrite the live card).
-        assertTrue("HeroCard must commit through putIfCurrent", source.contains("AquaGlassCardLayerCache.putIfCurrent("))
-        assertFalse("HeroCard must not use the unchecked put", source.contains("AquaGlassCardLayerCache.put("))
-        assertTrue("the render token must gate the async result", source.contains("newAquaGlassRenderToken()"))
-        assertTrue("a stale job must be dropped before publishing", source.contains("jobToken.isStale"))
-        assertTrue("hit must be logged for evidence", source.contains("card_layers_hit"))
-        assertTrue("miss must still log the compose", source.contains("card_layers record="))
-        assertTrue("cancelled layer work must stop before publishing", source.contains("currentCoroutineContext().ensureActive()"))
-        assertTrue("a previous size/identity must not draw into the new layer", source.contains("c1BitmapKey == cardLayerCacheKey"))
-        // Single wave output per compose: composeWave is called once per miss, no second call.
-        assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
-        assertTrue(source.contains("programs.prepareFrame("))
+        assertTrue(source.contains("val materialKey = remember("))
+        assertTrue(source.contains("renderPlan?.planHash"))
+        assertTrue(source.contains("catch.weightKg, catch.lengthCm"))
+        assertTrue(source.contains("newAquaGlassRenderToken()"))
+        assertTrue(source.contains("AquaGlassRequestArbiter.tryCommit(token"))
+        assertTrue(source.contains("currentCoroutineContext().ensureActive()"))
+        assertTrue(source.contains("c0BitmapKey == materialKey"))
+        assertTrue(source.contains("AquaGlassUnifiedMaterial("))
+        assertFalse(source.contains("programs.composeWave("))
+        assertFalse(source.contains("cardPrograms!!.drawFrame("))
     }
 
     @Test fun cacheStoresAnImmutableCopyPerKey() {
