@@ -1,0 +1,70 @@
+// DIAGNOSTIC-ONLY staged reconstruction for VisualDiagnostics L0/L1/L2 export (Aqua Glass V6).
+// Evaluates the exact V6 production math with explicit uStage early returns on GPU HardwareRenderer.
+uniform shader uField;
+uniform shader uSun;
+uniform shader uFlow;
+uniform shader uNormals;
+uniform float2 uViewportPx;
+uniform float uDensity;
+uniform float uTime;
+uniform int uStage;
+
+float2 coverUv(float2 p, float2 vp) {
+    float targetAspect = 841.0 / 1870.0;
+    float srcAspect = vp.x / max(vp.y, 1.0);
+    float2 scale = float2(1.0);
+    if (srcAspect > targetAspect) {
+        scale = float2(1.0, targetAspect / srcAspect);
+    } else {
+        scale = float2(srcAspect / targetAspect, 1.0);
+    }
+    return clamp((p / vp - 0.5) * scale + 0.5, 0.0, 1.0);
+}
+
+float2 sourcePx(float2 uv) {
+    return clamp(uv, 0.0, 1.0) * float2(840.0, 1869.0) + 0.5;
+}
+
+float2 normalTilePx(float2 uv) {
+    return clamp(uv, 0.0, 1.0) * float2(420.0, 934.0) + 0.5;
+}
+
+float fan(float2 uv, float t) {
+    float2 d = float2(1.025 - uv.x, uv.y + 0.035);
+    float a = atan(d.y, d.x);
+    float phase = 0.055 * sin(6.2831853 * t / 9.5);
+    float f = 0.5 + 0.5 * cos(15.0 * (a - 0.92 + phase));
+    float f0 = 0.5 + 0.5 * cos(15.0 * (a - 0.92));
+    return (f * f * f - f0 * f0 * f0) * exp(-length(d) * 3.4) * 0.045;
+}
+
+half4 main(float2 p) {
+    float2 vp = max(uViewportPx, float2(1.0));
+    float2 uv = coverUv(p, vp);
+    float3 field = float3(uField.eval(sourcePx(uv)).rgb);
+    if (uStage == 0) {
+        return half4(half3(clamp(field, 0.0, 1.0)), 1.0);
+    }
+
+    float2 sunShift = float2(
+        2.2 * sin(6.2831853 * uTime / 12.0),
+        1.4 * sin(6.2831853 * uTime / 15.0)
+    ) * uDensity / vp;
+    float sunPulse = 1.0 + 0.025 * sin(6.2831853 * uTime / 14.0);
+    float3 c = field + float3(uSun.eval(sourcePx(uv + sunShift)).rgb) * sunPulse;
+    c += fan(uv, uTime) * float3(1.0, 0.94, 0.74);
+    if (uStage == 1) {
+        return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+    }
+
+    float topMask = smoothstep(0.27, 0.16, uv.y);
+    float botMask = smoothstep(0.60, 0.72, uv.y);
+    float zoneMask = max(topMask, botMask);
+    float2 normal = float3(uNormals.eval(normalTilePx(uv)).rgb).rg * 2.0 - 1.0;
+    float waveCycle = 0.5 * sin(6.2831853 * uTime / 9.5);
+    float2 waveUv = uv + (normal * 0.75 + float2(0.30, -0.20)) * (1.4 * zoneMask * waveCycle * uDensity / vp);
+    float3 flowDelta = (float3(uFlow.eval(sourcePx(waveUv)).rgb) * 255.0 - 128.0) / 255.0;
+    c += flowDelta;
+
+    return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+}

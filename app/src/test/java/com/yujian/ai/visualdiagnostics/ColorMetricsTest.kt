@@ -31,10 +31,13 @@ class ColorMetricsTest {
     }
 
     @Test
-    fun `center crop scale produces exact target dimensions`() {
-        val src = IntArray(100 * 200) { 0xFF112233.toInt() }
+    fun `center crop scale produces exact target dimensions and preserves opaque colors`() {
+        val color = 0xFFA8E6EA.toInt()
+        val src = IntArray(100 * 200) { color }
         val out = ColorMetrics.centerCropScale(src, 100, 200, 841, 1870)
         assertEquals(841 * 1870, out.size)
+        assertEquals(color, out[0])
+        assertEquals(color, out[out.size / 2])
     }
 
     @Test

@@ -4,10 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.BlendMode
 import android.graphics.Canvas
+import android.graphics.ColorSpace
+import android.graphics.HardwareRenderer
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.hardware.HardwareBuffer
+import android.media.Image
+import android.media.ImageReader
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -16,35 +24,174 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Aqua Glass V2.2 optics — R2-01/R2-02.
- *
- * Layer contract (frozen Android.md):
- *   C0 = photo + blank-area fusion only (card-local, opaque)
- *   C1 = C0 + wave panel inside its real polygon (uUnder for wave = C0)
- *   C2 = frame (uUnder = C1, includes the wave panel — never re-samples C0)
- *   text = drawn last, never enters any cache
- *
- * Each layer reports its own outcome ([OpticsLayerResult]). A failed layer falls back to its
- * frozen RGBA map for that frame only; the next frame retries the shader. No layer is drawn twice:
- * the offscreen composer draws either the shader output or the fallback into C1, and the on-screen
- * composition draws C1 + frame shader OR C1 + frame fallback — never both.
- */
-/**
- * R2-01B: raw optical maps are bound with `RuntimeShader.setInputBuffer` (API 33+).
- *
- * API evidence: `javap -classpath android-35/android.jar android.graphics.RuntimeShader` lists
- * `public void setInputBuffer(java.lang.String, android.graphics.BitmapShader)`. The buffer path
- * feeds the bitmap to the AGSL program as raw code values, which is what the frozen normal /
- * residual / coverage maps need; runtime children (`uUnder`, `uBackground`) stay on setInputShader.
- */
 @RequiresApi(33)
 internal object AquaGlassRawBinding {
+    fun linearBitmapShader(bitmap: Bitmap): BitmapShader =
+        BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+        }
+
     fun bindRaw(shader: RuntimeShader, uniform: String, bitmap: Bitmap): Boolean = runCatching {
-        shader.setInputBuffer(uniform, BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        shader.setInputBuffer(uniform, linearBitmapShader(bitmap))
         true
     }.getOrDefault(false)
+}
+
+/**
+ * Offscreen GPU rasterizer backed by HardwareRenderer + RenderNode + ImageReader.
+ * Never attempts RuntimeShader on a software Canvas(Bitmap).
+ */
+@RequiresApi(33)
+internal object HardwareShaderRasterizer {
+    data class RenderResult(
+        val bitmap: Bitmap?,
+        val error: String? = null,
+    )
+
+    fun hasNonTransparentPixels(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+        val stepX = (bitmap.width / 16).coerceAtLeast(1)
+        val stepY = (bitmap.height / 16).coerceAtLeast(1)
+        for (y in 0 until bitmap.height step stepY) {
+            for (x in 0 until bitmap.width step stepX) {
+                if ((bitmap.getPixel(x, y) ushr 24) > 0) return true
+            }
+        }
+        return false
+    }
+
+    fun render(width: Int, height: Int, paint: Paint, label: String): RenderResult {
+        if (width <= 0 || height <= 0) return RenderResult(null, "invalid_size:${width}x$height")
+        val gpuAttempt = runCatching {
+            renderWithReader(
+                width = width,
+                height = height,
+                paint = paint,
+                label = label,
+                reader = ImageReader.newInstance(
+                    width,
+                    height,
+                    PixelFormat.RGBA_8888,
+                    2,
+                    HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+                ),
+            )
+        }
+        val first = gpuAttempt.getOrNull()
+        if (first?.bitmap != null) return first
+
+        // Driver fallback: 4-arg ImageReader supports Image.planes[0] CPU readback when HardwareBuffer
+        // wrapping is restricted on some vendor GPUs / emulators.
+        val cpuFallbackAttempt = runCatching {
+            renderWithReader(
+                width = width,
+                height = height,
+                paint = paint,
+                label = label,
+                reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2),
+            )
+        }
+        return cpuFallbackAttempt.getOrElse { fallbackErr ->
+            RenderResult(
+                null,
+                "gpu_error=${first?.error ?: gpuAttempt.exceptionOrNull()?.message}; " +
+                    "fallback_error=${fallbackErr.javaClass.simpleName}:${fallbackErr.message}",
+            )
+        }
+    }
+
+    private fun renderWithReader(
+        width: Int,
+        height: Int,
+        paint: Paint,
+        label: String,
+        reader: ImageReader,
+    ): RenderResult {
+        var renderer: HardwareRenderer? = null
+        var node: RenderNode? = null
+        var image: Image? = null
+        try {
+            node = RenderNode(label).apply {
+                setPosition(0, 0, width, height)
+                val canvas = beginRecording(width, height)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                endRecording()
+            }
+            renderer = HardwareRenderer().apply {
+                isOpaque = true
+                setSurface(reader.surface)
+                setContentRoot(node)
+                start()
+            }
+            val syncStatus = renderer.createRenderRequest()
+                .setWaitForPresent(true)
+                .syncAndDraw()
+            if (syncStatus != HardwareRenderer.SYNC_OK &&
+                syncStatus != HardwareRenderer.SYNC_REDRAW_REQUESTED
+            ) {
+                return RenderResult(null, "syncAndDraw_status=$syncStatus")
+            }
+            image = reader.acquireLatestImage() ?: reader.acquireNextImage()
+                ?: return RenderResult(null, "acquireLatestImage_null")
+
+            val hwBmp = runCatching {
+                image.hardwareBuffer?.use { hb ->
+                    Bitmap.wrapHardwareBuffer(hb, ColorSpace.get(ColorSpace.Named.SRGB))?.let { wrapped ->
+                        try {
+                            wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                        } finally {
+                            wrapped.recycle()
+                        }
+                    }
+                }
+            }.getOrNull()
+            val out = hwBmp ?: readImagePlanesToArgb8888(image, width, height)
+                ?: return RenderResult(null, "pixel_extract_null")
+
+            if (!hasNonTransparentPixels(out)) {
+                out.recycle()
+                return RenderResult(null, "rendered_bitmap_all_transparent")
+            }
+            return RenderResult(out, null)
+        } finally {
+            runCatching { image?.close() }
+            runCatching { node?.discardDisplayList() }
+            runCatching { renderer?.destroy() }
+            runCatching { reader.close() }
+        }
+    }
+
+    private fun readImagePlanesToArgb8888(image: Image, width: Int, height: Int): Bitmap? {
+        val planes = image.planes
+        if (planes.isEmpty()) return null
+        val plane = planes[0]
+        val buffer = plane.buffer ?: return null
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        if (pixelStride < 4) return null
+        val pixels = IntArray(width * height)
+        val rowBytes = ByteArray(rowStride)
+        buffer.rewind()
+        for (y in 0 until height) {
+            val remaining = buffer.remaining()
+            val toRead = minOf(rowStride, remaining)
+            if (toRead <= 0) break
+            buffer.get(rowBytes, 0, toRead)
+            for (x in 0 until width) {
+                val idx = x * pixelStride
+                if (idx + 3 >= toRead) break
+                val r = rowBytes[idx].toInt() and 0xFF
+                val g = rowBytes[idx + 1].toInt() and 0xFF
+                val b = rowBytes[idx + 2].toInt() and 0xFF
+                val a = rowBytes[idx + 3].toInt() and 0xFF
+                pixels[y * width + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    }
 }
 
 internal data class OpticsLayerResult(
@@ -56,9 +203,6 @@ internal data class OpticsLayerResult(
 /**
  * R3-01: weak registry of live background programs, so `releaseForLowMemory` can drop every B0
  * reference in the process without the store having to know which composition created it.
- *
- * Weak references only — registering never keeps a program alive. Dropping B0 clears *our*
- * reference; any shader or frame still sampling those pixels keeps them valid.
  */
 internal object AquaGlassB0Registry {
     private val programs = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<AquaGlassBackgroundProgram>>()
@@ -83,17 +227,16 @@ internal object AquaGlassB0Registry {
     }
 }
 
-
 @RequiresApi(33)
-internal class AquaGlassBackgroundProgram(source: String) {
+internal class AquaGlassBackgroundProgram(private val source: String) {
     private val shader = RuntimeShader(source)
-    private val paint = Paint().apply { isAntiAlias = false }
+    private val paint = Paint().apply {
+        isAntiAlias = false
+        shader = this@AquaGlassBackgroundProgram.shader
+    }
 
     init {
-        // R3-01: register so the low-memory release can drop every live B0 reference without
-        // knowing which composable created it.
         AquaGlassB0Registry.register(this)
-        // VisualDiagnostics: read-only creation event. No rendering state is changed.
         runCatching {
             AquaBackgroundDiagnosticHub.attachProgram(this)
             AquaBackgroundDiagnosticHub.onProgramCreated(source, this)
@@ -101,13 +244,31 @@ internal class AquaGlassBackgroundProgram(source: String) {
     }
 
     /**
-     * Diagnostic-only pixel copy of the current B0. The production bitmap is owned by a
-     * BitmapShader and may still be sampled, so we copy rather than expose/recycle it.
+     * Renders a fresh full-resolution GPU B0 snapshot on demand (using an isolated RuntimeShader
+     * instance so the Compose RenderThread shader is never mutated concurrently), or copies a
+     * verified non-transparent B0 bitmap for diagnostics.
      */
     internal fun copyB0ForDiagnostics(): Bitmap? = runCatching {
+        val maps = lastMaps
+        val w = lastW
+        val h = lastH
+        if (maps != null && w > 0 && h > 0) {
+            val isolated = createConfiguredPaint(maps, w.toFloat(), h.toFloat(), lastDensity, b0TimeSeconds)
+            if (isolated != null) {
+                val res = HardwareShaderRasterizer.render(w, h, isolated, "AquaGlassB0Export")
+                if (res.bitmap != null) {
+                    return@runCatching res.bitmap
+                } else {
+                    AquaBackgroundDiagnosticHub.onDrawFailure("diagnostic B0 GPU render failed: ${res.error}")
+                }
+            }
+        }
         val current = b0
-        if (current == null || current.isRecycled) null
-        else current.copy(Bitmap.Config.ARGB_8888, false)
+        if (current == null || current.isRecycled || !HardwareShaderRasterizer.hasNonTransparentPixels(current)) {
+            null
+        } else {
+            current.copy(Bitmap.Config.ARGB_8888, false)
+        }
     }.getOrNull()
 
     companion object {
@@ -115,53 +276,82 @@ internal class AquaGlassBackgroundProgram(source: String) {
         fun releaseAllB0() = AquaGlassB0Registry.releaseAll()
     }
 
-    private fun bindMaps(maps: AquaGlassFrozenMaps): Boolean {
+    private fun bindMapsTo(targetShader: RuntimeShader, maps: AquaGlassFrozenMaps, reportToHub: Boolean): Boolean {
         val field = maps.fieldRgb ?: return false
         val sun = maps.sunRgb ?: return false
         val normals = maps.flowNormal ?: return false
         val flow = maps.flowResidual ?: return false
-        val fieldBound = AquaGlassRawBinding.bindRaw(shader, "uField", field)
-        val sunBound = AquaGlassRawBinding.bindRaw(shader, "uSun", sun)
-        val flowBound = AquaGlassRawBinding.bindRaw(shader, "uFlow", flow)
-        val normalsBound = AquaGlassRawBinding.bindRaw(shader, "uNormals", normals)
-        AquaBackgroundDiagnosticHub.onInputBound("uField", fieldBound)
-        AquaBackgroundDiagnosticHub.onInputBound("uSun", sunBound)
-        AquaBackgroundDiagnosticHub.onInputBound("uFlow", flowBound)
-        AquaBackgroundDiagnosticHub.onInputBound("uNormals", normalsBound)
-        if (!fieldBound || !sunBound || !flowBound || !normalsBound) return false
-        paint.shader = shader
-        return true
+        val fieldBound = AquaGlassRawBinding.bindRaw(targetShader, "uField", field)
+        val sunBound = AquaGlassRawBinding.bindRaw(targetShader, "uSun", sun)
+        val flowBound = AquaGlassRawBinding.bindRaw(targetShader, "uFlow", flow)
+        val normalsBound = AquaGlassRawBinding.bindRaw(targetShader, "uNormals", normals)
+        if (reportToHub) {
+            AquaBackgroundDiagnosticHub.onInputBound("uField", fieldBound)
+            AquaBackgroundDiagnosticHub.onInputBound("uSun", sunBound)
+            AquaBackgroundDiagnosticHub.onInputBound("uFlow", flowBound)
+            AquaBackgroundDiagnosticHub.onInputBound("uNormals", normalsBound)
+        }
+        return fieldBound && sunBound && flowBound && normalsBound
     }
 
+    private fun createConfiguredPaint(
+        maps: AquaGlassFrozenMaps,
+        widthPx: Float,
+        heightPx: Float,
+        density: Float,
+        timeSeconds: Float,
+    ): Paint? = runCatching {
+        val offscreenShader = RuntimeShader(source)
+        if (!bindMapsTo(offscreenShader, maps, reportToHub = false)) return@runCatching null
+        offscreenShader.setFloatUniform("uViewportPx", widthPx, heightPx)
+        offscreenShader.setFloatUniform("uDensity", density)
+        offscreenShader.setFloatUniform("uTime", timeSeconds)
+        Paint().apply {
+            isAntiAlias = false
+            shader = offscreenShader
+        }
+    }.getOrNull()
+
     fun configure(maps: AquaGlassFrozenMaps, viewportPx: Size, density: Float, timeSeconds: Float): Boolean {
-        if (!runCatching { bindMaps(maps) }.getOrDefault(false)) return false
+        if (!runCatching { bindMapsTo(shader, maps, reportToHub = true) }.getOrDefault(false)) return false
+        paint.shader = shader
         runCatching {
             shader.setFloatUniform("uViewportPx", viewportPx.width, viewportPx.height)
             shader.setFloatUniform("uDensity", density)
             shader.setFloatUniform("uTime", timeSeconds)
         }.onFailure { return false }
+        val w = viewportPx.width.toInt().coerceAtLeast(1)
+        val h = viewportPx.height.toInt().coerceAtLeast(1)
+        lastMaps = maps
+        lastW = w
+        lastH = h
+        lastDensity = density
         b0TimeSeconds = timeSeconds
-        AquaBackgroundDiagnosticHub.onConfigure(
-            maps,
-            viewportPx.width.toInt().coerceAtLeast(1),
-            viewportPx.height.toInt().coerceAtLeast(1),
-            density,
-            timeSeconds,
-        )
+        AquaBackgroundDiagnosticHub.onConfigure(maps, w, h, density, timeSeconds)
         return true
     }
 
-    // ---- R2-03A: materialised B0 ------------------------------------------
-    private var b0: Bitmap? = null
-    private var b0Canvas: Canvas? = null
-    private var b0Shader: BitmapShader? = null
-    private var b0W = 0
-    private var b0H = 0
+    // ---- R2-03A / V6: hardware draw + offscreen GPU materialised B0 --------
+    @Volatile private var b0: Bitmap? = null
+    @Volatile private var b0Shader: BitmapShader? = null
+    @Volatile private var b0W = 0
+    @Volatile private var b0H = 0
+    @Volatile private var lastMaps: AquaGlassFrozenMaps? = null
+    @Volatile private var lastW: Int = 0
+    @Volatile private var lastH: Int = 0
+    @Volatile private var lastDensity: Float = 1f
+    private val b0Generation = AtomicInteger(0)
+    @Volatile private var asyncRefreshInFlight = false
+    @Volatile private var lastAsyncRefreshMs = 0L
+    private val b0Executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "AquaGlassB0Worker").apply { isDaemon = true }
+    }
+
     /** Frame identity / timestamp / version of the most recently materialised B0. */
     var b0FrameId: Long = -1L; private set
     var b0TimeSeconds: Float = 0f; private set
     var b0RenderPasses: Long = 0L; private set
-    val b0Version: String = "ag22-b0-v1"
+    val b0Version: String = "agv6-b0-v1"
 
     internal fun ensureB0(width: Int, height: Int): Bitmap? {
         if (width <= 0 || height <= 0) return null
@@ -171,22 +361,46 @@ internal class AquaGlassBackgroundProgram(source: String) {
         // Replace our references and let the last reader release it; never recycle shared pixels.
         val created = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         b0 = created
-        b0Canvas = Canvas(created)
-        b0Shader = BitmapShader(created, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        b0Shader = AquaGlassRawBinding.linearBitmapShader(created)
         b0W = width; b0H = height
         return created
     }
 
+    private fun scheduleGpuB0Materialisation(width: Int, height: Int, maps: AquaGlassFrozenMaps, density: Float, timeSeconds: Float) {
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val sizeMismatch = b0Shader == null || b0W != width || b0H != height
+        if (!sizeMismatch && nowMs - lastAsyncRefreshMs < 450L) return
+        if (asyncRefreshInFlight) return
+        val gen = b0Generation.get()
+        asyncRefreshInFlight = true
+        lastAsyncRefreshMs = nowMs
+        b0Executor.execute {
+            try {
+                if (gen != b0Generation.get()) return@execute
+                val offscreenPaint = createConfiguredPaint(maps, width.toFloat(), height.toFloat(), density, timeSeconds)
+                    ?: return@execute
+                val rendered = HardwareShaderRasterizer.render(width, height, offscreenPaint, "AquaGlassB0Async")
+                val bmp = rendered.bitmap ?: return@execute
+                if (gen != b0Generation.get()) {
+                    bmp.recycle()
+                    return@execute
+                }
+                b0 = bmp
+                b0Shader = AquaGlassRawBinding.linearBitmapShader(bmp)
+                b0W = width
+                b0H = height
+            } finally {
+                asyncRefreshInFlight = false
+            }
+        }
+    }
+
     /**
      * R3-01: drop this pass's B0 references without recycling them.
-     *
-     * A `BitmapShader` or an in-flight Compose frame may still be sampling the previous snapshot, so
-     * the pixels stay valid until the last consumer releases them; only *our* reference is cleared
-     * so the next frame re-materialises B0 against the current resource generation.
      */
     internal fun releaseB0() {
+        b0Generation.incrementAndGet()
         b0 = null
-        b0Canvas = null
         b0Shader = null
         b0W = 0
         b0H = 0
@@ -194,29 +408,66 @@ internal class AquaGlassBackgroundProgram(source: String) {
     }
 
     /**
-     * Draws the viewport background ONCE into B0 (reused bitmap), blits B0 to the screen, and
-     * returns B0's shader so every bubble samples this exact frame instead of re-running the
-     * background program. Returns null if B0 cannot be allocated/bound.
+     * Draws the viewport background ONCE per frame directly onto a hardware-accelerated Compose
+     * canvas (zero software Canvas(Bitmap) RuntimeShader crash), schedules GPU-materialised B0
+     * caching for bubbles, and returns B0's linear BitmapShader (or the active RuntimeShader on
+     * frame 0 while async GPU materialisation completes).
      */
     fun draw(scope: DrawScope, viewportPx: Size): Shader? {
-        if (paint.shader == null) return null
+        val activeShader = paint.shader ?: return null
         val w = viewportPx.width.toInt().coerceAtLeast(1)
         val h = viewportPx.height.toInt().coerceAtLeast(1)
-        val target = ensureB0(w, h) ?: return null
-        val c = b0Canvas ?: return null
-        runCatching {
-            c.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
-        }.onFailure {
-            AquaBackgroundDiagnosticHub.onDrawFailure("drawRect failed: ${it.message}")
-            return null
+        var drawn = false
+        var hardwareAccelerated = false
+        var failureReason: String? = null
+        var offscreenBitmap: Bitmap? = null
+
+        scope.drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            hardwareAccelerated = native.isHardwareAccelerated
+            if (hardwareAccelerated) {
+                runCatching {
+                    native.drawRect(0f, 0f, viewportPx.width, viewportPx.height, paint)
+                    drawn = true
+                }.onFailure {
+                    failureReason = "hardware drawRect failed: ${it.message}"
+                }
+            }
         }
+
+        if (hardwareAccelerated) {
+            if (!drawn) {
+                AquaBackgroundDiagnosticHub.onDrawFailure(failureReason ?: "hardware drawRect failed")
+                return null
+            }
+            lastMaps?.let { maps ->
+                scheduleGpuB0Materialisation(w, h, maps, lastDensity, b0TimeSeconds)
+            }
+        } else {
+            // Software Canvas (e.g. headless screenshot harness): render via GPU HardwareRenderer;
+            // never call Canvas(Bitmap).drawRect with RuntimeShader.
+            val offscreen = HardwareShaderRasterizer.render(w, h, paint, "AquaGlassSoftwareHostB0")
+            val rendered = offscreen.bitmap
+            if (rendered == null) {
+                AquaBackgroundDiagnosticHub.onDrawFailure(
+                    "software Canvas cannot execute RuntimeShader and offscreen GPU render failed: ${offscreen.error}",
+                )
+                return null
+            }
+            offscreenBitmap = rendered
+            b0 = rendered
+            b0Shader = AquaGlassRawBinding.linearBitmapShader(rendered)
+            b0W = w
+            b0H = h
+            scope.drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawBitmap(rendered, 0f, 0f, null)
+            }
+        }
+
         b0RenderPasses++
         b0FrameId = b0RenderPasses
         AquaBackgroundDiagnosticHub.onDrawSuccess(w, h)
-        scope.drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawBitmap(target, 0f, 0f, null)
-        }
-        return b0Shader
+        return if (offscreenBitmap != null) b0Shader else (b0Shader?.takeIf { b0W == w && b0H == h } ?: activeShader)
     }
 
     val inputShader: Shader? get() = paint.shader

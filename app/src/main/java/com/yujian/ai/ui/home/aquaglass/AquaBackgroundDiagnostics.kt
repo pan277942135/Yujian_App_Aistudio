@@ -2,7 +2,6 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -27,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * and its SHA-pinned source must not be modified; L3 is always the real materialised B0.
  */
 internal object AquaBackgroundDiagnosticHub {
-    const val DIAG_LAYER_SHADER = "diagnostics/shaders/diag_background_layers_v1.agsl"
+    const val DIAG_LAYER_SHADER = "diagnostics/shaders/diag_v6_layers.agsl"
 
     @Volatile var shaderSource: String? = null
     @Volatile var sourceSha: String? = null
@@ -83,7 +82,7 @@ internal object AquaBackgroundDiagnosticHub {
                 DiagnosticChannels.TEXTURE_BINDING,
                 ShaderStageStates.INPUTS_BOUND,
                 DiagnosticStatus.PASS,
-                "uField/uSun/uFlow/uNormals bound via setInputBuffer",
+                "uField/uSun/uFlow/uNormals bound via setInputBuffer (CLAMP + FILTER_MODE_LINEAR)",
                 bindings.toMap(),
             )
         }
@@ -95,7 +94,6 @@ internal object AquaBackgroundDiagnosticHub {
         synchronized(uniforms) {
             uniforms["uViewportPx"] = listOf(w.toFloat(), h.toFloat())
             uniforms["uDensity"] = density
-            // uTime is dynamic; store only the latest value in memory, never log per frame.
             uniforms["uTime_latest"] = time
         }
         if (uniformLogged.compareAndSet(false, true)) {
@@ -117,26 +115,26 @@ internal object AquaBackgroundDiagnosticHub {
                 DiagnosticChannels.SHADER_COMPILE,
                 ShaderStageStates.COMPILE_PASS,
                 DiagnosticStatus.PASS,
-                "first production background draw succeeded ${w}x$h",
+                "first production V6 background draw succeeded ${w}x$h",
             )
             VisualDiagnostics.event(
                 DiagnosticChannels.B0_GENERATION,
                 "B0_GENERATED",
                 DiagnosticStatus.PASS,
-                "materialised ARGB_8888 B0 ${w}x$h",
+                "hardware GPU background drawn ${w}x$h; offscreen B0 materialisation armed",
                 mapOf("width" to w, "height" to h, "config" to "ARGB_8888"),
             )
             VisualDiagnostics.event(
                 DiagnosticChannels.RENDERING_EVENTS,
                 ShaderStageStates.DRAW_SUBMITTED,
                 DiagnosticStatus.PASS,
-                "B0 drawn and blitted; bubbles sample B0",
+                "production AGSL drawn on hardware Canvas; bubbles sample B0/shader",
             )
             VisualDiagnostics.event(
                 DiagnosticChannels.RENDERING_EVENTS,
                 ShaderStageStates.PRESENTED,
                 DiagnosticStatus.PASS,
-                "B0 blitted to Compose canvas",
+                "Aqua Glass V6 background presented on Compose canvas",
             )
         }
     }
@@ -201,10 +199,8 @@ internal object AquaBackgroundDiagnosticHub {
             appContext.assets.open(DIAG_LAYER_SHADER).bufferedReader().use { it.readText() }
         }.getOrNull() ?: return null
 
-        var shader: RuntimeShader? = null
         return runCatching {
             val runtime = RuntimeShader(source)
-            shader = runtime
             if (!AquaGlassRawBinding.bindRaw(runtime, "uField", field)) return@runCatching null
             if (!AquaGlassRawBinding.bindRaw(runtime, "uSun", sun)) return@runCatching null
             if (!AquaGlassRawBinding.bindRaw(runtime, "uFlow", flow)) return@runCatching null
@@ -213,11 +209,20 @@ internal object AquaBackgroundDiagnosticHub {
             runtime.setFloatUniform("uDensity", density)
             runtime.setFloatUniform("uTime", timeSeconds)
             runtime.setIntUniform("uStage", stage)
-            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val paint = Paint().apply { this.shader = runtime }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-            bitmap
+            val paint = Paint().apply {
+                isAntiAlias = false
+                shader = runtime
+            }
+            val result = HardwareShaderRasterizer.render(w, h, paint, "DiagLayer_$stage")
+            if (result.bitmap == null) {
+                VisualDiagnostics.event(
+                    DiagnosticChannels.SHADER_COMPILE,
+                    "DIAG_LAYER_RENDER_FAILED",
+                    DiagnosticStatus.FAIL,
+                    "stage=$stage ${result.error}",
+                )
+            }
+            result.bitmap
         }.onFailure {
             VisualDiagnostics.event(
                 DiagnosticChannels.SHADER_COMPILE,
@@ -233,10 +238,10 @@ internal object AquaBackgroundDiagnosticHub {
 class AquaBackgroundDiagnosticProbe : BackgroundDiagnosticProbe {
 
     override val assetSpecs: List<BackgroundAssetSpec> = listOf(
-        BackgroundAssetSpec("field", "base water field", AquaGlassAssets.field),
-        BackgroundAssetSpec("sun", "upper-right sunlight field", AquaGlassAssets.sun),
+        BackgroundAssetSpec("field", "Aqua Glass V6 frosted mint base water field", AquaGlassAssets.fieldV6),
+        BackgroundAssetSpec("sun", "Aqua Glass V6 upper-right warm sunlight field", AquaGlassAssets.sunV6),
         BackgroundAssetSpec("flow_normal", "water normal atlas", AquaGlassAssets.flowNormal),
-        BackgroundAssetSpec("flow_residual", "flow residual atlas", AquaGlassAssets.flowResidual),
+        BackgroundAssetSpec("flow_residual", "Aqua Glass V6 liquid glass waves and caustics residual", AquaGlassAssets.flowV6),
     )
 
     override val shaderSource: String? get() = AquaBackgroundDiagnosticHub.shaderSource

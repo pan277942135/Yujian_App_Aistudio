@@ -41,7 +41,38 @@ object ColorMetrics {
         val deltaEMax: Double,
         val regions: List<RegionStats>,
         val deltaEByPixel: DoubleArray,
+        val masterCenterLocalGrad: Double = 0.0,
+        val deviceCenterLocalGrad: Double = 0.0,
+        val centerTextureGradRatio: Double = 1.0,
+        val frostedTexturePreserved: Boolean = true,
     )
+
+    fun centerTextureLocalGradient(pixels: IntArray, w: Int, h: Int): Double {
+        if (w < 4 || h < 4 || pixels.size != w * h) return 0.0
+        val x0 = (w * 0.18).toInt().coerceIn(0, w - 2)
+        val x1 = (w * 0.82).toInt().coerceIn(x0 + 1, w - 1)
+        val y0 = (h * 0.32).toInt().coerceIn(0, h - 2)
+        val y1 = (h * 0.64).toInt().coerceIn(y0 + 1, h - 1)
+        var sum = 0.0
+        var count = 0
+        fun luma(px: Int): Double {
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        for (y in y0 until y1) {
+            for (x in x0 until x1) {
+                val i = y * w + x
+                val l0 = luma(pixels[i])
+                val lx = luma(pixels[i + 1])
+                val ly = luma(pixels[i + w])
+                sum += abs(lx - l0) + abs(ly - l0)
+                count++
+            }
+        }
+        return if (count > 0) sum / count else 0.0
+    }
 
     // ---- color conversion -------------------------------------------------
 
@@ -181,9 +212,9 @@ object ColorMetrics {
 
     private fun bilinear(p00: Int, p10: Int, p01: Int, p11: Int, fx: Double, fy: Double): Int {
         val a = 0xFF
-        val r = lerpChannel(p00 shr 16, p10 shr 16, p01 shr 16, p11 shr 16, fx, fy)
-        val g = lerpChannel(p00 shr 8, p10 shr 8, p01 shr 8, p11 shr 8, fx, fy)
-        val b = lerpChannel(p00, p10, p01, p11, fx, fy)
+        val r = lerpChannel((p00 shr 16) and 0xFF, (p10 shr 16) and 0xFF, (p01 shr 16) and 0xFF, (p11 shr 16) and 0xFF, fx, fy)
+        val g = lerpChannel((p00 shr 8) and 0xFF, (p10 shr 8) and 0xFF, (p01 shr 8) and 0xFF, (p11 shr 8) and 0xFF, fx, fy)
+        val b = lerpChannel(p00 and 0xFF, p10 and 0xFF, p01 and 0xFF, p11 and 0xFF, fx, fy)
         return (a shl 24) or (r shl 16) or (g shl 8) or b
     }
 
@@ -237,6 +268,9 @@ object ColorMetrics {
             regionStats(ROI_WATER, master, deviceAligned, deltaE, w, h),
             regionStats(ROI_BOTTOM_FLOW, master, deviceAligned, deltaE, w, h),
         )
+        val masterGrad = centerTextureLocalGradient(master, w, h)
+        val deviceGrad = centerTextureLocalGradient(deviceAligned, w, h)
+        val gradRatio = if (masterGrad > 1e-6) deviceGrad / masterGrad else 1.0
         return Comparison(
             width = w,
             height = h,
@@ -249,6 +283,10 @@ object ColorMetrics {
             deltaEMax = sortedDe.last(),
             regions = regions,
             deltaEByPixel = deltaE,
+            masterCenterLocalGrad = masterGrad,
+            deviceCenterLocalGrad = deviceGrad,
+            centerTextureGradRatio = gradRatio,
+            frostedTexturePreserved = masterGrad < 0.05 || gradRatio >= 0.45,
         )
     }
 

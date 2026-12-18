@@ -707,12 +707,22 @@ private fun AquaGlassBackdrop(
                 AquaBackgroundDiagnosticHub.onCleanPlateFallback(
                     "shader/configure/draw unavailable; drawing frozen clean plate",
                 )
+                val targetAspect = cleanPlate.width.toFloat() / cleanPlate.height.coerceAtLeast(1).toFloat()
+                val vpAspect = viewport.width / viewport.height.coerceAtLeast(1f)
+                val (srcW, srcH) = if (vpAspect > targetAspect) {
+                    cleanPlate.width to (cleanPlate.width / vpAspect).toInt().coerceIn(1, cleanPlate.height)
+                } else {
+                    (cleanPlate.height * vpAspect).toInt().coerceIn(1, cleanPlate.width) to cleanPlate.height
+                }
+                val srcX = ((cleanPlate.width - srcW) / 2).coerceAtLeast(0)
+                val srcY = ((cleanPlate.height - srcH) / 2).coerceAtLeast(0)
                 drawImage(
                     image = cleanPlate,
-                    srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                    srcSize = androidx.compose.ui.unit.IntSize(cleanPlate.width, cleanPlate.height),
+                    srcOffset = androidx.compose.ui.unit.IntOffset(srcX, srcY),
+                    srcSize = androidx.compose.ui.unit.IntSize(srcW, srcH),
                     dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                    dstSize = androidx.compose.ui.unit.IntSize(viewport.width.toInt(), viewport.height.toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(viewport.width.toInt().coerceAtLeast(1), viewport.height.toInt().coerceAtLeast(1)),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
                 )
             } else {
                 AquaBackgroundDiagnosticHub.onGradientFallback(

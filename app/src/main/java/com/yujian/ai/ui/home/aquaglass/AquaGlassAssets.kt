@@ -82,6 +82,13 @@ internal object AquaGlassAssets {
     const val SHADER_WAVE = "wave_frost_v22.agsl"
     const val SHADER_FRAME = "hero_optics_v22.agsl"
     const val SHADER_BUBBLE = "bubble_refraction_v22.agsl"
+
+    // ---- Aqua Glass V6 production background assets -------------------------
+    @DrawableRes val cleanPlateV6 = R.drawable.kf00_agv6_clean_plate
+    @DrawableRes val fieldV6 = R.drawable.kf00_agv6_field
+    @DrawableRes val sunV6 = R.drawable.kf00_agv6_sun
+    @DrawableRes val flowV6 = R.drawable.kf00_agv6_flow
+    const val SHADER_BACKGROUND_V6_PATH = "aquaglass_v6/shaders/aqua_glass_v6.agsl"
 }
 
 /** Which optics path is actually running; recorded in logs and in the delivery report. */
@@ -109,6 +116,10 @@ internal fun decodeFrozenBitmap(context: Context, @DrawableRes id: Int): Bitmap?
 
 internal fun readFrozenShader(context: Context, name: String): String? = runCatching {
     context.assets.open("${AquaGlassAssets.SHADER_DIR}/$name").bufferedReader().use { it.readText() }
+}.getOrNull()
+
+internal fun readAssetShader(context: Context, assetPath: String): String? = runCatching {
+    context.assets.open(assetPath).bufferedReader().use { it.readText() }
 }.getOrNull()
 
 /** True when this device can run AGSL at all (RuntimeShader is API 33+). */
@@ -172,7 +183,8 @@ internal object AquaGlassFrozenStore {
         val app = context.applicationContext
         val depths = BubbleDepth.values()
         val built = AquaGlassFrozenMaps(
-            cleanPlate = decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate),
+            cleanPlate = decodeFrozenBitmap(app, AquaGlassAssets.cleanPlateV6)
+                ?: decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate),
             brandWordmark = decodeFrozenBitmap(app, AquaGlassAssets.brandWordmark),
             brandStroke = decodeFrozenBitmap(app, AquaGlassAssets.brandStroke),
             cardShadow = decodeFrozenBitmap(app, AquaGlassAssets.cardShadow),
@@ -180,10 +192,10 @@ internal object AquaGlassFrozenStore {
             // R2-07: ctaCrystal/ctaHighlight are not decoded by the V2.2 home.
             ctaCrystal = null,
             ctaHighlight = null,
-            fieldRgb = decodeFrozenBitmap(app, AquaGlassAssets.field),
-            sunRgb = decodeFrozenBitmap(app, AquaGlassAssets.sun),
+            fieldRgb = decodeFrozenBitmap(app, AquaGlassAssets.fieldV6),
+            sunRgb = decodeFrozenBitmap(app, AquaGlassAssets.sunV6),
             flowNormal = decodeFrozenBitmap(app, AquaGlassAssets.flowNormal),
-            flowResidual = decodeFrozenBitmap(app, AquaGlassAssets.flowResidual),
+            flowResidual = decodeFrozenBitmap(app, AquaGlassAssets.flowV6),
             frameMaterial = decodeFrozenBitmap(app, AquaGlassAssets.frameMaterial),
             frameNormal = decodeFrozenBitmap(app, AquaGlassAssets.frameNormal),
             frameTint = decodeFrozenBitmap(app, AquaGlassAssets.frameTint),
@@ -196,7 +208,10 @@ internal object AquaGlassFrozenStore {
             bubbleMaterial = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleMaterial(it)) },
             bubbleTransmission = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleTransmission(it)) },
             bubbleFallback = depths.associateWith { decodeFrozenBitmap(app, AquaGlassAssets.bubbleFallback(it)) },
-            backgroundSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_BACKGROUND) else null,
+            backgroundSource = if (agslSupported()) {
+                readAssetShader(app, AquaGlassAssets.SHADER_BACKGROUND_V6_PATH)
+                    ?: readFrozenShader(app, AquaGlassAssets.SHADER_BACKGROUND)
+            } else null,
             waveSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_WAVE) else null,
             frameSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_FRAME) else null,
             bubbleSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_BUBBLE) else null,
