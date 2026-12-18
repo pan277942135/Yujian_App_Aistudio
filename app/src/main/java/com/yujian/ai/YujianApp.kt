@@ -559,6 +559,51 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             ),
         )
         gateDeadlineWake.trySend(Unit)
+
+        // An ORB-only route can be projected before the classifier/MagicTouch decision is
+        // committed. Its first arm is deferred while REVEAL_DECISION is pending, and the scene
+        // controller deduplicates the route receipt. Replay the validated route after the parent
+        // is satisfied so PATH_TO_FISH does not wait for a duplicate geometry emission.
+        if (accepted && event.gateId == RecognitionGateId.REVEAL_DECISION &&
+            diagnosticPlaybackController.currentRevealDecision() ==
+            RecognitionRevealDecisionState.ORB_ONLY_READY &&
+            gateDeadlineTracker?.isSatisfied(RecognitionGateId.ORB_ONLY_RETURN_PATH) != true
+        ) {
+            val route = revealSessionStore.snapshot?.orbOnlyReturnPathSnapshot
+            if (route != null && route.isValid() &&
+                route.sessionId == event.recognitionSessionId &&
+                route.attemptId == event.attemptId &&
+                route.photoSha256 == event.contentHash
+            ) {
+                armRecognitionGate(RecognitionGateId.ORB_ONLY_RETURN_PATH)
+                val replayEventId =
+                    "ORB_ONLY_RETURN_PATH:${route.pathId}:v${route.geometryVersion}:replay-after-reveal"
+                val replayAccepted = satisfyRecognitionGate(
+                    gateId = RecognitionGateId.ORB_ONLY_RETURN_PATH,
+                    sourceEventId = replayEventId,
+                    stageId = event.stageId,
+                    kfId = "KF09",
+                    contentHash = route.photoSha256,
+                    eventTimestampUptimeMs = SystemClock.uptimeMillis(),
+                )
+                recognitionEvidenceRecorder.recordGateDiagnostic(
+                    if (replayAccepted) "ORB_ONLY_GATE_REPLAY_ACCEPTED" else "ORB_ONLY_GATE_REPLAY_REJECTED",
+                    mapOf(
+                        "sessionId" to event.recognitionSessionId,
+                        "attemptId" to event.attemptId,
+                        "pathId" to route.pathId,
+                        "geometryVersion" to route.geometryVersion,
+                        "sourceEventId" to replayEventId,
+                    ),
+                )
+                Log.i(
+                    "RecognitionGate",
+                    "ORB_ONLY_GATE_REPLAY_AFTER_REVEAL accepted=$replayAccepted " +
+                        "session=${event.recognitionSessionId} attempt=${event.attemptId} " +
+                        "pathId=${route.pathId} geometryVersion=${route.geometryVersion}",
+                )
+            }
+        }
         return accepted
     }
     fun failRecognitionGate(

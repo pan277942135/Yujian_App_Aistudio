@@ -161,6 +161,52 @@ class RecognitionGateDeadlineTrackerTest {
         )
     }
 
+    @Test fun orbOnlyRouteCanArmAndAcceptAfterLateRevealDecisionSatisfiesParent() {
+        val tracker = RecognitionGateDeadlineTracker("a1")
+        val revealSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.REVEAL_DECISION)
+        val orbPathSpec = RecognitionGateDeadlinePolicyV1.spec(RecognitionGateId.ORB_ONLY_RETURN_PATH)
+
+        assertEquals(
+            RecognitionGateArmDisposition.PARENT_PENDING,
+            tracker.armDisposition(RecognitionGateId.ORB_ONLY_RETURN_PATH),
+        )
+        assertFalse(tracker.snapshot(0).gates.containsKey(RecognitionGateId.ORB_ONLY_RETURN_PATH))
+
+        tracker.armOnce(
+            RecognitionGateId.REVEAL_DECISION,
+            1,
+            startEvent = event(2, revealSpec.startEvent),
+        )
+        assertTrue(
+            tracker.markSatisfied(
+                RecognitionGateId.REVEAL_DECISION,
+                event(3, "REVEAL_BRANCH_DECIDED"),
+                2,
+            ),
+        )
+
+        assertEquals(
+            RecognitionGateArmDisposition.READY,
+            tracker.armDisposition(RecognitionGateId.ORB_ONLY_RETURN_PATH),
+        )
+        assertNotNull(tracker.armOnce(
+            RecognitionGateId.ORB_ONLY_RETURN_PATH,
+            3,
+            startEvent = event(4, orbPathSpec.startEvent),
+        ))
+        assertTrue(
+            tracker.markSatisfied(
+                RecognitionGateId.ORB_ONLY_RETURN_PATH,
+                event(5, "ORB_ONLY_RETURN_PATH_READY"),
+                4,
+            ),
+        )
+        assertEquals(
+            RecognitionGateRunStatus.SATISFIED,
+            tracker.snapshot(4).gates.getValue(RecognitionGateId.ORB_ONLY_RETURN_PATH).status,
+        )
+    }
+
     @Test fun failedParentDispositionIsTerminalWithoutCreatingChildRun() {
         val tracker = RecognitionGateDeadlineTracker("a1")
         tracker.armOnce(RecognitionGateId.PHOTO_FIRST_FRAME, 0)
