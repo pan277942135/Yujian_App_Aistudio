@@ -502,20 +502,6 @@
         220
       ],
       "source_path": "06_CAPTURE_CTA/layers/dynamic_highlight_mask.png"
-    },
-    {
-      "bytes": 1812965,
-      "dest": "app/src/main/assets/kf00/ag22/high_fidelity/high_fidelity_master_reference.png",
-      "kind": "visual_reference",
-      "mode": "RGBA",
-      "res": null,
-      "role": "frozen high-fidelity visual reference from user prompt attachment",
-      "sha256": "ac952df344cb0ac7bc5f4564aa3a4124e837f5f2a19bdae5c8099e49bdaa998f",
-      "size_px": [
-        1080,
-        2400
-      ],
-      "source_path": "high_fidelity/high_fidelity_master_reference.png"
     }
   ],
   "derived_assets": 0,
