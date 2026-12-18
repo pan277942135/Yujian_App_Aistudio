@@ -72,7 +72,9 @@ if root_dir.is_dir():
             for item in case:
                 if item.tag in {"failure", "error"}:
                     failed_cases.append(f"{case.attrib.get('classname')}#{case.attrib.get('name')}: {item.attrib.get('message','')[:300]}")
-    ok = (tests > 0 and failures == 0 and errors == 0)
+    # A module without JVM test sources (task NO-SOURCE) is not a failure; any real
+    # failure/error or a non-zero Gradle exit still fails this script below.
+    ok = (failures == 0 and errors == 0)
 else:
     ok = False
 result = "PASS" if ok else "FAIL"
