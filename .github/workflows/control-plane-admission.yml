@@ -15,7 +15,6 @@ on:
         type: choice
         options:
           - YUJIAN_KF00_V6
-          - YUJIAN_R1_FIX3_SYNC
           - YUJIAN_ORB_V21
   merge_group:
     types: [checks_requested]
@@ -66,12 +65,6 @@ jobs:
               exit 1
             fi
             echo "YUJIAN_TASK_ID=YUJIAN_KF00_V6" >> "$GITHUB_ENV"
-          elif [[ "$candidate_branch" == "integration/r1-fix3-20261218" ]]; then
-            if [[ -n "$YUJIAN_REQUESTED_TASK_ID" && "$YUJIAN_REQUESTED_TASK_ID" != "YUJIAN_R1_FIX3_SYNC" ]]; then
-              echo "workflow task ID does not match the registered branch" >&2
-              exit 1
-            fi
-            echo "YUJIAN_TASK_ID=YUJIAN_R1_FIX3_SYNC" >> "$GITHUB_ENV"
           elif [[ -n "$YUJIAN_REQUESTED_TASK_ID" ]]; then
             echo "YUJIAN_TASK_ID=$YUJIAN_REQUESTED_TASK_ID" >> "$GITHUB_ENV"
           fi

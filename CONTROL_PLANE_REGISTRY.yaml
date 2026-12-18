@@ -135,8 +135,6 @@ canonical_static_control_plane:
   - harness/task_contracts/YUJIAN_AISTUDIO_MAGICTOUCH_V2_PRODUCTION_MIGRATION_V1_1.md
   - harness/task_authorizations/YUJIAN_KF00_V6.json
   - harness/task_contracts/YUJIAN_KF00_V6.md
-  - harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json
-  - harness/task_contracts/YUJIAN_R1_FIX3_SYNC.md
   - harness/task_contracts/YUJIAN_ORB_V21_FINAL.md
   - harness/task_authorizations/YUJIAN_ORB_V21.json
   - harness/task_contracts/YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1.md
@@ -206,7 +204,6 @@ admission:
   authorized_task_branches:
   - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json
   - authorization_file: harness/task_authorizations/YUJIAN_KF00_V6.json
-  - authorization_file: harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json
   default_product_branch_policy: MAIN_ONLY
   task_branch_policy: EXACT_TASK_ID + EXACT_BRANCH + AUTHORIZED_SOURCE_MAIN_ANCESTOR + BASE_MAIN_SHA_EQUALS_CURRENT_ORIGIN_MAIN + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
   control_plane_change: STATIC_CONTROL_PLANE_ONLY

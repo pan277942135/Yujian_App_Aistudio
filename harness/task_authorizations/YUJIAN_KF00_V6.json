@@ -3,7 +3,7 @@
   "task_id": "YUJIAN_KF00_V6",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "ui/kf00-fix3-aqua-v6",
-  "source_main_sha": "148d476de065d0a6331825de74b58182f708dc47",
+  "source_main_sha": "fd353d3f454900472794ed093e9f434244f23694",
   "contract": {
     "path": "harness/task_contracts/YUJIAN_KF00_V6.md",
     "sha256": "fbbdafac1847d4628cae91a654f89cc668d59688b3491f39f441fdb3fe686ef5",
@@ -44,9 +44,7 @@
       "tools/work_execution_v2/test_delivery_guard.py",
       ".github/workflows/control-plane-admission.yml",
       "harness/task_authorizations/YUJIAN_KF00_V6.json",
-      "harness/task_contracts/YUJIAN_KF00_V6.md",
-      "harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json",
-      "harness/task_contracts/YUJIAN_R1_FIX3_SYNC.md"
+      "harness/task_contracts/YUJIAN_KF00_V6.md"
     ]
   },
   "review": {
