@@ -88,13 +88,18 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
 
+    signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
-            // Debug builds use the Android SDK default debug keystore
-            // (${user.home}/.android/debug.keystore, generated on first build).
-            // The AI Studio export referenced a repo-root debug.keystore that is not
-            // part of the source tree, which broke every clean clone and CI build.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
@@ -176,12 +181,6 @@ secrets {
 
 dependencies {
     implementation(project(":application-core"))
-    implementation(project(":magictouch-runtime"))
-    implementation(project(":recognition-domain"))
-    implementation(project(":recognition-runtime"))
-    implementation(project(":waterlight-renderer"))
-    implementation(project(":recognition-ui"))
-    implementation(project(":recognition-result-ui"))
     val composeBom = platform("androidx.compose:compose-bom:2025.01.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
