@@ -310,7 +310,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var waterWorldGlyphRuntimeFailed by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
     var waterWorldGlyphRuntimeFailureCode by remember(activeRecognitionAttemptId) { mutableStateOf<String?>(null) }
     val gateDeadlineTracker = remember(activeRecognitionAttemptId) {
-        activeRecognitionAttemptId?.let(::RecognitionGateDeadlineTracker)
+        activeRecognitionAttemptId?.let {
+            RecognitionGateDeadlineTracker(it, awaitRealVisualReceipts = true)
+        }
     }
     val gateDeadlineWake = remember(gateDeadlineTracker) { Channel<Unit>(Channel.CONFLATED) }
     var activeGateGeometryVersion by remember(gateDeadlineTracker) { mutableStateOf<Long?>(null) }
@@ -686,7 +688,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 )
                 val isOptional = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.OPTIONAL
                 val isSoftVisual = failureSpec?.category == com.yujian.ai.ui.waterlight.core.RecognitionGateCategory.SOFT_VISUAL
-                val isStageLocalDegradation = isSoftVisual &&
+                val isStageLocalDegradation = !tracker.awaitRealVisualReceipts && isSoftVisual &&
                     failureSpec?.action == com.yujian.ai.ui.waterlight.core.RecognitionGateFailureAction.DEGRADED_SATISFY &&
                     failure.failureKind in setOf(
                         com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_TIMEOUT,
@@ -3261,8 +3263,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     currentRoute in setOf("recognizing", "result")
             }
             orbHost?.let { host ->
+                val orbSceneFinished = waterWorldGlyphStage == RecognitionSceneStage.RESIDUE_SETTLE ||
+                    waterWorldGlyphRuntimeFailed
                 val renderOrbScene = currentRoute == "recognizing" ||
-                    (currentRoute == "result" && waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE)
+                    (currentRoute == "result" && !orbSceneFinished)
                 WaterWorldProductionOrb(
                     bitmap = host.bitmap,
                     photoTransform = host.photoTransform,

@@ -60,6 +60,7 @@ private const val TAG = "Tab3WaterWorld"
 private const val RENDERER_VERSION = "water-world-v2.1-production-host-r03-glyph"
 private const val UPSTREAM_SOURCE_COMMIT = "da0e3ce155172a981507ede1b6a073b550ba3a44"
 private const val AI_ORB_GLYPH_SOURCE_COMMIT = "16a1105362936244c812aa861aacec27f41fd699"
+private const val STATIC_GLYPH_PREWARM_ID = "yujian-tab3-glyph-static-prewarm-v1"
 private const val GLYPH_RUNTIME_VERSION = "ai-orb-water-world-v2.1-glyph-runtime-r03"
 
 /** Exact Top1 tuple from the active production classifier attempt. */
@@ -1401,8 +1402,7 @@ private class WaterWorldProductionTextureView(
 
     /** Runs all Glyph state changes on the owning GL thread beside the four-fish scene. */
     private fun serviceGlyphRuntime(activeRenderer: WaterWorldStaticRenderer) {
-        val control = glyphControlRef.get() ?: return
-        if (control.geometryVersion <= 0L) return
+        val control = glyphControlRef.get()
         val runtimePaths = glyphRuntimePaths(control)
         val attemptDirectory = runtimePaths.runtimeAttemptDirectory
         if (!attemptDirectory.isDirectory && !attemptDirectory.mkdirs()) {
@@ -1421,7 +1421,10 @@ private class WaterWorldProductionTextureView(
                 "runtimeContinuesWithoutDiagnosticEvidence" to true,
             ))
         }
-        val prewarmId = glyphPrewarmId ?: prewarmIdFor(sessionId, attemptId, photoSha256).also { id ->
+        // R3 S-02: the 82-frame Glyph prewarm is a process-level, species-independent resource.
+        // It no longer waits for geometryVersion > 0 or for a per-attempt id, so it starts as soon
+        // as the GL renderer and staged Glyph CPU resources exist, and a later attempt reuses READY.
+        val prewarmId = glyphPrewarmId ?: STATIC_GLYPH_PREWARM_ID.also { id ->
             val directory = File(attemptDirectory, "transition/glyph_runtime/prewarm")
             check(directory.isDirectory || directory.mkdirs()) { "GLYPH_PREWARM_EVIDENCE_DIRECTORY_CREATE_FAILED" }
             activeRenderer.startTransitionPrewarm(id, directory)
@@ -1429,6 +1432,9 @@ private class WaterWorldProductionTextureView(
             glyphPrewarmEvidenceDirectory = directory
             emitGlyphEvent("TAB3_GLYPH_PREWARM_STARTED", mapOf(
                 "prewarmId" to id,
+                "prewarmScope" to "PROCESS_STATIC",
+                "sessionId" to sessionId,
+                "attemptId" to attemptId,
                 "sourceCommit" to AI_ORB_GLYPH_SOURCE_COMMIT,
                 "evidenceRelativePath" to "transition/glyph_runtime/prewarm",
             ))
@@ -1446,8 +1452,10 @@ private class WaterWorldProductionTextureView(
             ))
             return
         }
+        val activeControl = control ?: return
+        if (activeControl.geometryVersion <= 0L) return
 
-        val identity = control.identity ?: return
+        val identity = activeControl.identity ?: return
         val canonical = productionSpeciesByIndex?.get(identity.classIndex)
         if (canonical == null || canonical.speciesKey != identity.speciesKey ||
             canonical.displayNameZh != identity.displayNameZh
@@ -1468,7 +1476,7 @@ private class WaterWorldProductionTextureView(
         ) {
             queueGlyphAttemptPreparation(
                 activeRenderer = activeRenderer,
-                control = control,
+                control = activeControl,
                 identity = canonical,
                 transitionId = transitionId,
                 prewarmId = prewarmId,
@@ -1476,7 +1484,7 @@ private class WaterWorldProductionTextureView(
             )
         }
 
-        if (control.sceneStage == "ORB_TO_NAME" && glyphTransitionPreparedId == transitionId &&
+        if (activeControl.sceneStage == "ORB_TO_NAME" && glyphTransitionPreparedId == transitionId &&
             glyphTransitionActivatedId != transitionId
         ) {
             val request = glyphTransitionRequest ?: return
@@ -1679,12 +1687,12 @@ private class WaterWorldProductionTextureView(
 
     private data class GlyphPathMetrics(val characterCount: Int, val contourCount: Int, val perimeterPx: Float)
 
-    private fun glyphRuntimePaths(control: WaterWorldGlyphControl): WaterWorldGlyphRuntimePaths =
+    private fun glyphRuntimePaths(control: WaterWorldGlyphControl?): WaterWorldGlyphRuntimePaths =
         WaterWorldGlyphRuntimePaths.forAttempt(
             appCacheDirectory = context.cacheDir,
             sessionId = sessionId,
             attemptId = attemptId,
-            diagnosticAttemptDirectory = control.attemptEvidenceDirectory,
+            diagnosticAttemptDirectory = control?.attemptEvidenceDirectory,
         )
 
     private fun glyphPathMetrics(mask: OrbGlyphTextMaskFactory.GlyphMask, text: String): GlyphPathMetrics {

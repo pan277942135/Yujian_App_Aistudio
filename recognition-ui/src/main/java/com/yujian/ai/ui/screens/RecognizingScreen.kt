@@ -2539,6 +2539,13 @@ fun RecognitionProcessingScene(
         }
         var stage045GlPresented by remember(sceneKey) { mutableStateOf(false) }
         var stage045ContourPresented by remember(sceneKey) { mutableStateOf(false) }
+        // R3 S-01: perimeter/energy light must not present before the production Orb host has
+        // presented its first frame. Bounded fallback keeps the light alive if the host fails.
+        var orbHostFirstFramePresented by remember(sceneKey) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(sceneKey) {
+            kotlinx.coroutines.delay(1500L)
+            orbHostFirstFramePresented = true
+        }
         val rejectedReceiptKeys = remember(sceneIdentity) { mutableSetOf<String>() }
         var cachedFishPath by remember(sceneIdentity.attemptId, waterLightFrame.geometryVersion) {
             mutableStateOf<WaterLightPathGeometry?>(null)
@@ -2707,6 +2714,7 @@ fun RecognitionProcessingScene(
             orbAnchorReady = motionPolicy.reduceMotion || entranceElapsedMs >= RecognitionSceneTimelineProjection.ORB_ENTRANCE_DURATION_MS,
             orbRadiusPx = producerOrbGeometry.second,
             photoEntryProgress = photoEntryProgress,
+            orbHostFirstFramePresented = orbHostFirstFramePresented,
             phase = rendered,
             focusBox = assessment?.primary?.box,
             subjectBitmap = subjectBitmap,
@@ -2764,6 +2772,7 @@ fun RecognitionProcessingScene(
                 )
             },
             onWaterWorldOrbPresented = { payload ->
+                orbHostFirstFramePresented = true
                 recognitionEvidenceRecorder?.recordGateDiagnostic("TAB3_ORB_SURFACE_PRESENTED", payload)
                 Log.i("Tab3WaterWorld", "TAB3_ORB_SURFACE_PRESENTED $payload")
             },
@@ -3122,7 +3131,7 @@ fun RecognitionProcessingScene(
             },
             onPhotoFrameRequested = { photoFrameRequestedCallback.value?.invoke() },
         )
-        if (image != null && photoFlowPlan != null && producerOrbGeometry != null) {
+        if (image != null && photoFlowPlan != null && producerOrbGeometry != null && orbHostFirstFramePresented) {
             Stage045EnergyStreamGlOverlay(
                 waterLightFrame = waterLightFrame,
                 orbCenter = producerOrbGeometry.first,
@@ -3535,6 +3544,7 @@ private fun RecognitionPhoto(
     stage045GlPresented: Boolean = false,
     stage045ContourPresented: Boolean = false,
     suppressLegacyPerimeterOverlay: Boolean = false,
+    orbHostFirstFramePresented: Boolean = true,
     onGoldRenderComplete: ((RecognitionFishGoldRenderReceipt) -> Boolean)? = null,
     onContourRenderComplete: ((RecognitionContourRenderReceipt) -> Boolean)? = null,
 ) {
@@ -3701,7 +3711,7 @@ private fun RecognitionPhoto(
             }
             // Stage045 owns the perimeter whenever it is mounted or has presented a frame.
             // Avoiding a concurrent legacy GL TextureView also cuts EGL context contention.
-            if (perimeterReady && !stage045GlPresented && !suppressLegacyPerimeterOverlay &&
+            if (perimeterReady && !stage045GlPresented && !suppressLegacyPerimeterOverlay && orbHostFirstFramePresented &&
                 (!BuildConfig.DEBUG || layerMode != RecognitionLayerMode.PHOTO_ONLY)) RecognitionPerimeterShaderOverlay(
                 waterLightFrame = waterLightFrame,
                 bitmap = bitmap,

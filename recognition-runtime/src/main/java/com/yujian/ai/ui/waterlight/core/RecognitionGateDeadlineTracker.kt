@@ -145,12 +145,21 @@ data class RecognitionGateDeadlineSnapshot(
 class RecognitionGateDeadlineTracker(
     attemptId: String,
     private val policy: RecognitionGateDeadlinePolicyV1 = RecognitionGateDeadlinePolicyV1,
+    /**
+     * Strict visual receipts (R3 production wiring): a SOFT_VISUAL Gate that would normally degrade
+     * on timeout never degrades. Its deadline is re-armed and the timeout is recorded as evidence
+     * only, so the Stage waits for the real render receipt instead of faking completion.
+     */
+    val awaitRealVisualReceipts: Boolean = false,
 ) {
+    private fun awaitsRealReceipt(spec: RecognitionGateDeadlineSpec): Boolean =
+        awaitRealVisualReceipts && spec.id in AWAIT_REAL_RECEIPT_GATES
+
     private data class GateRun(
         val spec: RecognitionGateDeadlineSpec,
         var identity: RecognitionGateIdentity,
         val startedAt: Long,
-        val deadline: Long,
+        var deadline: Long,
         var status: RecognitionGateRunStatus = RecognitionGateRunStatus.WAITING,
         var retries: Int = 0,
         var lastSequence: Long = 0,
@@ -361,6 +370,29 @@ class RecognitionGateDeadlineTracker(
         return true
     }
 
+    /**
+     * Strict visual receipts: keep the Gate WAITING, extend its deadline and record the timeout as
+     * non-terminal evidence. Never reports render success without a producer receipt.
+     */
+    private fun awaitReceiptInsteadOfDegrade(run: GateRun, sequence: Long, nowUptimeMs: Long): Boolean {
+        val alreadyRecorded = failureRecords.any {
+            it.gateId == run.spec.id && it.failureCategory == "VISUAL_GATE_TIMEOUT_AWAITING_RECEIPT"
+        }
+        if (!alreadyRecorded) {
+            run.failureCode = run.spec.failureCode
+            recordFailure(RecognitionFirstFailureRecord(
+                activeAttemptId, run.spec.id, "VISUAL_GATE_TIMEOUT_AWAITING_RECEIPT", run.spec.failureCode,
+                sequence, nowUptimeMs, "deadline=${run.deadline}", "waiting for real render receipt",
+                downstreamOf(run.spec.id), RecognitionGateFailureKind.SOFT_TIMEOUT,
+            ))
+        }
+        run.deadline = safeAdd(nowUptimeMs, run.spec.timeoutMs)
+        run.lastSequence = sequence
+        latestSequence = maxOf(latestSequence, sequence)
+        accountBlockedUnion(nowUptimeMs)
+        return true
+    }
+
     @Synchronized
     fun acceptReceipt(
         receipt: RecognitionGateReceipt,
@@ -421,7 +453,9 @@ class RecognitionGateDeadlineTracker(
             return false
         }
         if (receipt.monotonicTimestampMs > run.deadline) {
-            if (spec.category == RecognitionGateCategory.SOFT_VISUAL &&
+            if (awaitsRealReceipt(spec)) {
+                // Strict mode: a late real receipt still completes the Gate as a genuine render success.
+            } else if (spec.category == RecognitionGateCategory.SOFT_VISUAL &&
                 spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY
             ) {
                 if (run.status in ACTIVE_STATUSES && !allowLateReceiptForActiveStage) {
@@ -506,6 +540,9 @@ class RecognitionGateDeadlineTracker(
             run.spec.action == RecognitionGateFailureAction.DEGRADED_SATISFY &&
             failureKind in setOf(RecognitionGateFailureKind.SOFT_TIMEOUT, RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE)
         ) {
+            if (awaitsRealReceipt(run.spec)) {
+                return awaitReceiptInsteadOfDegrade(run, event.eventSequence, nowUptimeMs)
+            }
             return markDegradedSatisfied(gateId, event.eventSequence, nowUptimeMs, failureCode, failureKind)
         }
         failRun(gateId, run, failureCategory, failureCode, event.eventSequence, nowUptimeMs,
@@ -555,13 +592,17 @@ class RecognitionGateDeadlineTracker(
         timedOut.forEach { run ->
             val sequence = nextSequence()
             if (run.spec.degradeOnTimeout) {
-                markDegradedSatisfied(
-                    run.spec.id,
-                    sequence,
-                    nowUptimeMs,
-                    run.spec.failureCode,
-                    RecognitionGateFailureKind.SOFT_TIMEOUT,
-                )
+                if (awaitsRealReceipt(run.spec)) {
+                    awaitReceiptInsteadOfDegrade(run, sequence, nowUptimeMs)
+                } else {
+                    markDegradedSatisfied(
+                        run.spec.id,
+                        sequence,
+                        nowUptimeMs,
+                        run.spec.failureCode,
+                        RecognitionGateFailureKind.SOFT_TIMEOUT,
+                    )
+                }
             } else {
                 failRun(run.spec.id, run, "NON_MODEL_GATE_TIMEOUT", run.spec.failureCode,
                     sequence, nowUptimeMs, "deadline=${run.deadline}", "now=$nowUptimeMs",
@@ -925,6 +966,15 @@ class RecognitionGateDeadlineTracker(
         if (right > 0L && left > Long.MAX_VALUE - right) Long.MAX_VALUE else left + right
 
     private companion object {
+        val AWAIT_REAL_RECEIPT_GATES = setOf(
+            RecognitionGateId.GLYPH_PATH,
+            RecognitionGateId.ORB_TO_GLYPH_RENDER,
+            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
+            RecognitionGateId.NATIVE_NAME_PRESENTATION,
+            RecognitionGateId.RETURN_RENDER,
+            RecognitionGateId.FISH_GOLD_RENDER,
+            RecognitionGateId.RESIDUE_SETTLE_RENDER,
+        )
         val ACTIVE_STATUSES = setOf(RecognitionGateRunStatus.WAITING, RecognitionGateRunStatus.RETRYING)
         val TERMINAL_FAILURE_STATUSES = setOf(
             RecognitionGateRunStatus.FAILED,
