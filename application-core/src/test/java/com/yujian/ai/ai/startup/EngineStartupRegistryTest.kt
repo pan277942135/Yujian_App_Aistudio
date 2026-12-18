@@ -52,6 +52,33 @@ class EngineStartupRegistryTest {
     }
 
     @Test
+    fun queuedGateCanBeginAndSucceedWithRealProof() {
+        registry.queue(EngineGate.ORB_GPU_READY, "waiting-for-gl")
+        assertNull(registry.receipt(EngineGate.ORB_GPU_READY).startedAtMs)
+
+        advance(25)
+        assertTrue(registry.begin(EngineGate.ORB_GPU_READY, "gl-gen-1"))
+        assertEquals(StartupGatePhase.LOADING, registry.receipt(EngineGate.ORB_GPU_READY).phase)
+        assertEquals(1_025L, registry.receipt(EngineGate.ORB_GPU_READY).startedAtMs)
+
+        advance(40)
+        assertTrue(
+            registry.succeed(
+                EngineGate.ORB_GPU_READY,
+                proof = mapOf(
+                    "gpuContextGeneration" to "1",
+                    "frameSequence" to "1",
+                    "presentationProof" to "EGL_SWAP_BUFFERS_AFTER_11_PASS_GRAPH",
+                ),
+            ),
+        )
+        val receipt = registry.receipt(EngineGate.ORB_GPU_READY)
+        assertEquals(StartupGatePhase.READY, receipt.phase)
+        assertEquals(40L, receipt.elapsedMs)
+        assertEquals("1", receipt.proof["gpuContextGeneration"])
+    }
+
+    @Test
     fun duplicateBeginDoesNotResetStartOrRestartSingleFlight() {
         registry.begin(EngineGate.MAGICTOUCH_READY, "sha-a")
         advance(100)

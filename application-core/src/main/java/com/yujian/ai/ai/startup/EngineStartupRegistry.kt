@@ -152,8 +152,9 @@ class EngineStartupRegistry(
      */
     fun begin(gate: EngineGate, resourceVersion: String? = null): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
+        // QUEUED means dispatch was accepted but real work has not started; the owner's
+        // actual start callback must transition it to LOADING and set startedAtMs.
         if (current.phase in setOf(
-                StartupGatePhase.QUEUED,
                 StartupGatePhase.LOADING,
                 StartupGatePhase.READY,
             )
