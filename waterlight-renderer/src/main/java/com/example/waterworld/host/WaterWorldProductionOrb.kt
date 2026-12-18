@@ -276,6 +276,12 @@ private class WaterWorldProductionTextureView(
     private var glyphTransitionRequest: OrbGlyphTransitionRenderer.TransitionRequest? = null
     @Volatile private var glyphTransitionPreparedId: String? = null
     @Volatile private var glyphPreparationQueuedId: String? = null
+    /** Per-transition build attempt counter; bounds the retry storm that used to rebuild every frame. */
+    private val glyphPreparationFailureCounts = HashMap<String, Int>()
+    /** Exponential backoff gate per transition id, in `System.nanoTime()` domain. */
+    private val glyphPreparationBackoffUntilNs = HashMap<String, Long>()
+    @Volatile private var glyphPreparationTerminalId: String? = null
+    @Volatile private var glyphPreparationTerminalCode: String? = null
     private var glyphTransitionActivatedId: String? = null
     private var glyphRuntimeCompletedFrameId = 0L
     private var glyphFinalPixelCopyAccepted = false
@@ -439,6 +445,10 @@ private class WaterWorldProductionTextureView(
                     glyphTransitionRequest = null
                     glyphTransitionPreparedId = null
                     glyphPreparationQueuedId = null
+                    glyphPreparationFailureCounts.clear()
+                    glyphPreparationBackoffUntilNs.clear()
+                    glyphPreparationTerminalId = null
+                    glyphPreparationTerminalCode = null
                     glyphTransitionActivatedId = null
                     glyphRuntimeCompletedFrameId = 0L
                     glyphFinalPixelCopyAccepted = false
@@ -1472,6 +1482,8 @@ private class WaterWorldProductionTextureView(
         }
         val transitionId = transitionIdFor(identity) ?: return
         if (prewarm.state == "READY" && glyphPreparationQueuedId != transitionId &&
+            glyphPreparationTerminalId != transitionId &&
+            System.nanoTime() >= (glyphPreparationBackoffUntilNs[transitionId] ?: 0L) &&
             glyphTransitionPreparedId != transitionId && glyphTransitionRequest?.transitionId != transitionId
         ) {
             queueGlyphAttemptPreparation(
@@ -1548,11 +1560,32 @@ private class WaterWorldProductionTextureView(
                 val cachedSnapshot = maskCache?.snapshotOf(identity.speciesKey)
                 val cachedMask = maskCache?.take(identity.speciesKey)
                 val cacheHit = cachedMask != null
-                glyphMask = cachedMask ?: OrbGlyphTextMaskFactory.createMask(
-                    text = identity.displayNameZh,
-                    assets = context.assets,
-                    authoredStrokes = authoredStrokes,
-                )
+                var usedForcedFallbackFont = false
+                glyphMask = cachedMask ?: runCatching {
+                    OrbGlyphTextMaskFactory.createMask(
+                        text = identity.displayNameZh,
+                        assets = context.assets,
+                        authoredStrokes = authoredStrokes,
+                    )
+                }.getOrElse { frozenFailure ->
+                    // Single bounded rescue: ignore the frozen matrix and route every character to the
+                    // packaged Noto face. This is the class of failure that produced
+                    // `GLYPH_MASK_BUILD_FAILED` for a name with a coverage gap; it must not be fatal.
+                    usedForcedFallbackFont = true
+                    emitGlyphEvent("TAB3_GLYPH_FROZEN_MAPPING_RESCUE", mapOf(
+                        "transitionId" to transitionId,
+                        "speciesKey" to identity.speciesKey,
+                        "displayNameZh" to identity.displayNameZh,
+                        "frozenError" to (frozenFailure.message ?: frozenFailure.javaClass.simpleName).take(240),
+                        "rescueFont" to OrbGlyphTextMaskFactory.FALLBACK_FONT,
+                    ))
+                    OrbGlyphTextMaskFactory.createMask(
+                        text = identity.displayNameZh,
+                        assets = context.assets,
+                        authoredStrokes = authoredStrokes,
+                        forceFallbackFont = true,
+                    )
+                }
                 if (cacheHit && maskCache != null) {
                     WaterWorldProductionPreloader.requestGlyphMaskRefill(
                         cache = maskCache,
@@ -1619,6 +1652,7 @@ private class WaterWorldProductionTextureView(
                     "fontSha256" to request.glyphMask.glyphFontSha256,
                     "fontMapping" to request.glyphMask.glyphFontMapping,
                     "glyphCoverageStatus" to request.glyphMask.glyphCoverageStatus,
+                    "glyphForcedFallbackFont" to usedForcedFallbackFont,
                     "prewarmId" to prewarmId,
                     "prewarmSnapshotFingerprint" to snapshotFingerprint,
                     "prewarmSceneGeneration" to prewarm.sceneGeneration,
@@ -1663,6 +1697,7 @@ private class WaterWorldProductionTextureView(
                                 "errorCode" to "GLYPH_ATTEMPT_PREPARE_FAILED",
                                 "errorMessage" to (failure.message ?: failure.javaClass.simpleName).take(240),
                             ))
+                            recordGlyphPreparationFailure(transitionId, identity, "GLYPH_ATTEMPT_PREPARE_FAILED")
                         }
                     }
                 }
@@ -1679,6 +1714,7 @@ private class WaterWorldProductionTextureView(
                             "errorCode" to "GLYPH_MASK_BUILD_FAILED",
                             "errorMessage" to (failure.message ?: failure.javaClass.simpleName).take(240),
                         ))
+                        recordGlyphPreparationFailure(transitionId, identity, "GLYPH_MASK_BUILD_FAILED")
                     }
                 }
             }
@@ -1746,6 +1782,50 @@ private class WaterWorldProductionTextureView(
         val characters = text.length
         check(characters > 0 && components > 0 && perimeter > 1) { "GLYPH_PATH_GEOMETRY_EMPTY" }
         return GlyphPathMetrics(characters, components, perimeter.toFloat())
+    }
+
+    /**
+     * Failure finality for the glyph preparation path.
+     *
+     * Before this, a failed mask build cleared [glyphPreparationQueuedId] and the next frame queued
+     * the same build again: 337 retries in 12s, each allocating a 1254x1254 ARGB bitmap and re-reading
+     * the font bytes. Now every transition id gets at most [GLYPH_PREPARATION_MAX_ATTEMPTS] attempts
+     * with exponential backoff, and then a terminal `GLYPH_RUNTIME_UNAVAILABLE` state that stops
+     * retrying and reports the failure to the stage owner instead of hammering the render thread.
+     */
+    private fun recordGlyphPreparationFailure(
+        transitionId: String,
+        identity: WaterWorldGlyphSpeciesIdentity,
+        errorCode: String,
+    ) {
+        val attempts = (glyphPreparationFailureCounts[transitionId] ?: 0) + 1
+        glyphPreparationFailureCounts[transitionId] = attempts
+        if (attempts >= GLYPH_PREPARATION_MAX_ATTEMPTS) {
+            glyphPreparationTerminalId = transitionId
+            glyphPreparationTerminalCode = errorCode
+            glyphPreparationBackoffUntilNs.remove(transitionId)
+            emitGlyphEvent("TAB3_GLYPH_RUNTIME_UNAVAILABLE", mapOf(
+                "transitionId" to transitionId,
+                "classIndex" to identity.classIndex,
+                "speciesKey" to identity.speciesKey,
+                "displayNameZh" to identity.displayNameZh,
+                "errorCode" to errorCode,
+                "attemptCount" to attempts,
+                "terminal" to true,
+                "retryPolicy" to "BOUNDED_EXPONENTIAL_BACKOFF",
+            ))
+            return
+        }
+        val backoffMs = GLYPH_PREPARATION_BASE_BACKOFF_MS shl (attempts - 1)
+        glyphPreparationBackoffUntilNs[transitionId] = System.nanoTime() + backoffMs * 1_000_000L
+        emitGlyphEvent("TAB3_GLYPH_PREPARATION_BACKOFF", mapOf(
+            "transitionId" to transitionId,
+            "speciesKey" to identity.speciesKey,
+            "errorCode" to errorCode,
+            "attemptCount" to attempts,
+            "maxAttempts" to GLYPH_PREPARATION_MAX_ATTEMPTS,
+            "backoffMs" to backoffMs,
+        ))
     }
 
     private fun prewarmIdFor(sessionId: String, attemptId: String, photoSha256: String): String =
@@ -1929,6 +2009,10 @@ private class WaterWorldProductionTextureView(
             glyphTransitionRequest = null
             glyphTransitionPreparedId = null
             glyphPreparationQueuedId = null
+            glyphPreparationFailureCounts.clear()
+            glyphPreparationBackoffUntilNs.clear()
+            glyphPreparationTerminalId = null
+            glyphPreparationTerminalCode = null
             glyphTransitionActivatedId = null
             glyphRuntimeCompletedFrameId = 0L
             glyphFinalPixelCopyAccepted = false
@@ -2106,6 +2190,10 @@ private class WaterWorldProductionTextureView(
     }
 
     private companion object {
+        /** Two attempts (frozen mapping, then the Noto rescue build) before the terminal state. */
+        const val GLYPH_PREPARATION_MAX_ATTEMPTS = 2
+        const val GLYPH_PREPARATION_BASE_BACKOFF_MS = 400L
+
         const val EGL_OPENGL_ES3_BIT = 0x0040
         const val MAX_GL_RECOVERY_ATTEMPTS_PER_SURFACE = 1
         const val FRAME_INTERVAL_MS = 33L

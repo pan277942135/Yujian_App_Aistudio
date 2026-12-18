@@ -2905,11 +2905,20 @@ class RecognitionSceneAnimationController(
     private fun updateFishStabilityWindow(nowMs: Long) {
         val currentSig = computeFishStabilitySignature()
         val lastPresentedAt = fishGoldLastPresentedAtMs
-        if (currentSig == null || lastPresentedAt == null ||
-            nowMs < lastPresentedAt || nowMs - lastPresentedAt > FISH_GOLD_MAX_FRAME_GAP_MS
+        val stalledMs = if (lastPresentedAt == null) 0L else nowMs - lastPresentedAt
+        val windowElapsedMs = fishStabilityStartedAtMs?.let { nowMs - it } ?: 0L
+        val gapViolated = stalledMs > FISH_GOLD_MAX_FRAME_GAP_MS
+        // A starved render thread is not a frozen scene: tolerate schedule gaps inside the budget.
+        val starvationTolerated = gapViolated && windowElapsedMs in 0..FISH_GOLD_STALL_TOLERANCE_MS
+        if (starvationTolerated) {
+            fishGoldStarvationToleratedCount += 1
+        }
+        if (currentSig == null || lastPresentedAt == null || nowMs < lastPresentedAt ||
+            (gapViolated && !starvationTolerated)
         ) {
             if (fishStabilityStartedAtMs != null || fishStabilityCompletedAtMs != null) {
                 fishStabilityResetCount += 1
+                if (gapViolated) fishGoldGapResetCount += 1
             }
             fishStabilityStartedAtMs = null
             fishStabilityCompletedAtMs = null
@@ -2922,6 +2931,9 @@ class RecognitionSceneAnimationController(
         }
         if (fishStabilitySignature != currentSig) resetFishStabilityWindow(nowMs)
     }
+
+    private var fishGoldStarvationToleratedCount = 0
+    private var fishGoldGapResetCount = 0
 
     /** Public trigger for geometry/identity stability drift during Stage 09 FISH_GOLD_PEAK. */
     fun notifyFishStabilityDrift(nowMs: Long, currentIdentity: RecognitionSceneIdentity? = null): Boolean {
@@ -3326,6 +3338,14 @@ class RecognitionSceneAnimationController(
         const val CONTOUR_STAGE_MIN_MS = 450L
         const val GOLD_PEAK_HOLD_MS = 1_000L
         const val FISH_GOLD_MAX_FRAME_GAP_MS = 150L
+        /**
+         * Budget of render-thread starvation the gold window tolerates before a stall is treated as a
+         * real hold violation. The 150 ms per-frame gap alone could never survive a 13 s GPU prewarm
+         * that shares the single Tab3 render thread: the window restarted 98 times and the stage only
+         * passed 14.19 s later. Starvation inside this budget keeps the window (the scene is not frozen,
+         * it is merely not scheduled), beyond it the reset is still enforced.
+         */
+        const val FISH_GOLD_STALL_TOLERANCE_MS = 2_000L
         const val FISH_GOLD_FIRST_FRAME_GRACE_MS = 50L
         const val ORB_RETURN_MIN_MS = 350L
         const val ORB_TO_NAME_MIN_MS = 850L

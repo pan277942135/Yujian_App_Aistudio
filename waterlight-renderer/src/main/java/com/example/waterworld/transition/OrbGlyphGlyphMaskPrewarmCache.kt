@@ -1,6 +1,7 @@
 package com.example.waterworld.transition
 
 import android.content.res.AssetManager
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -31,6 +32,8 @@ import org.json.JSONObject
 internal class OrbGlyphGlyphMaskPrewarmCache(
     private val species: List<DemoSpeciesCatalog.DemoSpecies> = DemoSpeciesCatalog.SPECIES,
     private val maxCachedMasks: Int = DEFAULT_MAX_CACHED_MASKS,
+    /** Persistent mask store; null disables disk reuse (tests, or a cache-less host). */
+    private val diskCacheDirectory: File? = null,
     /** Production builds masks with [OrbGlyphTextMaskFactory.createMask]; tests inject a fake. */
     private val maskFactory: (String, AssetManager?, List<VisualGlyphStroke>?) -> OrbGlyphTextMaskFactory.GlyphMask =
         { text, assets, strokes ->
@@ -45,6 +48,8 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
         val buildMs: Double = 0.0,
         val error: String? = null,
         val buildAttempts: Int = 0,
+        /** `DISK_CACHE_HIT` / `DISK_CACHE_MISS` / `DISK_CACHE_DISABLED` / `DISK_CACHE_CORRUPT:*`. */
+        val diskStatus: String = "DISK_CACHE_DISABLED",
     )
 
     private val lock = Any()
@@ -56,6 +61,8 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
     private val duplicateBuilds = AtomicInteger(0)
     private val evictions = AtomicInteger(0)
     private val failures = AtomicInteger(0)
+    private val diskHits = AtomicInteger(0)
+    private val diskStatusDiskWrites = java.util.concurrent.atomic.AtomicBoolean(true)
     private val pendingBuilds = AtomicInteger(0)
     private var totalBuildMs = 0.0
     private var prewarmStartedNs = 0L
@@ -152,8 +159,21 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
             executor.execute {
                 try {
                     val startedAt = System.nanoTime()
+                    val diskKey = runCatching {
+                        assets?.let { OrbGlyphMaskDiskCache.cacheKey(target.displayNameZh, it) }
+                    }.getOrNull()
+                    val diskLoad = if (diskKey != null) {
+                        OrbGlyphMaskDiskCache.load(diskCacheDirectory, diskKey)
+                    } else {
+                        OrbGlyphMaskDiskCache.LoadResult(null, "DISK_CACHE_DISABLED")
+                    }
+                    diskHits.addAndGet(if (diskLoad.mask != null) 1 else 0)
                     val result = runCatching {
-                        maskFactory(target.displayNameZh, assets, strokes)
+                        diskLoad.mask ?: maskFactory(target.displayNameZh, assets, strokes).also { mask ->
+                            if (diskKey != null && diskStatusDiskWrites.get()) {
+                                runCatching { OrbGlyphMaskDiskCache.save(diskCacheDirectory, diskKey, mask) }
+                            }
+                        }
                     }
                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
                     synchronized(lock) {
@@ -166,6 +186,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
                                     buildMs = elapsedMs,
                                     error = null,
                                     buildAttempts = previous.buildAttempts + 1,
+                                    diskStatus = diskLoad.status,
                                 )
                                 totalBuildMs += elapsedMs
                                 evictOverflowLocked()
@@ -177,6 +198,7 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
                                     buildMs = elapsedMs,
                                     error = error.message ?: error.javaClass.simpleName,
                                     buildAttempts = previous.buildAttempts + 1,
+                                    diskStatus = diskLoad.status,
                                 )
                                 failures.incrementAndGet()
                             },
@@ -251,7 +273,8 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
                     .put("state", snapshot.state.name)
                     .put("buildMs", snapshot.buildMs)
                     .put("buildAttempts", snapshot.buildAttempts)
-                    .put("error", snapshot.error ?: JSONObject.NULL),
+                    .put("error", snapshot.error ?: JSONObject.NULL)
+                    .put("diskStatus", snapshot.diskStatus),
             )
         }
         JSONObject()            .put("schema", "orb-glyph-mask-prewarm-cache/1.0")
@@ -270,6 +293,9 @@ internal class OrbGlyphGlyphMaskPrewarmCache(
             .put("prewarmWallMs", if (prewarmStartedNs == 0L || prewarmCompletedNs == 0L) 0.0
             else (prewarmCompletedNs - prewarmStartedNs) / 1_000_000.0)
             .put("maxCachedMasks", maxCachedMasks)
+            .put("diskCacheEnabled", diskCacheDirectory != null)
+            .put("diskCacheHitCount", diskHits.get())
+            .put("diskCacheEntries", OrbGlyphMaskDiskCache.entryCount(diskCacheDirectory))
             .put("species", rows)
     }
 

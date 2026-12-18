@@ -359,6 +359,7 @@ object WaterWorldProductionPreloader {
         val maskCache = OrbGlyphGlyphMaskPrewarmCache(
             species = productionSpecies,
             maxCachedMasks = productionSpecies.size,
+            diskCacheDirectory = File(context.cacheDir, "orb-glyph-mask-cache/v1"),
         )
         maskCache.prewarmAll(
             assets = context.assets,

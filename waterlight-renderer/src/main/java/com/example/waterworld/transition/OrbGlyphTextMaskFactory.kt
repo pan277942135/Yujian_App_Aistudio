@@ -41,6 +41,8 @@ internal object OrbGlyphTextMaskFactory {
         val glyphFontSha256: Map<String, String>,
         val glyphCodepoints: Map<String, String>,
         val glyphCoverageStatus: String,
+        /** Characters whose row was absent from the frozen matrix and were routed to [FALLBACK_FONT]. */
+        val glyphFontFallbacks: Set<String> = emptySet(),
     ) {
         /** Backward-compatible target name; particles use the actual glyph fill samples. */
         val targetSamples: FloatArray get() = glyphFillSamples
@@ -121,21 +123,30 @@ internal object OrbGlyphTextMaskFactory {
         text: String,
         assets: AssetManager,
         authoredStrokes: List<VisualGlyphStroke>? = null,
+        /**
+         * Rescue build: ignore the frozen matrix and route every character to [FALLBACK_FONT].
+         * Used as the single bounded second chance when the frozen mapping cannot serve a name.
+         */
+        forceFallbackFont: Boolean = false,
     ): GlyphMask {
         val cleanText = text.trim()
         if (cleanText.isEmpty()) {
             throw glyphError("blank species name")
         }
-        val fontForCharacter = loadGlyphFontMapping(assets)
+        val fontForCharacter = if (forceFallbackFont) emptyMap() else loadGlyphFontMapping(assets)
         val fontCache = HashMap<String, Typeface>()
         val fontBytes = HashMap<String, ByteArray>()
         val expectedFontHashes = loadExpectedFontHashes(assets)
-        fun typefaceFor(character: String): Typeface {
-            val fontName = fontForCharacter[character]
-                ?: throw glyphError("No frozen glyph font mapping for '$character'")
-            return fontCache.getOrPut(fontName) {
-                Typeface.createFromAsset(assets, "fonts/$fontName")
-            }
+        val fallbackCharacters = LinkedHashSet<String>()
+        val resolvedFontByCharacter = LinkedHashMap<String, String>()
+        fun typefaceFor(fontName: String): Typeface = fontCache.getOrPut(fontName) {
+            Typeface.createFromAsset(assets, "fonts/$fontName")
+        }
+        fun fontNameFor(character: String): String {
+            val (fontName, usedFallback) = resolveGlyphFont(fontForCharacter, character)
+            if (usedFallback) fallbackCharacters.add(character)
+            resolvedFontByCharacter[character] = fontName
+            return fontName
         }
         fun bytesFor(fontName: String): ByteArray = fontBytes.getOrPut(fontName) {
             assets.open("fonts/$fontName").use { it.readBytes() }.also { bytes ->
@@ -152,8 +163,7 @@ internal object OrbGlyphTextMaskFactory {
             canvasBitmap.eraseColor(Color.TRANSPARENT)
             val glyphPaints = cleanText.map { character ->
                 val charText = character.toString()
-                val fontName = fontForCharacter[charText]
-                    ?: throw glyphError("No frozen glyph font mapping for '$charText'")
+                val fontName = fontNameFor(charText)
                 val codepoint = character.code
                 if (!fontContainsCodepoint(bytesFor(fontName), codepoint)) {
                     throw glyphError("GLYPH_NOT_IN_FROZEN_FONT:$charText:U+${codepoint.toString(16).uppercase()}:$fontName")
@@ -162,7 +172,7 @@ internal object OrbGlyphTextMaskFactory {
                     color = Color.WHITE
                     isAntiAlias = true
                     style = Paint.Style.FILL
-                    typeface = typefaceFor(charText)
+                    typeface = typefaceFor(fontName)
                     textSize = MAX_TEXT_SIZE_PX
                     if (!hasGlyph(charText)) {
                         throw glyphError("ANDROID_GLYPH_COVERAGE_FAILED:$charText:U+${codepoint.toString(16).uppercase()}:$fontName")
@@ -234,7 +244,7 @@ internal object OrbGlyphTextMaskFactory {
                 val yPx = (skeletonSamples[index + 1] * outHeight).toInt().coerceIn(0, outHeight - 1)
                 sdfData.distances[yPx * outWidth + xPx].coerceAtLeast(0f)
             }.average().toFloat()
-            val mapping = cleanText.associate { char -> char.toString() to fontForCharacter.getValue(char.toString()) }
+            val mapping = cleanText.map { char -> char.toString() to resolvedFontByCharacter.getValue(char.toString()) }.toMap()
             val fontHashes = mapping.values.distinct().associateWith { fontName -> sha256(bytesFor(fontName)) }
             val codepoints = cleanText.associate { char -> char.toString() to "U+${char.code.toString(16).uppercase()}" }
             val coverageStatus = validateGlyphOutput(
@@ -266,6 +276,7 @@ internal object OrbGlyphTextMaskFactory {
                 glyphFontSha256 = fontHashes,
                 glyphCodepoints = codepoints,
                 glyphCoverageStatus = coverageStatus,
+                glyphFontFallbacks = fallbackCharacters.toSet(),
             )
             croppedBitmap = null
             return result
@@ -388,6 +399,18 @@ internal object OrbGlyphTextMaskFactory {
         return result
     }
 
+    /**
+     * Failure font used when a character has no frozen row in the coverage matrix.
+     *
+     * Why a fallback and not an `require`: the matrix is a *derived* table of the catalog. A new
+     * species name (or an alias such as `鮰`) used to hard-abort the whole glyph runtime with
+     * `Frozen font coverage must route 鮰 to Noto Sans SC`, because a single character had no row.
+     * A missing row is a coverage gap, not a corrupt contract: route the character to the wide
+     * Noto Sans SC face, keep the per-character codepoint check, and record the substitution so the
+     * gap is still auditable instead of silent.
+     */
+    const val FALLBACK_FONT = "NotoSansSC-variable.ttf"
+
     fun loadGlyphFontMapping(assets: AssetManager): Map<String, String> {
         val json = assets.open("transition_contracts/glyph_coverage_matrix.json").bufferedReader().use { it.readText() }
         val species = JSONObject(json).getJSONArray("species")
@@ -399,12 +422,33 @@ internal object OrbGlyphTextMaskFactory {
                 val item = characters.getJSONObject(j)
                 val character = item.getString("character")
                 val font = item.getString("selectedFont")
+                require(character.length == 1) { "Glyph matrix character must be one codepoint: '$character'" }
+                require(font.isNotBlank()) { "Glyph matrix font must not be blank for '$character'" }
                 val existing = result.putIfAbsent(character, font)
                 require(existing == null || existing == font) { "Conflicting frozen font mapping for '$character'" }
             }
         }
-        require(result["鮰"] == "NotoSansSC-variable.ttf") { "Frozen font coverage must route 鮰 to Noto Sans SC" }
+        require(result.isNotEmpty()) { "Frozen glyph coverage matrix is empty" }
+        val availableFonts = frozenFontAssetNames(assets)
+        result.forEach { (character, font) ->
+            require(font in availableFonts) { "Frozen glyph font asset missing for '$character': $font" }
+        }
         return result
+    }
+
+    /** Fonts actually packaged with the renderer; the contract may only reference these. */
+    fun frozenFontAssetNames(assets: AssetManager): Set<String> =
+        (assets.list("fonts") ?: emptyArray()).filter { it.endsWith(".ttf") }.toSet()
+
+    /**
+     * Resolves the font for one character without aborting on a coverage gap.
+     *
+     * @return the frozen font when the matrix has a row, otherwise [FALLBACK_FONT], plus whether the
+     * fallback was used so the caller can record `GLYPH_FONT_FALLBACK` evidence.
+     */
+    fun resolveGlyphFont(mapping: Map<String, String>, character: String): Pair<String, Boolean> {
+        val frozen = mapping[character]
+        return if (frozen != null) frozen to false else FALLBACK_FONT to true
     }
 
     fun loadExpectedFontHashes(assets: AssetManager): Map<String, String> {
