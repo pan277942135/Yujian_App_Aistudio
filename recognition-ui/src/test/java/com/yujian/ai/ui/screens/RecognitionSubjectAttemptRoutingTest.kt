@@ -40,6 +40,11 @@ class RecognitionSubjectAttemptRoutingTest {
 
         assertTrue(runner.contains("MagicTouchProductionSegmenter"))
         assertTrue(runner.contains("RecognitionModelWatchdog.execute(modelName = \"MAGIC_TOUCH\""))
+        assertTrue(
+            Regex("withTimeout\\(remainingMs\\)\\s*\\{\\s*withContext\\(Dispatchers\\.Default\\)")
+                .containsMatchIn(runner),
+        )
+        assertTrue(runner.contains("withContext(Dispatchers.Main.immediate)"))
         assertTrue(runner.contains("RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT"))
         assertTrue(runner.contains("trustedGeometry"))
         assertFalse(runner.contains("FastFishSubjectSegmenter"))

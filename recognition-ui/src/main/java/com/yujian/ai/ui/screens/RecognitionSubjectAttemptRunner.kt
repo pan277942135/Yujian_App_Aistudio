@@ -74,15 +74,17 @@ class RecognitionSubjectAttemptRunner(
                 if (remainingMs <= 0L) {
                     failed(RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT)
                 } else withTimeout(remainingMs) {
-                    RecognitionModelWatchdog.execute(modelName = "MAGIC_TOUCH", identity = modelIdentity) {
-                        segmenter.generate(
-                            image = selected,
-                            detectorBox = box,
-                            detectorConfidence = confidence,
-                            sessionId = sessionId,
-                            attemptId = attemptId,
-                            timeoutMs = remainingMs,
-                        )
+                    withContext(Dispatchers.Default) {
+                        RecognitionModelWatchdog.execute(modelName = "MAGIC_TOUCH", identity = modelIdentity) {
+                            segmenter.generate(
+                                image = selected,
+                                detectorBox = box,
+                                detectorConfidence = confidence,
+                                sessionId = sessionId,
+                                attemptId = attemptId,
+                                timeoutMs = remainingMs,
+                            )
+                        }
                     }
                 }
             } catch (timeout: TimeoutCancellationException) {
@@ -126,16 +128,18 @@ class RecognitionSubjectAttemptRunner(
             } else if (result.status == SubjectStatus.FAILED && result.errorCode.isNullOrBlank()) {
                 result = result.copy(errorCode = RecognitionAttemptFailureCode.MODEL_INFERENCE_FAILED)
             }
-            if (identity == key && !deadline.isExpired(SystemClock.uptimeMillis())) {
-                onResolved(result, geometry)
-            } else if (identity == key) {
-                onResolved(failed(RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT), null)
-            } else {
-                android.util.Log.i(
-                    "RecognitionSubjectRunner",
-                    "MAGICTOUCH_STALE_RESULT session=$sessionId attempt=$attemptId image=${selected.imageId} " +
-                        "failure_code=${RecognitionFailureCode.STALE_ATTEMPT}",
-                )
+            withContext(Dispatchers.Main.immediate) {
+                if (identity == key && !deadline.isExpired(SystemClock.uptimeMillis())) {
+                    onResolved(result, geometry)
+                } else if (identity == key) {
+                    onResolved(failed(RecognitionAttemptFailureCode.MAGIC_TOUCH_TIMEOUT), null)
+                } else {
+                    android.util.Log.i(
+                        "RecognitionSubjectRunner",
+                        "MAGICTOUCH_STALE_RESULT session=$sessionId attempt=$attemptId image=${selected.imageId} " +
+                            "failure_code=${RecognitionFailureCode.STALE_ATTEMPT}",
+                    )
+                }
             }
             result
         }.also { pending = it }

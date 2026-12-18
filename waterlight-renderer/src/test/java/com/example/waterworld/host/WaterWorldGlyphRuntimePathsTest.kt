@@ -19,7 +19,11 @@ class WaterWorldGlyphRuntimePathsTest {
         assertEquals(File("/cache/waterworld_runtime/session-1/attempt-2"), paths.runtimeAttemptDirectory)
         assertNull(paths.diagnosticAttemptDirectory)
         assertFalse(paths.diagnosticsAvailable)
-        assertTrue(paths.runtimeTransitionDirectory("transition-1").path.endsWith("transition/glyph_runtime/transition-1"))
+        // File.path uses the platform separator ('\\' on Windows); normalize before asserting
+        // the logical "/" suffix so this JVM test is OS-independent (Linux CI already passed).
+        val normalizedTransitionPath = paths.runtimeTransitionDirectory("transition-1")
+            .path.replace(File.separatorChar, '/')
+        assertTrue(normalizedTransitionPath.endsWith("transition/glyph_runtime/transition-1"))
     }
 
     @Test
