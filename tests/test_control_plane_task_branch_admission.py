@@ -76,10 +76,22 @@ class TaskBranchPolicyTest(unittest.TestCase):
     def test_authorization_and_contract_are_indexed_and_hashed(self):
         registry = yaml.safe_load((ROOT / "CONTROL_PLANE_REGISTRY.yaml").read_text(encoding="utf-8"))
         entries = registry["admission"]["authorized_task_branches"]
-        self.assertEqual(1, len(entries))
+        self.assertEqual(3, len(entries))
         self.assertIn({"authorization_file": "harness/task_authorizations/YUJIAN_ORB_V21.json"}, entries)
         static = set(registry["canonical_static_control_plane"]["files"])
         self.assertIn("harness/task_authorizations/YUJIAN_ORB_V21.json", static)
+        self.assertIn({"authorization_file": "harness/task_authorizations/YUJIAN_KF00_V6.json"}, entries)
+        record = json.loads((ROOT / "harness/task_authorizations/YUJIAN_KF00_V6.json").read_text(encoding="utf-8"))
+        self.assertEqual((record["task_id"], record["branch"]), ("YUJIAN_KF00_V6", "ui/kf00-fix3-aqua-v6"))
+        self.assertIn("harness/task_authorizations/YUJIAN_KF00_V6.json", static)
+        self.assertIn(record["contract"]["path"], static)
+        self.assertEqual(record["contract"]["sha256"], hashlib.sha256((ROOT / record["contract"]["path"]).read_bytes()).hexdigest())
+        self.assertIn({"authorization_file": "harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json"}, entries)
+        record = json.loads((ROOT / "harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json").read_text(encoding="utf-8"))
+        self.assertEqual((record["task_id"], record["branch"]), ("YUJIAN_R1_FIX3_SYNC", "integration/r1-fix3-20261218"))
+        self.assertIn("harness/task_authorizations/YUJIAN_R1_FIX3_SYNC.json", static)
+        self.assertIn(record["contract"]["path"], static)
+        self.assertEqual(record["contract"]["sha256"], hashlib.sha256((ROOT / record["contract"]["path"]).read_bytes()).hexdigest())
         self.assertIn(AUTH["contract"]["path"], static)
         self.assertEqual(AUTH["contract"]["sha256"], hashlib.sha256((ROOT / AUTH["contract"]["path"]).read_bytes()).hexdigest())
 
