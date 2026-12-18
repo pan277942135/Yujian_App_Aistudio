@@ -62,44 +62,19 @@ class AquaGlassLayerAndFallbackContractTest {
 
     // ---- R2-02: single wave plate + single outer frame + one fallback -----------------
     @Test fun heroCardDrawsWavePlateOnceAndFrameOncePerComposedLayer() {
-        val source = java.io.File(
-            "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt",
-        ).readText()
-        // Wave plate: exactly one composeWave per miss (it is the only call that writes the panel).
-        assertEquals(1, Regex("programs\\.composeWave\\(").findAll(source).count())
-        // F01: the wave program samples C0 (the pure photo snapshot) on BOTH paths — the cache-hit
-        // path must never feed C1 back into the wave, which is what caused the double refraction.
-        assertEquals(1, Regex("prepareWaveHardware\\(").findAll(source).count())
-        assertTrue(source.contains("prepareWaveHardware(maps, c0Snap"))
-        assertFalse(source.contains("prepareWaveHardware(maps, cached.c1"))
-        // Frame: exactly one call site applies the frame shader (inside bindOptics), reached once per
-        // composed layer — hit path and miss path each call it a single time, never twice for one C1.
-        assertEquals(1, Regex("programs\\.prepareFrame\\(").findAll(source).count())
-        assertEquals(1, Regex("fun bindOptics\\(").findAll(source).count())
-        assertEquals(2, Regex("= bindOptics\\(").findAll(source).count())
-        // The frame shader Canvas draws through drawFrame once per composition.
-        assertEquals(1, Regex("cardPrograms!!\\.drawFrame\\(").findAll(source).count())
+        for (ready in listOf(false, true)) {
+            for (accelerated in listOf(false, true)) {
+                val pass = aquaGlassMaterialPass(ready, accelerated)
+                assertEquals(1, pass.commands.count { it == AquaGlassMaterialCommand.PANEL })
+                assertEquals(1, pass.commands.count { it == AquaGlassMaterialCommand.EDGE })
+            }
+        }
     }
 
     @Test fun shaderFailureOrMissingMapDegradesToExactlyOneFallback() {
-        val source = java.io.File(
-            "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt",
-        ).readText()
-        // A failed frame shader draws the frozen RGBA frame once in the same Canvas, and the
-        // non-shader branch also draws it once — the two branches are mutually exclusive
-        // (`if (drawFrameShader) ... else ...`) so a frame is never double-drawn.
-        assertTrue(source.contains("if (!ok) {"))
-        assertTrue(source.contains("if (drawFrameShader) {"))
-        // The C1 (wave output) branch and the C0 fallback branch are an if/else pair: a card is
-        // either showing the composed C1 or the frozen wave fallback, never both.
-        val c1BranchIndex = source.indexOf("val c1 = c1Bitmap")
-        val elseIndex = source.indexOf("// C0 not snapshotted yet", c1BranchIndex)
-        assertTrue("C0 fallback must live in the else branch of the C1 check", elseIndex > c1BranchIndex)
-        assertTrue(source.contains("testTag(\"aqua-home-wave-fallback\")"))
-        // Programs are constructed inside runCatching: a compile failure yields null programs and
-        // takes the single fallback path (`programs == null` -> c1 = c0 -> frameBound = false).
-        assertTrue(source.contains("runCatching { AquaGlassCardPrograms("))
-        assertTrue(source.contains("if (programs == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {"))
+        assertEquals(AquaGlassMaterialPath.CANVAS, aquaGlassMaterialPass(false, true).path)
+        assertEquals(AquaGlassMaterialPath.CANVAS, aquaGlassMaterialPass(true, false).path)
+        assertEquals(AquaGlassMaterialPath.AGSL, aquaGlassMaterialPass(true, true).path)
     }
 
     @Test fun missingRawMapPolicyAlwaysDegradesToARasterFallbackNeverSilently() {

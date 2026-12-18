@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -165,8 +166,11 @@ internal fun AquaGlassHomeContent(
         )
     }
     val selection = cardSequence.selection
-    androidx.compose.runtime.SideEffect {
-        android.util.Log.i("KF00HomeCards", cardSequence.audit.toLogLine())
+    LaunchedEffect(cardSequence, isLoggedIn) {
+        if (com.yujian.ai.BuildConfig.DEBUG) {
+            android.util.Log.i("KF00HomeCards", cardSequence.audit.toLogLine())
+            android.util.Log.i("KF00HomeCards", homeCardFieldAudit(selection.items.map { it.catch }, isLoggedIn))
+        }
     }
 
     // VisualDiagnostics: register the read-only background probe and arm T1/T2 sampling.
@@ -457,15 +461,13 @@ private fun AquaGlassAnchoredContent(
             .testTag("aqua-home-album-all-touch"),
     )
 
-    // ---- achievement album (pager of real cards) -----------------------------
+    // ---- record carousel ------------------------------------------------------
     // One card, no neighbors, no dots: a single record must look like a single record.
     if (selection.items.isEmpty()) {
         AquaGlassAlbumPlaceholder(layout = layout)
     } else {
         AquaGlassAlbumPager(
             layout = layout,
-            maps = maps,
-            capability = capability,
             selection = selection,
             resolveImageUrl = resolveImageUrl,
             accessToken = accessToken,
@@ -507,8 +509,6 @@ private fun AquaGlassAnchoredContent(
 @Composable
 private fun AquaGlassAlbumPager(
     layout: AquaGlassLayout,
-    maps: AquaGlassFrozenMaps,
-    capability: AquaGlassCapability,
     selection: HomeAchievementSelection,
     resolveImageUrl: (String?) -> String?,
     accessToken: String,
@@ -517,18 +517,20 @@ private fun AquaGlassAlbumPager(
 ) {
     val items = selection.items
     val ids = items.map { it.recordId }
+    val looping = items.size >= 3
+    val centerCycle = if (looping) items.size * 100 else 0
+    val physicalPageCount = if (looping) items.size * 201 else items.size
     val initialIndex = remember(ids, initialSelectedCatchId) {
         val explicit = selection.indexOfRecord(initialSelectedCatchId)
-        (if (explicit >= 0) explicit else 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        centerCycle + (if (explicit >= 0) explicit else 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
     }
     // The pager is keyed by recordId, so edits / refreshes / deletions keep the same page for the
     // same record instead of silently sliding to a neighbour (R1-05).
-    val pagerState = rememberPagerState(initialPage = initialIndex) { items.size }
+    val pagerState = key(ids) { rememberPagerState(initialPage = initialIndex) { physicalPageCount } }
     val stepDp = layout.pagerStepDp
     // Real track step: the next page's snap position IS the visible peek, not a graphics illusion.
     val pageSpacingDp = stepDp - layout.heroWidthDp
-    val sideScaleX = AquaGlassReference.SIDE_SCALE_X
-    val sideScaleY = AquaGlassReference.SIDE_SCALE_Y
+    val sideScale = AquaGlassReference.SIDE_SCALE_X
     val rotation = AquaGlassReference.SIDE_ROTATION_DEG
     val single = items.size == 1
 
@@ -545,9 +547,9 @@ private fun AquaGlassAlbumPager(
             contentPadding = PaddingValues(horizontal = layout.pagerContentPaddingDp.dp),
             pageSpacing = pageSpacingDp.dp,
             beyondViewportPageCount = if (single) 0 else 1,
-            key = { items[it].recordId },
+            key = { "physical:$it:${items[it % items.size].recordId}" },
         ) { index ->
-            val item = items[index]
+            val item = items[index % items.size]
             val offsetFraction = if (single) {
                 0f
             } else {
@@ -560,8 +562,8 @@ private fun AquaGlassAlbumPager(
                     .zIndex(if (isFocused) 1f else 0f)
                     .graphicsLayer {
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
-                        scaleX = 1f - (1f - sideScaleX) * distance
-                        scaleY = 1f - (1f - sideScaleY) * distance
+                        scaleX = 1f - (1f - sideScale) * distance
+                        scaleY = 1f - (1f - sideScale) * distance
                         rotationZ = -rotation * offsetFraction
                         alpha = 1f - 0.10f * distance
                     }
@@ -571,19 +573,19 @@ private fun AquaGlassAlbumPager(
                 AquaGlassHeroCard(
                     item = item,
                     layout = layout,
-                    maps = maps,
-                    opticsMode = capability.mode,
                     resolveImageUrl = resolveImageUrl,
                     accessToken = accessToken,
                     onCatchClick = onCatchClick,
-                    compact = !isFocused,
+                    compact = false,
+                    sideProgress = distance,
+                    sideDirection = if (offsetFraction > 0f) 1 else -1,
                 )
             }
         }
         AquaGlassPagerDots(
             layout = layout,
             pageCount = items.size,
-            activeIndex = pagerState.settledPage,
+            activeIndex = if (items.isEmpty()) 0 else pagerState.settledPage % items.size,
         )
     }
 }

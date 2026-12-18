@@ -69,9 +69,6 @@ class AquaGlassR3PhotoGateTest {
         assertEquals(0.80f, AquaGlassReference.COVERAGE_FILL_THRESHOLD, 0f)
         assertEquals(0.12f, AquaGlassReference.PANEL_OCCLUSION_LIMIT, 0f)
         assertEquals(0.80f, AquaGlassReference.SUBJECT_RETENTION_THRESHOLD, 0f)
-        // FIX2 P0-02: translate-first / scale-second avoidance tuning stays bounded.
-        assertEquals(6f, PANEL_SUBJECT_GAP_DP, 0f)
-        assertTrue(AVOIDANCE_MIN_SCALE_FACTOR in 0.3f..0.9f)
     }
 
     @Test
@@ -84,6 +81,7 @@ class AquaGlassR3PhotoGateTest {
         assertFalse(policy.contains("KEY_PART_TIP_INSET_FRACTION"))
         assertFalse(policy.contains("1f - 2f *"))
         assertTrue(policy.contains("coreFraction = 1f"))
-        assertTrue(policy.contains("aquaGlassContainAvoidance("))
+        assertTrue(policy.contains("aquaGlassMaximumSafePlacement("))
+        assertFalse(policy.contains("AVOIDANCE_MIN_SCALE_FACTOR"))
     }
 }

@@ -33,6 +33,102 @@ import kotlin.math.sqrt
  */
 internal enum class AquaGlassPhotoMode { FULL_BLEED, FIT_WITH_FROSTED_BANDS, NO_PHOTO }
 
+internal data class AquaGlassSafePlacement(val scale: Float, val offsetX: Float, val offsetY: Float)
+
+/** Returns the most central safe translation at an already selected photo scale. */
+internal fun aquaGlassPlacementAtScale(
+    sourceW: Int, sourceH: Int,
+    mediaLeft: Float, mediaTop: Float, mediaW: Float, mediaH: Float,
+    subject: com.yujian.ai.ui.imagery.PhotoCropRect?, panel: AquaGlassBox, scale: Float,
+): AquaGlassSafePlacement? {
+    if (sourceW <= 0 || sourceH <= 0 || mediaW <= 0f || mediaH <= 0f ||
+        panel.width <= 0f || subject == null || scale <= 0f
+    ) return null
+    if (listOf(mediaLeft, mediaTop, mediaW, mediaH, panel.left, panel.top, panel.right, panel.bottom,
+            subject.left, subject.top, subject.right, subject.bottom, scale).any { !it.isFinite() }
+    ) return null
+    if (subject.width <= 0f || subject.height <= 0f || !scale.isFinite()) return null
+    val margin = 2f
+    fun wave(x: Float): Float {
+        val u = ((x - panel.left) / panel.width).coerceIn(0f, 1f)
+        return panel.top + 3f * kotlin.math.sin((2f * PI * u).toFloat())
+    }
+    fun minimumWave(left: Float, right: Float): Float {
+        val endpoints = minOf(wave(left), wave(right))
+        val trough = panel.left + panel.width * 0.75f
+        return if (trough in left..right) minOf(endpoints, panel.top - 3f) else endpoints
+    }
+    val photoW = sourceW * scale
+    val photoH = sourceH * scale
+    val centeredLeft = mediaLeft + (mediaW - photoW) / 2f
+    val centeredTop = mediaTop + (mediaH - photoH) / 2f
+    val xMin = mediaLeft + margin - centeredLeft - subject.left * scale
+    val xMax = mediaLeft + mediaW - margin - centeredLeft - subject.right * scale
+    if (xMin > xMax) return null
+
+    // The minimum of this one-period wave changes only at the interval endpoints or when either
+    // endpoint / the interval centre reaches a crest or trough. Test those critical translations,
+    // then prefer the one nearest the photo's natural centre.
+    val shifts = mutableSetOf(0f.coerceIn(xMin, xMax), xMin, xMax)
+    for (phase in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+        val x = panel.left + panel.width * phase
+        shifts += (x - centeredLeft - subject.left * scale).coerceIn(xMin, xMax)
+        shifts += (x - centeredLeft - subject.right * scale).coerceIn(xMin, xMax)
+        shifts += (x - centeredLeft - (subject.left + subject.right) * scale / 2f)
+            .coerceIn(xMin, xMax)
+    }
+    val safeTop = mediaTop + margin
+    val subjectHeight = subject.height * scale
+    val feasible = shifts.asSequence()
+        .map { dx ->
+            val left = centeredLeft + dx + subject.left * scale
+            val right = centeredLeft + dx + subject.right * scale
+            val safeBottom = minOf(mediaTop + mediaH - margin, minimumWave(left, right) - margin)
+            Triple(dx, safeBottom, safeBottom - safeTop)
+        }
+        .filter { (_, _, clearHeight) -> clearHeight >= subjectHeight }
+        .minByOrNull { (dx, _, _) -> kotlin.math.abs(dx) }
+        ?: return null
+
+    val (dx, safeBottom, clearHeight) = feasible
+    val centeredSubjectTop = safeTop + (clearHeight - subjectHeight) / 2f
+    val dy = centeredSubjectTop - centeredTop - subject.top * scale
+    return AquaGlassSafePlacement(scale, dx, dy)
+}
+
+/** Finds the largest scale that retains the complete trusted box above the real dynamic wave. */
+internal fun aquaGlassMaximumSafePlacement(
+    sourceW: Int, sourceH: Int,
+    mediaLeft: Float, mediaTop: Float, mediaW: Float, mediaH: Float,
+    subject: com.yujian.ai.ui.imagery.PhotoCropRect?, panel: AquaGlassBox,
+): AquaGlassSafePlacement? {
+    if (sourceW <= 0 || sourceH <= 0 || mediaW <= 0f || mediaH <= 0f ||
+        panel.width <= 0f || subject == null
+    ) return null
+    val cover = maxOf(mediaW / sourceW, mediaH / sourceH)
+    aquaGlassPlacementAtScale(sourceW, sourceH, mediaLeft, mediaTop, mediaW, mediaH,
+        subject, panel, cover)?.let { return it }
+    // Feasibility is monotonic in scale: shrinking a placement about its subject keeps the box in
+    // the media window and above the wave. Binary search therefore returns the largest safe image
+    // scale instead of stopping at a hand-picked minimum or a coarse scale ladder.
+    var low = 0f
+    var high = cover
+    var best: AquaGlassSafePlacement? = null
+    repeat(28) {
+        val mid = (low + high) / 2f
+        val candidate = aquaGlassPlacementAtScale(
+            sourceW, sourceH, mediaLeft, mediaTop, mediaW, mediaH, subject, panel, mid,
+        )
+        if (candidate != null) {
+            low = mid
+            best = candidate
+        } else {
+            high = mid
+        }
+    }
+    return best
+}
+
 internal data class AquaGlassPhotoDecision(
     val mode: AquaGlassPhotoMode,
     /** Data.md metric against the complete rounded card silhouette. */
@@ -49,8 +145,8 @@ internal data class AquaGlassPhotoDecision(
      */
     val panelOcclusion: Float?,
     /**
-     * Post-composition expected occlusion after translate/scale avoidance. Null when no trusted
-     * box. The pre-composition [panelOcclusion] remains available as the raw gate input.
+     * Expected occlusion after the maximum-safe transform when one exists. If geometry cannot
+     * produce a safe placement, this remains the raw pre-composition [panelOcclusion].
      */
     val panelOcclusionAfterAvoidance: Float? = panelOcclusion,
     val plan: FishPhotoCropPlan?,
@@ -173,24 +269,16 @@ internal fun decideAquaGlassPhoto(
         else -> plan.fallbackReason.name
     }
 
-    // P0-02: a rejected fill must not inherit the planner's fill crop window (that is how a fish
-    // stayed truncated after the veto). On every non-fill path the crop is reset to the complete
-    // EXIF-oriented source and the panel-avoidance solver translates first, scales only if needed.
+    // A rejected fill must not inherit the planner's fill crop window (that is how a fish stayed
+    // truncated after the veto). On every non-fill path the crop resets to the complete
+    // EXIF-oriented source, then the maximum-safe solver translates and scales the full image.
     val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
-    val avoidance = if (fillAccepted) {
-        AquaGlassContainAvoidance.Identity
-    } else {
-        aquaGlassContainAvoidance(
-            mediaLeftDp = photoInsetDp,
-            mediaTopDp = photoInsetDp,
-            mediaWidthDp = mediaW,
-            mediaHeightDp = mediaH,
-            sourceWidthPx = sourceWidthPx,
-            sourceHeightPx = sourceHeightPx,
-            subjectBoxPx = plan.orientedBoundingBox?.takeIf { hasTrustedSubject },
-            panelRectCardDp = panelRectCardDp,
+    val candidate = if (!fillAccepted && hasTrustedSubject) {
+        aquaGlassMaximumSafePlacement(
+            sourceWidthPx, sourceHeightPx, photoInsetDp, photoInsetDp,
+            mediaW, mediaH, plan.orientedBoundingBox, panelRectCardDp,
         )
-    }
+    } else null
 
     val fillCrop = if (fillAccepted) plan.cropRect else null
     val cropW = fillCrop?.width?.takeIf { it > 0f } ?: sourceWidthPx.toFloat()
@@ -198,7 +286,7 @@ internal fun decideAquaGlassPhoto(
     val baseScaleDpPerPx = if (fillAccepted && fillCrop != null) {
         maxOf(mediaW / cropW, mediaH / cropH)
     } else {
-        minOf(mediaW / sourceWidthPx.toFloat(), mediaH / sourceHeightPx.toFloat())
+        candidate?.scale ?: minOf(mediaW / sourceWidthPx.toFloat(), mediaH / sourceHeightPx.toFloat())
     }
     val renderPlan = AquaGlassRenderPlan(
         sourceKey = "src:${sourceWidthPx}x$sourceHeightPx",
@@ -223,9 +311,9 @@ internal fun decideAquaGlassPhoto(
         cropHeightPx = cropH,
         fillMode = mode.name,
         scale = baseScaleDpPerPx,
-        offsetXDp = avoidance.offsetXDp,
-        offsetYDp = avoidance.offsetYDp,
-        fitScaleFactor = avoidance.scaleFactor,
+        offsetXDp = candidate?.offsetX ?: 0f,
+        offsetYDp = candidate?.offsetY ?: 0f,
+        fitScaleFactor = 1f,
         photoInsetDp = photoInsetDp,
         density = 0f,
         panelLeftDp = panelRectCardDp.left,
@@ -233,10 +321,10 @@ internal fun decideAquaGlassPhoto(
         panelWidthDp = panelRectCardDp.width,
         panelHeightDp = panelRectCardDp.height,
         assetVersion = AquaGlassReference.FROZEN_PACK_SHA256,
-        reason = reason + if (!fillAccepted && avoidance.engaged) {
-            "|AVOID:${if (avoidance.scaledToFit) "SCALE" else "TRANSLATE"}"
-        } else {
-            ""
+        reason = reason + when {
+            candidate != null -> "|MAX_SAFE_AREA"
+            !fillAccepted && hasTrustedSubject -> "|MAX_SAFE_UNAVAILABLE_FIT"
+            else -> ""
         },
     )
     return AquaGlassPhotoDecision(
@@ -245,7 +333,7 @@ internal fun decideAquaGlassPhoto(
         coverageMedia = mediaFit,
         subjectRetention = retention,
         panelOcclusion = occlusion,
-        panelOcclusionAfterAvoidance = avoidance.occlusionAfter ?: occlusion,
+        panelOcclusionAfterAvoidance = if (candidate != null) 0f else occlusion,
         plan = plan,
         reason = reason,
         renderPlan = renderPlan,
@@ -374,167 +462,6 @@ internal fun panelOcclusionShare(
     val area = (subjectRight - subjectLeft) * (subjectBottom - subjectTop)
     if (area <= 0f) return null
     return ((overlapW * overlapH) / area).coerceIn(0f, 1f)
-}
-
-/**
- * The master's *clear* photo annotation (y 652..1193 inside a 641..1385 card) is the area that is
- * not covered by the wave panel; the photo itself runs underneath the panel. Kept as telemetry so
- * the report can state both readings instead of silently redefining the contract.
- */
-internal const val HERO_CLEAR_PHOTO_TOP_PX = 652f
-internal const val HERO_CLEAR_PHOTO_BOTTOM_PX = 1193f
-
-/**
- * R3 FINAL FIX2 P0-02: minimum breathing gap (card dp) between the protected full subject box and
- * the wave panel / media top edge after avoidance.
- */
-internal const val PANEL_SUBJECT_GAP_DP = 6f
-
-/** Avoidance may not shrink a photo to a stamp just to satisfy an extreme annotation. */
-internal const val AVOIDANCE_MIN_SCALE_FACTOR = 0.45f
-
-/**
- * Result of the FIT-path composition solver. The executor centres the (full-source, contained)
- * photo and then applies [offsetXDp]/[offsetYDp] and [scaleFactor]; no second crop is inferred.
- */
-internal data class AquaGlassContainAvoidance(
-    val scaleFactor: Float,
-    val offsetXDp: Float,
-    val offsetYDp: Float,
-    val scaledToFit: Boolean,
-    val engaged: Boolean,
-    /** Residual share of the full subject box under the panel after the transform; null = no box. */
-    val occlusionAfter: Float?,
-) {
-    companion object {
-        val Identity = AquaGlassContainAvoidance(
-            scaleFactor = 1f,
-            offsetXDp = 0f,
-            offsetYDp = 0f,
-            scaledToFit = false,
-            engaged = false,
-            occlusionAfter = null,
-        )
-    }
-}
-
-/**
- * Translate-first / scale-second panel avoidance for a contained (non-filled) photo.
- *
- * Coordinates are unified: [subjectBoxPx] is the EXIF-oriented, planner-space subject rect in
- * source pixels (the same space as the crop and [panelOcclusionShare]); media and panel rects are
- * card-local dp. The base transform is the ordinary uniform contain fit, exactly matching the
- * executor. Only when an upward translation cannot clear the panel without pushing the subject's
- * head out of the media viewport is an extra uniform scale applied. Blur extension remains the
- * backdrop treatment in the executor; this solver never crops.
- */
-internal fun aquaGlassContainAvoidance(
-    mediaLeftDp: Float,
-    mediaTopDp: Float,
-    mediaWidthDp: Float,
-    mediaHeightDp: Float,
-    sourceWidthPx: Int,
-    sourceHeightPx: Int,
-    subjectBoxPx: com.yujian.ai.ui.imagery.PhotoCropRect?,
-    panelRectCardDp: AquaGlassBox,
-    gapDp: Float = PANEL_SUBJECT_GAP_DP,
-): AquaGlassContainAvoidance {
-    if (mediaWidthDp <= 0f || mediaHeightDp <= 0f || sourceWidthPx <= 0 || sourceHeightPx <= 0) {
-        return AquaGlassContainAvoidance.Identity
-    }
-    val s0 = minOf(
-        mediaWidthDp / sourceWidthPx.toFloat(),
-        mediaHeightDp / sourceHeightPx.toFloat(),
-    )
-    val basePhotoW = sourceWidthPx * s0
-    val basePhotoH = sourceHeightPx * s0
-    val baseLeft = mediaLeftDp + (mediaWidthDp - basePhotoW) / 2f
-    val baseTop = mediaTopDp + (mediaHeightDp - basePhotoH) / 2f
-
-    if (subjectBoxPx == null || subjectBoxPx.width <= 0f || subjectBoxPx.height <= 0f) {
-        return AquaGlassContainAvoidance.Identity
-    }
-    val subjLeft0 = baseLeft + subjectBoxPx.left * s0
-    val subjTop0 = baseTop + subjectBoxPx.top * s0
-    val subjRight0 = baseLeft + subjectBoxPx.right * s0
-    val subjBottom0 = baseTop + subjectBoxPx.bottom * s0
-
-    // The bottom wave panel only matters where it horizontally overlaps the subject.
-    val horizontalOverlap = minOf(subjRight0, panelRectCardDp.right) -
-        maxOf(subjLeft0, panelRectCardDp.left)
-    if (horizontalOverlap <= 0f || subjBottom0 <= panelRectCardDp.top - gapDp) {
-        return AquaGlassContainAvoidance(
-            scaleFactor = 1f,
-            offsetXDp = 0f,
-            offsetYDp = 0f,
-            scaledToFit = false,
-            engaged = false,
-            occlusionAfter = 0f,
-        )
-    }
-
-    val topLimit = mediaTopDp + gapDp
-    val panelLimitBottom = panelRectCardDp.top - gapDp
-    val overlapDp = subjBottom0 - panelLimitBottom
-
-    // Step 1 — translate up as far as the subject top remaining inside the media viewport allows.
-    val maxUpTranslation = (subjTop0 - topLimit).coerceAtLeast(0f)
-    val translation = minOf(overlapDp, maxUpTranslation)
-    val residualOverlap = overlapDp - translation
-
-    // Step 2 — only if translation cannot solve it, shrink uniformly so the whole subject fits the
-    // clear band between the media top and the wave panel.
-    var factor = 1f
-    var scaled = false
-    if (residualOverlap > 0.5f) {
-        val clearHeight = (panelLimitBottom - topLimit).coerceAtLeast(1f)
-        val clearWidth = (mediaWidthDp - 2f * gapDp).coerceAtLeast(1f)
-        val heightFactor = clearHeight / (subjectBoxPx.height * s0)
-        val widthFactor = clearWidth / (subjectBoxPx.width * s0)
-        factor = minOf(1f, heightFactor, widthFactor)
-            .coerceAtLeast(AVOIDANCE_MIN_SCALE_FACTOR)
-        scaled = factor < 0.999f
-    }
-
-    val scaledPhotoH = basePhotoH * factor
-    val centeredTopAtFactor = mediaTopDp + (mediaHeightDp - scaledPhotoH) / 2f
-    val desiredPhotoTop = if (scaled) {
-        // Prefer resting the subject just above the panel; clamp so its head stays in view.
-        val subjectBottomFromPhotoTop = subjectBoxPx.bottom * s0 * factor
-        val subjectTopFromPhotoTop = subjectBoxPx.top * s0 * factor
-        val bottomAligned = panelLimitBottom - subjectBottomFromPhotoTop
-        val topClamped = topLimit - subjectTopFromPhotoTop
-        maxOf(bottomAligned, topClamped)
-    } else {
-        baseTop - translation
-    }
-    val offsetYDp = desiredPhotoTop - centeredTopAtFactor
-
-    // Residual occlusion under the final transform (uniform scale keeps source-relative geometry).
-    val finalPhotoLeft = mediaLeftDp + (mediaWidthDp - basePhotoW * factor) / 2f
-    val finalSubjLeft = finalPhotoLeft + subjectBoxPx.left * s0 * factor
-    val finalSubjTop = desiredPhotoTop + subjectBoxPx.top * s0 * factor
-    val finalSubjRight = finalPhotoLeft + subjectBoxPx.right * s0 * factor
-    val finalSubjBottom = desiredPhotoTop + subjectBoxPx.bottom * s0 * factor
-    val overlapW = minOf(finalSubjRight, panelRectCardDp.right) -
-        maxOf(finalSubjLeft, panelRectCardDp.left)
-    val overlapH = minOf(finalSubjBottom, panelRectCardDp.bottom) -
-        maxOf(finalSubjTop, panelRectCardDp.top)
-    val subjectArea = (finalSubjRight - finalSubjLeft) * (finalSubjBottom - finalSubjTop)
-    val occlusionAfter = if (overlapW <= 0f || overlapH <= 0f || subjectArea <= 0f) {
-        0f
-    } else {
-        ((overlapW * overlapH) / subjectArea).coerceIn(0f, 1f)
-    }
-
-    return AquaGlassContainAvoidance(
-        scaleFactor = factor,
-        offsetXDp = 0f,
-        offsetYDp = offsetYDp,
-        scaledToFit = scaled,
-        engaged = scaled || kotlin.math.abs(offsetYDp) > 0.5f,
-        occlusionAfter = occlusionAfter,
-    )
 }
 
 /**

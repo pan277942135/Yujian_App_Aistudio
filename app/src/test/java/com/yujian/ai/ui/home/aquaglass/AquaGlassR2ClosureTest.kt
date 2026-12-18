@@ -205,9 +205,9 @@ class AquaGlassR2ClosureTest {
         assertFalse("legacy 0.6 heuristic must stay removed: no declaration", source.contains("const val SUBJECT_CORE_FRACTION"))
         assertTrue("only a comment may mention it", !source.contains("SUBJECT_CORE_FRACTION = 0.6f"))
         // R3 FINAL FIX2 P0-02: the 20% tip-inset marker is also gone; the complete box is judged and
-        // the translate/scale avoidance solver is the replacement.
+        // the maximum-safe placement solver is the replacement.
         assertFalse(source.contains("KEY_PART_TIP_INSET_FRACTION"))
-        assertTrue(source.contains("aquaGlassContainAvoidance"))
+        assertTrue(source.contains("aquaGlassMaximumSafePlacement"))
     }
 
     // ---- R2-09: store contract -----------------------------------------------------
