@@ -8,6 +8,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import org.json.JSONObject
 
@@ -69,7 +71,7 @@ internal object OrbGlyphMaskDiskCache {
             val aspect: Float
             val strokeWidth: Float
             val coverage: String
-            val storedIdentity: String
+            val storedPayload: String
             DataInputStream(binFile.inputStream().buffered()).use { input ->
                 val magic = ByteArray(4)
                 input.readFully(magic)
@@ -83,7 +85,7 @@ internal object OrbGlyphMaskDiskCache {
                 stroke = input.readInt().let { size -> if (size < 0) null else input.readBytesChecked(size) }
                 skeleton = input.readFloatsChecked()
                 fill = input.readFloatsChecked()
-                storedIdentity = String(input.readBytesChecked(), Charsets.UTF_8)
+                storedPayload = String(input.readBytesChecked(), Charsets.UTF_8)
             }
             require(alpha.size == width * height && sdf.size == width * height) { "DISK_CACHE_PIXEL_SIZE_INVALID" }
             val bitmap = BitmapFactory.decodeFile(pngFile.absolutePath)
@@ -118,12 +120,15 @@ internal object OrbGlyphMaskDiskCache {
                     (0 until array.length()).map { array.getString(it) }.toSet()
                 } ?: emptySet(),
             )
-            val actualIdentity = mask.identitySha256()
-            if (actualIdentity != storedIdentity) {
+            // Validate against the payload we control, not the decoded bitmap bytes: PNG is a
+            // premultiplied-ARGB round trip, so `copyPixelsToBuffer` is not guaranteed bit-identical
+            // after encode+decode. The alpha/SDF/sample arrays are the authoritative glyph geometry.
+            val actualPayload = payloadSha256(mask)
+            if (actualPayload != storedPayload) {
                 mask.recycle()
                 binFile.delete()
                 pngFile.delete()
-                return LoadResult(null, "DISK_CACHE_IDENTITY_MISMATCH")
+                return LoadResult(null, "DISK_CACHE_PAYLOAD_MISMATCH")
             }
             LoadResult(mask, "DISK_CACHE_HIT", (System.nanoTime() - started) / 1_000_000.0)
         }.getOrElse { error ->
@@ -138,12 +143,12 @@ internal object OrbGlyphMaskDiskCache {
         if (mask.bitmap.isRecycled) return false
         return runCatching {
             directory.mkdirs()
-            val identity = mask.identitySha256()
+            val payload = payloadSha256(mask)
             val binTmp = File(directory, "$key.bin.tmp")
             val pngTmp = File(directory, "$key.png.tmp")
             val meta = JSONObject()
                 .put("schemaVersion", SCHEMA_VERSION)
-                .put("identitySha256", identity)
+                .put("payloadSha256", payload)
                 .put("width", mask.width)
                 .put("height", mask.height)
                 .put("boundsLeft", mask.glyphBounds.left)
@@ -174,7 +179,7 @@ internal object OrbGlyphMaskDiskCache {
                 }
                 output.writeFloats(mask.glyphSkeletonSamples)
                 output.writeFloats(mask.glyphFillSamples)
-                output.writeBytesChecked(identity.toByteArray(Charsets.UTF_8))
+                output.writeBytesChecked(payload.toByteArray(Charsets.UTF_8))
             }
             pngTmp.outputStream().buffered().use { stream ->
                 check(mask.bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "DISK_CACHE_PNG_ENCODE_FAILED" }
@@ -206,6 +211,55 @@ internal object OrbGlyphMaskDiskCache {
             file.delete()
             File(directory, "$key.png").delete()
         }
+    }
+
+    /**
+     * Checksum over the glyph payload the cache actually owns: dimensions, alpha coverage, SDF,
+     * stroke progress, skeleton/fill samples, bbox and font binding.
+     *
+     * The bitmap is deliberately excluded — `Bitmap.compress(PNG)` + decode is a premultiplied-ARGB
+     * round trip, so `copyPixelsToBuffer` is not guaranteed bit-identical. PNG's own CRC plus the
+     * dimension check cover bitmap integrity; the arrays are the authoritative glyph geometry.
+     */
+    internal fun payloadSha256(mask: OrbGlyphTextMaskFactory.GlyphMask): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun putInt(value: Int) = digest.update(ByteBuffer.allocate(4).putInt(value).array())
+        fun putBytes(value: ByteArray) {
+            putInt(value.size)
+            digest.update(value)
+        }
+        fun putFloats(values: FloatArray) {
+            val buffer = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+            values.forEach { buffer.putFloat(it) }
+            putBytes(buffer.array())
+        }
+        fun putMap(values: Map<String, String>) {
+            putInt(values.size)
+            values.toSortedMap().forEach { (key, value) ->
+                putBytes(key.toByteArray(Charsets.UTF_8))
+                putBytes(value.toByteArray(Charsets.UTF_8))
+            }
+        }
+        putBytes("orb-glyph-mask-payload/1".toByteArray(Charsets.UTF_8))
+        putInt(mask.width)
+        putInt(mask.height)
+        putInt(mask.glyphBounds.left)
+        putInt(mask.glyphBounds.top)
+        putInt(mask.glyphBounds.right)
+        putInt(mask.glyphBounds.bottom)
+        putInt(mask.aspectRatio.toRawBits())
+        putInt(mask.glyphStrokeWidth.toRawBits())
+        putBytes(mask.glyphCoverageStatus.toByteArray(Charsets.UTF_8))
+        putBytes(mask.glyphAlphaMask)
+        putBytes(mask.glyphSdf)
+        val stroke = mask.glyphStrokeProgress
+        if (stroke == null) putInt(-1) else putBytes(stroke)
+        putFloats(mask.glyphSkeletonSamples)
+        putFloats(mask.glyphFillSamples)
+        putMap(mask.glyphFontMapping)
+        putMap(mask.glyphFontSha256)
+        putMap(mask.glyphCodepoints)
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun JSONObject.toStringMap(): Map<String, String> =
@@ -246,7 +300,7 @@ internal object OrbGlyphMaskDiskCache {
         DataOutputStream(buffer).use { output ->
             output.write(MAGIC.toByteArray(Charsets.US_ASCII))
             output.writeInt(SCHEMA_VERSION)
-            output.writeBytesChecked(JSONObject().put("identitySha256", mask.identitySha256()).toString().toByteArray())
+            output.writeBytesChecked(JSONObject().put("payloadSha256", payloadSha256(mask)).toString().toByteArray())
             output.writeInt(mask.width)
             output.writeInt(mask.height)
             output.writeBytesChecked(mask.glyphAlphaMask)
@@ -254,7 +308,7 @@ internal object OrbGlyphMaskDiskCache {
             output.writeInt(-1)
             output.writeFloats(mask.glyphSkeletonSamples)
             output.writeFloats(mask.glyphFillSamples)
-            output.writeBytesChecked(mask.identitySha256().toByteArray(Charsets.UTF_8))
+            output.writeBytesChecked(payloadSha256(mask).toByteArray(Charsets.UTF_8))
         }
         return buffer.toByteArray()
     }
