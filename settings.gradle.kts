@@ -1,12 +1,6 @@
 pluginManagement {
     repositories {
-        google {
-            content {
-                includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
-                includeGroupByRegex("androidx.*")
-            }
-        }
+        google()
         mavenCentral()
         gradlePluginPortal()
     }
@@ -20,6 +14,15 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "YujianAI"
-include(":app")
-include(":application-core")
+rootProject.name = "Yujian"
+include(
+    ":recognition-domain",
+    ":recognition-runtime",
+    ":waterlight-renderer",
+    ":application-core",
+    ":recognition-ui",
+    ":recognition-result-components",
+    ":recognition-result-ui",
+    ":magictouch-runtime",
+    ":app",
+)

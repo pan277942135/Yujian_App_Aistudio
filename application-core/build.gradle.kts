@@ -54,6 +54,7 @@ android {
 }
 
 dependencies {
+    api(project(":recognition-domain"))
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     // P1-02 A/B hook: production default stays 1.29.0. Build the 1.31.1 candidate with

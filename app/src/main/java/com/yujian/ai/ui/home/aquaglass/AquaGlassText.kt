@@ -35,8 +35,8 @@ import kotlin.math.roundToInt
  * never fall back to the system default silently.
  */
 internal val AquaGlassFontFamily = FontFamily(
-    Font(R.font.noto_sans_sc, FontWeight.Normal),
-    Font(R.font.noto_sans_sc, FontWeight.Bold),
+    Font(R.font.kf00_noto_sc_regular, FontWeight.Normal),
+    Font(R.font.kf00_noto_sc_bold, FontWeight.Bold),
 )
 
 private val noFontPadding = PlatformTextStyle(includeFontPadding = false)
