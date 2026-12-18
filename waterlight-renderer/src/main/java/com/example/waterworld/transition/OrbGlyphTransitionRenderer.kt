@@ -80,6 +80,13 @@ internal class OrbGlyphTransitionRenderer {
         val readyResourceSummary: JSONObject? = null,
         val attemptErrorCode: String? = null,
         val attemptErrorMessage: String? = null,
+        /** DB R1 FINAL: real shader admission receipt counts for the GLYPH GPU gate. */
+        val shaderProgramCount: Int = 0,
+        val shaderProgramReadyCount: Int = 0,
+        /** DB R1 FINAL: uploaded atlas texture count / curve LUT / stroke geometry proof. */
+        val atlasTextureCount: Int = 0,
+        val curveLutUploaded: Boolean = false,
+        val strokeGeometryPrepared: Int = 0,
     ) {
         val progress: Float get() = (completedCaptureCount.toFloat() / totalCaptureCount.coerceAtLeast(1)).coerceIn(0f, 1f)
     }
@@ -250,6 +257,7 @@ internal class OrbGlyphTransitionRenderer {
     @Volatile private var attemptReadinessErrorMessage: String? = null
     @Volatile private var prewarmIdentity: TransitionPrewarmIdentity? = null
     @Volatile private var uploadedPrewarmIdentity: TransitionPrewarmIdentity? = null
+    @Volatile private var preparedStrokeGeometryCount: Int = 0
     @Volatile private var prewarmErrorCode: String? = null
     @Volatile private var prewarmErrorMessage: String? = null
     private var lastPrewarmNotificationNs = 0L
@@ -583,6 +591,11 @@ internal class OrbGlyphTransitionRenderer {
                 ?.p01ResourceSummary(),
             attemptErrorCode = attemptReadinessErrorCode,
             attemptErrorMessage = attemptReadinessErrorMessage,
+            shaderProgramCount = request?.shaderReadinessReceipts?.size ?: 0,
+            shaderProgramReadyCount = request?.shaderReadinessReceipts?.count { it.isReady } ?: 0,
+            atlasTextureCount = objectDissolveRenderer.uploadedAtlasTextureIds.size,
+            curveLutUploaded = objectDissolveRenderer.hasUploadedCurveLut,
+            strokeGeometryPrepared = preparedStrokeGeometryCount,
         )
     }
 
@@ -720,6 +733,7 @@ internal class OrbGlyphTransitionRenderer {
                         check(preparedStrokes == OrbGlyphVisualExecutionResources.EXPECTED_GLYPH_STROKE_COUNT) {
                             "PREWARM_GLYPH_STROKE_GEOMETRY_COUNT:$preparedStrokes"
                         }
+                        preparedStrokeGeometryCount = preparedStrokes
                         prewarmStages.complete(
                             TransitionPrewarmStageLedger.Stage.GPU_UPLOAD,
                             "atlasTextures=${objectDissolveRenderer.uploadedAtlasTextureIds.size} curveLut=${objectDissolveRenderer.uploadedCurveLutTextureId} strokeGeometry=$preparedStrokes",

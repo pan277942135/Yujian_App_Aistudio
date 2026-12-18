@@ -3,17 +3,20 @@ package com.yujian.ai
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.util.Log
-import com.yujian.ai.diagnostics.StartupCrashReporter
-import com.yujian.ai.ui.designsystem.lakeglass.releaseLakeGlassAssetCache
-import com.yujian.ai.network.DebugHttpTrust
-import com.yujian.ai.magictouch.runtime.MagicTouchRuntimeManager
-import com.yujian.ai.magictouch.runtime.MagicTouchModelReadiness
+import com.example.waterworld.host.ProductionGpuReadiness
+import com.example.waterworld.host.SceneEngineReadiness
+import com.example.waterworld.host.WaterWorldProductionPreloader
 import com.yujian.ai.ai.FishRecognitionPipeline
+import com.yujian.ai.ai.ModelPrewarmLedger
 import com.yujian.ai.ai.startup.EngineGate
 import com.yujian.ai.ai.startup.EngineStartupRegistry
 import com.yujian.ai.ai.startup.StartupGatePhase
-import com.example.waterworld.host.WaterWorldProductionPreloader
-import com.example.waterworld.host.ProductionGpuReadiness
+import com.yujian.ai.diagnostics.StartupCrashReporter
+import com.yujian.ai.diagnostics.StartupMemoryDiagnostics
+import com.yujian.ai.magictouch.runtime.MagicTouchModelReadiness
+import com.yujian.ai.magictouch.runtime.MagicTouchRuntimeManager
+import com.yujian.ai.network.DebugHttpTrust
+import com.yujian.ai.ui.designsystem.lakeglass.releaseLakeGlassAssetCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +28,9 @@ class YujianApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * P0 cold-start readiness single source of truth. GPU/scene gates stay NOT_REQUESTED
-     * until their real GL/state owners report completion; object construction never
-     * flips a gate to READY.
+     * P0 cold-start readiness single source of truth. GPU/scene gates stay QUEUED until
+     * their real GL/state owners report completion; object construction never flips a
+     * gate to READY (P0-01 attempt generations are enforced by the registry itself).
      */
     val engineStartupRegistry = EngineStartupRegistry()
 
@@ -40,6 +43,7 @@ class YujianApplication : Application() {
         super.onCreate()
         DebugHttpTrust.installIfDebug()
         StartupCrashReporter.install(this)
+        StartupMemoryDiagnostics.record("APP_ON_CREATE_BEGIN", "application", generation = 0L)
 
         engineStartupRegistry.begin(
             EngineGate.APP_READY,
@@ -49,27 +53,16 @@ class YujianApplication : Application() {
         magicTouchRuntimeManager = MagicTouchRuntimeManager(this)
         recognitionPipeline = FishRecognitionPipeline(this)
 
-        // P0 supplementary contract §01–02: dispatch every process-owned engine/resource
-        // warm-up immediately and in parallel. Each owner keeps its own single-flight
-        // lock, so a later real recognition never creates a second model instance.
-        beginCpuGate(EngineGate.MAGICTOUCH_READY, "magictouch-runtime")
-        magicTouchRuntimeManager.startPreload()
-        observeMagicTouchReadiness()
-
-        // Detector + Classifier prewarm has its own single-flight job and model mutex;
-        // it must NOT wait for MagicTouch to reach a terminal state (old serial gate).
-        beginCpuGate(EngineGate.DETECTOR_READY, "detector-session")
-        beginCpuGate(EngineGate.CLASSIFIER_READY, "classifier-session")
-        recognitionPipeline.startPrewarm(applicationScope)
-        observePipelineReadiness()
-
-        // Orb/WaterLight/Glyph CPU staging runs on the preloader's bounded daemons;
-        // observe real slot completion instead of assuming object construction is READY.
-        observeWaterWorldCpuReadiness()
-
-        // GPU gates have no EGL context in Application and must be completed by the GL
-        // thread after a real presented frame. Queue them now and bridge the production
-        // GL lifecycle (context generation / loss / recreate) into the registry.
+        // Dispatch every process-owned engine/resource warm-up immediately. Each owner
+        // keeps its own single-flight lock, so a later real recognition never creates a
+        // second model instance. Every gate is QUEUED first; the real owner reports the
+        // LOADING -> READY (or FAILED) transition with measured proof.
+        engineStartupRegistry.queue(EngineGate.MAGICTOUCH_READY, "magictouch-runtime")
+        engineStartupRegistry.queue(EngineGate.DETECTOR_READY, "detector-tflite-ort")
+        engineStartupRegistry.queue(EngineGate.CLASSIFIER_READY, "classifier-tflite-ort")
+        engineStartupRegistry.queue(EngineGate.ORB_CPU_READY, "waterworld-orb-cpu")
+        engineStartupRegistry.queue(EngineGate.WATERLIGHT_CPU_READY, "waterlight-fixed-cpu")
+        engineStartupRegistry.queue(EngineGate.GLYPH_CPU_READY, "glyph-cpu-assets")
         listOf(
             EngineGate.ORB_GPU_READY,
             EngineGate.WATERLIGHT_GPU_READY,
@@ -77,13 +70,24 @@ class YujianApplication : Application() {
         ).forEach { gate ->
             engineStartupRegistry.queue(gate, "waiting-for-production-gl-context")
         }
-        observeWaterWorldGpuReadiness()
+        engineStartupRegistry.queue(EngineGate.SCENE_ENGINE_READY, "waiting-for-production-scene-engine")
 
-        // Orb + WaterLight + Glyph CPU staging runs on the preloader's bounded daemons.
-        beginCpuGate(EngineGate.ORB_CPU_READY, "waterworld-orb-cpu")
-        beginCpuGate(EngineGate.WATERLIGHT_CPU_READY, "waterlight-fixed-cpu")
-        beginCpuGate(EngineGate.GLYPH_CPU_READY, "glyph-cpu-assets")
+        magicTouchRuntimeManager.startPreload()
+        observeMagicTouchReadiness()
+
+        recognitionPipeline.startPrewarm(applicationScope)
+        observePipelineReadiness()
+
+        // Orb/WaterLight/Glyph CPU staging runs on the preloader's bounded daemons;
+        // observe real slot completion instead of assuming object construction is READY.
+        observeWaterWorldCpuReadiness()
+
         WaterWorldProductionPreloader.startPreload(this)
+
+        // GPU gates and the scene engine are completed only by their real GL / scene
+        // owners through StateFlow snapshots (P1-03: no permanent 250 ms polling).
+        observeWaterWorldGpuReadiness()
+        observeSceneEngineReadiness()
 
         engineStartupRegistry.succeed(
             EngineGate.APP_READY,
@@ -93,6 +97,7 @@ class YujianApplication : Application() {
                 "mainThreadBlockingWork" to "dispatch-only",
             ),
         )
+        StartupMemoryDiagnostics.record("APP_ON_CREATE_DISPATCHED", "application", generation = 0L)
         logStartup("application onCreate dispatched all CPU/model preloads")
     }
 
@@ -100,9 +105,9 @@ class YujianApplication : Application() {
         packageManager.getPackageInfo(packageName, 0).versionName
     }.getOrNull() ?: "unknown"
 
-    private fun beginCpuGate(gate: EngineGate, version: String) {
-        // begin is single-flight and returns false if already active/ready.
-        engineStartupRegistry.begin(gate, version)
+    /** Called once by the production Compose host after it validated the scene controller. */
+    fun onSceneControllerValidated(stageCount: Int, totalMinimumVisibleMs: Long) {
+        logStartup("scene controller validated stages=$stageCount totalMinVisibleMs=$totalMinimumVisibleMs")
     }
 
     private fun observeMagicTouchReadiness() {
@@ -120,6 +125,11 @@ class YujianApplication : Application() {
                                 put("state", snapshot.state.name)
                             },
                         )
+                        StartupMemoryDiagnostics.record(
+                            "MAGICTOUCH_READY_AFTER",
+                            "magictouch",
+                            snapshot.runtimeGeneration.toLong(),
+                        )
                         logStartup("MagicTouch warm ready")
                     }
                     MagicTouchModelReadiness.FAILED -> {
@@ -131,15 +141,30 @@ class YujianApplication : Application() {
                         logStartup("MagicTouch failed: ${snapshot.error}")
                     }
                     MagicTouchModelReadiness.RELEASED -> {
-                        engineStartupRegistry.degrade(
+                        // P1-04: READY -> RELEASED must really degrade the gate; the old
+                        // degrade() call refused to leave READY and left a stale READY.
+                        engineStartupRegistry.release(
                             EngineGate.MAGICTOUCH_READY,
                             "RELEASED_UNDER_MEMORY_PRESSURE_OR_SHUTDOWN",
                         )
+                        logStartup("MagicTouch released")
                     }
                     MagicTouchModelReadiness.LOADING,
                     MagicTouchModelReadiness.MODEL_LOADED,
                     MagicTouchModelReadiness.WARMING,
-                    -> beginCpuGate(EngineGate.MAGICTOUCH_READY, snapshot.modelSha256 ?: "magictouch-runtime")
+                    -> {
+                        if (engineStartupRegistry.begin(
+                                EngineGate.MAGICTOUCH_READY,
+                                snapshot.modelSha256 ?: "magictouch-runtime",
+                            )
+                        ) {
+                            StartupMemoryDiagnostics.record(
+                                "MAGICTOUCH_LOAD_BEGIN",
+                                "magictouch",
+                                snapshot.runtimeGeneration.toLong(),
+                            )
+                        }
+                    }
                     MagicTouchModelReadiness.NOT_STARTED,
                     MagicTouchModelReadiness.RELEASING,
                     -> Unit
@@ -148,50 +173,81 @@ class YujianApplication : Application() {
         }
     }
 
+    /**
+     * P1-01 / P1-04: continuous subscription to the per-model prewarm ledger.
+     * QUEUED -> LOADING -> WARM_READY or FAILED / RELEASED are all mapped from the real
+     * ledger state; the observer never exits on a terminal aggregate, so a later
+     * RELEASED -> LOADING retry automatically opens a new registry attempt.
+     */
     private fun observePipelineReadiness() {
         applicationScope.launch {
-            // The pipeline exposes per-model state via a snapshot map rather than a
-            // StateFlow; poll at a bounded cadence only until a terminal aggregate.
-            while (true) {
-                val states = runCatching { recognitionPipeline.modelPrewarmStates() }
-                    .getOrDefault(emptyMap())
-                mapPipelineGate(EngineGate.DETECTOR_READY, states["DETECTOR"])
-                mapPipelineGate(EngineGate.CLASSIFIER_READY, states["CLASSIFIER"])
-
-                val aggregate = recognitionPipeline.prewarmState()
-                if (aggregate in PIPELINE_TERMINAL) {
-                    logStartup("pipeline terminal aggregate=$aggregate")
-                    break
+            recognitionPipeline.modelPrewarmFlow.collect { snapshots ->
+                snapshots.forEach { (model, snapshot) ->
+                    val gate = when (model) {
+                        ModelPrewarmLedger.Model.DETECTOR -> EngineGate.DETECTOR_READY
+                        ModelPrewarmLedger.Model.CLASSIFIER -> EngineGate.CLASSIFIER_READY
+                    }
+                    val version = snapshot.resourceVersion ?: (model.name.lowercase() + "-tflite-ort")
+                    when (snapshot.state) {
+                        FishRecognitionPipeline.PrewarmState.QUEUED -> {
+                            engineStartupRegistry.queue(gate, version)
+                        }
+                        FishRecognitionPipeline.PrewarmState.LOADING -> {
+                            if (engineStartupRegistry.begin(gate, version)) {
+                                StartupMemoryDiagnostics.record(
+                                    "${model.name}_LOAD_BEGIN",
+                                    model.name.lowercase() + "-tflite-ort",
+                                    snapshot.attemptGeneration,
+                                )
+                            }
+                        }
+                        FishRecognitionPipeline.PrewarmState.MODEL_LOADED,
+                        FishRecognitionPipeline.PrewarmState.WARMING,
+                        -> {
+                            engineStartupRegistry.begin(gate, version)
+                        }
+                        FishRecognitionPipeline.PrewarmState.WARM_READY -> {
+                            val accepted = engineStartupRegistry.succeed(
+                                gate,
+                                resourceVersion = version,
+                                proof = buildMap {
+                                    put("prewarmState", "WARM_READY")
+                                    put("source", "FishRecognitionPipeline.modelPrewarmFlow")
+                                    put("attemptGeneration", snapshot.attemptGeneration.toString())
+                                    snapshot.loadStartedAtMs?.let { put("loadStartedAtMs", it.toString()) }
+                                    snapshot.loadCompletedAtMs?.let { put("loadCompletedAtMs", it.toString()) }
+                                    snapshot.warmupStartedAtMs?.let { put("warmupStartedAtMs", it.toString()) }
+                                    snapshot.warmupCompletedAtMs?.let { put("warmupCompletedAtMs", it.toString()) }
+                                    snapshot.durationMs?.let { put("durationMs", it.toString()) }
+                                },
+                            )
+                            if (accepted) {
+                                StartupMemoryDiagnostics.record(
+                                    "${model.name}_WARM_READY_AFTER",
+                                    model.name.lowercase() + "-tflite-ort",
+                                    snapshot.attemptGeneration,
+                                )
+                            }
+                        }
+                        FishRecognitionPipeline.PrewarmState.FAILED -> {
+                            engineStartupRegistry.fail(
+                                gate,
+                                snapshot.failureCode ?: "MODEL_PREWARM_FAILED",
+                                version,
+                            )
+                        }
+                        FishRecognitionPipeline.PrewarmState.RELEASED -> {
+                            engineStartupRegistry.release(
+                                gate,
+                                "RELEASED_UNDER_MEMORY_PRESSURE",
+                            )
+                        }
+                        FishRecognitionPipeline.PrewarmState.NOT_STARTED,
+                        FishRecognitionPipeline.PrewarmState.RELEASING,
+                        -> Unit
+                    }
                 }
-                delay(PIPELINE_POLL_MS)
             }
-        }
-    }
-
-    private fun mapPipelineGate(gate: EngineGate, state: FishRecognitionPipeline.PrewarmState?) {
-        val version = gate.name.lowercase() + "-tflite-ort"
-        when (state) {
-            FishRecognitionPipeline.PrewarmState.WARM_READY ->
-                engineStartupRegistry.succeed(
-                    gate,
-                    resourceVersion = version,
-                    proof = mapOf(
-                        "prewarmState" to "WARM_READY",
-                        "source" to "FishRecognitionPipeline.modelPrewarmStates",
-                    ),
-                )
-            FishRecognitionPipeline.PrewarmState.FAILED ->
-                engineStartupRegistry.fail(gate, "MODEL_PREWARM_FAILED", version)
-            FishRecognitionPipeline.PrewarmState.RELEASED ->
-                engineStartupRegistry.degrade(gate, "RELEASED_UNDER_MEMORY_PRESSURE")
-            FishRecognitionPipeline.PrewarmState.LOADING,
-            FishRecognitionPipeline.PrewarmState.MODEL_LOADED,
-            FishRecognitionPipeline.PrewarmState.WARMING,
-            -> beginCpuGate(gate, version)
-            FishRecognitionPipeline.PrewarmState.NOT_STARTED,
-            FishRecognitionPipeline.PrewarmState.RELEASING,
-            null,
-            -> Unit
         }
     }
 
@@ -202,6 +258,7 @@ class YujianApplication : Application() {
                 WaterWorldProductionPreloader.WATERLIGHT_CPU_STAGE to EngineGate.WATERLIGHT_CPU_READY,
                 WaterWorldProductionPreloader.GLYPH_CPU_STAGE to EngineGate.GLYPH_CPU_READY,
             )
+            val started = HashSet<EngineGate>()
             val settled = HashSet<EngineGate>()
             var polls = 0
             while (settled.size < mapped.size && polls < WATER_CPU_MAX_POLLS) {
@@ -234,6 +291,11 @@ class YujianApplication : Application() {
                             )
                             if (accepted) {
                                 settled.add(gate)
+                                StartupMemoryDiagnostics.record(
+                                    "${stage}_READY_AFTER",
+                                    stage,
+                                    status.attempts.toLong(),
+                                )
                                 logStartup("$stage CPU ready")
                             }
                         }
@@ -246,7 +308,17 @@ class YujianApplication : Application() {
                             settled.add(gate)
                             logStartup("$stage CPU failed: ${status.failure}")
                         }
-                        else -> beginCpuGate(gate, version)
+                        else -> {
+                            if (gate !in started) {
+                                StartupMemoryDiagnostics.record(
+                                    "${stage}_LOAD_BEGIN",
+                                    stage,
+                                    status.attempts.toLong(),
+                                )
+                                started.add(gate)
+                            }
+                            engineStartupRegistry.begin(gate, version)
+                        }
                     }
                 }
 
@@ -258,89 +330,138 @@ class YujianApplication : Application() {
         }
     }
 
+    /**
+     * P1-03: event-driven GPU gate mapping. ProductionGpuReadiness publishes a StateFlow
+     * snapshot on every EGL context / frame / glyph-upload transition; no timer polling.
+     * ORB and WATERLIGHT are proven only by a swapped 11-pass composite frame.
+     * GLYPH is proven only by its own prewarm GPU upload receipt (never by an Orb frame).
+     */
     private fun observeWaterWorldGpuReadiness() {
         applicationScope.launch {
-            // GLYPH_GPU is intentionally not mapped from Orb composite frames: glyph
-            // atlas/runtime upload needs its own GL completion signal and must stay
-            // QUEUED until that owner reports. ORB/WATERLIGHT share the production
-            // WaterWorld GL surface and are proven by a swapped 11-pass frame.
-            val mapped = linkedMapOf(
-                ProductionGpuReadiness.Engine.ORB to EngineGate.ORB_GPU_READY,
-                ProductionGpuReadiness.Engine.WATERLIGHT to EngineGate.WATERLIGHT_GPU_READY,
-            )
-            val lastSignature = HashMap<EngineGate, String>()
-            while (true) {
-                val snapshot = runCatching { ProductionGpuReadiness.snapshot() }
-                    .getOrDefault(emptyMap())
-
-                mapped.forEach { (gpuEngine, gate) ->
-                    val receipt = snapshot[gpuEngine] ?: return@forEach
-                    val signature = "${receipt.state}:${receipt.contextGeneration}:" +
-                        "${receipt.frameSequence}:${receipt.reason}"
-                    if (lastSignature[gate] == signature) return@forEach
-                    lastSignature[gate] = signature
-
+            ProductionGpuReadiness.snapshots.collect { snapshot ->
+                snapshot.forEach { (gpuEngine, receipt) ->
+                    val gate = when (gpuEngine) {
+                        ProductionGpuReadiness.Engine.ORB -> EngineGate.ORB_GPU_READY
+                        ProductionGpuReadiness.Engine.WATERLIGHT -> EngineGate.WATERLIGHT_GPU_READY
+                        ProductionGpuReadiness.Engine.GLYPH -> EngineGate.GLYPH_GPU_READY
+                    }
                     val version = "waterworld-gl-gen-${receipt.contextGeneration}"
                     when (receipt.state) {
                         ProductionGpuReadiness.GpuState.READY -> {
                             val current = engineStartupRegistry.receipt(gate)
+                            val expectedVersion = receipt.resourceVersion ?: version
                             val alreadyForGeneration = current.phase == StartupGatePhase.READY &&
-                                current.proof["gpuContextGeneration"] ==
-                                receipt.contextGeneration.toString()
+                                current.resourceVersion == expectedVersion &&
+                                current.proof["gpuContextGeneration"] == receipt.contextGeneration.toString()
                             if (!alreadyForGeneration) {
-                                // begin is single-flight; from QUEUED/DEGRADED it opens a
-                                // new attempt, then succeed requires real frame proof.
-                                engineStartupRegistry.begin(gate, version)
+                                engineStartupRegistry.queue(gate, expectedVersion)
+                                engineStartupRegistry.begin(gate, expectedVersion)
                                 val accepted = engineStartupRegistry.succeed(
                                     gate,
-                                    resourceVersion = receipt.glRenderer?.takeIf { it.isNotBlank() }
-                                        ?: version,
+                                    resourceVersion = expectedVersion,
                                     proof = receipt.proof + mapOf(
                                         "gpuContextGeneration" to receipt.contextGeneration.toString(),
+                                        "glThreadId" to receipt.glThreadId.toString(),
                                         "glThreadConfined" to "true",
-                                        "presentationProof" to
-                                            "EGL_SWAP_BUFFERS_AFTER_11_PASS_GRAPH",
+                                        "eglLifecycleEvent" to (receipt.lifecycleEvent ?: "unreported"),
+                                        "engine" to gpuEngine.name,
                                     ),
                                 )
                                 if (accepted) {
+                                    StartupMemoryDiagnostics.record(
+                                        "${gate.contractName}_READY",
+                                        gpuEngine.name,
+                                        receipt.contextGeneration,
+                                    )
                                     logStartup(
-                                        "${gate.contractName} READY " +
-                                            "gen=${receipt.contextGeneration} " +
+                                        "${gate.contractName} READY gen=${receipt.contextGeneration} " +
                                             "frame=${receipt.frameSequence}",
                                     )
                                 }
                             }
                         }
-
                         ProductionGpuReadiness.GpuState.LOST -> {
                             val current = engineStartupRegistry.receipt(gate)
                             if (current.phase == StartupGatePhase.READY ||
                                 current.phase == StartupGatePhase.LOADING ||
                                 current.phase == StartupGatePhase.QUEUED
                             ) {
-                                engineStartupRegistry.invalidate(
+                                engineStartupRegistry.release(
                                     gate,
                                     receipt.reason ?: "EGL_CONTEXT_LOST",
                                 )
                                 logStartup("${gate.contractName} invalidated: ${receipt.reason}")
                             }
                         }
-
                         ProductionGpuReadiness.GpuState.NO_CONTEXT -> {
-                            if (receipt.contextGeneration > 0L) {
-                                engineStartupRegistry.begin(gate, version)
+                            // A new EGL generation resets the receipt; the gate must go back
+                            // to QUEUED until the new context uploads/presents its proof.
+                            val current = engineStartupRegistry.receipt(gate)
+                            if (current.phase == StartupGatePhase.READY || current.phase == StartupGatePhase.LOADING) {
+                                engineStartupRegistry.release(gate, "EGL_CONTEXT_RECREATED_AWAITING_PROOF")
                             }
                         }
-
                         ProductionGpuReadiness.GpuState.REJECTED -> {
-                            logStartup(
-                                "${gate.contractName} GPU receipt rejected: ${receipt.reason}",
-                            )
+                            logStartup("${gate.contractName} GPU receipt rejected: ${receipt.reason}")
                         }
                     }
                 }
+            }
+        }
+    }
 
-                delay(GPU_POLL_MS)
+    /**
+     * P0-02: SCENE_ENGINE_READY is mapped only from the production SceneEngineReadiness
+     * snapshot (validated 13-stage controller + renderer scene binding in the same EGL
+     * context generation). A lost context invalidates the gate; recovery needs a new
+     * renderer binding on the new generation.
+     */
+    private fun observeSceneEngineReadiness() {
+        applicationScope.launch {
+            SceneEngineReadiness.snapshots.collect { snapshot ->
+                val gate = EngineGate.SCENE_ENGINE_READY
+                val version = "scene-engine-gl-gen-${snapshot.glContextGeneration}"
+                if (snapshot.ready) {
+                    val current = engineStartupRegistry.receipt(gate)
+                    val alreadyReady = current.phase == StartupGatePhase.READY &&
+                        current.proof["glContextGeneration"] == snapshot.glContextGeneration.toString() &&
+                        current.proof["sceneGeneration"] == snapshot.sceneGeneration.toString()
+                    if (!alreadyReady) {
+                        engineStartupRegistry.queue(gate, version)
+                        engineStartupRegistry.begin(gate, version)
+                        val accepted = engineStartupRegistry.succeed(
+                            gate,
+                            resourceVersion = version,
+                            proof = mapOf(
+                                "stageCount" to snapshot.stageCount.toString(),
+                                "totalMinimumVisibleMs" to snapshot.totalMinimumVisibleMs.toString(),
+                                "gatePolicyStageCount" to snapshot.gatePolicyStageCount.toString(),
+                                "stageOutcomeEntries" to snapshot.stageOutcomeEntries.toString(),
+                                "controllerClass" to (snapshot.controllerClass ?: "unreported"),
+                                "controllerGeneration" to snapshot.controllerGeneration.toString(),
+                                "renderPassCount" to snapshot.renderPassCount.toString(),
+                                "fishObjectCount" to snapshot.fishObjectCount.toString(),
+                                "residentGroupCount" to snapshot.residentGroupCount.toString(),
+                                "sceneBindingCount" to snapshot.sceneBindingCount.toString(),
+                                "sceneGeneration" to snapshot.sceneGeneration.toString(),
+                                "glContextGeneration" to snapshot.glContextGeneration.toString(),
+                                "glThreadId" to snapshot.glThreadId.toString(),
+                                "glyphResourceVersion" to (snapshot.glyphResourceVersion ?: "unreported"),
+                                "source" to "SceneEngineReadiness",
+                            ),
+                        )
+                        if (accepted) logStartup("SCENE_ENGINE_READY gen=${snapshot.glContextGeneration}")
+                    }
+                } else {
+                    val current = engineStartupRegistry.receipt(gate)
+                    if (current.phase == StartupGatePhase.READY || current.phase == StartupGatePhase.LOADING) {
+                        engineStartupRegistry.release(
+                            gate,
+                            snapshot.lastRejection ?: "SCENE_ENGINE_NOT_READY",
+                        )
+                        logStartup("SCENE_ENGINE_READY released: ${snapshot.lastRejection}")
+                    }
+                }
             }
         }
     }
@@ -357,9 +478,11 @@ class YujianApplication : Application() {
             com.yujian.ai.ui.home.aquaglass.AquaGlassFrozenStore.releaseForLowMemory()
         }
         if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE && ::magicTouchRuntimeManager.isInitialized) {
+            StartupMemoryDiagnostics.record("LOW_MEMORY_RELEASE_BEGIN", "trim_level_$level", level.toLong())
             applicationScope.launch {
                 magicTouchRuntimeManager.releaseBestEffort()
                 if (::recognitionPipeline.isInitialized) recognitionPipeline.releaseForMemoryPressure()
+                StartupMemoryDiagnostics.record("LOW_MEMORY_RELEASE_END", "trim_level_$level", level.toLong())
             }
         }
     }
@@ -373,16 +496,8 @@ class YujianApplication : Application() {
 
     companion object {
         private const val TAG = "YujianEngineStartup"
-        private const val PIPELINE_POLL_MS = 250L
         private const val WATER_CPU_POLL_MS = 250L
-        private const val GPU_POLL_MS = 250L
-        // Safety cap only; a genuinely hung loader leaves its gate LOADING rather than
-        // being falsely failed. 7200 * 250ms = 30min of one lightweight poll coroutine.
+        // Safety cap only for the bounded CPU staging observer (GPU/scene use StateFlow).
         private const val WATER_CPU_MAX_POLLS = 7200
-        private val PIPELINE_TERMINAL = setOf(
-            FishRecognitionPipeline.PrewarmState.WARM_READY,
-            FishRecognitionPipeline.PrewarmState.FAILED,
-            FishRecognitionPipeline.PrewarmState.RELEASED,
-        )
     }
 }

@@ -36,16 +36,22 @@ data class ProductionRecognitionResult(
 }
 
 class FishRecognitionPipeline(context: Context) : AutoCloseable {
-    /** WARM_READY requires a private inference run; object construction alone is MODEL_LOADED. */
-    enum class PrewarmState { NOT_STARTED, LOADING, MODEL_LOADED, WARMING, WARM_READY, FAILED, RELEASING, RELEASED }
+    /**
+     * WARM_READY requires a private inference run; object construction alone is MODEL_LOADED.
+     * QUEUED (P1-01) means the model was dispatched but its serial load has not started yet
+     * (e.g. Classifier while the Detector is still loading under modelUseMutex).
+     */
+    enum class PrewarmState { NOT_STARTED, QUEUED, LOADING, MODEL_LOADED, WARMING, WARM_READY, FAILED, RELEASING, RELEASED }
 
     private val appContext = context.applicationContext
     @Volatile private var detector = FishDetectorEngine(appContext)
     private val classifierRunMutex = Mutex()
     @Volatile private var classifierSessions = newClassifierSlot()
     private val modelUseMutex = Mutex()
-    private val detectorWarmState = java.util.concurrent.atomic.AtomicReference(PrewarmState.NOT_STARTED)
-    private val classifierWarmState = java.util.concurrent.atomic.AtomicReference(PrewarmState.NOT_STARTED)
+    /** P1-01: per-model honest prewarm ledger (attempt generation + real load/warmup timing). */
+    private val modelLedger = ModelPrewarmLedger()
+    val modelPrewarmFlow: StateFlow<Map<ModelPrewarmLedger.Model, ModelPrewarmLedger.Snapshot>> =
+        modelLedger.snapshots
     private fun newClassifierSlot() = RecognitionTfliteSessionSlot(
         create = { FishRecognitionEngine(appContext) },
         safeToReplace = FishRecognitionEngine::isSafeToReplaceSession,
@@ -65,10 +71,11 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         mutablePrewarmState.value = state
     }
 
-    fun modelPrewarmStates(): Map<String, PrewarmState> = mapOf(
-        "DETECTOR" to detectorWarmState.get(),
-        "CLASSIFIER" to classifierWarmState.get(),
-    )
+    fun modelPrewarmStates(): Map<String, PrewarmState> =
+        modelLedger.snapshotMap().entries.associate { (model, snapshot) -> model.name to snapshot.state }
+
+    fun modelPrewarmSnapshots(): Map<String, ModelPrewarmLedger.Snapshot> =
+        modelLedger.snapshotMap().entries.associate { (model, snapshot) -> model.name to snapshot }
 
     /**
      * Creates the Detector OrtSession and the Classifier TFLite interpreter ahead of the first
@@ -83,11 +90,14 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         if (closed) return@synchronized null
         prewarmScope = scope
         when (prewarmStatus) {
-            PrewarmState.WARM_READY, PrewarmState.LOADING, PrewarmState.MODEL_LOADED, PrewarmState.WARMING -> return@synchronized prewarmJob
+            PrewarmState.WARM_READY, PrewarmState.QUEUED, PrewarmState.LOADING, PrewarmState.MODEL_LOADED, PrewarmState.WARMING -> return@synchronized prewarmJob
             PrewarmState.FAILED -> return@synchronized null
             PrewarmState.NOT_STARTED, PrewarmState.RELEASED, PrewarmState.RELEASING -> Unit
         }
         setPrewarmState(PrewarmState.LOADING)
+        // P1-01: both models are QUEUED at dispatch; each becomes LOADING only when its
+        // own serial load really starts under modelUseMutex (Classifier waits for Detector).
+        modelLedger.dispatch()
         val startedAtMs = android.os.SystemClock.uptimeMillis()
         Log.i(TAG, "PREWARM_START thread=${Thread.currentThread().name}")
         val job = scope.launch(Dispatchers.IO) {
@@ -97,52 +107,63 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
             var wasCancelled = false
             try {
                 modelUseMutex.withLock {
-                    detectorWarmState.set(PrewarmState.LOADING)
+                    modelLedger.beginLoad(ModelPrewarmLedger.Model.DETECTOR)
                     detectorMs = detector.warmUpSession()
                     check(detectorMs >= 0L) { "DETECTOR_MODEL_LOAD_FAILED" }
-                    detectorWarmState.set(PrewarmState.MODEL_LOADED)
+                    modelLedger.loaded(ModelPrewarmLedger.Model.DETECTOR)
                     setPrewarmState(PrewarmState.MODEL_LOADED)
-                    detectorWarmState.set(PrewarmState.WARMING)
+                    modelLedger.beginWarmup(ModelPrewarmLedger.Model.DETECTOR)
                     setPrewarmState(PrewarmState.WARMING)
                     detector.warmUpInference()
-                    detectorWarmState.set(PrewarmState.WARM_READY)
+                    modelLedger.warmed(ModelPrewarmLedger.Model.DETECTOR)
 
-                    classifierWarmState.set(PrewarmState.LOADING)
+                    modelLedger.beginLoad(ModelPrewarmLedger.Model.CLASSIFIER)
                     val classifier = classifierRunMutex.withLock { classifierSessions.current() }
                     classifier.warmUpSession()
-                    classifierWarmState.set(PrewarmState.MODEL_LOADED)
-                    classifierWarmState.set(PrewarmState.WARMING)
+                    modelLedger.loaded(ModelPrewarmLedger.Model.CLASSIFIER)
+                    modelLedger.beginWarmup(ModelPrewarmLedger.Model.CLASSIFIER)
                     classifierMs = classifier.warmUpInference()
-                    classifierWarmState.set(PrewarmState.WARM_READY)
+                    modelLedger.warmed(ModelPrewarmLedger.Model.CLASSIFIER)
                 }
             } catch (cancelled: CancellationException) {
                 wasCancelled = true
                 throw cancelled
             } catch (error: Throwable) {
                 failure = error
+                val detectorState = modelLedger.snapshot(ModelPrewarmLedger.Model.DETECTOR).state
+                if (detectorState != PrewarmState.WARM_READY) {
+                    modelLedger.fail(ModelPrewarmLedger.Model.DETECTOR, failureCodeOf(error))
+                } else {
+                    modelLedger.fail(ModelPrewarmLedger.Model.CLASSIFIER, failureCodeOf(error))
+                }
             } finally {
                 synchronized(prewarmLock) {
                     setPrewarmState(when {
                         closed -> PrewarmState.RELEASED
-                        wasCancelled && detectorWarmState.get() == PrewarmState.WARM_READY &&
-                            classifierWarmState.get() == PrewarmState.WARM_READY -> PrewarmState.WARM_READY
+                        wasCancelled && modelLedger.snapshot(ModelPrewarmLedger.Model.DETECTOR).ready &&
+                            modelLedger.snapshot(ModelPrewarmLedger.Model.CLASSIFIER).ready -> PrewarmState.WARM_READY
                         wasCancelled -> PrewarmState.NOT_STARTED
                         failure == null -> PrewarmState.WARM_READY
                         else -> PrewarmState.FAILED
                     })
                 }
                 val totalMs = android.os.SystemClock.uptimeMillis() - startedAtMs
+                val snapshots = modelLedger.snapshotMap()
                 if (failure == null) {
                     Log.i(
                         TAG,
                         "PREWARM_END status=WARM_READY detector_ms=$detectorMs classifier_ms=$classifierMs " +
-                            "total_ms=$totalMs thread=${Thread.currentThread().name}",
+                            "total_ms=$totalMs thread=${Thread.currentThread().name} " +
+                            "detector=${snapshots[ModelPrewarmLedger.Model.DETECTOR]} " +
+                            "classifier=${snapshots[ModelPrewarmLedger.Model.CLASSIFIER]}",
                     )
                 } else {
                     Log.w(
                         TAG,
-                        "PREWARM_END status=${prewarmStatus.name} detector_state=${detectorWarmState.get()} " +
-                            "classifier_state=${classifierWarmState.get()} detector_ms=$detectorMs classifier_ms=$classifierMs " +
+                        "PREWARM_END status=${prewarmStatus.name} detector_state=" +
+                            "${snapshots[ModelPrewarmLedger.Model.DETECTOR]?.state} " +
+                            "classifier_state=${snapshots[ModelPrewarmLedger.Model.CLASSIFIER]?.state} " +
+                            "detector_ms=$detectorMs classifier_ms=$classifierMs " +
                             "total_ms=$totalMs error=${failure?.message}",
                         failure,
                     )
@@ -408,6 +429,7 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
         if (closed) return
         closed = true
         setPrewarmState(PrewarmState.RELEASED)
+        modelLedger.release()
         prewarmJob?.cancel(CancellationException("RECOGNITION_PIPELINE_CLOSED"))
         detector.close()
         classifierSessions.close()
@@ -426,8 +448,9 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
             classifierRunMutex.withLock { classifierSessions.close() }
             detector = FishDetectorEngine(appContext)
             classifierSessions = newClassifierSlot()
-            detectorWarmState.set(PrewarmState.RELEASED)
-            classifierWarmState.set(PrewarmState.RELEASED)
+            // READY -> RELEASED for both models; Application observers degrade the gates
+            // and the next startPrewarm() opens a brand-new attempt generation (P1-04).
+            modelLedger.release()
             synchronized(prewarmLock) { setPrewarmState(PrewarmState.NOT_STARTED) }
             Log.i(TAG, "MODEL_RELEASE_COMPLETE generation_ready_for_reinitialization=true")
         }
@@ -435,6 +458,11 @@ class FishRecognitionPipeline(context: Context) : AutoCloseable {
 
     private companion object {
         const val TAG = "FishRecognitionPipeline"
+    }
+
+    private fun failureCodeOf(error: Throwable): String {
+        val message = error.message
+        return if (!message.isNullOrBlank()) message.take(96) else error.javaClass.simpleName
     }
 
     private fun validateClassifierReceipts(

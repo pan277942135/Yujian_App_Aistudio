@@ -197,6 +197,29 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             controller.setResultDeliveryMode(
                 com.yujian.ai.ui.waterlight.core.RecognitionResultDeliveryMode.LEGACY_GLYPH_REVEAL,
             )
+            // DB R1 FINAL P0-02: validate the loaded 13-stage production scene contract of
+            // the unique controller and publish the SCENE_ENGINE_READY controller receipt.
+            // Object construction alone is not accepted; the renderer binding is a separate
+            // GL-thread receipt from the production WaterWorld renderer.
+            val stageContract = controller.productionStageContract()
+            if (stageContract.valid) {
+                com.example.waterworld.host.SceneEngineReadiness.onSceneControllerValidated(
+                    stageCount = stageContract.stageCount,
+                    totalMinimumVisibleMs = stageContract.totalMinimumVisibleMs,
+                    gatePolicyStageCount = stageContract.gatePolicyStageCount,
+                    stageOutcomeEntries = stageContract.stageOutcomeEntries,
+                    controllerClass = controller.javaClass.name,
+                )
+                (context as? com.yujian.ai.YujianApplication)?.onSceneControllerValidated(
+                    stageCount = stageContract.stageCount,
+                    totalMinimumVisibleMs = stageContract.totalMinimumVisibleMs,
+                )
+            } else {
+                android.util.Log.w(
+                    "YujianEngineStartup",
+                    "ENGINE_STARTUP scene stage contract rejected: ${stageContract.rejection}",
+                )
+            }
         }
     }
     val pathBindingCommitCoordinator = remember(revealSessionStore) { RecognitionPathBindingCommitCoordinator() }

@@ -233,6 +233,7 @@ private class WaterWorldProductionTextureView(
     @Volatile private var assetsReady = false
     @Volatile private var glyphCpuResourcesReady = false
     @Volatile private var glyphResourcesInstalled = false
+    @Volatile private var glyphGpuReceiptReportedGeneration: Long = -1L
     @Volatile private var glyphRuntimeFailure: String? = null
     @Volatile private var glyphAttemptRuntimeReady = false
     @Volatile private var terminalRenderFailure = false
@@ -677,6 +678,26 @@ private class WaterWorldProductionTextureView(
             check(readiness.renderPassCount == 11) { "WATER_WORLD_RENDER_GRAPH_CONTRACT:${readiness.renderPassCount}" }
             sceneReady = true
             sceneStartedNs = System.nanoTime()
+            val sceneEngineAccepted = SceneEngineReadiness.onRendererSceneBound(
+                sceneGeneration = candidate.diagnosticSceneGeneration,
+                glContextGeneration = glContextGeneration,
+                renderPassCount = readiness.renderPassCount,
+                fishObjectCount = readiness.fishObjectCount,
+                residentGroupCount = readiness.residentGroupCount,
+                sceneBindingCount = staged.scene.bindings.size,
+                glyphResourceVersion = stagedGlyphResources?.resourceVersion,
+                threadId = Thread.currentThread().id,
+            )
+            emit("TAB3_SCENE_ENGINE_RECEIPT", mapOf(
+                "state" to if (sceneEngineAccepted) "SCENE_RENDERER_BOUND" else "SCENE_RENDERER_BIND_REJECTED",
+                "sceneGeneration" to candidate.diagnosticSceneGeneration,
+                "glContextGeneration" to glContextGeneration,
+                "renderPassCount" to readiness.renderPassCount,
+                "fishObjectCount" to readiness.fishObjectCount,
+                "residentGroupCount" to readiness.residentGroupCount,
+                "sceneBindingCount" to staged.scene.bindings.size,
+                "glThreadId" to Thread.currentThread().id,
+            ))
             emit("TAB3_ORB_SCENE_READY", mapOf("state" to "ORB_SCENE_READY", "glContextGeneration" to glContextGeneration))
             emit("TAB3_FISH_MESH_READY", mapOf(
                 "fishObjectCount" to readiness.fishObjectCount,
@@ -1318,6 +1339,66 @@ private class WaterWorldProductionTextureView(
         )
     }
 
+    /**
+     * DB R1 FINAL P0-02 GLYPH_GPU_READY: published only from the GL thread after the Glyph
+     * prewarm really finished its GPU upload (82-source capture → atlas textures uploaded
+     * with hasUploadedAtlas → RG8 curve LUT uploaded → 43 stroke meshes prepared → GL error
+     * clean → prewarm identity committed). Composite Orb frames never complete this gate.
+     */
+    private fun reportGlyphGpuReceiptOnce(prewarm: OrbGlyphTransitionRenderer.PrewarmStatusSnapshot) {
+        if (prewarm.state != "READY") return
+        if (glyphGpuReceiptReportedGeneration == glContextGeneration) return
+        if (prewarm.glContextGeneration != glContextGeneration) return
+        val shaderPrograms = prewarm.shaderProgramCount
+        val shaderReadyCount = prewarm.shaderProgramReadyCount
+        val atlasTextures = prewarm.atlasTextureCount
+        val shaderReady = shaderPrograms > 0 && shaderReadyCount == shaderPrograms
+        val atlasReady = atlasTextures > 0 && prewarm.completedCaptureCount == prewarm.totalCaptureCount
+        val textureReady = prewarm.curveLutUploaded && prewarm.strokeGeometryPrepared > 0
+        if (!shaderReady || !atlasReady || !textureReady) return
+        val resourceVersion = buildString {
+            append("glyph-prewarm:")
+            append(prewarm.prewarmId ?: "unknown")
+            append(':')
+            append(prewarm.snapshotFingerprint ?: "no-snapshot")
+        }
+        val accepted = ProductionGpuReadiness.onGlyphGpuResourcesUploaded(
+            contextGeneration = prewarm.glContextGeneration,
+            glRenderer = glRenderer,
+            resourceVersion = resourceVersion,
+            proof = mapOf(
+                "glyphAtlasReady" to "true",
+                "shaderReady" to "true",
+                "textureUploadReady" to "true",
+                "presentationOrUploadProof" to
+                    "GLYPH_PREWARM_READY_ATLAS_LUT_STROKES_UPLOADED_GL_ERROR_CLEAN",
+                "atlasTextureCount" to atlasTextures.toString(),
+                "shaderProgramReadyCount" to "$shaderReadyCount/$shaderPrograms",
+                "completedCaptureCount" to "${prewarm.completedCaptureCount}/${prewarm.totalCaptureCount}",
+                "curveLutUploaded" to prewarm.curveLutUploaded.toString(),
+                "strokeGeometryPrepared" to prewarm.strokeGeometryPrepared.toString(),
+                "sceneGeneration" to prewarm.sceneGeneration.toString(),
+                "prewarmId" to (prewarm.prewarmId ?: "unreported"),
+                "snapshotFingerprint" to (prewarm.snapshotFingerprint ?: "unreported"),
+            ),
+            threadId = Thread.currentThread().id,
+        )
+        if (accepted) {
+            glyphGpuReceiptReportedGeneration = glContextGeneration
+            emitGlyphEvent("TAB3_GLYPH_GPU_READY", mapOf(
+                "state" to "GLYPH_GPU_READY",
+                "contextGeneration" to prewarm.glContextGeneration,
+                "glThreadId" to Thread.currentThread().id,
+                "resourceVersion" to resourceVersion,
+                "glyphAtlasReady" to true,
+                "shaderReady" to true,
+                "textureUploadReady" to true,
+                "atlasTextureCount" to atlasTextures,
+                "shaderProgramReadyCount" to "$shaderReadyCount/$shaderPrograms",
+            ))
+        }
+    }
+
     /** Runs all Glyph state changes on the owning GL thread beside the four-fish scene. */
     private fun serviceGlyphRuntime(activeRenderer: WaterWorldStaticRenderer) {
         val control = glyphControlRef.get() ?: return
@@ -1353,6 +1434,9 @@ private class WaterWorldProductionTextureView(
             ))
         }
         val prewarm = activeRenderer.serviceTransitionPrewarm(prewarmId)
+        if (prewarm.state == "READY") {
+            reportGlyphGpuReceiptOnce(prewarm)
+        }
         if (prewarm.state in setOf("FAILED", "TIMEOUT", "CANCELLED", "CONTEXT_LOST")) {
             emitGlyphEvent("TAB3_GLYPH_PREWARM_FAILURE", mapOf(
                 "prewarmId" to prewarmId,
@@ -1818,6 +1902,11 @@ private class WaterWorldProductionTextureView(
                 reason = "EGL_RELEASE_OR_CONTEXT_LOST",
                 contextGeneration = glContextGeneration,
             )
+            SceneEngineReadiness.onGpuContextLost(
+                glContextGeneration = glContextGeneration,
+                reason = "EGL_RELEASE_OR_CONTEXT_LOST",
+            )
+            glyphGpuReceiptReportedGeneration = -1L
         }
         runCatching { renderer?.release() }
         renderer = null

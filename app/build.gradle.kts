@@ -35,6 +35,18 @@ val userApiBaseUrl = validHttpBaseUrl(
 val feedbackIngestKey = providers.gradleProperty("YUJIAN_FEEDBACK_INGEST_KEY")
     .orElse(providers.environmentVariable("YUJIAN_FEEDBACK_INGEST_KEY")).orElse("").get()
 
+// DB R1 FINAL: the default deliverable is the HUAWEI CMS-AL20 (arm64-v8a) slim Debug APK.
+// ABI trimming happens at packaging time through ndk.abiFilters (never by deleting files
+// from a signed APK afterwards). Universal builds remain possible explicitly:
+//   -PyujianAbis=all                 -> keep every ABI the dependencies ship
+//   -PyujianAbis=arm64-v8a,x86_64    -> explicit list
+val yujianAbisRaw = providers.gradleProperty("yujianAbis").orElse("arm64-v8a").get().trim()
+val yujianAbiFilters: List<String> = if (yujianAbisRaw.equals("all", ignoreCase = true)) {
+    emptyList()
+} else {
+    yujianAbisRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
 android {
     namespace = "com.yujian.ai"
     compileSdk = 35
@@ -54,6 +66,12 @@ android {
         versionCode = 6
         versionName = "2.3.3-orb-wake-v1.1-20261103"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        if (yujianAbiFilters.isNotEmpty()) {
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(yujianAbiFilters)
+            }
+        }
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "FEEDBACK_BASE_URL", quotedBuildConfig(feedbackBaseUrl))
         buildConfigField("String", "FEEDBACK_INGEST_KEY", quotedBuildConfig(feedbackIngestKey))

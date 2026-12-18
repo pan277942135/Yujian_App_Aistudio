@@ -172,4 +172,133 @@ class EngineStartupRegistryTest {
         }
         assertTrue(text.contains("YUJIAN_ENGINE_READY=false"))
     }
+
+    // ---- P0-01 attempt-generation contract (DB R1 FINAL) ----
+
+    @Test
+    fun queuedGateCannotSucceedDirectly() {
+        assertTrue(registry.queue(EngineGate.DETECTOR_READY, "detector-v1"))
+        assertEquals(StartupGatePhase.QUEUED, registry.receipt(EngineGate.DETECTOR_READY).phase)
+        assertFalse(registry.succeed(EngineGate.DETECTOR_READY, proof = mapOf("warmupMs" to "1")))
+        assertEquals(StartupGatePhase.QUEUED, registry.receipt(EngineGate.DETECTOR_READY).phase)
+        assertTrue(registry.protocolViolations().any { it.contains("READY_REJECTED") })
+    }
+
+    @Test
+    fun failedRetryClearsPreviousTimingAndAllocatesNewAttempt() {
+        assertTrue(registry.queue(EngineGate.DETECTOR_READY, "detector-v1"))
+        val firstAttempt = registry.attemptGeneration(EngineGate.DETECTOR_READY)
+        assertTrue(registry.begin(EngineGate.DETECTOR_READY, "detector-v1"))
+        advance(400)
+        assertTrue(registry.fail(EngineGate.DETECTOR_READY, "ORT_SESSION_FAILED"))
+        val failed = registry.receipt(EngineGate.DETECTOR_READY)
+        assertEquals(400L, failed.elapsedMs)
+        assertEquals(firstAttempt, registry.attemptGeneration(EngineGate.DETECTOR_READY))
+
+        // Retry: QUEUED must clear the old start/completion/duration/proof.
+        advance(1_000)
+        assertTrue(registry.queue(EngineGate.DETECTOR_READY, "detector-v2"))
+        val queued = registry.receipt(EngineGate.DETECTOR_READY)
+        assertEquals(StartupGatePhase.QUEUED, queued.phase)
+        assertTrue(queued.attemptGeneration > firstAttempt)
+        assertNull(queued.startedAtMs)
+        assertNull(queued.completedAtMs)
+        assertNull(queued.elapsedMs)
+        assertTrue(queued.proof.isEmpty())
+        assertNull(queued.error)
+
+        assertTrue(registry.begin(EngineGate.DETECTOR_READY, "detector-v2"))
+        assertEquals(queued.attemptGeneration, registry.attemptGeneration(EngineGate.DETECTOR_READY))
+        advance(75)
+        assertTrue(registry.succeed(EngineGate.DETECTOR_READY, proof = mapOf("warmupMs" to "75")))
+        assertEquals(75L, registry.receipt(EngineGate.DETECTOR_READY).elapsedMs)
+    }
+
+    @Test
+    fun degradedRetryDoesNotInheritOldDurationOrProof() {
+        assertTrue(registry.begin(EngineGate.WATERLIGHT_GPU_READY, "gl-gen-1"))
+        advance(900)
+        assertTrue(registry.succeed(EngineGate.WATERLIGHT_GPU_READY, proof = mapOf("frame" to "1")))
+        assertEquals(900L, registry.receipt(EngineGate.WATERLIGHT_GPU_READY).elapsedMs)
+
+        advance(100)
+        assertTrue(registry.release(EngineGate.WATERLIGHT_GPU_READY, "EGL_CONTEXT_LOST"))
+        val released = registry.receipt(EngineGate.WATERLIGHT_GPU_READY)
+        assertEquals(StartupGatePhase.DEGRADED, released.phase)
+        assertNull(released.startedAtMs)
+        assertTrue(released.proof.isEmpty())
+
+        advance(50)
+        assertTrue(registry.begin(EngineGate.WATERLIGHT_GPU_READY, "gl-gen-2"))
+        assertTrue(registry.receipt(EngineGate.WATERLIGHT_GPU_READY).attemptGeneration > released.attemptGeneration)
+        advance(20)
+        assertTrue(registry.succeed(EngineGate.WATERLIGHT_GPU_READY, proof = mapOf("frame" to "9")))
+        assertEquals(20L, registry.receipt(EngineGate.WATERLIGHT_GPU_READY).elapsedMs)
+    }
+
+    @Test
+    fun staleAttemptReceiptFromOldGenerationIsRejected() {
+        assertTrue(registry.queue(EngineGate.CLASSIFIER_READY, "classifier-v1"))
+        val staleGeneration = registry.attemptGeneration(EngineGate.CLASSIFIER_READY)
+        assertTrue(registry.begin(EngineGate.CLASSIFIER_READY, "classifier-v1"))
+        assertTrue(registry.fail(EngineGate.CLASSIFIER_READY, "DETECTOR_DEPENDENCY_FAILED"))
+
+        assertTrue(registry.queue(EngineGate.CLASSIFIER_READY, "classifier-v2"))
+        val currentGeneration = registry.attemptGeneration(EngineGate.CLASSIFIER_READY)
+        assertTrue(currentGeneration > staleGeneration)
+        assertTrue(registry.begin(EngineGate.CLASSIFIER_READY, "classifier-v2", attemptGeneration = currentGeneration))
+
+        // A late succeed/fail carrying the old attempt generation must not mutate the new attempt.
+        assertFalse(
+            registry.succeed(
+                EngineGate.CLASSIFIER_READY,
+                proof = mapOf("warmupMs" to "1"),
+                attemptGeneration = staleGeneration,
+            ),
+        )
+        assertFalse(registry.fail(EngineGate.CLASSIFIER_READY, "late", attemptGeneration = staleGeneration))
+        assertEquals(StartupGatePhase.LOADING, registry.receipt(EngineGate.CLASSIFIER_READY).phase)
+        assertFalse(registry.begin(EngineGate.CLASSIFIER_READY, attemptGeneration = staleGeneration))
+
+        advance(33)
+        assertTrue(
+            registry.succeed(
+                EngineGate.CLASSIFIER_READY,
+                proof = mapOf("warmupMs" to "33"),
+                attemptGeneration = currentGeneration,
+            ),
+        )
+        assertEquals(StartupGatePhase.READY, registry.receipt(EngineGate.CLASSIFIER_READY).phase)
+        assertEquals(33L, registry.receipt(EngineGate.CLASSIFIER_READY).elapsedMs)
+    }
+
+    @Test
+    fun notRequestedGateCannotSucceedWithoutQueueOrBegin() {
+        assertFalse(registry.succeed(EngineGate.ORB_CPU_READY, proof = mapOf("x" to "1")))
+        assertEquals(StartupGatePhase.NOT_REQUESTED, registry.receipt(EngineGate.ORB_CPU_READY).phase)
+        // First begin from NOT_REQUESTED allocates attempt generation 1.
+        assertTrue(registry.begin(EngineGate.ORB_CPU_READY, "orb-cpu"))
+        assertEquals(1L, registry.attemptGeneration(EngineGate.ORB_CPU_READY))
+    }
+
+    @Test
+    fun releaseAllowsReadyGateToDegradeThenRebuildWithNewAttempt() {
+        assertTrue(registry.queue(EngineGate.GLYPH_GPU_READY, "gl-gen-1"))
+        assertTrue(registry.begin(EngineGate.GLYPH_GPU_READY, "gl-gen-1"))
+        assertTrue(registry.succeed(EngineGate.GLYPH_GPU_READY, proof = mapOf("atlas" to "true")))
+        assertEquals(1L, registry.attemptGeneration(EngineGate.GLYPH_GPU_READY))
+
+        advance(500)
+        assertTrue(registry.release(EngineGate.GLYPH_GPU_READY, "EGL_CONTEXT_LOST"))
+        assertEquals(StartupGatePhase.DEGRADED, registry.receipt(EngineGate.GLYPH_GPU_READY).phase)
+
+        advance(10)
+        assertTrue(registry.queue(EngineGate.GLYPH_GPU_READY, "gl-gen-2"))
+        assertTrue(registry.begin(EngineGate.GLYPH_GPU_READY, "gl-gen-2"))
+        assertTrue(registry.succeed(EngineGate.GLYPH_GPU_READY, proof = mapOf("atlas" to "true")))
+        val final = registry.receipt(EngineGate.GLYPH_GPU_READY)
+        assertEquals(StartupGatePhase.READY, final.phase)
+        assertEquals(2L, final.attemptGeneration)
+        assertEquals(0L, final.elapsedMs)
+    }
 }

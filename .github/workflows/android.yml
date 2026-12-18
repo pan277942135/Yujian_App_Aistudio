@@ -491,10 +491,17 @@ jobs:
           fi
           keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
 
+      - name: Verify acceptance APK content contract self-tests
+        run: python3 -m unittest discover -s scripts/ci/tests -p "test_*.py"
+
+      # DB R1 FINAL: build_only acceptance builds are trimmed to arm64-v8a at packaging
+      # time (ndk.abiFilters). Universal (all-ABI) builds stay available for other jobs.
       - name: Assemble debug APK
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-debug
-          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:assembleDebug
+          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2"
+          -PyujianAbis=${{ (github.event_name == 'workflow_dispatch' && inputs.build_only) && 'arm64-v8a' || 'all' }}
+          :app:assembleDebug
           --console=plain --stacktrace --info --profile --no-daemon --max-workers=1
 
       - name: Compile Android runtime test APK

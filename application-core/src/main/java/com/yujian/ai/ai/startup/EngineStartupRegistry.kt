@@ -75,10 +75,16 @@ enum class StartupGatePhase {
 /**
  * Immutable receipt for one gate. [startedAtMs]/[completedAtMs] use a monotonic
  * process-local clock (nanoTime derived) and are not wall-clock timestamps.
+ *
+ * [attemptGeneration] identifies one concrete initialization attempt. Every retry
+ * (FAILED/DEGRADED -> QUEUED/LOADING) allocates a strictly larger generation and
+ * clears the previous attempt's timing and proof, so a late receipt from an old
+ * attempt can never be accepted as proof for the new one (P0-01).
  */
 data class StartupGateReceipt(
     val gate: EngineGate,
     val phase: StartupGatePhase = StartupGatePhase.NOT_REQUESTED,
+    val attemptGeneration: Long = 0L,
     val resourceVersion: String? = null,
     val startedAtMs: Long? = null,
     val completedAtMs: Long? = null,
@@ -98,9 +104,15 @@ data class StartupGateReceipt(
 /**
  * Process-owned, thread-safe single source of truth for cold-start readiness.
  *
- * The registry deliberately refuses to turn a gate READY unless [begin] (or [queue] +
- * [begin]) observed a real start and the completion carries a version/proof. Merely
- * constructing a manager/engine object must not produce a READY receipt (contract §06).
+ * The registry deliberately refuses to turn a gate READY unless [begin] observed a
+ * real start in the current attempt and the completion carries a version/proof.
+ * Merely constructing a manager/engine object must not produce a READY receipt (§06).
+ *
+ * Strict transition contract (P0-01):
+ *  - NOT_REQUESTED -> QUEUED -> LOADING -> READY
+ *  - LOADING -> FAILED -> QUEUED -> LOADING -> READY
+ *  - READY -> DEGRADED (only through [release]/[invalidate]) -> QUEUED -> LOADING -> READY
+ *  - READY can never be entered directly from QUEUED/NOT_REQUESTED/FAILED/DEGRADED.
  *
  * It does not schedule work itself: production owners call [queue]/[begin]/[succeed]/
  * [fail] from their own threads. GPU gates must only be completed from the GL-owned
@@ -131,40 +143,68 @@ class EngineStartupRegistry(
 
     fun protocolViolations(): List<String> = synchronized(lock) { violations.toList() }
 
-    /** Record that work was accepted by a bounded scheduler but has not started. */
+    /** Current attempt generation of [gate]; 0 means no attempt has been dispatched yet. */
+    fun attemptGeneration(gate: EngineGate): Long = synchronized(lock) {
+        receipts.getValue(gate).attemptGeneration
+    }
+
+    /**
+     * Record that work was accepted by a bounded scheduler but has not started.
+     * Starting a new attempt from NOT_REQUESTED/FAILED/DEGRADED allocates a new
+     * attempt generation and clears every timing/proof field of the previous attempt.
+     */
     fun queue(gate: EngineGate, resourceVersion: String? = null): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
         if (current.phase in TERMINAL_OR_ACTIVE) return false
         val t = nowMs()
-        receipts[gate] = current.copy(
+        receipts[gate] = StartupGateReceipt(
+            gate = gate,
             phase = StartupGatePhase.QUEUED,
+            attemptGeneration = current.attemptGeneration + 1L,
             resourceVersion = resourceVersion ?: current.resourceVersion,
-            startedAtMs = current.startedAtMs,
+            startedAtMs = null,
+            completedAtMs = null,
+            elapsedMs = null,
+            error = null,
+            proof = emptyMap(),
             updatedAtMs = t,
         )
         true
     }
 
     /**
-     * Mark the real load as started. Single-flight: an active/terminal gate is not
+     * Mark the real load as started. Single-flight: a LOADING/READY gate is not
      * restarted, so duplicate start calls cannot reset timing or create instances.
-     * Retry from FAILED/DEGRADED is allowed and records a new attempt start.
+     *
+     * Starting from QUEUED keeps the generation allocated by [queue]; starting from
+     * NOT_REQUESTED/FAILED/DEGRADED allocates a new generation. When [attemptGeneration]
+     * is supplied it must equal the gate's current generation, otherwise the stale
+     * caller is rejected and recorded as a protocol violation.
      */
-    fun begin(gate: EngineGate, resourceVersion: String? = null): Boolean = synchronized(lock) {
+    fun begin(
+        gate: EngineGate,
+        resourceVersion: String? = null,
+        attemptGeneration: Long? = null,
+    ): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
-        // QUEUED means dispatch was accepted but real work has not started; the owner's
-        // actual start callback must transition it to LOADING and set startedAtMs.
-        if (current.phase in setOf(
-                StartupGatePhase.LOADING,
-                StartupGatePhase.READY,
-            )
-        ) {
+        if (current.phase == StartupGatePhase.LOADING || current.phase == StartupGatePhase.READY) {
+            return false
+        }
+        if (attemptGeneration != null && attemptGeneration != current.attemptGeneration) {
+            violations += "BEGIN_REJECTED gate=${gate.contractName} STALE_ATTEMPT " +
+                "expected=${current.attemptGeneration} actual=$attemptGeneration"
             return false
         }
         val t = nowMs()
+        val generation = if (current.phase == StartupGatePhase.QUEUED) {
+            current.attemptGeneration
+        } else {
+            current.attemptGeneration + 1L
+        }
         receipts[gate] = StartupGateReceipt(
             gate = gate,
             phase = StartupGatePhase.LOADING,
+            attemptGeneration = generation,
             resourceVersion = resourceVersion ?: current.resourceVersion,
             startedAtMs = t,
             updatedAtMs = t,
@@ -173,31 +213,40 @@ class EngineStartupRegistry(
     }
 
     /**
-     * Complete a gate as READY. Returns false (and records a protocol violation) when
-     * no start was observed or when there is no completion proof/version, preventing
-     * "object constructed => READY" and fabricated readiness.
+     * Complete a gate as READY. Returns false (and records a protocol violation) unless
+     * ALL of the following hold for the current attempt:
+     *  - the gate is in LOADING (QUEUED -> READY and every other shortcut is rejected),
+     *  - startedAtMs was recorded by [begin] for this attempt,
+     *  - a completion proof or non-blank resource version is present,
+     *  - the caller's [attemptGeneration] (when supplied) is still current.
      */
     fun succeed(
         gate: EngineGate,
         resourceVersion: String? = null,
         proof: Map<String, String> = emptyMap(),
+        attemptGeneration: Long? = null,
     ): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
         val t = nowMs()
-        val hasStart = current.startedAtMs != null &&
-            current.phase in setOf(StartupGatePhase.QUEUED, StartupGatePhase.LOADING)
+        if (attemptGeneration != null && attemptGeneration != current.attemptGeneration) {
+            violations += "READY_REJECTED gate=${gate.contractName} STALE_ATTEMPT " +
+                "expected=${current.attemptGeneration} actual=$attemptGeneration phase=${current.phase}"
+            return false
+        }
+        val started = current.startedAtMs
+        val loading = current.phase == StartupGatePhase.LOADING && started != null
         val version = resourceVersion ?: current.resourceVersion
         val hasProof = proof.isNotEmpty() || !version.isNullOrBlank()
-        if (!hasStart || !hasProof) {
+        if (!loading || !hasProof) {
             violations += buildString {
                 append("READY_REJECTED gate=").append(gate.contractName)
-                append(" hasStart=").append(hasStart)
                 append(" phase=").append(current.phase)
+                append(" hasStartedAt=").append(started != null)
                 append(" hasProofOrVersion=").append(hasProof)
+                append(" attemptGeneration=").append(current.attemptGeneration)
             }
             return false
         }
-        val started = current.startedAtMs ?: t
         receipts[gate] = current.copy(
             phase = StartupGatePhase.READY,
             resourceVersion = version,
@@ -210,9 +259,19 @@ class EngineStartupRegistry(
         true
     }
 
-    fun fail(gate: EngineGate, error: String, resourceVersion: String? = null): Boolean = synchronized(lock) {
+    fun fail(
+        gate: EngineGate,
+        error: String,
+        resourceVersion: String? = null,
+        attemptGeneration: Long? = null,
+    ): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
         if (current.phase == StartupGatePhase.READY) return false
+        if (attemptGeneration != null && attemptGeneration != current.attemptGeneration) {
+            violations += "FAIL_REJECTED gate=${gate.contractName} STALE_ATTEMPT " +
+                "expected=${current.attemptGeneration} actual=$attemptGeneration"
+            return false
+        }
         val t = nowMs()
         val started = current.startedAtMs
         receipts[gate] = current.copy(
@@ -226,6 +285,10 @@ class EngineStartupRegistry(
         true
     }
 
+    /**
+     * Mark a not-yet-READY gate DEGRADED. This intentionally cannot leave READY; a
+     * READY gate that is released or whose GPU context is lost must use [release].
+     */
     fun degrade(gate: EngineGate, reason: String): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
         if (current.phase == StartupGatePhase.READY) return false
@@ -241,15 +304,20 @@ class EngineStartupRegistry(
     }
 
     /**
-     * Invalidate a gate whose GPU/EGL context was lost after it had reached READY
-     * (or while loading). Unlike [degrade], this is allowed to leave READY: a lost
-     * EGL context / destroyed surface means previously uploaded GPU resources no
-     * longer exist and the gate must not keep advertising READY. Recovery is a new
-     * [begin] + [succeed] cycle carrying the new context generation.
+     * Release a gate that may already be READY (memory pressure release, EGL context
+     * loss, scene-engine teardown). The receipt becomes DEGRADED, the old attempt's
+     * start/proof are cleared, and recovery must be a brand-new attempt cycle.
      */
-    fun invalidate(gate: EngineGate, reason: String): Boolean = synchronized(lock) {
+    fun release(
+        gate: EngineGate,
+        reason: String,
+        attemptGeneration: Long? = null,
+    ): Boolean = synchronized(lock) {
         val current = receipts.getValue(gate)
-        if (current.phase in setOf(StartupGatePhase.NOT_REQUESTED, StartupGatePhase.DEGRADED)) {
+        if (current.phase == StartupGatePhase.NOT_REQUESTED) return false
+        if (attemptGeneration != null && attemptGeneration != current.attemptGeneration) {
+            violations += "RELEASE_REJECTED gate=${gate.contractName} STALE_ATTEMPT " +
+                "expected=${current.attemptGeneration} actual=$attemptGeneration"
             return false
         }
         val t = nowMs()
@@ -257,10 +325,25 @@ class EngineStartupRegistry(
             phase = StartupGatePhase.DEGRADED,
             completedAtMs = t,
             elapsedMs = current.startedAtMs?.let { (t - it).coerceAtLeast(0L) },
+            startedAtMs = null,
             error = reason,
+            proof = emptyMap(),
             updatedAtMs = t,
         )
         true
+    }
+
+    /**
+     * Invalidate a gate whose GPU/EGL context was lost. A lost EGL context means
+     * previously uploaded GPU resources no longer exist, so a READY gate must not keep
+     * advertising READY. Recovery is a new attempt carrying the new context generation.
+     */
+    fun invalidate(gate: EngineGate, reason: String): Boolean = synchronized(lock) {
+        val current = receipts.getValue(gate)
+        if (current.phase in setOf(StartupGatePhase.NOT_REQUESTED, StartupGatePhase.DEGRADED)) {
+            return false
+        }
+        release(gate, reason)
     }
 
     /** All section-06 required gates are genuinely READY. DEGRADED/FAILED do not count. */
@@ -280,6 +363,7 @@ class EngineStartupRegistry(
             buildString {
                 append(gate.contractName).append('=').append(r.phase.name)
                 append(" class=").append(gate.resourceClass.name)
+                append(" attempt=").append(r.attemptGeneration)
                 r.elapsedMs?.let { append(" elapsed_ms=").append(it) }
                 r.resourceVersion?.let { append(" version=").append(it) }
                 if (r.proof.isNotEmpty()) {

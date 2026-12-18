@@ -3275,6 +3275,48 @@ class RecognitionSceneAnimationController(
         RecognitionSceneStage.RESIDUE_SETTLE -> RecognitionPhase.RESULT
     }
 
+    /**
+     * DB R1 FINAL: real initialization receipt of this production scene controller.
+     * Validates the loaded 13-stage configuration (count, 6000 ms total minimum
+     * visibility, gate policy coverage for both reveal-decision branches, initialized
+     * stage outcome table and initial stage) instead of assuming construction = ready.
+     */
+    fun productionStageContract(): ProductionSceneStageContract {
+        val stages = RecognitionSceneStage.entries
+        val stageCount = stages.size
+        val configuredStageCount = stages.count { minVisibleMs[it] != null || DEFAULT_MIN_VISIBLE_MS[it] != null }
+        val total = stages.sumOf { minimum(it) }
+        val gatePolicyStageCount = stages.count { stage ->
+            RecognitionSceneGateRequirements.forStage(stage, RecognitionRevealDecisionState.FISH_FOCUS_READY) != null &&
+                RecognitionSceneGateRequirements.forStage(stage, RecognitionRevealDecisionState.ORB_ONLY_READY) != null
+        }
+        val outcomeEntries = stageOutcomes.size
+        val rejection = when {
+            stageCount != ProductionSceneStageContract.EXPECTED_STAGE_COUNT ->
+                "STAGE_COUNT_MISMATCH expected=${ProductionSceneStageContract.EXPECTED_STAGE_COUNT} actual=$stageCount"
+            configuredStageCount != ProductionSceneStageContract.EXPECTED_STAGE_COUNT ->
+                "STAGE_CONFIG_INCOMPLETE configured=$configuredStageCount"
+            total != ProductionSceneStageContract.EXPECTED_TOTAL_MIN_VISIBLE_MS ->
+                "STAGE_TOTAL_MISMATCH expected=${ProductionSceneStageContract.EXPECTED_TOTAL_MIN_VISIBLE_MS} actual=$total"
+            gatePolicyStageCount != ProductionSceneStageContract.EXPECTED_STAGE_COUNT ->
+                "GATE_POLICY_INCOMPLETE stages=$gatePolicyStageCount"
+            outcomeEntries != ProductionSceneStageContract.EXPECTED_STAGE_COUNT ->
+                "STAGE_OUTCOME_TABLE_INCOMPLETE entries=$outcomeEntries"
+            currentStage != RecognitionSceneStage.PHOTO_STABLE ->
+                "INITIAL_STAGE_UNEXPECTED actual=${currentStage.name}"
+            else -> null
+        }
+        return ProductionSceneStageContract(
+            stageCount = stageCount,
+            configuredStageCount = configuredStageCount,
+            totalMinimumVisibleMs = total,
+            gatePolicyStageCount = gatePolicyStageCount,
+            stageOutcomeEntries = outcomeEntries,
+            initialStage = currentStage,
+            rejection = rejection,
+        )
+    }
+
     companion object {
         const val PHOTO_STABLE_MIN_MS = 0L
         const val ORB_WAKE_MIN_MS = 350L
