@@ -697,14 +697,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         "glyphFailed=$waterWorldGlyphRuntimeFailed attempt=$activeRecognitionAttemptId",
                 )
             }
+            // R4-E (10s contract): stages 10-13 are released by their OWN SOFT_VISUAL gate
+            // deadline, exactly as RecognitionGateDeadlinePolicyV1 already declares them
+            // (category=SOFT_VISUAL, action=DEGRADED_SATISFY, degradeOnTimeout=true). The old
+            // precondition `waterWorldGlyphRuntimeFailed` meant a device with a HEALTHY Glyph
+            // runtime never released stage 10, which then waited forever on a Result-surface
+            // render receipt that cannot exist while the user is still on the recognition
+            // surface (observed: 120s / 1298s stalls). The release is still recorded as a
+            // degradation (DEGRADED_TIMEOUT / DEGRADED_RESOURCE_UNAVAILABLE) - never as a pass.
             val budgetMs = when (stage) {
-                RecognitionSceneStage.ORB_RETURN -> 8_000L
-                RecognitionSceneStage.ORB_TO_NAME -> 6_000L
-                RecognitionSceneStage.SPECIES_NAME_REVEAL -> 8_000L
-                RecognitionSceneStage.RESIDUE_SETTLE -> 6_000L
+                RecognitionSceneStage.ORB_RETURN -> 900L
+                RecognitionSceneStage.ORB_TO_NAME -> 1_600L
+                RecognitionSceneStage.SPECIES_NAME_REVEAL -> 1_600L
+                RecognitionSceneStage.RESIDUE_SETTLE -> 1_000L
                 else -> null
             }
-            if (budgetMs != null && waterWorldGlyphRuntimeFailed && now - stageEnteredAtMs >= budgetMs) {
+            if (budgetMs != null && now - stageEnteredAtMs >= budgetMs) {
                 val outcome = diagnosticPlaybackController.stageOutcome(stage)
                 val alreadySettled = outcome ==
                     com.yujian.ai.ui.waterlight.core.RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE ||
@@ -719,19 +727,33 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         else -> null
                     }
                     if (gateId != null) {
+                        val glyphFailed = waterWorldGlyphRuntimeFailed
+                        val degradeCode = if (glyphFailed) {
+                            waterWorldGlyphRuntimeFailureCode ?: "GLYPH_RESOURCE_UNAVAILABLE"
+                        } else when (gateId) {
+                            RecognitionGateId.RETURN_RENDER -> "RETURN_RENDER_TIMEOUT"
+                            RecognitionGateId.ORB_TO_GLYPH_RENDER -> "ORB_TO_GLYPH_RENDER_TIMEOUT"
+                            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE -> "GLYPH_REVEAL_NAME_STABLE_TIMEOUT"
+                            RecognitionGateId.RESIDUE_SETTLE_RENDER -> "RESIDUE_SETTLE_RENDER_TIMEOUT"
+                            else -> "SOFT_VISUAL_TIMEOUT"
+                        }
                         val failedAttempt = diagnosticPlaybackController.onGateFailure(
                             gateId,
-                            waterWorldGlyphRuntimeFailureCode ?: "GLYPH_RESOURCE_UNAVAILABLE",
+                            degradeCode,
                             now,
-                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                            if (glyphFailed) {
+                                com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE
+                            } else {
+                                com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_TIMEOUT
+                            },
                         )
                         if (now - lastDegradeLogAtMs >= 1_000L) {
                             lastDegradeLogAtMs = now
                             Log.i(
                                 "RecognitionStageWatchdog",
-                                "STAGE_VISUAL_DEGRADED stage=$stage gate=$gateId " +
+                                "STAGE_SOFT_TIMEOUT_DEGRADED stage=$stage gate=$gateId " +
                                     "stayedMs=${now - stageEnteredAtMs} attemptFailed=$failedAttempt " +
-                                    "reason=${waterWorldGlyphRuntimeFailureCode ?: "GLYPH_RESOURCE_UNAVAILABLE"}",
+                                    "reason=$degradeCode glyphFailed=$glyphFailed",
                             )
                         }
                     }

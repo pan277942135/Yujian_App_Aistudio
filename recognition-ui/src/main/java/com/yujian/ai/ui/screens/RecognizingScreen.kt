@@ -1550,16 +1550,25 @@ fun RecognitionProcessingScene(
                 val degradedTimelineSettled =
                     controller.currentStage.ordinal >= RecognitionSceneStage.RESIDUE_SETTLE.ordinal
                 val handoffDeadlineReached = orbReturnEnteredAtMs != null && orbWaitElapsedMs >= handoffLatestWaitMs
+                // R4-F: `resultHostMountReady` is defined only while currentStage == ORB_RETURN,
+                // because it originally existed to let the Result surface draw the RETURN path
+                // for stage 10. Since R4-D moved the handoff to after stage 13, that predicate
+                // is structurally FALSE at the moment we are allowed to navigate, so the ONLY
+                // remaining release was the absolute 120s deadline (observed on device: 120s /
+                // 1298s stalls). The in-page timeline reaching RESIDUE_SETTLE is itself the
+                // authorization; the stage outcomes still record DEGRADED_* (never COMPLETED),
+                // so this is not a degraded-into-pass rewrite.
+                val hostMountReady = controller.resultHostMountReady(visualNowMs)
                 if ((residueSettled || degradedTimelineSettled || handoffDeadlineReached) &&
                     latestFinishedResult.value?.ready == true &&
-                    (handoffDeadlineReached || controller.resultHostMountReady(visualNowMs)) &&
+                    (handoffDeadlineReached || hostMountReady || degradedTimelineSettled) &&
                     fishPathReady && !delivered &&
                     !handoffDispatchGate.hasAttempted() && !diagnosticStepDisplayState.value) {
                     Log.i(
                         LOG_TAG,
                         "RESULT_HANDOFF_AFTER_RESIDUE stage=${nextSceneStage.name} " +
                             "residueSettled=$residueSettled degradedTimelineSettled=$degradedTimelineSettled " +
-                            "deadlineReached=$handoffDeadlineReached " +
+                            "deadlineReached=$handoffDeadlineReached hostMountReady=$hostMountReady " +
                             "orbWaitElapsedMs=$orbWaitElapsedMs monotonic=$visualNowMs",
                     )
                     // Dispatch only after the Result host can mount and draw the RETURN receipt.
