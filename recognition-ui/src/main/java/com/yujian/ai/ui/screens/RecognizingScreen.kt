@@ -1445,6 +1445,12 @@ fun RecognitionProcessingScene(
         var lastGateLogMs = 0L
         var lastStageProbeMs = 0L
         var stalledStage: RecognitionSceneStage? = null
+        // S-03: stages 10-13 must play on the recognition surface, so Result opens only after the
+        // residue settle has actually held here. A hard deadline keeps a stalled scene from
+        // trapping the user in the recognition screen forever.
+        val residueSettleHoldMs = 2_000L
+        val handoffLatestWaitMs = 14_000L
+        var orbReturnEnteredAtMs: Long? = null
         try {
             while (isActive && phaseOverride == null && !delivered) {
                 withFrameNanos { _ ->
@@ -1528,9 +1534,25 @@ fun RecognitionProcessingScene(
                 }
                 val fishPathReady = latestRevealDecision.value != RecognitionRevealDecisionState.FISH_FOCUS_READY ||
                     controller.fishPathSnapshotReady()
-                if (nextSceneStage == RecognitionSceneStage.ORB_RETURN && latestFinishedResult.value?.ready == true &&
-                    controller.resultHostMountReady(visualNowMs) && fishPathReady && !delivered &&
+                if (nextSceneStage == RecognitionSceneStage.ORB_RETURN && orbReturnEnteredAtMs == null) {
+                    orbReturnEnteredAtMs = visualNowMs
+                    Log.i(LOG_TAG, "ORB_RETURN_HELD_ON_RECOGNITION_SURFACE monotonic=$visualNowMs")
+                }
+                val orbWaitElapsedMs = orbReturnEnteredAtMs?.let { (visualNowMs - it).coerceAtLeast(0L) } ?: 0L
+                val residueSettled = nextSceneStage == RecognitionSceneStage.RESIDUE_SETTLE &&
+                    productionStageElapsedMs >= residueSettleHoldMs
+                val handoffDeadlineReached = orbReturnEnteredAtMs != null && orbWaitElapsedMs >= handoffLatestWaitMs
+                if ((residueSettled || handoffDeadlineReached) &&
+                    latestFinishedResult.value?.ready == true &&
+                    (handoffDeadlineReached || controller.resultHostMountReady(visualNowMs)) &&
+                    fishPathReady && !delivered &&
                     !handoffDispatchGate.hasAttempted() && !diagnosticStepDisplayState.value) {
+                    Log.i(
+                        LOG_TAG,
+                        "RESULT_HANDOFF_AFTER_RESIDUE stage=${nextSceneStage.name} " +
+                            "residueSettled=$residueSettled deadlineReached=$handoffDeadlineReached " +
+                            "orbWaitElapsedMs=$orbWaitElapsedMs monotonic=$visualNowMs",
+                    )
                     // Dispatch only after the Result host can mount and draw the RETURN receipt.
                     // The shared production Orb/Glyph host remains alive above NavHost afterward.
                     Log.i(LOG_TAG, "delivering RESULT_READY at monotonic=$visualNowMs")
@@ -2542,6 +2564,12 @@ fun RecognitionProcessingScene(
         // R3 S-01: perimeter/energy light must not present before the production Orb host has
         // presented its first frame. Bounded fallback keeps the light alive if the host fails.
         var orbHostFirstFramePresented by remember(sceneKey) { mutableStateOf(false) }
+        // R4-D: once the production glyph runtime reports that its capture path is unavailable on
+        // this renderer (software renderer / missing production GL context), the species identity
+        // must not be handed to the Orb host: the orb->glyph composite is its only consumer and it
+        // cannot produce a valid glyph mask here. Keeping the contract intact means the stage clock
+        // degrades by time instead of driving an impossible GPU composite.
+        var glyphRuntimeUnavailable by remember(sceneKey) { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(sceneKey) {
             kotlinx.coroutines.delay(1500L)
             orbHostFirstFramePresented = true
@@ -2764,7 +2792,7 @@ fun RecognitionProcessingScene(
             imageId = image.imageId,
             photoSha256 = image.photoSha256,
             attemptEvidenceDirectory = recognitionEvidenceRecorder?.activeAttemptDirectory(),
-            glyphIdentity = finishedResult?.takeIf { it.ready }?.prediction?.top1?.let { top1 ->
+            glyphIdentity = finishedResult?.takeIf { it.ready && !glyphRuntimeUnavailable }?.prediction?.top1?.let { top1 ->
                 WaterWorldGlyphSpeciesIdentity(
                     classIndex = top1.classIndex,
                     speciesKey = top1.speciesKey,
@@ -2781,6 +2809,9 @@ fun RecognitionProcessingScene(
             },
             onWaterWorldOrbHostUpdate = onWaterWorldOrbHostUpdate,
             onGlyphRuntimeEvent = { event, payload ->
+                if (event.contains("UNAVAILABLE", ignoreCase = true) || event.contains("FAILED", ignoreCase = true)) {
+                    glyphRuntimeUnavailable = true
+                }
                 val evidencePayload = payload + mapOf(
                     "eventName" to event,
                     "eventObservedAtUptimeMs" to SystemClock.uptimeMillis(),
@@ -3209,6 +3240,11 @@ fun RecognitionProcessingScene(
                     }
                 },
                 onFishGoldRenderFrame = { receipt ->
+                    Log.i(
+                        "RecognitionFishRender",
+                        "FISH_GOLD_FRAME_ENTRY seq=${receipt.drawPassSequence} stage=${receipt.stage.name} " +
+                            "progress=${receipt.renderedProgress} hash=${receipt.fishPathHash.take(8)}",
+                    )
                     val stableBefore = controller.fishStabilitySnapshot().stable
                     val accepted = controller.onFishGoldRenderComplete(receipt, sceneIdentity)
                     val stability = controller.fishStabilitySnapshot()

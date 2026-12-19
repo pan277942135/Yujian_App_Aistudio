@@ -289,6 +289,7 @@ private class WaterWorldProductionTextureView(
     private var glyphNameStablePixelCopyAttemptCount = 0
     private var lastGlyphPrewarmFailureKey: String? = null
     private var glyphEvidenceUnavailableReported = false
+    private var glyphSoftwareRendererFatalReported = false
     @Volatile private var t0PixelCopyCandidateFrameId = 0L
     @Volatile private var t0PixelCopyAttemptCount = 0
     @Volatile private var t0PixelCopyProofAccepted = false
@@ -1431,6 +1432,27 @@ private class WaterWorldProductionTextureView(
                 "runtimeContinuesWithoutDiagnosticEvidence" to true,
             ))
         }
+        // A software rasterizer (SwiftShader / llvmpipe) cannot sustain the 82-frame 1254² transition
+        // capture: every frame is a full-resolution draw plus a 6.3MB PBO readback on the only GL
+        // thread, which starves the render loop, starves system_server and eventually takes the whole
+        // device down on CI hosts and emulators. Nothing about the visual contract changes on real
+        // GPUs; here the Glyph resource fails fast so the stage can run its documented degraded
+        // reveal instead of hanging for minutes.
+        if (isSoftwareGlRenderer(glRenderer)) {
+            if (!glyphSoftwareRendererFatalReported) {
+                glyphSoftwareRendererFatalReported = true
+                emitGlyphEvent("TAB3_GLYPH_RUNTIME_UNAVAILABLE", mapOf(
+                    "errorCode" to "GLYPH_CAPTURE_UNSUPPORTED_SOFTWARE_RENDERER",
+                    "errorMessage" to "software rasterizer cannot sustain the 82-frame transition capture",
+                    "glRenderer" to glRenderer,
+                    "glVendor" to glVendor,
+                    "totalCaptureCount" to 0,
+                    "captureSkipped" to true,
+                    "terminal" to true,
+                ))
+            }
+            return
+        }
         // R3 S-02: the 82-frame Glyph prewarm is a process-level, species-independent resource.
         // It no longer waits for geometryVersion > 0 or for a per-attempt id, so it starts as soon
         // as the GL renderer and staged Glyph CPU resources exist, and a later attempt reuses READY.
@@ -1830,6 +1852,15 @@ private class WaterWorldProductionTextureView(
 
     private fun prewarmIdFor(sessionId: String, attemptId: String, photoSha256: String): String =
         "yujian-tab3-prewarm-${sha256("$sessionId|$attemptId|$photoSha256").take(24)}"
+
+    /** True when the GL implementation is a CPU rasterizer rather than a GPU driver. */
+    private fun isSoftwareGlRenderer(renderer: String): Boolean {
+        val normalized = renderer.lowercase()
+        return normalized.contains("swiftshader") ||
+            normalized.contains("llvmpipe") ||
+            normalized.contains("softpipe") ||
+            normalized.contains("software rasterizer")
+    }
 
     private fun transitionIdFor(identity: WaterWorldGlyphSpeciesIdentity?): String? = identity?.let {
         "yujian-tab3-glyph-${sha256("$sessionId|$attemptId|$photoSha256|${it.classIndex}|${it.speciesKey}|${it.displayNameZh}").take(24)}"

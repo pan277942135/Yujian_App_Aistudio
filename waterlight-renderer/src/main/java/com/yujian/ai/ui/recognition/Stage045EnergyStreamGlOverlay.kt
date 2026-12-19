@@ -6,8 +6,12 @@ import android.util.Log
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -315,6 +319,16 @@ fun Stage045EnergyStreamGlOverlay(
             onFirstFramePresented = {},
             onFrameSwapped = { renderedFrame, sequence ->
                 val contourEvidence = renderer.takeFishContourDrawEvidence(renderedFrame, sequence)
+                if (renderedFrame.stage == RecognitionSceneStage.FISH_GOLD_PEAK && sequence % 15L == 0L) {
+                    Log.i(
+                        "Stage045EnergyGl",
+                        "TAB3_FISH_GOLD_FRAME seq=$sequence progress=${renderedFrame.stageProgress} " +
+                            "evidence=${contourEvidence != null} contour=${contourEvidence?.contourDrawn} " +
+                            "goldCore=${contourEvidence?.goldCoreDrawn} glow=${contourEvidence?.softGlowDrawn} " +
+                            "halo=${contourEvidence?.outerHaloDrawn} glint=${contourEvidence?.glintDrawn} " +
+                            "drawCalls=${contourEvidence?.drawCallCount} hash=${contourEvidence?.fishPathHash?.take(8)}",
+                    )
+                }
                 if (contourEvidence != null && contourEvidence.contourDrawn) {
                     latestFishContourFramePresented.value()
                     val presentedAt = SystemClock.uptimeMillis()
@@ -353,6 +367,9 @@ fun Stage045EnergyStreamGlOverlay(
                         )
                     }
                     if (renderedFrame.stage == RecognitionSceneStage.FISH_GOLD_PEAK) {
+                        if (sequence % 15L == 0L) {
+                            Log.i("Stage045EnergyGl", "TAB3_FISH_GOLD_PUBLISH seq=$sequence")
+                        }
                         latestFishGoldRenderFrame.value(
                             RecognitionFishGoldRenderReceipt(
                                 identity = renderedFrame.identity,
@@ -434,6 +451,21 @@ fun Stage045EnergyStreamGlOverlay(
     val p = scene.stageProgress.coerceIn(0f, 1f)
     val reduce = waterLightFrame.reducedMotion
 
+    // FISH_GOLD_PEAK used to be pumped only by the Orb renderer's frame loop, so a slow or absent
+    // Orb starved the gold stability window: the photo renderer produced one gold frame and then
+    // went silent, and the stage could never satisfy its minimum-visible stability window even
+    // though the gold drawing itself is cheap (202x360, ~5 draw calls). Drive the gold frames from
+    // this overlay's own display clock so the gold presentation is measured on real presented
+    // frames at display cadence, independent of the Orb renderer's throughput.
+    val goldPumpActive = stage == RecognitionSceneStage.FISH_GOLD_PEAK && !reduce
+    var goldPumpTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(goldPumpActive) {
+        while (goldPumpActive) {
+            kotlinx.coroutines.delay(16L)
+            goldPumpTick += 1L
+        }
+    }
+
     // Continuous non-disappearing progress curves across KF01 -> KF02 -> KF03 -> KF04
     val releaseProgress = when {
         reduce -> 1f
@@ -491,7 +523,7 @@ fun Stage045EnergyStreamGlOverlay(
         viewportWidthPx = viewportWidthPx,
         viewportHeightPx = viewportHeightPx,
         density = density,
-        elapsedMs = if (reduce) 0L else waterLightFrame.elapsedMs.coerceAtLeast(0L),
+        elapsedMs = if (reduce) 0L else (waterLightFrame.elapsedMs + goldPumpTick).coerceAtLeast(0L),
         stage = stage,
         stageProgress = p,
         orbCenter = orbCenter,

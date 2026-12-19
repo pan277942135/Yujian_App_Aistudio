@@ -348,6 +348,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val existing = tracker.snapshot(now).gates[gateId]
         if (existing != null) {
             val active = existing.status.isActiveForGateArm()
+            // Arming an already-satisfied Gate is a no-op that must still report success. Several stages
+            // legitimately re-arm the same Gate (e.g. MASK_CONTOUR_PSTAR after a re-bound FishPath); refusing
+            // them used to surface as GATE_NOT_ARMABLE and left the caller convinced the Gate was unusable.
+            if (!active && existing.status == RecognitionGateRunStatus.SATISFIED) {
+                recognitionEvidenceRecorder.recordGateDiagnostic(
+                    "GATE_ARM_IDEMPOTENT_SATISFIED",
+                    mapOf("gateId" to gateId.name, "status" to existing.status.name),
+                )
+                return true
+            }
             if (!active) {
                 recognitionEvidenceRecorder.recordGateDiagnostic(
                     "GATE_ARM_REJECTED",
@@ -661,6 +671,99 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             stage = diagnosticPlaybackController.currentStage,
             revealDecision = diagnosticPlaybackController.currentRevealDecision(),
         )
+    }
+    // G1: the scene clock belongs to the app scope, not to whichever screen happens to be composing.
+    // The Recognizing screen is disposed the instant the Result handoff navigates (which happens on the
+    // first ORB_RETURN frame), and its frame loop was the only caller of currentSceneStage(); the clock
+    // then froze at ORB_RETURN and stages 11-13 became unreachable. This loop keeps one authoritative
+    // clock for the whole attempt, and records the documented SOFT_VISUAL degradation for the stages a
+    // terminal Glyph runtime can never satisfy (never a fabricated receipt).
+    LaunchedEffect(diagnosticPlaybackController, activeRecognitionAttemptId) {
+        var lastStage: RecognitionSceneStage? = null
+        var stageEnteredAtMs = SystemClock.uptimeMillis()
+        var lastDegradeLogAtMs = 0L
+        var lastDiagLogAtMs = 0L
+        var stage13CompleteLogged = false
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            diagnosticPlaybackController.currentSceneStage(now)
+            val stage = diagnosticPlaybackController.currentStage
+            if (stage != lastStage) {
+                lastStage = stage
+                stageEnteredAtMs = now
+                Log.i(
+                    "RecognitionStageWatchdog",
+                    "STAGE_CLOCK stage=${stage.ordinal + 1}/13 name=$stage " +
+                        "glyphFailed=$waterWorldGlyphRuntimeFailed attempt=$activeRecognitionAttemptId",
+                )
+            }
+            val budgetMs = when (stage) {
+                RecognitionSceneStage.ORB_RETURN -> 8_000L
+                RecognitionSceneStage.ORB_TO_NAME -> 6_000L
+                RecognitionSceneStage.SPECIES_NAME_REVEAL -> 8_000L
+                RecognitionSceneStage.RESIDUE_SETTLE -> 6_000L
+                else -> null
+            }
+            if (budgetMs != null && waterWorldGlyphRuntimeFailed && now - stageEnteredAtMs >= budgetMs) {
+                val outcome = diagnosticPlaybackController.stageOutcome(stage)
+                val alreadySettled = outcome ==
+                    com.yujian.ai.ui.waterlight.core.RecognitionSceneStageOutcome.DEGRADED_RESOURCE_UNAVAILABLE ||
+                    outcome == com.yujian.ai.ui.waterlight.core.RecognitionSceneStageOutcome.DEGRADED_TIMEOUT ||
+                    outcome == com.yujian.ai.ui.waterlight.core.RecognitionSceneStageOutcome.COMPLETED
+                if (!alreadySettled) {
+                    val gateId = when (stage) {
+                        RecognitionSceneStage.ORB_RETURN -> RecognitionGateId.RETURN_RENDER
+                        RecognitionSceneStage.ORB_TO_NAME -> RecognitionGateId.ORB_TO_GLYPH_RENDER
+                        RecognitionSceneStage.SPECIES_NAME_REVEAL -> RecognitionGateId.GLYPH_REVEAL_NAME_STABLE
+                        RecognitionSceneStage.RESIDUE_SETTLE -> RecognitionGateId.RESIDUE_SETTLE_RENDER
+                        else -> null
+                    }
+                    if (gateId != null) {
+                        val failedAttempt = diagnosticPlaybackController.onGateFailure(
+                            gateId,
+                            waterWorldGlyphRuntimeFailureCode ?: "GLYPH_RESOURCE_UNAVAILABLE",
+                            now,
+                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
+                        )
+                        if (now - lastDegradeLogAtMs >= 1_000L) {
+                            lastDegradeLogAtMs = now
+                            Log.i(
+                                "RecognitionStageWatchdog",
+                                "STAGE_VISUAL_DEGRADED stage=$stage gate=$gateId " +
+                                    "stayedMs=${now - stageEnteredAtMs} attemptFailed=$failedAttempt " +
+                                    "reason=${waterWorldGlyphRuntimeFailureCode ?: "GLYPH_RESOURCE_UNAVAILABLE"}",
+                            )
+                        }
+                    }
+                }
+                // The owning screen may already be gone (Result handoff), so the degraded stage must be
+                // released from the app-scope clock; otherwise it parks forever with no screen to tick it.
+                val released = diagnosticPlaybackController.advanceDegradedStage(now)
+                if (released != null && released != stage) {
+                    Log.i(
+                        "RecognitionStageWatchdog",
+                        "STAGE_DEGRADED_ADVANCED from=$stage to=$released stayedMs=${now - stageEnteredAtMs}",
+                    )
+                } else if (stage == RecognitionSceneStage.RESIDUE_SETTLE && alreadySettled &&
+                    !stage13CompleteLogged
+                ) {
+                    stage13CompleteLogged = true
+                    Log.i(
+                        "RecognitionStageWatchdog",
+                        "STAGE_TIMELINE_COMPLETE stages=13/13 lastStage=$stage outcome=$outcome " +
+                            "stayedMs=${now - stageEnteredAtMs}",
+                    )
+                } else if (!stage13CompleteLogged && now - lastDiagLogAtMs >= 2_000L) {
+                    lastDiagLogAtMs = now
+                    Log.i(
+                        "RecognitionStageWatchdog",
+                        "STAGE_STALLED " + diagnosticPlaybackController.stageAdvanceDiagnostics(now),
+                    )
+                }
+                diagnosticPlaybackController.currentSceneStage(SystemClock.uptimeMillis())
+            }
+            kotlinx.coroutines.delay(250L)
+        }
     }
     DisposableEffect(gateDeadlineWake) {
         onDispose { gateDeadlineWake.close() }

@@ -77,6 +77,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 private const val RESULT_INFO_ENTRANCE_DURATION_MS = 450f
+/**
+ * How long Result waits for the scene playback overlay to actually present a frame before it
+ * delivers its own first screen through the native-name path. Software renderers mount the
+ * overlay but never tick it (stageProgress 0.0 / stageElapsedMs 0), so without this ceiling the
+ * Result title stays on "识别中" indefinitely.
+ */
+private const val DEGRADED_NATIVE_DELIVERY_TIMEOUT_MS = 2_500L
 /** Fingerprint namespace of the Result Hero host; Processing uses its own. */
 const val RESULT_GEOMETRY_NAMESPACE = "RESULT_HERO"
 
@@ -638,19 +645,41 @@ fun RecognitionResultRevealCoordinator(
     }
     val revealControllerFailed = diagnosticPlaybackController?.isFailed() == true &&
         diagnosticDisplayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC
+    // Degraded native delivery: the scene playback overlay can mount but never present a frame on
+    // software renderers (stageProgress stays 0.0 / stageElapsedMs 0), which used to trap Result on
+    // "识别中" forever. When the native-name path is already the accepted presentation mode, the
+    // snapshot carries real data and geometry is ready, Result must expose its first screen on its
+    // own instead of waiting on a playback that will never tick. Substage state is left untouched,
+    // so this never fakes a scene receipt - it only stops gating the Result UI on it.
+    val resultSceneHandoffAccepted = resultSnapshot?.handoffState?.has(ResultHandoffSubstage.RESULT_SCENE_HANDOFF) == true
+    val nativeNameModeAccepted = resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
+    val degradedNativeDelivery = !resultSceneHandoffAccepted && !revealControllerFailed &&
+        resultSnapshot?.resultDataReady == true &&
+        resultGeometryReady &&
+        resultFirstPresentedAtMs != null &&
+        diagnosticNowMs - resultFirstPresentedAtMs >= DEGRADED_NATIVE_DELIVERY_TIMEOUT_MS
+    LaunchedEffect(degradedNativeDelivery) {
+        Log.i(
+            "RecognitionResultHandoff",
+            "DEGRADED_NATIVE_DELIVERY accepted=$degradedNativeDelivery acceptedSubstage=$resultSceneHandoffAccepted " +
+                "nativeName=$nativeNameModeAccepted dataReady=${resultSnapshot?.resultDataReady} " +
+                "geometryReady=$resultGeometryReady firstPresented=${resultFirstPresentedAtMs != null} " +
+                "elapsedMs=${resultFirstPresentedAtMs?.let { diagnosticNowMs - it }} " +
+                "controllerFailed=$revealControllerFailed",
+        )
+    }
     val resultHandoffMotionActive = !directResultReady && !revealMotionPolicy.reduceMotion && !revealAlreadyPlayed &&
-        !geometryInvalid && !revealControllerFailed &&
+        !geometryInvalid && !revealControllerFailed && !degradedNativeDelivery &&
         uiState == RecognitionUiState.RESULT_HIGH &&
         visualHandoff?.eligibility in setOf(
             RecognitionRevealEligibility.FULL_REVEAL,
             RecognitionRevealEligibility.TITLE_FADE_ONLY,
         ) && !geometryInvalid
-    val resultSceneHandoffAccepted = resultSnapshot?.handoffState?.has(ResultHandoffSubstage.RESULT_SCENE_HANDOFF) == true
-    val nativeNameModeAccepted = resultSnapshot?.handoffState?.namePresentationMode == RecognitionNamePresentationMode.NATIVE_TEXT
     val degradedResultInfoReady = nativeNameModeAccepted && resultSnapshot?.resultDataReady == true &&
         resultGeometryReady && ResultHandoffSubstage.RESULT_INFO_ARRIVAL in
         (resultSnapshot?.handoffState?.completedSubstages ?: emptySet())
-    val resultInteractionsEnabled = recoveryFormReady || degradedResultInfoReady || RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
+    val resultInteractionsEnabled = recoveryFormReady || degradedResultInfoReady || degradedNativeDelivery ||
+        RecognitionDirectResultDeliveryContract.formInteractionsEnabled(
         directResultReady = directResultReady,
         legacyHandoffMotionActive = resultHandoffMotionActive,
         legacyResultSceneStable = resultSnapshot?.resultSceneStable == true,
@@ -722,6 +751,23 @@ fun RecognitionResultRevealCoordinator(
     val revealPresentationReady = !revealControllerFailed && resultFirstPresentedAtMs != null &&
         photoTransitionGeometry != null &&
         (revealMotionPolicy.reduceMotion || revealStartAllowed || revealAlreadyPlayed)
+    // P0-05 probe: names which clause keeps the Result reveal overlay from mounting.
+    LaunchedEffect(revealHandoff?.key, revealPresentationReady, revealStartAllowed, revealStartReady) {
+        if (revealHandoff == null) return@LaunchedEffect
+        while (true) {
+            Log.i(
+                "RecognitionRevealGate",
+                "RESULT_REVEAL_START_GATE controllerFailed=$revealControllerFailed " +
+                    "firstPresented=${resultFirstPresentedAtMs != null} " +
+                    "photoGeometry=${photoTransitionGeometry != null} startReady=$revealStartReady " +
+                    "startAllowed=$revealStartAllowed alreadyPlayed=$revealAlreadyPlayed " +
+                    "eligibility=${visualHandoff?.eligibility} " +
+                    "uiState=$uiState geometryReady=$resultGeometryReady " +
+                    "stage=${diagnosticFrame?.stage} progress=${diagnosticFrame?.stageProgress}",
+            )
+            kotlinx.coroutines.delay(2_000)
+        }
+    }
     val revealPending = !revealControllerFailed &&
         visualHandoff?.eligibility in setOf(RecognitionRevealEligibility.FULL_REVEAL, RecognitionRevealEligibility.TITLE_FADE_ONLY) &&
         uiState == RecognitionUiState.RESULT_HIGH && !revealAlreadyPlayed && !geometryInvalid &&

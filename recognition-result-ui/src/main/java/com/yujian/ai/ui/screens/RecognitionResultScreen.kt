@@ -265,6 +265,41 @@ fun RecognitionResultScreen(
     DisposableEffect(resultFrameHandler) {
         onDispose { resultFrameHandler.removeCallbacksAndMessages(null) }
     }
+    // API36 + software GL hosts can fail to deliver a SurfaceFlinger present fence for the Result
+    // host. The whole Stage 10-13 chain (RETURN canvas receipt -> ORB_TO_NAME -> ...) must never
+    // deadlock on that fence, and Result content must never wait on it either. This fallback uses
+    // measured layout evidence (rootBounds) as presentation proof and records the downgrade
+    // explicitly; it never fabricates a fence receipt.
+    LaunchedEffect(image?.imageId, revealHandoff?.key) {
+        if (revealHandoff == null) return@LaunchedEffect
+        var waitedMs = 0L
+        while (resultFirstPresentedAtMs.value == null && waitedMs < 2_000L) {
+            kotlinx.coroutines.delay(100L)
+            waitedMs += 100L
+        }
+        val bounds = rootBounds
+        if (resultFirstPresentedAtMs.value == null && bounds != null) {
+            val degradedAt = SystemClock.uptimeMillis()
+            resultFirstPresentedAtMs.value = degradedAt
+            recognitionEvidenceRecorder?.recordGateDiagnostic(
+                "RESULT_FIRST_PRESENTED_DEGRADED",
+                mapOf(
+                    "renderer" to "RESULT_HOST",
+                    "reason" to "PRESENT_FENCE_UNAVAILABLE_TIMEOUT",
+                    "waitedMs" to waitedMs,
+                    "callbacksPosted" to resultFirstFrameCallbackPosted.get(),
+                    "drawPassSequence" to resultFirstDrawPassSequence.get(),
+                    "rootBounds" to bounds.toString(),
+                ),
+            )
+            Log.i(
+                "RecognitionReveal",
+                "RESULT_FIRST_PRESENTED_DEGRADED uptimeMs=$degradedAt " +
+                    "reason=PRESENT_FENCE_UNAVAILABLE_TIMEOUT waitedMs=$waitedMs " +
+                    "drawPassSequence=${resultFirstDrawPassSequence.get()} rootBounds=$bounds",
+            )
+        }
+    }
     val systemMotionPolicy = rememberRecognitionMotionPolicy()
     val revealMotionPolicy = revealMotionPolicyOverride ?: RecognitionRevealMotionPolicy(
         reduceMotion = systemMotionPolicy.reduceMotion,

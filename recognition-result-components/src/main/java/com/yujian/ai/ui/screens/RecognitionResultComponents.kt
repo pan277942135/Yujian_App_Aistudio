@@ -473,6 +473,28 @@ fun RecognitionResultOpticalLayer(
                     "start=${event.pathGeometry?.start} end=${event.pathGeometry?.end} geometry=${event.geometryVersion}",
             )
         }
+        // P0-05 probe: names the exact gate that keeps the Result RETURN overlay unmounted.
+        androidx.compose.runtime.LaunchedEffect(hostType, geometryVersion, revealPresentationReady, hostBounds, resultSceneFrame?.stage) {
+            while (true) {
+                val accepts = if (hostBounds != null) resultHost.accepts(
+                    resultFrame,
+                    WaterLightHostGeometry(
+                        hostType, resultFrame.geometryVersion,
+                        hostBounds.left, hostBounds.top, hostBounds.right, hostBounds.bottom,
+                    ),
+                ) else false
+                Log.i(
+                    "RecognitionRevealGate",
+                    "RESULT_OVERLAY_GATE mounted=${revealPresentationReady && hostBounds != null && accepts} " +
+                        "presentationReady=$revealPresentationReady hostBounds=${hostBounds != null} " +
+                        "hostAccepts=$accepts stage=${resultSceneFrame?.stage} " +
+                        "stageProgress=${resultSceneFrame?.stageProgress} stageElapsedMs=${resultSceneFrame?.stageElapsedMs} " +
+                        "hostType=$hostType geom=$geometryVersion " +
+                        "handoff=${presentedHandoff != null} identity=${resultSceneIdentity != null}",
+                )
+                kotlinx.coroutines.delay(2_000)
+            }
+        }
         // The Hero owns the photo while shared geometry is still measuring. Only
         // present the shared optical photo after the Hero can yield ownership.
         if (revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(

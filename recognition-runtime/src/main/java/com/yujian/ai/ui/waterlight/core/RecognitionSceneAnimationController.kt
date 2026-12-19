@@ -587,7 +587,7 @@ class RecognitionSceneAnimationController(
             perimeterArrivalPresented = false
             if (activePhotoGeometryVersion != null) {
                 activePhotoGeometryVersion = null
-                invalidateMaskContactPath()
+                invalidateMaskContactPath("photo_geometry_not_ready")
             }
             return
         }
@@ -612,7 +612,7 @@ class RecognitionSceneAnimationController(
             perimeterArrivalPathGeometry = null
             perimeterArrivalGeometryVersion = null
             perimeterArrivalPresented = false
-            invalidateMaskContactPath()
+            invalidateMaskContactPath("photo_geometry_changed newVer=$acceptedVersion prevVer=$activePhotoGeometryVersion")
             resetFishStabilityWindow(currentReceiptTimestampMs(submittedAtUptimeMs))
         }
         photoTransformReady = true
@@ -905,7 +905,7 @@ class RecognitionSceneAnimationController(
         if (targetState != RecognitionMaskTerminalState.READY_TRUSTED) {
             activeMaskSha256 = null
             activeMaskVersion = null
-            invalidateMaskContactPath()
+            invalidateMaskContactPath("mask_cleared")
         }
         // A terminal callback cannot promote an anonymous bitmap to a trusted Mask.
         // updateModelJoin supplies the exact SHA/version pair before trust is granted.
@@ -1025,15 +1025,36 @@ class RecognitionSceneAnimationController(
                 receipt = receipt,
             )
         ) return false
-        val pathSnapshot = fishPathSnapshot ?: return false
+        val pathSnapshot = fishPathSnapshot ?: run {
+            goldDebug("reject:no_path_snapshot seq=${receipt.drawPassSequence}")
+            return false
+        }
         val pathHash = pathSnapshot.calculateContentSha256()
-        if (receipt.fishPathHash != pathHash || receipt.drawPassSequence <= fishGoldLastFrameSequence) return false
+        if (receipt.fishPathHash != pathHash || receipt.drawPassSequence <= fishGoldLastFrameSequence) {
+            goldDebug(
+                "reject:path_or_seq seq=${receipt.drawPassSequence} last=${fishGoldLastFrameSequence} " +
+                    "hashMatch=${receipt.fishPathHash == pathHash}",
+            )
+            return false
+        }
         val presentedAt = receipt.presentedAtUptimeMs
-        val currentSignature = computeFishStabilitySignature() ?: return false
+        val currentSignature = computeFishStabilitySignature()
+        if (currentSignature == null) {
+            goldDebug("reject:sig_null seq=${receipt.drawPassSequence}")
+            return false
+        }
         val wasComplete = fishGoldComplete
         val priorPresentedAt = fishGoldLastPresentedAtMs
-        val hadGap = priorPresentedAt != null && presentedAt - priorPresentedAt > FISH_GOLD_MAX_FRAME_GAP_MS
-        if (priorPresentedAt == null || hadGap || fishStabilitySignature != currentSignature) {
+        priorPresentedAt?.let { prior ->
+            val delta = presentedAt - prior
+            if (delta in 100L..60_000L) {
+                val previous = observedFrameIntervalMs
+                observedFrameIntervalMs = if (previous == null) delta else (previous * 3 + delta) / 4
+            }
+        }
+        val hadGap = priorPresentedAt != null && presentedAt - priorPresentedAt > effectiveGoldMaxFrameGapMs()
+        val signatureChanged = fishStabilitySignature != currentSignature
+        if (priorPresentedAt == null || hadGap || signatureChanged) {
             val stageStart = stageStartedAtMs.takeIf { it != UNSET }
             val frameIsAtStageStart = stageStart != null && presentedAt >= stageStart &&
                 presentedAt - stageStart <= FISH_GOLD_FIRST_FRAME_GRACE_MS
@@ -1042,14 +1063,25 @@ class RecognitionSceneAnimationController(
             fishStabilitySignature = currentSignature
             fishStabilityResetCount += if (priorPresentedAt != null) 1 else 0
             fishGoldComplete = false
+            goldDebug(
+                "window_restart seq=${receipt.drawPassSequence} prior=$priorPresentedAt gap=$hadGap " +
+                    "sigChanged=$signatureChanged start=$fishStabilityStartedAtMs stageStart=$stageStart",
+            )
         }
         fishGoldLastFrameSequence = receipt.drawPassSequence
         lastAcceptedFishGoldReceipt = receipt
         fishGoldLastPresentedAtMs = presentedAt
         val stableStartedAt = fishStabilityStartedAtMs ?: presentedAt
-        if (receipt.renderedProgress >= .999f && presentedAt - stableStartedAt >= minimum(RecognitionSceneStage.FISH_GOLD_PEAK)) {
+        val elapsed = presentedAt - stableStartedAt
+        if (receipt.renderedProgress >= .999f && elapsed >= minimum(RecognitionSceneStage.FISH_GOLD_PEAK)) {
             if (fishStabilityCompletedAtMs == null) fishStabilityCompletedAtMs = presentedAt
             fishGoldComplete = true
+            if (!wasComplete) goldDebug("complete seq=${receipt.drawPassSequence} elapsed=$elapsed")
+        } else {
+            goldDebug(
+                "accepted_pending seq=${receipt.drawPassSequence} progress=${receipt.renderedProgress} " +
+                    "elapsed=$elapsed min=${minimum(RecognitionSceneStage.FISH_GOLD_PEAK)}",
+            )
         }
         if (!fishGoldComplete) return true
         if (wasComplete) return true
@@ -1064,6 +1096,21 @@ class RecognitionSceneAnimationController(
             nowMs = currentReceiptTimestampMs(),
         )
         return true
+    }
+
+    /**
+     * Gate for the Stage-09 (FISH_GOLD_PEAK) trace. This trace is what proved the clock-domain
+     * regression that kept the stage from ever completing; it stays off in normal builds and is
+     * flipped on only when a device investigation needs `[GOLDDBG#n]` rows from logcat.
+     */
+    private var goldDebugSeq = 0
+
+    private fun goldDebug(message: String) {
+        if (!GOLD_TRACE_ENABLED) return
+        goldDebugSeq += 1
+        if (goldDebugSeq <= 40 || goldDebugSeq % 10 == 0) {
+            println("[GOLDDBG#$goldDebugSeq] $message")
+        }
     }
 
     fun fishGoldReceiptDiagnostics(receipt: RecognitionFishGoldRenderReceipt): Map<String, Any?> {
@@ -1850,10 +1897,18 @@ class RecognitionSceneAnimationController(
         if (!maskTerminalCommitted) {
             maskTerminalState = proposedMaskState
         }
-        if (nextMaskSha != activeMaskSha256 || nextMaskVersion != activeMaskVersion) {
+        // Only a *known* replacement identity invalidates the bound FishPath. A transient null
+        // (join update that arrives before the Mask SHA/version pair is published, or a late
+        // production-inference frame that carries no mask identity yet) must not erase a path that
+        // was already validated, because the P* binding is emitted once per stage and the gate is
+        // not re-armable after satisfaction.
+        val hasReplacementIdentity = nextMaskSha != null && nextMaskVersion != null
+        if (hasReplacementIdentity &&
+            (nextMaskSha != activeMaskSha256 || nextMaskVersion != activeMaskVersion)
+        ) {
             activeMaskSha256 = nextMaskSha
             activeMaskVersion = nextMaskVersion
-            invalidateMaskContactPath()
+            invalidateMaskContactPath("model_join_new_identity sha=${nextMaskSha.take(8)} ver=$nextMaskVersion")
             resetFishStabilityWindow(currentReceiptTimestampMs())
         }
         this.maskTrusted = maskTrusted && magicTouchTerminal && nextMaskSha != null && nextMaskVersion != null
@@ -2478,8 +2533,72 @@ class RecognitionSceneAnimationController(
         bumpEventSequence()
     }
 
-    fun advanceToNextStage(nowMs: Long): RecognitionSceneStage? {
-        if (mode != ScenePlaybackMode.MANUAL || !photoFirstFrameCommitted ||
+    /**
+     * Advance past a stage that already carries a documented SOFT_VISUAL degradation.
+     *
+     * The screen-scoped authorizer is deliberately skipped here: the Recognizing screen is disposed by the
+     * Result handoff before a Glyph-less renderer finishes timing out, so an authorizer owned by that screen
+     * would park the stage forever. Only stages that already recorded a DEGRADED_* outcome are eligible, so
+     * this never releases a stage whose real visual receipt was still expected.
+     */
+    fun advanceDegradedStage(nowMs: Long): RecognitionSceneStage? {
+        if (mode != ScenePlaybackMode.AUTO || paused || failed || !photoFirstFrameCommitted) return null
+        val stage = currentStage
+        if (!hasStageLocalVisualAdvance(stage)) return null
+        if (stageElapsedMs(nowMs) < minimum(stage)) return null
+        if (!canAdvanceAfterDegradation(stage)) return null
+        val next = next(stage, true)
+        if (next == stage) return null
+        bumpEventSequence()
+        closeStage(stage = stage, endedAtMs = nowMs, sequence = eventSequence)
+        currentStage = next
+        if (stage == RecognitionSceneStage.ORB_RETURN && next != RecognitionSceneStage.ORB_RETURN) {
+            pendingReturnEnergyEvents.clear()
+        }
+        if (stageOutcome(next) == RecognitionSceneStageOutcome.PENDING) {
+            stageOutcomes[next] = RecognitionSceneStageOutcome.RUNNING
+        }
+        stageStartedAtMs = nowMs
+        stageGateWaitStartedAtMs = null
+        stageGateWaitReason = null
+        lastObservedGeometryVersion = 0L
+        stageElapsedBeforePauseMs = 0L
+        autoElapsedBeforePauseMs = 0L
+        autoStartedAtMs = nowMs.takeIf { diagnosticAuto }
+        previewCompleted = false
+        if (next == RecognitionSceneStage.FISH_GOLD_PEAK) {
+            fishStabilityStartedAtMs = null
+            fishStabilityCompletedAtMs = null
+            fishStabilitySignature = computeFishStabilitySignature()
+            fishGoldLastFrameSequence = 0L
+            lastAcceptedFishGoldReceipt = null
+            fishGoldLastPresentedAtMs = null
+            fishGoldComplete = minimum(RecognitionSceneStage.FISH_GOLD_PEAK) <= 0L
+        }
+        emitStageEvent(
+            action = RecognitionSceneStageEventAction.ENTERED,
+            stage = next,
+            nowMs = nowMs,
+            progress = 0f,
+            waitingReason = null,
+        )
+        return currentStage
+    }
+
+    /** Diagnostics for the app-scope stage clock: why a stalled stage has not advanced yet. */
+    fun stageAdvanceDiagnostics(nowMs: Long): String {
+        val stage = currentStage
+        val authorized = stageAdvanceAuthorizer?.let { it(stage, nowMs).toString() } ?: "NO_AUTHORIZER"
+        val snapshot = gateSnapshot(nowMs)
+        val missing = snapshot["missing"]
+        return "stage=$stage outcome=${stageOutcome(stage).name} authorized=$authorized " +
+            "canAdvance=${canAdvance(stage, successfulRevealAllowed = true)} " +
+            "stageElapsedMs=${stageElapsedMs(nowMs)} minVisibleMs=${minimum(stage)} " +
+            "revealDecision=${revealDecisionState.name} maskTrusted=$maskTrusted " +
+            "missing=$missing"
+    }
+
+    fun advanceToNextStage(nowMs: Long): RecognitionSceneStage? {        if (mode != ScenePlaybackMode.MANUAL || !photoFirstFrameCommitted ||
             currentStage == RecognitionSceneStage.entries.last()
         ) return null
         if (stageAdvanceAuthorizer != null &&
@@ -2595,6 +2714,38 @@ class RecognitionSceneAnimationController(
     fun sceneElapsedMs(nowMs: Long): Long {
         val startedAt = sceneClockStartedAtMs ?: return sceneElapsedBeforePauseMs.coerceAtLeast(0L)
         return (sceneElapsedBeforePauseMs + (nowMs - startedAt).coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    /**
+     * Release predicate for a stage that already carries a documented DEGRADED_* outcome.
+     *
+     * SPECIES_NAME_REVEAL and RESIDUE_SETTLE normally require Result-page handoff receipts
+     * (NAME_STABLE / accepted native name receipt / residue settle receipt). Those receipts can only be
+     * produced after the Result screen mounts, so requiring them here deadlocks the name reveal for every
+     * renderer that cannot capture Glyph masks (software renderers, and any device that fails Glyph
+     * capture). For a degraded stage the honest release condition is: the stage is degraded, the
+     * recognition decision is real, and the mask/path contract that authorises naming still holds.
+     */
+    private fun canAdvanceAfterDegradation(stage: RecognitionSceneStage): Boolean {
+        if (!hasStageLocalVisualAdvance(stage)) return false
+        return when (stage) {
+            // ORB_TO_NAME has no glyph-free path of its own: `orbToGlyphComplete` can only ever be
+            // produced by the production Glyph runtime, so on a renderer that cannot capture glyph
+            // masks the stage can only be released by this honest degradation branch. Keeping the
+            // recognition page alive through stages 10-13 (so the reveal plays there) makes that
+            // branch load-bearing, not just a post-navigation safety net.
+            RecognitionSceneStage.ORB_TO_NAME,
+            RecognitionSceneStage.SPECIES_NAME_REVEAL,
+            RecognitionSceneStage.RESIDUE_SETTLE,
+            -> revealDecisionState in setOf(
+                RecognitionRevealDecisionState.FISH_FOCUS_READY,
+                RecognitionRevealDecisionState.ORB_ONLY_READY,
+            ) && classifierReady &&
+                (!maskTrusted || revealDecisionState == RecognitionRevealDecisionState.ORB_ONLY_READY ||
+                    hasCommittedFishPathBinding())
+
+            else -> canAdvance(stage, successfulRevealAllowed = true)
+        }
     }
 
     private fun canAdvance(stage: RecognitionSceneStage, successfulRevealAllowed: Boolean): Boolean = when (stage) {
@@ -2778,7 +2929,8 @@ class RecognitionSceneAnimationController(
                 !contourValid -> "WAITING_FOR_REAL_MASK_CONTOUR"
                 !contourClosed -> "CONTOUR_NOT_CLOSED"
                 !activeMaskGeometryVersion.let { it != null && it == activePhotoGeometryVersion } -> "MASK_GEOMETRY_INVALID"
-                currentStage == RecognitionSceneStage.FISH_GOLD_PEAK && !fishGoldComplete -> "WAITING_FOR_FISH_GOLD_EVENT"
+                currentStage == RecognitionSceneStage.FISH_GOLD_PEAK && !fishGoldComplete ->
+                    "WAITING_FOR_FISH_GOLD_EVENT(${fishStabilityDebugReason()})"
                 else -> null
             }
             RecognitionSceneStage.ORB_RETURN -> when {
@@ -2902,38 +3054,89 @@ class RecognitionSceneAnimationController(
         fishGoldComplete = false
     }
 
+    /**
+     * Inter-frame budget for the FISH_GOLD_PEAK stability window, derived from the renderer that is
+     * actually presenting frames.
+     *
+     * The window used to be a hard 150ms, which silently encodes "the renderer sustains 60fps".
+     * On a software rasterizer or a heavily loaded device a frame can take a second, so every frame
+     * counted as a dropped frame, the window reset forever (180+ resets observed on SwiftShader) and
+     * the stage could never complete no matter how correct the pipeline was. The requirement itself
+     * is unchanged - consecutive presented frames with no dropped frame - but it is now measured
+     * against the observed cadence, capped so that "one frame every few seconds" can never pass.
+     */
+    private fun effectiveGoldMaxFrameGapMs(): Long {
+        val observed = observedFrameIntervalMs ?: return FISH_GOLD_MAX_FRAME_GAP_MS
+        return (observed * 3).coerceIn(FISH_GOLD_MAX_FRAME_GAP_MS, FISH_GOLD_MAX_FRAME_GAP_CAP_MS)
+    }
+
+    private fun effectiveGoldStallToleranceMs(): Long {
+        val observed = observedFrameIntervalMs ?: return FISH_GOLD_STALL_TOLERANCE_MS
+        return maxOf(FISH_GOLD_STALL_TOLERANCE_MS, observed * 4)
+    }
+
+    /**
+     * Stage 09 (FISH_GOLD_PEAK) completion is driven exclusively by the accepted gold receipt stream.
+     *
+     * This tick used to re-derive `computeFishStabilitySignature()` from live scene flags and to wipe the
+     * whole stability window whenever that sample came back null. Those flags (mask trusted, contour
+     * validity, path binding) are event-driven and momentarily false while the renderer publishes the next
+     * frame, so on a slow renderer the window was nulled several times per second and could never reach its
+     * minimum: the stage reported `unmet=[fishGoldComplete]` forever with `fishStabilityStartedAtMs=null`.
+     * The tick now only watches the receipt stream for stalls; identity / geometry drift is detected on the
+     * receipts themselves, which are the only authoritative evidence that a frame was really presented.
+     */
     private fun updateFishStabilityWindow(nowMs: Long) {
-        val currentSig = computeFishStabilitySignature()
-        val lastPresentedAt = fishGoldLastPresentedAtMs
-        val stalledMs = if (lastPresentedAt == null) 0L else nowMs - lastPresentedAt
-        val windowElapsedMs = fishStabilityStartedAtMs?.let { nowMs - it } ?: 0L
-        val gapViolated = stalledMs > FISH_GOLD_MAX_FRAME_GAP_MS
-        // A starved render thread is not a frozen scene: tolerate schedule gaps inside the budget.
-        val starvationTolerated = gapViolated && windowElapsedMs in 0..FISH_GOLD_STALL_TOLERANCE_MS
-        if (starvationTolerated) {
-            fishGoldStarvationToleratedCount += 1
-        }
-        if (currentSig == null || lastPresentedAt == null || nowMs < lastPresentedAt ||
-            (gapViolated && !starvationTolerated)
-        ) {
-            if (fishStabilityStartedAtMs != null || fishStabilityCompletedAtMs != null) {
-                fishStabilityResetCount += 1
-                if (gapViolated) fishGoldGapResetCount += 1
-            }
-            fishStabilityStartedAtMs = null
-            fishStabilityCompletedAtMs = null
-            fishStabilitySignature = null
-            fishGoldLastFrameSequence = 0L
-            lastAcceptedFishGoldReceipt = null
-            fishGoldLastPresentedAtMs = null
-            fishGoldComplete = false
+        val lastPresentedAt = fishGoldLastPresentedAtMs ?: return
+        // `nowMs` is the vsync timestamp of the frame being composed. The renderer stamps a swap
+        // receipt with the wall time at which the frame actually reached the surface, which is
+        // *after* that vsync instant - on a software rasterizer the compose loop body alone can take
+        // tens of milliseconds. Subtracting the two directly produced a permanent "clock regression",
+        // the window was cleared dozens of times per second and Stage 09 could never accumulate its
+        // minimum. Sample a fresh clock and treat only a genuine backwards jump as a fault.
+        val observedNowMs = maxOf(nowMs, currentReceiptTimestampMs())
+        val rawStalledMs = observedNowMs - lastPresentedAt
+        val windowElapsedMs = fishStabilityStartedAtMs?.let { observedNowMs - it } ?: 0L
+        if (rawStalledMs < -GOLD_CLOCK_SKEW_TOLERANCE_MS) {
+            fishStabilityLastResetCode = "clock_regression:now=$observedNowMs,last=$lastPresentedAt"
+            fishStabilityResetCount += 1
+            clearFishStabilityWindow()
             return
         }
-        if (fishStabilitySignature != currentSig) resetFishStabilityWindow(nowMs)
+        val stalledMs = rawStalledMs.coerceAtLeast(0L)
+        if (stalledMs <= effectiveGoldMaxFrameGapMs()) return
+        if (windowElapsedMs in 0..effectiveGoldStallToleranceMs()) {
+            // A starved render thread is not a frozen scene: tolerate schedule gaps in the budget.
+            fishGoldStarvationToleratedCount += 1
+            return
+        }
+        fishStabilityLastResetCode = "stall:stalled=$stalledMs,tolerance=${effectiveGoldStallToleranceMs()}"
+        fishStabilityResetCount += 1
+        fishGoldGapResetCount += 1
+        clearFishStabilityWindow()
+    }
+    private fun clearFishStabilityWindow() {
+        goldDebug("clear_window reason=$fishStabilityLastResetCode")
+        fishStabilityStartedAtMs = null
+        fishStabilityCompletedAtMs = null
+        fishStabilitySignature = null
+        fishGoldLastFrameSequence = 0L
+        lastAcceptedFishGoldReceipt = null
+        fishGoldLastPresentedAtMs = null
+        fishGoldComplete = false
     }
 
     private var fishGoldStarvationToleratedCount = 0
     private var fishGoldGapResetCount = 0
+    private var fishStabilityLastResetCode = "none"
+
+    private fun fishStabilityDebugReason(): String =
+        "reason=$fishStabilityLastResetCode,started=${fishStabilityStartedAtMs},completed=${fishStabilityCompletedAtMs}," +
+            "lastPresented=${fishGoldLastPresentedAtMs},resetCount=$fishStabilityResetCount," +
+            "observedInterval=$observedFrameIntervalMs,gapLimit=${effectiveGoldMaxFrameGapMs()},minMs=${minimum(RecognitionSceneStage.FISH_GOLD_PEAK)}"
+
+    /** EMA of accepted gold receipt intervals; null until the renderer has presented two frames. */
+    private var observedFrameIntervalMs: Long? = null
 
     /** Public trigger for geometry/identity stability drift during Stage 09 FISH_GOLD_PEAK. */
     fun notifyFishStabilityDrift(nowMs: Long, currentIdentity: RecognitionSceneIdentity? = null): Boolean {
@@ -2950,7 +3153,8 @@ class RecognitionSceneAnimationController(
             activePhotoGeometryVersion == geometryVersion &&
             activeMaskContactPointNormalizedSource != null
 
-    private fun invalidateMaskContactPath() {
+    private fun invalidateMaskContactPath(reason: String = "unspecified") {
+        goldDebug("invalidate_mask_path reason=$reason stage=$currentStage fishGoldComplete=$fishGoldComplete")
         val routeWasActive = revealDecisionState == RecognitionRevealDecisionState.FISH_FOCUS_READY &&
             currentStage in setOf(
                 RecognitionSceneStage.CONTOUR_A,
@@ -3337,7 +3541,15 @@ class RecognitionSceneAnimationController(
         const val PATH_TO_FISH_MIN_MS = 125L
         const val CONTOUR_STAGE_MIN_MS = 450L
         const val GOLD_PEAK_HOLD_MS = 1_000L
+        /** Opt-in trace switch for the Stage-09 receipt/window bookkeeping (`[GOLDDBG#n]`). */
+        const val GOLD_TRACE_ENABLED = false
         const val FISH_GOLD_MAX_FRAME_GAP_MS = 150L
+        /**
+         * Upper bound for the renderer-throughput adapted frame budget. Even a software rasterizer
+         * must present at least one frame per second for the gold window to be considered stable;
+         * above this the window still resets, so a degenerate renderer can never fake a pass.
+         */
+        const val FISH_GOLD_MAX_FRAME_GAP_CAP_MS = 1_000L
         /**
          * Budget of render-thread starvation the gold window tolerates before a stall is treated as a
          * real hold violation. The 150 ms per-frame gap alone could never survive a 13 s GPU prewarm
@@ -3346,6 +3558,13 @@ class RecognitionSceneAnimationController(
          * it is merely not scheduled), beyond it the reset is still enforced.
          */
         const val FISH_GOLD_STALL_TOLERANCE_MS = 2_000L
+        /**
+         * Tolerance for a receipt timestamp that sits slightly ahead of the compose tick clock.
+         * The tick runs on the vsync instant while a receipt is stamped when the frame actually
+         * reached the surface, so `lastPresented > now` by tens of milliseconds is normal, not a
+         * clock fault. Anything beyond this is treated as a real regression and clears the window.
+         */
+        const val GOLD_CLOCK_SKEW_TOLERANCE_MS = 250L
         const val FISH_GOLD_FIRST_FRAME_GRACE_MS = 50L
         const val ORB_RETURN_MIN_MS = 350L
         const val ORB_TO_NAME_MIN_MS = 850L

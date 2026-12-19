@@ -70,6 +70,15 @@ fun RecognitionResultHandoffMilestoneEffects(
     val stageEventComplete = frame?.stageEventComplete
     val completedSubstages = state.completedSubstages
     val photoSettled = state.photoProgress >= .999f
+    // Native-text fallback: when the reveal animation can never run (Glyph capture unsupported, or the
+    // first-frame reveal start is denied), photo progress stays at 0 forever and RESULT_SCENE_HANDOFF is
+    // never emitted, so the Result first screen is stuck on "识别中" with no species name and no form.
+    // A photo that has reached its target transform and rendered is settled for layout purposes; this does
+    // not fabricate a Glyph or name receipt, it only stops the page from waiting on an animation that the
+    // renderer cannot produce.
+    val photoSettledByLayout = state.nativeNameFallbackActive || state.glyphReadiness.renderReceipt == null
+    val photoSettledOrAtTarget = photoSettled ||
+        (photoSettledByLayout && state.photoTransformAtTarget && state.heroRenderReady == true)
     val result = state.resultSnapshot
 
     LaunchedEffect(state.handoffKey, stage, stageEventComplete) {
@@ -85,6 +94,7 @@ fun RecognitionResultHandoffMilestoneEffects(
         state.resultGeometryReady,
         stage,
         photoSettled,
+        photoSettledOrAtTarget,
         result?.resultDataReady,
         completedSubstages,
     ) {
@@ -95,7 +105,7 @@ fun RecognitionResultHandoffMilestoneEffects(
             currentResult.key == key && currentResult.resultDataReady &&
             ResultHandoffSubstage.PHOTO_SETTLE in completedSubstages &&
             ResultHandoffSubstage.RESULT_SCENE_HANDOFF !in completedSubstages &&
-            currentFrame.stage == RecognitionSceneStage.RESIDUE_SETTLE && photoSettled
+            currentFrame.stage == RecognitionSceneStage.RESIDUE_SETTLE && photoSettledOrAtTarget
         ) {
             emitMilestone.value(
                 ResultHandoffSubstage.RESULT_SCENE_HANDOFF,
