@@ -1,0 +1,66 @@
+// Aqua Glass V6 crystal spherical bubble shader (API 33+).
+// Samples materialised B0 background in screen pixels with true 3D spherical refraction,
+// luminous aqua Fresnel rim, internal lower-left caustic bounce, and upper-right warm-white
+// sun crescent catchlight while preserving the exact V22 uniform binding contract.
+uniform shader uBackground;
+uniform shader uNormal;
+uniform shader uMaterial;
+uniform shader uTransmissionDark;
+uniform float2 uCenterPx;
+uniform float uRadiusPx;
+uniform float uRefractPx;
+uniform float uFade;
+
+half4 main(float2 p) {
+    float radius = max(uRadiusPx, 1.0);
+    float2 q = (p - uCenterPx) / radius;
+    float r = length(q);
+    if (r >= 1.03) return half4(0.0);
+
+    float2 uv = clamp(q * 112.0 + 127.5, 0.0, 255.0) + 0.5;
+    float3 nMap = float3(uNormal.eval(uv).rgb);
+    float3 mMap = float3(uMaterial.eval(uv).rgb);
+
+    // Analytic 3D sphere dome gently blended with frozen surface micro-relief
+    float rClamped = min(r, 0.995);
+    float z = sqrt(max(0.0, 1.0 - rClamped * rClamped));
+    float2 sphereXY = mix(q, nMap.rg * 2.0 - 1.0, 0.28);
+    float3 N = normalize(float3(sphereXY, max(z, 0.08)));
+
+    // Convex optical water-bubble refraction & delicate R/B edge dispersion
+    float bend = (0.55 + 0.85 * (1.0 - z)) * max(uRefractPx, 1.2);
+    float2 refrOffset = -sphereXY * bend;
+    float3 bgC = float3(uBackground.eval(p + refrOffset).rgb);
+    float bgR = float(uBackground.eval(p + refrOffset * 1.08).r);
+    float bgB = float(uBackground.eval(p + refrOffset * 0.92).b);
+    float3 transmitted = float3(bgR, bgC.g, bgB);
+
+    // Fresnel thin-film reflection & luminous aqua tint along the curved outer shell
+    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 2.3);
+    float3 rimColor = mix(float3(0.76, 0.97, 0.97), float3(0.96, 1.0, 1.0), fresnel);
+    float3 c = mix(transmitted, rimColor, 0.14 + 0.54 * fresnel);
+
+    // Internal transmitted caustic glow at bottom-left (opposite upper-right sunlight)
+    float causticDot = clamp(dot(q, normalize(float2(-0.52, 0.78))), 0.0, 1.0);
+    float causticArc = pow(causticDot, 2.6) * smoothstep(0.25, 0.85, rClamped) * smoothstep(1.0, 0.72, rClamped);
+    c += causticArc * float3(0.18, 0.24, 0.22);
+
+    // Crisp upper-right crescent specular + soft secondary rim glint
+    float3 sunDir = normalize(float3(0.46, -0.74, 0.49));
+    float specMain = pow(max(dot(N, sunDir), 0.0), 28.0);
+    float specBroad = pow(max(dot(N, sunDir), 0.0), 7.5) * 0.24;
+    float3 bounceDir = normalize(float3(-0.55, 0.65, 0.52));
+    float specBounce = pow(max(dot(N, bounceDir), 0.0), 16.0) * 0.30;
+    float highlight = clamp(specMain * 0.95 + specBroad + specBounce + mMap.b * 0.22, 0.0, 1.0);
+    c = mix(c, float3(1.0, 0.995, 0.965), highlight);
+
+    // Delicate dark-cyan outer water boundary only at the razor edge, keeping sphere transparent
+    float boundaryShadow = smoothstep(0.86, 0.98, rClamped) * 0.10;
+    c *= (1.0 - boundaryShadow);
+
+    float edgeAlpha = 1.0 - smoothstep(0.90, 1.02, r);
+    float shellPresence = mix(0.24, 0.94, max(fresnel, highlight * 0.85));
+    float alpha = edgeAlpha * max(shellPresence, mMap.r * 0.35) * clamp(uFade, 0.0, 1.0);
+
+    return half4(half3(clamp(c, 0.0, 1.0) * alpha), half(alpha));
+}

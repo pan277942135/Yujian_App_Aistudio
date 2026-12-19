@@ -18,7 +18,9 @@ internal data class AquaGlassCardGeometryPx(
 
     fun waveY(x: Float): Float {
         val u = (x / width).coerceIn(0f, 1f)
-        return panelTop + waveAmplitude * sin(2.0 * PI * u).toFloat()
+        val phase = 2.0 * PI * u
+        val offset = 0.78 * sin(phase - 0.35) + 0.28 * sin(phase * 2.0 + 0.9)
+        return panelTop + waveAmplitude * offset.toFloat()
     }
 
     fun signedDistance(x: Float, y: Float): Float {
@@ -41,13 +43,14 @@ internal data class AquaGlassCardGeometryPx(
             val h = (heightDp * density).roundToInt().coerceAtLeast(1)
             val r = (w * AquaGlassReference.HERO_CORNER_RADIUS_PX / AquaGlassReference.HERO_W_PX)
                 .coerceAtMost(minOf(w, h) / 2f)
-            val edge = (2.5f * density).coerceAtMost(r / 3f)
-            val wave = 3f * density
+            val cardScale = (widthDp / 237.6f).coerceIn(0.88f, 1.24f)
+            val edge = (4.2f * density * cardScale).coerceAtMost(r / 2.2f)
+            val wave = 2.8f * density * cardScale
             val hasText = firstRowHeightPx > 0 || metricRowHeightPx != null
             if (!hasText) return AquaGlassCardGeometryPx(w, h, r, edge, h.toFloat(), 0f)
-            val topPad = 12f * density + wave
-            val bottomPad = 13f * density
-            val rowGapAndRule = if (metricRowHeightPx != null && firstRowHeightPx > 0) 13f * density else 0f
+            val topPad = 12f * density * cardScale + wave
+            val bottomPad = 13f * density * cardScale
+            val rowGapAndRule = if (metricRowHeightPx != null && firstRowHeightPx > 0) 13f * density * cardScale else 0f
             val content = firstRowHeightPx + (metricRowHeightPx ?: 0) + rowGapAndRule
             val panelHeight = (topPad + content + bottomPad).coerceAtMost(h * 0.42f)
             return AquaGlassCardGeometryPx(w, h, r, edge, h - panelHeight, wave)

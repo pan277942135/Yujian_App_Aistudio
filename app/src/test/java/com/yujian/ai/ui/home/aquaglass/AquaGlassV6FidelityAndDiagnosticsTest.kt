@@ -153,4 +153,160 @@ class AquaGlassV6FidelityAndDiagnosticsTest {
         assertTrue(verify.errors.joinToString(), verify.valid)
         assertEquals(3, verify.entryCount)
     }
+
+    @Test
+    fun `v6 background center grain, 3d bubble shader, and duplicate-free band fit contracts hold`() {
+        val prodShader = File("src/main/assets/${AquaGlassAssets.SHADER_BACKGROUND_V6_PATH}").readText()
+        assertTrue("prod shader must contain centerFrostGrain", prodShader.contains("centerFrostGrain"))
+
+        val bubbleShaderFile = File("src/main/assets/${AquaGlassAssets.SHADER_BUBBLE_V6_PATH}")
+        assertTrue("bubble_refraction_v6.agsl must exist", bubbleShaderFile.isFile)
+        val bubbleShader = bubbleShaderFile.readText()
+        listOf(
+            "uBackground", "uNormal", "uMaterial", "uTransmissionDark",
+            "uCenterPx", "uRadiusPx", "uRefractPx", "uFade",
+        ).forEach { uniform ->
+            assertTrue("bubble_refraction_v6 missing uniform $uniform", bubbleShader.contains(uniform))
+        }
+
+        val executorSource = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassRenderPlanExecutor.kt").readText()
+        assertFalse(
+            "FIT_WITH_FROSTED_BANDS must not draw blurry duplicate fish copy via AquaGlassBandBlurCache",
+            executorSource.contains("AquaGlassBandBlurCache"),
+        )
+        assertTrue(
+            "FIT_WITH_FROSTED_BANDS must render clean frosted perimeter wash",
+            executorSource.contains("samplePerimeterFrostColors"),
+        )
+    }
+
+    @Test
+    fun `centered portrait placement never asymmetrically shoves fish to wall to dodge wave trough`() {
+        val panel = AquaGlassBox(0f, 220f, 237.6f, 318.5f)
+        // Tall portrait subject centered horizontally inside card.
+        val portraitFish = com.yujian.ai.ui.imagery.PhotoCropRect(180f, 40f, 820f, 1460f)
+        val placement = aquaGlassMaximumSafePlacement(
+            sourceW = 1000,
+            sourceH = 1500,
+            mediaLeft = 0f,
+            mediaTop = 0f,
+            mediaW = 237.6f,
+            mediaH = 318.5f,
+            subject = portraitFish,
+            panel = panel,
+        )
+        assertTrue("Expected non-null safe placement", placement != null)
+        assertEquals("Centered portrait must stay horizontally centered (dx == 0)", 0f, placement!!.offsetX, 0.001f)
+    }
+
+    @Test
+    fun `responsive solver adapts cleanly across 9_16, 9_20, tablets, and landscape without bloat`() {
+        val viewports = listOf(
+            Triple(360f, 640f, "9:16 phone"),
+            Triple(360f, 800f, "9:20 phone"),
+            Triple(412f, 915f, "tall phone"),
+            Triple(465f, 1030f, "hi-res tall phone"),
+            Triple(600f, 960f, "small tablet"),
+            Triple(800f, 1280f, "tablet"),
+            Triple(800f, 360f, "landscape"),
+        )
+        for ((w, h, label) in viewports) {
+            val l = solveAquaGlassLayout(viewportWidthDp = w, viewportHeightDp = h, safeTopDp = 24f, safeBottomDp = 24f)
+            val e = requireNotNull(l.geometryEvidence) { label }
+            assertTrue("$label CTA optical (${l.ctaOpticalDp}) must stay <= 130dp", l.ctaOpticalDp <= 130f)
+            assertTrue("$label heroPagerGap=${e.heroPagerGapDp}", e.heroPagerGapDp >= HERO_PAGER_MIN_GAP_DP - 0.5f)
+            assertTrue("$label pagerCtaGap=${e.pagerCtaGapDp}", e.pagerCtaGapDp >= PAGER_CTA_MIN_GAP_DP - 0.5f)
+            assertTrue("$label albumHeroGap=${e.albumHeroGapDp}", e.albumHeroGapDp >= ALBUM_HERO_MIN_GAP_DP - 0.5f)
+            if (w >= 600f && h >= 960f) {
+                assertEquals("$label tablet must stay single-screen FIXED", AquaGlassScrollPolicy.FIXED, l.policy)
+            }
+        }
+
+        // Collapse behavior: missing metric row shrinks panel cleanly while preserving card bounds.
+        val twoRow = AquaGlassCardGeometryPx.solve(237.6f, 318.5f, 2.75f, 1f, 52, 84)
+        val oneRow = AquaGlassCardGeometryPx.solve(237.6f, 318.5f, 2.75f, 1f, 52, null)
+        assertTrue("Collapsing metrics must free photo space above panel", oneRow.panelTop > twoRow.panelTop)
+        assertEquals(twoRow.width, oneRow.width)
+        assertEquals(twoRow.height, oneRow.height)
+    }
+
+    @Test
+    fun `album header alignment, stat touch target, hero symmetry, and panel alpha fixes stay intact`() {
+        val screen = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHomeScreen.kt").readText()
+        assertFalse(
+            "全部 and chevron must not use decoupled albumRowTopDp + 1f offset",
+            screen.contains("albumRowTopDp + 1f"),
+        )
+        assertTrue(
+            "全部 and chevron must share one vertically centered Row",
+            screen.contains("verticalAlignment = Alignment.CenterVertically") &&
+                screen.contains("R.drawable.all_chevron_v12"),
+        )
+        assertFalse(
+            "Stat touch target must not compute inverted negative height",
+            screen.contains("STAT_NUMBER_BASELINE_PX - AquaGlassReference.STAT_LABEL_BASELINE_PX"),
+        )
+
+        val material = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt").readText()
+        assertFalse(
+            "Unified material shader must not double-premultiply c1.rgb",
+            material.contains("mix(c1.rgb, glassBezel"),
+        )
+        assertTrue(
+            "Unified material shader must mix unpremultiplied panelRgb with glassBezel",
+            material.contains("mix(panelRgb, glassBezel"),
+        )
+
+        val hero = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt").readText()
+        assertTrue(
+            "Hero row 1 must clear the dual-harmonic wave crest",
+            hero.contains("geometry.waveAmplitude / density.density"),
+        )
+        assertTrue(
+            "Hero panel must use symmetric margins and center divider on w / 2f",
+            hero.contains("val safeRight = w - safePad") && hero.contains("val columnSplit = w / 2f"),
+        )
+    }
+
+    @Test
+    fun `statistics labels and album header keep positive gaps across 1_0x, 1_5x, and 2_0x font scales`() {
+        for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+            val metrics = AquaGlassTextMetrics(
+                ctaLabelAscentDp = AquaGlassReference.CTA_LABEL_SP * 0.912f * fontScale,
+                ctaLabelDescentDp = AquaGlassReference.CTA_LABEL_SP * 0.2645f * fontScale,
+                statNumberAscentDp = AquaGlassReference.STAT_NUMBER_SP * 0.912f * fontScale,
+                statNumberDescentDp = AquaGlassReference.STAT_NUMBER_SP * 0.2645f * fontScale,
+                statLabelAscentDp = AquaGlassReference.STAT_LABEL_SP * 0.912f * fontScale,
+                statLabelDescentDp = AquaGlassReference.STAT_LABEL_SP * 0.2645f * fontScale,
+                albumTitleAscentDp = AquaGlassReference.ALBUM_TITLE_SP * 0.912f * fontScale,
+                albumTitleDescentDp = AquaGlassReference.ALBUM_TITLE_SP * 0.2645f * fontScale,
+                allEntryAscentDp = AquaGlassReference.ALBUM_ALL_SP * 0.912f * fontScale,
+                allEntryDescentDp = AquaGlassReference.ALBUM_ALL_SP * 0.2645f * fontScale,
+            )
+            val layout = solveAquaGlassLayout(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                safeTopDp = 24f,
+                safeBottomDp = 24f,
+                fontScale = fontScale,
+                textMetrics = metrics,
+            )
+            val statNumBottom = layout.statNumberBaselineYDp + metrics.statNumberDescentDp
+            val statLblTop = layout.statLabelBaselineYDp - metrics.statLabelAscentDp
+            val statLblBottom = layout.statLabelBaselineYDp + metrics.statLabelDescentDp
+            assertTrue(
+                "fontScale=$fontScale statLabel top ($statLblTop) must clear statNumber bottom ($statNumBottom)",
+                statLblTop >= statNumBottom + 1.0f,
+            )
+            assertTrue(
+                "fontScale=$fontScale albumRowTop (${layout.albumRowTopDp}) must clear statLabel bottom ($statLblBottom)",
+                layout.albumRowTopDp >= statLblBottom + 8.0f,
+            )
+            val statVisualCenter = (layout.statNumberBaselineYDp - metrics.statNumberAscentDp + statLblBottom) / 2f
+            val dividerCenter = (layout.statDividerTopDp + layout.statDividerBottomDp) / 2f
+            assertEquals("fontScale=$fontScale divider must be vertically centered", statVisualCenter, dividerCenter, 0.5f)
+        }
+    }
 }
+
+

@@ -6,6 +6,7 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.ColorSpace
 import android.graphics.HardwareRenderer
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -336,6 +337,10 @@ internal class AquaGlassBackgroundProgram(private val source: String) {
     @Volatile private var b0Shader: BitmapShader? = null
     @Volatile private var b0W = 0
     @Volatile private var b0H = 0
+    @Volatile private var cleanPlateShader: BitmapShader? = null
+    @Volatile private var cleanPlateBitmap: Bitmap? = null
+    @Volatile private var cleanPlateW = 0
+    @Volatile private var cleanPlateH = 0
     @Volatile private var lastMaps: AquaGlassFrozenMaps? = null
     @Volatile private var lastW: Int = 0
     @Volatile private var lastH: Int = 0
@@ -467,7 +472,32 @@ internal class AquaGlassBackgroundProgram(private val source: String) {
         b0RenderPasses++
         b0FrameId = b0RenderPasses
         AquaBackgroundDiagnosticHub.onDrawSuccess(w, h)
-        return if (offscreenBitmap != null) b0Shader else (b0Shader?.takeIf { b0W == w && b0H == h } ?: activeShader)
+        if (offscreenBitmap != null) return b0Shader
+        b0Shader?.takeIf { b0W == w && b0H == h }?.let { return it }
+        return ensureCleanPlateCoverShader(lastMaps?.cleanPlate, w, h) ?: activeShader
+    }
+
+    private fun ensureCleanPlateCoverShader(cleanPlate: Bitmap?, w: Int, h: Int): BitmapShader? {
+        if (cleanPlate == null || cleanPlate.isRecycled || cleanPlate.width <= 0 || cleanPlate.height <= 0) {
+            return null
+        }
+        val existing = cleanPlateShader
+        if (existing != null && cleanPlateBitmap === cleanPlate && cleanPlateW == w && cleanPlateH == h) {
+            return existing
+        }
+        val shader = AquaGlassRawBinding.linearBitmapShader(cleanPlate)
+        val scale = maxOf(w.toFloat() / cleanPlate.width.toFloat(), h.toFloat() / cleanPlate.height.toFloat())
+        val dx = (w - cleanPlate.width * scale) * 0.5f
+        val dy = (h - cleanPlate.height * scale) * 0.5f
+        shader.setLocalMatrix(Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        })
+        cleanPlateShader = shader
+        cleanPlateBitmap = cleanPlate
+        cleanPlateW = w
+        cleanPlateH = h
+        return shader
     }
 
     val inputShader: Shader? get() = paint.shader

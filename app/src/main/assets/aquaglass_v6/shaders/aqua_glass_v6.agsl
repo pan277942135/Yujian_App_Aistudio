@@ -38,12 +38,23 @@ float fan(float2 uv, float t) {
     return (f * f * f - f0 * f0 * f0) * exp(-length(d) * 3.4) * 0.045;
 }
 
+float centerFrostGrain(float2 p, float2 uv) {
+    float centerBand = smoothstep(0.18, 0.30, uv.y) * smoothstep(0.74, 0.58, uv.y);
+    float2 cell = floor(p);
+    float h = fract(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+    float h2 = fract(sin(dot(cell + float2(1.0, 0.0), float2(39.3468, 11.135))) * 24634.6345);
+    float fine = (h - 0.5) * 0.72 + (h2 - 0.5) * 0.28;
+    float hiResBoost = smoothstep(1.0, 2.2, uViewportPx.x / 841.0);
+    return fine * centerBand * (0.004 + 0.011 * hiResBoost);
+}
+
 half4 main(float2 p) {
     float2 vp = max(uViewportPx, float2(1.0));
     float2 uv = coverUv(p, vp);
 
     // L0: frosted mint-aqua water depth + tactile center micro-grain
     float3 field = float3(uField.eval(sourcePx(uv)).rgb);
+    field += centerFrostGrain(p, uv);
 
     // L1: warm upper-right sunlight + gentle breathing light rays
     float2 sunShift = float2(

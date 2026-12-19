@@ -54,6 +54,7 @@ internal fun NormalHomeAvatarButton(
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
     testTagPrefix: String = "gemini-home-avatar",
+    glassRim: Boolean = false,
 ) {
     val resolvedUrl = if (isLoggedIn) resolveImageUrl(avatarUrl)?.takeIf(String::isNotBlank) else null
     val loadResult = remember(isLoggedIn, resolvedUrl, accessToken) { mutableStateOf<Boolean?>(null) }
@@ -112,6 +113,29 @@ internal fun NormalHomeAvatarButton(
                         contentScale = ContentScale.Crop,
                         onLoadResult = { loadResult.value = it },
                         placeholder = { Box(Modifier.fillMaxSize()) },
+                    )
+                }
+            }
+            if (glassRim) {
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("$testTagPrefix-glass-rim"),
+                ) {
+                    val strokePx = (size.minDimension * 0.042f).coerceIn(1.2.dp.toPx(), 2.2.dp.toPx())
+                    val rimRadius = (size.minDimension - strokePx) * 0.5f
+                    drawCircle(
+                        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xF2FFFFFF),
+                                Color(0xAAFFFFFF),
+                                Color(0x78C8F5F5),
+                            ),
+                            start = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                            end = androidx.compose.ui.geometry.Offset(0f, size.height),
+                        ),
+                        radius = rimRadius,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
                     )
                 }
             }

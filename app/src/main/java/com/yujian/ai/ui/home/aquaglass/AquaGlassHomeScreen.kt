@@ -7,10 +7,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.safeDrawing
@@ -22,6 +25,7 @@ import com.yujian.ai.visualdiagnostics.VisualDiagnosticsFab
 import com.yujian.ai.visualdiagnostics.findActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -352,17 +357,24 @@ private fun AquaGlassAnchoredContent(
             .testTag("aqua-home-brand-stroke"),
         contentScale = ContentScale.Fit,
     ) }
+    val avatarTouchDp = maxOf(layout.avatar.width, 48f)
     NormalHomeAvatarButton(
         isLoggedIn = isLoggedIn,
         avatarUrl = avatarUrl,
         resolveImageUrl = resolveImageUrl,
         accessToken = accessToken,
         avatarSize = layout.avatar.width.dp,
-        touchTargetSize = maxOf(layout.avatar.width, 48f).dp,
+        touchTargetSize = avatarTouchDp.dp,
         onLoginClick = onLoginClick,
         onProfileClick = onProfileClick,
-        modifier = Modifier.offset(layout.avatar.left.dp, layout.avatar.top.dp),
+        // NormalHomeAvatarButton aligns its visual to CenterEnd; anchor by right edge and center Y
+        // so enlarged 48dp touch targets never shift the visible avatar past layout.avatar.right.
+        modifier = Modifier.offset(
+            (layout.avatar.right - avatarTouchDp).dp,
+            (layout.avatar.centerY - avatarTouchDp / 2f).dp,
+        ),
         testTagPrefix = "aqua-home-avatar",
+        glassRim = true,
     )
 
     // ---- statistics ---------------------------------------------------------
@@ -395,71 +407,114 @@ private fun AquaGlassAnchoredContent(
             textAlign = TextAlign.Center,
             testTag = "aqua-home-stat-$index-label",
         )
-        // Touch target covers exactly this column's statistics block, nothing above it.
-        val blockTop = layout.statLabelBaselineYDp - (AquaGlassReference.STAT_NUMBER_BASELINE_PX -
-            AquaGlassReference.STAT_LABEL_BASELINE_PX) * layout.scale / AquaGlassReference.PX_PER_DP
+        // Touch target covers the full number + label column with a guaranteed >= 48dp height.
+        val statNumAscent = layout.textMetrics?.statNumberAscentDp
+            ?: (AquaGlassReference.STAT_NUMBER_SP * 0.912f)
+        val statLblDescent = layout.textMetrics?.statLabelDescentDp ?: 4f
+        val blockTop = layout.statNumberBaselineYDp - statNumAscent - 6f
+        val blockBottom = layout.statLabelBaselineYDp + statLblDescent + 6f
+        val blockHeight = maxOf(blockBottom - blockTop, 48f)
+        val centeredTop = (blockTop + blockBottom) / 2f - blockHeight / 2f
         Box(
             modifier = Modifier
-                .offset(columnLeft.dp, blockTop.dp)
-                .size(statColumnWidth.dp, (layout.statLabelBaselineYDp - blockTop + 8f).dp)
+                .offset(columnLeft.dp, centeredTop.dp)
+                .size(statColumnWidth.dp, blockHeight.dp)
                 .clickable { action() }
                 .testTag("aqua-home-stat-$index"),
         )
     }
+    val divLeftX = (layout.statCentersXDp[0] + layout.statCentersXDp[1]) / 2f
+    val divRightX = (layout.statCentersXDp[1] + layout.statCentersXDp[2]) / 2f
+    val divHeight = (layout.statDividerBottomDp - layout.statDividerTopDp).coerceAtLeast(16f)
     Box(
         modifier = Modifier
-            .offset((layout.viewportWidthDp * 0.3545f).dp, layout.statDividerTopDp.dp)
-            .size(1.dp, (layout.statDividerBottomDp - layout.statDividerTopDp).dp)
-            .background(Color(0x4D0A565A)),
+            .offset(divLeftX.dp, layout.statDividerTopDp.dp)
+            .size(1.dp, divHeight.dp)
+            .background(Color(0x590A565A)),
     )
     Box(
         modifier = Modifier
-            .offset((layout.viewportWidthDp * 0.6465f).dp, layout.statDividerTopDp.dp)
-            .size(1.dp, (layout.statDividerBottomDp - layout.statDividerTopDp).dp)
-            .background(Color(0x4D0A565A)),
+            .offset(divRightX.dp, layout.statDividerTopDp.dp)
+            .size(1.dp, divHeight.dp)
+            .background(Color(0x590A565A)),
     )
 
-    // ---- album title + "全部" -------------------------------------------------
+    // ---- album title + "全部 >" -----------------------------------------------
+    val albumTitleAscentDp = layout.textMetrics?.albumTitleAscentDp
+        ?: (AquaGlassReference.ALBUM_TITLE_SP * 0.85f)
+    val albumTitleCenterYDp = layout.albumTitleBaselineYDp - albumTitleAscentDp * 0.42f
+    val allSlotDensity = LocalDensity.current
     BaselineText(
         text = AquaGlassReference.ALBUM_TITLE,
         style = AquaGlassType.albumTitle,
         baselineDp = layout.albumTitleBaselineYDp,
         modifier = Modifier.offset(layout.albumLeftDp.dp, 0.dp),
-        widthDp = layout.viewportWidthDp - 2f * layout.albumLeftDp,
+        widthDp = (layout.albumRightDp - layout.albumLeftDp - 72f).coerceAtLeast(80f),
         testTag = "aqua-home-album-title",
     )
-    // "全部" + chevron, right-aligned inside a reserved 64 dp slot ending at the frozen right edge.
-    BaselineText(
-        text = AquaGlassReference.ALBUM_ALL_LABEL,
-        style = AquaGlassType.albumAll,
-        baselineDp = layout.allEntryBaselineYDp,
-        modifier = Modifier.offset((layout.albumRightDp - 64f).dp, 0.dp),
-        widthDp = 48f,
-        textAlign = TextAlign.End,
-        testTag = "aqua-home-album-all",
-    )
-    // R2-07: project chevron vector (all_chevron_v12), no longer a text glyph.
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(id = R.drawable.all_chevron_v12),
-        contentDescription = null,
-        modifier = Modifier
-            .offset((layout.albumRightDp - 14f).dp, (layout.albumRowTopDp + 1f).dp)
-            .size(12.dp)
-            .testTag("aqua-home-album-chevron"),
-        contentScale = ContentScale.Fit,
-        // R3 FINAL FIX2 P1-04: the shared vector ships near-white for the old home; on Aqua Glass
-        // it is tinted to the same deep teal as the "全部" label (shared asset stays untouched).
-        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-            AquaGlassReference.ALBUM_ALL_COLOR,
-        ),
-    )
+    // Keep "全部" and the chevron inside one vertically centered, right-aligned Row so they share
+    // the exact same optical centerline across all screen widths, densities, and font scales.
+    // all_chevron_v12 has a 64x64 viewport whose inked stroke spans x=21.5..42.5 (5.25dp wide at
+    // 16dp render size), so hosting requiredSize(16.dp) inside a 6.dp box eliminates excess blank
+    // padding and aligns the inked tip flush with layout.albumRightDp.
+    val allTouchRightPx = with(allSlotDensity) { layout.albumRightDp.dp.roundToPx() }
+    val allTouchCenterYPx = with(allSlotDensity) { albumTitleCenterYDp.dp.roundToPx() }
+    val minTouchPx = with(allSlotDensity) { 48.dp.roundToPx() }
+    val minTouchWidthPx = with(allSlotDensity) { 64.dp.roundToPx() }
     Box(
         modifier = Modifier
-            .offset((layout.albumRightDp - 64f).dp, (layout.albumRowTopDp - 8f).dp)
-            .size(64.dp, (layout.albumRowBottomDp - layout.albumRowTopDp + 16f).dp)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = minTouchWidthPx,
+                        minHeight = minTouchPx,
+                        maxWidth = constraints.maxWidth,
+                        maxHeight = constraints.maxHeight,
+                    ),
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.place(
+                        x = allTouchRightPx - placeable.width,
+                        y = allTouchCenterYPx - placeable.height / 2,
+                    )
+                }
+            }
             .clickable { onCatchesClick() }
             .testTag("aqua-home-album-all-touch"),
-    )
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            androidx.compose.material3.Text(
+                text = AquaGlassReference.ALBUM_ALL_LABEL,
+                style = AquaGlassType.albumAll,
+                maxLines = 1,
+                textAlign = TextAlign.End,
+                modifier = Modifier.testTag("aqua-home-album-all"),
+            )
+            Spacer(Modifier.width(3.dp))
+            Box(
+                modifier = Modifier.size(width = 6.dp, height = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(id = R.drawable.all_chevron_v12),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .requiredSize(16.dp)
+                        .testTag("aqua-home-album-chevron"),
+                    contentScale = ContentScale.Fit,
+                    // R3 FINAL FIX2 P1-04: the shared vector ships near-white for the old home; on
+                    // Aqua Glass it is tinted to the same deep teal as the "全部" label.
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                        AquaGlassReference.ALBUM_ALL_COLOR,
+                    ),
+                )
+            }
+        }
+    }
 
     // ---- record carousel ------------------------------------------------------
     // One card, no neighbors, no dots: a single record must look like a single record.

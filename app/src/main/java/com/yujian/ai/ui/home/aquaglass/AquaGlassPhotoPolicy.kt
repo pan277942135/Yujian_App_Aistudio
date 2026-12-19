@@ -51,12 +51,21 @@ internal fun aquaGlassPlacementAtScale(
     val margin = 2f
     fun wave(x: Float): Float {
         val u = ((x - panel.left) / panel.width).coerceIn(0f, 1f)
-        return panel.top + 3f * kotlin.math.sin((2f * PI * u).toFloat())
+        val phase = 2.0 * PI * u
+        val offset = 0.78 * kotlin.math.sin(phase - 0.35) + 0.28 * kotlin.math.sin(phase * 2.0 + 0.9)
+        return panel.top + 2.8f * offset.toFloat()
     }
     fun minimumWave(left: Float, right: Float): Float {
-        val endpoints = minOf(wave(left), wave(right))
-        val trough = panel.left + panel.width * 0.75f
-        return if (trough in left..right) minOf(endpoints, panel.top - 3f) else endpoints
+        val a = left.coerceIn(panel.left, panel.right)
+        val b = right.coerceIn(panel.left, panel.right)
+        var minY = minOf(wave(a), wave(b))
+        val steps = 16
+        for (i in 1 until steps) {
+            val x = a + (b - a) * (i.toFloat() / steps)
+            val y = wave(x)
+            if (y < minY) minY = y
+        }
+        return minY
     }
     val photoW = sourceW * scale
     val photoH = sourceH * scale
@@ -66,20 +75,25 @@ internal fun aquaGlassPlacementAtScale(
     val xMax = mediaLeft + mediaW - margin - centeredLeft - subject.right * scale
     if (xMin > xMax) return null
 
-    // The minimum of this one-period wave changes only at the interval endpoints or when either
-    // endpoint / the interval centre reaches a crest or trough. Test those critical translations,
-    // then prefer the one nearest the photo's natural centre.
-    val shifts = mutableSetOf(0f.coerceIn(xMin, xMax), xMin, xMax)
-    for (phase in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
-        val x = panel.left + panel.width * phase
-        shifts += (x - centeredLeft - subject.left * scale).coerceIn(xMin, xMax)
-        shifts += (x - centeredLeft - subject.right * scale).coerceIn(xMin, xMax)
-        shifts += (x - centeredLeft - (subject.left + subject.right) * scale / 2f)
-            .coerceIn(xMin, xMax)
+    // When centered placement (dx = 0) already keeps the subject inside horizontal card bounds,
+    // keep the photo symmetrically centered so portrait photos never get shoved to one wall to
+    // dodge a tiny wave trough. Only search horizontal translations when 0f is outside [xMin, xMax].
+    val shifts = if (0f in xMin..xMax) {
+        sequenceOf(0f)
+    } else {
+        val candidates = linkedSetOf(0f.coerceIn(xMin, xMax), xMin, xMax)
+        for (phase in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            val x = panel.left + panel.width * phase
+            candidates += (x - centeredLeft - subject.left * scale).coerceIn(xMin, xMax)
+            candidates += (x - centeredLeft - subject.right * scale).coerceIn(xMin, xMax)
+            candidates += (x - centeredLeft - (subject.left + subject.right) * scale / 2f)
+                .coerceIn(xMin, xMax)
+        }
+        candidates.asSequence()
     }
     val safeTop = mediaTop + margin
     val subjectHeight = subject.height * scale
-    val feasible = shifts.asSequence()
+    val feasible = shifts
         .map { dx ->
             val left = centeredLeft + dx + subject.left * scale
             val right = centeredLeft + dx + subject.right * scale

@@ -203,7 +203,14 @@ internal fun solveAquaGlassLayout(
     require(viewportWidthDp > 0f && viewportHeightDp > 0f)
     val safeTop = safeTopDp.coerceAtLeast(0f)
     val safeBottom = safeBottomDp.coerceAtLeast(0f)
-    val scale = (viewportWidthDp / REFERENCE_WIDTH_DP).coerceIn(0.8f, 1.8f)
+    val widthScale = (viewportWidthDp / REFERENCE_WIDTH_DP).coerceIn(0.8f, 1.8f)
+    val scale = when {
+        viewportWidthDp > viewportHeightDp ->
+            minOf(widthScale, (viewportHeightDp / 520f).coerceIn(0.8f, 1.15f))
+        viewportWidthDp > 500f ->
+            minOf(widthScale, (viewportHeightDp / 780f).coerceIn(0.95f, 1.45f))
+        else -> widthScale
+    }
     fun px(value: Float): Float = value * scale / PX_PER_DP
     val hInset = horizontalSafeInsetDp.coerceAtLeast(0f)
 
@@ -248,26 +255,43 @@ internal fun solveAquaGlassLayout(
 
     // ---- statistics ---------------------------------------------------------
     val statNumberBaseline = px(AquaGlassReference.STAT_NUMBER_BASELINE_PX) + dy
-    val statLabelBaseline = px(AquaGlassReference.STAT_LABEL_BASELINE_PX) + dy
+    val statLabelAscent = metrics?.statLabelAscentDp
+        ?: px(AquaGlassReference.STAT_LABEL_BASELINE_PX - 425f)
+    // Preserve exact 1.0x master spacing while preventing overlap at 1.5x-2.0x font scales.
+    val statLabelBaseline = maxOf(
+        px(AquaGlassReference.STAT_LABEL_BASELINE_PX) + dy,
+        statNumberBaseline + statNumberDescent + statLabelAscent + 1.5f,
+    )
     val statCenters = listOf(0.2081f, 0.5f, 0.7943f).map { it * viewportWidthDp }
-    val dividerTop = px(393f) + dy
-    val dividerBottom = px(447f) + dy
+    val statVisualTop = statNumberBaseline - statNumberAscent
+    val statVisualBottom = statLabelBaseline + statLabelDescent
+    val statVisualCenterY = (statVisualTop + statVisualBottom) / 2f
+    val dividerHalfHeight = maxOf(px(27f), (statVisualBottom - statVisualTop) * 0.34f)
+    val dividerTop = statVisualCenterY - dividerHalfHeight
+    val dividerBottom = statVisualCenterY + dividerHalfHeight
 
     // ---- album row ----------------------------------------------------------
-    val albumBaseline = px(AquaGlassReference.ALBUM_TITLE_BASELINE_PX) + dy
-    val albumLeft = maxOf(px(55f), hInset + 8f)
-    val albumRight = viewportWidthDp - maxOf(px(AquaGlassReference.CANVAS_W_PX - AquaGlassReference.ALL_ENTRY_RIGHT_PX), hInset + 8f)
-    val allBaseline = px(AquaGlassReference.ALL_ENTRY_BASELINE_PX) + dy
+    val rawAlbumBaseline = px(AquaGlassReference.ALBUM_TITLE_BASELINE_PX) + dy
     val albumTitleAscent = metrics?.albumTitleAscentDp
         ?: px(AquaGlassReference.ALBUM_TITLE_BASELINE_PX - AquaGlassReference.ALBUM_TITLE_TOP_PX)
+    val rawAlbumTop = minOf(
+        px(AquaGlassReference.ALBUM_TITLE_TOP_PX) + dy,
+        rawAlbumBaseline - albumTitleAscent,
+    )
+    // Shift the album row down only when enlarged statistics actually encroach on its top edge.
+    val albumRowShift = (statVisualBottom + 10f - rawAlbumTop).coerceAtLeast(0f)
+    val albumBaseline = rawAlbumBaseline + albumRowShift
+    val albumLeft = maxOf(px(55f), hInset + 8f)
+    val albumRight = viewportWidthDp - maxOf(px(AquaGlassReference.CANVAS_W_PX - AquaGlassReference.ALL_ENTRY_RIGHT_PX), hInset + 8f)
+    val allBaseline = px(AquaGlassReference.ALL_ENTRY_BASELINE_PX) + dy + albumRowShift
     // R3-02: the row box is the real union of both texts, never the frozen 592 px hairline, so the
     // album title and the "全部" entry can never be clipped by (or bleed into) the hero card.
     val albumRowTop = minOf(
-        px(AquaGlassReference.ALBUM_TITLE_TOP_PX) + dy,
+        px(AquaGlassReference.ALBUM_TITLE_TOP_PX) + dy + albumRowShift,
         albumBaseline - albumTitleAscent,
     )
     val albumRowBottom = maxOf(
-        px(AquaGlassReference.ALBUM_ROW_BOTTOM_PX) + dy,
+        px(AquaGlassReference.ALBUM_ROW_BOTTOM_PX) + dy + albumRowShift,
         albumBaseline + albumTitleDescent,
         allBaseline + allEntryDescent,
     )
@@ -321,8 +345,14 @@ internal fun solveAquaGlassLayout(
         ctaBottomClamped ||
         firstPass.second
     // SCROLL: content coordinates top-down — hero bottom -> gap -> pager -> gap -> CTA. The CTA is
-    // never pinned to the viewport bottom in this mode (R2-08).
-    val ctaBottom = if (scrollRequired) rawCtaBottom else minOf(rawCtaBottom, bottomLimit)
+    // never pinned to the viewport bottom in this mode (R2-08). On genuinely extra-tall FIXED
+    // screens (e.g. tablets or 21:9 aspect), softly settle CTA toward bottom safe zone and center
+    // the hero card vertically inside the freed vertical slack.
+    val surplusDp = (bottomLimit - rawCtaBottom).coerceAtLeast(0f)
+    val tallSurplusLift = if (!scrollRequired && surplusDp > 36f) {
+        (surplusDp * 0.35f).coerceAtMost(48f)
+    } else 0f
+    val ctaBottom = if (scrollRequired) rawCtaBottom else minOf(rawCtaBottom + tallSurplusLift, bottomLimit)
     val ctaTop = ctaBottom - labelToArtBottom
     val ctaLabelBaseline = ctaBottom - ctaLabelDescent
     val ctaArt = AquaGlassBox(
@@ -350,6 +380,11 @@ internal fun solveAquaGlassLayout(
     }
     val heroW = nominalHeroW * heroScale
     val heroH = nominalHeroH * heroScale
+    val resolvedHeroTop = if (!scrollRequired && availableHeroH - heroH > 12f) {
+        heroTop + ((availableHeroH - heroH) * 0.45f)
+    } else {
+        heroTop
+    }
     val heroLeft = (viewportWidthDp - heroW) / 2f
 
     val panelW = heroW * AquaGlassReference.PANEL_W_PX / AquaGlassReference.HERO_W_PX
@@ -366,7 +401,7 @@ internal fun solveAquaGlassLayout(
     // SCROLL must expose the *whole* content: the height is the lowest real element, not the
     // clamped CTA bottom (that clamp is exactly why the button could sit outside the scroll range).
     val contentHeight = if (scrollRequired) {
-        maxOf(ctaBottom + safeBottom + BOTTOM_BREATHING_DP, heroTop + nominalHeroH * heroScale) + 0f
+        maxOf(ctaBottom + safeBottom + BOTTOM_BREATHING_DP, resolvedHeroTop + nominalHeroH * heroScale) + 0f
     } else {
         viewportHeightDp
     }
@@ -375,15 +410,15 @@ internal fun solveAquaGlassLayout(
     val pagerDotSize = px(AquaGlassReference.PAGER_DOT_SIZE_PX)
     val pagerTop = pagerCenter - pagerDotSize / 2f
     val pagerBottom = pagerCenter + pagerDotSize / 2f
-    val heroBottom = heroTop + heroH
+    val heroBottom = resolvedHeroTop + heroH
     val heroPagerGap = pagerTop - heroBottom
     val pagerCtaGap = ctaTop - pagerBottom
-    val albumHeroGap = heroTop - albumRowBottom
+    val albumHeroGap = resolvedHeroTop - albumRowBottom
     val statBlockTop = statNumberBaseline - statNumberAscent
     val brandBottom = maxOf(wordmark.bottom, stroke.bottom, avatar.bottom)
     val statBrandGap = statBlockTop - brandBottom
     val safeCenterY = safeTop + (viewportHeightDp - safeTop - safeBottom) / 2f
-    val heroCenterY = heroTop + heroH / 2f
+    val heroCenterY = resolvedHeroTop + heroH / 2f
     val scrollRange = if (scrollRequired) maxOf(0f, contentHeight - viewportHeightDp) else 0f
     val panelTextOverflow = metrics?.panelTextHeightsDp
         ?.takeIf { it.isNotEmpty() }
@@ -407,7 +442,7 @@ internal fun solveAquaGlassLayout(
         textMetrics = metrics,
         heroWidthDp = heroW,
         heroHeightDp = heroH,
-        heroTopDp = heroTop,
+        heroTopDp = resolvedHeroTop,
         pagerCenterYDp = pagerCenter,
         ctaTopDp = ctaTop,
         albumRowBottomDp = albumRowBottom,
@@ -442,7 +477,7 @@ internal fun solveAquaGlassLayout(
             "brand" to boxText(wordmark),
             "brandStroke" to boxText(stroke),
             "avatar" to boxText(avatar),
-            "hero" to boxText(AquaGlassBox(heroLeft, heroTop, heroLeft + heroW, heroTop + heroH)),
+            "hero" to boxText(AquaGlassBox(heroLeft, resolvedHeroTop, heroLeft + heroW, resolvedHeroTop + heroH)),
             "pager" to boxText(AquaGlassBox(0f, pagerTop, viewportWidthDp, pagerBottom)),
             "ctaArt" to boxText(ctaArt),
             "albumRow" to "%.1f,%.1f,%.1f,%.1f".format(albumRowTop, albumRowTop, albumRowBottom, albumRowBottom),
@@ -453,7 +488,7 @@ internal fun solveAquaGlassLayout(
             "albumTitle" to albumBaseline,
             "allEntry" to allBaseline,
             "ctaLabel" to ctaLabelBaseline,
-            "heroTop" to heroTop,
+            "heroTop" to resolvedHeroTop,
             "heroBottom" to heroBottom,
             "pagerCenter" to pagerCenter,
             "ctaTop" to ctaTop,
@@ -483,7 +518,7 @@ internal fun solveAquaGlassLayout(
         heroWidthDp = heroW,
         heroHeightDp = heroH,
         heroLeftDp = heroLeft,
-        heroTopDp = heroTop,
+        heroTopDp = resolvedHeroTop,
         heroCornerRadiusDp = heroW * AquaGlassReference.HERO_CORNER_RADIUS_PX / AquaGlassReference.HERO_W_PX,
         heroPhotoInsetDp = heroW * AquaGlassReference.HERO_PHOTO_INSET_PX / AquaGlassReference.HERO_W_PX,
         heroScale = heroScale,

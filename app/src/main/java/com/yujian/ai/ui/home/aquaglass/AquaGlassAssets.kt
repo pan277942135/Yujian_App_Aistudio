@@ -89,6 +89,7 @@ internal object AquaGlassAssets {
     @DrawableRes val sunV6 = R.drawable.kf00_agv6_sun
     @DrawableRes val flowV6 = R.drawable.kf00_agv6_flow
     const val SHADER_BACKGROUND_V6_PATH = "aquaglass_v6/shaders/aqua_glass_v6.agsl"
+    const val SHADER_BUBBLE_V6_PATH = "aquaglass_v6/shaders/bubble_refraction_v6.agsl"
 }
 
 /** Which optics path is actually running; recorded in logs and in the delivery report. */
@@ -214,7 +215,10 @@ internal object AquaGlassFrozenStore {
             } else null,
             waveSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_WAVE) else null,
             frameSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_FRAME) else null,
-            bubbleSource = if (agslSupported()) readFrozenShader(app, AquaGlassAssets.SHADER_BUBBLE) else null,
+            bubbleSource = if (agslSupported()) {
+                readAssetShader(app, AquaGlassAssets.SHADER_BUBBLE_V6_PATH)
+                    ?: readFrozenShader(app, AquaGlassAssets.SHADER_BUBBLE)
+            } else null,
         )
         decodeCount++
         cached = built

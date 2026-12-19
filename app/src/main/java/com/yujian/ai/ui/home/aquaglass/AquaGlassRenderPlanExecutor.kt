@@ -146,57 +146,42 @@ internal fun drawAquaGlassPlan(
         dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f + plan.offsetXDp * density
         dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f + plan.offsetYDp * density
 
-        // R3-13e (V06): a contained photo leaves glass uncovered above and below. That band used to
-        // read as a solid dark teal stripe — the one thing the contract forbids for a low-coverage
-        // catch. The band is now the same photo, cover-scaled and blurred, under a frost wash, so the
-        // uncovered area melts into the frame instead of showing a colour block.
-        // F05a: the band is a REAL pixel blur of the same photo, not an alpha-mask blur. A
-        // BlurMaskFilter only blurs the draw's alpha, so the "blurred" band underneath used to be a
-        // hard-edged copy of the photo hidden by a flat wash. The blurred bitmap is generated once
-        // per (photo, crop, size) in AquaGlassBandBlurCache and upscaled with filtering.
-        val cover = maxOf(d.dstWidthPx / srcW, d.dstHeightPx / srcH)
-        val coverW = srcW * cover
-        val coverH = srcH * cover
-        val coverLeft = d.dstLeftPx + (d.dstWidthPx - coverW) / 2f
-        val coverTop = d.dstTopPx + (d.dstHeightPx - coverH) / 2f
-        val coverDst = Rect(
-            coverLeft.roundToInt(),
-            coverTop.roundToInt(),
-            (coverLeft + coverW).roundToInt(),
-            (coverTop + coverH).roundToInt(),
-        )
-        val backdrop = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
-        canvas.save()
-        canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
-        val blurred = AquaGlassBandBlurCache.obtain(bitmap, src, coverW.roundToInt(), coverH.roundToInt())
-        var realBlurDrawn = false
-        if (blurred != null && !blurred.isRecycled) {
-            canvas.drawBitmap(blurred, null, coverDst, backdrop)
-            realBlurDrawn = true
-        } else {
-            // F04: honest allocation-failure fallback — the same photo, cover-scaled and filtered.
-            // We do NOT lay a flat light panel over the band and pretend it is frosted blur; the
-            // frost wash below is therefore skipped on this path. The degradation is counted.
-            AquaGlassMetrics.recordBandBlurFallback()
-            canvas.drawBitmap(bitmap, src, coverDst, backdrop)
-        }
-        if (realBlurDrawn) {
-            // frost wash only lifts a REAL blurred backdrop toward the glass tone so the seam
-            // never reads as a second photo pasted behind the first.
-            val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x44EAF6F4
-            }
-            canvas.drawRect(
-                d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, wash,
+        // Replace cover-scaled blurred photo duplication (which created blurry ghost fins in side
+        // bands) with a clean, luminous frosted-aqua glass wash subtly harmonized to the photo edges.
+        val (topFrost, bottomFrost) = samplePerimeterFrostColors(bitmap, src)
+        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isDither = true
+            shader = android.graphics.LinearGradient(
+                d.dstLeftPx,
+                d.dstTopPx,
+                d.dstLeftPx,
+                d.dstTopPx + d.dstHeightPx,
+                intArrayOf(topFrost, 0xFFE4F8F7.toInt(), bottomFrost),
+                floatArrayOf(0f, 0.52f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
             )
         }
+        canvas.save()
+        canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
+        canvas.drawRect(
+            d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, bandPaint,
+        )
         canvas.restore()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     var layer = -1
     return try {
-        val seam = if (plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) 0f else 5f * density
-        layer = if (seam > 0f) canvas.saveLayer(
+        val seam = if (plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) 0f else 10f * density
+        val left = dstLeft
+        val top = dstTop
+        val right = dstLeft + dstW
+        val bottom = dstTop + dstH
+        val featherLeft = seam > 0f && left > d.dstLeftPx + 1.5f
+        val featherRight = seam > 0f && right < d.dstLeftPx + d.dstWidthPx - 1.5f
+        val featherTop = seam > 0f && top > d.dstTopPx + 1.5f
+        val featherBottom = seam > 0f && bottom < d.dstTopPx + d.dstHeightPx - 1.5f
+        val needsFeather = featherLeft || featherRight || featherTop || featherBottom
+        layer = if (needsFeather) canvas.saveLayer(
             dstLeft, dstTop, dstLeft + dstW, dstTop + dstH, null,
         ) else -1
         canvas.drawBitmap(
@@ -211,7 +196,7 @@ internal fun drawAquaGlassPlan(
             paint,
         )
         if (layer >= 0) {
-            // Fade only the seam into the same-source backdrop; never blur clear subject pixels.
+            // Feather only genuine interior edges where the photo stops short of the viewport.
             val fade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
             }
@@ -222,16 +207,12 @@ internal fun drawAquaGlassPlan(
                 )
                 canvas.drawRect(x0, y0, x1, y1, fade)
             }
-            val left = dstLeft
-            val top = dstTop
-            val right = dstLeft + dstW
-            val bottom = dstTop + dstH
             val sx = minOf(seam, dstW / 4f)
             val sy = minOf(seam, dstH / 4f)
-            strip(left, top, left + sx, bottom, intArrayOf(0x00FFFFFF, -1), true)
-            strip(right - sx, top, right, bottom, intArrayOf(-1, 0x00FFFFFF), true)
-            strip(left, top, right, top + sy, intArrayOf(0x00FFFFFF, -1), false)
-            strip(left, bottom - sy, right, bottom, intArrayOf(-1, 0x00FFFFFF), false)
+            if (featherLeft) strip(left, top, left + sx, bottom, intArrayOf(0x00FFFFFF, -1), true)
+            if (featherRight) strip(right - sx, top, right, bottom, intArrayOf(-1, 0x00FFFFFF), true)
+            if (featherTop) strip(left, top, right, top + sy, intArrayOf(0x00FFFFFF, -1), false)
+            if (featherBottom) strip(left, bottom - sy, right, bottom, intArrayOf(-1, 0x00FFFFFF), false)
             canvas.restoreToCount(layer)
             layer = -1
         }
@@ -240,6 +221,50 @@ internal fun drawAquaGlassPlan(
         if (layer >= 0) runCatching { canvas.restoreToCount(layer) }
         AquaGlassPlanDrawResult.Rejected("CANVAS_DRAW_FAILED:${failure.javaClass.simpleName}")
     }
+}
+
+private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect): Pair<Int, Int> {
+    val defaultTop = 0xFFF0FCFB.toInt()
+    val defaultBottom = 0xFFD4F1EF.toInt()
+    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return defaultTop to defaultBottom
+    if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
+        return defaultTop to defaultBottom
+    }
+    return runCatching {
+        val x0 = src.left.coerceIn(0, bitmap.width - 1)
+        val x1 = (src.right - 1).coerceIn(x0, bitmap.width - 1)
+        val y0 = src.top.coerceIn(0, bitmap.height - 1)
+        val y1 = (src.bottom - 1).coerceIn(y0, bitmap.height - 1)
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        var count = 0
+        val xs = intArrayOf(x0, x0 + (x1 - x0) / 3, x0 + (x1 - x0) * 2 / 3, x1)
+        val ys = intArrayOf(y0, y0 + (y1 - y0) / 2, y1)
+        for (px in xs) {
+            for (py in ys) {
+                val c = bitmap.getPixel(px, py)
+                rSum += (c shr 16) and 0xFF
+                gSum += (c shr 8) and 0xFF
+                bSum += c and 0xFF
+                count++
+            }
+        }
+        if (count == 0) return@runCatching defaultTop to defaultBottom
+        val avgR = rSum / count
+        val avgG = gSum / count
+        val avgB = bSum / count
+        fun blendWithFrost(base: Int, tintWeight: Float): Int {
+            val br = (base shr 16) and 0xFF
+            val bg = (base shr 8) and 0xFF
+            val bb = base and 0xFF
+            val r = (br * (1f - tintWeight) + avgR * tintWeight).roundToInt().coerceIn(205, 250)
+            val g = (bg * (1f - tintWeight) + avgG * tintWeight).roundToInt().coerceIn(230, 254)
+            val b = (bb * (1f - tintWeight) + avgB * tintWeight).roundToInt().coerceIn(230, 254)
+            return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        blendWithFrost(defaultTop, 0.14f) to blendWithFrost(defaultBottom, 0.18f)
+    }.getOrDefault(defaultTop to defaultBottom)
 }
 
 /**

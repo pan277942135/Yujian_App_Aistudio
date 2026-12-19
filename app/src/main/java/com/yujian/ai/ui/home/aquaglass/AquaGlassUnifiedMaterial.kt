@@ -170,32 +170,50 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
         }
     }
     private val photoRect = android.graphics.Rect(0, 0, g.width, g.height)
-    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 149 }
+    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 52 }
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        alpha = 200
-        color = PEARL_COLOR
+        shader = LinearGradient(
+            0f, g.panelTop, 0f, g.height.toFloat(),
+            intArrayOf(0xF0F4FDFC.toInt(), 0xEFE1F7F5.toInt()),
+            null,
+            Shader.TileMode.CLAMP,
+        )
     }
     private val crestPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1f
-        shader = LinearGradient(0f, 0f, g.width.toFloat(), 0f,
-            0x33FFFFFF, 0x1FD6FBF2, Shader.TileMode.MIRROR)
+        strokeWidth = (2.2f * (g.edge / 4.2f).coerceIn(0.8f, 2f))
+        shader = LinearGradient(
+            0f, 0f, g.width.toFloat(), 0f,
+            intArrayOf(0xAAFFFFFF.toInt(), 0xF2FFFFFF.toInt(), 0xB8DCFAF8.toInt(), 0xE8FFFFFF.toInt()),
+            floatArrayOf(0f, 0.35f, 0.7f, 1f),
+            Shader.TileMode.CLAMP,
+        )
     }
     private val edgeBand = Path().apply {
         fillType = Path.FillType.EVEN_ODD
         addRoundRect(0f, 0f, g.width.toFloat(), g.height.toFloat(), g.radius, g.radius, Path.Direction.CW)
-        val inset = (g.edge * 2f).coerceAtMost(minOf(g.width, g.height) / 3f)
+        val inset = (g.edge * 1.15f).coerceAtMost(minOf(g.width, g.height) / 3f)
         val innerRadius = (g.radius - inset).coerceAtLeast(0f)
         addRoundRect(inset, inset, g.width - inset, g.height - inset,
             innerRadius, innerRadius, Path.Direction.CW)
     }
     private val edgeTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f, g.height.toFloat(), g.width.toFloat(), 0f,
-            intArrayOf(0x14D8FFFF, 0x2CFFFFFF, 0x40FFFFFF),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0x66C0F2F2, 0x82DCF9F9.toInt(), 0xB2FFFFFF.toInt()),
+            floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val outerHairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (1.5f * (g.edge / 4.2f).coerceIn(0.8f, 2f))
+        shader = LinearGradient(
+            0f, g.height.toFloat(), g.width.toFloat(), 0f,
+            intArrayOf(0xA6E0FDFD.toInt(), 0xCCFFFFFF.toInt(), 0xF5FFFFFF.toInt()),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+        )
     }
     private val refractionPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        alpha = 0x66
+        alpha = 0x78
     }
     private val cardRect = RectF(0f, 0f, g.width.toFloat(), g.height.toFloat())
     private val refractedRect = RectF()
@@ -218,16 +236,21 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
             if (lowFrequency != null && !lowFrequency.isRecycled) {
                 canvas.drawBitmap(lowFrequency, null, photoRect, backdropPaint)
             }
-            canvas.drawRect(0f, g.panelTop, g.width.toFloat(), g.height.toFloat(), panelPaint)
+            canvas.drawRect(0f, g.panelTop - g.waveAmplitude * 1.2f, g.width.toFloat(), g.height.toFloat(), panelPaint)
         }
         canvas.restore()
-        if (g.panelVisible) canvas.drawPath(crest, crestPaint)
+        if (g.panelVisible) {
+            canvas.save()
+            canvas.clipPath(card)
+            canvas.drawPath(crest, crestPaint)
+            canvas.restore()
+        }
         val refractionSource = source?.takeUnless {
             it.isRecycled || (Build.VERSION.SDK_INT >= 26 && it.config == Bitmap.Config.HARDWARE)
         }
             ?: lowFrequency?.takeUnless { it.isRecycled }
         if (refractionSource != null) {
-            val shift = g.edge * 0.78f
+            val shift = g.edge * 0.72f
             val midX = g.width / 2f
             val midY = g.height / 2f
             drawRefraction(canvas, refractionSource, shift, shift, RectF(0f, 0f, midX, midY))
@@ -237,6 +260,14 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
                 RectF(midX, midY, g.width.toFloat(), g.height.toFloat()))
         }
         canvas.drawPath(edgeBand, edgeTintPaint)
+        val insetHalf = outerHairlinePaint.strokeWidth * 0.5f
+        canvas.drawRoundRect(
+            insetHalf, insetHalf,
+            g.width - insetHalf, g.height - insetHalf,
+            (g.radius - insetHalf).coerceAtLeast(0f),
+            (g.radius - insetHalf).coerceAtLeast(0f),
+            outerHairlinePaint,
+        )
     }
 }
 
@@ -257,32 +288,77 @@ float sdf(float2 p) {
     float2 q = abs(p - uSize * 0.5) - (uSize * 0.5 - uRadius);
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
 }
+
+float hash21(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
 half4 main(float2 p) {
     float d = sdf(p);
-    float inside = 1.0 - smoothstep(-0.5, 0.5, d);
+    float inside = 1.0 - smoothstep(-0.6, 0.6, d);
     if (inside <= 0.0) return half4(0.0);
 
-    float wave = uPanelTop + uWaveAmp * sin(6.2831853 * p.x / uSize.x);
-    float panel = uPanelVisible * smoothstep(wave - 0.8, wave + 0.8, p.y) * inside;
-    half3 blurred = uBlur.eval(p * uBlurScale).rgb;
-    half3 pearl = mix(half3(0.94, 0.985, 0.975), blurred, half(uBlurMix));
-    float crest = uPanelVisible * (1.0 - smoothstep(0.0, 1.5, abs(p.y - wave))) * inside;
-    half panelAlpha = half(clamp(panel * 0.91 + crest * 0.18, 0.0, 1.0));
-    half3 panelRgb = mix(pearl, half3(1.0), half(crest * 0.12));
-    half4 c1 = half4(panelRgb * panelAlpha, panelAlpha);
+    // Dual-harmonic organic wave matching AquaGlassCardGeometryPx.waveY and AquaGlassPhotoPolicy.
+    float phase = 6.2831853 * clamp(p.x / uSize.x, 0.0, 1.0);
+    float waveOffset = 0.78 * sin(phase - 0.35) + 0.28 * sin(phase * 2.0 + 0.9);
+    float wave = uPanelTop + uWaveAmp * waveOffset;
+    float panelMask = uPanelVisible * smoothstep(wave - 1.2, wave + 1.2, p.y) * inside;
 
-    float edge = (1.0 - smoothstep(-uEdge, 0.0, d)) * smoothstep(-uEdge * 2.0, -uEdge, d);
+    // Clean pearl-mint gradient panel modulated only by subtle luminance delta (eliminates brown/gray
+    // muddiness over dark soil/fish shadows while preserving organic frosted glass depth).
+    half3 blurred = uBlur.eval(clamp(p, float2(0.0), uSize - 1.0) * uBlurScale).rgb;
+    float blurLuma = dot(blurred, half3(0.299, 0.587, 0.114));
+    float lumaLift = (blurLuma - 0.5) * 0.10 * clamp(uBlurMix * 7.0, 0.0, 1.0);
+    float panelV = clamp((p.y - wave) / max(uSize.y - uPanelTop, 1.0), 0.0, 1.0);
+    half3 pearlTop = half3(0.955, 0.994, 0.990);
+    half3 pearlBot = half3(0.845, 0.962, 0.958);
+    half3 pearl = clamp(mix(pearlTop, pearlBot, half(panelV)) + half3(half(lumaLift)), half3(0.0), half3(1.0));
+    float microFrost = (hash21(floor(p)) - 0.5) * 0.014;
+    pearl = clamp(pearl + half3(half(microFrost)), half3(0.0), half3(1.0));
+
+    // Meniscus crest highlight and subtle upward frost bloom.
+    float crestDist = abs(p.y - wave);
+    float crest = uPanelVisible * (1.0 - smoothstep(0.0, 2.2, crestDist)) * inside;
+    float upperBloom = uPanelVisible * smoothstep(wave - 9.0, wave, p.y) * (1.0 - smoothstep(wave, wave + 1.0, p.y)) * inside;
+    half panelAlpha = half(clamp(panelMask * 0.935 + crest * 0.55 + upperBloom * 0.12, 0.0, 1.0));
+    half3 panelRgb = mix(pearl, half3(0.985, 1.0, 1.0), half(clamp(crest * 0.65 + upperBloom * 0.25, 0.0, 1.0)));
+
+    // 3D Optical Liquid-Glass Bezel (SDF refraction + chromatic dispersion + continuous specular rims).
+    float bezelW = max(uEdge, 1.0);
+    float outerBand = smoothstep(-bezelW * 1.45, -bezelW * 0.22, d) * (1.0 - smoothstep(-0.6, 0.4, d));
+    float innerMeniscus = (1.0 - smoothstep(-bezelW * 1.65, -bezelW * 0.85, d)) * smoothstep(-bezelW * 2.2, -bezelW * 1.4, d);
     float2 normal = normalize(float2(
         sdf(p + float2(1.0, 0.0)) - sdf(p - float2(1.0, 0.0)),
         sdf(p + float2(0.0, 1.0)) - sdf(p - float2(0.0, 1.0))) + 0.0001);
-    half3 refracted = uUnder.eval(clamp(p - normal * edge * 1.6,
-        float2(0.0), uSize - 1.0) * uUnderScale).rgb;
-    float directional = max(dot(normal, normalize(float2(0.7, -0.7))), 0.0);
-    float thickness = edge * inside;
-    half3 glass = mix(refracted, half3(0.91, 1.0, 0.99), half(0.12 + 0.24 * directional));
-    float edgeAlpha = thickness * (0.42 + 0.18 * directional);
-    half a = half(edgeAlpha);
-    return half4(glass * a + c1.rgb * (1.0 - a), a + c1.a * (1.0 - a));
+
+    float2 refrBase = p - normal * outerBand * bezelW * 0.85;
+    float2 dispOffset = normal * outerBand * 0.55;
+    half refrR = uUnder.eval(clamp(refrBase + dispOffset, float2(0.0), uSize - 1.0) * uUnderScale).r;
+    half refrG = uUnder.eval(clamp(refrBase, float2(0.0), uSize - 1.0) * uUnderScale).g;
+    half refrB = uUnder.eval(clamp(refrBase - dispOffset, float2(0.0), uSize - 1.0) * uUnderScale).b;
+    half3 refracted = half3(refrR, refrG, refrB);
+
+    // Unified sun direction from upper-right + gentle cool-aqua lower-left caustic bounce.
+    float sunSpec = max(dot(normal, normalize(float2(0.72, -0.68))), 0.0);
+    float bounceSpec = max(dot(normal, normalize(float2(-0.68, 0.72))), 0.0);
+    half3 aquaBody = mix(half3(0.74, 0.945, 0.945), half3(0.95, 1.0, 0.998), half(0.35 + 0.65 * sunSpec));
+    half3 glassBezel = mix(refracted, aquaBody, half(0.42 + 0.28 * sunSpec + 0.16 * bounceSpec));
+
+    float hairline = (1.0 - smoothstep(0.0, 2.4, abs(d + 0.9))) * inside;
+    float bezelAlpha = clamp(outerBand * (0.38 + 0.24 * sunSpec + 0.14 * bounceSpec) + innerMeniscus * 0.20, 0.0, 0.92);
+    // Keep RGB strictly straight (unpremultiplied) through every mix so premultiplication occurs once.
+    half3 finalRgb = mix(panelRgb, glassBezel, half(bezelAlpha));
+    half finalA = half(clamp(max(float(panelAlpha), bezelAlpha), 0.0, 1.0));
+
+    // Crisp outer specular rim (brightest top/right catchlight, soft luminous mint-white around edges).
+    float rimStrength = hairline * (0.58 + 0.37 * pow(sunSpec, 1.35) + 0.14 * bounceSpec);
+    half3 rimColor = mix(half3(0.86, 0.985, 0.985), half3(1.0, 0.996, 0.985), half(sunSpec));
+    finalRgb = mix(finalRgb, rimColor, half(clamp(rimStrength, 0.0, 0.95)));
+    finalA = half(clamp(max(float(finalA), rimStrength), 0.0, 1.0));
+
+    return half4(finalRgb * finalA, finalA);
 }
 """
 
