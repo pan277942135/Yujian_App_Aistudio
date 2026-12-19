@@ -1449,7 +1449,10 @@ fun RecognitionProcessingScene(
         // residue settle has actually held here. A hard deadline keeps a stalled scene from
         // trapping the user in the recognition screen forever.
         val residueSettleHoldMs = 2_000L
-        val handoffLatestWaitMs = 14_000L
+        // R4-D: absolute guard only. The normal trigger is the app-scope stage clock entering
+        // RESIDUE_SETTLE, so this must stay well above ORB_TO_NAME(6s)+REVEAL(8s)+RESIDUE(6s)
+        // plus the real reveal-readiness wait measured on device (~70s).
+        val handoffLatestWaitMs = 120_000L
         var orbReturnEnteredAtMs: Long? = null
         try {
             while (isActive && phaseOverride == null && !delivered) {
@@ -1541,8 +1544,13 @@ fun RecognitionProcessingScene(
                 val orbWaitElapsedMs = orbReturnEnteredAtMs?.let { (visualNowMs - it).coerceAtLeast(0L) } ?: 0L
                 val residueSettled = nextSceneStage == RecognitionSceneStage.RESIDUE_SETTLE &&
                     productionStageElapsedMs >= residueSettleHoldMs
+                // R4-D: the reveal must finish on the recognition surface. In the degraded path the
+                // stage clock is driven by the app-scope watchdog, so the handoff waits until that
+                // clock has actually entered RESIDUE_SETTLE; the deadline is only an absolute guard.
+                val degradedTimelineSettled =
+                    controller.currentStage.ordinal >= RecognitionSceneStage.RESIDUE_SETTLE.ordinal
                 val handoffDeadlineReached = orbReturnEnteredAtMs != null && orbWaitElapsedMs >= handoffLatestWaitMs
-                if ((residueSettled || handoffDeadlineReached) &&
+                if ((residueSettled || degradedTimelineSettled || handoffDeadlineReached) &&
                     latestFinishedResult.value?.ready == true &&
                     (handoffDeadlineReached || controller.resultHostMountReady(visualNowMs)) &&
                     fishPathReady && !delivered &&
@@ -1550,7 +1558,8 @@ fun RecognitionProcessingScene(
                     Log.i(
                         LOG_TAG,
                         "RESULT_HANDOFF_AFTER_RESIDUE stage=${nextSceneStage.name} " +
-                            "residueSettled=$residueSettled deadlineReached=$handoffDeadlineReached " +
+                            "residueSettled=$residueSettled degradedTimelineSettled=$degradedTimelineSettled " +
+                            "deadlineReached=$handoffDeadlineReached " +
                             "orbWaitElapsedMs=$orbWaitElapsedMs monotonic=$visualNowMs",
                     )
                     // Dispatch only after the Result host can mount and draw the RETURN receipt.
