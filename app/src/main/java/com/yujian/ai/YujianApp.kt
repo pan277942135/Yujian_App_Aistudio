@@ -2490,6 +2490,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     readiness,
                                 )
                         },
+                        onV3RevealEvidence = evidence@{ evidence ->
+                            val sessionId = recognitionSessionId
+                            val activeAttempt = attemptId
+                            if (sessionId == null || activeAttempt == null ||
+                                activeRecognitionAttemptId != activeAttempt
+                            ) return@evidence false
+                            val accepted = revealSessionStore.recordV3RevealEvidence(
+                                RecognitionRevealKey(sessionId, activeAttempt),
+                                evidence,
+                            )
+                            Log.i(
+                                "RecognitionRevealHandoff",
+                                "V3_REVEAL_EVIDENCE_RECORDED attempt=$activeAttempt accepted=$accepted " +
+                                    "mask=${evidence.maskSha256.take(12)} species=${evidence.speciesName}",
+                            )
+                            accepted
+                        },
                         onWaterWorldOrbHostUpdate = { next ->
                             val current = waterWorldOrbHostState
                             val sameRendererInputs = current != null && current.bitmap === next.bitmap &&

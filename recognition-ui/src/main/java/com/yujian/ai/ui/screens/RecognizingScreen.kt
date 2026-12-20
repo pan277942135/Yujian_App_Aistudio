@@ -103,6 +103,8 @@ import com.yujian.ai.magictouch.runtime.MagicTouchModelSpec
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionImageTransform
+import com.yujian.ai.ui.recognition.v3.FishScanRevealScene
+import com.yujian.ai.ui.recognition.v3.RecognitionV3Flags
 import com.yujian.ai.ui.identify.NormalizedSourceRect
 import com.yujian.ai.ui.identify.DisplayRect
 import com.yujian.ai.ui.identify.RecognitionUiState
@@ -296,7 +298,27 @@ fun RecognizingScreen(
     onVisualGateFallback: ((ProductionRecognitionResult, String) -> Boolean)? = null,
     onProductionGlyphReadinessAccepted: ((RecognitionGlyphReadiness) -> Boolean)? = null,
     onWaterWorldOrbHostUpdate: ((WaterWorldProductionOrbHostState) -> Unit)? = null,
-) = RecognitionProcessingScene(
+    onV3RevealEvidence: (com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence) -> Boolean = { false },
+) {
+    if (RecognitionV3Flags.ENABLED) {
+        // V3 production path: real photo → real mask → soft scan → dissolve → reveal → Result.
+        // Legacy Orb scene is bypassed entirely, not merely hidden.
+        FishScanRevealScene(
+            image = image,
+            onBack = onBack,
+            recognize = recognize,
+            generateSubject = generateSubject,
+            generateSubjectWithConfidence = generateSubjectWithConfidence,
+            // V3 owns its reveal and has already recorded real Mask + Classifier evidence, so the
+            // legacy Orb navigation gate (which waits for a Glyph/P* receipt) must not veto Result.
+            onFinished = { result -> onFinished(result) },
+            onFailure = onFailure,
+            onSubjectGeometry = { resolved -> onSubjectGeometry(resolved, null) },
+            onV3RevealEvidence = onV3RevealEvidence,
+        )
+        return
+    }
+    RecognitionProcessingScene(
     image, onBack, recognize, generateSubject, onFinished, onFailure,
     phaseOverride, visualClockOverrideMs, motionPolicyOverride = motionPolicyOverride,
     onSubjectGeometry = onSubjectGeometry,
@@ -321,7 +343,8 @@ fun RecognizingScreen(
     onVisualGateFallback = onVisualGateFallback,
     onProductionGlyphReadinessAccepted = onProductionGlyphReadinessAccepted,
     onWaterWorldOrbHostUpdate = onWaterWorldOrbHostUpdate,
-)
+    )
+}
 
 /** Presentation-only shell: it never changes detector, crop, classifier, or result semantics. */
 @Composable
