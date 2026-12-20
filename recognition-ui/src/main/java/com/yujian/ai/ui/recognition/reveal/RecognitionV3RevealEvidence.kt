@@ -26,6 +26,17 @@ data class RecognitionV3RevealEvidence(
     val speciesName: String,
     val classifierConfidence: Float,
     val recordedAtUptimeMs: Long,
+    /** Attempt identity (V3.1 03.5). */
+    val imageId: String = "",
+    val attemptId: String = "",
+    val sessionId: String = "",
+    /** Real event timestamps, never scheduled ones (V3.1 02.1). */
+    val t0AtMs: Long = -1L,
+    val sAtMs: Long = -1L,
+    val rAtMs: Long = -1L,
+    val hAtMs: Long = -1L,
+    /** Time spent building the pixel-alpha render assets, off the main thread. */
+    val revealPrepareMs: Long = 0L,
 ) {
     fun isValid(): Boolean = photoSha256.isNotBlank() &&
         maskSha256.isNotBlank() &&

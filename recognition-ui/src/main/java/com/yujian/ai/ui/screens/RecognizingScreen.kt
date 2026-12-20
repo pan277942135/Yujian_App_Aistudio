@@ -309,6 +309,9 @@ fun RecognizingScreen(
             recognize = recognize,
             generateSubject = generateSubject,
             generateSubjectWithConfidence = generateSubjectWithConfidence,
+            prepareSubject = prepareSubject,
+            recognitionSessionId = recognitionSessionId,
+            recognitionAttemptId = recognitionAttemptId,
             // V3 owns its reveal and has already recorded real Mask + Classifier evidence, so the
             // legacy Orb navigation gate (which waits for a Glyph/P* receipt) must not veto Result.
             onFinished = { result -> onFinished(result) },

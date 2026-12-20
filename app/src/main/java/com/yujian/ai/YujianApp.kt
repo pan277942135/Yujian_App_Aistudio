@@ -2144,7 +2144,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         }.onFailure { Log.e("RecognitionResultEvidence", "subject failure evidence write failed", it) }
                                     }
                                     revealSessionStore.updateSubject(RecognitionRevealKey(sessionId, activeAttempt), resolved, geometry)
-                                    scope.launch { retryReadyRecognitionHandoff(activeAttempt) }
+                                    if (!com.yujian.ai.ui.recognition.v3.RecognitionV3Flags.ENABLED) {
+                                        // V3.1 09.1: the legacy retry channel must never compete with
+                                        // the single V3 clock; V3 owns handoff through onFinished.
+                                        scope.launch { retryReadyRecognitionHandoff(activeAttempt) }
+                                    }
                                 }
                             }.await()
                         },
