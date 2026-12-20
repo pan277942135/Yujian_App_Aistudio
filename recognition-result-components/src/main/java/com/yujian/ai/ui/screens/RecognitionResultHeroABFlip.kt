@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import com.yujian.ai.ui.recognition.v3.FishScanEnvironmentPlate
 import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
 import kotlin.math.max
@@ -63,9 +64,13 @@ fun ResultHeroABFace(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    var plate by remember { mutableStateOf<ImageBitmap?>(null) }
+    // B 面必须来自本次识别锁定的同一水境（V3.2 R2 §05/§09），不是又随机一张、也不是固定一张。
+    val lockedScene = FishRealmRuntime.lastLocked
+    var plate by remember(handoff.handedOffAtMs) { mutableStateOf<ImageBitmap?>(lockedScene?.image) }
     var showBack by remember(handoff.handedOffAtMs) { mutableStateOf(false) }
-    LaunchedEffect(Unit) { plate = FishScanEnvironmentPlate.load(context) }
+    LaunchedEffect(handoff.handedOffAtMs) {
+        if (plate == null) plate = FishScanEnvironmentPlate.load(context)
+    }
 
     val rotation by animateFloatAsState(
         targetValue = if (showBack) 180f else 0f,
@@ -106,10 +111,12 @@ fun ResultHeroABFace(
                     Canvas(Modifier.fillMaxSize()) {
                         val bg = plate
                         if (bg != null) {
+                            val crop = lockedScene?.takeIf { it.image === bg }?.crop
                             drawImage(
                                 image = bg,
-                                srcOffset = IntOffset.Zero,
-                                srcSize = IntSize(bg.width, bg.height),
+                                srcOffset = crop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero,
+                                srcSize = crop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
+                                    ?: IntSize(bg.width, bg.height),
                                 dstOffset = IntOffset.Zero,
                                 dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                             )

@@ -32,6 +32,9 @@ object FishScanResultHandoff {
         this.frame = frame
     }
 
+    /** The last published frame, for the B-face snapshot (composed at save, never re-animated). */
+    fun peek(): Frame? = frame
+
     /** Only a still-fresh presentation is adopted; a replayed or stale frame falls back to photo. */
     fun adopt(imageId: String, speciesName: String, nowMs: Long, maxAgeMs: Long = 12_000L): Frame? {
         val candidate = frame ?: return null

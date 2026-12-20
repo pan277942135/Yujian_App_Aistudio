@@ -102,6 +102,13 @@ data class FishScanFrame(
     val orbitPass: Int = 0,
     /** 0..1 outward water retreat (K06). 1 = the real environment is fully gone. */
     val wave: Float = 0f,
+    /**
+     * K06 propagation coordinate R from the authored node table (V1.1 §2). Negative at the very
+     * start, >0.34 once the front has left the viewport. This is what the overlay grows the ring with.
+     */
+    val waveR: Float = 0f,
+    /** Crest brightness envelope over the same window; 0 before S+960 and after S+1220. */
+    val waveGain: Float = 0f,
     /** 1.0 → scalePeak → 1.0. One bounce, never repeated (K07/K08). */
     val fishScale: Float = 1f,
     /** 0..1 crystal shutter disassembly (K09); 1 = gone, the ink takes over. */
@@ -269,6 +276,11 @@ class FishScanRevealController(
 
         val wave = ((t - timeline.waveStartMs).toFloat() / (timeline.waveEndMs - timeline.waveStartMs))
             .coerceIn(0f, 1f)
+        // K06: the ring grows on the authored R curve, not on a linear 0..1 slide, so 1130ms and the
+        // last 40ms both land where the design lab puts them.
+        val waveElapsed = t.toFloat() - timeline.waveStartMs
+        val waveR = FishScanWaveProfile.phaseR(waveElapsed)
+        val waveGain = FishScanWaveProfile.crestGain(t.toFloat())
 
         val peak = timeline.scalePeak
         val fishScale = when {
@@ -341,6 +353,8 @@ class FishScanRevealController(
             orbitProgress = orbitProgress,
             orbitPass = orbitPass,
             wave = wave,
+            waveR = waveR,
+            waveGain = waveGain,
             fishScale = fishScale,
             shutterBreak = shutterBreak,
             ink = ink,

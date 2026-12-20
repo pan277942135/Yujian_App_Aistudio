@@ -177,6 +177,55 @@ internal object FishScanGeometryPaths {
     /** Reused ripple phase: the crest travels outward while the ring expands. */
     fun ripplePhase(wave: Float): Float = wave * 6.28f
 
+    /**
+     * Closed strip between two offsets of the same outline — the refraction band of the wave
+     * front. Outer run forward, inner run reversed, so the polygon has no self-crossing and any
+     * canvas clip fills it as a band (not as a disc and not as a ring with a hole).
+     */
+    fun ringBand(
+        points: List<Offset>,
+        outerRadius: Float,
+        innerRadius: Float,
+        rippleAmplitude: Float,
+        phase: Float,
+    ): Path {
+        val path = Path()
+        if (points.size < 3) return path
+        val ccw = signedArea(points) > 0f
+        val sign = if (ccw) 1f else -1f
+        val normals = FloatArray(points.size * 2)
+        for (i in points.indices) {
+            val prev = points[(i - 1 + points.size) % points.size]
+            val next = points[(i + 1) % points.size]
+            val tx = next.x - prev.x
+            val ty = next.y - prev.y
+            val len = sqrt(tx * tx + ty * ty).coerceAtLeast(1e-6f)
+            normals[i * 2] = -ty / len * sign
+            normals[i * 2 + 1] = tx / len * sign
+        }
+        val outer = (outerRadius + rippleAmplitude).coerceAtLeast(0f)
+        val inner = (innerRadius - rippleAmplitude).coerceAtLeast(0f)
+        var started = false
+        for (i in points.indices) {
+            val x = points[i].x + normals[i * 2] * outer
+            val y = points[i].y + normals[i * 2 + 1] * outer
+            if (!started) {
+                path.moveTo(x, y)
+                started = true
+            } else {
+                path.lineTo(x, y)
+            }
+        }
+        for (i in points.indices.reversed()) {
+            path.lineTo(
+                points[i].x + normals[i * 2] * inner,
+                points[i].y + normals[i * 2 + 1] * inner,
+            )
+        }
+        path.close()
+        return path
+    }
+
     private fun signedArea(points: List<Offset>): Float {
         var area = 0f
         for (i in points.indices) {

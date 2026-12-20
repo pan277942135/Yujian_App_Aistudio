@@ -26,6 +26,8 @@ import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionUiState
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence
+import com.yujian.ai.ui.recognition.realm.FishBodyIntegrityClassifier
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -74,6 +76,8 @@ fun FishScanRevealScene(
     var speciesName by remember(selected?.imageId) { mutableStateOf<String?>(null) }
     // K02: the water world and the brush face are ready before the first reveal frame.
     var environment by remember { mutableStateOf<ImageBitmap?>(null) }
+    // The one fish-realm scene this attempt locked (V3.2 R2 §05). Null = conservative photo path.
+    var sceneLocked by remember { mutableStateOf<FishRealmRuntime.LockedScene?>(null) }
     var inkTypeface by remember { mutableStateOf<Typeface?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
@@ -82,8 +86,27 @@ fun FishScanRevealScene(
             renderTimeScale = FishScanDebugClock.renderScale(appContext),
         )
         val effectStartedAt = SystemClock.uptimeMillis()
+        val attemptKey = recognitionAttemptId?.takeIf(String::isNotBlank) ?: "image:${selected.imageId}"
+        var sceneReadyAtMs = -1L
         launch {
-            environment = FishScanEnvironmentPlate.load(appContext)
+            // K02: pick and decode one scene in the background while the photo is still frozen.
+            // The lock is attempt-scoped, so later frames, flips and the save path reuse it.
+            val locked = FishRealmRuntime.lockForAttempt(appContext, attemptKey, SystemClock.uptimeMillis())
+            if (locked != null) {
+                sceneLocked = locked
+                environment = locked.image
+                sceneReadyAtMs = SystemClock.uptimeMillis()
+                Log.i(
+                    V3_TAG,
+                    "V32_SCENE_READY attempt=$attemptKey id=${locked.scene.key} " +
+                        "readyAt=${sceneReadyAtMs - effectStartedAt}ms crop=${FishRealmRuntime.cropReceipt(locked)}",
+                )
+            } else {
+                // No valid scene: keep the real photo path, never a flat colour. The app's own
+                // lake-glass plate is only a last-resort backdrop, still a real decoded asset.
+                environment = FishScanEnvironmentPlate.load(appContext)
+                Log.i(V3_TAG, "V32_SCENE_UNAVAILABLE attempt=$attemptKey path=PHOTO_CONSERVATIVE")
+            }
         }
         launch {
             inkTypeface = withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
@@ -221,6 +244,17 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             assets = prepared
+            // §10: what may be shown as a standalone fish on B is decided here, once, and logged.
+            val integrity = FishBodyIntegrityClassifier.classify(
+                bounds = prepared.fishBounds,
+                coverage = prepared.maskCoverage,
+                photoAspect = prepared.aspect,
+            )
+            Log.i(
+                V3_TAG,
+                "V32_FISH_INTEGRITY status=${integrity.status} reason=${integrity.reason} " +
+                    "bFaceAllowed=${integrity.allowsStandaloneBFace} bounds=${prepared.fishBounds}",
+            )
             onSubjectGeometry(subject)
             controller.onMaskReady(SystemClock.uptimeMillis())
             Log.i(
@@ -412,6 +446,15 @@ fun FishScanRevealScene(
             )
             Log.i(
                 V3_TAG,
+                "V32_WAVE_WINDOW s=${controller.sAtMs - t0} waveStart=" +
+                    "${controller.sAtMs - t0 + controller.timeline.waveStartMs} waveEnd=" +
+                    "${controller.sAtMs - t0 + controller.timeline.waveEndMs} tight=" +
+                    "${controller.timeline.waveEndMs - controller.timeline.waveStartMs}ms " +
+                    "sceneReady=${if (sceneReadyAtMs < 0) -1 else sceneReadyAtMs - t0} " +
+                    "scene=${sceneLocked?.scene?.key ?: "NONE"}",
+            )
+            Log.i(
+                V3_TAG,
                 "V3_BUDGET t0=0 s=${controller.sAtMs - t0} r=${controller.rAtMs - t0} " +
                     "h=${controller.hAtMs - t0} o=${doneAt - t0} " +
                     "maskStart=${maskStartedAt - t0} maskDone=${maskCompletedAt - t0} " +
@@ -443,6 +486,7 @@ fun FishScanRevealScene(
                 speciesName = speciesName,
                 typeface = inkTypeface ?: Typeface.DEFAULT_BOLD,
                 modifier = Modifier.fillMaxSize(),
+                sceneCrop = sceneLocked?.crop,
             )
         }
     }

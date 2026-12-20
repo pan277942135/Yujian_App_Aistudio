@@ -1,0 +1,196 @@
+package com.yujian.ai.ui.recognition.realm
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Process-wide fish-realm selection state (V3.2 R2 §05 "一次随机，全流程锁定").
+ *
+ * One attempt locks exactly one scene. Everything after that — K06 reveal, K07/K08 stage, K09/K10,
+ * K11 A face, K12 B face and the saved detail page — reads [lastLocked] instead of drawing again.
+ * Recomposition, page navigation, flips, rotation and process restore therefore cannot re-roll.
+ */
+object FishRealmRuntime {
+    private const val TAG = "YujianV3Reveal"
+    private const val MANIFEST = "fish_realm/fish_realm.json"
+    private const val FORCE_FILE = "v3_force_scene"
+
+    /** Reference viewport used to freeze the cover-crop window; containers may differ later. */
+    const val REFERENCE_W = 1080
+    const val REFERENCE_H = 1870
+
+    data class LockedScene(
+        val attemptId: String,
+        val scene: FishRealmScene,
+        val image: ImageBitmap,
+        val crop: FishRealmCropRect,
+        val sourceWidth: Int,
+        val sourceHeight: Int,
+        val poolVersion: Int,
+        val seedUnit: Float,
+        val lockedAtMs: Long,
+        val forced: Boolean,
+    ) {
+        val binding: FishRealmBinding
+            get() = FishRealmBinding(
+                sceneId = scene.id,
+                sceneVersion = scene.version,
+                poolVersion = poolVersion,
+                assetSha256 = scene.sha256,
+                anchorX = scene.anchorX,
+                anchorY = scene.anchorY,
+                cropStrategyVersion = FishRealmCrop.STRATEGY_VERSION,
+                crop = crop,
+            )
+    }
+
+    @Volatile
+    var lastLocked: LockedScene? = null
+        private set
+
+    @Volatile
+    private var catalogCache: FishRealmCatalog? = null
+
+    private val mutex = Mutex()
+    private var loader: FishRealmAssetLoader? = null
+    private var loaderContext: Context? = null
+
+    fun catalog(context: Context): FishRealmCatalog? {
+        catalogCache?.let { return it }
+        val parsed = runCatching {
+            context.assets.open(MANIFEST).use { it.readBytes() }.decodeToString()
+        }.getOrElse {
+            Log.w(TAG, "V32_SCENE_CATALOG_MISSING $MANIFEST")
+            return null
+        }.let { raw -> FishRealmCatalogParser.parse(raw) }
+        parsed.onFailure {
+            Log.w(TAG, "V32_SCENE_CATALOG_INVALID ${it.message}")
+        }
+        return parsed.getOrNull()?.also { catalog ->
+            catalogCache = catalog
+            Log.i(
+                TAG,
+                "V32_SCENE_CATALOG pool=v${catalog.poolVersion} scenes=" +
+                    catalog.scenes.joinToString("|") { "${it.key}w${it.weight}a${it.anchorX}/${it.anchorY}" } +
+                    " rejected=${catalog.rejected.size}",
+            )
+        }
+    }
+
+    /**
+     * Locks the scene for one attempt. Idempotent: a second call with the same attempt id returns
+     * the same object and never decodes again. A different attempt re-rolls (and may land on the
+     * same scene, which the contract allows at 1:1 weights).
+     */
+    suspend fun lockForAttempt(
+        context: Context,
+        attemptId: String,
+        nowMs: Long,
+        referenceWidth: Int = REFERENCE_W,
+        referenceHeight: Int = REFERENCE_H,
+    ): LockedScene? = mutex.withLock {
+        lastLocked?.takeIf { it.attemptId == attemptId }?.let { return@withLock it }
+
+        val catalog = catalog(context) ?: run {
+            Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=CATALOG_UNAVAILABLE attempt=$attemptId")
+            return@withLock null
+        }
+        val forcedId = forcedSceneId(context)
+        val candidates = if (forcedId != null) {
+            catalog.scenes.filter { it.id == forcedId }.ifEmpty { FishRealmSelector.candidates(catalog.scenes) }
+        } else {
+            FishRealmSelector.candidates(catalog.scenes)
+        }
+        val seedUnit = if (forcedId != null) 0f else FishRealmSelector.unitFraction(attemptId)
+        val scene = FishRealmSelector.pick(candidates, seedUnit) ?: run {
+            Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=NO_CANDIDATE attempt=$attemptId")
+            return@withLock null
+        }
+        // A broken first choice retries the remaining valid entries instead of dropping the reveal.
+        val ordered = (listOf(scene) + candidates.filter { it.key != scene.key })
+        val activeLoader = loaderFor(context)
+        var ready: FishRealmAssetResult.Ready? = null
+        var lastReason = "NO_ASSET"
+        for (candidate in ordered) {
+            when (val asset = activeLoader.load(candidate)) {
+                is FishRealmAssetResult.Ready -> {
+                    ready = asset
+                    break
+                }
+                is FishRealmAssetResult.Unavailable -> lastReason = asset.reason
+            }
+        }
+        val resolved = ready ?: run {
+            Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=$lastReason attempt=$attemptId")
+            return@withLock null
+        }
+        val drained = FishRealmCrop.keepSurfaceBand(
+            FishRealmCrop.cover(
+                sourceWidth = resolved.sourceWidth,
+                sourceHeight = resolved.sourceHeight,
+                targetWidth = referenceWidth.toFloat(),
+                targetHeight = referenceHeight.toFloat(),
+                anchorX = resolved.scene.anchorX,
+                anchorY = resolved.scene.anchorY,
+            ),
+            sourceHeight = resolved.sourceHeight,
+        )
+        val locked = LockedScene(
+            attemptId = attemptId,
+            scene = resolved.scene,
+            image = resolved.image,
+            crop = drained,
+            sourceWidth = resolved.sourceWidth,
+            sourceHeight = resolved.sourceHeight,
+            poolVersion = catalog.poolVersion,
+            seedUnit = seedUnit,
+            lockedAtMs = nowMs,
+            forced = forcedId != null,
+        )
+        lastLocked = locked
+        Log.i(
+            TAG,
+            "V32_SCENE_PICK attempt=$attemptId id=${locked.scene.key} pool=v${locked.poolVersion} " +
+                "unit=${(seedUnit * 1000f).toInt() / 1000f} forced=${locked.forced} " +
+                "crop=${cropReceipt(locked)} decodeMs=${resolved.decodeMs} lockedAt=$nowMs " +
+                "sha=${locked.scene.sha256.take(12)}",
+        )
+        locked
+    }
+
+    fun cropReceipt(locked: LockedScene): String =
+        "[%.0f,%.0f,%.0fx%.0f]".format(locked.crop.left, locked.crop.top, locked.crop.width, locked.crop.height)
+
+    /** Debug-only forced scene (the "same fish, both scenes" evidence run). Never set in production. */
+    private fun forcedSceneId(context: Context): String? {
+        if (!isDebuggable(context)) return null
+        return runCatching {
+            val file = context.getExternalFilesDir(null)?.resolve(FORCE_FILE)
+            if (file != null && file.exists()) file.readText().trim().takeIf { it.isNotEmpty() } else null
+        }.getOrNull()
+    }
+
+    private fun isDebuggable(context: Context): Boolean =
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    private fun loaderFor(context: Context): FishRealmAssetLoader {
+        val app = context.applicationContext
+        loader?.takeIf { loaderContext === app }?.let { return it }
+        return FishRealmAssetLoader(app).also {
+            loader = it
+            loaderContext = app
+        }
+    }
+
+    /** Test seam: forget everything (new attempt ids still re-roll on their own). */
+    fun resetForTest() {
+        lastLocked = null
+        catalogCache = null
+        loader = null
+        loaderContext = null
+    }
+}

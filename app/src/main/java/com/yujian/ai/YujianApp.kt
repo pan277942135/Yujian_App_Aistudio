@@ -117,6 +117,7 @@ import com.yujian.ai.ui.identify.RecognitionCaptureEntryDestination
 import com.yujian.ai.ui.identify.resolveFirstCaptureEntryDestination
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
+import com.yujian.ai.ui.recognition.v3.FishScanBFaceComposer
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealSessionStore
@@ -1861,7 +1862,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (File(record.imageUrl).exists()) "file://${record.imageUrl}"
                             else catchRepository.resolveUrl(record.imageUrl)
                         },
-                        bsideUrlFor = { record -> catchRepository.resolveUrl(record.bsideUri) },
+                        bsideUrlFor = { record ->
+                            // A B face composed on this device (real cutout on the reveal's locked
+                            // scene) wins over the server one: it is the same fish and the same water.
+                            FishScanBFaceComposer.localBFaceUri(activityContext, record.id)
+                                ?: catchRepository.resolveUrl(record.bsideUri)
+                        },
                         accessToken = session?.accessToken.orEmpty(),
                         onBack = { nav.popBackStack() },
                         onRetry = { catchReload++ },
@@ -2901,6 +2907,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         }
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
+                                            // V3.2 R2 §08: freeze the B face (real cutout + the scene
+                                            // this attempt locked) and bind its identity to this catch.
+                                            // Failure keeps A; it never blocks the save.
+                                            runCatching {
+                                                FishScanBFaceComposer.composeAndBind(activityContext, createdRecord.id)
+                                            }
                                             // KF00 V2.0: keep the display-only subject geometry that the
                                             // recognition run already produced. No model is re-run here and
                                             // the archived photo is untouched; the home card reads this back

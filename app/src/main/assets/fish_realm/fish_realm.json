@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "poolVersion": 1,
+  "scenes": [
+    {
+      "id": "shallows",
+      "version": 1,
+      "title": "浅溪卵石",
+      "file": "assets/shallows_v1.webp",
+      "sha256": "b101869495d4e939399c7841e27b82dbd4caa54d1a804257a881d708544ba348",
+      "width": 1122,
+      "height": 1402,
+      "enabled": true,
+      "weight": 1,
+      "anchor": [
+        0.41,
+        0.46
+      ],
+      "light": "upper_left",
+      "tone": "light"
+    },
+    {
+      "id": "deep",
+      "version": 1,
+      "title": "深水斜阳",
+      "file": "assets/deep_v1.webp",
+      "sha256": "4bf193a7d7223c3a6e8cacec337f845bb7588664832b3127dc3677c92bcd4c2d",
+      "width": 1122,
+      "height": 1402,
+      "enabled": true,
+      "weight": 1,
+      "anchor": [
+        0.34,
+        0.46
+      ],
+      "light": "upper_left",
+      "tone": "dark"
+    }
+  ]
+}

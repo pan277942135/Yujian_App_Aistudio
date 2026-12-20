@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -52,6 +53,8 @@ fun FishScanRevealOverlay(
     speciesName: String?,
     typeface: Typeface,
     modifier: Modifier = Modifier,
+    /** Cover-crop window of the selected fish-realm scene, in decoded-asset pixels (V1.1 §8.3). */
+    sceneCrop: FishRealmCropRect? = null,
 ) {
     val density = LocalDensity.current
     val glyphs = remember(speciesName, typeface) {
@@ -107,12 +110,16 @@ fun FishScanRevealOverlay(
         fun mapX(nx: Float) = dstLeft + nx * dstW
         fun mapY(ny: Float) = dstTop + ny * dstH
 
-        // 1. Environment plate: the water world is always there, behind everything.
-        if (environment != null) {
+        // 1. Fish-realm plate: the selected underwater scene is behind everything from K02 on.
+        val plate = environment
+        if (plate != null) {
+            val srcOffset = sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
+            val srcSize = sceneCrop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
+                ?: IntSize(plate.width, plate.height)
             drawImage(
-                image = environment,
-                srcOffset = IntOffset.Zero,
-                srcSize = IntSize(environment.width, environment.height),
+                image = plate,
+                srcOffset = srcOffset,
+                srcSize = srcSize,
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(w.roundToInt(), h.roundToInt()),
                 alpha = 1f,
@@ -176,59 +183,121 @@ fun FishScanRevealOverlay(
         } else emptyList()
         val retreat = frame.wave
         val ringAlpha = (1f - easeInOutCubic(t)).coerceIn(0f, 1f)
+        val crestGain = frame.waveGain.coerceIn(0f, 1f) * ringAlpha
         if (ringPoints.isNotEmpty() && retreat > 0f && ringAlpha > 0f) {
+            // R is the authored propagation coordinate: the ring grows on it, so the 1130ms beat and
+            // the final 40ms sit exactly where the design lab puts them.
             val cover = FishScanGeometryPaths.coverRadius(aspect) * dstH
-            val r = easeInOutCubic(retreat) * cover
+            val r = FishScanWaveProfile.radiusFraction(frame.waveR) * cover
             val phase = FishScanGeometryPaths.ripplePhase(retreat)
-            val soft = FishScanGeometryPaths.offsetRing(
-                points = ringPoints,
-                radius = r * 0.88f,
-                rippleAmplitude = dstH * 0.016f * (1f - retreat * 0.6f),
-                phase = phase,
-            )
-            val edge = FishScanGeometryPaths.offsetRing(
-                points = ringPoints,
-                radius = r,
-                rippleAmplitude = dstH * 0.02f * (1f - retreat * 0.5f),
-                phase = phase,
-            )
-            clipPath(soft) {
-                drawImage(
-                    image = environment ?: photo,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(
-                        (environment ?: photo).width,
-                        (environment ?: photo).height,
-                    ),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
-                    alpha = ringAlpha,
+            val membrane = FishScanWaveProfile.membraneHalfWidthPx(w)
+            val bandHalf = (FishScanWaveProfile.crestWidthPx(w) * 3f).coerceAtLeast(membrane * 0.5f)
+            val rippleAmp = dstH * 0.016f * (1f - retreat * 0.6f)
+
+            // 3a. The plate is revealed *behind* the wave front, never by a screen-wide fade.
+            val revealRadius = (r - membrane).coerceAtLeast(0f)
+            if (r > 0.5f * membrane) {
+                val revealRing = FishScanGeometryPaths.offsetRing(
+                    points = ringPoints,
+                    radius = revealRadius,
+                    rippleAmplitude = rippleAmp,
+                    phase = phase,
                 )
+                clipPath(revealRing) {
+                    val p = plate ?: photo
+                    val srcOffset = if (plate != null) {
+                        sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
+                    } else IntOffset.Zero
+                    val srcSize = if (plate != null) {
+                        sceneCrop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
+                            ?: IntSize(p.width, p.height)
+                    } else IntSize(p.width, p.height)
+                    drawImage(
+                        image = p,
+                        srcOffset = srcOffset,
+                        srcSize = srcSize,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                        alpha = ringAlpha,
+                    )
+                }
             }
-            clipPath(edge) {
-                drawImage(
-                    image = environment ?: photo,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(
-                        (environment ?: photo).width,
-                        (environment ?: photo).height,
-                    ),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
-                    alpha = 0.55f * ringAlpha,
+
+            // 3b. Refraction: the crest compresses one side and stretches the other. Two halves of
+            // one band, drawn from the real photo so the coast, the sleeve and the water actually
+            // bend instead of being tinted.
+            if (crestGain > 0.02f && r > bandHalf) {
+                val shift = 0.012f * crestGain
+                val pivot = Offset(mapX(centroid.x), mapY(centroid.y))
+                fun drawRefracted(outer: Float, inner: Float, scaleDelta: Float) {
+                    val band = FishScanGeometryPaths.ringBand(
+                        points = ringPoints,
+                        outerRadius = outer,
+                        innerRadius = inner,
+                        rippleAmplitude = rippleAmp * 0.5f,
+                        phase = phase,
+                    )
+                    if (band.isEmpty) return
+                    clipPath(band) {
+                        withTransform({ scale(1f + scaleDelta, 1f + scaleDelta, pivot) }) {
+                            drawImage(
+                                image = photo,
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(photo.width, photo.height),
+                                dstOffset = IntOffset(dstLeft.roundToInt(), dstTop.roundToInt()),
+                                dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
+                                alpha = 0.92f * ringAlpha,
+                            )
+                        }
+                    }
+                }
+                drawRefracted(r + bandHalf, r, shift)
+                drawRefracted(r, r - bandHalf, -shift)
+            }
+
+            // 3c. The crest, then two decaying tails behind it (never a single white sweep line).
+            if (crestGain > 0.02f) {
+                val crestRing = FishScanGeometryPaths.offsetRing(
+                    points = ringPoints,
+                    radius = r,
+                    rippleAmplitude = rippleAmp,
+                    phase = phase,
                 )
+                drawPath(
+                    path = crestRing,
+                    color = V32Palette.waterCyan.copy(alpha = 0.34f * crestGain),
+                    style = Stroke(width = FishScanWaveProfile.crestWidthPx(w) * 3.2f, cap = StrokeCap.Round),
+                )
+                drawPath(
+                    path = crestRing,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            V32Palette.waterLight.copy(alpha = 0.86f * crestGain),
+                            Color.White.copy(alpha = 0.62f * crestGain),
+                            V32Palette.waterCyan.copy(alpha = 0.80f * crestGain),
+                        ),
+                        start = Offset(dstLeft, dstTop),
+                        end = Offset(dstLeft + dstW, dstTop + dstH),
+                    ),
+                    style = Stroke(width = FishScanWaveProfile.crestWidthPx(w), cap = StrokeCap.Round),
+                )
+                val tailOne = (r - FishScanWaveProfile.tailOnePx(w)).coerceAtLeast(0f)
+                if (tailOne > 1f) {
+                    drawPath(
+                        path = FishScanGeometryPaths.offsetRing(ringPoints, tailOne, rippleAmp * 0.8f, phase + 0.5f),
+                        color = Color.White.copy(alpha = 0.30f * crestGain),
+                        style = Stroke(width = crestWidthPxLocal(w, 4f), cap = StrokeCap.Round),
+                    )
+                }
+                val tailTwo = (r - FishScanWaveProfile.tailTwoPx(w)).coerceAtLeast(0f)
+                if (tailTwo > 1f) {
+                    drawPath(
+                        path = FishScanGeometryPaths.offsetRing(ringPoints, tailTwo, rippleAmp * 0.7f, phase + 1.1f),
+                        color = V32Palette.waterCyan.copy(alpha = 0.16f * crestGain),
+                        style = Stroke(width = crestWidthPxLocal(w, 5f), cap = StrokeCap.Round),
+                    )
+                }
             }
-            // Refraction: a bright crest on the moving boundary, plus a thin inner shadow line.
-            drawPath(
-                path = edge,
-                color = V32Palette.waterLight.copy(alpha = 0.45f * ringAlpha),
-                style = Stroke(width = 6f * dp, cap = StrokeCap.Round),
-            )
-            drawPath(
-                path = edge,
-                color = V32Palette.waterCyan.copy(alpha = 0.30f * ringAlpha),
-                style = Stroke(width = 16f * dp, cap = StrokeCap.Round),
-            )
         }
 
         // 5. The real fish, cut by the real mask, one bounce about its own centroid.
@@ -466,6 +535,9 @@ private fun DrawScope.drawFormSkeleton(w: Float, h: Float, dp: Float, alpha: Flo
 }
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+/** Authoring basis is 841px; the tails keep their authored weight relative to viewport width. */
+private fun crestWidthPxLocal(w: Float, px841: Float): Float = w * (px841 / 841f)
 
 private fun lerpRect(a: Rect, b: Rect, t: Float): Rect = Rect(
     lerp(a.left, b.left, t),
