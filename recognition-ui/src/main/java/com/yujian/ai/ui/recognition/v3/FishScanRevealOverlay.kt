@@ -496,10 +496,10 @@ fun FishScanRevealOverlay(
             // only starts at R+80. This replaces the three fixed white ellipses of V1.0.
             if (plateBitmap != null) {
                 val inkAge = (sEl - 1680f).coerceAtLeast(0f)
-                // §3 waterOut (H+0…120): the relief samples the scene behind the name, so as soon as
-                // the photo comes back it would paint a hard-edged patch of the plate over it. It
-                // therefore leaves with the membrane instead of lingering to H+284.
-                val glowOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
+                // §3 waterOut: the relief samples the scene behind the name, so the moment the photo
+                // comes back it would paint a hard-edged patch of the plate over it. It is cut inside
+                // 36ms of H — two frames at normal speed — instead of lingering to H+284.
+                val glowOut = FishScanHandoffTrack.ease(0f to 36f, hMs)
                 val inkGain = 0.90f * smoothRange(80f, 256f, inkAge) * (1f - glowOut)
                 if (inkGain > 0.01f) {
                     val spec = WaterRelief.Spec(
@@ -564,6 +564,9 @@ fun FishScanRevealOverlay(
                 // §5: the name stays fully opaque from K10 to O. It is one object moving, not a
                 // name fading out while another fades in.
                 alpha = 1f,
+                // Readability while it crosses the photo: peaks at mid-flight (H+230), zero again by
+                // H+340 where the name sits on the mint title box beside the page's own text.
+                haloAlpha = 4f * cardEase * (1f - cardEase),
             )
 
             // Front layer: the near pieces pass over the name, then fall across the card.

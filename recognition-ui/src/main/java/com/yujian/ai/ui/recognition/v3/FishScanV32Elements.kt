@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -340,6 +341,7 @@ internal fun DrawScope.drawInkName(
     spacingRatio: Float,
     inkProgress: Float,
     alpha: Float,
+    haloAlpha: Float = 0f,
 ) {
     if (glyphs.isEmpty() || alpha <= 0.01f || glyphHeight <= 1f) return
     val totalWidth = glyphs.sumOf { (it.widthRatio * glyphHeight).toDouble() }.toFloat() +
@@ -359,6 +361,26 @@ internal fun DrawScope.drawInkName(
                 scale(glyphHeight, glyphHeight, pivot = Offset.Zero)
             }) {
                 clipRect(right = w / glyphHeight * local) {
+                    // Readability halo (V1.1 §3.1 "墨字可读性"): while the name crosses the photo on
+                    // its way to the title box it would otherwise be dark ink on a dark bag. The halo
+                    // is a soft light rim behind the very same path, driven by the caller so it is
+                    // gone again by the time the name sits on the mint title box.
+                    if (haloAlpha > 0.01f) {
+                        drawPath(
+                            path = glyph.path,
+                            color = Color.White.copy(alpha = 0.30f * alpha * haloAlpha),
+                            style = Stroke(width = 0.085f, cap = StrokeCap.Round,
+                                join = StrokeJoin.Round, miter = 6f,
+                                pathEffect = PathEffect.cornerPathEffect(0.03f)),
+                        )
+                        drawPath(
+                            path = glyph.path,
+                            color = Color.White.copy(alpha = 0.55f * alpha * haloAlpha),
+                            style = Stroke(width = 0.030f, cap = StrokeCap.Round,
+                                join = StrokeJoin.Round, miter = 6f,
+                                pathEffect = PathEffect.cornerPathEffect(0.02f)),
+                        )
+                    }
                     drawPath(
                         path = glyph.path,
                         brush = Brush.verticalGradient(
