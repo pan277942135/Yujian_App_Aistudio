@@ -150,7 +150,11 @@ internal object CatchSpray {
                 val angle = p.spin + p0 * p.speed
                 val x = p.x + p.dx * (1f - (1f - p0).pow(2.5f)) + 16f * p0 * sin(angle)
                 val y = p.y - 4f * p.h * p0 * (1f - p0) + 112f * p0 * p0
-                val s = p.size * (0.8f + 0.22f * sin(p0 * Math.PI.toFloat()))
+                // Readability floor: the authored sizes are demo pixels, and edge-on pieces at a
+                // 0.23 horizontal squeeze turn into one-pixel slivers once the stage is wider than
+                // the 420-wide demo sheet. Lift the base by 15% so every piece keeps a readable
+                // silhouette at normal speed.
+                val s = p.size * 1.15f * (0.8f + 0.22f * sin(p0 * Math.PI.toFloat()))
                 // Front pieces are protected around the ink centre and around the glyph band.
                 val guard = if (p.depth != 2) 1f else {
                     maxOf(
@@ -169,8 +173,9 @@ internal object CatchSpray {
                 nc.save()
                 nc.translate(px, py)
                 nc.rotate(Math.toDegrees((0.62f * angle).toDouble()).toFloat())
-                // Flip: the visible width compresses between 23% and 100% of the piece.
-                nc.scale(0.23f + 0.77f * abs(cos(angle)), 1f)
+                // Flip: the visible width compresses between 45% and 100% of the piece, so a
+                // tumbling flake keeps a body instead of collapsing to a hairline.
+                nc.scale(0.45f + 0.55f * abs(cos(angle)), 1f)
                 nc.scale(sizeScale, sizeScale)
                 nc.drawBitmap(cell, null, dst, paint)
                 nc.restore()
