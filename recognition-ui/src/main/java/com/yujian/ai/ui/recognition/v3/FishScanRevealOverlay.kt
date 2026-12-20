@@ -80,12 +80,12 @@ fun FishScanRevealOverlay(
         val fishBounds = assets?.fishBounds
         val fishW = fishBounds?.width?.takeIf { it > 0f } ?: 0.6f
         val fishH = fishBounds?.height?.takeIf { it > 0f } ?: 0.5f
-        val heroScale = min(0.66f * w / (fishW * aspect), 0.40f * h / fishH)
+        val heroScale = min(0.62f * w / (fishW * aspect), 0.30f * h / fishH)
         val heroW = aspect * heroScale
         val heroH = heroScale
         val centroid = assets?.centroid ?: Offset(0.5f, 0.5f)
         val heroLeft = w * 0.5f - centroid.x * heroW
-        val heroTop = h * 0.36f - centroid.y * heroH
+        val heroTop = h * 0.45f - centroid.y * heroH
 
         val cardScale = max(stageCard.width / aspect, stageCard.height)
         val cardW = aspect * cardScale
@@ -118,7 +118,13 @@ fun FishScanRevealOverlay(
                 alpha = 1f,
             )
         } else {
-            drawRect(color = Color(0xFF0E2E2B))
+            // K02 fallback: while the plate decodes, keep the same mint water family instead of a
+            // near-black wall, so the very first reveal frames never read as a dark frame.
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFFEAFDF7), Color(0xFFAEE7DE), Color(0xFF8FD9CF)),
+                ),
+            )
         }
 
         // 2. The real photographed environment, in a rounded stage.
