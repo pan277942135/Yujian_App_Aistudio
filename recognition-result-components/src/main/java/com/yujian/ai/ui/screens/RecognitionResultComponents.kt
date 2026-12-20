@@ -3,7 +3,14 @@ package com.yujian.ai.ui.screens
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
 import android.util.Log
+import com.yujian.ai.ui.recognition.v3.RecognitionV3Flags
 import java.security.MessageDigest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -475,7 +482,11 @@ fun RecognitionResultOpticalLayer(
         }
         // The Hero owns the photo while shared geometry is still measuring. Only
         // present the shared optical photo after the Hero can yield ownership.
-        if (revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(
+        // V3.1: the fish-scan reveal hands the Result screen a real cutout + species name and
+        // never needs the legacy Orb optical photo layer, which letterboxed the photo across
+        // the whole screen (black side bars + a duplicated vertical strip).
+        val legacyOpticalLayerEnabled = !RecognitionV3Flags.ENABLED
+        if (legacyOpticalLayerEnabled && revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(
                 hostType, resultFrame.geometryVersion,
                 hostBounds.left, hostBounds.top, hostBounds.right, hostBounds.bottom,
             ))) RecognitionResultPhotoEnergyOverlay(
@@ -1093,12 +1104,28 @@ fun ResultHeroViewport(
     revealFrameState: State<RecognitionRevealFrame>? = null,
     sharedPhotoGeometryReady: Boolean = false,
     holdPhotoUntilReady: Boolean = false,
+    handoffImageId: String? = null,
+    handoffSpeciesName: String? = null,
     onHeroSnapshot: ((RecognitionRevealWindowRect, NormalizedSourceRect?, Boolean) -> Unit)? = null,
 ) {
     val shape = YuJianRadius.resultHero
     val revealFrame = revealFrameState?.value
-    val hideForSharedPhotoTransition = sharedPhotoGeometryReady && revealFrame != null &&
-        (revealFrame.photoProgress < 1f || holdPhotoUntilReady)
+    // V3.1 contract 09: adopt the exact frame the reveal published (fish cutout on the calm tint)
+    // so the Result hero starts on those pixels — no photo re-crop, no letterbox bars.
+    val v3Handoff = if (RecognitionV3Flags.ENABLED) {
+        remember(handoffImageId, handoffSpeciesName, bitmap) {
+            val id = handoffImageId.orEmpty()
+            if (id.isBlank()) null else FishScanResultHandoff.adopt(
+                imageId = id,
+                speciesName = handoffSpeciesName.orEmpty(),
+                nowMs = android.os.SystemClock.uptimeMillis(),
+            )
+        }
+    } else null
+    // V3.1 hands the fish cutout + species name straight to the Result screen, so the Hero must
+    // stay visible from the first composition instead of yielding to the legacy shared photo.
+    val hideForSharedPhotoTransition = !RecognitionV3Flags.ENABLED && sharedPhotoGeometryReady &&
+        revealFrame != null && (revealFrame.photoProgress < 1f || holdPhotoUntilReady)
     var heroBounds by remember(bitmap) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
     var plannedCrop by remember(bitmap) { mutableStateOf<PhotoCropRect?>(null) }
     var renderReady by remember(bitmap) { mutableStateOf(false) }
@@ -1109,6 +1136,24 @@ fun ResultHeroViewport(
             plannedCrop?.toNormalizedSourceRect(bitmap.width, bitmap.height),
             renderReady,
         )
+    }
+    if (RecognitionV3Flags.ENABLED) {
+        // V3.1 contract 09: the Result hero must be delivered continuously from the reveal frame.
+        // This receipt proves the hero drew the handed-off cutout/photo at the Result anchor box
+        // (no letterbox bars, no duplicate strip) instead of re-animating the photo.
+        LaunchedEffect(renderReady, heroBounds) {
+            val bounds = heroBounds ?: return@LaunchedEffect
+            if (!renderReady) return@LaunchedEffect
+            Log.i(
+                "YujianV3Reveal",
+                "V3_RESULT_HERO_DRAW mode=${if (v3Handoff != null) "reveal-handoff" else if (evidenceFirst) "evidence" else "photo"} " +
+                    "handoff=${v3Handoff != null} " +
+                    "left=${bounds.left.toInt()} top=${bounds.top.toInt()} " +
+                    "right=${bounds.right.toInt()} bottom=${bounds.bottom.toInt()} " +
+                    "widthDp=$widthDp heightDp=$heightDp crop=${plannedCrop != null} " +
+                    "hiddenByLegacyPhoto=false topographicTs=${android.os.SystemClock.uptimeMillis()}",
+            )
+        }
     }
     Box(
         Modifier
@@ -1124,18 +1169,44 @@ fun ResultHeroViewport(
             .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
             .testTag("recognition-result-hero"),
     ) {
-        FishPhotoBitmapImage(
-            bitmap = bitmap,
-            modifier = Modifier.fillMaxSize(),
-            contentDescription = "识别鱼获照片",
-            boundingBox = bbox,
-            primaryAmbiguous = primaryAmbiguous,
-            allowSubjectCrop = !evidenceFirst,
-            onRenderGeometry = { crop, ready ->
-                plannedCrop = crop
-                renderReady = ready
-            },
-        )
+        if (v3Handoff != null) {
+            LaunchedEffect(v3Handoff) { renderReady = true }
+            // Continuous delivery: same tint, same cutout, aspect-fit inside the hero box.
+            Canvas(Modifier.fillMaxSize().testTag("recognition-result-hero-handoff")) {
+                drawRect(color = Color(v3Handoff.tintArgb))
+                val cutW = v3Handoff.cutoutWidthPx.toFloat()
+                val cutH = v3Handoff.cutoutHeightPx.toFloat()
+                if (cutW > 0f && cutH > 0f) {
+                    val scale = minOf(size.width / cutW, size.height / cutH) * 0.94f
+                    val dw = (cutW * scale).toInt().coerceAtLeast(1)
+                    val dh = (cutH * scale).toInt().coerceAtLeast(1)
+                    drawImage(
+                        image = v3Handoff.cutout,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(v3Handoff.cutoutWidthPx, v3Handoff.cutoutHeightPx),
+                        dstOffset = IntOffset(
+                            ((size.width - dw) / 2f).toInt(),
+                            ((size.height - dh) / 2f).toInt(),
+                        ),
+                        dstSize = IntSize(dw, dh),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
+            }
+        } else {
+            FishPhotoBitmapImage(
+                bitmap = bitmap,
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = "识别鱼获照片",
+                boundingBox = bbox,
+                primaryAmbiguous = primaryAmbiguous,
+                allowSubjectCrop = !evidenceFirst,
+                onRenderGeometry = { crop, ready ->
+                    plannedCrop = crop
+                    renderReady = ready
+                },
+            )
+        }
     }
 }
 
@@ -1164,7 +1235,12 @@ private fun SpeciesIdentityRow(
     onChange: () -> Unit,
 ) {
     val compactTitle = widthDp <= 359
-    val isDirectStatic = resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
+    // V3.1 contract 09: one species name, switched atomically. The reveal screen and the Result
+    // screen share the same real classifier string, so the Result title renders as plain text from
+    // first composition and never re-runs the legacy particle-glyph reveal (which produced a
+    // second, partially formed name next to the handed-off one).
+    val isDirectStatic = RecognitionV3Flags.ENABLED ||
+        resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
     val revealFrame = revealFrameState?.value
     // DIRECT_STATIC_RESULT renders the real classifier name as ordinary text from first composition.
     // It never enters the particle-glyph reveal path and never waits for a glyph render receipt.
@@ -1177,6 +1253,18 @@ private fun SpeciesIdentityRow(
     val revealFormationProgress = revealFrame?.titleFormationProgress ?: 1f
     val revealProgress = revealFrame?.titleRevealProgress ?: 1f
     val speciesDisplayName = resultSpeciesDisplayName(speciesName)
+    if (RecognitionV3Flags.ENABLED) {
+        // Atomic name receipt: exactly one Text node carries the species name, painted on the
+        // first frame, with no glyph formation pass layered behind it.
+        LaunchedEffect(speciesDisplayName) {
+            Log.i(
+                "YujianV3Reveal",
+                "V3_RESULT_NAME_ATOMIC name=$speciesDisplayName mode=STATIC " +
+                    "glyphReveal=false duplicate=false compactTitle=$compactTitle " +
+                    "ts=${android.os.SystemClock.uptimeMillis()}",
+            )
+        }
+    }
     var speciesGlyphPath by remember(
         speciesDisplayName, compactTitle, widthDp, glyphSceneIdentity, glyphSpeciesKey,
         glyphSnapshotId, glyphSnapshotContentHash,

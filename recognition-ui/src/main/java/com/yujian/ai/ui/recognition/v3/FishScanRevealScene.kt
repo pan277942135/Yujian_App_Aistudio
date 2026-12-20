@@ -73,6 +73,8 @@ fun FishScanRevealScene(
         if (selected == null) return@LaunchedEffect
         val controller = FishScanRevealController()
         val effectStartedAt = SystemClock.uptimeMillis()
+        // A new attempt must not inherit the previous attempt's Result hero frame.
+        FishScanResultHandoff.clear()
 
         // T0: the next frame is the first frame where the selected photo is actually submitted.
         withFrameMillis { }
@@ -288,6 +290,31 @@ fun FishScanRevealScene(
             }
             val accepted = onV3RevealEvidence(evidence)
             controller.onHandedOff(doneAt)
+            // Contract 09 cross-route layer: hand the exact final reveal frame (cutout on tint,
+            // one name) to the Result route before navigation, so its hero starts on these pixels.
+            val handoffAssets = assets
+            if (handoffAssets != null) {
+                FishScanResultHandoff.publish(
+                    FishScanResultHandoff.Frame(
+                        imageId = selected.imageId,
+                        speciesName = prediction.top1.speciesName,
+                        cutout = handoffAssets.fishCutout,
+                        cutoutWidthPx = handoffAssets.fishCutout.width,
+                        cutoutHeightPx = handoffAssets.fishCutout.height,
+                        tintArgb = 0xFFC6DED8.toInt(),
+                        nameInkArgb = 0xFF0E4F4C.toInt(),
+                        photoAspect = handoffAssets.aspect,
+                        handedOffAtMs = doneAt,
+                    ),
+                )
+                Log.i(
+                    V3_TAG,
+                    "V3_RESULT_HANDOFF_PUBLISHED image=${selected.imageId} " +
+                        "species=${prediction.top1.speciesName} " +
+                        "cutout=${handoffAssets.fishCutout.width}x${handoffAssets.fishCutout.height} " +
+                        "tint=#C6DED8 ts=$doneAt",
+                )
+            }
             Log.i(
                 V3_TAG,
                 "V3_REVEAL_EVIDENCE accepted=$accepted species=${prediction.top1.speciesName} " +

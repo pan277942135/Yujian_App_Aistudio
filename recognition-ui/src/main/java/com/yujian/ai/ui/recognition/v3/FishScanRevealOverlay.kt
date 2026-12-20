@@ -96,9 +96,9 @@ fun FishScanRevealOverlay(
         if (tintAlpha > 0f) {
             drawRect(color = TINT_BASE.copy(alpha = tintAlpha * envAlpha))
         }
-        if (transition > 0f) {
-            drawPhotoLayer(photo, dst, alpha = transition, filterQuality = FilterQuality.Low)
-        }
+        // V3.1 contract 09: the transition must end on the same frame the Result hero adopts
+        // (fish cutout over the calm tint with one name). Re-drawing the whole photo here used to
+        // hand the Result route a different first frame, so the bridge is the cutout itself.
 
         // 3. Grains sit in the environment layer, outside the fish, then vanish at 1100ms.
         if (frame.particleAmount > 0f && transition <= 0f) {

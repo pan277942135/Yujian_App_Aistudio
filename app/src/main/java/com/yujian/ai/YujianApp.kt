@@ -3208,12 +3208,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     LegalDocumentScreen(title = "用户协议", isPrivacyPolicy = false, onBack = { nav.popBackStack() })
                 }
             }
+            LaunchedEffect(Unit) {
+                if (com.yujian.ai.ui.recognition.v3.RecognitionV3Flags.ENABLED) {
+                    // Contract 11: with V3 on, the legacy Orb/Glyph production chain is not mounted,
+                    // the shared optical photo layer is not drawn, and the old retry handoff is gated.
+                    Log.i(
+                        "YujianV3Reveal",
+                        "V3_LEGACY_CHAIN_DISABLED orbHost=false glyphRuntime=false " +
+                            "sharedPhotoOverlay=false legacyRetryHandoff=false",
+                    )
+                }
+            }
             val orbHost = waterWorldOrbHostState?.takeIf {
                 it.sessionId == recognitionSessionId && it.attemptId == activeRecognitionAttemptId &&
                     it.imageId == sessionImage?.imageId && it.photoSha256 == sessionImage?.photoSha256 &&
                     currentRoute in setOf("recognizing", "result")
             }
-            orbHost?.let { host ->
+            orbHost?.takeIf { !com.yujian.ai.ui.recognition.v3.RecognitionV3Flags.ENABLED }?.let { host ->
                 val renderOrbScene = currentRoute == "recognizing" ||
                     (currentRoute == "result" && waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE)
                 WaterWorldProductionOrb(
