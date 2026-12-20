@@ -145,29 +145,43 @@ fun FishScanRevealOverlay(
             // 6. Weak white reflective sweep: additive local gain inside the real fish only.
             if (frame.sweepGain > 0f && fishPath != null) {
                 clipPath(fishPath) {
-                    val halfWindow = max(
-                        0.24f * assets.fishBounds.height * dst.height,
-                        6.dp.toPx(),
-                    ).coerceAtMost(0.40f * assets.fishBounds.height * dst.height)
+                    val fishH = assets.fishBounds.height * dst.height
                     val top = dst.top + assets.fishBounds.top * dst.height
                     val bottom = dst.top + assets.fishBounds.bottom * dst.height
                     val centerY = bottom + 0.10f * (bottom - top) -
                         frame.sweepPosition * 1.20f * (bottom - top)
-                    val bandTop = centerY - halfWindow
-                    val bandBottom = centerY + halfWindow
+                    // A silver catch is already near the top of the range, so a wide veil only
+                    // reads as "the photo got brighter". Two layers instead: a narrow specular
+                    // core that saturates to a true strip, inside a soft halo that keeps the
+                    // beat from looking like a hard scan bar.
+                    val coreHalf = (0.045f * fishH).coerceIn(4.dp.toPx(), 26.dp.toPx())
+                    val haloHalf = (0.16f * fishH).coerceIn(coreHalf, 0.28f * fishH)
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.0f to Color(0x000A0A0A),
-                            0.18f to Color(0x400A0A0A),
-                            0.5f to Color(0xB00A0A0A),
-                            0.82f to Color(0x400A0A0A),
-                            1.0f to Color(0x000A0A0A),
-                            startY = bandTop,
-                            endY = bandBottom,
+                            0.0f to Color(0x00FFFFFF),
+                            0.42f to Color(0x40FFFFFF),
+                            0.5f to Color(0xB0FFFFFF),
+                            0.58f to Color(0x40FFFFFF),
+                            1.0f to Color(0x00FFFFFF),
+                            startY = centerY - coreHalf,
+                            endY = centerY + coreHalf,
                         ),
-                        topLeft = Offset(0f, bandTop),
-                        size = Size(size.width, bandBottom - bandTop),
+                        topLeft = Offset(0f, centerY - coreHalf),
+                        size = Size(size.width, coreHalf * 2f),
                         alpha = frame.sweepGain,
+                        blendMode = BlendMode.Plus,
+                    )
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color(0x00FFFFFF),
+                            0.5f to Color(0x24FFFFFF),
+                            1.0f to Color(0x00FFFFFF),
+                            startY = centerY - haloHalf,
+                            endY = centerY + haloHalf,
+                        ),
+                        topLeft = Offset(0f, centerY - haloHalf),
+                        size = Size(size.width, haloHalf * 2f),
+                        alpha = frame.sweepGain * 0.7f,
                         blendMode = BlendMode.Plus,
                     )
                 }
@@ -284,10 +298,13 @@ private fun DrawScope.drawGrains(assets: FishScanRenderAssets, frame: FishScanFr
         val x = dst.left + grain.x * dst.width + nx * outwardDp * densityPx
         val y = dst.top + grain.y * dst.height + ny * outwardDp * densityPx
         if (x < 0f || y < 0f || x > size.width || y > size.height) continue
-        val alpha = (amount * (0.45f + 0.55f * grain.weight) * 0.95f).coerceIn(0f, 1f)
+        val alpha = (amount * (0.65f + 0.35f * grain.weight) * 0.80f).coerceIn(0f, 1f)
         drawCircle(
-            color = Color(grain.colorArgb).copy(alpha = alpha),
-            radius = grain.diameterDp / 2f * densityPx * 1.5f,
+            // By the time the cloud peaks the plate is already a near-white #C6DED8 field, so a
+            // pale grain reads as nothing. Use a deep sea-green instead: it keeps the "debris
+            // lifted off the water" reading while staying inside the reveal's own palette.
+            color = Color(0xFF2F6E62).copy(alpha = alpha),
+            radius = grain.diameterDp / 2f * densityPx * 1.7f,
             center = Offset(x, y),
         )
     }

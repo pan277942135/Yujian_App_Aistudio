@@ -203,4 +203,29 @@ class FishScanRevealControllerTest {
         }
         assertEquals(FishScanStage.RESULT_READY, controller.frame(6_000L).stage)
     }
+
+    @Test
+    fun `debug render dilation stretches visuals but never moves a receipt`() {
+        val real = controllerWithMaskAt(0L).also { it.onClassifierReady(0L) }
+        val dilated = FishScanRevealController(
+            timeline = FishScanTimeline(),
+            renderTimeScale = 0.25f,
+        )
+        dilated.start(0L)
+        dilated.onMaskReady(0L)
+        dilated.onClassifierReady(0L)
+
+        // Receipts are identical: S/R are real events, not render positions.
+        assertEquals(real.sAtMs, dilated.sAtMs)
+        assertEquals(real.rAtMs, dilated.rAtMs)
+
+        // A 440ms sweep becomes 1760ms on screen: half progress at 4x the old midpoint.
+        val mid = dilated.frame(dilated.sAtMs + 880L)
+        assertEquals(FishScanStage.FISH_SCANNING, mid.stage)
+        assertEquals(0.5f, mid.sweepPosition, 0.001f)
+        assertTrue(mid.sweepGain > 0.99f)
+
+        // Undilated production is long past the sweep by the same real elapsed time.
+        assertEquals(0f, real.frame(real.sAtMs + 880L).sweepGain, 0.0001f)
+    }
 }

@@ -246,8 +246,8 @@ object FishScanRenderAssetFactory {
         }
         val random = java.util.Random(contour.contourContentSha256.hashCode().toLong())
         val totalLength = approximateLength(contour)
-        val count = (totalLength * 260f).toInt().coerceIn(96, 260)
-        val samplesPerSegment = max(3, count / max(1, contour.segments.size))
+        val count = (totalLength * 900f).toInt().coerceIn(240, 520)
+        val samplesPerSegment = max(4, count / max(1, contour.segments.size))
         var samples = 0
         var alphaRejected = 0
         var flatRejected = 0
@@ -305,8 +305,8 @@ object FishScanRenderAssetFactory {
                                     y = pos.second,
                                     nx = nx,
                                     ny = ny,
-                                    distanceDp = 3f + random.nextFloat() * 7f,
-                                    diameterDp = 0.4f + random.nextFloat() * 0.7f,
+        distanceDp = 4f + random.nextFloat() * 8f,
+                                    diameterDp = 1.0f + random.nextFloat() * 1.2f,
                                     colorArgb = 0xFFE3E3E3.toInt(),
                                     weight = 0.20f,
                                     phase = random.nextFloat(),
@@ -334,8 +334,8 @@ object FishScanRenderAssetFactory {
                         y = ey,
                         nx = nx,
                         ny = ny,
-                        distanceDp = 3f + random.nextFloat() * 8f,
-                        diameterDp = 0.7f + random.nextFloat() * 0.9f,
+                        distanceDp = 4f + random.nextFloat() * 10f,
+                        diameterDp = 1.4f + random.nextFloat() * 1.4f,
                         colorArgb = tinted,
                         weight = (contrast / 90f).coerceIn(0.15f, 1f),
                         phase = random.nextFloat(),
@@ -360,7 +360,7 @@ object FishScanRenderAssetFactory {
                 merged += relaxed
                     .filter { r -> strict.none { s -> s.x == r.x && s.y == r.y } }
                     .map { it.copy(weight = min(it.weight, 0.34f)) }
-                merged.take(min(merged.size, 220))
+                merged.take(min(merged.size, 320))
             }
             relaxed.isNotEmpty() -> relaxed.map { it.copy(weight = min(it.weight, 0.34f)) }
             // Last resort: the geometry contour is the mask contour, so contour points are still

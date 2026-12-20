@@ -100,7 +100,16 @@ data class FishScanFrame(
 
 class FishScanRevealController(
     val timeline: FishScanTimeline = FishScanTimeline(),
+    /**
+     * Debug-only visual clock dilation (1.0 everywhere in production). It stretches the render
+     * channels only; S/R/H/O and every receipt stay real time, so a dilated run can never be
+     * mistaken for a faster run. Used solely to capture sub-500ms beats as still frames.
+     */
+    val renderTimeScale: Float = 1f,
 ) {
+    /** Real elapsed → render elapsed. Identity unless a debug capture run asked for slow motion. */
+    private fun render(ms: Long): Long =
+        if (renderTimeScale == 1f || ms <= 0L) ms else (ms * renderTimeScale).toLong()
     var t0AtMs: Long = -1L
         private set
     var maskReadyAtMs: Long = -1L
@@ -195,7 +204,7 @@ class FishScanRevealController(
                 stageProgress = 0f,
             )
         }
-        val t = (nowMs - s).coerceAtLeast(0L)
+        val t = render((nowMs - s).coerceAtLeast(0L))
 
         val sweepPosition = (t.toFloat() / timeline.scanSweepMs).coerceIn(0f, 1f)
         // Weak-white soft light: fade in from below, peak at the middle, exactly zero at 440ms.
@@ -237,7 +246,7 @@ class FishScanRevealController(
         }
 
         val reveal = rAtMs
-        val revealElapsed = if (reveal >= 0L) (nowMs - reveal).coerceAtLeast(0L) else -1L
+        val revealElapsed = if (reveal >= 0L) render((nowMs - reveal).coerceAtLeast(0L)) else -1L
         val glow = if (revealElapsed < 0L) 0f else
             easeOutCubic(lerp(0f, (timeline.revealWarmupMs + timeline.revealNameEntranceMs).toFloat(), revealElapsed.toFloat()))
         val nameAlpha = if (revealElapsed < 0L || revealElapsed <= timeline.revealWarmupMs) 0f else
@@ -251,7 +260,7 @@ class FishScanRevealController(
         }
 
         val h = hAtMs
-        val transition = if (h < 0L) 0f else ((nowMs - h).toFloat() / timeline.resultTransitionMs).coerceIn(0f, 1f)
+        val transition = if (h < 0L) 0f else (render((nowMs - h).coerceAtLeast(0L)).toFloat() / timeline.resultTransitionMs).coerceIn(0f, 1f)
 
         val stage = when {
             t < timeline.scanSweepMs -> FishScanStage.FISH_SCANNING

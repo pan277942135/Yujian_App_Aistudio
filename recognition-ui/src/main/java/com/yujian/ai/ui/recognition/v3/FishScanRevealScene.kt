@@ -13,6 +13,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import com.yujian.ai.ai.FishDetection
 import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ai.ProductionRecognitionResult
@@ -65,13 +66,16 @@ fun FishScanRevealScene(
     recognitionAttemptId: String? = null,
 ) {
     val selected = image
+    val appContext = LocalContext.current.applicationContext
     var frame by remember(selected?.imageId) { mutableStateOf(FishScanFrame(FishScanStage.PHOTO_STABLE, 0f)) }
     var assets by remember(selected?.imageId) { mutableStateOf<FishScanRenderAssets?>(null) }
     var speciesName by remember(selected?.imageId) { mutableStateOf<String?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
         if (selected == null) return@LaunchedEffect
-        val controller = FishScanRevealController()
+        val controller = FishScanRevealController(
+            renderTimeScale = FishScanDebugClock.renderScale(appContext),
+        )
         val effectStartedAt = SystemClock.uptimeMillis()
         // A new attempt must not inherit the previous attempt's Result hero frame.
         FishScanResultHandoff.clear()
@@ -83,7 +87,8 @@ fun FishScanRevealScene(
         Log.i(
             V3_TAG,
             "V3_T0 image=${selected.imageId} attempt=${recognitionAttemptId.orEmpty()} " +
-                "session=${recognitionSessionId.orEmpty()} t0=$t0 effectStart=$effectStartedAt",
+                "session=${recognitionSessionId.orEmpty()} t0=$t0 effectStart=$effectStartedAt " +
+                "renderScale=${controller.renderTimeScale}",
         )
 
         var maskStartedAt = -1L
@@ -215,15 +220,57 @@ fun FishScanRevealScene(
                     "centroid=${prepared.centroid} coverage=${prepared.maskCoverage} " +
                     "grains=${prepared.grains.size}",
             )
+            Log.i(
+                V3_TAG,
+                "V3_SPECIES_TOPK key=${prediction?.top1?.speciesKey} name=${prediction?.top1?.speciesName} " +
+                    "conf=${round3(prediction?.top1?.confidence ?: 0f)} " +
+                    "margin=${round3(
+                        (prediction?.top1?.confidence ?: 0f) -
+                            (prediction?.candidates?.getOrNull(1)?.confidence ?: 0f),
+                    )} " +
+                    "candidates=" + prediction?.candidates?.take(3)?.joinToString("|") {
+                        "${it.speciesKey}:${round3(it.confidence)}"
+                    }.orEmpty(),
+            )
 
             var lastStage = FishScanStage.CAPTURE_READY
+            var lastSweepBeat = -1
+            var lastGrainBeat = -1
             var nameSeenAt = -1L
-            val hardLimit = t0 + V3_VISUAL_HARD_LIMIT_MS
+            // A dilated debug capture run needs the same guard in render time, not wall time.
+            val hardLimit = t0 + (V3_VISUAL_HARD_LIMIT_MS / controller.renderTimeScale).toLong()
             while (true) {
                 withFrameMillis { }
                 val now = SystemClock.uptimeMillis()
                 val current = controller.frame(now)
                 frame = current
+                // Sub-frame beats: the sweep is 440ms and the grain cloud lives 400–1100ms, shorter
+                // than the device recorder's frame time, so each crossing is receipted here.
+                if (current.sweepGain > 0f) {
+                    val beat = (current.sweepPosition * 4f).toInt().coerceIn(0, 3)
+                    if (beat != lastSweepBeat) {
+                        lastSweepBeat = beat
+                        Log.i(
+                            V3_TAG,
+                            "V3_SWEEP_BEAT pos=${round3(current.sweepPosition)} " +
+                                "gain=${round3(current.sweepGain)} sElapsed=${current.sElapsedMs}",
+                        )
+                    }
+                }
+                val grainBeat = when {
+                    current.particleAmount <= 0f -> -1
+                    current.particleAmount < 0.35f -> 0
+                    current.particleAmount < 0.85f -> 1
+                    else -> 2
+                }
+                if (grainBeat > lastGrainBeat) {
+                    lastGrainBeat = grainBeat
+                    Log.i(
+                        V3_TAG,
+                        "V3_GRAIN_BEAT amount=${round3(current.particleAmount)} " +
+                            "scatter=${round3(current.particleScatter)} sElapsed=${current.sElapsedMs}",
+                    )
+                }
                 if (current.stage != lastStage) {
                     Log.i(
                         V3_TAG,
@@ -355,3 +402,6 @@ fun FishScanRevealScene(
         }
     }
 }
+
+/** Diagnostic rounding: keeps receipts readable without locale-dependent formatting. */
+private fun round3(value: Float): Float = kotlin.math.round(value * 1000f) / 1000f
