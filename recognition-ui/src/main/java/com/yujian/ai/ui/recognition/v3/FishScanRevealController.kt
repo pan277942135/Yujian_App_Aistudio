@@ -6,65 +6,83 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * V3.1 production timeline (single clock, overlapped channels).
+ * V3.2 production timeline (single clock, overlapped channels).
  *
- * Contract: 《DB｜渔见 AI V3.1 FINAL》02.1/02.2. S, R, H and O are real events of one Attempt:
+ * Contract: 《DB｜渔见 AI V3.2 R2》04 单时钟演出表. S/R/H/O are real events of one Attempt:
  *  - T0 is the first actually drawn frame of the selected photo (same composition);
- *  - S = max(T0 + photoStableMinimumMs, real trusted mask ready), scanning starts on the next frame;
- *  - R = max(S + 1680, trusted classifier ready);
- *  - H = max(R + 1160, first fully drawn name + 800ms, Result data/layout prepared);
+ *  - S = max(T0 + photoStableMinimumMs, real trusted mask ready), drawing starts on the next frame;
+ *  - R = max(S + 1680, trusted classifier ready) — the crystal shutter starts to come apart;
+ *  - H = max(R + 1160, first fully drawn ink name + 800ms, Result data/layout prepared);
  *  - O = first interactive Result frame (reported by the host).
- * All visual channels are absolute functions of (now - S); there is no second animator and no
- * per-stage serial accumulation. A late classifier freezes the picture at scale 1.0, no replay.
+ *
+ * Every visual channel is an absolute function of (now - S); there is no second animator and no
+ * per-stage serial accumulation. The old V3.1 sweep / grain / flat-tint channels are gone: the
+ * scan line, the outward water retreat, the fish bounce, the shutter break and the ink name are
+ * the only things this clock drives.
  */
 enum class FishScanStage {
     CAPTURE_READY,
     PHOTO_STABLE,
     INFERENCE_PENDING,
     FISH_MASK_READY,
-    FISH_SCANNING,
-    BACKGROUND_DISSOLVING,
-    FISH_ISOLATED,
-    FISH_SETTLING,
-    SPECIES_REVEAL,
+    CONTOUR_DRAWING,
+    WATER_LIGHT_ORBIT,
+    WATER_RETREAT,
+    FISH_SCALING,
+    FISH_SETTLED,
+    SHUTTER_DISASSEMBLY,
+    INK_FORMING,
+    INK_HOLD,
     RESULT_TRANSITION,
     RESULT_READY,
 }
 
 /**
- * Frozen first-round parameters (02.2). Names are the contract names, not tuning guesses:
- * scanSweep 440ms, dissolve 300→1100ms, particles 400→1100ms (peak 540–720), 140ms clean hold,
- * 160ms up / 280ms down bounce, 120+240+800ms reveal, 440ms handoff.
+ * Frozen parameters (04). All offsets are relative to S:
+ * K03 0–360 draw, K04 360–740 orbit 1, K05 740–1120 orbit 2, K06 960–1240 water retreat,
+ * K07 1240–1400 scale to peak, K08 1400–1680 settle, K09 1680–1980 shutter break,
+ * K10 1980–2040 ink completes then holds 2040–2840 (800ms readable), K11 2840–3280 handoff.
  */
 data class FishScanTimeline(
     val photoStableMinimumMs: Long = 120L,
-    val scanSweepMs: Long = 440L,
-    val dissolveStartMs: Long = 300L,
-    val dissolveEndMs: Long = 1100L,
-    val particleStartMs: Long = 400L,
-    val particlePeakStartMs: Long = 540L,
-    val particlePeakEndMs: Long = 720L,
-    val particleEndMs: Long = 1100L,
-    val isolateHoldMs: Long = 140L,
+    val contourDrawMs: Long = 360L,
+    val orbitOneStartMs: Long = 360L,
+    val orbitOneEndMs: Long = 740L,
+    val orbitTwoStartMs: Long = 740L,
+    val orbitTwoEndMs: Long = 1120L,
+    val waveStartMs: Long = 960L,
+    val waveEndMs: Long = 1240L,
     val scaleUpStartMs: Long = 1240L,
-    val scaleUpMs: Long = 160L,
-    val scaleDownMs: Long = 280L,
-    val revealWarmupMs: Long = 120L,
-    val revealNameEntranceMs: Long = 240L,
-    val revealNameHoldMs: Long = 800L,
+    val scalePeakMs: Long = 1400L,
+    val scaleDownEndMs: Long = 1680L,
+    val shutterBreakStartMs: Long = 1680L,
+    val shutterBreakEndMs: Long = 1980L,
+    val inkFormStartMs: Long = 1980L,
+    val inkFormEndMs: Long = 2040L,
+    val inkHoldMs: Long = 800L,
+    val confettiMs: Long = 450L,
     val resultTransitionMs: Long = 440L,
+    /** Single bounce target. K07/K08 must not use a second value anywhere. */
+    val scalePeak: Float = 1.06f,
 ) {
-    /** S → bounce end (02.2). */
-    val scanToBounceEndMs: Long = scaleUpStartMs + scaleUpMs + scaleDownMs
-    /** R → reveal end. */
-    val revealTotalMs: Long = revealWarmupMs + revealNameEntranceMs + revealNameHoldMs
+    /** S → R (shutter starts to disassemble at 1680). */
+    val scanToBreakMs: Long = shutterBreakStartMs
+    /** R → H: break + ink form + readable hold. */
+    val revealTotalMs: Long = (shutterBreakEndMs - shutterBreakStartMs) +
+        (inkFormEndMs - inkFormStartMs) +
+        inkHoldMs
     /** S → O with no waiting and no dropped frame (3280ms). */
-    val sToOrderBudgetMs: Long = scanToBounceEndMs + revealTotalMs + resultTransitionMs
+    val sToOrderBudgetMs: Long = scanToBreakMs + revealTotalMs + resultTransitionMs
 
     init {
-        require(scanSweepMs > 0L && dissolveStartMs > 0L) { "visual channels must be positive" }
-        require(dissolveStartMs < dissolveEndMs) { "dissolve must have a positive window" }
-        require(scanSweepMs <= dissolveEndMs) { "sweep must finish inside the environment envelope" }
+        require(contourDrawMs > 0L) { "the contour draw must take a positive time" }
+        require(orbitOneEndMs <= orbitTwoStartMs) { "the two orbits must be separate rounds" }
+        require(waveStartMs < waveEndMs) { "the water retreat needs a positive window" }
+        require(scaleUpStartMs < scalePeakMs && scalePeakMs < scaleDownEndMs) {
+            "one bounce: up, peak, then settle"
+        }
+        require(shutterBreakStartMs <= shutterBreakEndMs) { "the break must not end before it starts" }
+        require(inkFormStartMs <= inkFormEndMs) { "ink must not complete before it starts" }
     }
 }
 
@@ -74,29 +92,31 @@ data class FishScanFrame(
     val stageProgress: Float,
     /** null while S is not yet determined (photo stable, mask not ready). */
     val sElapsedMs: Long? = null,
-    /** 0 (below fish) .. 1 (above fish). */
-    val sweepPosition: Float = 0f,
-    /** 0..1 soft-light gain amplitude; exactly 0 after scanSweepMs. */
-    val sweepGain: Float = 0f,
-    /** 0 original photo .. 1 uniform tint. */
-    val dissolve: Float = 0f,
-    /** 0..1 particle amount. */
-    val particleAmount: Float = 0f,
-    /** 0..1 outward scatter of particles. */
-    val particleScatter: Float = 0f,
-    /** 1.0 or 1.0..safePeak (1.045). Single bounce, never repeated. */
+    /** 0..1 along the real contour path; 1.0 = the ring is closed (K03). */
+    val drawProgress: Float = 0f,
+    /** 0..1 cyclic ring phase, always running while the shutter exists (K02, ~1.2s). */
+    val shutterPhase: Float = 0f,
+    /** 0..2: 0 no orbit yet, 1 after the first round, 2 after the second round. */
+    val orbitProgress: Float = 0f,
+    /** 1 while the first water-light round is travelling the contour, 2 during the second. */
+    val orbitPass: Int = 0,
+    /** 0..1 outward water retreat (K06). 1 = the real environment is fully gone. */
+    val wave: Float = 0f,
+    /** 1.0 → scalePeak → 1.0. One bounce, never repeated (K07/K08). */
     val fishScale: Float = 1f,
-    /** 0..1 warm champagne glow behind the fish. */
-    val revealGlow: Float = 0f,
-    /** 0..1 species name alpha. */
-    val nameAlpha: Float = 0f,
-    /** 0..1 name entrance progress (4dp rise, 98%→100%). */
-    val nameEntrance: Float = 1f,
-    /** 0..1 handoff progress. */
+    /** 0..1 crystal shutter disassembly (K09); 1 = gone, the ink takes over. */
+    val shutterBreak: Float = 0f,
+    /** 0..1 ink glyph fill (K10). 1 = the whole name is actually painted. */
+    val ink: Float = 0f,
+    /** 0..1 single celebration burst, fired once when the ink completes. */
+    val confetti: Float = 0f,
+    /** 0..1 handoff progress (K11). */
     val transition: Float = 0f,
-    /** True only while the overlay owns the single visible name. */
+    /** True only while this scene owns the single visible name. */
     val nameVisible: Boolean = false,
-)
+) {
+    val shutterVisible: Boolean get() = shutterBreak < 0.999f
+}
 
 class FishScanRevealController(
     val timeline: FishScanTimeline = FishScanTimeline(),
@@ -110,6 +130,15 @@ class FishScanRevealController(
     /** Real elapsed → render elapsed. Identity unless a debug capture run asked for slow motion. */
     private fun render(ms: Long): Long =
         if (renderTimeScale == 1f || ms <= 0L) ms else (ms * renderTimeScale).toLong()
+
+    /**
+     * Render-ms → real-ms for the S/R/H schedule. At scale 1 this is the identity; at 0.1 a
+     * 1680ms beat waits 16800ms of wall clock, so a dilated capture run keeps the same order
+     * (contour → orbit → wave → scale → break → ink → hold) instead of tearing early.
+     */
+    private fun scheduleReal(ms: Long): Long =
+        if (renderTimeScale == 1f || ms <= 0L) ms else (ms / renderTimeScale).toLong()
+
     var t0AtMs: Long = -1L
         private set
     var maskReadyAtMs: Long = -1L
@@ -131,21 +160,23 @@ class FishScanRevealController(
         private set
     var oAtMs: Long = -1L
         private set
+    /** First frame where the ink was actually complete; drives the single confetti burst. */
+    private var confettiAnchorAtMs: Long = -1L
 
     val maskReady: Boolean get() = maskReadyAtMs >= 0L
     val classifierReady: Boolean get() = classifierReadyAtMs >= 0L
 
-    /** S is late-bound: a mask that arrives at T0+1500ms starts scanning on the next frame. */
+    /** S is late-bound: a mask that arrives at T0+1500ms starts drawing on the next frame. */
     private fun ensureSchedule() {
         if (t0AtMs < 0L || maskReadyAtMs < 0L) return
-        if (sAtMs < 0L) sAtMs = max(t0AtMs + timeline.photoStableMinimumMs, maskReadyAtMs)
+        if (sAtMs < 0L) sAtMs = max(t0AtMs + scheduleReal(timeline.photoStableMinimumMs), maskReadyAtMs)
         if (sAtMs >= 0L && classifierReadyAtMs >= 0L && rAtMs < 0L) {
-            rAtMs = max(sAtMs + timeline.scanToBounceEndMs, classifierReadyAtMs)
+            rAtMs = max(sAtMs + scheduleReal(timeline.scanToBreakMs), classifierReadyAtMs)
         }
         if (rAtMs >= 0L && resultPreparedAtMs >= 0L && nameStableAtMs >= 0L && hAtMs < 0L) {
             hAtMs = maxOf(
-                rAtMs + timeline.revealTotalMs,
-                nameStableAtMs + timeline.revealNameHoldMs,
+                rAtMs + scheduleReal(timeline.revealTotalMs),
+                nameStableAtMs + scheduleReal(timeline.inkHoldMs),
                 resultPreparedAtMs,
             )
         }
@@ -170,7 +201,7 @@ class FishScanRevealController(
         ensureSchedule()
     }
 
-    /** The frame where the species name was actually drawn complete for the first time. */
+    /** The frame where the species name was actually painted in full for the first time. */
     fun onNameFullyDrawn(nowMs: Long) {
         if (nameStableAtMs < 0L) nameStableAtMs = nowMs
         ensureSchedule()
@@ -202,90 +233,101 @@ class FishScanRevealController(
             return FishScanFrame(
                 stage = if (t0AtMs < 0L) FishScanStage.CAPTURE_READY else FishScanStage.PHOTO_STABLE,
                 stageProgress = 0f,
+                // The shutter must already be idling while inference runs (K02).
+                shutterPhase = if (t0AtMs < 0L) 0f
+                else ((render((nowMs - t0AtMs).coerceAtLeast(0L)) % 1200L) / 1200f),
+            )
+        }
+        // Nothing is painted one frame before S: the photo is simply held.
+        if (nowMs < s) {
+            return FishScanFrame(
+                stage = FishScanStage.PHOTO_STABLE,
+                stageProgress = 0f,
+                shutterPhase = ((render((nowMs - t0AtMs).coerceAtLeast(0L)) % 1200L) / 1200f),
             )
         }
         val t = render((nowMs - s).coerceAtLeast(0L))
 
-        val sweepPosition = (t.toFloat() / timeline.scanSweepMs).coerceIn(0f, 1f)
-        // Weak-white soft light: fade in from below, peak at the middle, exactly zero at 440ms.
-        val sweepGain = if (t <= 0L || t >= timeline.scanSweepMs) 0f
-        else sin(Math.PI.toFloat() * (t.toFloat() / timeline.scanSweepMs.toFloat())).coerceIn(0f, 1f)
+        val drawProgress = (t.toFloat() / timeline.contourDrawMs).coerceIn(0f, 1f)
 
-        val dissolve = lerp(
-            from = timeline.dissolveStartMs.toFloat(),
-            to = timeline.dissolveEndMs.toFloat(),
-            value = t.toFloat(),
-        )
+        val orbitPass = when {
+            t < timeline.orbitOneStartMs -> 0
+            t < timeline.orbitOneEndMs -> 1
+            t < timeline.orbitTwoStartMs -> 1
+            t < timeline.orbitTwoEndMs -> 2
+            else -> 2
+        }
+        val orbitProgress = when {
+            t < timeline.orbitOneStartMs -> 0f
+            t < timeline.orbitOneEndMs ->
+                ((t - timeline.orbitOneStartMs).toFloat() / (timeline.orbitOneEndMs - timeline.orbitOneStartMs))
+            t < timeline.orbitTwoStartMs -> 1f
+            t < timeline.orbitTwoEndMs ->
+                1f + ((t - timeline.orbitTwoStartMs).toFloat() / (timeline.orbitTwoEndMs - timeline.orbitTwoStartMs))
+            else -> 2f
+        }.coerceIn(0f, 2f)
 
-        val particleAmount = when {
-            t < timeline.particleStartMs -> 0f
-            t < timeline.particlePeakStartMs -> smoothStep(
-                lerp(timeline.particleStartMs.toFloat(), timeline.particlePeakStartMs.toFloat(), t.toFloat())
-            )
-            t <= timeline.particlePeakEndMs -> 1f
-            t < timeline.particleEndMs -> 1f - smoothStep(
-                lerp(timeline.particlePeakEndMs.toFloat(), timeline.particleEndMs.toFloat(), t.toFloat())
-            ) * 1f
-            else -> 0f
-        }.coerceIn(0f, 1f)
-        val particleScatter = if (t <= timeline.particlePeakEndMs) 0f
-        else easeOutCubic(
-            lerp(timeline.particlePeakEndMs.toFloat(), timeline.particleEndMs.toFloat(), t.toFloat())
-        )
+        val wave = ((t - timeline.waveStartMs).toFloat() / (timeline.waveEndMs - timeline.waveStartMs))
+            .coerceIn(0f, 1f)
 
-        val peakScale = 1.045f
+        val peak = timeline.scalePeak
         val fishScale = when {
             t < timeline.scaleUpStartMs -> 1f
-            t < timeline.scaleUpStartMs + timeline.scaleUpMs -> 1f + (peakScale - 1f) *
-                easeOutCubic((t - timeline.scaleUpStartMs).toFloat() / timeline.scaleUpMs.toFloat())
-            t < timeline.scaleUpStartMs + timeline.scaleUpMs + timeline.scaleDownMs -> {
-                val p = (t - timeline.scaleUpStartMs - timeline.scaleUpMs).toFloat() / timeline.scaleDownMs.toFloat()
-                1f + (peakScale - 1f) * (1f - easeInOutSine(p))
+            t < timeline.scalePeakMs -> 1f + (peak - 1f) *
+                timelineOutCubic((t - timeline.scaleUpStartMs).toFloat() / (timeline.scalePeakMs - timeline.scaleUpStartMs))
+            t < timeline.scaleDownEndMs -> {
+                val p = (t - timeline.scalePeakMs).toFloat() / (timeline.scaleDownEndMs - timeline.scalePeakMs)
+                1f + (peak - 1f) * (1f - timelineInOutSine(p))
             }
             else -> 1f
         }
 
-        val reveal = rAtMs
-        val revealElapsed = if (reveal >= 0L) render((nowMs - reveal).coerceAtLeast(0L)) else -1L
-        val glow = if (revealElapsed < 0L) 0f else
-            easeOutCubic(lerp(0f, (timeline.revealWarmupMs + timeline.revealNameEntranceMs).toFloat(), revealElapsed.toFloat()))
-        val nameAlpha = if (revealElapsed < 0L || revealElapsed <= timeline.revealWarmupMs) 0f else
-            smoothStep(
-                lerp(timeline.revealWarmupMs.toFloat(), (timeline.revealWarmupMs + timeline.revealNameEntranceMs).toFloat(), revealElapsed.toFloat())
-            )
-        val nameEntrance = if (revealElapsed < 0L || revealElapsed <= timeline.revealWarmupMs) 0f else {
-            val p = ((revealElapsed - timeline.revealWarmupMs).toFloat() / timeline.revealNameEntranceMs)
-                .coerceIn(0f, 1f)
-            easeOutCubic(p)
-        }
+        // K09–K10 run on R, not on S: a late classifier waits at the settled 100% frame instead of
+        // tearing the shutter apart while the species is still unknown, and then plays exactly once.
+        val breakElapsed = rAtMs.let { if (it < 0L) -1L else render((nowMs - it).coerceAtLeast(0L)) }
+        val breakMs = timeline.shutterBreakEndMs - timeline.shutterBreakStartMs
+        val inkMs = (timeline.inkFormEndMs - timeline.inkFormStartMs).coerceAtLeast(1L)
+        val shutterBreak = if (breakElapsed < 0L) 0f
+        else (breakElapsed.toFloat() / breakMs.toFloat()).coerceIn(0f, 1f)
+        val ink = if (breakElapsed < 0L) 0f
+        else ((breakElapsed - breakMs).toFloat() / inkMs.toFloat()).coerceIn(0f, 1f)
+        // The celebration is anchored to the frame where the ink actually finished, so a slow frame
+        // budget can never skip the burst entirely: the burst is driven by frames, not by wall maths.
+        if (breakElapsed >= breakMs + inkMs && confettiAnchorAtMs < 0L) confettiAnchorAtMs = nowMs
+        val confetti = if (confettiAnchorAtMs < 0L) 0f
+        else ((render((nowMs - confettiAnchorAtMs).coerceAtLeast(0L)).toFloat() + 16f) / timeline.confettiMs)
+            .coerceIn(0f, 1f)
+            .let { if (it >= 1f) 0f else it }
 
         val h = hAtMs
-        val transition = if (h < 0L) 0f else (render((nowMs - h).coerceAtLeast(0L)).toFloat() / timeline.resultTransitionMs).coerceIn(0f, 1f)
+        val transition = if (h < 0L) 0f
+        else (render((nowMs - h).coerceAtLeast(0L)).toFloat() / timeline.resultTransitionMs).coerceIn(0f, 1f)
 
         val stage = when {
-            t < timeline.scanSweepMs -> FishScanStage.FISH_SCANNING
-            t < timeline.dissolveEndMs -> FishScanStage.BACKGROUND_DISSOLVING
-            t < timeline.scaleUpStartMs -> FishScanStage.FISH_ISOLATED
-            t < timeline.scanToBounceEndMs -> FishScanStage.FISH_SETTLING
-            revealElapsed < 0L -> FishScanStage.FISH_SETTLING
-            transition <= 0f -> FishScanStage.SPECIES_REVEAL
+            t < timeline.contourDrawMs -> FishScanStage.CONTOUR_DRAWING
+            t < timeline.orbitTwoEndMs -> FishScanStage.WATER_LIGHT_ORBIT
+            t < timeline.waveEndMs -> FishScanStage.WATER_RETREAT
+            t < timeline.scalePeakMs -> FishScanStage.FISH_SCALING
+            t < timeline.scaleDownEndMs -> FishScanStage.FISH_SETTLED
+            breakElapsed < 0L -> FishScanStage.FISH_SETTLED
+            breakElapsed < breakMs -> FishScanStage.SHUTTER_DISASSEMBLY
+            breakElapsed < breakMs + inkMs -> FishScanStage.INK_FORMING
+            transition <= 0f -> FishScanStage.INK_HOLD
             transition < 1f -> FishScanStage.RESULT_TRANSITION
             else -> FishScanStage.RESULT_READY
         }
 
         val stageProgress = when (stage) {
-            FishScanStage.FISH_SCANNING -> sweepPosition
-            FishScanStage.BACKGROUND_DISSOLVING ->
-                ((t - timeline.scanSweepMs).toFloat() / (timeline.dissolveEndMs - timeline.scanSweepMs).toFloat())
-                    .coerceIn(0f, 1f)
-            FishScanStage.FISH_ISOLATED ->
-                ((t - timeline.dissolveEndMs).toFloat() / (timeline.scaleUpStartMs - timeline.dissolveEndMs).toFloat())
-                    .coerceIn(0f, 1f)
-            FishScanStage.FISH_SETTLING ->
-                if (revealElapsed < 0L) 1f
-                else ((t - timeline.scaleUpStartMs).toFloat() / timeline.scaleDownMs.toFloat()).coerceIn(0f, 1f)
-            FishScanStage.SPECIES_REVEAL ->
-                ((revealElapsed).toFloat() / timeline.revealTotalMs.toFloat()).coerceIn(0f, 1f)
+            FishScanStage.CONTOUR_DRAWING -> drawProgress
+            FishScanStage.WATER_LIGHT_ORBIT -> orbitProgress / 2f
+            FishScanStage.WATER_RETREAT -> wave
+            FishScanStage.FISH_SCALING ->
+                ((t - timeline.scaleUpStartMs).toFloat() / (timeline.scalePeakMs - timeline.scaleUpStartMs)).coerceIn(0f, 1f)
+            FishScanStage.FISH_SETTLED ->
+                ((t - timeline.scalePeakMs).toFloat() / (timeline.scaleDownEndMs - timeline.scalePeakMs)).coerceIn(0f, 1f)
+            FishScanStage.SHUTTER_DISASSEMBLY -> shutterBreak
+            FishScanStage.INK_FORMING -> ink
+            FishScanStage.INK_HOLD -> 1f
             FishScanStage.RESULT_TRANSITION -> transition
             else -> 0f
         }
@@ -294,38 +336,28 @@ class FishScanRevealController(
             stage = stage,
             stageProgress = stageProgress,
             sElapsedMs = t,
-            sweepPosition = sweepPosition,
-            sweepGain = sweepGain,
-            dissolve = dissolve,
-            particleAmount = particleAmount,
-            particleScatter = particleScatter,
+            drawProgress = drawProgress,
+            shutterPhase = (t % 1200L) / 1200f,
+            orbitProgress = orbitProgress,
+            orbitPass = orbitPass,
+            wave = wave,
             fishScale = fishScale,
-            revealGlow = glow,
-            nameAlpha = nameAlpha,
-            nameEntrance = nameEntrance,
+            shutterBreak = shutterBreak,
+            ink = ink,
+            confetti = confetti,
             transition = transition,
-            nameVisible = nameAlpha > 0f && transition < 0.35f,
+            nameVisible = ink >= 1f && transition < 0.35f,
         )
     }
 }
 
-private fun lerp(from: Float, to: Float, value: Float): Float {
-    if (to <= from) return if (value >= to) 1f else 0f
-    return ((value - from) / (to - from)).coerceIn(0f, 1f)
-}
-
-private fun smoothStep(p: Float): Float {
-    val x = p.coerceIn(0f, 1f)
-    return x * x * (3f - 2f * x)
-}
-
-private fun easeOutCubic(p: Float): Float {
+private fun timelineOutCubic(p: Float): Float {
     val x = p.coerceIn(0f, 1f)
     val inv = 1f - x
     return 1f - inv * inv * inv
 }
 
-private fun easeInOutSine(p: Float): Float {
+private fun timelineInOutSine(p: Float): Float {
     val x = p.coerceIn(0f, 1f)
     return (-(cos(Math.PI * x) - 1.0) / 2.0).toFloat()
 }
@@ -341,3 +373,6 @@ fun FishScanRevealController.hDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else t
 
 @Suppress("unused")
 private fun clamp(v: Float, lo: Float, hi: Float): Float = min(max(v, lo), hi)
+
+@Suppress("unused")
+private fun unusedSin(x: Float): Float = sin(x)

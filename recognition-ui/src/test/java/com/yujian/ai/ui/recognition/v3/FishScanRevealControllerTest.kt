@@ -1,231 +1,196 @@
 package com.yujian.ai.ui.recognition.v3
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * V3.1 02.1/02.2 contract assertions on a fake clock.
- * Times are absolute: T0=0, mask ready at 1500ms (soft-render emulator case), classifier at 4400ms.
+ * V3.2 timeline contract tests.
+ *
+ * These pin the frozen 04 beat sheet of 《DB｜渔见 AI V3.2 R2》 — the exact offsets a later edit would
+ * otherwise "tune" by accident: one outline in 360ms, two separate water-light rounds, the retreat
+ * window, exactly one 106% bounce, the 300ms shutter break, the 60ms ink fill, the 800ms readable
+ * hold and the 3280ms S→O budget.
  */
 class FishScanRevealControllerTest {
 
-    private fun controllerWithMaskAt(maskReadyMs: Long): FishScanRevealController {
+    private val t0 = 1_000L
+
+    private fun started(): FishScanRevealController {
         val controller = FishScanRevealController()
-        controller.start(0L)
-        controller.onMaskReady(maskReadyMs)
+        controller.start(t0)
+        controller.onMaskReady(t0 + 200L)
+        controller.onClassifierReady(t0 + 900L)
         return controller
     }
 
-    @Test
-    fun `S is the later of T0 plus 120 and the real mask`() {
-        val quick = controllerWithMaskAt(900L)
-        assertEquals(900L, quick.sAtMs) // mask at 900 → scan immediately, no extra 200+120
+    private fun s(c: FishScanRevealController) = c.sAtMs
 
-        val slow = controllerWithMaskAt(1_500L)
-        assertEquals(1_500L, slow.sAtMs)
-        assertEquals(0L, slow.frame(1_500L).sElapsedMs)
-        assertEquals(100L, slow.frame(1_600L).sElapsedMs)
+    @Test
+    fun budget_is_3280ms_from_s_to_o() {
+        val timeline = FishScanTimeline()
+        assertEquals(1_680L, timeline.scanToBreakMs)
+        assertEquals(1_160L, timeline.revealTotalMs)
+        assertEquals(440L, timeline.resultTransitionMs)
+        assertEquals(3_280L, timeline.sToOrderBudgetMs)
     }
 
     @Test
-    fun `S never precedes T0 plus photo stable minimum`() {
-        val controller = controllerWithMaskAt(60L)
-        assertEquals(120L, controller.sAtMs)
+    fun mask_late_binding_moves_s_but_not_the_beats() {
+        val late = FishScanRevealController()
+        late.start(t0)
+        late.onClassifierReady(t0 + 400L)
+        late.onMaskReady(t0 + 1_500L)
+        assertEquals(t0 + 1_500L, late.sAtMs)
+        assertEquals(1_680L, late.rAtMs - late.sAtMs)
     }
 
     @Test
-    fun `scan sweep ends at 440ms and is exactly zero after`() {
-        val controller = controllerWithMaskAt(0L)
-        val s = controller.sAtMs
-        assertEquals(0f, controller.frame(s).sweepGain, 0.0001f)
-        assertTrue(controller.frame(s + 220L).sweepGain > 0.85f)
-        val atEnd = controller.frame(s + 440L)
-        assertEquals(0f, atEnd.sweepGain, 0.0001f)
-        assertEquals(1f, atEnd.sweepPosition, 0.001f)
-        assertEquals(0f, controller.frame(s + 1_100L).sweepGain, 0.0001f)
+    fun nothing_is_drawn_before_s() {
+        val controller = started()
+        val before = controller.frame(t0 + 100L)
+        assertEquals(FishScanStage.PHOTO_STABLE, before.stage)
+        assertEquals(0f, before.drawProgress, 0.0001f)
+        assertEquals(0f, before.shutterBreak, 0.0001f)
     }
 
     @Test
-    fun `dissolve overlaps the sweep by exactly 140ms`() {
-        val controller = controllerWithMaskAt(0L)
-        val s = controller.sAtMs
-        assertEquals(0f, controller.frame(s + 299L).dissolve, 0.0001f)
-        assertTrue(controller.frame(s + 301L).dissolve > 0f)
-        assertEquals(1f, controller.frame(s + 1_100L).dissolve, 0.001f)
-        // Sweep still produces gain at 300ms (440-300 = 140ms of overlap).
-        assertTrue(controller.frame(s + 301L).sweepGain > 0f)
-        assertTrue(controller.frame(s + 439L).sweepGain > 0f)
+    fun k03_draws_one_ring_in_360ms_and_then_stops() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(0f, c.frame(begin).drawProgress, 0.0001f)
+        assertEquals(0.5f, c.frame(begin + 180L).drawProgress, 0.02f)
+        assertEquals(1f, c.frame(begin + 360L).drawProgress, 0.0001f)
+        assertEquals(1f, c.frame(begin + 700L).drawProgress, 0.0001f)
+        assertEquals(FishScanStage.CONTOUR_DRAWING, c.frame(begin + 179L).stage)
+        assertEquals(FishScanStage.WATER_LIGHT_ORBIT, c.frame(begin + 400L).stage)
     }
 
     @Test
-    fun `particles ramp 400-540, peak 540-720, vanish at 1100`() {
-        val controller = controllerWithMaskAt(0L)
-        val s = controller.sAtMs
-        assertEquals(0f, controller.frame(s + 399L).particleAmount, 0.0001f)
-        val ramp = controller.frame(s + 470L).particleAmount
-        assertTrue(ramp in 0.05f..0.95f)
-        assertEquals(1f, controller.frame(s + 600L).particleAmount, 0.0001f)
-        assertTrue(controller.frame(s + 900L).particleAmount in 0.05f..0.95f)
-        assertEquals(0f, controller.frame(s + 1_100L).particleAmount, 0.0001f)
-        assertEquals(1f, controller.frame(s + 1_100L).particleScatter, 0.001f)
+    fun k04_k05_two_rounds_never_restart_the_first() {
+        val c = started()
+        val begin = s(c)
+        val one = c.frame(begin + 540L)
+        assertEquals(1, one.orbitPass)
+        assertEquals(0.5f, one.orbitProgress, 0.03f)
+        val gap = c.frame(begin + 739L)
+        assertEquals(1, gap.orbitPass)
+        assertEquals(1f, gap.orbitProgress, 0.01f)
+        val two = c.frame(begin + 930L)
+        assertEquals(2, two.orbitPass)
+        assertEquals(1.5f, two.orbitProgress, 0.03f)
+        val end = c.frame(begin + 1_120L)
+        assertEquals(2f, end.orbitProgress, 0.001f)
+        assertEquals(2f, c.frame(begin + 1_400L).orbitProgress, 0.001f)
     }
 
     @Test
-    fun `clean hold 1240 then one bounce 1045 peak at 1400 and back at 1680`() {
-        val controller = controllerWithMaskAt(0L)
-        val s = controller.sAtMs
-        assertEquals(1f, controller.frame(s + 1_239L).fishScale, 0.0001f)
-        assertEquals(1.045f, controller.frame(s + 1_400L).fishScale, 0.0005f)
-        assertEquals(1f, controller.frame(s + 1_680L).fishScale, 0.0001f)
-        // Never a second overshoot.
-        assertEquals(1f, controller.frame(s + 1_800L).fishScale, 0.0001f)
-        assertEquals(1f, controller.frame(s + 3_000L).fishScale, 0.0001f)
-        // Particles are already zero during the clean hold.
-        assertEquals(0f, controller.frame(s + 1_240L).particleAmount, 0.0001f)
+    fun k06_retreat_opens_at_960_and_is_whole_at_1240() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(0f, c.frame(begin + 959L).wave, 0.0001f)
+        assertTrue(c.frame(begin + 1_100L).wave in 0.1f..0.9f)
+        assertEquals(1f, c.frame(begin + 1_240L).wave, 0.0001f)
+        assertEquals(1f, c.frame(begin + 1_600L).wave, 0.0001f)
     }
 
     @Test
-    fun `R never precedes bounce end and the trusted classifier`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(4_400L)
-        assertEquals(4_400L, controller.rAtMs)
-        assertTrue(controller.rAtMs >= controller.sAtMs + 1_680L)
-
-        val fast = controllerWithMaskAt(0L)
-        fast.onClassifierReady(300L)
-        assertEquals(fast.sAtMs + 1_680L, fast.rAtMs)
-    }
-
-    @Test
-    fun `reveal is 120 warmup plus 240 entrance plus at least 800 name hold`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(0L)
-        val r = controller.rAtMs
-        assertEquals(0f, controller.frame(r).nameAlpha, 0.0001f)
-        assertEquals(0f, controller.frame(r + 119L).nameAlpha, 0.0001f)
-        assertTrue(controller.frame(r + 240L).nameAlpha > 0f)
-        assertEquals(1f, controller.frame(r + 360L).nameAlpha, 0.001f)
-        assertTrue(controller.frame(r + 360L).nameVisible)
-        assertTrue(controller.frame(r + 1_159L).nameVisible)
-        controller.onNameFullyDrawn(r + 360L)
-        controller.onResultPrepared(0L)
-        assertEquals(r + 1_160L, controller.hAtMs) // 360+800 == 1160 exactly
-        assertEquals(1_160L, controller.timeline.revealTotalMs)
-    }
-
-    @Test
-    fun `late name frame extends H so the name really stays 800ms`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(0L)
-        val r = controller.rAtMs
-        controller.onNameFullyDrawn(r + 900L)
-        controller.onResultPrepared(0L)
-        assertEquals(r + 900L + 800L, controller.hAtMs)
-    }
-
-    @Test
-    fun `H waits for prepared Result and O ends the Attempt`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(0L)
-        controller.onNameFullyDrawn(controller.rAtMs + 360L)
-        assertTrue(controller.hAtMs < 0L)
-        controller.onResultPrepared(controller.rAtMs + 5_000L)
-        assertEquals(controller.rAtMs + 5_000L, controller.hAtMs)
-        val h = controller.hAtMs
-        assertTrue(controller.frame(h + 439L).transition < 1f)
-        assertEquals(1f, controller.frame(h + 440L).transition, 0.001f)
-        assertFalse(controller.isTerminal())
-        controller.onResultOperable(h + 452L)
-        assertTrue(controller.isTerminal())
-    }
-
-    @Test
-    fun `no-second-owner zero-wait envelope is 3280ms`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(1_000L)
-        controller.onNameFullyDrawn(controller.rAtMs + 360L)
-        controller.onResultPrepared(0L)
-        val h = controller.hAtMs
-        assertEquals(3_280L, h + 440L - controller.sAtMs)
-        assertEquals(3_280L, controller.timeline.sToOrderBudgetMs)
-    }
-
-    @Test
-    fun `late classifier freezes at scale one and does not replay`() {
-        val controller = controllerWithMaskAt(0L)
-        val s = controller.sAtMs
-        // 10 seconds pass with no classifier: picture is frozen, no scan, no particles, no bounce.
-        var now = s + 1_680L
-        repeat(200) {
-            now += 50L
-            val frame = controller.frame(now)
-            assertEquals(1f, frame.fishScale, 0.0001f)
-            assertEquals(0f, frame.sweepGain, 0.0001f)
-            assertEquals(0f, frame.particleAmount, 0.0001f)
-            assertEquals(1f, frame.dissolve, 0.001f)
-            assertEquals(0f, frame.nameAlpha, 0.0001f)
+    fun k07_k08_exactly_one_bounce_to_106_then_back_to_100() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(1f, c.frame(begin + 1_240L).fishScale, 0.0001f)
+        assertEquals(1.06f, c.frame(begin + 1_400L).fishScale, 0.0005f)
+        assertEquals(1f, c.frame(begin + 1_680L).fishScale, 0.0001f)
+        // And it never rises again: the second half of the reveal is flat.
+        assertEquals(1f, c.frame(begin + 2_000L).fishScale, 0.0001f)
+        assertEquals(1f, c.frame(begin + 2_800L).fishScale, 0.0001f)
+        var peak = 0f
+        var peakAt = 0L
+        var t = 1_240L
+        while (t <= 1_700L) {
+            val v = c.frame(begin + t).fishScale
+            if (v > peak) {
+                peak = v
+                peakAt = t
+            }
+            t += 10L
         }
-        controller.onClassifierReady(now)
-        // Reveal starts immediately, scale stays 1.0 (never replays the bounce).
-        assertEquals(now, controller.rAtMs)
-        assertEquals(1f, controller.frame(now + 100L).fishScale, 0.0001f)
-        assertTrue(controller.frame(now + 400L).nameAlpha > 0.9f)
+        assertEquals(1.06f, peak, 0.0015f)
+        assertTrue("peak must sit at 1400ms, was $peakAt", peakAt in 1_390L..1_420L)
     }
 
     @Test
-    fun `unstarted controller reports capture ready and never scans`() {
-        val controller = FishScanRevealController()
-        assertEquals(FishScanStage.CAPTURE_READY, controller.frame(1_000L).stage)
-        assertNull(controller.frame(1_000L).sElapsedMs)
-        controller.start(10L)
-        controller.onMaskReady(20L)
-        assertNotNull(controller.frame(1_000L).sElapsedMs)
-        assertEquals(FishScanStage.FISH_SCANNING, controller.frame(130L).stage)
+    fun k09_shutter_break_is_300ms_and_really_disappears() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(0f, c.frame(begin + 1_679L).shutterBreak, 0.0001f)
+        assertEquals(0.5f, c.frame(begin + 1_830L).shutterBreak, 0.03f)
+        assertEquals(1f, c.frame(begin + 1_980L).shutterBreak, 0.0001f)
+        assertTrue(c.frame(begin + 1_980L).shutterVisible.not())
+        // The idle shutter keeps running while inference is pending (K02).
+        assertTrue(c.frame(t0 + 300L).shutterPhase in 0f..1f)
     }
 
     @Test
-    fun `stage sequence never regresses`() {
-        val controller = controllerWithMaskAt(0L)
-        controller.onClassifierReady(0L)
-        controller.onNameFullyDrawn(controller.rAtMs + 360L)
-        controller.onResultPrepared(0L)
-        var previous = -1
-        var now = 0L
-        while (now <= 6_000L) {
-            val stage = controller.frame(now).stage
-            assertTrue("stage regressed at $now", stage.ordinal >= previous)
-            previous = stage.ordinal
-            now += 20L
-        }
-        assertEquals(FishScanStage.RESULT_READY, controller.frame(6_000L).stage)
+    fun k10_ink_completes_at_2040_and_holds_800ms() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(0f, c.frame(begin + 1_979L).ink, 0.0001f)
+        val mid = c.frame(begin + 2_010L).ink
+        assertTrue("ink must be mid-flight at 2010ms, was $mid", mid in 0.05f..0.95f)
+        assertEquals(1f, c.frame(begin + 2_040L).ink, 0.0001f)
+        assertEquals(FishScanStage.INK_HOLD, c.frame(begin + 2_600L).stage)
     }
 
     @Test
-    fun `debug render dilation stretches visuals but never moves a receipt`() {
-        val real = controllerWithMaskAt(0L).also { it.onClassifierReady(0L) }
-        val dilated = FishScanRevealController(
-            timeline = FishScanTimeline(),
-            renderTimeScale = 0.25f,
-        )
-        dilated.start(0L)
-        dilated.onMaskReady(0L)
-        dilated.onClassifierReady(0L)
+    fun confetti_fires_once_and_is_gone_before_handoff() {
+        val c = started()
+        val begin = s(c)
+        assertEquals(0f, c.frame(begin + 2_039L).confetti, 0.0001f)
+        assertTrue(c.frame(begin + 2_100L).confetti in 0f..1f)
+        assertEquals(0f, c.frame(begin + 2_600L).confetti, 0.0001f)
+    }
 
-        // Receipts are identical: S/R are real events, not render positions.
-        assertEquals(real.sAtMs, dilated.sAtMs)
-        assertEquals(real.rAtMs, dilated.rAtMs)
+    @Test
+    fun hold_and_handoff_respect_the_800ms_readable_rule() {
+        val c = started()
+        val begin = s(c)
+        c.onNameFullyDrawn(begin + 2_040L)
+        c.onResultPrepared(begin + 2_040L)
+        // R + 1160 == ink done + 800 == 2840; the readable hold is real, not decorative.
+        assertEquals(begin + 2_840L, c.hAtMs)
+        assertEquals(1f, c.frame(begin + 3_280L).transition, 0.0001f)
+        assertTrue(c.frame(begin + 3_000L).transition > 0f)
+    }
 
-        // A 440ms sweep becomes 1760ms on screen: half progress at 4x the old midpoint.
-        val mid = dilated.frame(dilated.sAtMs + 880L)
-        assertEquals(FishScanStage.FISH_SCANNING, mid.stage)
-        assertEquals(0.5f, mid.sweepPosition, 0.001f)
-        assertTrue(mid.sweepGain > 0.99f)
+    @Test
+    fun a_late_classifier_freezes_at_the_settle_frame_and_never_replays() {
+        val c = FishScanRevealController()
+        c.start(t0)
+        c.onMaskReady(t0 + 200L)
+        val begin = c.sAtMs
+        // Classifier arrives long after the bounce: the picture holds at 106% -> 100%, no replay.
+        c.onClassifierReady(begin + 3_000L)
+        assertEquals(begin + 3_000L, c.rAtMs)
+        assertEquals(1f, c.frame(begin + 1_900L).fishScale, 0.0001f)
+        assertEquals(0f, c.frame(begin + 1_900L).shutterBreak, 0.0001f)
+    }
 
-        // Undilated production is long past the sweep by the same real elapsed time.
-        assertEquals(0f, real.frame(real.sAtMs + 880L).sweepGain, 0.0001f)
+    @Test
+    fun render_scale_slows_render_and_schedule_together() {
+        val real = started()
+        val slow = FishScanRevealController(renderTimeScale = 0.1f)
+        slow.start(t0)
+        slow.onMaskReady(t0 + 200L)
+        slow.onClassifierReady(t0 + 900L)
+        // 0.1x: the 120ms photo hold becomes 1200ms of wall clock, so S lands later than on a real run.
+        assertEquals(t0 + 1_200L, slow.sAtMs)
+        // The 1680ms S→R beat must also stretch to 16800ms of wall clock: no early shutter tear.
+        assertEquals(slow.sAtMs + 16_800L, slow.rAtMs)
+        // 540ms of wall time on the slow run is the same 54ms of render time as 54ms on a real run.
+        val realEarly = real.frame(real.sAtMs + 54L)
+        val slowLate = slow.frame(slow.sAtMs + 540L)
+        assertEquals(realEarly.orbitProgress, slowLate.orbitProgress, 0.02f)
+        assertEquals(1f, slow.frame(slow.sAtMs + 24_000L).fishScale, 0.0001f)
     }
 }

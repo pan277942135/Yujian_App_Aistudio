@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.yujian.ai.ai.FishDetection
@@ -70,6 +72,9 @@ fun FishScanRevealScene(
     var frame by remember(selected?.imageId) { mutableStateOf(FishScanFrame(FishScanStage.PHOTO_STABLE, 0f)) }
     var assets by remember(selected?.imageId) { mutableStateOf<FishScanRenderAssets?>(null) }
     var speciesName by remember(selected?.imageId) { mutableStateOf<String?>(null) }
+    // K02: the water world and the brush face are ready before the first reveal frame.
+    var environment by remember { mutableStateOf<ImageBitmap?>(null) }
+    var inkTypeface by remember { mutableStateOf<Typeface?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
         if (selected == null) return@LaunchedEffect
@@ -77,6 +82,12 @@ fun FishScanRevealScene(
             renderTimeScale = FishScanDebugClock.renderScale(appContext),
         )
         val effectStartedAt = SystemClock.uptimeMillis()
+        launch {
+            environment = FishScanEnvironmentPlate.load(appContext)
+        }
+        launch {
+            inkTypeface = withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
+        }
         // A new attempt must not inherit the previous attempt's Result hero frame.
         FishScanResultHandoff.clear()
 
@@ -234,8 +245,13 @@ fun FishScanRevealScene(
             )
 
             var lastStage = FishScanStage.CAPTURE_READY
-            var lastSweepBeat = -1
-            var lastGrainBeat = -1
+            var lastDrawBeat = -1
+            var lastOrbitBeat = -1
+            var lastWaveBeat = -1
+            var lastBreakBeat = -1
+            var lastInkBeat = -1
+            var peakScale = 0f
+            var confettiSeen = false
             var nameSeenAt = -1L
             // A dilated debug capture run needs the same guard in render time, not wall time.
             val hardLimit = t0 + (V3_VISUAL_HARD_LIMIT_MS / controller.renderTimeScale).toLong()
@@ -244,47 +260,74 @@ fun FishScanRevealScene(
                 val now = SystemClock.uptimeMillis()
                 val current = controller.frame(now)
                 frame = current
-                // Sub-frame beats: the sweep is 440ms and the grain cloud lives 400–1100ms, shorter
-                // than the device recorder's frame time, so each crossing is receipted here.
-                if (current.sweepGain > 0f) {
-                    val beat = (current.sweepPosition * 4f).toInt().coerceIn(0, 3)
-                    if (beat != lastSweepBeat) {
-                        lastSweepBeat = beat
-                        Log.i(
-                            V3_TAG,
-                            "V3_SWEEP_BEAT pos=${round3(current.sweepPosition)} " +
-                                "gain=${round3(current.sweepGain)} sElapsed=${current.sElapsedMs}",
-                        )
-                    }
-                }
-                val grainBeat = when {
-                    current.particleAmount <= 0f -> -1
-                    current.particleAmount < 0.35f -> 0
-                    current.particleAmount < 0.85f -> 1
-                    else -> 2
-                }
-                if (grainBeat > lastGrainBeat) {
-                    lastGrainBeat = grainBeat
+                // K03–K10 beats: several of them are shorter than one device recorder frame, so each
+                // crossing is receipted here and the slow-motion capture can be cross-checked.
+                val drawBeat = (current.drawProgress * 4f).toInt().coerceIn(0, 4)
+                if (drawBeat != lastDrawBeat) {
+                    lastDrawBeat = drawBeat
                     Log.i(
                         V3_TAG,
-                        "V3_GRAIN_BEAT amount=${round3(current.particleAmount)} " +
-                            "scatter=${round3(current.particleScatter)} sElapsed=${current.sElapsedMs}",
+                        "V32_DRAW_BEAT p=${round3(current.drawProgress)} sElapsed=${current.sElapsedMs}",
                     )
+                }
+                val orbitBeat = current.orbitPass * 10 + (current.orbitProgress % 1f * 4f).toInt().coerceIn(0, 3)
+                if (current.orbitPass > 0 && current.orbitProgress < 2f && orbitBeat != lastOrbitBeat) {
+                    lastOrbitBeat = orbitBeat
+                    Log.i(
+                        V3_TAG,
+                        "V32_ORBIT_BEAT pass=${current.orbitPass} " +
+                            "p=${round3(current.orbitProgress % 1f)} sElapsed=${current.sElapsedMs}",
+                    )
+                }
+                val waveBeat = (current.wave * 3f).toInt().coerceIn(0, 3)
+                if (current.wave > 0f && waveBeat != lastWaveBeat) {
+                    lastWaveBeat = waveBeat
+                    Log.i(
+                        V3_TAG,
+                        "V32_WAVE_BEAT wave=${round3(current.wave)} sElapsed=${current.sElapsedMs}",
+                    )
+                }
+                if (current.fishScale > peakScale) {
+                    peakScale = current.fishScale
+                    if (current.fishScale >= controller.timeline.scalePeak - 0.0005f) {
+                        Log.i(V3_TAG, "V32_SCALE_PEAK scale=${round3(current.fishScale)} sElapsed=${current.sElapsedMs}")
+                    }
+                }
+                val breakBeat = (current.shutterBreak * 3f).toInt().coerceIn(0, 3)
+                if (current.shutterBreak > 0f && breakBeat != lastBreakBeat) {
+                    lastBreakBeat = breakBeat
+                    Log.i(
+                        V3_TAG,
+                        "V32_BREAK_BEAT p=${round3(current.shutterBreak)} sElapsed=${current.sElapsedMs}",
+                    )
+                }
+                val inkBeat = (current.ink * 2f).toInt().coerceIn(0, 2)
+                if (current.ink > 0f && inkBeat != lastInkBeat) {
+                    lastInkBeat = inkBeat
+                    Log.i(
+                        V3_TAG,
+                        "V32_INK_BEAT p=${round3(current.ink)} sElapsed=${current.sElapsedMs}",
+                    )
+                }
+                if (!confettiSeen && current.confetti > 0f) {
+                    confettiSeen = true
+                    Log.i(V3_TAG, "V32_CONFETTI at=${current.sElapsedMs} species=${speciesName.orEmpty()}")
                 }
                 if (current.stage != lastStage) {
                     Log.i(
                         V3_TAG,
-                        "V3_STAGE stage=${current.stage.name} sElapsed=${current.sElapsedMs} " +
-                            "sweep=${current.sweepGain} dissolve=${current.dissolve} " +
-                            "particles=${current.particleAmount} scale=${current.fishScale} " +
-                            "name=${current.nameAlpha} transition=${current.transition}",
+                        "V32_STAGE stage=${current.stage.name} sElapsed=${current.sElapsedMs} " +
+                            "draw=${round3(current.drawProgress)} orbit=${round3(current.orbitProgress)} " +
+                            "wave=${round3(current.wave)} scale=${round3(current.fishScale)} " +
+                            "break=${round3(current.shutterBreak)} ink=${round3(current.ink)} " +
+                            "confetti=${round3(current.confetti)} transition=${round3(current.transition)}",
                     )
                     lastStage = current.stage
                 }
-                if (nameSeenAt < 0L && current.nameAlpha >= 1f) {
+                if (nameSeenAt < 0L && current.ink >= 1f) {
                     nameSeenAt = now
                     controller.onNameFullyDrawn(now)
-                    Log.i(V3_TAG, "V3_NAME_FULLY_DRAWN at=${now - t0}ms")
+                    Log.i(V3_TAG, "V32_NAME_FULLY_DRAWN at=${now - t0}ms transition=${round3(current.transition)}")
                 }
                 if (controller.hAtMs < 0L && controller.rAtMs >= 0L) {
                     // Result data and layout are the same immutable snapshot; it is ready now.
@@ -394,9 +437,11 @@ fun FishScanRevealScene(
         if (selected != null) {
             FishScanRevealOverlay(
                 photo = remember(selected.bitmap) { selected.bitmap.asImageBitmap() },
+                environment = environment,
                 assets = assets,
                 frame = frame,
                 speciesName = speciesName,
+                typeface = inkTypeface ?: Typeface.DEFAULT_BOLD,
                 modifier = Modifier.fillMaxSize(),
             )
         }

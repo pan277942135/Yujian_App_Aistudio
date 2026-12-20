@@ -1,6 +1,8 @@
 package com.yujian.ai.ui.recognition.v3
 
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -8,363 +10,460 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.max
 import kotlin.math.min
-
-private val TINT_BASE = Color(0xFFC6DED8)
-private val NAME_INK = Color(0xFF0E4F4C)
+import kotlin.math.roundToInt
 
 /**
- * V3.1 renderer (P02/P04/P05/P06/P07/P08).
+ * V3.2 reveal compositor (K02 → K11).
  *
- * - photo and fish are composited as F + (1-M)B using the real MagicTouch alpha mask, never a
- *   Path-only cut-out, so fins and whiskers keep their own pixels;
- * - the environment loses detail first ([soft]/[flat] Mask-excluded caches + tint), then grains;
- * - the sweep is a true additive local gain clipped to the fish layer, zero outside it;
- * - one 104.5% bounce around the visible-mask centroid, then the name on the same picture.
+ * Layer order is fixed and shared by every stage, so the environment retreat can never eat the fish:
+ *   1. the real lake-glass environment plate (the "鱼境")
+ *   2. the original photographed environment, still the real photo, inside a rounded stage
+ *   3. the water retreat: the plate, clipped by a ring that is the *fish's own outline* offset outward
+ *   4. the refraction band riding that ring
+ *   5. the real cutout fish, pixel-locked to the photo mapping, one single bounce
+ *   6. the anti-aliased real contour + the two travelling water-light rounds
+ *   7. the crystal shutter (idle → K09 disassembly)
+ *   8. the brush name (K10) and its single confetti burst
+ *
+ * The old V3.1 sweep, tint dissolve, grain cloud and plain text fade are not part of this file.
  */
 @Composable
 fun FishScanRevealOverlay(
     photo: ImageBitmap,
+    environment: ImageBitmap?,
     assets: FishScanRenderAssets?,
     frame: FishScanFrame,
     speciesName: String?,
+    typeface: Typeface,
     modifier: Modifier = Modifier,
 ) {
-    val textMeasurer = rememberTextMeasurer()
-    val desatSoft = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.72f) }) }
-    val desatFlat = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.42f) }) }
+    val density = LocalDensity.current
+    val glyphs = remember(speciesName, typeface) {
+        if (speciesName == null) emptyList() else InkGlyphFactory.glyphs(speciesName, typeface)
+    }
+    val dp = density.density
 
-    Canvas(modifier = modifier) {
-        val dst = photoDestination(photo.width, photo.height)
-        if (assets == null) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val aspect = assets?.aspect ?: (photo.width.toFloat() / photo.height.toFloat())
+
+        // The photo stage is full-bleed during the reveal; once the environment retreats, the same
+        // pixels are re-composed into one fish portrait (K07/K08), and at K11 that portrait zooms
+        // into the Result card. Photo, cutout, outline and water ring all use this one mapping, so
+        // the fish can never drift away from its own pixels.
+        val stageFull = Rect(w * 0.02f, h * 0.055f, w * 0.98f, h * 0.715f)
+        val stageCard = Rect(w * 0.06f, h * 0.11f, w * 0.94f, h * 0.43f)
+        val t = frame.transition
+        val coverScale = max(stageFull.width / aspect, stageFull.height)
+        val coverW = aspect * coverScale
+        val coverH = coverScale
+        val coverLeft = stageFull.left + (stageFull.width - coverW) / 2f
+        val coverTop = stageFull.top + (stageFull.height - coverH) / 2f
+
+        val fishBounds = assets?.fishBounds
+        val fishW = fishBounds?.width?.takeIf { it > 0f } ?: 0.6f
+        val fishH = fishBounds?.height?.takeIf { it > 0f } ?: 0.5f
+        val heroScale = min(0.66f * w / (fishW * aspect), 0.40f * h / fishH)
+        val heroW = aspect * heroScale
+        val heroH = heroScale
+        val centroid = assets?.centroid ?: Offset(0.5f, 0.5f)
+        val heroLeft = w * 0.5f - centroid.x * heroW
+        val heroTop = h * 0.36f - centroid.y * heroH
+
+        val cardScale = max(stageCard.width / aspect, stageCard.height)
+        val cardW = aspect * cardScale
+        val cardH = cardScale
+        val cardLeft = stageCard.left + (stageCard.width - cardW) / 2f
+        val cardTop = stageCard.top + (stageCard.height - cardH) / 2f
+
+        val heroEase = easeInOutCubic(frame.wave)
+        val baseW = lerp(coverW, heroW, heroEase)
+        val baseH = lerp(coverH, heroH, heroEase)
+        val baseLeft = lerp(coverLeft, heroLeft, heroEase)
+        val baseTop = lerp(coverTop, heroTop, heroEase)
+        val cardEase = easeInOutCubic(t)
+        val dstW = lerp(baseW, cardW, cardEase)
+        val dstH = lerp(baseH, cardH, cardEase)
+        val dstLeft = lerp(baseLeft, cardLeft, cardEase)
+        val dstTop = lerp(baseTop, cardTop, cardEase)
+
+        fun mapX(nx: Float) = dstLeft + nx * dstW
+        fun mapY(ny: Float) = dstTop + ny * dstH
+
+        // 1. Environment plate: the water world is always there, behind everything.
+        if (environment != null) {
+            drawImage(
+                image = environment,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(environment.width, environment.height),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                alpha = 1f,
+            )
+        } else {
+            drawRect(color = Color(0xFF0E2E2B))
+        }
+
+        // 2. The real photographed environment, in a rounded stage.
+        val stageRadius = CornerRadius(lerp(26f * dp, 18f * dp, easeInOutCubic(t)))
+        val stagePath = Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    left = dstLeft,
+                    top = dstTop,
+                    right = dstLeft + dstW,
+                    bottom = dstTop + dstH,
+                    cornerRadius = stageRadius,
+                ),
+            )
+        }
+        clipPath(stagePath) {
             drawImage(
                 image = photo,
-                dstOffset = IntOffset(dst.left.toInt(), dst.top.toInt()),
-                dstSize = IntSize(dst.width.toInt(), dst.height.toInt()),
-                filterQuality = FilterQuality.Low,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(photo.width, photo.height),
+                dstOffset = IntOffset(dstLeft.roundToInt(), dstTop.roundToInt()),
+                dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
+                alpha = 1f,
             )
-            drawName(textMeasurer, frame, speciesName, dst, null)
-            return@Canvas
-        }
-
-        val dissolve = frame.dissolve.coerceIn(0f, 1f)
-        val transition = frame.transition.coerceIn(0f, 1f)
-        val fishPath = rememberPath(assets, dst)
-
-        // 1. Uniform calm base (already the target tint, so no new wave field appears).
-        drawRect(color = TINT_BASE)
-
-        // 2. Environment: detail goes first, then contrast, and the layer ends on the calm tint.
-        //    Weights are staged so no blurred copy of the catch survives at dissolve = 1.
-        val envAlpha = (1f - transition).coerceIn(0f, 1f)
-        val wOriginal = (1f - dissolve).coerceIn(0f, 1f)
-        val wSoft = (1f - kotlin.math.abs(dissolve - 0.35f) / 0.35f).coerceIn(0f, 1f)
-        val wFlat = (1f - kotlin.math.abs(dissolve - 0.70f) / 0.30f).coerceIn(0f, 1f)
-        val tintAlpha = smoothStep(0.15f, 1f, dissolve) * 0.94f
-        drawPhotoLayer(photo, dst, alpha = wOriginal * envAlpha, filterQuality = FilterQuality.Low)
-        if (wSoft > 0f) {
-            drawPhotoLayer(assets.softBackground, dst, alpha = wSoft * envAlpha,
-                colorFilter = desatSoft, filterQuality = FilterQuality.Low,
-            )
-        }
-        if (wFlat > 0f) {
-            drawPhotoLayer(assets.flatBackground, dst, alpha = wFlat * envAlpha,
-                colorFilter = desatFlat, filterQuality = FilterQuality.Low,
-            )
-        }
-        if (tintAlpha > 0f) {
-            drawRect(color = TINT_BASE.copy(alpha = tintAlpha * envAlpha))
-        }
-        // V3.1 contract 09: the transition must end on the same frame the Result hero adopts
-        // (fish cutout over the calm tint with one name). Re-drawing the whole photo here used to
-        // hand the Result route a different first frame, so the bridge is the cutout itself.
-
-        // 3. Grains sit in the environment layer, outside the fish, then vanish at 1100ms.
-        if (frame.particleAmount > 0f && transition <= 0f) {
-            drawGrains(assets, frame, dst)
-        }
-
-        // 4. Warm champagne light only behind the fish (never over its scales).
-        if (frame.revealGlow > 0f) {
-            val pivot = centroidOnScreen(assets, dst)
-            val radius = max(assets.fishBounds.width * dst.width, assets.fishBounds.height * dst.height) * 0.85f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFFE7C2).copy(alpha = 0.18f * frame.revealGlow),
-                        Color(0xFFFFD9A8).copy(alpha = 0.07f * frame.revealGlow),
-                        Color(0x00FFD9A8),
-                    ),
-                    center = pivot,
-                    radius = radius,
+            // A short lift of light where the water meets the photo edge.
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                    startY = dstTop,
+                    endY = dstTop + dstH * 0.22f,
                 ),
-                radius = radius,
-                center = pivot,
+                topLeft = Offset(dstLeft, dstTop),
+                size = Size(dstW, dstH * 0.22f),
             )
         }
 
-        // 5. Fish layer: real pixels with real alpha, single bounce around the mask centroid.
-        val pivot = centroidOnScreen(assets, dst)
-        val limit = safeScaleLimit(assets, dst, size)
-        val scale = min(frame.fishScale, limit)
-        val cutDst = Rect(
-            dst.left + assets.cutoutSrcPx.left / assets.photoWidth * dst.width,
-            dst.top + assets.cutoutSrcPx.top / assets.photoHeight * dst.height,
-            dst.left + assets.cutoutSrcPx.right / assets.photoWidth * dst.width,
-            dst.top + assets.cutoutSrcPx.bottom / assets.photoHeight * dst.height,
-        )
-        withTransform({ if (scale != 1f) scale(scale, scale, pivot) }) {
-            drawImage(
-                image = assets.fishCutout,
-                dstOffset = IntOffset(cutDst.left.toInt(), cutDst.top.toInt()),
-                dstSize = IntSize(cutDst.width.toInt(), cutDst.height.toInt()),
-                filterQuality = FilterQuality.Low,
+        // 3./4. Water retreat: the plate advances out of the fish's own outline.
+        val contour = assets?.contour
+        val canvasContour = if (contour != null && contour.segments.isNotEmpty()) {
+            FishScanGeometryPaths.contourPathMapped(contour, dstW, dstH, dstLeft, dstTop)
+        } else null
+        val canvasMeasure = androidx.compose.ui.graphics.PathMeasure()
+        val canvasLength = if (canvasContour != null) {
+            canvasMeasure.setPath(canvasContour, true)
+            canvasMeasure.length.let { if (it.isFinite() && it > 0f) it else 0f }
+        } else 0f
+        val ringPoints = if (canvasLength > 0f) {
+            FishScanGeometryPaths.sample(canvasMeasure, canvasLength, 96)
+        } else emptyList()
+        val retreat = frame.wave
+        val ringAlpha = (1f - easeInOutCubic(t)).coerceIn(0f, 1f)
+        if (ringPoints.isNotEmpty() && retreat > 0f && ringAlpha > 0f) {
+            val cover = FishScanGeometryPaths.coverRadius(aspect) * dstH
+            val r = easeInOutCubic(retreat) * cover
+            val phase = FishScanGeometryPaths.ripplePhase(retreat)
+            val soft = FishScanGeometryPaths.offsetRing(
+                points = ringPoints,
+                radius = r * 0.88f,
+                rippleAmplitude = dstH * 0.016f * (1f - retreat * 0.6f),
+                phase = phase,
             )
+            val edge = FishScanGeometryPaths.offsetRing(
+                points = ringPoints,
+                radius = r,
+                rippleAmplitude = dstH * 0.02f * (1f - retreat * 0.5f),
+                phase = phase,
+            )
+            clipPath(soft) {
+                drawImage(
+                    image = environment ?: photo,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(
+                        (environment ?: photo).width,
+                        (environment ?: photo).height,
+                    ),
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                    alpha = ringAlpha,
+                )
+            }
+            clipPath(edge) {
+                drawImage(
+                    image = environment ?: photo,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(
+                        (environment ?: photo).width,
+                        (environment ?: photo).height,
+                    ),
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                    alpha = 0.55f * ringAlpha,
+                )
+            }
+            // Refraction: a bright crest on the moving boundary, plus a thin inner shadow line.
+            drawPath(
+                path = edge,
+                color = V32Palette.waterLight.copy(alpha = 0.45f * ringAlpha),
+                style = Stroke(width = 6f * dp, cap = StrokeCap.Round),
+            )
+            drawPath(
+                path = edge,
+                color = V32Palette.waterCyan.copy(alpha = 0.30f * ringAlpha),
+                style = Stroke(width = 16f * dp, cap = StrokeCap.Round),
+            )
+        }
 
-            // 6. Weak white reflective sweep: additive local gain inside the real fish only.
-            if (frame.sweepGain > 0f && fishPath != null) {
-                clipPath(fishPath) {
-                    val fishH = assets.fishBounds.height * dst.height
-                    val top = dst.top + assets.fishBounds.top * dst.height
-                    val bottom = dst.top + assets.fishBounds.bottom * dst.height
-                    val centerY = bottom + 0.10f * (bottom - top) -
-                        frame.sweepPosition * 1.20f * (bottom - top)
-                    // A silver catch is already near the top of the range, so a wide veil only
-                    // reads as "the photo got brighter". Two layers instead: a narrow specular
-                    // core that saturates to a true strip, inside a soft halo that keeps the
-                    // beat from looking like a hard scan bar.
-                    val coreHalf = (0.045f * fishH).coerceIn(4.dp.toPx(), 26.dp.toPx())
-                    val haloHalf = (0.16f * fishH).coerceIn(coreHalf, 0.28f * fishH)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color(0x00FFFFFF),
-                            0.42f to Color(0x40FFFFFF),
-                            0.5f to Color(0xB0FFFFFF),
-                            0.58f to Color(0x40FFFFFF),
-                            1.0f to Color(0x00FFFFFF),
-                            startY = centerY - coreHalf,
-                            endY = centerY + coreHalf,
+        // 5. The real fish, cut by the real mask, one bounce about its own centroid.
+        val cutout = assets?.fishCutout
+        if (cutout != null) {
+            val cw = dstW * (assets.cutoutSrcPx.width / assets.photoWidth)
+            val chh = dstH * (assets.cutoutSrcPx.height / assets.photoHeight)
+            val cx = dstLeft + (assets.cutoutSrcPx.left / assets.photoWidth) * dstW
+            val cy = dstTop + (assets.cutoutSrcPx.top / assets.photoHeight) * dstH
+            val pivot = Offset(mapX(assets.centroid.x), mapY(assets.centroid.y))
+            val s = frame.fishScale
+            val dl = pivot.x + (cx - pivot.x) * s
+            val dt = pivot.y + (cy - pivot.y) * s
+            drawImage(
+                image = cutout,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(cutout.width, cutout.height),
+                dstOffset = IntOffset(dl.roundToInt(), dt.roundToInt()),
+                dstSize = IntSize((cw * s).roundToInt().coerceAtLeast(1), (chh * s).roundToInt().coerceAtLeast(1)),
+                alpha = 1f,
+            )
+        }
+
+        // 6. The real outline, then the two water-light rounds on the same path.
+        if (canvasContour != null && canvasLength > 0f) {
+            val outlineAlpha = ((1f - retreat * 1.6f).coerceIn(0f, 1f)) * ringAlpha
+            if (outlineAlpha > 0.01f) {
+                val drawn = if (frame.drawProgress < 1f) {
+                    FishScanGeometryPaths.partialOf(canvasMeasure, canvasLength, 0f, frame.drawProgress)
+                } else canvasContour
+                // Wide soft water glow first, then the crisp anti-aliased hairline on top: no jaggies
+                // and no second outline anywhere.
+                drawPath(
+                    path = drawn,
+                    color = V32Palette.waterLight.copy(alpha = 0.34f * outlineAlpha),
+                    style = Stroke(width = 12f * dp, cap = StrokeCap.Round),
+                )
+                drawPath(
+                    path = drawn,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            V32Palette.waterCyan.copy(alpha = 0.95f * outlineAlpha),
+                            V32Palette.waterLight.copy(alpha = 0.95f * outlineAlpha),
+                            V32Palette.waterCyan.copy(alpha = 0.85f * outlineAlpha),
+                            V32Palette.waterLight.copy(alpha = 0.95f * outlineAlpha),
                         ),
-                        topLeft = Offset(0f, centerY - coreHalf),
-                        size = Size(size.width, coreHalf * 2f),
-                        alpha = frame.sweepGain,
-                        blendMode = BlendMode.Plus,
+                        start = Offset(dstLeft, dstTop),
+                        end = Offset(dstLeft + dstW, dstTop + dstH),
+                    ),
+                    style = Stroke(width = 2.6f * dp, cap = StrokeCap.Round),
+                )
+                if (frame.drawProgress < 1f) {
+                    // The drawing head: a wet bead at the tip of the ring being painted.
+                    val tip = FishScanGeometryPaths.pointAt(canvasMeasure, canvasLength, frame.drawProgress)
+                    drawCircle(
+                        color = V32Palette.waterLight.copy(alpha = 0.9f * outlineAlpha),
+                        radius = 4.5f * dp,
+                        center = tip,
                     )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color(0x00FFFFFF),
-                            0.5f to Color(0x24FFFFFF),
-                            1.0f to Color(0x00FFFFFF),
-                            startY = centerY - haloHalf,
-                            endY = centerY + haloHalf,
-                        ),
-                        topLeft = Offset(0f, centerY - haloHalf),
-                        size = Size(size.width, haloHalf * 2f),
-                        alpha = frame.sweepGain * 0.7f,
-                        blendMode = BlendMode.Plus,
+                    drawCircle(
+                        color = V32Palette.waterCyan.copy(alpha = 0.35f * outlineAlpha),
+                        radius = 12f * dp,
+                        center = tip,
+                    )
+                }
+                if (frame.orbitPass > 0 && outlineAlpha > 0.01f) {
+                    val pass = if (frame.orbitPass >= 2) 2 else 1
+                    val progress = (frame.orbitProgress - (pass - 1)).coerceIn(0f, 1f)
+                    drawWaterLightOrbit(
+                        measure = canvasMeasure,
+                        length = canvasLength,
+                        progress = progress,
+                        pass = pass,
+                        start = Offset(dstLeft, dstTop),
+                        extent = Offset(dstLeft + dstW, dstTop + dstH),
+                        dp = dp,
+                        alpha = outlineAlpha,
                     )
                 }
             }
         }
 
-        drawName(textMeasurer, frame, speciesName, dst, assets)
-    }
-}
-
-private fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
-    if (edge1 <= edge0) return if (value >= edge1) 1f else 0f
-    val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/** V3.1 keeps the whole catch inside the viewport; crop changes are forbidden before Result. */
-private fun DrawScope.photoDestination(imageWidth: Int, imageHeight: Int): Rect {
-    if (imageWidth <= 0 || imageHeight <= 0) return Rect(0f, 0f, size.width, size.height)
-    val scale = min(size.width / imageWidth.toFloat(), size.height / imageHeight.toFloat())
-    val drawW = imageWidth * scale
-    val drawH = imageHeight * scale
-    val left = (size.width - drawW) / 2f
-    val top = (size.height - drawH) / 2f
-    return Rect(left, top, left + drawW, top + drawH)
-}
-
-private fun DrawScope.drawPhotoLayer(
-    image: ImageBitmap,
-    dst: Rect,
-    alpha: Float = 1f,
-    colorFilter: ColorFilter? = null,
-    filterQuality: FilterQuality = FilterQuality.Low,
-) {
-    if (alpha <= 0f) return
-    drawImage(
-        image = image,
-        srcOffset = IntOffset.Zero,
-        srcSize = IntSize(image.width, image.height),
-        dstOffset = IntOffset(dst.left.toInt(), dst.top.toInt()),
-        dstSize = IntSize(dst.width.toInt(), dst.height.toInt()),
-        alpha = alpha.coerceIn(0f, 1f),
-        colorFilter = colorFilter,
-        filterQuality = filterQuality,
-    )
-}
-
-private fun rememberPath(assets: FishScanRenderAssets, dst: Rect): Path? {
-    val segments = assets.contour.segments
-    if (segments.size < 3) return null
-    val roi = assets.roi
-    val roiLeft = dst.left + dst.width * roi.left
-    val roiTop = dst.top + dst.height * roi.top
-    val roiWidth = dst.width * (roi.right - roi.left)
-    val roiHeight = dst.height * (roi.bottom - roi.top)
-    val path = Path()
-    fun px(x: Float) = roiLeft + x * roiWidth
-    fun py(y: Float) = roiTop + y * roiHeight
-    var started = false
-    for (segment in segments) {
-        if (!started || segment.beginsContour) {
-            path.moveTo(px(segment.startX), py(segment.startY))
-            started = true
-        }
-        path.cubicTo(
-            px(segment.control1X), py(segment.control1Y),
-            px(segment.control2X), py(segment.control2Y),
-            px(segment.endX), py(segment.endY),
+        // 7. Crystal shutter: one icon for the whole reveal, then K09 disassembly.
+        val inkCenter = Offset(w * 0.5f, h * 0.62f)
+        drawCrystalShutter(
+            center = Offset(w * 0.5f, h * 0.845f),
+            radius = min(w, h * 0.42f) * 0.085f,
+            phase = frame.shutterPhase,
+            breakProgress = frame.shutterBreak,
+            inkCenter = inkCenter,
         )
-    }
-    path.close()
-    return path.takeIf { it.getBounds().width > 1f && it.getBounds().height > 1f }
-}
 
-private fun centroidOnScreen(assets: FishScanRenderAssets, dst: Rect): Offset =
-    Offset(dst.left + assets.centroid.x * dst.width, dst.top + assets.centroid.y * dst.height)
+        // 8. The brush name and its one celebration.
+        if (glyphs.isNotEmpty() && frame.ink > 0f) {
+            val inkHeight = h * 0.15f
+            val nameCenterX = lerp(w * 0.5f, w * 0.205f, easeInOutCubic(t))
+            val baseline = lerp(h * 0.72f, h * 0.505f, easeInOutCubic(t))
+            val glyphHeight = lerp(inkHeight, h * 0.088f, easeInOutCubic(t))
+            drawInkName(
+                glyphs = glyphs,
+                centerX = nameCenterX,
+                baselineY = baseline,
+                glyphHeight = glyphHeight,
+                spacingRatio = 0.06f,
+                inkProgress = frame.ink,
+                alpha = (1f - 0.35f * easeInOutCubic(t)).coerceIn(0f, 1f),
+            )
+            if (frame.confetti > 0f) {
+                val band = Rect(
+                    nameCenterX - w * 0.38f,
+                    baseline - glyphHeight * 1.15f,
+                    nameCenterX + w * 0.38f,
+                    baseline + glyphHeight * 0.25f,
+                )
+                drawConfetti(
+                    progress = frame.confetti,
+                    area = Rect(0f, h * 0.18f, w, h * 0.92f),
+                    glyphBand = band,
+                    seed = (speciesName?.hashCode() ?: 0) xor 0x5A31,
+                )
+            }
+        }
+
+        // K11 tail: the Result form starts filling in while the card is still moving.
+        if (t > 0.15f) {
+            drawFormSkeleton(w, h, dp, ((t - 0.15f) / 0.85f).coerceIn(0f, 1f))
+        }
+    }
+}
 
 /**
- * Largest bounce that still keeps every visible side of the fish inside the viewport. Edge-safe:
- * a fish already touching the frame simply keeps scale 1.0 instead of being cropped.
+ * The travelling water light: a tapered segment that rides the real contour. Pass 2 is wider and
+ * warmer, and the tail of the pass fades out so the ring reads as a wave, not a progress bar.
  */
-private fun safeScaleLimit(assets: FishScanRenderAssets, dst: Rect, size: Size): Float {
-    val peak = 1.045f
-    val bounds = assets.fishBounds
-    val centroid = assets.centroid
-    val cx = dst.left + centroid.x * dst.width
-    val cy = dst.top + centroid.y * dst.height
-    val left = dst.left + bounds.left * dst.width
-    val right = dst.left + bounds.right * dst.width
-    val top = dst.top + bounds.top * dst.height
-    val bottom = dst.top + bounds.bottom * dst.height
-
-    // For scale s around (cx, cy): x(s) = cx + (x - cx) * s, so each side bounds s.
-    val limits = ArrayList<Float>(4)
-    if (cx - left > 1f) limits += cx / (cx - left) else if (left <= 0.5f) limits += 1f
-    if (right - cx > 1f) limits += (size.width - cx) / (right - cx) else if (right >= size.width - 0.5f) limits += 1f
-    if (cy - top > 1f) limits += cy / (cy - top) else if (top <= 0.5f) limits += 1f
-    if (bottom - cy > 1f) limits += (size.height - cy) / (bottom - cy) else if (bottom >= size.height - 0.5f) limits += 1f
-
-    val limit = if (limits.isEmpty()) 1f else limits.min()
-    return limit.coerceIn(1f, peak)
-}
-
-private fun DrawScope.drawGrains(assets: FishScanRenderAssets, frame: FishScanFrame, dst: Rect) {
-    val amount = frame.particleAmount
-    if (amount <= 0f) return
-    val scatterDp = frame.particleScatter * 10f
-    val densityPx = density
-    for (grain in assets.grains) {
-        val outwardDp = grain.distanceDp + scatterDp * grain.weight
-        val nx = grain.nx
-        val ny = grain.ny
-        // Outward drift in dp on screen, so the scatter distance stays physically 3–10dp.
-        val x = dst.left + grain.x * dst.width + nx * outwardDp * densityPx
-        val y = dst.top + grain.y * dst.height + ny * outwardDp * densityPx
-        if (x < 0f || y < 0f || x > size.width || y > size.height) continue
-        val alpha = (amount * (0.65f + 0.35f * grain.weight) * 0.80f).coerceIn(0f, 1f)
-        drawCircle(
-            // By the time the cloud peaks the plate is already a near-white #C6DED8 field, so a
-            // pale grain reads as nothing. Use a deep sea-green instead: it keeps the "debris
-            // lifted off the water" reading while staying inside the reveal's own palette.
-            color = Color(0xFF2F6E62).copy(alpha = alpha),
-            radius = grain.diameterDp / 2f * densityPx * 1.7f,
-            center = Offset(x, y),
-        )
-    }
-}
-
-private fun DrawScope.drawName(
-    textMeasurer: TextMeasurer,
-    frame: FishScanFrame,
-    speciesName: String?,
-    dst: Rect,
-    assets: FishScanRenderAssets?,
+private fun DrawScope.drawWaterLightOrbit(
+    measure: androidx.compose.ui.graphics.PathMeasure,
+    length: Float,
+    progress: Float,
+    pass: Int,
+    start: Offset,
+    extent: Offset,
+    dp: Float,
+    alpha: Float,
 ) {
-    if (!frame.nameVisible) return
-    val name = speciesName?.takeIf { it.isNotBlank() } ?: return
-    val alpha = frame.nameAlpha.coerceIn(0f, 1f)
-    if (alpha <= 0f) return
-
-    var fontSize = 32.sp
-    var layout = textMeasurer.measure(
-        text = name,
-        style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.SemiBold, color = NAME_INK),
+    val head = progress.coerceIn(0f, 1f)
+    val tailLength = if (pass == 1) 0.16f else 0.22f
+    val from = (head - tailLength).coerceAtLeast(0.001f)
+    if (head <= 0.02f) return
+    val canvasSegment = FishScanGeometryPaths.partialOf(measure, length, from, head)
+    val width = if (pass == 1) 5.0f else 8.0f
+    // Wide halo, then the core, then the tip bead: all three on the same arc.
+    drawPath(
+        path = canvasSegment,
+        color = if (pass == 1) {
+            V32Palette.waterCyan.copy(alpha = 0.40f * alpha)
+        } else {
+            V32Palette.gold.copy(alpha = 0.42f * alpha)
+        },
+        style = Stroke(width = width * 2.6f * dp, cap = StrokeCap.Round),
     )
-    val maxWidth = size.width * 0.8f
-    if (layout.size.width > maxWidth) {
-        fontSize = 28.sp
-        layout = textMeasurer.measure(
-            text = name,
-            style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.SemiBold, color = NAME_INK),
+    drawPath(
+        path = canvasSegment,
+        brush = Brush.linearGradient(
+            listOf(
+                Color.Transparent,
+                (if (pass == 1) V32Palette.waterLight else V32Palette.goldBright)
+                    .copy(alpha = 0.95f * alpha),
+            ),
+            start = start,
+            end = extent,
+        ),
+        style = Stroke(width = width * dp, cap = StrokeCap.Round),
+    )
+    val tip = FishScanGeometryPaths.pointAt(measure, length, head)
+    drawCircle(
+        color = Color.White.copy(alpha = 0.92f * alpha),
+        radius = (if (pass == 1) 4.0f else 5.5f) * dp,
+        center = tip,
+    )
+    if (pass == 2) {
+        drawCircle(
+            color = V32Palette.goldBright.copy(alpha = 0.30f * alpha),
+            radius = 15f * dp,
+            center = tip,
         )
     }
-
-    val centerX = size.width / 2f
-    val textHeight = layout.size.height.toFloat()
-    val bounds = assets?.fishBounds
-    val fishBottom = if (bounds != null) dst.top + bounds.bottom * dst.height else dst.bottom
-    val fishTop = if (bounds != null) dst.top + bounds.top * dst.height else dst.top
-    val bottomSafe = size.height - 48.dp.toPx() - textHeight
-    val below = fishBottom + 16.dp.toPx()
-    val above = fishTop - 16.dp.toPx() - textHeight
-    val top = when {
-        below <= bottomSafe -> below
-        above >= 40.dp.toPx() -> above
-        else -> below.coerceAtMost(bottomSafe).coerceAtLeast(40.dp.toPx())
-    }
-    val rise = (1f - frame.nameEntrance) * 4.dp.toPx()
-    val scaled = 0.98f + 0.02f * frame.nameEntrance
-    val scaledWidth = layout.size.width * scaled
-    val scaledHeight = layout.size.height * scaled
-    drawText(
-        textLayoutResult = layout,
-        topLeft = Offset(centerX - scaledWidth / 2f, top + rise + (scaledHeight - layout.size.height) / 2f),
-        alpha = alpha,
-    )
 }
 
-@Suppress("unused")
-private fun DrawScope.debugPill() {
+/** K11: the Result form lines fade in inside the card, in the frozen layout order. */
+private fun DrawScope.drawFormSkeleton(w: Float, h: Float, dp: Float, alpha: Float) {
+    if (alpha <= 0.01f) return
+    val a = alpha.coerceIn(0f, 1f)
+    val left = w * 0.07f
+    val right = w * 0.93f
+    // 长度 / 重量 (two columns, same row) and 钓获地点 (next row).
     drawRoundRect(
-        color = Color.Transparent,
-        size = Size(1f, 1f),
-        cornerRadius = CornerRadius(1f, 1f),
+        color = Color.White.copy(alpha = 0.10f * a),
+        topLeft = Offset(left, h * 0.535f),
+        size = Size((right - left - w * 0.03f) / 2f, h * 0.072f),
+        cornerRadius = CornerRadius(14f * dp),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.10f * a),
+        topLeft = Offset(left + (right - left + w * 0.03f) / 2f, h * 0.535f),
+        size = Size((right - left - w * 0.03f) / 2f, h * 0.072f),
+        cornerRadius = CornerRadius(14f * dp),
+    )
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.10f * a),
+        topLeft = Offset(left, h * 0.615f),
+        size = Size(right - left, h * 0.072f),
+        cornerRadius = CornerRadius(14f * dp),
+    )
+    // 手记 area.
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.085f * a),
+        topLeft = Offset(left, h * 0.705f),
+        size = Size(right - left, h * 0.135f),
+        cornerRadius = CornerRadius(16f * dp),
+    )
+    // Bottom pair of buttons: light cyan + warm gold, equal height.
+    val btnW = (right - left - w * 0.04f) / 2f
+    drawRoundRect(
+        color = V32Palette.confettiMint.copy(alpha = 0.28f * a),
+        topLeft = Offset(left, h * 0.875f),
+        size = Size(btnW, h * 0.062f),
+        cornerRadius = CornerRadius(22f * dp),
+    )
+    drawRoundRect(
+        color = V32Palette.gold.copy(alpha = 0.34f * a),
+        topLeft = Offset(left + btnW + w * 0.04f, h * 0.875f),
+        size = Size(btnW, h * 0.062f),
+        cornerRadius = CornerRadius(22f * dp),
     )
 }
+
+private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+private fun lerpRect(a: Rect, b: Rect, t: Float): Rect = Rect(
+    lerp(a.left, b.left, t),
+    lerp(a.top, b.top, t),
+    lerp(a.right, b.right, t),
+    lerp(a.bottom, b.bottom, t),
+)

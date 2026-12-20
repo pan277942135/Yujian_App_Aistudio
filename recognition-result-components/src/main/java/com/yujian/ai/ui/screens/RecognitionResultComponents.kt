@@ -47,6 +47,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Scale
@@ -1171,28 +1173,13 @@ fun ResultHeroViewport(
     ) {
         if (v3Handoff != null) {
             LaunchedEffect(v3Handoff) { renderReady = true }
-            // Continuous delivery: same tint, same cutout, aspect-fit inside the hero box.
-            Canvas(Modifier.fillMaxSize().testTag("recognition-result-hero-handoff")) {
-                drawRect(color = Color(v3Handoff.tintArgb))
-                val cutW = v3Handoff.cutoutWidthPx.toFloat()
-                val cutH = v3Handoff.cutoutHeightPx.toFloat()
-                if (cutW > 0f && cutH > 0f) {
-                    val scale = minOf(size.width / cutW, size.height / cutH) * 0.94f
-                    val dw = (cutW * scale).toInt().coerceAtLeast(1)
-                    val dh = (cutH * scale).toInt().coerceAtLeast(1)
-                    drawImage(
-                        image = v3Handoff.cutout,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(v3Handoff.cutoutWidthPx, v3Handoff.cutoutHeightPx),
-                        dstOffset = IntOffset(
-                            ((size.width - dw) / 2f).toInt(),
-                            ((size.height - dh) / 2f).toInt(),
-                        ),
-                        dstSize = IntSize(dw, dh),
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
-            }
+            // Contract 09 + K12: the hero is the handed-off frame on its B face and the source photo
+            // on its A face; one card, one 360ms flip, no re-crop and no letterbox bars.
+            ResultHeroABFace(
+                photo = bitmap,
+                handoff = v3Handoff,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             FishPhotoBitmapImage(
                 bitmap = bitmap,
@@ -1566,9 +1553,22 @@ private fun ResultMetadataStrip(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            CatchFactRow(Icons.Rounded.Straighten, "长度", if (length.isBlank()) "请输入" else "$length cm", enabled, accessibilityFontScale) { onField(ResultEditableField.LENGTH) }
-            CatchFactRow(Icons.Rounded.Scale, "重量", if (weight.isBlank()) "请输入" else "$weight kg", enabled, accessibilityFontScale) { onField(ResultEditableField.WEIGHT) }
-            CatchFactRow(Icons.Rounded.LocationOn, "地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "请选择" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
+            // K11/K12: 长度 and 重量 share one row, left and right, before the location line.
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(1f)) {
+                    CatchFactRow(Icons.Rounded.Straighten, "长度", if (length.isBlank()) "待补充" else length, enabled, accessibilityFontScale, unit = "cm") { onField(ResultEditableField.LENGTH) }
+                }
+                Box(
+                    Modifier
+                        .padding(top = 12.dp, bottom = 12.dp)
+                        .width(1.dp)
+                        .background(Color(0x220F4F4C)),
+                ) {}
+                Box(Modifier.weight(1f)) {
+                    CatchFactRow(Icons.Rounded.Scale, "重量", if (weight.isBlank()) "待补充" else weight, enabled, accessibilityFontScale, unit = "kg") { onField(ResultEditableField.WEIGHT) }
+                }
+            }
+            CatchFactRow(Icons.Rounded.LocationOn, "钓获地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "待补充" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
         }
     }
 }
@@ -1654,6 +1654,7 @@ private fun CatchFactRow(
     value: String,
     enabled: Boolean,
     accessibilityFontScale: Boolean,
+    unit: String = "",
     onClick: () -> Unit,
 ) {
     Box(
@@ -1683,7 +1684,7 @@ private fun CatchFactRow(
                 modifier = Modifier.padding(start = 10.dp),
             )
             Spacer(Modifier.weight(1f))
-            val placeholder = value == "请输入" || value == "请选择" || value == "正在获取位置…"
+            val placeholder = value == "待补充" || value == "请输入" || value == "请选择" || value == "正在获取位置…"
             Text(
                 value,
                 color = if (placeholder) MutedInk else DeepInk,
@@ -1693,6 +1694,15 @@ private fun CatchFactRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (unit.isNotBlank()) {
+                Text(
+                    unit,
+                    color = MutedInk,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(start = 3.dp),
+                )
+            }
             Icon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
@@ -1724,13 +1734,39 @@ private fun ResultMemoryNote(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "写下这次鱼获的故事",
-                color = DeepInk,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Create,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = YuJianColors.DeepLakeBlue.copy(alpha = 0.78f),
+                )
+                Text(
+                    "鱼获手记",
+                    color = DeepInk,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Rounded.Mic,
+                    contentDescription = "语音录入",
+                    modifier = Modifier.size(16.dp),
+                    tint = YuJianColors.DeepLakeBlue.copy(alpha = 0.78f),
+                )
+                Text(
+                    "语音录入",
+                    color = MutedInk,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(start = 4.dp).testTag("recognition-story-voice"),
+                )
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1744,7 +1780,7 @@ private fun ResultMemoryNote(
             ) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     if (value.isBlank()) {
-                        Text("记录这一刻的感受……", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
+                        Text("记录这次鱼获的难忘时刻……", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
                     }
                     BasicTextField(
                         value = value,
@@ -1914,7 +1950,7 @@ private fun ResultDualActionButton(
     onClick: () -> Unit,
 ) {
     val isContinue = destination == RecognitionSaveDestination.MEMORY
-    val text = if (isContinue) "继续记忆" else "保存本次鱼获"
+    val text = if (isContinue) "继续记录记忆" else "保存本次鱼获"
     val icon = if (isContinue) Icons.Rounded.PhotoLibrary else Icons.Rounded.Save
     val loading = loadingDestination == destination
     if (useResultSurfaceActions) {
