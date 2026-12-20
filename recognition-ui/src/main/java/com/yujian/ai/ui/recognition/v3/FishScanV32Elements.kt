@@ -34,10 +34,15 @@ internal object V32WaterReceipt {
     @Volatile
     var confettiIssued: Boolean = false
 
+    /** K11: the landing geometry is logged once, on the frame the card actually reaches the page. */
+    @Volatile
+    var handoffLogged: Boolean = false
+
     fun reset() {
         mode = "NONE"
         confettiPieces = 0
         confettiIssued = false
+        handoffLogged = false
     }
 }
 

@@ -82,7 +82,10 @@ fun FishScanRevealOverlay(
         // into the Result card. Photo, cutout, outline and water ring all use this one mapping, so
         // the fish can never drift away from its own pixels.
         val stageFull = Rect(w * 0.02f, h * 0.055f, w * 0.98f, h * 0.715f)
-        val stageCard = Rect(w * 0.06f, h * 0.11f, w * 0.94f, h * 0.43f)
+        // Handoff §4.2: the landing frame is the frozen Result layout measured on the real page
+        // (card 6.4%–93.8% x, 12.5%–38.5% y on 1080×2400), not a second invented box. The card is
+        // the only thing the overlay hands over, so it has to be pixel-exact or the swap pops.
+        val stageCard = Rect(w * 0.064f, h * 0.125f, w * 0.938f, h * 0.385f)
         val t = frame.transition
         val coverScale = max(stageFull.width / aspect, stageFull.height)
         val coverW = aspect * coverScale
@@ -112,7 +115,17 @@ fun FishScanRevealOverlay(
         // once the environment is gone (K07 1240–1400, K08 settles inside fishScale).
         val heroEase = easeInOutCubic(smoothRange(1_240f, 1_420f, sEl0))
         val heroGrow = heroScale / coverScale
-        val cardEase = easeInOutCubic(t)
+        // Handoff §3: the photo has its own window (H+120…H+340) and lands before the lights come
+        // up, so the frame the Result page replaces is already the frozen card — no second reveal.
+        val hMs = t * FishScanHandoffTrack.HANDOFF_MS
+        val cardEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, hMs)
+        val cornerEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.corner, hMs)
+        val waterEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
+        // The K07 growth unwinds in H+0…120, before the photo starts to form: from H+120 the
+        // cut-out sits on the exact pixels it was cut from, so the composite reads as the original
+        // photo — one fish, never a second body laid over the first.
+        val fishHold = heroEase *
+            (1f - FishScanHandoffTrack.ease(FishScanHandoffTrack.fishUnwind, hMs))
         val dstW = lerp(coverW, cardW, cardEase)
         val dstH = lerp(coverH, cardH, cardEase)
         val dstLeft = lerp(coverLeft, cardLeft, cardEase)
@@ -146,7 +159,7 @@ fun FishScanRevealOverlay(
         }
 
         // 2. The real photographed environment, in a rounded stage.
-        val stageRadius = CornerRadius(lerp(26f * dp, 18f * dp, easeInOutCubic(t)))
+        val stageRadius = CornerRadius(lerp(26f * dp, 18f * dp, cornerEase))
         val stagePath = Path().apply {
             addRoundRect(
                 androidx.compose.ui.geometry.RoundRect(
@@ -193,7 +206,9 @@ fun FishScanRevealOverlay(
             FishScanGeometryPaths.sample(canvasMeasure, canvasLength, 96)
         } else emptyList()
         val retreat = frame.wave
-        val ringAlpha = (1f - easeInOutCubic(t)).coerceIn(0f, 1f)
+        // §3 waterOut (H+0…120): the crest, its tails and the membrane leave first. The plate under
+        // them never blinks — it was already painted at full alpha by step 1.
+        val ringAlpha = (1f - waterEase).coerceIn(0f, 1f)
         val crestGain = frame.waveGain.coerceIn(0f, 1f) * ringAlpha
         if (retreat > 0f && ringAlpha > 0f) {
             // V1.1 §3.1 distance field, flattened onto the photo plane: one continuous circular crest
@@ -328,18 +343,24 @@ fun FishScanRevealOverlay(
             val pivot = Offset(mapX(assets.centroid.x), mapY(assets.centroid.y))
             // K07: the fish itself grows to the portrait while the water stays still; K08 keeps its
             // single settle inside fishScale, so there is exactly one bounce.
-            val s = frame.fishScale * (1f + (heroGrow - 1f) * heroEase)
+            val s = frame.fishScale * (1f + (heroGrow - 1f) * fishHold)
             val aim = Offset(w * 0.5f, h * 0.46f)
-            val dl = pivot.x + (cx - pivot.x) * s + (aim.x - pivot.x) * heroEase
-            val dt = pivot.y + (cy - pivot.y) * s + (aim.y - pivot.y) * heroEase
-            drawImage(
-                image = cutout,
-                srcOffset = IntOffset.Zero,
-                srcSize = IntSize(cutout.width, cutout.height),
-                dstOffset = IntOffset(dl.roundToInt(), dt.roundToInt()),
-                dstSize = IntSize((cw * s).roundToInt().coerceAtLeast(1), (chh * s).roundToInt().coerceAtLeast(1)),
-                alpha = 1f,
-            )
+            val dl = pivot.x + (cx - pivot.x) * s + (aim.x - pivot.x) * fishHold
+            val dt = pivot.y + (cy - pivot.y) * s + (aim.y - pivot.y) * fishHold
+            // From H+120 the fish is back on its own pixels, so the frame can clip it: the card
+            // boundary then applies to the fish exactly as it applies to the photo under it.
+            fun drawCutout() {
+                drawImage(
+                    image = cutout,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(cutout.width, cutout.height),
+                    dstOffset = IntOffset(dl.roundToInt(), dt.roundToInt()),
+                    dstSize = IntSize((cw * s).roundToInt().coerceAtLeast(1), (chh * s).roundToInt().coerceAtLeast(1)),
+                    alpha = 1f,
+                )
+            }
+            if (hMs >= FishScanHandoffTrack.fishUnwind.second) clipPath(stagePath) { drawCutout() }
+            else drawCutout()
         }
 
         // 6. The real outline, then the two water-light rounds on the same path.
@@ -444,25 +465,42 @@ fun FishScanRevealOverlay(
         )
 
         // 8. The brush name, its water plane and its one celebration.
+        // The box is resolved before the ink starts because the handoff receipt and the form tracks
+        // have to read the same landing box the paint uses.
+        val spacingRatio = if (glyphs.size >= 3) 0.02f else 0.06f
+        val ratioWidth = glyphs.sumOf { it.widthRatio.toDouble() }.toFloat() +
+            spacingRatio * (glyphs.size - 1).coerceAtLeast(0)
+        val baseHeight = minOf(h * 0.18f, w * 0.72f / ratioWidth.coerceAtLeast(0.1f))
+        val baseWidth = ratioWidth * baseHeight
+        val endWidth = w * 0.24f
+        val pose = FishScanHandoffTrack.inkPose(
+            hMs = hMs,
+            startCenterX = w * 0.5f,
+            startCenterY = h * 0.65f,
+            endCenterX = w * 0.072f + endWidth * 0.5f,
+            endCenterY = h * 0.421f,
+            endScale = endWidth / baseWidth.coerceAtLeast(0.1f),
+        )
+        val glyphHeight = baseHeight * pose.scale
+        val nameCenterX = pose.centerX
+        val baseline = pose.centerY + glyphHeight * 0.5f
+        // The water plane rides under the ink so the relief stays registered while the name
+        // shrinks and moves; at K10 it still sits on 0.74H (0.65H + half a glyph).
+        val rippleY = baseline
+        val inkWidth = ratioWidth * glyphHeight
+
         if (glyphs.isNotEmpty() && frame.ink > 0f) {
-            // V1.1 §5.2: the ink box is 0.72W x 0.18H with its visible centre on (0.50W, 0.65H),
-            // the water plane sits at 0.74H. The name no longer drifts left during the handoff.
-            val spacingRatio = if (glyphs.size >= 3) 0.02f else 0.06f
-            val ratioWidth = glyphs.sumOf { it.widthRatio.toDouble() }.toFloat() +
-                spacingRatio * (glyphs.size - 1).coerceAtLeast(0)
-            val glyphHeight = minOf(h * 0.18f, w * 0.72f / ratioWidth.coerceAtLeast(0.1f))
-            val nameCenterX = w * 0.5f
-            val baseline = h * 0.65f + glyphHeight * 0.5f
-            val rippleY = h * 0.74f
-            val inkWidth = ratioWidth * glyphHeight
+            // V1.1 §5.2: the ink box is 0.72W x 0.18H with its visible centre on (0.50W, 0.65H).
 
             // V1.1 §5.2 / §3.1: the ink shares the same optical model, flattened to sy 0.165, and
             // only starts at R+80. This replaces the three fixed white ellipses of V1.0.
             if (plateBitmap != null) {
                 val inkAge = (sEl - 1680f).coerceAtLeast(0f)
-                val handoffMs = t * 440f
-                val inkGain = 0.90f * smoothRange(80f, 256f, inkAge) *
-                    (1f - (handoffMs / 120f).coerceIn(0f, 1f))
+                // §3 waterOut (H+0…120): the relief samples the scene behind the name, so as soon as
+                // the photo comes back it would paint a hard-edged patch of the plate over it. It
+                // therefore leaves with the membrane instead of lingering to H+284.
+                val glowOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
+                val inkGain = 0.90f * smoothRange(80f, 256f, inkAge) * (1f - glowOut)
                 if (inkGain > 0.01f) {
                     val spec = WaterRelief.Spec(
                         center = Offset(nameCenterX, rippleY),
@@ -523,7 +561,9 @@ fun FishScanRevealOverlay(
                 glyphHeight = glyphHeight,
                 spacingRatio = spacingRatio,
                 inkProgress = frame.ink,
-                alpha = (1f - 0.35f * easeInOutCubic(t)).coerceIn(0f, 1f),
+                // §5: the name stays fully opaque from K10 to O. It is one object moving, not a
+                // name fading out while another fades in.
+                alpha = 1f,
             )
 
             // Front layer: the near pieces pass over the name, then fall across the card.
@@ -547,9 +587,26 @@ fun FishScanRevealOverlay(
             }
         }
 
-        // K11 tail: the Result form starts filling in while the card is still moving.
-        if (t > 0.15f) {
-            drawFormSkeleton(w, h, dp, ((t - 0.15f) / 0.85f).coerceIn(0f, 1f))
+        // K11: the Result fields arrive on their own tracks (§3), each inside the frozen box it
+        // will own on the real page, so the hand-off never lands on a blank sheet.
+        if (hMs >= FishScanHandoffTrack.header.first) {
+            val reveal = HandoffFormReveal(
+                edit = FishScanHandoffTrack.ease(FishScanHandoffTrack.edit, hMs),
+                metrics = FishScanHandoffTrack.ease(FishScanHandoffTrack.metrics, hMs),
+                location = FishScanHandoffTrack.ease(FishScanHandoffTrack.location, hMs),
+                note = FishScanHandoffTrack.ease(FishScanHandoffTrack.note, hMs),
+                buttons = FishScanHandoffTrack.ease(FishScanHandoffTrack.buttons, hMs),
+            )
+            drawFormSkeleton(w, h, dp, reveal)
+            if (!V32WaterReceipt.handoffLogged) {
+                V32WaterReceipt.handoffLogged = true
+                android.util.Log.i(
+                    "YujianV3Reveal",
+                    "V32_HANDOFF_LAND card=[${(stageCard.left / w)},${(stageCard.top / h)},${(stageCard.right / w)},${(stageCard.bottom / h)}] " +
+                        "inkCx=${(nameCenterX / w)} inkCy=${(pose.centerY / h)} inkScale=${pose.scale} " +
+                        "atMs=${hMs} fishGone=${FishScanHandoffTrack.fishHeroDecay(cardEase)}",
+                )
+            }
         }
     }
 }
@@ -612,52 +669,102 @@ private fun DrawScope.drawWaterLightOrbit(
     }
 }
 
-/** K11: the Result form lines fade in inside the card, in the frozen layout order. */
-private fun DrawScope.drawFormSkeleton(w: Float, h: Float, dp: Float, alpha: Float) {
-    if (alpha <= 0.01f) return
-    val a = alpha.coerceIn(0f, 1f)
-    val left = w * 0.07f
-    val right = w * 0.93f
-    // 长度 / 重量 (two columns, same row) and 钓获地点 (next row).
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.10f * a),
-        topLeft = Offset(left, h * 0.535f),
-        size = Size((right - left - w * 0.03f) / 2f, h * 0.072f),
-        cornerRadius = CornerRadius(14f * dp),
-    )
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.10f * a),
-        topLeft = Offset(left + (right - left + w * 0.03f) / 2f, h * 0.535f),
-        size = Size((right - left - w * 0.03f) / 2f, h * 0.072f),
-        cornerRadius = CornerRadius(14f * dp),
-    )
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.10f * a),
-        topLeft = Offset(left, h * 0.615f),
-        size = Size(right - left, h * 0.072f),
-        cornerRadius = CornerRadius(14f * dp),
-    )
-    // 手记 area.
-    drawRoundRect(
-        color = Color.White.copy(alpha = 0.085f * a),
-        topLeft = Offset(left, h * 0.705f),
-        size = Size(right - left, h * 0.135f),
-        cornerRadius = CornerRadius(16f * dp),
-    )
-    // Bottom pair of buttons: light cyan + warm gold, equal height.
-    val btnW = (right - left - w * 0.04f) / 2f
-    drawRoundRect(
-        color = V32Palette.confettiMint.copy(alpha = 0.28f * a),
-        topLeft = Offset(left, h * 0.875f),
-        size = Size(btnW, h * 0.062f),
-        cornerRadius = CornerRadius(22f * dp),
-    )
-    drawRoundRect(
-        color = V32Palette.gold.copy(alpha = 0.34f * a),
-        topLeft = Offset(left + btnW + w * 0.04f, h * 0.875f),
-        size = Size(btnW, h * 0.062f),
-        cornerRadius = CornerRadius(22f * dp),
-    )
+/** Per-field handoff progress, straight from the `tracks.json` windows (H-relative). */
+private data class HandoffFormReveal(
+    val edit: Float,
+    val metrics: Float,
+    val location: Float,
+    val note: Float,
+    val buttons: Float,
+)
+
+/**
+ * K11: the Result boxes fade in one track at a time, in the frozen layout order. Every rectangle
+ * here is measured from the shipped Result page (1080×2400): metrics 0.064–0.936 x / 0.447–0.552 y,
+ * note 0.565–0.716 y, buttons 0.738–0.797 y, 修改鱼种 centred on the title row at 0.421 y. They are
+ * the same boxes the real page paints, so the swap at H+440 replaces silhouettes with content
+ * instead of moving anything.
+ */
+private fun DrawScope.drawFormSkeleton(w: Float, h: Float, dp: Float, r: HandoffFormReveal) {
+    val left = w * 0.064f
+    val right = w * 0.938f
+    val span = right - left
+    val gap = w * 0.028f
+    val colW = (span - gap) / 2f
+
+    // 修改鱼种 › — right of the name, on the title row.
+    if (r.edit > 0.01f) {
+        drawRoundRect(
+            color = V32Palette.waterCyan.copy(alpha = 0.30f * r.edit),
+            topLeft = Offset(right - w * 0.235f, h * 0.410f),
+            size = Size(w * 0.235f, h * 0.024f),
+            cornerRadius = CornerRadius(12f * dp),
+        )
+    }
+
+    // 长度 / 重量 — the two columns of the metrics card.
+    if (r.metrics > 0.01f) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.38f * r.metrics),
+            topLeft = Offset(left, h * 0.447f),
+            size = Size(span, h * 0.065f),
+            cornerRadius = CornerRadius(18f * dp),
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.22f * r.metrics),
+            topLeft = Offset(left + w * 0.03f, h * 0.466f),
+            size = Size(colW - w * 0.05f, h * 0.010f),
+            cornerRadius = CornerRadius(4f * dp),
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.22f * r.metrics),
+            topLeft = Offset(left + colW + gap + w * 0.03f, h * 0.466f),
+            size = Size(colW - w * 0.05f, h * 0.010f),
+            cornerRadius = CornerRadius(4f * dp),
+        )
+    }
+
+    // 钓获地点 — the second row of the same card.
+    if (r.location > 0.01f) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.22f * r.location),
+            topLeft = Offset(left + w * 0.03f, h * 0.523f),
+            size = Size(span - w * 0.06f, h * 0.010f),
+            cornerRadius = CornerRadius(4f * dp),
+        )
+    }
+
+    // 鱼获手记 card + its writing area.
+    if (r.note > 0.01f) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.36f * r.note),
+            topLeft = Offset(left, h * 0.565f),
+            size = Size(span, h * 0.151f),
+            cornerRadius = CornerRadius(20f * dp),
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.14f * r.note),
+            topLeft = Offset(left + w * 0.03f, h * 0.605f),
+            size = Size(span - w * 0.06f, h * 0.098f),
+            cornerRadius = CornerRadius(14f * dp),
+        )
+    }
+
+    // 继续记录记忆 / 保存本次鱼获 — equal halves, cyan + gold.
+    if (r.buttons > 0.01f) {
+        drawRoundRect(
+            color = V32Palette.confettiMint.copy(alpha = 0.52f * r.buttons),
+            topLeft = Offset(left, h * 0.738f),
+            size = Size(w * 0.42f, h * 0.059f),
+            cornerRadius = CornerRadius(24f * dp),
+        )
+        drawRoundRect(
+            color = V32Palette.gold.copy(alpha = 0.56f * r.buttons),
+            topLeft = Offset(right - w * 0.42f, h * 0.738f),
+            size = Size(w * 0.42f, h * 0.059f),
+            cornerRadius = CornerRadius(24f * dp),
+        )
+    }
 }
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
