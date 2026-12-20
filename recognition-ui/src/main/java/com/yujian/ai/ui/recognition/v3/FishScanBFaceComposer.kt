@@ -29,6 +29,18 @@ object FishScanBFaceComposer {
 
     fun composeAndBind(context: Context, catchId: String): String? {
         if (catchId.isBlank()) return null
+        // §07: a clipped / unusable body keeps the original photo. Only a body the reveal trusted
+        // may stand alone in the water, so the gate is read from the same integrity receipt.
+        FishRealmRuntime.lastIntegrity?.let { integrity ->
+            if (!integrity.allowsStandaloneBFace) {
+                Log.i(
+                    TAG,
+                    "V32_SCENE_BFACE skip reason=BODY_${integrity.status} " +
+                        "detail=${integrity.reason} catch=$catchId",
+                )
+                return null
+            }
+        }
         val locked = FishRealmRuntime.lastLocked ?: run {
             Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_LOCKED_SCENE catch=$catchId")
             return null

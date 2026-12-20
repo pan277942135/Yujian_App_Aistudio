@@ -23,6 +23,24 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
+/** V1.1 receipts: which water model actually ran, and how many spray pieces were issued. */
+internal object V32WaterReceipt {
+    @Volatile
+    var mode: String = "NONE"
+
+    @Volatile
+    var confettiPieces: Int = 0
+
+    @Volatile
+    var confettiIssued: Boolean = false
+
+    fun reset() {
+        mode = "NONE"
+        confettiPieces = 0
+        confettiIssued = false
+    }
+}
+
 /** V3.2 palette. Named once so the overlay, the shutter and the ink can never drift apart. */
 internal object V32Palette {
     val glassCore = Color(0xFFF4FFFC)
@@ -43,9 +61,9 @@ internal object V32Palette {
 /**
  * The crystal shutter (K02–K08) and its disassembly (K09).
  *
- * One icon for the whole reveal: it breathes with a glass core, two expanding water rings, a
- * rotating refraction band and a gold camera mark; at K09 it comes apart into glass shards that
- * travel along an arc toward the ink centre.
+ * One icon for the whole reveal: it breathes inside a real water surface (refraction, crest, trough
+ * and contact shadow), and at K09 it comes apart into glass shards that travel along an arc toward
+ * the ink centre. The old stroked water rings of V1.0 no longer exist on this path.
  */
 internal fun DrawScope.drawCrystalShutter(
     center: Offset,
@@ -53,23 +71,46 @@ internal fun DrawScope.drawCrystalShutter(
     phase: Float,
     breakProgress: Float,
     inkCenter: Offset,
+    water: WaterRelief.Spec? = null,
+    scene: android.graphics.Bitmap? = null,
+    sceneScaleX: Float = 1f,
+    sceneScaleY: Float = 1f,
+    sceneOffsetX: Float = 0f,
+    sceneOffsetY: Float = 0f,
+    hideGlass: Boolean = false,
 ) {
     if (breakProgress >= 0.999f) return
     val idle = (1f - breakProgress).coerceIn(0f, 1f)
 
-    // Water rings: always running, never restarted by a stage change.
-    for (i in 0 until 2) {
-        val p = ((phase + i * 0.5f) % 1f)
-        val ringR = radius * (1.02f + 0.55f * p)
-        drawCircle(
-            color = V32Palette.waterLight.copy(alpha = (0.30f * (1f - p) * idle)),
-            radius = ringR,
-            center = center,
-            style = Stroke(width = radius * 0.035f, cap = StrokeCap.Round),
+    // V1.1 §3.1: the two flat stroked ellipses are gone. The button now sits in a real water
+    // surface: the local background is refracted, the near crest lifts and the back side drops
+    // into a teal trough. Nothing here restarts per stage, so the water never pulses.
+    var reliefMode = "VECTOR"
+    if (water != null) {
+        val window = water.window(extraShadow = radius * 0.35f)
+        val drawn = WaterRelief.draw(
+            scope = this,
+            spec = water,
+            scene = scene,
+            window = window,
+            sceneScaleX = sceneScaleX,
+            sceneScaleY = sceneScaleY,
+            sceneOffsetX = sceneOffsetX,
+            sceneOffsetY = sceneOffsetY,
         )
+        if (drawn) {
+            reliefMode = "SHADER"
+        } else {
+            drawWaterReliefVector(water, window)
+        }
     }
+    // Contact shadow: the glass displaces the water, so the near side must read darker.
+    drawWaterContactShadow(center = center, radius = radius, alpha = idle)
+    V32WaterReceipt.mode = reliefMode
+    if (phase < 0f) return
 
     // Glass halo.
+    if (!hideGlass) {
     drawCircle(
         brush = Brush.radialGradient(
             listOf(
@@ -119,7 +160,18 @@ internal fun DrawScope.drawCrystalShutter(
             )
         }
         drawCameraGlyph(center, coreR, idle)
+        // V1.1 §3.1 阳光: one warm patch plus one weaker champagne streak inside the ring band,
+        // never a spinning highlight and never a full-screen breath.
+        if (water != null) {
+            drawWaterSunFleck(
+                center = center,
+                radius = radius * 1.5f,
+                activeMs = water.ageMs,
+                alpha = idle * (1f - breakProgress * 2f).coerceIn(0f, 1f),
+            )
+        }
     }
+    } // evidence mode: water + shadow only, no glass and no icon
 
     if (breakProgress > 0f) {
         drawShutterShards(center, radius, breakProgress, inkCenter)
@@ -351,10 +403,10 @@ internal fun DrawScope.drawInkName(
 }
 
 /**
- * K10 celebration: one burst, 16 pieces (mint / water / a little champagne), 350–500ms, kept clear
- * of the glyph band and of the fish eye. Deterministic per species so a re-run looks the same.
+ * Fallback burst used only when the 鳞光 atlas cannot be loaded: keeps a readable celebration
+ * instead of silently showing nothing. The production path is [CatchSpray] (120 pieces).
  */
-internal fun DrawScope.drawConfetti(
+internal fun DrawScope.drawConfettiFallback(
     progress: Float,
     area: Rect,
     glyphBand: Rect,

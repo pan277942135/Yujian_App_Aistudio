@@ -255,6 +255,7 @@ fun FishScanRevealScene(
                 "V32_FISH_INTEGRITY status=${integrity.status} reason=${integrity.reason} " +
                     "bFaceAllowed=${integrity.allowsStandaloneBFace} bounds=${prepared.fishBounds}",
             )
+            FishRealmRuntime.recordIntegrity(integrity)
             onSubjectGeometry(subject)
             controller.onMaskReady(SystemClock.uptimeMillis())
             Log.i(

@@ -17,6 +17,7 @@ import java.io.File
 object FishScanDebugClock {
     const val TAG = "YujianV3Reveal"
     private const val FILE_NAME = "v3_render_time_scale"
+    private const val ICON_OFF_FILE = "v3_water_icon_off"
 
     @Volatile
     private var cached: Float = 0f
@@ -44,5 +45,30 @@ object FishScanDebugClock {
     /** Test seam: forget the memoized value (unit tests only). */
     fun resetForTest() {
         cached = 0f
+        iconOffCached = -1
+    }
+
+    /**
+     * Evidence-only switch (V1.1 §8): with the glass and the icon switched off the water must still
+     * displace the scene underneath, which is how the refraction claim is checked. Debuggable builds
+     * only, file driven, logged once.
+     */
+    @Volatile
+    private var iconOffCached: Int = -1
+
+    fun waterIconHidden(context: Context): Boolean {
+        val hit = iconOffCached
+        if (hit >= 0) return hit == 1
+        var off = false
+        val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable) {
+            runCatching {
+                val file = File(context.getExternalFilesDir(null), ICON_OFF_FILE)
+                if (file.isFile) off = file.readText().trim() == "1"
+            }
+        }
+        iconOffCached = if (off) 1 else 0
+        Log.i(TAG, "V32_WATER_ICON hidden=$off")
+        return off
     }
 }

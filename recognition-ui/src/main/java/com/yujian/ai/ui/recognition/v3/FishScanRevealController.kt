@@ -60,7 +60,7 @@ data class FishScanTimeline(
     val inkFormStartMs: Long = 1980L,
     val inkFormEndMs: Long = 2040L,
     val inkHoldMs: Long = 800L,
-    val confettiMs: Long = 450L,
+    val confettiMs: Long = 750L,
     val resultTransitionMs: Long = 440L,
     /** Single bounce target. K07/K08 must not use a second value anywhere. */
     val scalePeak: Float = 1.06f,
@@ -119,6 +119,8 @@ data class FishScanFrame(
     val confetti: Float = 0f,
     /** 0..1 handoff progress (K11). */
     val transition: Float = 0f,
+    /** ms since the shutter activation (P). Water relief runs on continuous time, never restarts. */
+    val shutterAgeMs: Long = 0L,
     /** True only while this scene owns the single visible name. */
     val nameVisible: Boolean = false,
 ) {
@@ -233,6 +235,10 @@ class FishScanRevealController(
         return (elapsed.toFloat() / timeline.sToOrderBudgetMs.toFloat()).coerceIn(0f, 1f)
     }
 
+    /** Continuous time since the shutter activation, in ms; the water model never restarts. */
+    private fun shutterAge(nowMs: Long): Long =
+        if (t0AtMs < 0L) 0L else render((nowMs - t0AtMs).coerceAtLeast(0L))
+
     fun frame(nowMs: Long): FishScanFrame {
         ensureSchedule()
         val s = sAtMs
@@ -243,6 +249,7 @@ class FishScanRevealController(
                 // The shutter must already be idling while inference runs (K02).
                 shutterPhase = if (t0AtMs < 0L) 0f
                 else ((render((nowMs - t0AtMs).coerceAtLeast(0L)) % 1200L) / 1200f),
+                shutterAgeMs = shutterAge(nowMs),
             )
         }
         // Nothing is painted one frame before S: the photo is simply held.
@@ -251,6 +258,7 @@ class FishScanRevealController(
                 stage = FishScanStage.PHOTO_STABLE,
                 stageProgress = 0f,
                 shutterPhase = ((render((nowMs - t0AtMs).coerceAtLeast(0L)) % 1200L) / 1200f),
+                shutterAgeMs = shutterAge(nowMs),
             )
         }
         val t = render((nowMs - s).coerceAtLeast(0L))
@@ -361,6 +369,7 @@ class FishScanRevealController(
             confetti = confetti,
             transition = transition,
             nameVisible = ink >= 1f && transition < 0.35f,
+            shutterAgeMs = shutterAge(nowMs),
         )
     }
 }

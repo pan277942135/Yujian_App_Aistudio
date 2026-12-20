@@ -52,6 +52,18 @@ object FishRealmRuntime {
     var lastLocked: LockedScene? = null
         private set
 
+    /**
+     * §07: what this attempt's reveal decided about the real body. The B face must obey it — a clipped
+     * or unusable body may never be presented as a standalone fish, it keeps the original photo instead.
+     */
+    @Volatile
+    var lastIntegrity: FishBodyIntegrity? = null
+        private set
+
+    fun recordIntegrity(value: FishBodyIntegrity) {
+        lastIntegrity = value
+    }
+
     @Volatile
     private var catalogCache: FishRealmCatalog? = null
 

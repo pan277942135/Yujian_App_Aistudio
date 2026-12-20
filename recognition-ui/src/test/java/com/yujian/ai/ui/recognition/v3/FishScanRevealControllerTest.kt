@@ -146,9 +146,13 @@ class FishScanRevealControllerTest {
     fun confetti_fires_once_and_is_gone_before_handoff() {
         val c = started()
         val begin = s(c)
-        assertEquals(0f, c.frame(begin + 2_039L).confetti, 0.0001f)
-        assertTrue(c.frame(begin + 2_100L).confetti in 0f..1f)
-        assertEquals(0f, c.frame(begin + 2_600L).confetti, 0.0001f)
+        // V1.1 §6.1: G is the frame where the ink completes (S+2040 here), the pieces launch at
+        // G+0 and the last of 120 leaves by G+750 — still clear before H at S+2840.
+        assertEquals(0f, c.frame(begin + 2_030L).confetti, 0.0001f)
+        // The burst anchors on the first rendered frame at or after ink-complete (S+2040 here).
+        assertTrue(c.frame(begin + 2_040L).confetti in 0f..1f)
+        assertTrue(c.frame(begin + 2_500L).confetti in 0f..1f)
+        assertEquals(0f, c.frame(begin + 2_790L).confetti, 0.0001f)
     }
 
     @Test
