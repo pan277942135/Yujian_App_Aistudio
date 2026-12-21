@@ -17,14 +17,14 @@ import org.junit.Test
  */
 class AquaGlassPhotoPolicyTest {
 
-    private val cardW = 237.6f
+    private val cardW = 265.4f
     private val cardH = cardW / AquaGlassReference.HERO_RATIO
-    private val inset = cardW * 10f / 555f
+    private val inset = 0f
     private val panel = AquaGlassBox(
-        left = cardW * 11f / 555f,
-        top = cardH * 534f / 744f,
-        right = cardW * 545f / 555f,
-        bottom = cardH * 733f / 744f,
+        left = 0f,
+        top = cardH * AquaGlassReference.PANEL_OFFSET_Y_PX / AquaGlassReference.HERO_H_PX,
+        right = cardW,
+        bottom = cardH,
     )
 
     private fun bbox(x1: Float, y1: Float, x2: Float, y2: Float, confidence: Float = 0.9f) =
@@ -70,17 +70,16 @@ class AquaGlassPhotoPolicyTest {
 
     @Test
     fun `9 by 16 fish touching both ends is never force-filled`() {
-        // Box is kept away from the wave panel so this case isolates the retention veto.
-        val decision = decide(1080, 1920, bbox(0.10f, 0.02f, 0.90f, 0.55f))
-        // Coverage may well clear 0.80 (the card is tall), but subject protection still refuses the
-        // window: "high coverage" alone is never permission to cut the fish.
+        // V3.2 card (620x920) is taller, so a fish touching both ends truly spans 0..0.99.
+        val decision = decide(1080, 1920, bbox(0.10f, 0.00f, 0.90f, 0.99f))
+        // Coverage clears 0.80 (the card is tall), but subject safety / panel protection still
+        // refuses the window: "high coverage" alone is never permission to cut or hide the fish.
         assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, decision.mode)
-        // The tall source is rejected either by subject retention or by sub-0.80 fit coverage;
-        // both are legitimate "never force fill" outcomes.
         assertTrue(
             decision.reason,
             decision.reason.contains("SUBJECT_RETENTION_BELOW") ||
-                decision.reason.contains("COVERAGE_BELOW"),
+                decision.reason.contains("COVERAGE_BELOW") ||
+                decision.reason.contains("PANEL_SUBJECT_OCCLUSION"),
         )
         assertTrue(decision.subjectRetention != null)
         // A rejected fill recomposes from the full source, not the rejected fill crop.
@@ -153,9 +152,14 @@ class AquaGlassPhotoPolicyTest {
     @Test
     fun `coverage uses the complete rounded card instead of the media viewport`() {
         val decision = decide(3000, 4000, bbox(0.1f, 0.1f, 0.9f, 0.9f))
-        // Media coverage is higher because it excludes both the frozen inset and rounded corners.
-        assertTrue(decision.coverageMedia > decision.coverageCard)
-        assertTrue(decision.coverageCard > 0.85f)
+        // V3.2 has zero photo inset: roundedCardCoverage divides by the rounded card area
+        // (excluding the 4 corner cut-offs), so a width-fit 3:4 photo measures slightly higher
+        // against the rounded card than against the full rectangular viewport.
+        assertTrue(
+            "coverageCard=${decision.coverageCard} vs coverageMedia=${decision.coverageMedia}",
+            decision.coverageCard > decision.coverageMedia,
+        )
+        assertTrue(decision.coverageCard > 0.88f)
     }
 
     @Test

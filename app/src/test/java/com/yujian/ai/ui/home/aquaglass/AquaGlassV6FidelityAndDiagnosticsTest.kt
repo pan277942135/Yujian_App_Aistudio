@@ -307,6 +307,71 @@ class AquaGlassV6FidelityAndDiagnosticsTest {
             assertEquals("fontScale=$fontScale divider must be vertically centered", statVisualCenter, dividerCenter, 0.5f)
         }
     }
+
+    @Test
+    fun `v3_2 cubic bezier wave matches control points and shader definition`() {
+        val width = 620f
+        // Evaluate P0(-10,0), P1(135,-24), P2(335,35), P3(630,-8) directly at sample t values
+        val p0x = -10f; val p0y = 0f
+        val p1x = 135f; val p1y = -24f
+        val p2x = 335f; val p2y = 35f
+        val p3x = 630f; val p3y = -8f
+        for (i in 1..19) {
+            val t = i / 20f
+            val inv = 1f - t
+            val bx = inv * inv * inv * p0x + 3f * inv * inv * t * p1x + 3f * inv * t * t * p2x + t * t * t * p3x
+            val by = inv * inv * inv * p0y + 3f * inv * inv * t * p1y + 3f * inv * t * t * p2y + t * t * t * p3y
+            if (bx in 0f..width) {
+                val actual = aquaGlassWaveOffsetPx(bx, width)
+                assertEquals("bezier mismatch at x=$bx", by, actual, 0.25f)
+            }
+        }
+        val material = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt").readText()
+        assertTrue("AGSL shader must define waveOffsetBezier", material.contains("float waveOffsetBezier("))
+        assertTrue("AGSL shader must keep exact P1/P2 control points", material.contains("135.0 * s") && material.contains("335.0 * s"))
+    }
+
+    @Test
+    fun `v3_2 timestamp, metric formatting, 4-state panel modes, and no-calendar contract hold`() {
+        assertEquals("12月12日  16:28", formatHomeCardTimestamp("2025-12-12T16:28:00+08:00", null))
+        assertEquals("12月12日", formatHomeCardTimestamp("2025-12-12", null))
+        assertEquals("时间未知", formatHomeCardTimestamp(null, null))
+        assertEquals("时间未知", formatHomeCardTimestamp("invalid", " "))
+
+        assertEquals("<0.01", formatHomeMetric(0.004, 2))
+        assertEquals("<0.1", formatHomeMetric(0.03, 1))
+        assertEquals("12.8", formatHomeMetric(12.80, 2))
+        assertEquals("45", formatHomeMetric(45.0, 1))
+        assertEquals("", formatHomeMetric(0.0, 2))
+        assertEquals("", formatHomeMetric(-2.0, 2))
+
+        val cardW = 265.4f
+        val cardH = cardW / AquaGlassReference.HERO_RATIO
+        val compact = AquaGlassCardGeometryPx.solve(cardW, cardH, 2.75f, 1f, 50, null)
+        val normal = AquaGlassCardGeometryPx.solve(cardW, cardH, 2.75f, 1f, 50, 72)
+        val wrapped = AquaGlassCardGeometryPx.solve(cardW, cardH, 2.75f, 1.8f, 50, 72, extraWrapHeightPx = 110)
+        assertTrue("mode 0 must use compact panel", compact.compactPanel)
+        assertFalse("modes 1..3 must use normal panel", normal.compactPanel)
+        assertTrue("compact panel height < normal panel height", compact.panelHeight < normal.panelHeight)
+        assertTrue("wrapped content must expand panel height", wrapped.panelHeight > normal.panelHeight)
+
+        val hero = File("src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt").readText()
+        assertFalse("V3.2 hero card must not draw calendar icon", hero.contains("aqua_ic_calendar"))
+        assertFalse("V3.2 side cards must not render text", hero.contains("aqua-home-side-title"))
+    }
+
+    @Test
+    fun `v3_2 620x920 photo coverage matches expected aspect ratios`() {
+        val w = 265.4f
+        val h = w / AquaGlassReference.HERO_RATIO
+        val r = w * AquaGlassReference.HERO_CORNER_RADIUS_PX / AquaGlassReference.HERO_W_PX
+        val fit9x16 = roundedCardCoverage(h * 9f / 16f, h, w, h, r)
+        val fit3x4 = roundedCardCoverage(w, w * 4f / 3f, w, h, r)
+        val fit4x3 = roundedCardCoverage(w, w * 3f / 4f, w, h, r)
+        val fit1x1 = roundedCardCoverage(w, w, w, h, r)
+        assertEquals("9:16 coverage", 0.838f, fit9x16, 0.02f)
+        assertEquals("3:4 coverage", 0.902f, fit3x4, 0.02f)
+        assertEquals("4:3 coverage", 0.507f, fit4x3, 0.02f)
+        assertEquals("1:1 coverage", 0.677f, fit1x1, 0.02f)
+    }
 }
-
-

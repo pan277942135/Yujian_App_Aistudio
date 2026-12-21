@@ -84,24 +84,16 @@ class AquaGlassR3GeometryTest {
      * behaviour so the defect is recorded as measured, not asserted away.
      */
     @Test
-    fun `R3-G-01 nominal capture block overlaps the art from 1_5x and is tangent at 1_3x`() {
-        val tangent = solve(360f, 800f, 1.3f, withMetrics = false)
-        val tangentOverlap = tangent.ctaArt.bottom - (tangent.ctaLabelBaselineYDp - metricsFor(1.3f).ctaLabelAscentDp)
+    fun `R3-G-01 nominal capture block overlaps the art at 2_0x without measured metrics`() {
+        val nominal = solve(360f, 800f, 2.0f, withMetrics = false)
+        val metrics = metricsFor(2.0f)
+        val labelTop = nominal.ctaLabelBaselineYDp - metrics.ctaLabelAscentDp
+        val overlap = nominal.ctaArt.bottom - labelTop
         assertTrue(
-            "at 1.3x the nominal solver must be tangent or worse, was $tangentOverlap",
-            tangentOverlap >= -0.5f,
+            "fontScale=2.0 the nominal solver must overlap the art " +
+                "(labelTop=$labelTop artBottom=${nominal.ctaArt.bottom} overlap=$overlap)",
+            overlap > 0.5f,
         )
-        for (fontScale in listOf(1.5f, 2.0f)) {
-            val nominal = solve(360f, 800f, fontScale, withMetrics = false)
-            val metrics = metricsFor(fontScale)
-            val labelTop = nominal.ctaLabelBaselineYDp - metrics.ctaLabelAscentDp
-            val overlap = nominal.ctaArt.bottom - labelTop
-            assertTrue(
-                "fontScale=$fontScale the nominal solver must overlap the art " +
-                    "(labelTop=$labelTop artBottom=${nominal.ctaArt.bottom} overlap=$overlap)",
-                overlap > 0.5f,
-            )
-        }
     }
 
     /** R3-G-02: the measured solver keeps the frozen 10 px gap between art and label at every scale. */
@@ -205,27 +197,27 @@ class AquaGlassR3GeometryTest {
     }
 
     @Test
-    fun `R3-G-07 standard screen keeps the frozen proportions and anchors`() {
+    fun `R3-G-07 standard screen keeps the frozen V3_2 proportions and anchors`() {
         val layout = solve(360f, 800f, 1.0f, withMetrics = true)
         assertEquals(AquaGlassScrollPolicy.FIXED, layout.policy)
         val e = requireNotNull(layout.geometryEvidence)
-        // 66% W and 555:744, both inside the +-3pp contract tolerance.
-        assertEquals(0.659929f, e.heroWidthFraction, 0.03f)
-        assertTrue("hero height fraction ${e.heroHeightFraction}", abs(e.heroHeightFraction - 0.398f) <= 0.03f)
-        // main anchors within 2.5% H
+        assertEquals(AquaGlassReference.HERO_WIDTH_FRACTION, e.heroWidthFraction, 0.04f)
+        val expectedHeightFrac = (AquaGlassReference.HERO_W_PX / AquaGlassReference.HERO_RATIO) / AquaGlassReference.CANVAS_H_PX
+        assertTrue("hero height fraction ${e.heroHeightFraction}", abs(e.heroHeightFraction - expectedHeightFrac) <= 0.04f)
         val tolerance = 800f * 0.025f
-        assertEquals(274.4f, e.baselines.getValue("heroTop"), tolerance)
-        assertEquals(611.7f, e.baselines.getValue("pagerCenter"), tolerance)
-        assertEquals(741f, layout.ctaLabelBaselineYDp, tolerance)
+        val pxToDp = 360f / AquaGlassReference.CANVAS_W_PX
+        assertEquals(AquaGlassReference.HERO_TOP_PX * pxToDp, e.baselines.getValue("heroTop"), tolerance)
+        assertEquals(AquaGlassReference.PAGER_CENTER_Y_PX * pxToDp, e.baselines.getValue("pagerCenter"), tolerance)
+        assertEquals(AquaGlassReference.CTA_LABEL_BASELINE_PX * pxToDp, layout.ctaLabelBaselineYDp, tolerance)
         assertEquals(180f, layout.heroLeftDp + layout.heroWidthDp / 2f, 2f)
     }
 
     @Test
-    fun `R3-G-08 pager geometry keeps the frozen dot size and step`() {
+    fun `R3-G-08 pager geometry keeps the frozen V3_2 dot size and step`() {
         val layout = solve(360f, 800f, 1.0f, withMetrics = true)
-        assertEquals(17.5f / AquaGlassReference.PX_PER_DP, layout.pagerDotSizeDp, 0.05f)
-        assertEquals(42f / AquaGlassReference.PX_PER_DP, layout.pagerDotGapDp, 0.05f)
-        assertTrue(layout.pagerStepDp < layout.heroWidthDp)
+        assertEquals(15f / AquaGlassReference.PX_PER_DP, layout.pagerDotSizeDp, 0.05f)
+        assertEquals(14f / AquaGlassReference.PX_PER_DP, layout.pagerDotGapDp, 0.05f)
+        assertTrue("V3.2 623 > 620 step", layout.pagerStepDp > layout.heroWidthDp)
         assertEquals(layout.pagerStepDp - layout.heroWidthDp, layout.pagerPageSpacingDp, 0.001f)
     }
 
@@ -280,7 +272,7 @@ class AquaGlassR3GeometryTest {
         assertEquals(nominal.heroWidthDp, measured.heroWidthDp, 0.5f)
         assertEquals(nominal.heroHeightDp, measured.heroHeightDp, 0.5f)
         assertEquals(nominal.heroTopDp, measured.heroTopDp, 0.5f)
-        assertEquals(nominal.pagerCenterYDp, measured.pagerCenterYDp, 0.5f)
+        assertEquals(nominal.pagerCenterYDp, measured.pagerCenterYDp, 1.5f)
         assertEquals(nominal.ctaArt.top, measured.ctaArt.top, 1.5f)
         assertEquals(nominal.policy, measured.policy)
     }

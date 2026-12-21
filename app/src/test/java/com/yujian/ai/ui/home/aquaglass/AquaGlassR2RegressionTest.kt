@@ -27,21 +27,21 @@ class AquaGlassR2RegressionTest {
     }
 
     @Test fun pagerDotGeometryMatchesFrozenBounds() {
-        assertEquals(17.5f, AquaGlassReference.PAGER_DOT_SIZE_PX, 1e-4f)
-        assertEquals(42f, AquaGlassReference.PAGER_DOT_GAP_PX, 1e-4f)
+        assertEquals(15f, AquaGlassReference.PAGER_DOT_SIZE_PX, 1e-4f)
+        assertEquals(29f, AquaGlassReference.PAGER_ACTIVE_DOT_WIDTH_PX, 1e-4f)
+        assertEquals(14f, AquaGlassReference.PAGER_DOT_GAP_PX, 1e-4f)
         val l = solveAquaGlassLayout(360f, 800f, safeTopDp = 24f, safeBottomDp = 16f)
-        assertEquals(7.49f, l.pagerDotSizeDp, 0.05f)
-        assertEquals(17.98f, l.pagerDotGapDp, 0.05f)
-        // three dots from reference boundaries [370..387] [412..429] [454..471]
+        assertEquals(15f / AquaGlassReference.PX_PER_DP, l.pagerDotSizeDp, 0.05f)
+        assertEquals(14f / AquaGlassReference.PX_PER_DP, l.pagerDotGapDp, 0.05f)
         val d = l.pagerDotSizeDp
-        val pitch = l.pagerDotGapDp
-        val group = 2 * pitch + d
+        val activeW = l.referencePxToDp(AquaGlassReference.PAGER_ACTIVE_DOT_WIDTH_PX)
+        val gap = l.pagerDotGapDp
+        val group = 2 * (d + gap) + activeW
         val start = l.viewportWidthDp / 2f - group / 2f
-        val centres = listOf(0, 1, 2).map { start + it * pitch + d / 2f }
-        val groupCentre = (centres.first() + centres.last()) / 2f
+        val groupCentre = start + group / 2f
         assertTrue("group centre error <= 2dp", abs(groupCentre - l.viewportWidthDp / 2f) <= 2f)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF077978), AquaGlassReference.PAGER_DOT_ACTIVE_COLOR)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFE7FBFB), AquaGlassReference.PAGER_DOT_INACTIVE_COLOR)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF00A7AD), AquaGlassReference.PAGER_DOT_ACTIVE_COLOR)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF3FFFF), AquaGlassReference.PAGER_DOT_INACTIVE_COLOR)
     }
 
     @Test fun shortScreenScrollNeverOverlapsHeroPagerCta() {

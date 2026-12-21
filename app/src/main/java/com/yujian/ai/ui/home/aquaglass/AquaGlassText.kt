@@ -59,12 +59,12 @@ internal object AquaGlassType {
     val statLabel = style(AquaGlassReference.STAT_LABEL_SP, FontWeight.Normal, AquaGlassReference.STAT_LABEL_COLOR)
     val albumTitle = style(AquaGlassReference.ALBUM_TITLE_SP, FontWeight.Bold, AquaGlassReference.ALBUM_TITLE_COLOR)
     val albumAll = style(AquaGlassReference.ALBUM_ALL_SP, FontWeight.Normal, AquaGlassReference.ALBUM_ALL_COLOR)
-    val heroTitle = style(15.4f, FontWeight.Bold, AquaGlassReference.HERO_TITLE_COLOR)
+    val heroTitle = style(AquaGlassReference.HERO_TITLE_SP, FontWeight.Bold, AquaGlassReference.HERO_TITLE_COLOR)
     val heroMetric = style(AquaGlassReference.HERO_WEIGHT_SP, FontWeight.Bold, AquaGlassReference.HERO_METRIC_COLOR)
-    val heroUnit = style(16f, FontWeight.Bold, AquaGlassReference.HERO_METRIC_COLOR)
+    val heroUnit = style(AquaGlassReference.HERO_UNIT_SP, FontWeight.Medium, AquaGlassReference.HERO_METRIC_COLOR)
     val heroSecondary = style(AquaGlassReference.HERO_SECONDARY_SP, FontWeight.Normal, AquaGlassReference.HERO_SECONDARY_COLOR)
-    val heroLocation = style(11f, FontWeight.Normal, AquaGlassReference.HERO_LOCATION_COLOR)
-    val ctaLabel = style(AquaGlassReference.CTA_LABEL_SP, FontWeight.Bold, AquaGlassReference.CTA_LABEL_COLOR)
+    val heroLocation = style(AquaGlassReference.HERO_LOCATION_SP, FontWeight.Medium, AquaGlassReference.HERO_LOCATION_COLOR)
+    val ctaLabel = style(AquaGlassReference.CTA_LABEL_SP, FontWeight.SemiBold, AquaGlassReference.CTA_LABEL_COLOR)
 }
 
 /**

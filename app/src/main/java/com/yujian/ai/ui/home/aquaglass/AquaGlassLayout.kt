@@ -4,13 +4,14 @@ import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 /**
- * KF00 Aqua Glass V2.2 responsive layout solver — the single production layout decision.
+ * KF00 Aqua Glass V3.2 responsive layout solver — the single production layout decision.
  *
- * Rules inherited from `01_GEOMETRY/Responsive.md`:
- *  - reference values are proportions, never absolute device pixels;
+ * Rules:
+ *  - reference values are proportions of the 841 x 1870 canvas, never absolute device pixels;
  *  - the header keeps its rhythm and is pushed below the real status inset when needed;
- *  - the hero card keeps the frozen 555:744 aspect (it may only shrink uniformly);
- *  - the capture entry is bottom-anchored, then the hero absorbs the remaining space;
+ *  - the hero card keeps the frozen 620:920 aspect (it may only shrink uniformly);
+ *  - the capture entry is bottom-anchored (never pushed down by header safeTop), then the hero
+ *    absorbs the remaining space;
  *  - when content genuinely cannot fit (tiny screen / large font scale) the page switches to
  *    exactly one `SCROLL` policy instead of shrinking fonts or dropping the CTA.
  *
@@ -35,7 +36,7 @@ internal data class AquaGlassLayout(
     val viewportHeightDp: Float,
     val safeTopDp: Float,
     val safeBottomDp: Float,
-    /** Reference scale = viewport width / 360 dp. */
+    /** Reference scale = viewport width / 360 dp (constrained on tablets/landscape). */
     val scale: Float,
     val brandWordmark: AquaGlassBox,
     val brandStroke: AquaGlassBox,
@@ -69,7 +70,7 @@ internal data class AquaGlassLayout(
     val pagerCenterYDp: Float,
     val pagerDotSizeDp: Float,
     val pagerDotGapDp: Float,
-    /** Center-to-center distance between two pages (may be smaller than the card width). */
+    /** Center-to-center distance between two pages. */
     val pagerStepDp: Float,
     val ctaArt: AquaGlassBox,
     val ctaOpticalDp: Float,
@@ -123,11 +124,6 @@ internal data class AquaGlassTextMetrics(
 
 /**
  * R3-02 evidence record: the real bounds the solver produced plus the single geometry version.
- *
- * Nothing here is estimated. `bounds`/`baselines` are the solved production coordinates,
- * `horizontalOverflowDp`/`horizontalOverflowDp` are real shortfalls against the frozen minimum gaps,
- * and [geometryVersion] is the SHA-256 of the exact input tuple, so evidence files can prove two
- * measurements came from the same layout or not.
  */
 internal data class AquaGlassGeometryEvidence(
     val geometryVersion: String,
@@ -159,7 +155,7 @@ private const val REFERENCE_WIDTH_DP = AquaGlassReference.REFERENCE_WIDTH_DP
 private const val PX_PER_DP = AquaGlassReference.PX_PER_DP
 
 /** Minimum hero scale before the page prefers scrolling over shrinking the card further. */
-private const val MIN_HERO_SCALE = 0.82f
+private const val MIN_HERO_SCALE = 0.80f
 /** Shortfall tolerated before the card is scaled at all: 1.5% is inside the +-3pp tolerance. */
 private const val HERO_FIT_EPSILON = 0.985f
 /** Font scales at or above this value always scroll: content completeness beats fitting. */
@@ -168,7 +164,7 @@ private const val SCROLL_FONT_SCALE = 1.6f
 private const val BOTTOM_BREATHING_DP = 6f
 /**
  * R3-02 hard separations. The contract forbids any negative gap: the card may not reach the pager,
- * the pager may not reach the capture button. 2 dp is the frozen picture spacing.
+ * the pager may not reach the capture button. 2 dp is the minimum safe spacing.
  */
 internal const val HERO_PAGER_MIN_GAP_DP = 2f
 internal const val PAGER_CTA_MIN_GAP_DP = 2f
@@ -176,8 +172,9 @@ internal const val ALBUM_HERO_MIN_GAP_DP = 2f
 internal const val STAT_BRAND_MIN_GAP_DP = 2f
 /** In SCROLL mode the card may shrink this far to keep the two hard separations positive. */
 private const val MIN_SCROLL_HERO_SCALE = 0.55f
-/** Frozen gap between the capture art bottom (1690 ref px) and the label top (1700 ref px). */
-private const val CTA_ART_TO_LABEL_GAP_PX = 10f
+/** Frozen V3.2 gap between the capture art bottom (1731 ref px) and the label top (1749 ref px). */
+private const val CTA_ART_TO_LABEL_GAP_PX = AquaGlassReference.CTA_LABEL_TOP_PX - (AquaGlassReference.CTA_ART_TOP_PX + AquaGlassReference.CTA_ART_H_PX)
+
 
 
 internal fun solveAquaGlassLayout(
@@ -241,32 +238,36 @@ internal fun solveAquaGlassLayout(
     val strokeW = px(AquaGlassReference.BRAND_STROKE_W_PX)
     val strokeH = px(AquaGlassReference.BRAND_STROKE_H_PX)
     val wordmark = AquaGlassBox(brandLeft, brandTop, brandLeft + wordmarkW, brandTop + wordmarkH)
-    // Brand anchor offsets are unified: wordmark +(5,0), stroke +(0,69) in reference px.
+    // Brand anchor offsets are unified in V3.2: wordmark left=48, stroke left=43 (-5px), top +69px.
+    val strokeLeftOffset = px(AquaGlassReference.BRAND_WORDMARK_LEFT_PX - AquaGlassReference.BRAND_STROKE_LEFT_PX)
+    val strokeTopOffset = px(AquaGlassReference.BRAND_STROKE_TOP_PX - AquaGlassReference.BRAND_WORDMARK_TOP_PX)
     val stroke = AquaGlassBox(
-        left = brandLeft - px(5f),
-        top = brandTop + px(AquaGlassReference.BRAND_STROKE_TOP_PX - AquaGlassReference.BRAND_WORDMARK_TOP_PX),
-        right = brandLeft - px(5f) + strokeW,
-        bottom = brandTop + px(AquaGlassReference.BRAND_STROKE_TOP_PX - AquaGlassReference.BRAND_WORDMARK_TOP_PX) + strokeH,
+        left = brandLeft - strokeLeftOffset,
+        top = brandTop + strokeTopOffset,
+        right = brandLeft - strokeLeftOffset + strokeW,
+        bottom = brandTop + strokeTopOffset + strokeH,
     )
     val avatarSize = px(AquaGlassReference.AVATAR_SIZE_PX)
-    val avatarRight = viewportWidthDp - maxOf(px(AquaGlassReference.CANVAS_W_PX - 792f), hInset + 8f)
+    val avatarRightRef = AquaGlassReference.AVATAR_LEFT_PX + AquaGlassReference.AVATAR_SIZE_PX
+    val avatarRight = viewportWidthDp - maxOf(px(AquaGlassReference.CANVAS_W_PX - avatarRightRef), hInset + 8f)
     val avatarTop = brandTop + px(AquaGlassReference.AVATAR_TOP_PX - AquaGlassReference.BRAND_WORDMARK_TOP_PX)
     val avatar = AquaGlassBox(avatarRight - avatarSize, avatarTop, avatarRight, avatarTop + avatarSize)
 
     // ---- statistics ---------------------------------------------------------
     val statNumberBaseline = px(AquaGlassReference.STAT_NUMBER_BASELINE_PX) + dy
     val statLabelAscent = metrics?.statLabelAscentDp
-        ?: px(AquaGlassReference.STAT_LABEL_BASELINE_PX - 425f)
+        ?: px(AquaGlassReference.STAT_LABEL_BASELINE_PX - 302f)
     // Preserve exact 1.0x master spacing while preventing overlap at 1.5x-2.0x font scales.
     val statLabelBaseline = maxOf(
         px(AquaGlassReference.STAT_LABEL_BASELINE_PX) + dy,
         statNumberBaseline + statNumberDescent + statLabelAscent + 1.5f,
     )
-    val statCenters = listOf(0.2081f, 0.5f, 0.7943f).map { it * viewportWidthDp }
+    val statCenters = AquaGlassReference.STAT_CENTERS_PX.map { it / AquaGlassReference.CANVAS_W_PX * viewportWidthDp }
     val statVisualTop = statNumberBaseline - statNumberAscent
     val statVisualBottom = statLabelBaseline + statLabelDescent
     val statVisualCenterY = (statVisualTop + statVisualBottom) / 2f
-    val dividerHalfHeight = maxOf(px(27f), (statVisualBottom - statVisualTop) * 0.34f)
+    val nominalDividerHalf = px((AquaGlassReference.STAT_DIVIDER_BOTTOM_PX - AquaGlassReference.STAT_DIVIDER_TOP_PX) * 0.5f)
+    val dividerHalfHeight = maxOf(nominalDividerHalf, (statVisualBottom - statVisualTop) * 0.34f)
     val dividerTop = statVisualCenterY - dividerHalfHeight
     val dividerBottom = statVisualCenterY + dividerHalfHeight
 
@@ -279,13 +280,11 @@ internal fun solveAquaGlassLayout(
         rawAlbumBaseline - albumTitleAscent,
     )
     // Shift the album row down only when enlarged statistics actually encroach on its top edge.
-    val albumRowShift = (statVisualBottom + 10f - rawAlbumTop).coerceAtLeast(0f)
+    val albumRowShift = (statVisualBottom + 8f - rawAlbumTop).coerceAtLeast(0f)
     val albumBaseline = rawAlbumBaseline + albumRowShift
-    val albumLeft = maxOf(px(55f), hInset + 8f)
+    val albumLeft = maxOf(px(AquaGlassReference.ALBUM_LEFT_PX), hInset + 8f)
     val albumRight = viewportWidthDp - maxOf(px(AquaGlassReference.CANVAS_W_PX - AquaGlassReference.ALL_ENTRY_RIGHT_PX), hInset + 8f)
     val allBaseline = px(AquaGlassReference.ALL_ENTRY_BASELINE_PX) + dy + albumRowShift
-    // R3-02: the row box is the real union of both texts, never the frozen 592 px hairline, so the
-    // album title and the "全部" entry can never be clipped by (or bleed into) the hero card.
     val albumRowTop = minOf(
         px(AquaGlassReference.ALBUM_TITLE_TOP_PX) + dy + albumRowShift,
         albumBaseline - albumTitleAscent,
@@ -296,58 +295,53 @@ internal fun solveAquaGlassLayout(
         allBaseline + allEntryDescent,
     )
 
-    // ---- bottom-anchored chrome --------------------------------------------
+    // ---- bottom-anchored chrome (never shifted downward by header safeTop) ---
     val bottomLimit = viewportHeightDp - safeBottom - BOTTOM_BREATHING_DP
     val artH = px(AquaGlassReference.CTA_ART_H_PX)
     val artW = px(AquaGlassReference.CTA_ART_W_PX)
-    // R3-02: capture block = art + frozen 10 px gap + the *measured* label ascent/descent. With
-    // nominal metrics this equals px(270) exactly, so every pre-R3 call site is unchanged.
     val labelToArtBottom = artH + px(CTA_ART_TO_LABEL_GAP_PX) + ctaLabelAscent + ctaLabelDescent
     val ctaCenterX = viewportWidthDp / 2f
     val ctaOptical = px(AquaGlassReference.CTA_OPTICAL_W_PX)
-    val rawCtaBottom = px(AquaGlassReference.CTA_LABEL_BASELINE_PX) + dy + ctaLabelDescent
-    val ctaBottomClamped = rawCtaBottom > bottomLimit + 0.5f
-    // R3-02: the hero may never intrude into the album row it sits under.
+    val rawCtaBottom = px(AquaGlassReference.CTA_LABEL_BASELINE_PX) + ctaLabelDescent
     val heroTop = maxOf(
         px(AquaGlassReference.HERO_TOP_PX) + dy,
         albumRowBottom + ALBUM_HERO_MIN_GAP_DP,
     )
     val pagerToCtaGap = px(AquaGlassReference.CTA_ART_TOP_PX - AquaGlassReference.PAGER_CENTER_Y_PX)
-    val heroToPagerGap = px(AquaGlassReference.PAGER_CENTER_Y_PX - 1385f)
+    val heroBottomRef = AquaGlassReference.HERO_TOP_PX + AquaGlassReference.HERO_H_PX
+    val heroToPagerGap = px(AquaGlassReference.PAGER_CENTER_Y_PX - heroBottomRef)
     val nominalHeroW = px(AquaGlassReference.HERO_W_PX)
     val nominalHeroH = nominalHeroW / AquaGlassReference.HERO_RATIO
+    val nominalOutsetDp = px(AquaGlassReference.HERO_FRAME_OUTSET_PX)
+    val maxHorizontalHeroW = (viewportWidthDp - 2f * (hInset + 8f + nominalOutsetDp)).coerceAtLeast(1f)
+    val widthFitScale = (maxHorizontalHeroW / nominalHeroW).coerceAtMost(1f)
 
-    // First pass: the fixed (viewport-anchored) arrangement decides whether SCROLL is needed.
+    // First pass: check whether the card fits comfortably above bottom-anchored CTA.
     fun solveHero(clamped: Boolean): Pair<Float, Boolean> {
         val ctaB = if (clamped) minOf(rawCtaBottom, bottomLimit) else rawCtaBottom
         val ctaT = ctaB - labelToArtBottom
         val pC = ctaT - pagerToCtaGap
-        val limit = pC - heroToPagerGap - 2f
+        val limit = pC - heroToPagerGap - HERO_PAGER_MIN_GAP_DP
         val avail = (limit - heroTop).coerceAtLeast(0f)
-        val rawScale = if (nominalHeroH <= 0f) 1f else avail / nominalHeroH
+        val rawScale = minOf(if (nominalHeroH <= 0f) 1f else avail / nominalHeroH, widthFitScale)
         val solvedHeroW = inheritedHeroWidthDp
             ?.takeIf { it.isFinite() && it > 0f }
-            ?.coerceAtMost(viewportWidthDp)
-        val scale = when {
+            ?.coerceAtMost(maxHorizontalHeroW)
+        val fitScale = when {
             solvedHeroW != null -> (solvedHeroW / nominalHeroW).coerceIn(0.5f, 1.2f)
-            rawScale >= HERO_FIT_EPSILON -> 1f
+            rawScale >= HERO_FIT_EPSILON -> minOf(1f, widthFitScale)
             rawScale >= MIN_HERO_SCALE -> rawScale
-            else -> 1f
+            else -> rawScale.coerceAtLeast(0f)
         }
-        val overflows = solvedHeroW != null && heroTop + nominalHeroH * scale > limit + 0.5f
-        return scale to (overflows || rawScale < HERO_FIT_EPSILON)
+        val overflows = (solvedHeroW != null && heroTop + nominalHeroH * fitScale > limit + 0.5f) ||
+            (solvedHeroW == null && rawScale < MIN_HERO_SCALE)
+        return fitScale to overflows
     }
     val firstPass = solveHero(clamped = true)
-    val inheritedFits = inheritedHeroWidthDp != null &&
-        heroTop + nominalHeroH * firstPass.first <= bottomLimit + pagerToCtaGap + heroToPagerGap + 0.5f
     val scrollRequired = inheritedScrollRequired ||
         fontScale >= SCROLL_FONT_SCALE ||
-        ctaBottomClamped ||
         firstPass.second
-    // SCROLL: content coordinates top-down — hero bottom -> gap -> pager -> gap -> CTA. The CTA is
-    // never pinned to the viewport bottom in this mode (R2-08). On genuinely extra-tall FIXED
-    // screens (e.g. tablets or 21:9 aspect), softly settle CTA toward bottom safe zone and center
-    // the hero card vertically inside the freed vertical slack.
+    // Extra-tall FIXED screens softly settle CTA toward bottom safe zone and center hero.
     val surplusDp = (bottomLimit - rawCtaBottom).coerceAtLeast(0f)
     val tallSurplusLift = if (!scrollRequired && surplusDp > 36f) {
         (surplusDp * 0.35f).coerceAtMost(48f)
@@ -362,21 +356,18 @@ internal fun solveAquaGlassLayout(
         bottom = ctaTop + artH,
     )
     val pagerCenter = ctaTop - pagerToCtaGap
-    val heroBottomLimit = pagerCenter - heroToPagerGap - 2f
+    val heroBottomLimit = pagerCenter - heroToPagerGap - HERO_PAGER_MIN_GAP_DP
     val availableHeroH = (heroBottomLimit - heroTop).coerceAtLeast(0f)
     val solvedHeroW = inheritedHeroWidthDp
         ?.takeIf { it.isFinite() && it > 0f }
-        ?.coerceAtMost(viewportWidthDp)
-    val rawHeroScale = if (nominalHeroH <= 0f) 1f else availableHeroH / nominalHeroH
+        ?.coerceAtMost(maxHorizontalHeroW)
+    val rawHeroScale = minOf(if (nominalHeroH <= 0f) 1f else availableHeroH / nominalHeroH, widthFitScale)
     val heroScale = when {
         solvedHeroW != null -> (solvedHeroW / nominalHeroW).coerceIn(0.5f, 1.2f)
-        // R3-02: once the page scrolls, content completeness wins over the proportion target. The
-        // card is then sized to the exact remaining height so the card/pager separation stays
-        // positive even on a 320x480 dp screen, instead of snapping back to 1.0 and overflowing.
-        scrollRequired -> rawHeroScale.coerceIn(MIN_SCROLL_HERO_SCALE, 1f)
-        rawHeroScale >= HERO_FIT_EPSILON -> 1f
+        scrollRequired -> rawHeroScale.coerceIn(MIN_SCROLL_HERO_SCALE, widthFitScale)
+        rawHeroScale >= HERO_FIT_EPSILON -> minOf(1f, widthFitScale)
         rawHeroScale >= MIN_HERO_SCALE -> rawHeroScale
-        else -> 1f
+        else -> rawHeroScale.coerceIn(MIN_SCROLL_HERO_SCALE, 1f)
     }
     val heroW = nominalHeroW * heroScale
     val heroH = nominalHeroH * heroScale
@@ -389,19 +380,17 @@ internal fun solveAquaGlassLayout(
 
     val panelW = heroW * AquaGlassReference.PANEL_W_PX / AquaGlassReference.HERO_W_PX
     val panelH = heroH * AquaGlassReference.PANEL_H_PX / AquaGlassReference.HERO_H_PX
-    val panelOffsetX = heroW * AquaGlassReference.PANEL_OFFSET_X_PX / AquaGlassReference.HERO_W_PX
-    val panelOffsetY = heroH * AquaGlassReference.PANEL_OFFSET_Y_PX / AquaGlassReference.HERO_H_PX
+    val panelOffsetX = 0f
+    val panelOffsetY = heroH - panelH
     val panelTextLeft = panelW * AquaGlassReference.PANEL_TEXT_LEFT_PX / AquaGlassReference.PANEL_W_PX
     val panelTextTop = panelH * AquaGlassReference.PANEL_TEXT_TOP_PX / AquaGlassReference.PANEL_H_PX
     val panelTextRight = panelW * AquaGlassReference.PANEL_TEXT_RIGHT_PX / AquaGlassReference.PANEL_W_PX
     val panelTextBottom = panelH * AquaGlassReference.PANEL_TEXT_BOTTOM_PX / AquaGlassReference.PANEL_H_PX
 
-    val pagerStep = viewportWidthDp * 0.327586f + 0.42f * heroW
+    val pagerStep = heroW * (AquaGlassReference.SIDE_CENTER_STEP_PX / AquaGlassReference.HERO_W_PX)
 
-    // SCROLL must expose the *whole* content: the height is the lowest real element, not the
-    // clamped CTA bottom (that clamp is exactly why the button could sit outside the scroll range).
     val contentHeight = if (scrollRequired) {
-        maxOf(ctaBottom + safeBottom + BOTTOM_BREATHING_DP, resolvedHeroTop + nominalHeroH * heroScale) + 0f
+        maxOf(ctaBottom + safeBottom + BOTTOM_BREATHING_DP, resolvedHeroTop + nominalHeroH * heroScale)
     } else {
         viewportHeightDp
     }
@@ -597,14 +586,9 @@ internal fun aquaGlassGeometryVersion(
     return digest.take(8).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
-/** Media viewport of the hero photo inside the card (card-local, dp). */
-internal fun AquaGlassLayout.heroPhotoViewportDp(): AquaGlassBox {
-    val inset = heroPhotoInsetDp
-    // Photo window from the master: y 652..1193 inside a card at 641..1385.
-    val photoTop = heroHeightDp * (652f - AquaGlassReference.HERO_TOP_PX) / AquaGlassReference.HERO_H_PX
-    val photoBottom = heroHeightDp * (1193f - AquaGlassReference.HERO_TOP_PX) / AquaGlassReference.HERO_H_PX
-    return AquaGlassBox(inset, photoTop, heroWidthDp - inset, photoBottom)
-}
+/** Media viewport of the hero photo inside the card (card-local, dp): full 620x920 bleed in V3.2. */
+internal fun AquaGlassLayout.heroPhotoViewportDp(): AquaGlassBox =
+    AquaGlassBox(0f, 0f, heroWidthDp, heroHeightDp)
 
 /** Wave panel rect in card-local dp. */
 internal fun AquaGlassLayout.panelRectDp(): AquaGlassBox =
