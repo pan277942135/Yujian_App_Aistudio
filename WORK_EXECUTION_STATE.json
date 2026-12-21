@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "R1_FIX3_MERGED_VALIDATING",
   "status": "VALIDATING",
-  "source_sha": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
-  "checkpoint_updated_at": "2026-12-21T02:24:02+00:00",
+  "source_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
+  "checkpoint_updated_at": "2026-12-21T02:52:52+00:00",
   "next_action": "Recognition continues on main. Complete startup GPU preload and reuse, real four-fish first frame, Glyph 82, waterlight and gold return receipts, Result handoff, 26KF export and six-second device validation. UI only on ui/kf00-fix3-aqua-v6 for home cards and Aqua V6 background. Final CI and Huawei acceptance pending.",
   "dependencies": [],
   "blockers": [
@@ -26,7 +26,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+    "exact_head": "ea1ef6571ee82bb59e1086a0abe232a172924430",
     "status": "VALIDATING",
     "stage": "R1_FIX3_MERGED_VALIDATING"
   },
@@ -3706,18 +3706,19 @@
     ]
   },
   "control_plane_revalidation": {
-    "previous_source_sha": "56437dea7121207ce91c7e5469484f20d4aa1d1a",
-    "source_main_sha": "f6fafec9a0ca7070413e6e37a01bd13a418362b3",
+    "previous_source_sha": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+    "source_main_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
     "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
-    "reason": "Reconcile stale provenance and register PR #11 scope. Existing Work status and blockers remain unchanged.",
-    "observed_main_android_ci": {
-      "run_id": 50711326519,
-      "conclusion": "failure",
-      "note": "Build, unit tests, AndroidTest compilation and lint steps succeeded; artifact staging skipped. No release or device PASS claimed."
-    },
+    "reason": "Revalidate source provenance after the Aqua Glass V3.2 layout and card geometry update. Existing Work status and blockers preserved.",
     "observed_main_control_plane_ci": {
-      "run_id": 50711326615,
-      "conclusion": "failure"
+      "run_id": 50715422071,
+      "conclusion": "failure",
+      "reason": "Stale source pointer after product update"
+    },
+    "observed_main_android_ci": {
+      "run_id": 50715422117,
+      "conclusion": "in_progress_at_checkpoint",
+      "note": "No final build or device PASS claimed."
     }
   }
 }
