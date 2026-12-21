@@ -79,6 +79,11 @@ fun FishScanRevealScene(
     // The one fish-realm scene this attempt locked (V3.2 R2 §05). Null = conservative photo path.
     var sceneLocked by remember { mutableStateOf<FishRealmRuntime.LockedScene?>(null) }
     var inkTypeface by remember { mutableStateOf<Typeface?>(null) }
+    var shutterImage by remember { mutableStateOf<ImageBitmap?>(null) }
+    var inkAsset by remember(selected?.imageId) { mutableStateOf<InkRankAsset?>(null) }
+    var shardSamples by remember(selected?.imageId) { mutableStateOf<List<ShutterParticleSample>>(emptyList()) }
+    var waveFlecks by remember(selected?.imageId) { mutableStateOf<List<WaveFleck>>(emptyList()) }
+    var celebrationTier by remember(selected?.imageId) { mutableStateOf(FishScanCelebrationTier.NORMAL) }
 
     androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
         if (selected == null) return@LaunchedEffect
@@ -89,8 +94,6 @@ fun FishScanRevealScene(
         val attemptKey = recognitionAttemptId?.takeIf(String::isNotBlank) ?: "image:${selected.imageId}"
         var sceneReadyAtMs = -1L
         launch {
-            // K02: pick and decode one scene in the background while the photo is still frozen.
-            // The lock is attempt-scoped, so later frames, flips and the save path reuse it.
             val locked = FishRealmRuntime.lockForAttempt(appContext, attemptKey, SystemClock.uptimeMillis())
             if (locked != null) {
                 sceneLocked = locked
@@ -102,14 +105,16 @@ fun FishScanRevealScene(
                         "readyAt=${sceneReadyAtMs - effectStartedAt}ms crop=${FishRealmRuntime.cropReceipt(locked)}",
                 )
             } else {
-                // No valid scene: keep the real photo path, never a flat colour. The app's own
-                // lake-glass plate is only a last-resort backdrop, still a real decoded asset.
                 environment = FishScanEnvironmentPlate.load(appContext)
                 Log.i(V3_TAG, "V32_SCENE_UNAVAILABLE attempt=$attemptKey path=PHOTO_CONSERVATIVE")
             }
         }
         launch {
-            inkTypeface = withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
+            val face = withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
+            inkTypeface = face
+            val loadedShutter = withContext(Dispatchers.IO) { SharedShutterAsset.load(appContext) }
+            shutterImage = loadedShutter
+            shardSamples = withContext(Dispatchers.Default) { SharedShutterAsset.samples(null, 264) }
         }
         // A new attempt must not inherit the previous attempt's Result hero frame.
         FishScanResultHandoff.clear()
@@ -244,6 +249,30 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             assets = prepared
+            // Prepare R4 off-main-thread assets: InkRank BFS map, 264 paired shutter samples, wave flecks.
+            val activeFace = inkTypeface ?: withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
+            val r4Ink = withContext(Dispatchers.Default) {
+                InkRankBuilder.prepare(prediction.top1.speciesName, activeFace)
+            }
+            inkAsset = r4Ink
+            val pairedSamples = withContext(Dispatchers.Default) {
+                SharedShutterAsset.samples(r4Ink, 264)
+            }
+            shardSamples = pairedSamples
+            val pivotNorm = androidx.compose.ui.geometry.Offset(prepared.centroid.x, (prepared.fishBounds.bottom + 0.015f).coerceAtMost(0.80f))
+            val flecks = withContext(Dispatchers.Default) {
+                R4WaveMath.bakeFlecks(selected.bitmap, prepared.fishBounds, pivotNorm, count = 220)
+            }
+            waveFlecks = flecks
+            val safePeak = R4WaveMath.safeBouncePeak(
+                fishBoundsInCanvas = prepared.fishBounds,
+                centroidInCanvas = prepared.centroid,
+                viewportWidth = 1f,
+                viewportHeight = 1f,
+                marginPx = 0.008f,
+            )
+            controller.setSafeScalePeak(safePeak)
+            celebrationTier = FishScanCelebrationTier.NORMAL
             // §10: what may be shown as a standalone fish on B is decided here, once, and logged.
             val integrity = FishBodyIntegrityClassifier.classify(
                 bounds = prepared.fishBounds,
@@ -258,52 +287,57 @@ fun FishScanRevealScene(
             FishRealmRuntime.recordIntegrity(integrity)
             onSubjectGeometry(subject)
             controller.onMaskReady(SystemClock.uptimeMillis())
+            R4EventLogger.log(
+                attemptId = attemptKey,
+                sourceId = selected.imageId,
+                event = "SCAN_START",
+                timeMs = controller.sAtMs - t0,
+                owner = "FishScanRevealScene",
+                extra = """"maskVersion":"${subject.maskSha256.take(12)}","axis":"${if (FishScanWaveProfile.r4LongScanAxis(prepared.fishBounds.left, prepared.fishBounds.top, prepared.fishBounds.right, prepared.fishBounds.bottom)) "LEFT_TO_RIGHT" else "BOTTOM_TO_TOP"}"""",
+            )
             Log.i(
                 V3_TAG,
                 "V3_MASK_BOUND maskSha=${subject.maskSha256.take(12)} points=${trusted.rawPointCount} " +
                     "segments=${trusted.segments.size} roi=${prepared.roi} maskMs=${maskCompletedAt - maskStartedAt} " +
                     "prepareMs=${prepared.prepareMs} bounds=${prepared.fishBounds} " +
                     "centroid=${prepared.centroid} coverage=${prepared.maskCoverage} " +
-                    "grains=${prepared.grains.size}",
+                    "grains=${prepared.grains.size} flecks=${flecks.size} safePeak=${round3(safePeak)}",
             )
             Log.i(
                 V3_TAG,
-                "V3_SPECIES_TOPK key=${prediction?.top1?.speciesKey} name=${prediction?.top1?.speciesName} " +
-                    "conf=${round3(prediction?.top1?.confidence ?: 0f)} " +
+                "V3_SPECIES_TOPK key=${prediction.top1.speciesKey} name=${prediction.top1.speciesName} " +
+                    "conf=${round3(prediction.top1.confidence)} " +
                     "margin=${round3(
-                        (prediction?.top1?.confidence ?: 0f) -
-                            (prediction?.candidates?.getOrNull(1)?.confidence ?: 0f),
+                        prediction.top1.confidence -
+                            (prediction.candidates.getOrNull(1)?.confidence ?: 0f),
                     )} " +
-                    "candidates=" + prediction?.candidates?.take(3)?.joinToString("|") {
+                    "candidates=" + prediction.candidates.take(3).joinToString("|") {
                         "${it.speciesKey}:${round3(it.confidence)}"
-                    }.orEmpty(),
+                    },
             )
 
             var lastStage = FishScanStage.CAPTURE_READY
-            var lastDrawBeat = -1
             var lastOrbitBeat = -1
             var lastWaveBeat = -1
-            var lastBreakBeat = -1
-            var lastInkBeat = -1
             var peakScale = 0f
             var confettiSeen = false
             var nameSeenAt = -1L
-            // A dilated debug capture run needs the same guard in render time, not wall time.
+            var loop1Logged = false
+            var loop2Logged = false
+            var handoffLogged = false
             val hardLimit = t0 + (V3_VISUAL_HARD_LIMIT_MS / controller.renderTimeScale).toLong()
             while (true) {
                 withFrameMillis { }
                 val now = SystemClock.uptimeMillis()
                 val current = controller.frame(now)
                 frame = current
-                // K03–K10 beats: several of them are shorter than one device recorder frame, so each
-                // crossing is receipted here and the slow-motion capture can be cross-checked.
-                val drawBeat = (current.drawProgress * 4f).toInt().coerceIn(0, 4)
-                if (drawBeat != lastDrawBeat) {
-                    lastDrawBeat = drawBeat
-                    Log.i(
-                        V3_TAG,
-                        "V32_DRAW_BEAT p=${round3(current.drawProgress)} sElapsed=${current.sElapsedMs}",
-                    )
+                if (!loop1Logged && current.orbitProgress >= 1f) {
+                    loop1Logged = true
+                    R4EventLogger.log(attemptKey, selected.imageId, "ORBIT_LOOP_1", now - t0, "FishScanRevealScene", extra = """"U":1.0""")
+                }
+                if (!loop2Logged && current.orbitProgress >= 2f) {
+                    loop2Logged = true
+                    R4EventLogger.log(attemptKey, selected.imageId, "ORBIT_LOOP_2", now - t0, "FishScanRevealScene", extra = """"U":2.0""")
                 }
                 val orbitBeat = current.orbitPass * 10 + (current.orbitProgress % 1f * 4f).toInt().coerceIn(0, 3)
                 if (current.orbitPass > 0 && current.orbitProgress < 2f && orbitBeat != lastOrbitBeat) {
@@ -315,57 +349,48 @@ fun FishScanRevealScene(
                     )
                 }
                 val waveBeat = (current.wave * 3f).toInt().coerceIn(0, 3)
-                if (current.wave > 0f && waveBeat != lastWaveBeat) {
+                if (current.sceneVisible && waveBeat != lastWaveBeat) {
                     lastWaveBeat = waveBeat
                     Log.i(
                         V3_TAG,
-                        "V32_WAVE_BEAT wave=${round3(current.wave)} sElapsed=${current.sElapsedMs}",
+                        "V32_WAVE_BEAT wave=${round3(current.wave)} sceneVisible=${current.sceneVisible} sElapsed=${current.sElapsedMs}",
                     )
                 }
                 if (current.fishScale > peakScale) {
                     peakScale = current.fishScale
-                    if (current.fishScale >= controller.timeline.scalePeak - 0.0005f) {
+                    if (current.fishScale >= controller.safeScalePeak - 0.001f) {
                         Log.i(V3_TAG, "V32_SCALE_PEAK scale=${round3(current.fishScale)} sElapsed=${current.sElapsedMs}")
                     }
                 }
-                val breakBeat = (current.shutterBreak * 3f).toInt().coerceIn(0, 3)
-                if (current.shutterBreak > 0f && breakBeat != lastBreakBeat) {
-                    lastBreakBeat = breakBeat
-                    Log.i(
-                        V3_TAG,
-                        "V32_BREAK_BEAT p=${round3(current.shutterBreak)} sElapsed=${current.sElapsedMs}",
-                    )
-                }
-                val inkBeat = (current.ink * 2f).toInt().coerceIn(0, 2)
-                if (current.ink > 0f && inkBeat != lastInkBeat) {
-                    lastInkBeat = inkBeat
-                    Log.i(
-                        V3_TAG,
-                        "V32_INK_BEAT p=${round3(current.ink)} sElapsed=${current.sElapsedMs}",
-                    )
-                }
                 if (!confettiSeen && current.confetti > 0f) {
                     confettiSeen = true
-                    Log.i(V3_TAG, "V32_CONFETTI at=${current.sElapsedMs} species=${speciesName.orEmpty()}")
+                    Log.i(V3_TAG, "V32_CONFETTI tier=${celebrationTier.name} pieces=${celebrationTier.pieceCount} at=${current.sElapsedMs} species=${speciesName.orEmpty()}")
                 }
                 if (current.stage != lastStage) {
                     Log.i(
                         V3_TAG,
                         "V32_STAGE stage=${current.stage.name} sElapsed=${current.sElapsedMs} " +
-                            "draw=${round3(current.drawProgress)} orbit=${round3(current.orbitProgress)} " +
-                            "wave=${round3(current.wave)} scale=${round3(current.fishScale)} " +
-                            "break=${round3(current.shutterBreak)} ink=${round3(current.ink)} " +
-                            "confetti=${round3(current.confetti)} transition=${round3(current.transition)}",
+                            "scan=${round3(current.drawProgress)} U=${round3(current.orbitProgress)} " +
+                            "scene=${current.sceneVisible} wave=${round3(current.wave)} scale=${round3(current.fishScale)} " +
+                            "r=${current.rScaledMs.toInt()} ink=${round3(current.ink)} " +
+                            "confetti=${round3(current.confetti)} h440=${current.h440Ms.toInt()} transition=${round3(current.transition)}",
                     )
                     lastStage = current.stage
                 }
-                if (nameSeenAt < 0L && current.ink >= 1f) {
+                if (nameSeenAt < 0L && current.rScaledMs >= 360f) {
                     nameSeenAt = now
                     controller.onNameFullyDrawn(now)
-                    Log.i(V3_TAG, "V32_NAME_FULLY_DRAWN at=${now - t0}ms transition=${round3(current.transition)}")
+                    R4EventLogger.log(
+                        attemptKey,
+                        selected.imageId,
+                        "INK_FULL",
+                        now - t0,
+                        "FishScanRevealScene",
+                        extra = """"inkCoverage":1.0,"centerPx":[0.5,0.845]""",
+                    )
+                    Log.i(V3_TAG, "V32_NAME_FULLY_DRAWN at=${now - t0}ms r=${current.rScaledMs.toInt()}")
                 }
-                if (controller.hAtMs < 0L && controller.rAtMs >= 0L) {
-                    // Result data and layout are the same immutable snapshot; it is ready now.
+                if (controller.hAtMs < 0L && controller.rAtMs >= 0L && nameSeenAt >= 0L) {
                     controller.onResultPrepared(now)
                     if (controller.hAtMs >= 0L) {
                         Log.i(
@@ -374,6 +399,10 @@ fun FishScanRevealScene(
                                 "h=${controller.hAtMs - t0} nameSeen=${nameSeenAt - t0}",
                         )
                     }
+                }
+                if (!handoffLogged && current.transition > 0f) {
+                    handoffLogged = true
+                    R4EventLogger.log(attemptKey, selected.imageId, "HANDOFF_START", now - t0, "FishScanRevealScene")
                 }
                 if (current.transition >= 1f) break
                 if (now > hardLimit) {
@@ -395,9 +424,9 @@ fun FishScanRevealScene(
                 detectorConfidence = result.assessment.primary?.confidence
                     ?: result.detectorRun.detections.maxOfOrNull { it.confidence } ?: 0f,
                 maskProcessingMs = subject.processingMs,
-                speciesKey = prediction?.top1?.speciesKey ?: "",
-                speciesName = prediction?.top1?.speciesName ?: "",
-                classifierConfidence = prediction?.top1?.confidence ?: 0f,
+                speciesKey = prediction.top1.speciesKey,
+                speciesName = prediction.top1.speciesName,
+                classifierConfidence = prediction.top1.confidence,
                 recordedAtUptimeMs = doneAt,
                 imageId = selected.imageId,
                 attemptId = recognitionAttemptId.orEmpty(),
@@ -408,11 +437,6 @@ fun FishScanRevealScene(
                 hAtMs = controller.hAtMs,
                 revealPrepareMs = prepared.prepareMs,
             )
-            if (prediction == null) {
-                Log.i(V3_TAG, "V3_NO_REVEAL reason=CLASSIFIER_UNAVAILABLE")
-                onFinished(result)
-                return@LaunchedEffect
-            }
             val accepted = onV3RevealEvidence(evidence)
             if (!accepted) {
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=${recognitionAttemptId.orEmpty()}")
@@ -420,8 +444,6 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             controller.onHandedOff(doneAt)
-            // Contract 09 cross-route layer: hand the exact final reveal frame (cutout on tint,
-            // one name) to the Result route before navigation, so its hero starts on these pixels.
             val handoffAssets = assets
             if (handoffAssets != null) {
                 FishScanResultHandoff.publish(
@@ -435,29 +457,30 @@ fun FishScanRevealScene(
                         nameInkArgb = 0xFF0E4F4C.toInt(),
                         photoAspect = handoffAssets.aspect,
                         handedOffAtMs = doneAt,
+                        sceneId = sceneLocked?.scene?.key,
+                        sharedCropRect = null,
+                        layoutVersion = 1,
+                        inkCenterNormX = 0.5f,
+                        inkCenterNormY = 0.845f,
+                        celebrationTier = celebrationTier.name,
+                        safeBouncePeak = controller.safeScalePeak,
                     ),
                 )
                 Log.i(
                     V3_TAG,
                     "V3_RESULT_HANDOFF_PUBLISHED image=${selected.imageId} " +
-                        "species=${prediction.top1.speciesName} " +
+                        "species=${prediction.top1.speciesName} sceneId=${sceneLocked?.scene?.key ?: "NONE"} " +
                         "cutout=${handoffAssets.fishCutout.width}x${handoffAssets.fishCutout.height} " +
-                        "tint=#C6DED8 ts=$doneAt",
+                        "safePeak=${round3(controller.safeScalePeak)} ts=$doneAt",
                 )
             }
-            Log.i(
-                V3_TAG,
-                "V3_REVEAL_EVIDENCE accepted=$accepted species=${prediction.top1.speciesName} " +
-                    "confidence=${prediction.top1.confidence}",
-            )
-            Log.i(
-                V3_TAG,
-                "V32_WAVE_WINDOW s=${controller.sAtMs - t0} waveStart=" +
-                    "${controller.sAtMs - t0 + controller.timeline.waveStartMs} waveEnd=" +
-                    "${controller.sAtMs - t0 + controller.timeline.waveEndMs} tight=" +
-                    "${controller.timeline.waveEndMs - controller.timeline.waveStartMs}ms " +
-                    "sceneReady=${if (sceneReadyAtMs < 0) -1 else sceneReadyAtMs - t0} " +
-                    "scene=${sceneLocked?.scene?.key ?: "NONE"}",
+            R4EventLogger.log(
+                attemptKey,
+                selected.imageId,
+                "HANDOFF_DONE",
+                doneAt - t0,
+                "FishScanRevealScene",
+                extra = """"sceneId":"${sceneLocked?.scene?.key ?: "NONE"}","scale":${round3(controller.safeScalePeak)}""",
             )
             Log.i(
                 V3_TAG,
@@ -467,11 +490,6 @@ fun FishScanRevealScene(
                     "prepare=${prepared.prepareMs} name=${nameSeenAt - t0} " +
                     "budget=${controller.timeline.sToOrderBudgetMs} " +
                     "maskSha=${subject.maskSha256.take(12)} species=${prediction.top1.speciesName}",
-            )
-            Log.i(
-                V3_TAG,
-                "V3_HANDOFF ok=$accepted totalMs=${doneAt - t0} " +
-                    "budgetMs=${controller.timeline.sToOrderBudgetMs} species=${prediction.top1.speciesName}",
             )
             onFinished(result)
         } catch (cancelled: CancellationException) {
@@ -493,6 +511,11 @@ fun FishScanRevealScene(
                 typeface = inkTypeface ?: Typeface.DEFAULT_BOLD,
                 modifier = Modifier.fillMaxSize(),
                 sceneCrop = sceneLocked?.crop,
+                shutterImage = shutterImage,
+                shardSamples = shardSamples,
+                inkAsset = inkAsset,
+                waveFlecks = waveFlecks,
+                celebrationTier = celebrationTier,
             )
         }
     }

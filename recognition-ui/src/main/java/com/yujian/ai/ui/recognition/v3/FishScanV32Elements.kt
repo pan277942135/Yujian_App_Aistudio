@@ -18,8 +18,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -75,8 +77,12 @@ internal fun DrawScope.drawCrystalShutter(
     center: Offset,
     radius: Float,
     phase: Float,
-    breakProgress: Float,
+    rScaledMs: Float,
     inkCenter: Offset,
+    inkWidth: Float = radius * 3.8f,
+    inkHeight: Float = radius * 1.4f,
+    shutterImage: androidx.compose.ui.graphics.ImageBitmap? = null,
+    shardSamples: List<ShutterParticleSample> = emptyList(),
     water: WaterRelief.Spec? = null,
     scene: android.graphics.Bitmap? = null,
     sceneScaleX: Float = 1f,
@@ -85,18 +91,18 @@ internal fun DrawScope.drawCrystalShutter(
     sceneOffsetY: Float = 0f,
     hideGlass: Boolean = false,
 ) {
-    if (breakProgress >= 0.999f) return
-    val idle = (1f - breakProgress).coerceIn(0f, 1f)
+    if (rScaledMs >= 360f) return
+    val breakProgress = (rScaledMs / 360f).coerceIn(0f, 1f)
+    val idle = (1f - v32Smooth(170f, 300f, rScaledMs)).coerceIn(0f, 1f)
+    val waterFade = (1f - v32Smooth(0f, 180f, rScaledMs)).coerceIn(0f, 1f)
 
-    // V1.1 §3.1: the two flat stroked ellipses are gone. The button now sits in a real water
-    // surface: the local background is refracted, the near crest lifts and the back side drops
-    // into a teal trough. Nothing here restarts per stage, so the water never pulses.
     var reliefMode = "VECTOR"
-    if (water != null) {
-        val window = water.window(extraShadow = radius * 0.35f)
+    if (water != null && waterFade > 0.01f) {
+        val spec = water.copy(gain = water.gain * waterFade)
+        val window = spec.window(extraShadow = radius * 0.35f)
         val drawn = WaterRelief.draw(
             scope = this,
-            spec = water,
+            spec = spec,
             scene = scene,
             window = window,
             sceneScaleX = sceneScaleX,
@@ -107,172 +113,149 @@ internal fun DrawScope.drawCrystalShutter(
         if (drawn) {
             reliefMode = "SHADER"
         } else {
-            drawWaterReliefVector(water, window)
+            drawWaterReliefVector(spec, window)
         }
     }
-    // Contact shadow: the glass displaces the water, so the near side must read darker.
     drawWaterContactShadow(center = center, radius = radius, alpha = idle)
     V32WaterReceipt.mode = reliefMode
     if (phase < 0f) return
 
-    // Glass halo.
-    if (!hideGlass) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            listOf(
-                V32Palette.waterLight.copy(alpha = 0.28f * idle),
-                Color.Transparent,
-            ),
-            center = center,
-            radius = radius * 1.65f,
-        ),
-        radius = radius * 1.65f,
-        center = center,
-    )
-
-    val coreR = radius * (1f - 0.55f * easeInOutCubic(breakProgress))
-    if (coreR > 0.5f) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(
-                    V32Palette.glassCore,
-                    V32Palette.glassEdge,
-                    V32Palette.glassDeep.copy(alpha = 0.92f),
+    // Real crystal shutter shell (shared HOME_IDLE artwork). Jagged radial cut-away at r=30..300.
+    if (!hideGlass && rScaledMs < 300f && idle > 0.01f) {
+        val diam = radius * 2f * (1f + 0.025f * sin(phase * 6.2831853f))
+        val drawShell: DrawScope.() -> Unit = {
+            if (shutterImage != null) {
+                drawImage(
+                    image = shutterImage,
+                    srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                    srcSize = androidx.compose.ui.unit.IntSize(shutterImage.width, shutterImage.height),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(
+                        (center.x - diam * 0.5f).toInt(),
+                        (center.y - diam * 0.5f).toInt(),
+                    ),
+                    dstSize = androidx.compose.ui.unit.IntSize(diam.toInt().coerceAtLeast(1), diam.toInt().coerceAtLeast(1)),
+                    alpha = idle,
+                )
+            } else {
+                // Only used if resource decode failed; keeps exact optical radius & palette.
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(V32Palette.glassCore, V32Palette.glassEdge, V32Palette.glassDeep.copy(alpha = 0.9f)),
+                        center = center - Offset(radius * 0.16f, radius * 0.18f),
+                        radius = radius * 1.2f,
+                    ),
+                    radius = radius,
+                    center = center,
+                    alpha = idle,
+                )
+            }
+            // Subtle warm glint orbiting slowly inside the crystal bevel while waiting.
+            val gx = center.x + radius * 0.62f * sin(phase * 6.2831853f * 0.5f)
+            val gy = center.y - radius * 0.66f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(V32Palette.goldBright.copy(alpha = 0.48f * idle), Color.Transparent),
+                    center = Offset(gx, gy),
+                    radius = radius * 0.34f,
                 ),
-                center = center - Offset(coreR * 0.18f, coreR * 0.22f),
-                radius = coreR * 1.35f,
-            ),
-            radius = coreR,
-            center = center,
-            alpha = 0.94f * idle + 0.06f,
-        )
-        drawCircle(
-            color = V32Palette.gold.copy(alpha = 0.55f * idle),
-            radius = coreR,
-            center = center,
-            style = Stroke(width = coreR * 0.06f),
-        )
-        // Rotating refraction band inside the glass: a thin lensing streak.
-        rotate(degrees = 20f * sin(phase * 6.2831853f), pivot = center) {
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.Transparent, V32Palette.waterLight.copy(alpha = 0.34f * idle), Color.Transparent),
-                    startY = center.y - coreR,
-                    endY = center.y + coreR,
-                ),
-                topLeft = Offset(center.x - coreR * 0.92f, center.y - coreR * 0.34f),
-                size = Size(coreR * 1.84f, coreR * 0.68f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(coreR * 0.34f),
+                radius = radius * 0.34f,
+                center = Offset(gx, gy),
             )
+            if (water != null) {
+                drawWaterSunFleck(
+                    center = center,
+                    radius = radius * 1.4f,
+                    activeMs = water.ageMs,
+                    alpha = idle,
+                )
+            }
         }
-        drawCameraGlyph(center, coreR, idle)
-        // V1.1 §3.1 阳光: one warm patch plus one weaker champagne streak inside the ring band,
-        // never a spinning highlight and never a full-screen breath.
-        if (water != null) {
-            drawWaterSunFleck(
-                center = center,
-                radius = radius * 1.5f,
-                activeMs = water.ageMs,
-                alpha = idle * (1f - breakProgress * 2f).coerceIn(0f, 1f),
-            )
+        if (rScaledMs > 30f) {
+            val sectors = 36
+            val cutFraction = v32Smooth(30f, 300f, rScaledMs)
+            val keepPath = Path().apply {
+                for (i in 0 until sectors) {
+                    val threshold = ((i * 37) % 57) / 57f
+                    if (threshold < cutFraction * 0.80f) continue
+                    val a0 = (i.toFloat() / sectors) * 360f
+                    val sweep = 360f / sectors
+                    val innerR = (radius * cutFraction * (0.68f + 0.28f * sin(i * 7.5f))).coerceAtLeast(1f)
+                    val outerR = radius * 1.08f
+                    val rad0 = Math.toRadians(a0.toDouble())
+                    val rad1 = Math.toRadians((a0 + sweep).toDouble())
+                    moveTo(center.x + (outerR * cos(rad0)).toFloat(), center.y + (outerR * sin(rad0)).toFloat())
+                    lineTo(center.x + (outerR * cos(rad1)).toFloat(), center.y + (outerR * sin(rad1)).toFloat())
+                    lineTo(center.x + (innerR * cos(rad1)).toFloat(), center.y + (innerR * sin(rad1)).toFloat())
+                    lineTo(center.x + (innerR * cos(rad0)).toFloat(), center.y + (innerR * sin(rad0)).toFloat())
+                    close()
+                }
+            }
+            clipPath(keepPath) { drawShell() }
+        } else {
+            drawShell()
         }
     }
-    } // evidence mode: water + shadow only, no glass and no icon
 
-    if (breakProgress > 0f) {
-        drawShutterShards(center, radius, breakProgress, inkCenter)
+    // K09 parallel shatter: 264/160/96 real shutter pixels flying along short arcs (<=0.18D) to ink points.
+    if (rScaledMs > 0f && breakProgress < 1f && shardSamples.isNotEmpty()) {
+        drawShutterShardsR4(
+            center = center,
+            radius = radius,
+            rScaledMs = rScaledMs,
+            inkCenter = inkCenter,
+            inkWidth = inkWidth,
+            inkHeight = inkHeight,
+            samples = shardSamples,
+        )
     }
-}
-
-/** Gold camera mark: body, lens, flash. Simple, readable at 80dp. */
-private fun DrawScope.drawCameraGlyph(center: Offset, coreR: Float, alpha: Float) {
-    if (alpha <= 0.02f) return
-    val bodyW = coreR * 0.96f
-    val bodyH = coreR * 0.62f
-    val gold = V32Palette.goldBright.copy(alpha = 0.92f * alpha)
-    drawRoundRect(
-        color = gold,
-        topLeft = Offset(center.x - bodyW / 2f, center.y - bodyH / 2f + coreR * 0.06f),
-        size = Size(bodyW, bodyH),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(coreR * 0.14f),
-        style = Stroke(width = coreR * 0.055f),
-    )
-    drawCircle(
-        color = gold,
-        radius = coreR * 0.19f,
-        center = center + Offset(0f, coreR * 0.06f),
-        style = Stroke(width = coreR * 0.05f),
-    )
-    drawRoundRect(
-        color = gold,
-        topLeft = Offset(center.x + bodyW * 0.16f, center.y - bodyH / 2f - coreR * 0.03f),
-        size = Size(bodyW * 0.22f, coreR * 0.08f),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(coreR * 0.04f),
-    )
 }
 
 /**
- * K09: the only icon comes apart. Wedge shards start on the glass core, then climb along an arc
- * toward the ink centre while the core shrinks; the mid frames really do show broken shell pieces.
+ * R4 K09: 264/160/96 real shutter samples paired L/R to real glyph ink points.
+ * `end = 114 + 218 * rank`, `birth <= end - 86`, short vertical arc <= 0.18 * D.
  */
-private fun DrawScope.drawShutterShards(
+private fun DrawScope.drawShutterShardsR4(
     center: Offset,
     radius: Float,
-    progress: Float,
+    rScaledMs: Float,
     inkCenter: Offset,
+    inkWidth: Float,
+    inkHeight: Float,
+    samples: List<ShutterParticleSample>,
 ) {
-    val p = progress.coerceIn(0f, 1f)
-    val fade = (1f - p) * (1f - p * 0.2f)
-    val shardCount = 7
-    for (i in 0 until shardCount) {
-        val angle = (i.toFloat() / shardCount.toFloat()) * 360f + 12f
-        val rad = Math.toRadians(angle.toDouble())
-        val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
-        val ease = easeOutCubic(((p - i * 0.03f) / 0.9f).coerceIn(0f, 1f))
-        val travel = radius * (0.9f + 0.55f * i)
-        val towardInk = (inkCenter - center) * (0.55f * ease)
-        val shardCenter = center + dir * (travel * ease) + towardInk
-        val w = radius * (0.52f - 0.16f * ease)
-        val h = radius * (0.46f - 0.18f * ease)
-        val shard = Path().apply {
-            moveTo(-w * 0.5f, -h * 0.5f)
-            lineTo(w * 0.42f, -h * 0.34f)
-            lineTo(w * 0.5f, h * 0.22f)
-            lineTo(-w * 0.28f, h * 0.5f)
-            close()
+    val diameter = radius * 2f
+    val maxArc = diameter * 0.18f
+    for (p in samples) {
+        val endR = FishScanWaveProfile.r4InkLandingMs(p.targetRank)
+        val startOffset = when (p.zone) {
+            0 -> p.phase * 42f // icon separates earliest (around R+143ms)
+            1 -> 24f + p.phase * 76f
+            else -> 40f + p.phase * 108f
         }
-        withTransform({
-            translate(shardCenter.x, shardCenter.y)
-            rotate(degrees = angle + ease * 150f, pivot = Offset.Zero)
-        }) {
-            clipPath(shard) {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        listOf(
-                            V32Palette.glassCore.copy(alpha = 0.92f * fade),
-                            V32Palette.glassEdge.copy(alpha = 0.85f * fade),
-                            V32Palette.glassDeep.copy(alpha = 0.55f * fade),
-                        ),
-                        start = Offset(-w * 0.5f, -h * 0.5f),
-                        end = Offset(w * 0.5f, h * 0.5f),
-                    ),
-                    topLeft = Offset(-w, -h),
-                    size = Size(w * 2f, h * 2f),
-                )
+        val birthR = (endR - 86f).coerceAtMost(startOffset).coerceAtLeast(0f)
+        if (rScaledMs <= birthR || rScaledMs >= endR) continue
+        val u = ((rScaledMs - birthR) / (endR - birthR).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val eased = easeInOutCubic(u)
+        val sx = center.x + p.ux * radius
+        val sy = center.y + p.uy * radius
+        val tx = inkCenter.x + p.targetNx * inkWidth
+        val ty = inkCenter.y + p.targetNy * inkHeight
+        val arc = sin(u * Math.PI.toFloat()) * p.arcSign * maxArc * (0.4f + 0.6f * p.phase)
+        val px = sx + (tx - sx) * eased
+        val py = sy + (ty - sy) * eased + arc
+        val alpha = sin(u * Math.PI.toFloat()).coerceIn(0f, 1f) * 0.94f
+        val k = radius * 0.036f * p.sizeScale * (1.15f - 0.55f * u)
+        val color = Color(p.colorArgb).copy(alpha = alpha)
+        val angle = p.phase * 360f + u * 180f * p.arcSign
+        rotate(degrees = angle, pivot = Offset(px, py)) {
+            val tri = Path().apply {
+                moveTo(px - k, py)
+                lineTo(px + k, py - k * 0.6f)
+                lineTo(px, py + k * 0.65f)
+                close()
             }
-            drawPath(
-                path = shard,
-                color = V32Palette.gold.copy(alpha = 0.55f * fade),
-                style = Stroke(width = radius * 0.03f, cap = StrokeCap.Round),
-            )
-        }
-        // Gold sparks that ride the same arc toward the glyph.
-        if (ease in 0.05f..0.99f) {
-            drawCircle(
-                color = V32Palette.goldBright.copy(alpha = 0.7f * fade),
-                radius = radius * 0.035f * (1f - ease * 0.5f),
-                center = shardCenter,
-            )
+            drawPath(path = tri, color = color)
+            drawPath(path = tri, color = Color.White.copy(alpha = alpha * 0.45f), style = Stroke(width = 0.8f))
         }
     }
 }
@@ -430,8 +413,46 @@ internal fun DrawScope.drawInkName(
 }
 
 /**
+ * R4 K10: rank-driven wet-ink deposition (InkRevealR32.agsl on API 33+, rank-bucket fallback on
+ * API < 33). Tight-bounds center stays locked to (centerX, centerY) — zero horizontal drift or
+ * re-centering while forming.
+ */
+internal fun DrawScope.drawInkNameR4(
+    inkAsset: InkRankAsset,
+    centerX: Float,
+    centerY: Float,
+    drawWidth: Float,
+    drawHeight: Float,
+    rScaledMs: Float,
+    alpha: Float,
+    haloAlpha: Float = 0f,
+) {
+    if (alpha <= 0.01f || rScaledMs < 100f || drawWidth <= 1f || drawHeight <= 1f) return
+    val left = centerX - drawWidth * 0.5f
+    val top = centerY - drawHeight * 0.5f
+    val dst = RectF(left, top, left + drawWidth, top + drawHeight)
+    if (haloAlpha > 0.01f) {
+        drawOval(
+            brush = Brush.radialGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.34f * alpha * haloAlpha),
+                    Color.Transparent,
+                ),
+                center = Offset(centerX, centerY),
+                radius = drawWidth * 0.62f,
+            ),
+            topLeft = Offset(centerX - drawWidth * 0.62f, centerY - drawHeight * 0.90f),
+            size = Size(drawWidth * 1.24f, drawHeight * 1.80f),
+        )
+    }
+    drawIntoCanvas { canvas ->
+        InkRevealShader.draw(canvas.nativeCanvas, inkAsset, dst, rScaledMs, alpha)
+    }
+}
+
+/**
  * Fallback burst used only when the 鳞光 atlas cannot be loaded: keeps a readable celebration
- * instead of silently showing nothing. The production path is [CatchSpray] (120 pieces).
+ * instead of silently showing nothing. The production path is [CatchSpray] (14/26/34 tiered pieces).
  */
 internal fun DrawScope.drawConfettiFallback(
     progress: Float,

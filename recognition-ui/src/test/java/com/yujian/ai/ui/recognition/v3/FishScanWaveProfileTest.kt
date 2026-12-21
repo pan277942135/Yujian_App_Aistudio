@@ -115,4 +115,49 @@ class FishScanWaveProfileTest {
         assertTrue(crest <= 0.80f + 1e-5f)
         assertEquals(0f, FishScanWaveProfile.shine(0f, 0f, 1f), 1e-6f)
     }
+
+    @Test
+    fun r4WaveFrontSafePivotAndZeroLeakGateHold() {
+        assertEquals(0f, FishScanWaveProfile.r4Front(2299f), 1e-5f)
+        assertEquals(0f, FishScanWaveProfile.r4Front(2300f), 1e-5f)
+        assertEquals(0.29f, FishScanWaveProfile.r4Front(2860f), 1e-3f)
+        assertEquals(1f, FishScanWaveProfile.r4Front(3420f), 1e-5f)
+
+        // Strictly zero fish-realm weight before S+2300ms and strictly 1 at/after S+3420ms.
+        assertEquals(0f, FishScanWaveProfile.r4SceneWeight(2299f, 400f, 400f), 1e-6f)
+        assertEquals(1f, FishScanWaveProfile.r4SceneWeight(3420f, 0f, -100f), 1e-6f)
+        assertTrue(FishScanWaveProfile.r4SceneWeight(2800f, 120f, 120f) > 0.9f)
+
+        // Safe pivot prefers below-belly gap when room allows, else mid-belly fallback.
+        assertEquals(620f, FishScanWaveProfile.r4SafePivot(400f, 600f, 800f, 20f), 1e-4f)
+        assertEquals(500f, FishScanWaveProfile.r4SafePivot(400f, 600f, 620f, 20f), 1e-4f)
+    }
+
+    @Test
+    fun r4LongScanInkAndPhotoReturnMatchContract() {
+        assertTrue(FishScanWaveProfile.r4LongScanAxis(0f, 0f, 300f, 120f))
+        assertTrue(!FishScanWaveProfile.r4LongScanAxis(0f, 0f, 120f, 300f))
+        assertTrue(
+            FishScanWaveProfile.r4LongScanCenter(0f, 0f, 300f, 120f, 700f) >
+                FishScanWaveProfile.r4LongScanCenter(0f, 0f, 300f, 120f, 100f)
+        )
+        assertTrue(
+            FishScanWaveProfile.r4LongScanCenter(0f, 0f, 120f, 300f, 700f) <
+                FishScanWaveProfile.r4LongScanCenter(0f, 0f, 120f, 300f, 100f)
+        )
+        assertEquals(0f, FishScanWaveProfile.r4LongScanEnvelope(-1f), 1e-6f)
+        assertEquals(0f, FishScanWaveProfile.r4LongScanEnvelope(720f), 1e-6f)
+        assertEquals(1f, FishScanWaveProfile.r4LongScanEnvelope(360f), 1e-5f)
+
+        assertEquals(114f, FishScanWaveProfile.r4InkLandingMs(0f), 1e-4f)
+        assertEquals(332f, FishScanWaveProfile.r4InkLandingMs(1f), 1e-4f)
+        assertEquals(0f, FishScanWaveProfile.r4InkCoverage(0f, 114f), 1e-6f)
+        assertEquals(1f, FishScanWaveProfile.r4InkCoverage(1f, 360f), 1e-5f)
+
+        // Fish interior (M=1) stays strictly opaque across every PhotoReturn phase.
+        assertEquals(1f, FishScanWaveProfile.r4PhotoReturnAlpha(1f, 0.2f, 0f), 1e-6f)
+        assertEquals(1f, FishScanWaveProfile.r4PhotoReturnAlpha(1f, 0.5f, 0.5f), 1e-6f)
+        assertEquals(0f, FishScanWaveProfile.r4PhotoReturnAlpha(0f, 0.5f, 0f), 1e-6f)
+        assertEquals(1f, FishScanWaveProfile.r4PhotoReturnAlpha(0f, 0.5f, 1f), 1e-6f)
+    }
 }

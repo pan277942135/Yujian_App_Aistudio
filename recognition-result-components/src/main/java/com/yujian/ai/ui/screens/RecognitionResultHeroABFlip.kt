@@ -88,22 +88,38 @@ fun ResultHeroABFace(
                 },
         ) {
             if (rotation <= 90f) {
-                // A face: the source photo, cover-cropped inside the card.
+                // A face: reuse shared EXIF-upright crop rect when available; fallback to aspect cover.
                 Canvas(Modifier.fillMaxSize()) {
                     val srcW = photo.width.toFloat()
                     val srcH = photo.height.toFloat()
                     if (srcW <= 0f || srcH <= 0f) return@Canvas
-                    val scale = max(size.width / srcW, size.height / srcH)
-                    val dw = (srcW * scale).roundToInt()
-                    val dh = (srcH * scale).roundToInt()
-                    drawImage(
-                        image = photo,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(photo.width, photo.height),
-                        dstOffset = IntOffset(((size.width - dw) / 2f).roundToInt(), ((size.height - dh) / 2f).roundToInt()),
-                        dstSize = IntSize(dw, dh),
-                        filterQuality = FilterQuality.Medium,
-                    )
+                    val sharedCrop = handoff.sharedCropRect
+                    if (sharedCrop != null && sharedCrop.width > 1f && sharedCrop.height > 1f) {
+                        val cl = sharedCrop.left.roundToInt().coerceIn(0, photo.width - 1)
+                        val ct = sharedCrop.top.roundToInt().coerceIn(0, photo.height - 1)
+                        val cw = sharedCrop.width.roundToInt().coerceIn(1, photo.width - cl)
+                        val ch = sharedCrop.height.roundToInt().coerceIn(1, photo.height - ct)
+                        drawImage(
+                            image = photo,
+                            srcOffset = IntOffset(cl, ct),
+                            srcSize = IntSize(cw, ch),
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    } else {
+                        val scale = max(size.width / srcW, size.height / srcH)
+                        val dw = (srcW * scale).roundToInt()
+                        val dh = (srcH * scale).roundToInt()
+                        drawImage(
+                            image = photo,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(photo.width, photo.height),
+                            dstOffset = IntOffset(((size.width - dw) / 2f).roundToInt(), ((size.height - dh) / 2f).roundToInt()),
+                            dstSize = IntSize(dw, dh),
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
                 }
             } else {
                 // B face: 鱼境珍藏, un-mirrored so the fish reads the right way round.
@@ -141,7 +157,6 @@ fun ResultHeroABFace(
                                 filterQuality = FilterQuality.Medium,
                             )
                         }
-                        // A calm inner light so the plate never looks like a flat fill.
                         drawRect(
                             brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                                 listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
@@ -161,49 +176,58 @@ fun ResultHeroABFace(
             }
         }
 
-        // The only control: a small glass flip button in the bottom-right corner of the card.
+        // Accessible 48dp touch target around the 34dp glass flip pill.
         Box(
-            Modifier
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 10.dp, bottom = 10.dp)
-                .size(34.dp)
+                .padding(end = 4.dp, bottom = 4.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(Color(0x33FFFFFF))
-                .border(1.dp, Color(0x88E4C39B), CircleShape)
-                .semantics { contentDescription = "翻看鱼境珍藏" }
+                .semantics {
+                    contentDescription = if (showBack) "翻回识别原照" else "翻看鱼境珍藏"
+                }
                 .clickable {
                     showBack = !showBack
                     Log.i(
                         FLIP_TAG,
                         "V32_RESULT_FLIP face=${if (showBack) "B" else "A"} " +
+                            "sceneId=${handoff.sceneId ?: lockedScene?.scene?.key.orEmpty()} " +
                             "handoffTs=${handoff.handedOffAtMs} species=${handoff.speciesName}",
                     )
                 },
         ) {
-            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-                val r = size.minDimension * 0.5f
-                val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                drawCircle(
-                    color = Color(0xFFFFE6BE),
-                    radius = r * 0.92f,
-                    center = c,
-                    style = Stroke(width = r * 0.16f, cap = StrokeCap.Round),
-                )
-                // Two arrows: the card can be turned.
-                drawLine(
-                    color = Color(0xFFFFE6BE),
-                    start = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.30f),
-                    end = androidx.compose.ui.geometry.Offset(c.x + r * 0.5f, c.y - r * 0.30f),
-                    strokeWidth = r * 0.14f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = Color(0xFFFFE6BE),
-                    start = androidx.compose.ui.geometry.Offset(c.x - r * 0.42f, c.y - r * 0.52f),
-                    end = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.28f),
-                    strokeWidth = r * 0.14f,
-                    cap = StrokeCap.Round,
-                )
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x33FFFFFF))
+                    .border(1.dp, Color(0x88E4C39B), CircleShape),
+            ) {
+                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                    val r = size.minDimension * 0.5f
+                    val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                    drawCircle(
+                        color = Color(0xFFFFE6BE),
+                        radius = r * 0.92f,
+                        center = c,
+                        style = Stroke(width = r * 0.16f, cap = StrokeCap.Round),
+                    )
+                    drawLine(
+                        color = Color(0xFFFFE6BE),
+                        start = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.30f),
+                        end = androidx.compose.ui.geometry.Offset(c.x + r * 0.5f, c.y - r * 0.30f),
+                        strokeWidth = r * 0.14f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = Color(0xFFFFE6BE),
+                        start = androidx.compose.ui.geometry.Offset(c.x - r * 0.42f, c.y - r * 0.52f),
+                        end = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.28f),
+                        strokeWidth = r * 0.14f,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
         }
     }

@@ -993,6 +993,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         if (currentRoute == null || currentRoute == "result") return@LaunchedEffect
         pendingSavedAttemptId = null
         if (activeRecognitionAttemptId == savedAttempt) {
+            android.util.Log.i(
+                "YujianR4Event",
+                """R4_EVENT {"attemptId":"$savedAttempt","sourceId":"save","layoutVersion":1,"event":"RESULT_RELEASED","timeMs":${SystemClock.uptimeMillis()},"owner":"$currentRoute"}""",
+            )
             clearRecognitionSession(completionReason = "SAVED")
         }
     }
@@ -2518,6 +2522,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 sessionManager.markGuestRegistrationPromptShown()
                                             }
                                             catchSaving = false
+                                            android.util.Log.i(
+                                                "YujianR4Event",
+                                                """R4_EVENT {"attemptId":"$saveAttemptId","sourceId":"${selected.imageId}","layoutVersion":1,"event":"SAVE_ACCEPTED","timeMs":${SystemClock.uptimeMillis()},"owner":"${destination.name}","recordId":"${createdRecord.id}"}""",
+                                            )
+                                            android.util.Log.i(
+                                                "YujianR4Event",
+                                                """R4_EVENT {"attemptId":"$saveAttemptId","sourceId":"${selected.imageId}","layoutVersion":1,"event":"HOME_DATA_READY","timeMs":${SystemClock.uptimeMillis()},"owner":"${destination.name}","recordId":"${createdRecord.id}"}""",
+                                            )
                                             navigatingFromResult = true
                                             pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {

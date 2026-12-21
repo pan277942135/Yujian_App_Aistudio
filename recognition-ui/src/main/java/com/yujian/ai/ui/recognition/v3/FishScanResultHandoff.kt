@@ -1,15 +1,13 @@
 package com.yujian.ai.ui.recognition.v3
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 
 /**
- * V3.1 contract 09 — Result Hero continuous delivery.
+ * V3.2 R4 contract — Result Hero continuous delivery.
  *
- * The reveal scene ends on a real fish cutout over the calm tint (#C6DED8) with the species name
- * painted once. Instead of letting the Result route rebuild that from the raw photo (which
- * letterboxes the photo and re-animates the name), the scene publishes the exact final frame here
- * and the Result hero draws it as its first composition. That is the cross-route transition
- * layer: same pixels, same name, no second reveal.
+ * Carries the exact real fish cutout, locked fish-realm sceneId, shared EXIF-upright crop rect
+ * (so Face A never recomputes a blind center Cover), layout version, and optical metadata.
  */
 object FishScanResultHandoff {
 
@@ -23,6 +21,14 @@ object FishScanResultHandoff {
         val nameInkArgb: Int,
         val photoAspect: Float,
         val handedOffAtMs: Long,
+        val sceneId: String? = null,
+        /** Source crop rectangle in EXIF-upright photo pixels shared by Reveal & Result Face A. */
+        val sharedCropRect: Rect? = null,
+        val layoutVersion: Int = 1,
+        val inkCenterNormX: Float = 0.5f,
+        val inkCenterNormY: Float = 0.845f,
+        val celebrationTier: String = "NORMAL",
+        val safeBouncePeak: Float = 1.06f,
     )
 
     @Volatile

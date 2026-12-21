@@ -10,16 +10,23 @@ package com.yujian.ai.ui.recognition.v3
  */
 internal object FishScanHandoffTrack {
 
-    /** H → O. The Result page may only take over after this window (contract §2/§6). */
+    /** Authoring track length (《DB_K10_K11_Handoff_V1》). R4 scales real 520ms once onto this. */
     const val HANDOFF_MS: Float = 440f
+
+    /** R4 real K11 handoff duration H → O (ms). */
+    const val REAL_HANDOFF_MS: Float = 520f
+
+    /** Single clock conversion (R33Track.handoffClock): real H-elapsed ms → 440ms track ms. */
+    fun toTrackMs(realElapsedFromHMs: Float): Float =
+        (HANDOFF_MS * realElapsedFromHMs / REAL_HANDOFF_MS).coerceIn(0f, HANDOFF_MS)
 
     /** Length of the effective gaze on the finished card before the swap (contract §2). */
     const val HOLD_MS: Float = 440f - 340f
 
-    /** H + 220: the original photo is half restored (checkpoint). */
+    /** H + 220 (authoring track): the original photo is half restored (checkpoint). */
     const val PHOTO_MID_MS: Float = 220f
 
-    /** H + 340: photo fully back inside the card, fish registered (checkpoint). */
+    /** H + 340 (authoring track): photo fully back inside the card, fish registered (checkpoint). */
     const val PHOTO_SETTLED_MS: Float = 340f
 
     // ——— windows, ms relative to H ———

@@ -145,6 +145,78 @@ object FishScanWaveProfile {
         return v0 + (v1 - v0) * p
     }
 
+    // ——— V3.2 R4 (frozen R3.3 visual math: LongScanR33 / R33Track / InkRevealR32 / PhotoReturn) ———
+
+    const val R4_WAVE_START_MS = 2300f
+    const val R4_WAVE_END_MS = 3420f
+    const val R4_WAVE_MS = R4_WAVE_END_MS - R4_WAVE_START_MS
+
+    /** R33Track.front: nonlinear wave progression p = 0.16*t + 0.84*t^2 over 2300..3420ms. */
+    fun r4Front(sMs: Float): Float {
+        val p = ((sMs - R4_WAVE_START_MS) / R4_WAVE_MS).coerceIn(0f, 1f)
+        return 0.16f * p + 0.84f * p * p
+    }
+
+    /** R33Track.safePivot: places wave pivot below fish belly with safe gap from shutter top. */
+    fun r4SafePivot(centerY: Float, bottomY: Float, shutterTopY: Float, gapPx: Float): Float =
+        if (shutterTopY - bottomY >= 2f * gapPx) bottomY + gapPx else (centerY + bottomY) * 0.5f
+
+    /** Wave gain envelope over normalized wave progress t in [0,1]. */
+    fun r4Gain(t: Float): Float = smoothstep(0f, 0.125f, t) * (1f - smoothstep(0.92f, 1f, t))
+
+    /**
+     * Exact R4 fish-realm reveal weight: STRICTLY 0 before S+2300ms and 1 at/after S+3420ms.
+     * In between follows engine.js: smoothstep(10, 53+min(40, D*0.044), q) * smoothstep(34, 96, D).
+     */
+    fun r4SceneWeight(sMs: Float, dWave: Float, q: Float): Float {
+        if (sMs < R4_WAVE_START_MS) return 0f
+        if (sMs >= R4_WAVE_END_MS) return 1f
+        return smoothstep(10f, 53f + min(40f, dWave * 0.044f), q) * smoothstep(34f, 96f, dWave)
+    }
+
+    /** LongScanR33: horizontal L->R when width>=height, else vertical B->T. */
+    fun r4LongScanAxis(left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        (right - left) >= (bottom - top)
+
+    /** LongScanR33 sweep center position in display px over 0..720ms. */
+    fun r4LongScanCenter(left: Float, top: Float, right: Float, bottom: Float, sMs: Float): Float {
+        val horizontal = r4LongScanAxis(left, top, right, bottom)
+        val extent = if (horizontal) right - left else bottom - top
+        val p = 1.2f * (sMs / 720f).coerceIn(0f, 1f) - 0.1f
+        return if (horizontal) left + p * extent else bottom - p * extent
+    }
+
+    /** LongScanR33 soft envelope: smooth in over 78ms, smooth out over last 78ms, zero outside. */
+    fun r4LongScanEnvelope(sMs: Float): Float {
+        if (sMs < 0f || sMs >= 720f) return 0f
+        return smoothstep(0f, 78f, sMs) * (1f - smoothstep(642f, 720f, sMs))
+    }
+
+    /** InkRevealR32: landing clock in rScaledMs (0..360) for a pixel rank in [0,1]. */
+    fun r4InkLandingMs(rank: Float): Float = 114f + 218f * rank.coerceIn(0f, 1f)
+
+    /** InkRevealR32: ink fill coverage for a pixel rank at rScaledMs in [0,360]. */
+    fun r4InkCoverage(rank: Float, rScaledMs: Float): Float {
+        val landing = r4InkLandingMs(rank)
+        return smoothstep(landing, landing + 28f, rScaledMs)
+    }
+
+    /**
+     * PhotoReturn.agsl: single-pass return alpha = M + (1 - M) * smoothstep(lag(v), 1, photoPhase).
+     * Fish interior (M=1) stays strictly 1.0 for every phase.
+     */
+    fun r4PhotoReturnAlpha(maskAlpha: Float, vNorm: Float, photoPhase: Float): Float {
+        val v = vNorm.coerceIn(0f, 1f)
+        val lag = when {
+            v < 0.42f -> mix(0.22f, 0.08f, v / 0.42f)
+            v < 0.68f -> mix(0.08f, 0.0f, (v - 0.42f) / 0.26f)
+            else -> mix(0.0f, 0.045f, (v - 0.68f) / 0.32f)
+        }
+        val m = maskAlpha.coerceIn(0f, 1f)
+        val e = smoothstep(lag, 1f, photoPhase.coerceIn(0f, 1f))
+        return m + (1f - m) * e
+    }
+
     @Suppress("unused")
     private fun unusedAbs(v: Float): Float = abs(v)
 }

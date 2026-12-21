@@ -150,4 +150,14 @@ class FishScanHandoffTrackTest {
         assertTrue(FishScanHandoffTrack.settled(440f))
         assertTrue(!FishScanHandoffTrack.settled(439f))
     }
+
+    @Test
+    fun r4_real_520ms_maps_once_to_canonical_440ms_track() {
+        assertEquals(520f, FishScanHandoffTrack.REAL_HANDOFF_MS, 0f)
+        assertEquals(0f, FishScanHandoffTrack.toTrackMs(-10f), 1e-4f)
+        assertEquals(0f, FishScanHandoffTrack.toTrackMs(0f), 1e-4f)
+        assertEquals(220f, FishScanHandoffTrack.toTrackMs(260f), 1e-3f)
+        assertEquals(440f, FishScanHandoffTrack.toTrackMs(520f), 1e-4f)
+        assertEquals(440f, FishScanHandoffTrack.toTrackMs(700f), 1e-4f)
+    }
 }

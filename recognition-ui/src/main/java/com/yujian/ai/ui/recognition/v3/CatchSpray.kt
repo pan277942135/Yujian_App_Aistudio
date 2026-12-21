@@ -64,8 +64,8 @@ internal object CatchSpray {
     @Volatile
     private var sheet: Sheet? = null
 
-    /** Seconds of life after the first complete ink frame (V1.1: last piece at G+744). */
-    const val DURATION_MS = 750f
+    /** R4 frozen celebration window: 650ms, leaving 310ms quiet reading tail before H. */
+    const val DURATION_MS = 650f
 
     val count: Int get() = particles?.size ?: 0
 
@@ -118,9 +118,7 @@ internal object CatchSpray {
     /**
      * Draw one layer. [fromG] is ms since the first complete ink frame; [layerFront] selects the
      * near pieces that are drawn **over** the ink, the rest go behind it.
-     *
-     * [inkCenterX]/[rippleY] are the reprojected anchor: the authored centre (210, 699) maps here.
-     * [availWidth]/[availHeight] are the locally usable box; piece size scales isotropically.
+     * [maxPieces] caps pieces to R4 celebration tiers (14 normal / 26 first-catch / 34 record).
      */
     fun draw(
         scope: DrawScope,
@@ -130,11 +128,14 @@ internal object CatchSpray {
         rippleY: Float,
         availWidth: Float,
         availHeight: Float,
+        maxPieces: Int = 14,
         timeScale: Float = 1f,
     ) {
         val list = particles ?: return
         val cells = sheet?.cells ?: return
         if (fromG < 0f || fromG >= DURATION_MS) return
+        val limit = maxPieces.coerceIn(1, 34).coerceAtMost(list.size)
+        val stride = (list.size.toFloat() / limit.toFloat()).coerceAtLeast(1f)
         val sx = availWidth / DEMO_W
         val sy = (availHeight / DEMO_H).coerceAtLeast(0.4f)
         val sizeScale = (sx + sy) / 2f
@@ -142,10 +143,10 @@ internal object CatchSpray {
         val dst = RectF()
         scope.drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
-            // Back layer first, then near pieces; both keep the authored depth ordering.
-            for (p in list) {
+            for (k in 0 until limit) {
+                val p = list[(k * stride).toInt().coerceIn(0, list.lastIndex)]
                 if (layerFront != (p.depth == 2)) continue
-                val p0 = (fromG - p.start) / p.life
+                val p0 = (fromG - (p.start * 0.65f)) / (p.life * 0.80f).coerceAtLeast(120f)
                 if (p0 <= 0f || p0 >= 1f) continue
                 val angle = p.spin + p0 * p.speed
                 val x = p.x + p.dx * (1f - (1f - p0).pow(2.5f)) + 16f * p0 * sin(angle)
