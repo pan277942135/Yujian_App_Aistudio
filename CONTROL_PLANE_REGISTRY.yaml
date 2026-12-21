@@ -120,6 +120,8 @@ design_task_sync:
 canonical_static_control_plane:
   branch: main
   files:
+  - harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json
+  - harness/task_contracts/YUJIAN_DB_V32_NO_ORB_SLIM.md
   - AGENTS.md
   - CONTROL_PLANE_REGISTRY.yaml
   - CONTROL_PLANE_CHANGE_SYNC.md
@@ -202,6 +204,7 @@ admission:
   script: scripts/validate_control_plane_admission.py
   product_work: MAIN_ONLY + STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
   authorized_task_branches:
+  - authorization_file: harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json
   - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json
   - authorization_file: harness/task_authorizations/YUJIAN_KF00_V6.json
   default_product_branch_policy: MAIN_ONLY
