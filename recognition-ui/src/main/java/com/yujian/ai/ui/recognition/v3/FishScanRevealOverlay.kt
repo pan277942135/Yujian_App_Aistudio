@@ -124,6 +124,7 @@ fun FishScanRevealOverlay(
         val cardEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, hMs)
         val cornerEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.corner, hMs)
         val waterEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
+        val waterExit = FishScanHandoffTrack.ease(0f to 36f, hMs)
         val realmOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.glass, hMs)
 
         val dstW = lerp(fitW, cardW, cardEase)
@@ -373,7 +374,8 @@ fun FishScanRevealOverlay(
         // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
         val shutterAge = frame.shutterAgeMs.toFloat()
         val shutterGain = (shutterAge / 140f).coerceIn(0f, 1f) *
-            (1f - smoothRange(3600f, 3860f, sEl))
+            (1f - smoothRange(3600f, 3860f, sEl)) *
+            (1f - waterExit)
         val waterPlate = if (frame.sceneVisible) plateBitmap else null
         drawCrystalShutter(
             center = opticalCenter,
