@@ -62,10 +62,10 @@ class AquaGlassEvidenceDumpTest {
 
     @Test
     fun `dump photo plan traces`() {
-        val cardW = 237.6f
+        val cardW = 265.4f
         val cardH = cardW / AquaGlassReference.HERO_RATIO
-        val inset = cardW * 10f / 555f
-        val panel = AquaGlassBox(cardW * 11f / 555f, cardH * 534f / 744f, cardW * 545f / 555f, cardH * 733f / 744f)
+        val inset = 0f
+        val panel = AquaGlassBox(0f, cardH * AquaGlassReference.PANEL_OFFSET_Y_PX / AquaGlassReference.HERO_H_PX, cardW, cardH)
         data class Case(val name: String, val w: Int, val h: Int, val box: FishPhotoBoundingBox?, val ambiguous: Boolean = false)
         fun box(a: Float, b: Float, c: Float, d: Float) =
             FishPhotoBoundingBox(NormalizedFishBox(a, b, c, d), 0.9f)

@@ -130,10 +130,11 @@ class HomeCardSequenceTest {
         assertEquals(listOf("b", "d", "c", "a"), build(records).selection.items.map { it.recordId })
     }
 
-    @Test fun missingSpeciesIsOmittedButRecordIsKept() {
+    @Test fun missingSpeciesUsesDisplayFallbackWhileKeepingRawRecord() {
         val result = build(listOf(catch("c1", species = "")))
         val item = result.selection.items.single()
-        assertEquals("", item.title)
+        assertEquals("未识别", item.title)
+        assertEquals("", item.catch.speciesName)
         assertEquals("c1", item.recordId)
     }
 

@@ -125,7 +125,7 @@ class AquaGlassR2ClosureTest {
         )
         viewports.forEach { (w, h, fs) ->
             val l = layout(w, h, fontScale = fs)
-            assertEquals("$w x $h @$fs aspect", 0.745968f, l.heroWidthDp / l.heroHeightDp, 0.002f)
+            assertEquals("$w x $h @$fs aspect", AquaGlassReference.HERO_RATIO, l.heroWidthDp / l.heroHeightDp, 0.002f)
             assertEquals("$w x $h @$fs centred", w / 2f, l.heroLeftDp + l.heroWidthDp / 2f, 2f)
             assertTrue("$w x $h @$fs hero inside viewport", l.heroLeftDp >= -0.5f && l.heroLeftDp + l.heroWidthDp <= w + 0.5f)
             assertTrue("$w x $h @$fs pager inside", l.pagerCenterYDp in 0f..l.contentHeightDp + 0.5f)
@@ -156,22 +156,23 @@ class AquaGlassR2ClosureTest {
         val inherited = 200f
         val l = layout(360f, 800f, inheritedW = inherited)
         assertEquals(inherited, l.heroWidthDp, 0.01f)
-        assertEquals(inherited / 0.745968f, l.heroHeightDp, 0.01f)
-        assertTrue(l.panelWidthDp < l.heroWidthDp)
+        assertEquals(inherited / AquaGlassReference.HERO_RATIO, l.heroHeightDp, 0.01f)
+        assertEquals(l.heroWidthDp, l.panelWidthDp, 0.01f)
     }
 
     @Test fun pagerStepAlwaysLeavesTheSideCardOutsideTheHero() {
         listOf(320f to 480f, 360f to 640f, 390f to 844f).forEach { (w, h) ->
             val l = layout(w, h)
-            assertTrue("$w step ${l.pagerStepDp} vs hero ${l.heroWidthDp}", l.pagerStepDp < l.heroWidthDp)
+            val edgeGap = l.pagerStepDp - l.heroWidthDp / 2f - (l.heroWidthDp * AquaGlassReference.SIDE_SCALE_X) / 2f
+            assertTrue("$w edgeGap=$edgeGap step=${l.pagerStepDp} hero=${l.heroWidthDp}", edgeGap > 0f)
             assertEquals((w - l.heroWidthDp) / 2f, l.pagerContentPaddingDp, 0.01f)
         }
     }
 
     // ---- R2-06: 0.799/0.800/0.801 boundary monotonicity ----------------------------
-    private val cardW = 237.6f
+    private val cardW = 265.4f
     private val cardH = cardW / AquaGlassReference.HERO_RATIO
-    private val inset = cardW * 10f / 555f
+    private val inset = 0f
     private val panel = AquaGlassBox(
         cardW * AquaGlassReference.PANEL_OFFSET_X_PX / AquaGlassReference.HERO_W_PX,
         cardH * AquaGlassReference.PANEL_OFFSET_Y_PX / AquaGlassReference.HERO_H_PX,

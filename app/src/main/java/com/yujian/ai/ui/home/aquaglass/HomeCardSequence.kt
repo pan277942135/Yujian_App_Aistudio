@@ -117,9 +117,8 @@ internal fun buildHomeCardSelection(
     val page = ordered.take(limit.coerceAtLeast(0))
     val items = page.map { catch ->
         val species = PresentationSanitizer.sanitizeOptionalText(catch.speciesName)
-            ?.takeIf { it.isNotBlank() }.orEmpty()
+            ?.takeIf { it.isNotBlank() } ?: "未识别"
         val weight = catch.weightKg?.takeIf { it.isFinite() && it > 0f }?.toDouble()
-        val length = catch.lengthCm?.takeIf { it.isFinite() && it > 0f }?.toDouble()
         HomeAchievementItem(
             recordId = catch.id,
             catch = catch,
@@ -133,7 +132,7 @@ internal fun buildHomeCardSelection(
             secondaryLine = null,
             metadataLine = null,
             locationText = null,
-            dateText = PresentationSanitizer.formatDayLabel(catch.capturedAt, catch.createdAt),
+            dateText = formatHomeCardTimestamp(catch.capturedAt, catch.createdAt),
             timestampMillis = timestamps[catch.id],
         )
     }
@@ -161,3 +160,47 @@ internal fun buildHomeCardSelection(
     )
     return HomeCardSequenceResult(selection = selection, audit = audit)
 }
+
+/**
+ * Formats a catch timestamp for the KF00 V3.2 card header:
+ *  - date + time present -> `M月d日  HH:mm` (24h, two spaces)
+ *  - date only           -> `M月d日`
+ *  - missing / invalid   -> `时间未知`
+ */
+internal fun formatHomeCardTimestamp(capturedAt: String?, createdAt: String?): String {
+    val resolved = PresentationSanitizer.resolveTimestamp(capturedAt, createdAt)
+    val date = resolved.date ?: return "时间未知"
+    val raw = when (resolved.source) {
+        PresentationSanitizer.TimestampSource.CapturedAt -> capturedAt
+        PresentationSanitizer.TimestampSource.CreatedAt -> createdAt
+        PresentationSanitizer.TimestampSource.Missing -> null
+    }
+    val hasTime = PresentationSanitizer.sanitizeOptionalText(raw)?.contains(':') == true
+    val pattern = if (hasTime) "M月d日  HH:mm" else "M月d日"
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.CHINA).apply {
+        timeZone = resolved.timeZone
+    }.format(date)
+}
+
+/**
+ * Formats a positive catch metric with trailing zeros stripped.
+ * Very small positive numbers that round down to zero display `<0.01` / `<0.1` instead of `0`.
+ */
+internal fun formatHomeMetric(value: Double, maxDecimals: Int): String {
+    if (!value.isFinite() || value <= 0.0) return ""
+    val decimals = maxDecimals.coerceIn(0, 3)
+    val formatted = java.lang.String.format(java.util.Locale.US, "%.${decimals}f", value)
+        .let { text ->
+            if ('.' in text) text.trimEnd('0').trimEnd('.') else text
+        }
+    val parsed = formatted.toDoubleOrNull() ?: 0.0
+    if (parsed == 0.0) {
+        return when {
+            decimals >= 2 -> "<0.01"
+            decimals == 1 -> "<0.1"
+            else -> "<1"
+        }
+    }
+    return formatted
+}
+

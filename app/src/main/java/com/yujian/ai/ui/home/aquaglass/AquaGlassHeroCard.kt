@@ -94,15 +94,59 @@ internal fun AquaGlassHeroCard(
     val dateHeightPx = item.dateText?.takeIf { it.isNotBlank() }?.let {
         infoMeasurer.measure(it, style = dateStyle).size.height
     } ?: 0
-    val metricHeightPx = if (hasWeight || hasLength) {
+    val refS = cardW / AquaGlassReference.HERO_W_PX
+    val safePadDp = AquaGlassReference.PANEL_TEXT_LEFT_PX * refS
+    val safeWidthDp = (cardW - safePadDp * 2f).coerceAtLeast(1f)
+    val safeWidthPx = with(density) { safeWidthDp.dp.toPx() }
+    val titleMeasuredWidthPx = if (item.title.isNotBlank()) {
+        infoMeasurer.measure(item.title, style = titleStyle).size.width.toFloat()
+    } else 0f
+    val dateMeasuredWidthPx = item.dateText?.takeIf { it.isNotBlank() }?.let {
+        infoMeasurer.measure(it, style = dateStyle).size.width.toFloat()
+    } ?: 0f
+    val row1GapPx = with(density) { (12f * refS).coerceAtLeast(6f).dp.toPx() }
+    val row1Wraps = item.title.isNotBlank() && !item.dateText.isNullOrBlank() &&
+        (titleMeasuredWidthPx + row1GapPx + dateMeasuredWidthPx > safeWidthPx)
+    val row1WrapExtraPx = if (row1Wraps) dateHeightPx + with(density) { (6f * refS).dp.toPx() }.toInt() else 0
+
+    val weightText = catch.weightKg
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 2) }
+        ?.takeIf { it.isNotEmpty() }
+    val lengthText = catch.lengthCm
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 1) }
+        ?.takeIf { it.isNotEmpty() }
+    val metricIconSizeDp = 36f * refS
+    val metricIconGapDp = 10f * refS
+    val dualSlotDp = (safeWidthDp / 2f - metricIconSizeDp - metricIconGapDp - 14f * refS).coerceAtLeast(1f)
+    val dualFitCheck = if (weightText != null && lengthText != null) {
+        val slotPx = with(density) { dualSlotDp.dp.toPx() }
+        AquaGlassTextFit.solveFit(slotPx) { fit ->
+            maxOf(
+                measureMetricWidth(infoMeasurer, weightText, "kg", fit, cardScale, metricStyle, unitStyle),
+                measureMetricWidth(infoMeasurer, lengthText, "cm", fit, cardScale, metricStyle, unitStyle),
+            )
+        }
+    } else 1f
+    val stackMetrics = weightText != null && lengthText != null && dualFitCheck < 0.72f
+    val singleMetricHeightPx = if (hasWeight || hasLength) {
         maxOf(
             infoMeasurer.measure("12.88", style = metricStyle).size.height,
             infoMeasurer.measure("cm", style = unitStyle).size.height,
         )
     } else null
+    val metricWrapExtraPx = if (stackMetrics && singleMetricHeightPx != null) {
+        singleMetricHeightPx + with(density) { (8f * refS).dp.toPx() }.toInt()
+    } else 0
     val geometry = AquaGlassCardGeometryPx.solve(
-        cardW, cardH, density.density, density.fontScale,
-        maxOf(titleHeightPx, dateHeightPx), metricHeightPx,
+        widthDp = cardW,
+        heightDp = cardH,
+        density = density.density,
+        fontScale = density.fontScale,
+        firstRowHeightPx = maxOf(titleHeightPx, dateHeightPx),
+        metricRowHeightPx = singleMetricHeightPx,
+        extraWrapHeightPx = row1WrapExtraPx + metricWrapExtraPx,
     )
     val cardLayout = layout.copy(
         panelOffsetXDp = 0f,
@@ -177,10 +221,6 @@ internal fun AquaGlassHeroCard(
         }
         planBitmap = decoded
         if (decoded != null) {
-            // The decoded source is already oriented + sampled; its real size is the plan's source
-            // size basis only when the plan was built from the same (cached) source size.
-            // F02: report the plan -> bitmap mapping actually used, so a wrong crop can never hide
-            // behind a plausible log line.
             val mapping = aquaGlassSourceMapping(
                 plan.sourceWidthPx, plan.sourceHeightPx, decoded.width, decoded.height,
             )
@@ -207,9 +247,12 @@ internal fun AquaGlassHeroCard(
     val finalPhotoReceipt = remember(item.recordId, catch.imageUrl) {
         java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null)
     }
-    val cardDescription = listOf(item.title, catch.speciesName)
-        .filter { it.isNotBlank() }
-        .joinToString(" ")
+    val cardDescription = buildString {
+        append(item.title)
+        item.dateText?.takeIf { it.isNotBlank() }?.let { append("，").append(it) }
+        weightText?.let { append("，重量 ").append(it).append(" 公斤") }
+        lengthText?.let { append("，长度 ").append(it).append(" 厘米") }
+    }
     LaunchedEffect(photoReady, underLayer, planBitmap, materialKey) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
@@ -240,8 +283,6 @@ internal fun AquaGlassHeroCard(
         android.util.Log.i("KF00AquaGlass", "material_c0_wait plan=${planHash.take(12)}")
     }
 
-    val panel = panelRect
-
     LaunchedEffect(decision?.planId, item.recordId) {
         decision?.let {
             android.util.Log.i(
@@ -255,20 +296,59 @@ internal fun AquaGlassHeroCard(
     Box(
         modifier = modifier
             .size(cardW.dp, cardH.dp)
+            .graphicsLayer { clip = false }
             .testTag(if (sideProgress > 0.5f) "aqua-home-side-card" else "aqua-home-hero-card")
             .semantics { contentDescription = cardDescription }
             .clickable { onCatchClick(item.recordId) },
     ) {
-        // The shadow source shares the exact outer SDF radius. It stays outside the card edge.
-        Canvas(Modifier.fillMaxSize()) {
+        // Dual ambient + contact shadows and outer +5 design px beveled liquid-glass frame
+        // drawn strictly outside the clipped rounded card edge (matching HTML Lab demo()).
+        Canvas(Modifier.fillMaxSize().graphicsLayer { clip = false }) {
             drawIntoCanvas { canvas ->
-                val shadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                val native = canvas.nativeCanvas
+                val sPx = geometry.width / AquaGlassReference.HERO_W_PX
+                val outset = AquaGlassReference.HERO_FRAME_OUTSET_PX * sPx
+                val outerR = geometry.radius + outset
+                val ambientShadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                     color = android.graphics.Color.TRANSPARENT
-                    setShadowLayer(16f * density.density * cardScale, 0f, 6f * density.density * cardScale, 0x38288C8E)
+                    setShadowLayer(49f * sPx, 0f, 31f * sPx, 0x50065860)
                 }
-                canvas.nativeCanvas.drawRoundRect(
-                    0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(),
-                    geometry.radius, geometry.radius, shadow,
+                native.drawRoundRect(
+                    -outset, -outset,
+                    geometry.width + outset, geometry.height + outset,
+                    outerR, outerR, ambientShadow,
+                )
+                val contactShadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.TRANSPARENT
+                    setShadowLayer(16f * sPx, 0f, 10f * sPx, 0x42056D77)
+                }
+                native.drawRoundRect(
+                    -outset, -outset,
+                    geometry.width + outset, geometry.height + outset,
+                    outerR, outerR, contactShadow,
+                )
+                val outerGlassRim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = (6f * sPx).coerceAtLeast(1.5f)
+                    shader = android.graphics.LinearGradient(
+                        -outset, -outset,
+                        geometry.width + outset, geometry.height + outset,
+                        intArrayOf(
+                            0xFAFFFFFF.toInt(),
+                            0x5EFFFFFF,
+                            0xDAC7FFFF.toInt(),
+                            0x60FFFFFF,
+                            0xF5FFFFFF.toInt(),
+                        ),
+                        floatArrayOf(0f, 0.25f, 0.50f, 0.78f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP,
+                    )
+                }
+                native.drawRoundRect(
+                    -outset * 0.5f, -outset * 0.5f,
+                    geometry.width + outset * 0.5f, geometry.height + outset * 0.5f,
+                    geometry.radius + outset * 0.5f, geometry.radius + outset * 0.5f,
+                    outerGlassRim,
                 )
             }
         }
@@ -290,16 +370,12 @@ internal fun AquaGlassHeroCard(
                 val planNow = renderPlan
                 val planBitmapNow = planBitmap
                 if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
-                    // R2-06B: draw with the immutable plan only (no second crop inference).
                     val geometryNow = layout.geometryEvidence?.geometryVersion ?: "no-geometry"
                     Canvas(
                         Modifier
                             .fillMaxSize()
                             .testTag("aqua-home-hero-photo"),
                     ) {
-                        // F03/F04: the receipt is written ONLY when the executor reports that the
-                        // final plan photo was actually drawn. An invalid crop/plan/recycled bitmap
-                        // or canvas failure returns a rejection and must not renew a success receipt.
                         var drawResult: AquaGlassPlanDrawResult? = null
                         drawIntoCanvas { canvas ->
                             drawResult = drawAquaGlassPlan(
@@ -329,9 +405,6 @@ internal fun AquaGlassHeroCard(
                         url = resolveImageUrl(catch.imageUrl),
                         modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo"),
                         contentDescription = catch.speciesName,
-                        // Fallback path only: while the plan source is decoding (or the plan is
-                        // absent) the card shows the conservative fit. Once the plan exists the
-                        // executor above draws verbatim.
                         contentScale = if (fills) ContentScale.Crop else ContentScale.Fit,
                         preservePortraitWithFitBackdrop = false,
                         authToken = accessToken,
@@ -346,8 +419,7 @@ internal fun AquaGlassHeroCard(
                 }
             }
 
-            // C0 photo -> one dynamic wave panel (C1) -> one SDF glass edge (C2).
-            // The material chooses hardware AGSL or the matching Canvas fallback per draw.
+            // C0 photo -> one dynamic cubic-Bezier wave panel (C1) -> one SDF glass edge (C2).
             AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry)
 
             // ---- text, always last --------------------------------------------------------
@@ -357,7 +429,10 @@ internal fun AquaGlassHeroCard(
                 geometry = geometry,
                 compact = compact,
                 sideProgress = sideProgress,
-                sideDirection = sideDirection,
+                row1Wraps = row1Wraps,
+                stackMetrics = stackMetrics,
+                weightText = weightText,
+                lengthText = lengthText,
             )
         }
     }
@@ -370,120 +445,92 @@ private fun AquaGlassPanelText(
     geometry: AquaGlassCardGeometryPx,
     compact: Boolean,
     sideProgress: Float,
-    sideDirection: Int,
+    row1Wraps: Boolean,
+    stackMetrics: Boolean,
+    weightText: String?,
+    lengthText: String?,
 ) {
+    // V3.2 contract: neighbor side cards never render titles, dates, or metrics.
+    if (sideProgress >= 0.99f) return
+    val textAlpha = (1f - sideProgress * 1.4f).coerceIn(0f, 1f)
+
     val w = layout.heroWidthDp
-    val h = layout.heroHeightDp
-    val cardScale = (w / 237.6f).coerceIn(0.88f, 1.24f)
-    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (15.8f * cardScale).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11.5f * cardScale).sp)
+    val refS = w / AquaGlassReference.HERO_W_PX
+    val cardScale = (w / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
+    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (AquaGlassReference.HERO_TITLE_SP * cardScale).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (AquaGlassReference.HERO_LOCATION_SP * cardScale).sp)
     val metricBaseStyle = AquaGlassType.heroMetric.copy(fontSize = (AquaGlassReference.HERO_WEIGHT_SP * cardScale).sp)
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val dateMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 8)
+    val unitBaseStyle = AquaGlassType.heroUnit.copy(fontSize = (AquaGlassReference.HERO_UNIT_SP * cardScale).sp)
+    val density = LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 12)
 
-    val weightText = item.catch.weightKg
-        ?.takeIf { it.isFinite() && it > 0f }
-        ?.let { formatMetric(it.toDouble(), maxDecimals = 2) }
-    val lengthText = item.catch.lengthCm
-        ?.takeIf { it.isFinite() && it > 0f }
-        ?.let { formatMetric(it.toDouble(), maxDecimals = 1) }
-    val compactValue = weightText ?: lengthText
-    val compactUnit = if (weightText != null) "kg" else if (lengthText != null) "cm" else null
-    val metricText = remember(item.recordId, compactValue, compactUnit, cardScale) {
-        buildAnnotatedString {
-            if (compactValue != null) {
-                append(compactValue)
-                compactUnit?.let {
-                    append(" ")
-                    pushStyle(SpanStyle(fontSize = (15.5f * cardScale).sp))
-                    append(it)
-                    pop()
-                }
-            }
-        }
-    }
-
-    // Symmetric safe horizontal margins so the divider and metric columns align cleanly to w / 2f.
-    val safePad = 18f * cardScale
-    val safeLeft = safePad
+    val safePad = AquaGlassReference.PANEL_TEXT_LEFT_PX * refS
     val safeRight = w - safePad
+    val safeWidthDp = (safeRight - safePad).coerceAtLeast(1f)
     val panel = layout.panelRectDp()
-    val titleMeasured = dateMeasurer.measure(item.title, style = titleStyle)
-    val dateMeasured = item.dateText?.takeIf { it.isNotBlank() }
-        ?.let { dateMeasurer.measure(it, style = dateStyle) }
-    val firstRowHeight = if (item.title.isBlank() && dateMeasured == null) 0f else
-        maxOf(if (item.title.isBlank()) 0 else titleMeasured.size.height, dateMeasured?.size?.height ?: 0) / density.density
-    val firstRowTop = panel.top + 12f * cardScale + (geometry.waveAmplitude / density.density)
-    val titleBaseline = firstRowTop + titleMeasured.firstBaseline / density.density
-    val metricMeasured = dateMeasurer.measure("12.88", style = metricBaseStyle)
-    val metricRowTop = firstRowTop + firstRowHeight + if (firstRowHeight > 0f) 13f * cardScale else 0f
-    val metricBaseline = metricRowTop + metricMeasured.firstBaseline / density.density
+    val hasMetrics = weightText != null || lengthText != null
+    val isCompactMode = compact || !hasMetrics
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sideProgress.coerceIn(0f, 1f) }) {
-    if (compact) {
-        if (item.title.isNotBlank()) BaselineText(
-            text = item.title,
-            style = titleStyle,
-            baselineDp = titleBaseline,
-            modifier = Modifier.offset(safeLeft.dp, 0.dp),
-            widthDp = (safeRight - safeLeft).coerceAtLeast(1f),
-            testTag = "aqua-home-hero-title",
-        )
-        if (compactValue != null) {
-            // Side cards keep the single primary metric (no date / dual columns by design).
-            BaselineAnnotatedText(
-                text = metricText,
-                style = metricBaseStyle,
-                baselineDp = metricBaseline,
-                modifier = Modifier.offset(safeLeft.dp, 0.dp),
-                widthDp = (safeRight - safeLeft).coerceAtLeast(1f),
-                testTag = "aqua-home-hero-metric",
-            )
-        }
+    // Nominal V3.2 baselines relative to panel.top (shifted down cleanly if content wraps / expands).
+    val titleMeasured = measurer.measure(item.title, style = titleStyle)
+    val dateMeasured = item.dateText?.takeIf { it.isNotBlank() }?.let { measurer.measure(it, style = dateStyle) }
+    val waveClearanceDp = geometry.waveAmplitude / density.density
+    val minRow1Top = panel.top + waveClearanceDp + (if (isCompactMode) 20f else 18f) * refS
+    val nominalTitleBaseline = panel.top + (if (isCompactMode) 71f else 68f) * refS
+    val nominalDateBaseline = panel.top + (if (isCompactMode) 68f else 65f) * refS
+    val titleAscentDp = titleMeasured.firstBaseline / density.density
+    val dateAscentDp = (dateMeasured?.firstBaseline ?: 0f) / density.density
+    val titleBaseline = maxOf(nominalTitleBaseline, minRow1Top + titleAscentDp)
+    val titleBottomDp = titleBaseline + (titleMeasured.size.height - titleMeasured.firstBaseline) / density.density
+    val dateBaseline = if (row1Wraps) {
+        titleBottomDp + 6f * refS + dateAscentDp
+    } else {
+        maxOf(nominalDateBaseline, minRow1Top + dateAscentDp)
     }
-    if (!compact) {
-        // Two-row crystal panel per 00-首页-无徽章.png:
-        // Row 1: species (left) + calendar date (right) in one vertically centered Row.
-        // Row 2: weight | length with balanced icons centered around w / 2f.
-        val ruleColor = AquaGlassReference.HERO_SECONDARY_COLOR.copy(alpha = 0.24f)
+    val row1HeightDp = maxOf(
+        titleMeasured.size.height / density.density,
+        (dateMeasured?.size?.height ?: 0) / density.density,
+    )
+    val row1TopDp = titleBaseline - titleAscentDp
+    val row1BottomDp = maxOf(
+        titleBottomDp,
+        dateBaseline + ((dateMeasured?.size?.height ?: 0) - (dateMeasured?.firstBaseline ?: 0f)) / density.density,
+    )
 
-        if (firstRowHeight > 0f) Row(
-            modifier = Modifier
-                .offset(safeLeft.dp, firstRowTop.dp)
-                .size((safeRight - safeLeft).coerceAtLeast(1f).dp, firstRowHeight.coerceAtLeast(8f).dp)
-                .testTag("aqua-home-hero-date-row"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (item.title.isNotBlank()) {
-                androidx.compose.material3.Text(
-                    text = item.title,
-                    style = titleStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("aqua-home-hero-title"),
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            if (!item.dateText.isNullOrBlank()) {
-                Spacer(Modifier.width((8f * cardScale).dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Image(
-                        painter = androidx.compose.ui.res.painterResource(
-                            com.yujian.ai.R.drawable.aqua_ic_calendar,
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier.size((14.5f * cardScale).dp),
-                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                            AquaGlassReference.HERO_SECONDARY_COLOR,
-                        ),
+    val ruleShiftDp = if (row1Wraps) {
+        (row1BottomDp + 10f * refS - (panel.top + 91f * refS)).coerceAtLeast(0f)
+    } else 0f
+    val ruleYDp = panel.top + 91f * refS + ruleShiftDp
+    val metricMeasured = measurer.measure("12.88", style = metricBaseStyle)
+    val metricHeightDp = metricMeasured.size.height / density.density
+    val nominalMetricBaseline = panel.top + 160f * refS + ruleShiftDp
+    val metricBaseline = maxOf(nominalMetricBaseline, ruleYDp + 16f * refS + metricMeasured.firstBaseline / density.density)
+
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha }) {
+        // Row 1: species (left) + timestamp (right, no calendar icon).
+        if (!row1Wraps) {
+            Row(
+                modifier = Modifier
+                    .offset(safePad.dp, row1TopDp.dp)
+                    .size(safeWidthDp.dp, row1HeightDp.coerceAtLeast(8f).dp)
+                    .testTag("aqua-home-hero-date-row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.title.isNotBlank()) {
+                    androidx.compose.material3.Text(
+                        text = item.title,
+                        style = titleStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("aqua-home-hero-title"),
                     )
-                    Spacer(Modifier.width((4f * cardScale).dp))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (!item.dateText.isNullOrBlank()) {
+                    Spacer(Modifier.width((12f * refS).coerceAtLeast(6f).dp))
                     androidx.compose.material3.Text(
                         text = item.dateText,
                         style = dateStyle,
@@ -493,101 +540,158 @@ private fun AquaGlassPanelText(
                     )
                 }
             }
+        } else {
+            Box(
+                modifier = Modifier
+                    .offset(safePad.dp, row1TopDp.dp)
+                    .size(safeWidthDp.dp, (row1BottomDp - row1TopDp).coerceAtLeast(8f).dp)
+                    .testTag("aqua-home-hero-date-row"),
+            ) {
+                if (item.title.isNotBlank()) {
+                    BaselineText(
+                        text = item.title,
+                        style = titleStyle,
+                        baselineDp = titleBaseline - row1TopDp,
+                        widthDp = safeWidthDp,
+                        testTag = "aqua-home-hero-title",
+                    )
+                }
+                if (!item.dateText.isNullOrBlank()) {
+                    BaselineText(
+                        text = item.dateText,
+                        style = dateStyle,
+                        baselineDp = dateBaseline - row1TopDp,
+                        widthDp = safeWidthDp,
+                        textAlign = TextAlign.End,
+                        testTag = "aqua-home-hero-date",
+                    )
+                }
+            }
         }
 
-        // Horizontal divider between the two rows.
-        if ((weightText != null || lengthText != null) && firstRowHeight > 0f) Box(
-            modifier = Modifier
-                .offset(safeLeft.dp, (metricRowTop - 6.5f * cardScale).dp)
-                .size((safeRight - safeLeft).coerceAtLeast(1f).dp, 1.dp)
-                .background(ruleColor)
-                .testTag("aqua-home-hero-divider-h"),
-        )
+        if (!isCompactMode) {
+            // Beveled horizontal divider between Row 1 and Row 2 matching HTML Lab demo().
+            Box(
+                modifier = Modifier
+                    .offset((38f * refS).dp, ruleYDp.dp)
+                    .size((544f * refS).coerceAtLeast(1f).dp, (1.6f * refS).coerceAtLeast(0.8f).dp)
+                    .background(androidx.compose.ui.graphics.Color(0x3D297E81))
+                    .testTag("aqua-home-hero-divider-h"),
+            )
+            Box(
+                modifier = Modifier
+                    .offset((38f * refS).dp, (ruleYDp + 2f * refS).dp)
+                    .size((544f * refS).coerceAtLeast(1f).dp, (1.5f * refS).coerceAtLeast(0.75f).dp)
+                    .background(androidx.compose.ui.graphics.Color(0xADFFFFFF)),
+            )
 
-        val columnSplit = w / 2f
-        val metricIconSize = 18.5f * cardScale
-        val metricIconGap = 5f * cardScale
-        val metricHalfWidth = (safeRight - safeLeft) / 2f
+            val columnSplit = w / 2f
+            val metricIconSize = 36f * refS
+            val metricIconGap = 10f * refS
+            val metricHalfWidth = safeWidthDp / 2f
 
-        // Centered vertical divider between weight and length.
-        if (weightText != null && lengthText != null) Box(
-            modifier = Modifier
-                .offset((columnSplit - 0.5f).dp, (metricRowTop + 2f * cardScale).dp)
-                .size(1.dp, (metricMeasured.size.height / density.density - 4f * cardScale).coerceAtLeast(10f).dp)
-                .background(ruleColor)
-                .testTag("aqua-home-hero-divider-v"),
-        )
+            if (!stackMetrics) {
+                // Vertical divider between weight and length (Mode 3 only).
+                if (weightText != null && lengthText != null) {
+                    val vTop = panel.top + 113f * refS + ruleShiftDp
+                    val vBottom = maxOf(panel.top + 162f * refS + ruleShiftDp, metricBaseline + 2f * refS)
+                    Box(
+                        modifier = Modifier
+                            .offset((columnSplit - 0.75f * refS).dp, vTop.dp)
+                            .size((1.5f * refS).coerceAtLeast(1f).dp, (vBottom - vTop).coerceAtLeast(12f).dp)
+                            .background(androidx.compose.ui.graphics.Color(0x4A1B6E79))
+                            .testTag("aqua-home-hero-divider-v"),
+                    )
+                }
 
-        val dualSlot = (metricHalfWidth - metricIconSize - metricIconGap - 8f * cardScale).coerceAtLeast(1f)
-        val singleSlot = ((safeRight - safeLeft) - metricIconSize - metricIconGap).coerceAtLeast(1f)
-        val sharedFit = if (weightText != null && lengthText != null) {
-            val slotPx = with(density) { dualSlot.dp.toPx() }
-            AquaGlassTextFit.solveFit(slotPx) { fit ->
-                maxOf(
-                    measureMetricWidth(dateMeasurer, weightText, "kg", fit, cardScale, metricBaseStyle),
-                    measureMetricWidth(dateMeasurer, lengthText, "cm", fit, cardScale, metricBaseStyle),
+                val dualSlot = (metricHalfWidth - metricIconSize - metricIconGap - 14f * refS).coerceAtLeast(1f)
+                val singleSlot = (safeWidthDp - metricIconSize - metricIconGap).coerceAtLeast(1f)
+                val sharedFit = if (weightText != null && lengthText != null) {
+                    val slotPx = with(density) { dualSlot.dp.toPx() }
+                    AquaGlassTextFit.solveFit(slotPx) { fit ->
+                        maxOf(
+                            measureMetricWidth(measurer, weightText, "kg", fit, cardScale, metricBaseStyle, unitBaseStyle),
+                            measureMetricWidth(measurer, lengthText, "cm", fit, cardScale, metricBaseStyle, unitBaseStyle),
+                        )
+                    }
+                } else null
+                if (weightText != null) AquaGlassMetricColumn(
+                    iconRes = com.yujian.ai.R.drawable.aqua_ic_weight,
+                    valueText = weightText,
+                    unit = "kg",
+                    measurer = measurer,
+                    columnLeftDp = safePad,
+                    columnRightDp = if (lengthText != null) columnSplit - 6f * refS else safeRight,
+                    slotDp = if (lengthText != null) dualSlot else singleSlot,
+                    fitOverride = sharedFit,
+                    baselineDp = metricBaseline,
+                    iconGapDp = metricIconGap,
+                    iconSizeDp = metricIconSize,
+                    cardScale = cardScale,
+                    metricBaseStyle = metricBaseStyle,
+                    unitBaseStyle = unitBaseStyle,
+                    recordId = item.recordId,
+                    field = "weight",
+                    testTag = "aqua-home-hero-weight",
+                )
+                if (lengthText != null) AquaGlassMetricColumn(
+                    iconRes = com.yujian.ai.R.drawable.aqua_ic_length,
+                    valueText = lengthText,
+                    unit = "cm",
+                    measurer = measurer,
+                    columnLeftDp = if (weightText != null) columnSplit + 6f * refS else safePad,
+                    columnRightDp = safeRight,
+                    slotDp = if (weightText != null) dualSlot else singleSlot,
+                    fitOverride = sharedFit,
+                    baselineDp = metricBaseline,
+                    iconGapDp = metricIconGap,
+                    iconSizeDp = metricIconSize,
+                    cardScale = cardScale,
+                    metricBaseStyle = metricBaseStyle,
+                    unitBaseStyle = unitBaseStyle,
+                    recordId = item.recordId,
+                    field = "length",
+                    testTag = "aqua-home-hero-length",
+                )
+            } else {
+                val singleSlot = (safeWidthDp - metricIconSize - metricIconGap).coerceAtLeast(1f)
+                if (weightText != null) AquaGlassMetricColumn(
+                    iconRes = com.yujian.ai.R.drawable.aqua_ic_weight,
+                    valueText = weightText,
+                    unit = "kg",
+                    measurer = measurer,
+                    columnLeftDp = safePad,
+                    columnRightDp = safeRight,
+                    slotDp = singleSlot,
+                    baselineDp = metricBaseline,
+                    iconGapDp = metricIconGap,
+                    iconSizeDp = metricIconSize,
+                    cardScale = cardScale,
+                    metricBaseStyle = metricBaseStyle,
+                    unitBaseStyle = unitBaseStyle,
+                    recordId = item.recordId,
+                    field = "weight",
+                    testTag = "aqua-home-hero-weight",
+                )
+                if (lengthText != null) AquaGlassMetricColumn(
+                    iconRes = com.yujian.ai.R.drawable.aqua_ic_length,
+                    valueText = lengthText,
+                    unit = "cm",
+                    measurer = measurer,
+                    columnLeftDp = safePad,
+                    columnRightDp = safeRight,
+                    slotDp = singleSlot,
+                    baselineDp = metricBaseline + metricHeightDp + 8f * refS,
+                    iconGapDp = metricIconGap,
+                    iconSizeDp = metricIconSize,
+                    cardScale = cardScale,
+                    metricBaseStyle = metricBaseStyle,
+                    unitBaseStyle = unitBaseStyle,
+                    recordId = item.recordId,
+                    field = "length",
+                    testTag = "aqua-home-hero-length",
                 )
             }
-        } else null
-        if (weightText != null) AquaGlassMetricColumn(
-            iconRes = com.yujian.ai.R.drawable.aqua_ic_weight,
-            valueText = weightText,
-            unit = "kg",
-            measurer = dateMeasurer,
-            columnLeftDp = safeLeft,
-            columnRightDp = if (lengthText != null) columnSplit - 4f * cardScale else safeRight,
-            slotDp = if (lengthText != null) dualSlot else singleSlot,
-            fitOverride = sharedFit,
-            baselineDp = metricBaseline,
-            iconGapDp = metricIconGap,
-            iconSizeDp = metricIconSize,
-            cardScale = cardScale,
-            metricBaseStyle = metricBaseStyle,
-            recordId = item.recordId,
-            field = "weight",
-            testTag = "aqua-home-hero-weight",
-        )
-        if (lengthText != null) AquaGlassMetricColumn(
-            iconRes = com.yujian.ai.R.drawable.aqua_ic_length,
-            valueText = lengthText,
-            unit = "cm",
-            measurer = dateMeasurer,
-            columnLeftDp = if (weightText != null) columnSplit + 4f * cardScale else safeLeft,
-            columnRightDp = safeRight,
-            slotDp = if (weightText != null) dualSlot else singleSlot,
-            fitOverride = sharedFit,
-            baselineDp = metricBaseline,
-            iconGapDp = metricIconGap,
-            iconSizeDp = metricIconSize,
-            cardScale = cardScale,
-            metricBaseStyle = metricBaseStyle,
-            recordId = item.recordId,
-            field = "length",
-            testTag = "aqua-home-hero-length",
-        )
-    }
-    }
-    if (sideProgress > 0f) {
-        val visibleWidth = (layout.sideVisibleDp / AquaGlassReference.SIDE_SCALE_X)
-            .coerceIn(40f, w * 0.35f)
-        val sideStart = if (sideDirection > 0) w - visibleWidth - 6f * cardScale else 6f * cardScale
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = sideProgress.coerceIn(0f, 1f) }) {
-            if (item.title.isNotBlank()) BaselineText(
-                text = item.title,
-                style = AquaGlassType.heroTitle.copy(fontSize = (11.5f * cardScale).sp),
-                baselineDp = titleBaseline,
-                modifier = Modifier.offset(sideStart.dp, 0.dp),
-                widthDp = visibleWidth,
-                testTag = "aqua-home-side-title",
-            )
-            if (compactValue != null) BaselineText(
-                text = "$compactValue $compactUnit",
-                style = AquaGlassType.heroMetric.copy(fontSize = (11f * cardScale).sp),
-                baselineDp = metricBaseline,
-                modifier = Modifier.offset(sideStart.dp, 0.dp),
-                widthDp = visibleWidth,
-                testTag = "aqua-home-side-metric",
-            )
         }
     }
 }
@@ -611,11 +715,12 @@ private fun AquaGlassMetricColumn(
     iconSizeDp: Float,
     cardScale: Float,
     metricBaseStyle: androidx.compose.ui.text.TextStyle,
+    unitBaseStyle: androidx.compose.ui.text.TextStyle,
     recordId: String,
     field: String,
     testTag: String,
 ) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     fun build(fit: Float) = buildAnnotatedString {
         pushStyle(
             SpanStyle(
@@ -629,8 +734,9 @@ private fun AquaGlassMetricColumn(
         append(" ")
         pushStyle(
             SpanStyle(
-                fontSize = (15.5f * cardScale * fit).sp,
+                fontSize = (AquaGlassReference.HERO_UNIT_SP * cardScale * fit).sp,
                 color = AquaGlassReference.HERO_SECONDARY_COLOR,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             ),
         )
         append(unit)
@@ -662,7 +768,6 @@ private fun AquaGlassMetricColumn(
     val iconStartDp = columnLeftDp + ((columnWidthDp - groupWidthDp) / 2f).coerceAtLeast(0f)
     val textStartDp = iconStartDp + iconSizeDp + iconGapDp
     val textSlotDp = (columnRightDp - textStartDp).coerceAtLeast(1f)
-    // Align icon center to the optical cap-height midpoint of the fitted bold numerals.
     val iconTopDp = baselineDp - (AquaGlassReference.HERO_WEIGHT_SP * cardScale * fit) * 0.36f - iconSizeDp / 2f
     Image(
         painter = androidx.compose.ui.res.painterResource(iconRes),
@@ -692,6 +797,7 @@ private fun measureMetricWidth(
     fit: Float,
     cardScale: Float,
     metricBaseStyle: androidx.compose.ui.text.TextStyle,
+    unitBaseStyle: androidx.compose.ui.text.TextStyle,
 ): Float = measurer.measure(
     text = buildAnnotatedString {
         pushStyle(
@@ -706,8 +812,9 @@ private fun measureMetricWidth(
         append(" ")
         pushStyle(
             SpanStyle(
-                fontSize = (15.5f * cardScale * fit).sp,
+                fontSize = (AquaGlassReference.HERO_UNIT_SP * cardScale * fit).sp,
                 color = AquaGlassReference.HERO_SECONDARY_COLOR,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             ),
         )
         append(unit)

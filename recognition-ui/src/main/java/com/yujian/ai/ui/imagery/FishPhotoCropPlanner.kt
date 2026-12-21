@@ -300,8 +300,10 @@ object FishPhotoCropPlanner {
 
             val proposedLeft = (safeLeft + safeRight - cropWidth) / 2f
             val proposedTop = (safeTop + safeBottom - cropHeight) / 2f
-            val cropLeft = proposedLeft.coerceIn(0f, sourceWidthPx - cropWidth)
-            val cropTop = proposedTop.coerceIn(0f, sourceHeightPx - cropHeight)
+            val maxCropLeft = max(0f, sourceWidthPx - cropWidth)
+            val maxCropTop = max(0f, sourceHeightPx - cropHeight)
+            val cropLeft = proposedLeft.coerceIn(0f, maxCropLeft)
+            val cropTop = proposedTop.coerceIn(0f, maxCropTop)
             val crop = PhotoCropRect(cropLeft, cropTop, cropLeft + cropWidth, cropTop + cropHeight)
             val safeRect = PhotoCropRect(safeLeft, safeTop, safeRight, safeBottom)
             if (!crop.contains(bbox) || !crop.contains(safeRect)) continue

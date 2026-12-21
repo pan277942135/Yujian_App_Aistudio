@@ -21,9 +21,9 @@ import org.junit.Test
  */
 class AquaGlassR3FinalFixTest {
 
-    private val cardW = 237.6f
+    private val cardW = 265.4f
     private val cardH = cardW / AquaGlassReference.HERO_RATIO
-    private val inset = cardW * 10f / 555f
+    private val inset = 0f
     private val panel = AquaGlassBox(
         cardW * AquaGlassReference.PANEL_OFFSET_X_PX / AquaGlassReference.HERO_W_PX,
         cardH * AquaGlassReference.PANEL_OFFSET_Y_PX / AquaGlassReference.HERO_H_PX,

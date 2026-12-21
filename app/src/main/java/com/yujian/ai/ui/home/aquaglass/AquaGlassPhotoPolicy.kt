@@ -49,12 +49,7 @@ internal fun aquaGlassPlacementAtScale(
     ) return null
     if (subject.width <= 0f || subject.height <= 0f || !scale.isFinite()) return null
     val margin = 2f
-    fun wave(x: Float): Float {
-        val u = ((x - panel.left) / panel.width).coerceIn(0f, 1f)
-        val phase = 2.0 * PI * u
-        val offset = 0.78 * kotlin.math.sin(phase - 0.35) + 0.28 * kotlin.math.sin(phase * 2.0 + 0.9)
-        return panel.top + 2.8f * offset.toFloat()
-    }
+    fun wave(x: Float): Float = panel.top + aquaGlassWaveOffsetPx(x - panel.left, panel.width)
     fun minimumWave(left: Float, right: Float): Float {
         val a = left.coerceIn(panel.left, panel.right)
         val b = right.coerceIn(panel.left, panel.right)

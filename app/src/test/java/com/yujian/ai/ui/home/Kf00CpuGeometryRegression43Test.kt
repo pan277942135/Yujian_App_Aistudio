@@ -81,33 +81,16 @@ class Kf00CpuGeometryRegression43Test {
         add(Case("360x640-both-x16", 360f, 640f, 24f, 16f, 16f, 16f, 1f))
     }
 
-    private fun layout(c: Case): AquaGlassLayout {
-        val reservedChrome = AquaGlassReference.ALBUM_ROW_BOTTOM_PX +
-            (AquaGlassReference.CANVAS_H_PX - 1385f)
-        val chromeDp = reservedChrome * (c.w / AquaGlassReference.CANVAS_W_PX)
-        val availableCardHeight = (c.h - c.top - c.bottom - chromeDp).coerceAtLeast(160f)
-        val inherited = resolveResolvedHomeGeometry(
-            availableWidthDp = c.w,
-            availableCardHeightDp = availableCardHeight,
-            maxCardWidthDp = c.w * AquaGlassReference.HERO_WIDTH_FRACTION,
-            maxCardHeightDp = c.h * 0.5f,
-            minReadableCardHeightDp = 240f,
-            neighborHeightFraction = AquaGlassReference.SIDE_HEIGHT_FRACTION,
-            peekTopOffsetDp = 0f,
-            hasNeighbors = true,
-            cardAspect = AquaGlassReference.HERO_RATIO,
-        )
-        return solveAquaGlassLayout(
-            viewportWidthDp = c.w,
-            viewportHeightDp = c.h,
-            safeTopDp = c.top,
-            safeBottomDp = c.bottom,
-            fontScale = c.font,
-            horizontalSafeInsetDp = maxOf(c.start, c.end),
-            inheritedHeroWidthDp = inherited.cardWidthDp,
-            inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
-        )
-    }
+    private fun layout(c: Case): AquaGlassLayout = solveAquaGlassLayout(
+        viewportWidthDp = c.w,
+        viewportHeightDp = c.h,
+        safeTopDp = c.top,
+        safeBottomDp = c.bottom,
+        fontScale = c.font,
+        horizontalSafeInsetDp = maxOf(c.start, c.end),
+        inheritedHeroWidthDp = null,
+        inheritedScrollRequired = false,
+    )
 
     @Test
     fun all43CasesPreserveFrozenGeometryInvariants() {
@@ -132,8 +115,8 @@ class Kf00CpuGeometryRegression43Test {
             val dotBottom = l.pagerCenterYDp + l.pagerDotSizeDp / 2f
             assertTrue("$name paginator overlaps CTA", dotBottom <= l.ctaArt.top + 0.01f)
             assertTrue("$name hero overlaps paginator", l.heroTopDp + l.heroHeightDp <= dotTop + 0.01f)
-            // dots are visible and centred
-            assertTrue("$name dot geometry", l.pagerDotSizeDp > 0f && l.pagerDotGapDp >= l.pagerDotSizeDp)
+            // dots are visible and centred (V3.2: 14px gap / 15px dot ≈ 0.933)
+            assertTrue("$name dot geometry", l.pagerDotSizeDp > 0f && l.pagerDotGapDp >= l.pagerDotSizeDp * 0.9f)
             // large font scale forces SCROLL, never a squashed fixed layout
             if (c.font >= 1.6f) assertTrue("$name font>=1.6 must scroll", l.policy == com.yujian.ai.ui.home.aquaglass.AquaGlassScrollPolicy.SCROLL)
             // scroll mode content height covers the whole page

@@ -195,30 +195,6 @@ internal fun AquaGlassHomeContent(
         val verticalInsets = insets
         val viewportWidthDp = maxWidth.value
         val viewportHeightDp = maxHeight.value
-        // The hero size and the scroll decision come from the inherited pure geometry solver; this
-        // page solver only lays the frozen anchors around the card it is given.
-        val inherited = remember(viewportWidthDp, viewportHeightDp, verticalInsets, selection.items.size, density.fontScale) {
-            resolveResolvedHomeGeometry(
-                availableWidthDp = viewportWidthDp,
-                // R2-08: reserved chrome is derived from the frozen anchor proportions, not a
-                // hard-coded 200dp: top chrome ends at ALBUM_ROW_BOTTOM_PX, bottom chrome starts
-                // at the master hero bottom (1385 ref px).
-                availableCardHeightDp = (viewportHeightDp - verticalInsets.calculateTopPadding().value -
-                    verticalInsets.calculateBottomPadding().value -
-                    (AquaGlassReference.ALBUM_ROW_BOTTOM_PX +
-                        (AquaGlassReference.CANVAS_H_PX - 1385f)) *
-                    (viewportWidthDp / AquaGlassReference.CANVAS_W_PX)).coerceAtLeast(160f),
-                maxCardWidthDp = viewportWidthDp * AquaGlassReference.HERO_WIDTH_FRACTION,
-                maxCardHeightDp = viewportHeightDp * 0.5f,
-                minReadableCardHeightDp = 240f,
-                neighborHeightFraction = AquaGlassReference.SIDE_HEIGHT_FRACTION,
-                peekTopOffsetDp = 0f,
-                hasNeighbors = selection.items.size > 1,
-                cardAspect = AquaGlassReference.HERO_RATIO,
-            )
-        }
-        // R3-02: the production layout consumes *measured* text sizes at the real fontScale. Same
-        // TextMeasurer instance as the drawing pass, so measurement and paint cannot disagree.
         val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 32)
         val textMetrics = remember(viewportWidthDp, density.fontScale, density.density, textMeasurer) {
             measureAquaGlassTextMetrics(
@@ -227,7 +203,7 @@ internal fun AquaGlassHomeContent(
                 viewportWidthDp = viewportWidthDp,
             )
         }
-        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, inherited, textMetrics) {
+        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, textMetrics) {
             solveAquaGlassLayout(
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
@@ -238,16 +214,9 @@ internal fun AquaGlassHomeContent(
                     verticalInsets.calculateLeftPadding(layoutDirection).value,
                     verticalInsets.calculateRightPadding(layoutDirection).value,
                 ),
-                // R3-09: the frozen hero occupies 65.99% of the viewport width (HERO_WIDTH_FRACTION).
-                // The shared card solver additionally enforces a track/peek model that the frozen
-                // master itself overflows, so on a 365.7dp viewport it returns a card as narrow as
-                // 0.57W. Inheriting that value shrank the hero by 13.4% and opened a 40dp hole above
-                // the pager. Only a solved width that actually reaches the frozen fraction may
-                // override the frozen geometry; anything narrower falls back to the frozen solve.
-                inheritedHeroWidthDp = inherited.cardWidthDp.takeIf {
-                    it >= viewportWidthDp * AquaGlassReference.HERO_WIDTH_FRACTION - 0.5f
-                },
-                inheritedScrollRequired = inherited.scrollPolicy == GeminiHomeScrollPolicy.SCROLL,
+                // V3.2 uses the 620x920 card directly; do not clamp via the legacy 555x744 solver.
+                inheritedHeroWidthDp = null,
+                inheritedScrollRequired = false,
                 textMetrics = textMetrics,
             )
         }
@@ -426,17 +395,18 @@ private fun AquaGlassAnchoredContent(
     val divLeftX = (layout.statCentersXDp[0] + layout.statCentersXDp[1]) / 2f
     val divRightX = (layout.statCentersXDp[1] + layout.statCentersXDp[2]) / 2f
     val divHeight = (layout.statDividerBottomDp - layout.statDividerTopDp).coerceAtLeast(16f)
+    val divWidth = maxOf(1f, layout.referencePxToDp(2f))
     Box(
         modifier = Modifier
-            .offset(divLeftX.dp, layout.statDividerTopDp.dp)
-            .size(1.dp, divHeight.dp)
-            .background(Color(0x590A565A)),
+            .offset((divLeftX - divWidth / 2f).dp, layout.statDividerTopDp.dp)
+            .size(divWidth.dp, divHeight.dp)
+            .background(AquaGlassReference.STAT_DIVIDER_COLOR),
     )
     Box(
         modifier = Modifier
-            .offset(divRightX.dp, layout.statDividerTopDp.dp)
-            .size(1.dp, divHeight.dp)
-            .background(Color(0x590A565A)),
+            .offset((divRightX - divWidth / 2f).dp, layout.statDividerTopDp.dp)
+            .size(divWidth.dp, divHeight.dp)
+            .background(AquaGlassReference.STAT_DIVIDER_COLOR),
     )
 
     // ---- album title + "全部 >" -----------------------------------------------
@@ -593,11 +563,15 @@ private fun AquaGlassAlbumPager(
         modifier = Modifier
             .offset(0.dp, layout.heroTopDp.dp)
             .fillMaxWidth()
-            .size(layout.viewportWidthDp.dp, layout.heroHeightDp.dp),
+            .size(layout.viewportWidthDp.dp, layout.heroHeightDp.dp)
+            .graphicsLayer { clip = false },
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize().testTag("aqua-home-album-pager"),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { clip = false }
+                .testTag("aqua-home-album-pager"),
             pageSize = PageSize.Fixed(layout.heroWidthDp.dp),
             contentPadding = PaddingValues(horizontal = layout.pagerContentPaddingDp.dp),
             pageSpacing = pageSpacingDp.dp,
@@ -649,8 +623,8 @@ private fun AquaGlassAlbumPager(
 private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIndex: Int) {
     if (pageCount <= 1) return
     val maxVisible = 8
-    // R2-05: 2..8 pages show every dot; a narrow deep pager slides a 5-dot window that follows
-    // the settled page so exactly one dot is always selected.
+    // R2-05: 2..8 pages show every dot; a deep pager slides a 5-dot window that follows
+    // the settled page so exactly one capsule indicator is always selected.
     val window = if (pageCount <= maxVisible) 0..(pageCount - 1) else {
         val half = 2
         val start = (activeIndex - half).coerceIn(0, pageCount - 5)
@@ -658,31 +632,34 @@ private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIn
     }
     val dots = window.count()
     val d = layout.pagerDotSizeDp
-    val pitch = layout.pagerDotGapDp
-    val groupWidth = (dots - 1) * pitch + d
+    val activeW = layout.referencePxToDp(AquaGlassReference.PAGER_ACTIVE_DOT_WIDTH_PX)
+    val gap = layout.pagerDotGapDp
+    val groupWidth = (dots - 1) * (d + gap) + activeW
     val startX = layout.viewportWidthDp / 2f - groupWidth / 2f
     val top = layout.pagerCenterYDp - layout.heroTopDp - d / 2f
+    val safeActive = activeIndex.coerceIn(0, pageCount - 1)
     Box(
         modifier = Modifier
             .offset(startX.dp, top.dp)
             .size(groupWidth.dp, d.dp)
             .testTag("aqua-home-pager-dots"),
     ) {
-        var visibleIndex = 0
+        var cursorX = 0f
         window.forEach { index ->
-            val isActive = index == activeIndex.coerceIn(0, pageCount - 1)
+            val isActive = index == safeActive
+            val dotW = if (isActive) activeW else d
             Box(
                 modifier = Modifier
-                    .offset((visibleIndex * pitch).dp, 0.dp)
-                    .size(d.dp)
-                    .clip(CircleShape)
+                    .offset(cursorX.dp, 0.dp)
+                    .size(dotW.dp, d.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
                     .background(
                         if (isActive) AquaGlassReference.PAGER_DOT_ACTIVE_COLOR
                         else AquaGlassReference.PAGER_DOT_INACTIVE_COLOR,
                     )
                     .testTag(if (isActive) "aqua-home-dot-active" else "aqua-home-dot-$index"),
             )
-            visibleIndex++
+            cursorX += dotW + gap
         }
     }
 }
