@@ -468,8 +468,8 @@ jobs:
       - name: Verify Android module boundaries
         run: python3 scripts/ci/verify_android_module_boundaries.py
 
-      - name: Verify V2.1 production Orb ownership and stage contract
-        run: python3 scripts/verify_v21_production_orb_ownership.py
+      - name: Verify V3.2 Fish Scan production ownership and handoff
+        run: python3 scripts/verify_v32_fish_scan.py
 
       - name: Acceptance APK contract gate self-tests
         run: python3 scripts/ci/tests/test_acceptance_apk_contract.py
@@ -528,12 +528,12 @@ jobs:
       - name: Verify packaged recognition assets in APK
         run: python3 scripts/verify_packaged_android_apk.py
 
-      - name: Verify packaged V2.1 Orb ownership
+      - name: Verify packaged V3.2 Fish Scan and assets
         run: |
-          python3 scripts/verify_v21_production_orb_apk.py \
+          python3 scripts/verify_v32_fish_scan.py \
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --source-sha "$SOURCE_SHA" \
-            --report build/runtime-apks/v21_production_orb_apk_ownership.json
+            --report build/runtime-apks/v32_fish_scan_apk.json
 
       - name: Verify packaged MagicTouch V2 model identity
         run: python3 scripts/verify_magictouch_model_asset.py --apk app/build/outputs/apk/debug/app-debug.apk
@@ -653,7 +653,7 @@ jobs:
             app/build/outputs/apk/debug/YuJian-debug.apk
             build/runtime-apks/model_release_contract.json
             build/runtime-apks/apk_model_trace.json
-            build/runtime-apks/v21_production_orb_apk_ownership.json
+            build/runtime-apks/v32_fish_scan_apk.json
           if-no-files-found: error
           retention-days: 7
 
@@ -665,7 +665,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "build/full-surface-apk/${filename}"
           cp build/runtime-apks/model_release_contract.json build/full-surface-apk/model_release_contract.json
           cp build/runtime-apks/apk_model_trace.json build/full-surface-apk/apk_model_trace.json
-          cp build/runtime-apks/v21_production_orb_apk_ownership.json build/full-surface-apk/v21_production_orb_apk_ownership.json
+          cp build/runtime-apks/v32_fish_scan_apk.json build/full-surface-apk/v21_production_orb_apk_ownership.json
           (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
           python3 scripts/verify_full_surface_apk_bundle.py \
             --bundle-dir build/full-surface-apk \
