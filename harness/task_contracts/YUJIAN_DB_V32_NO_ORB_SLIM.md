@@ -1,0 +1,3 @@
+# YUJIAN_DB_V32_NO_ORB_SLIM
+
+Authorize only integration/db-v32-no-orb-main-closure for the existing PR #11. Preserve the complete DB V3.2 ancestry and synchronize current Main. Audit and remove unused legacy Orb, onboarding and historical assets, preserve the water-crystal camera CTA, Aqua Glass V6, real recognition and K10/K11/Result handoff. Optimize production ARM64 packaging with measured size and resource gates. Run software checks and exact-head CI without emulator or device execution. Merge only through PR #11 after all required gates and protected-branch rules pass. Device validation remains pending.

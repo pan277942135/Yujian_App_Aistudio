@@ -6,7 +6,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
   push:
-    branches: [main, ui/kf00-fix3-aqua-v6, codex/yujian-orb-v21-final]
+    branches: [main, ui/kf00-fix3-aqua-v6, codex/yujian-orb-v21-final, integration/db-v32-no-orb-main-closure]
   workflow_dispatch:
     inputs:
       task_id:
@@ -14,6 +14,7 @@ on:
         required: false
         type: choice
         options:
+          - YUJIAN_DB_V32_NO_ORB_SLIM
           - YUJIAN_KF00_V6
           - YUJIAN_ORB_V21
   merge_group:
@@ -65,6 +66,12 @@ jobs:
               exit 1
             fi
             echo "YUJIAN_TASK_ID=YUJIAN_KF00_V6" >> "$GITHUB_ENV"
+          elif [[ "$candidate_branch" == "integration/db-v32-no-orb-main-closure" ]]; then
+            if [[ -n "$YUJIAN_REQUESTED_TASK_ID" && "$YUJIAN_REQUESTED_TASK_ID" != "YUJIAN_DB_V32_NO_ORB_SLIM" ]]; then
+              echo "workflow task ID does not match the registered branch" >&2
+              exit 1
+            fi
+            echo "YUJIAN_TASK_ID=YUJIAN_DB_V32_NO_ORB_SLIM" >> "$GITHUB_ENV"
           elif [[ -n "$YUJIAN_REQUESTED_TASK_ID" ]]; then
             echo "YUJIAN_TASK_ID=$YUJIAN_REQUESTED_TASK_ID" >> "$GITHUB_ENV"
           fi

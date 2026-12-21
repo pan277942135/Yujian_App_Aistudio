@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "task_id": "YUJIAN_DB_V32_NO_ORB_SLIM",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "branch": "integration/db-v32-no-orb-main-closure",
+  "source_main_sha": "f6fafec9a0ca7070413e6e37a01bd13a418362b3",
+  "pull_request": 11,
+  "authorized_scope": "V3.2 integration and production APK slimming through PR #11 only; preserve camera CTA, models, Aqua Glass V6, real recognition, frozen timing and K10/K11 handoff.",
+  "execution_status": "AUTHORIZED",
+  "contract": {
+    "path": "harness/task_contracts/YUJIAN_DB_V32_NO_ORB_SLIM.md",
+    "sha256": "1a42daefec4d320354ad42d041c8c26dfab6498fbcef8afe51ca65380c0ee469",
+    "bytes": 616
+  },
+  "authorization": {
+    "control_plane_minimum_exception": true,
+    "branch_product_development": true,
+    "tests_and_ci": true,
+    "commit_and_push_to_authorized_branch": true,
+    "force_push": false,
+    "automatic_merge_to_main": false,
+    "manual_review_before_product_merge": true
+  },
+  "admission": {
+    "task_id_exact": true,
+    "branch_exact": true,
+    "source_main_must_be_ancestor_of_candidate": true,
+    "base_main_sha_claim_must_equal_current_origin_main_sha": true,
+    "current_origin_main_must_be_ancestor_of_candidate": true,
+    "clean_worktree_required": true,
+    "trusted_control_plane_paths_must_match_origin_main": [
+      "AGENTS.md",
+      "CONTROL_PLANE_CHANGE_SYNC.md",
+      "CONTROL_PLANE_REGISTRY.yaml",
+      "PROJECT_MASTER_STATE.yaml",
+      "WORK_EXECUTION_STATE.json",
+      "harness/build-log.md",
+      "scripts/validate_control_plane_registry.py",
+      "scripts/validate_control_plane_admission.py",
+      "scripts/validate_control_plane_sync.py",
+      "tests/test_control_plane_main_promotion.py",
+      "tests/test_control_plane_task_branch_admission.py",
+      "tools/work_execution_v2/delivery_guard.py",
+      "tools/work_execution_v2/test_delivery_guard.py",
+      ".github/workflows/control-plane-admission.yml",
+      "harness/task_authorizations/YUJIAN_ORB_V21.json",
+      "harness/task_contracts/YUJIAN_ORB_V21_FINAL.md",
+      "harness/task_authorizations/YUJIAN_KF00_V6.json",
+      "harness/task_contracts/YUJIAN_KF00_V6.md",
+      "harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json",
+      "harness/task_contracts/YUJIAN_DB_V32_NO_ORB_SLIM.md"
+    ]
+  },
+  "review": {
+    "main_product_merge_requires_human_review": true,
+    "device_acceptance_required_after_software_closure": "HUAWEI_CMS-AL20_ANDROID_16"
+  }
+}
