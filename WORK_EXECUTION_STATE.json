@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "R1_FIX3_MERGED_VALIDATING",
   "status": "VALIDATING",
-  "source_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
-  "checkpoint_updated_at": "2026-12-21T03:06:53+00:00",
-  "next_action": "Recognition continues on main. Complete startup GPU preload and reuse, real four-fish first frame, Glyph 82, waterlight and gold return receipts, Result handoff, 26KF export and six-second device validation. UI only on ui/kf00-fix3-aqua-v6 for home cards and Aqua V6 background. Final CI and Huawei acceptance pending.",
+  "source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
+  "checkpoint_updated_at": "2026-12-21T06:20:08+00:00",
+  "next_action": "V3.2 Fish Scan is the Main production recognition baseline. Validate the exact Main CI APK and Huawei ARM64 visual continuity and T0→O timing. Preserve existing deferred work.",
   "dependencies": [],
   "blockers": [
     "B010",
@@ -26,7 +26,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "82f192e5162e77265de405f42c6a065ed77299cb",
+    "exact_head": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
     "status": "VALIDATING",
     "stage": "R1_FIX3_MERGED_VALIDATING"
   },
@@ -3511,6 +3511,20 @@
         "device_acceptance": "PENDING_USER_HUAWEI_CMS_AL20",
         "runtime_gates": "NOT_EXECUTED_NO_KVM_NO_GPU"
       }
+    },
+    "db_v32_no_orb_main_closure": {
+      "pr": 11,
+      "merge_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
+      "integration_sha": "00b210eb59c142e45334a2840acc4c415e6319d0",
+      "db_sha": "b686dcd887320642bbbf9a7114d1a78a38742d55",
+      "integration_android_ci": 50739305284,
+      "control_plane_ci": 50739305353,
+      "unit_tests": 1004,
+      "unit_failures": 0,
+      "unit_skipped": 0,
+      "software_status": "INTEGRATION_SOFTWARE_PASS_MAIN_BUILD_PENDING",
+      "device_status": "SIX_SECOND_DEVICE_VALIDATION_PENDING",
+      "main_exact_head_ci": "PENDING_CHECKPOINT_BUILD"
     }
   },
   "round_01_compile_fix_02": {
@@ -3706,15 +3720,10 @@
     ]
   },
   "control_plane_revalidation": {
-    "previous_source_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
-    "source_main_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
+    "previous_source_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
+    "source_main_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
     "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
-    "reason": "Revalidate Main provenance after addition of the R3 visual design archive; preserve previous Work status and blockers.",
-    "observed_candidate_control_plane_ci": {
-      "run_id": 50718426952,
-      "conclusion": "failure",
-      "reason": "Candidate did not yet contain the latest Main visual archive commit"
-    },
+    "reason": "Synchronize provenance after the reviewed PR #11 merge. Preserve prior Work status and blockers.",
     "device_validation": "NOT_RUN"
   }
 }
