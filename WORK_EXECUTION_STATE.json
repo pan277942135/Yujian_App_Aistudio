@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
   "stage": "R1_FIX3_MERGED_VALIDATING",
   "status": "VALIDATING",
-  "source_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
-  "checkpoint_updated_at": "2026-12-21T02:52:52+00:00",
+  "source_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
+  "checkpoint_updated_at": "2026-12-21T03:06:53+00:00",
   "next_action": "Recognition continues on main. Complete startup GPU preload and reuse, real four-fish first frame, Glyph 82, waterlight and gold return receipts, Result handoff, 26KF export and six-second device validation. UI only on ui/kf00-fix3-aqua-v6 for home cards and Aqua V6 background. Final CI and Huawei acceptance pending.",
   "dependencies": [],
   "blockers": [
@@ -26,7 +26,7 @@
     "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
     "phase": "P6",
     "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "ea1ef6571ee82bb59e1086a0abe232a172924430",
+    "exact_head": "82f192e5162e77265de405f42c6a065ed77299cb",
     "status": "VALIDATING",
     "stage": "R1_FIX3_MERGED_VALIDATING"
   },
@@ -3706,19 +3706,15 @@
     ]
   },
   "control_plane_revalidation": {
-    "previous_source_sha": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
-    "source_main_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
+    "previous_source_sha": "ea1ef6571ee82bb59e1086a0abe232a172924430",
+    "source_main_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
     "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
-    "reason": "Revalidate source provenance after the Aqua Glass V3.2 layout and card geometry update. Existing Work status and blockers preserved.",
-    "observed_main_control_plane_ci": {
-      "run_id": 50715422071,
+    "reason": "Revalidate Main provenance after addition of the R3 visual design archive; preserve previous Work status and blockers.",
+    "observed_candidate_control_plane_ci": {
+      "run_id": 50718426952,
       "conclusion": "failure",
-      "reason": "Stale source pointer after product update"
+      "reason": "Candidate did not yet contain the latest Main visual archive commit"
     },
-    "observed_main_android_ci": {
-      "run_id": 50715422117,
-      "conclusion": "in_progress_at_checkpoint",
-      "note": "No final build or device PASS claimed."
-    }
+    "device_validation": "NOT_RUN"
   }
 }
