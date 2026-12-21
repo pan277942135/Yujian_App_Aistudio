@@ -76,7 +76,11 @@ class TaskBranchPolicyTest(unittest.TestCase):
     def test_authorization_and_contract_are_indexed_and_hashed(self):
         registry = yaml.safe_load((ROOT / "CONTROL_PLANE_REGISTRY.yaml").read_text(encoding="utf-8"))
         entries = registry["admission"]["authorized_task_branches"]
-        self.assertEqual(2, len(entries))
+        self.assertEqual(len(entries), len({entry["authorization_file"] for entry in entries}))
+        self.assertIn({"authorization_file": "harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json"}, entries)
+        slim = json.loads((ROOT / "harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json").read_text(encoding="utf-8"))
+        self.assertEqual((slim["task_id"], slim["branch"], slim["pull_request"]), ("YUJIAN_DB_V32_NO_ORB_SLIM", "integration/db-v32-no-orb-main-closure", 11))
+        self.assertEqual(slim["contract"]["sha256"], hashlib.sha256((ROOT / slim["contract"]["path"]).read_bytes()).hexdigest())
         self.assertIn({"authorization_file": "harness/task_authorizations/YUJIAN_ORB_V21.json"}, entries)
         static = set(registry["canonical_static_control_plane"]["files"])
         self.assertIn("harness/task_authorizations/YUJIAN_ORB_V21.json", static)
