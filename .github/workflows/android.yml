@@ -1976,7 +1976,7 @@ jobs:
 
   package-v21-evidence:
     name: Package exact-head V2.1 Evidence ZIP
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' && needs.android-runtime.result == 'success' }}
     needs: [build, android-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
