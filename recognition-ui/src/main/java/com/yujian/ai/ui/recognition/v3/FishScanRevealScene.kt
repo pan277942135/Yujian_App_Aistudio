@@ -482,6 +482,26 @@ fun FishScanRevealScene(
             val sealedReceipt = if (activeBindingKey != null) {
                 activeCollector?.seal(activeBindingKey, doneAt)
             } else null
+            if (sealedReceipt == null) {
+                // Never synthesize a receipt: surface the exact real-frame coverage failure so
+                // slow-clock/device runs can distinguish sparse frames from a missing stroke.
+                Log.w(
+                    V3_TAG,
+                    "V3_DRAW_RECEIPT_UNSEALED attempt=$attemptKey " +
+                        "reason=${activeCollector?.lastRejectReason ?: "NO_COLLECTOR"} " +
+                        "frameSeq=$drawFrameSeq orbitPass=${frame.orbitPass} " +
+                        "orbitProgress=${round3(frame.orbitProgress)} " +
+                        "renderScale=${controller.renderTimeScale}",
+                )
+            } else {
+                Log.i(
+                    V3_TAG,
+                    "V3_DRAW_RECEIPT_SEALED attempt=$attemptKey " +
+                        "p1Frames=${sealedReceipt.pass1.frameCount} p2Frames=${sealedReceipt.pass2.frameCount} " +
+                        "p1Peak=${round3(sealedReceipt.pass1.peakProgress)} " +
+                        "p2Peak=${round3(sealedReceipt.pass2.peakProgress)}",
+                )
+            }
             val finalizedSnapshot = capturedSnapshot?.copy(receipt = sealedReceipt)
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
