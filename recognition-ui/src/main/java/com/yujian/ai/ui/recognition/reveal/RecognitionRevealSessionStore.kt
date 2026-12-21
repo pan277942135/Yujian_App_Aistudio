@@ -1210,6 +1210,9 @@ class RecognitionRevealSessionStore : ViewModel() {
         if (!result.ready || result.prediction == null) return null
         val current = snapshot?.takeIf { it.matches(key) } ?: return null
         val image = current.image ?: return null
+        if (!classifierReceiptIdentityMatches(key, image, result) ||
+            !sameClassifierReceiptPair(current.prediction, result.prediction)
+        ) return null
         val existingStatic = current.handoff?.takeIf {
             it.key == key && it.imageId == image.imageId &&
                 it.resultIdentity == result.prediction?.top1?.speciesKey &&

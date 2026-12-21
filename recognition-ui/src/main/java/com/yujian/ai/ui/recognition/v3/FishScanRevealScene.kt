@@ -414,6 +414,11 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             val accepted = onV3RevealEvidence(evidence)
+            if (!accepted) {
+                Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=${recognitionAttemptId.orEmpty()}")
+                onFinished(result)
+                return@LaunchedEffect
+            }
             controller.onHandedOff(doneAt)
             // Contract 09 cross-route layer: hand the exact final reveal frame (cutout on tint,
             // one name) to the Result route before navigation, so its hero starts on these pixels.

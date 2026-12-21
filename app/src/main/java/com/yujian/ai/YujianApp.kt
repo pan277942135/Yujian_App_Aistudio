@@ -1407,6 +1407,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         result: ProductionRecognitionResult,
         attemptId: String,
         failureCode: String,
+        fishScanFinished: Boolean = false,
     ): Boolean {
         if (!result.ready || activeRecognitionAttemptId != attemptId || currentRoute != "recognizing") return false
         if (diagnosticDisplayMode == RecognitionProgressDisplayMode.STEP_DIAGNOSTIC) return false
@@ -1414,7 +1415,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         // The recognition screen owns the MagicTouch effect; navigating away kills it and the user
         // loses the real fish contour that KF10-KF13 are supposed to draw.
         val maskState = diagnosticPlaybackController.maskTerminalState()
-        if (maskState == RecognitionMaskTerminalState.PENDING || maskState == RecognitionMaskTerminalState.RUNNING) {
+        if (!fishScanFinished && (maskState == RecognitionMaskTerminalState.PENDING || maskState == RecognitionMaskTerminalState.RUNNING)) {
             recognitionEvidenceRecorder.recordGateDiagnostic(
                 "VISUAL_GATE_DEFERRED_WAITING_MASK",
                 mapOf(
@@ -2472,7 +2473,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         },
                         onFinished = { result ->
                             val activeAttempt = attemptId
-                            if (activeAttempt != null) deliverRecognitionAttempt(result, activeAttempt)
+                            if (activeAttempt != null) {
+                                val key = RecognitionRevealKey(recognitionSessionId.orEmpty(), activeAttempt)
+                                val state = revealSessionStore.snapshot?.takeIf { it.matches(key) }
+                                if (result.ready && state != null && state.v3RevealEvidence == null) {
+                                    // Fish Scan has returned after awaiting its own mask job.
+                                    // Preserve the real classifier result when the visual receipt is unavailable.
+                                    deliverVisualGateStaticFallback(result, activeAttempt, "FISH_SCAN_RECEIPT_UNAVAILABLE", fishScanFinished = true)
+                                } else {
+                                    deliverRecognitionAttempt(result, activeAttempt)
+                                }
+                            }
                         },
                         onFinishedAccepted = { result ->
                             val activeAttempt = attemptId
