@@ -89,7 +89,7 @@ class IntegrationDualTrackContractTest {
             "../recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt",
         ).readText()
         assertFalse("recognition must not mount the legacy Orb", app.contains("WaterWorldProductionOrb("))
-        val entry = recognition.substringAfter("fun RecognizingScreen(").substringBefore("/** Presentation-only shell")
+        val entry = recognition.substringAfter("fun RecognizingScreen(").substringBefore("internal const val GENERIC_RECOGNITION_FAILURE_MESSAGE")
         assertTrue("Fish Scan owns the production reveal", entry.contains("FishScanRevealScene("))
         assertFalse("no legacy scene fallback", entry.contains("RecognitionProcessingScene("))
         assertFalse("the capture artwork is owned by the capture button", captureButton.contains("AIOrbCore"))

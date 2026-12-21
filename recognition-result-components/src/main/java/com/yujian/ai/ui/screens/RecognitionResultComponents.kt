@@ -163,7 +163,6 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealCubicPath
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealMotionPolicy
-import com.yujian.ai.ui.recognition.reveal.RecognitionResultPhotoEnergyOverlay
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhotoGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhase
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealTitleMode
@@ -482,73 +481,6 @@ fun RecognitionResultOpticalLayer(
                     "start=${event.pathGeometry?.start} end=${event.pathGeometry?.end} geometry=${event.geometryVersion}",
             )
         }
-        // The Hero owns the photo while shared geometry is still measuring. Only
-        // present the shared optical photo after the Hero can yield ownership.
-        // V3.1: the fish-scan reveal hands the Result screen a real cutout + species name and
-        // never needs the legacy Orb optical photo layer, which letterboxed the photo across
-        // the whole screen (black side bars + a duplicated vertical strip).
-        val legacyOpticalLayerEnabled = !RecognitionV3Flags.ENABLED
-        if (legacyOpticalLayerEnabled && revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(
-                hostType, resultFrame.geometryVersion,
-                hostBounds.left, hostBounds.top, hostBounds.right, hostBounds.bottom,
-            ))) RecognitionResultPhotoEnergyOverlay(
-            modifier = Modifier.fillMaxSize(),
-            bitmap = image?.bitmap,
-            handoff = presentedHandoff,
-            photoGeometry = photoTransitionGeometry,
-            geometry = revealGeometry,
-            fallbackOrbReturnPathSegments = fallbackReturnPathSegments,
-            frameState = revealFrameState,
-            holdPhotoUntilHeroReady = !heroRenderReady,
-            material = resultHost.material,
-            energyEvent = resultEnergyEvent,
-            waterLightFrame = resultFrame,
-            sceneIdentity = resultSceneIdentity,
-            onOrbReturnRenderComplete = { receipt ->
-                val accepted = if (receipt.identity == resultSceneIdentity) {
-                    diagnosticPlaybackController?.onOrbReturnRenderComplete(receipt, resultSceneIdentity) ?: false
-                } else false
-                if (accepted) returnCanvasReceiptAccepted = true
-                val rejectionDetails = if (accepted) emptyMap() else
-                    diagnosticPlaybackController?.orbReturnReceiptDiagnostics(receipt).orEmpty()
-                val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
-                    ?.joinToString(",") { it.toString() }.orEmpty()
-                val rejectionKey = "ORB_RETURN:$rejectionFields"
-                if (accepted || returnReceiptRejectionKeys.add(rejectionKey)) {
-                    recognitionEvidenceRecorder?.recordGateDiagnostic(
-                        if (accepted) "RETURN_RENDER_RECEIPT_ACCEPTED" else "RETURN_RENDER_RECEIPT_REJECTED",
-                        mapOf(
-                        "stage" to receipt.stage.name,
-                        "attemptIdHash" to resultEventIdentityHash(receipt.identity.attemptId),
-                        "imageIdHash" to resultEventIdentityHash(receipt.identity.imageId),
-                        "pathId" to receipt.pathId,
-                        "maskSha256" to receipt.maskSha256,
-                        "maskVersion" to receipt.maskVersion,
-                        "pathGeometryVersion" to receipt.pathGeometryVersion,
-                        "geometryVersion" to receipt.resultGeometryVersion,
-                        "renderedSegmentCount" to receipt.renderedSegmentCount,
-                        "renderedProgress" to receipt.renderedProgress,
-                        "renderedPathLength" to receipt.renderedPathLength,
-                        "drawPassSequence" to receipt.drawPassSequence,
-                        "pathCanvasSubmitted" to receipt.pathCanvasSubmitted,
-                        "identityAccepted" to (receipt.identity == resultSceneIdentity),
-                        "controllerAccepted" to accepted,
-                        "expectedActual" to rejectionDetails,
-                        "failureReason" to if (accepted) null else rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
-                        ),
-                    )
-                }
-                accepted
-            },
-            onResidueRenderComplete = { receipt ->
-                if (receipt.identity == resultSceneIdentity) {
-                    diagnosticPlaybackController?.onResidueRenderComplete(receipt, resultSceneIdentity) ?: true
-                } else false
-            },
-            onOrbReturnReceiptPrecheck = { payload ->
-                recognitionEvidenceRecorder?.recordGateDiagnostic("ORB_RETURN_RECEIPT_PRECHECK", payload)
-            },
-        )
         if (diagnosticUiAvailable) {
             val playback = requireNotNull(diagnosticPlaybackController)
             val stage = diagnosticStage

@@ -86,7 +86,7 @@ class MagicTouchRound02RealRuntimeTest {
 
         val photoA = loadTestAsset(testContext, "fish-portrait", "performance/fishmask-demo/preset_fish.jpg", fishPortraitPrompt())
         val photoB = loadTestAsset(testContext, "yellow-catfish-portrait", "performance/fishmask-demo/preset_catfish.jpg", catfishPortraitPrompt())
-        val landscape = loadTargetAsset(targetContext, "landscape-fish", "test_catches/test_fish_02_yellow_catfish.jpg", landscapePrompt())
+        val landscape = loadTargetAsset(instrumentation.context, "landscape-fish", "test_catches/test_fish_02_yellow_catfish.jpg", landscapePrompt())
         val exifRotated = addExifRotation(targetContext, landscape)
         val fixtures = listOf(photoA, photoB, landscape, exifRotated)
         val engine = MagicTouchSegmentationEngine(targetContext)

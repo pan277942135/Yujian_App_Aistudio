@@ -103,17 +103,12 @@ import com.yujian.ai.ui.screens.LegalDocumentScreen
 import com.yujian.ai.media.RecognitionImageStore
 import com.yujian.ai.ui.screens.RecognitionIssueScreen
 import com.yujian.ai.ui.screens.RecognitionResultScreen
-import com.example.waterworld.host.WaterWorldProductionOrbHostState
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceIdentity
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExporter
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionSessionEvidenceRecorder
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionPixelCopyGateEvent
 import com.yujian.ai.ui.screens.RecognitionSaveDestination
 import com.yujian.ai.ui.identify.RecognitionUiState
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideStore
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideOverlay
-import com.yujian.ai.ui.identify.RecognitionCaptureEntryDestination
-import com.yujian.ai.ui.identify.resolveFirstCaptureEntryDestination
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
 import com.yujian.ai.ui.recognition.v3.FishScanBFaceComposer
@@ -277,15 +272,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var activeRecognitionAttemptId by remember(revealSessionStore) {
         mutableStateOf(revealSessionStore.snapshot?.recognitionAttemptId)
     }
-    var waterWorldOrbHostState by remember(revealSessionStore) {
-        mutableStateOf<WaterWorldProductionOrbHostState?>(null)
-    }
-    var waterWorldGlyphStage by remember(activeRecognitionAttemptId) {
-        mutableStateOf(RecognitionSceneStage.PHOTO_STABLE)
-    }
-    var waterWorldGlyphT0Accepted by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
-    var waterWorldGlyphRuntimeFailed by remember(activeRecognitionAttemptId) { mutableStateOf(false) }
-    var waterWorldGlyphRuntimeFailureCode by remember(activeRecognitionAttemptId) { mutableStateOf<String?>(null) }
     val gateDeadlineTracker = remember(activeRecognitionAttemptId) {
         activeRecognitionAttemptId?.let(::RecognitionGateDeadlineTracker)
     }
@@ -797,13 +783,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     RecognitionSceneStage.ORB_TO_NAME -> {
                         startStageGate(RecognitionGateId.GLYPH_PATH)
                         startStageGate(RecognitionGateId.ORB_TO_GLYPH_RENDER)
-                        waterWorldGlyphRuntimeFailureCode?.let { failureCode ->
-                            failRecognitionGate(
-                                RecognitionGateId.GLYPH_PATH,
-                                failureCode,
-                                com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
-                            )
-                        }
+
                     }
                     RecognitionSceneStage.SPECIES_NAME_REVEAL -> {
                         startStageGate(RecognitionGateId.GLYPH_REVEAL_NAME_STABLE)
@@ -938,21 +918,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var correctionPromptVisible by remember { mutableStateOf(false) }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val externalGlyphRuntimeOwnsName = currentRoute == "result" &&
-        waterWorldOrbHostState?.attemptId == activeRecognitionAttemptId && !waterWorldGlyphRuntimeFailed &&
-        waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE
-    LaunchedEffect(activeRecognitionAttemptId, currentRoute, waterWorldOrbHostState?.attemptId) {
-        val host = waterWorldOrbHostState ?: return@LaunchedEffect
-        if (host.attemptId != activeRecognitionAttemptId || currentRoute !in setOf("recognizing", "result")) {
-            waterWorldOrbHostState = null
-            return@LaunchedEffect
-        }
-        while (isActive) {
-            withFrameNanos { }
-            val nextStage = diagnosticPlaybackController.currentStage
-            if (nextStage != waterWorldGlyphStage) waterWorldGlyphStage = nextStage
-        }
-    }
     var pendingMediaCatchId by remember { mutableStateOf<String?>(null) }
     val memoryMediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(30),
@@ -1025,7 +990,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         openGallery: Boolean = false,
         preserveSession: Boolean = false,
         returnToHome: Boolean = true,
-        replaceGuideEntry: Boolean = false,
     ) {
         navigatingFromResult = false
         if (!returnToHome) CaptureNavigationTransition.resetAnchor()
@@ -1034,8 +998,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         nav.navigate(if (openGallery) "identify?openGallery=true" else "identify") {
             if (returnToHome) {
                 popUpTo("home") { inclusive = false }
-            } else if (replaceGuideEntry) {
-                popUpTo("first_capture_guide?returnToHome={returnToHome}") { inclusive = true }
             }
             launchSingleTop = true
         }
@@ -1046,25 +1008,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         preserveSession: Boolean = false,
         returnToHome: Boolean = true,
     ) {
-        val destination = resolveFirstCaptureEntryDestination(
+        startCapture(
             openGallery = openGallery,
-            guideCompleted = RecognitionFirstCaptureGuideStore(context).isCompleted(),
+            preserveSession = preserveSession,
+            returnToHome = returnToHome,
         )
-        if (destination != RecognitionCaptureEntryDestination.FIRST_CAPTURE_GUIDE) {
-            startCapture(
-                openGallery = destination == RecognitionCaptureEntryDestination.GALLERY,
-                preserveSession = preserveSession,
-                returnToHome = returnToHome,
-            )
-            return
-        }
-
-        navigatingFromResult = false
-        clearRecognitionSession(preserveSession)
-        nav.navigate("first_capture_guide?returnToHome=$returnToHome") {
-            if (returnToHome) popUpTo("home") { inclusive = false }
-            launchSingleTop = true
-        }
     }
 
     fun recordFishPathSessionStoreBinding(phase: String, key: RecognitionRevealKey) {
@@ -1441,14 +1389,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             inferenceAsset = revealSessionStore.snapshot?.inferenceAsset,
             handoffTimestampUptimeMs = nowMs,
         ) ?: return false
-        if (waterWorldOrbHostState?.attemptId == attemptId) {
-            recognitionEvidenceRecorder.recordGateDiagnostic(
-                "TAB3_GLYPH_RUNTIME_RELEASED_FOR_STATIC_RESULT",
-                mapOf("attemptId" to attemptId, "failureCode" to failureCode),
-            )
-            waterWorldOrbHostState = null
-        }
-        waterWorldGlyphT0Accepted = false
         recognitionEvidenceRecorder.recordGateDiagnostic(
             "VISUAL_GATE_DEGRADED_TO_STATIC_RESULT",
             mapOf(
@@ -1501,47 +1441,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         ) {
             RecognitionVisualGateFailureDisposition.IGNORE -> return@LaunchedEffect
             RecognitionVisualGateFailureDisposition.RELEASE_MOUNTED_RESULT -> {
-                val sid = recognitionSessionId
-                val matchingSnapshot = sid?.let { sessionId ->
-                    revealSessionStore.snapshot?.takeIf {
-                        it.matches(RecognitionRevealKey(sessionId, failedAttemptId))
-                    }
-                }
-                val t0WasAccepted = waterWorldGlyphT0Accepted
-                val orbHostWasMounted = waterWorldOrbHostState?.attemptId == failedAttemptId
-                if (!orbHostWasMounted) return@LaunchedEffect
-                waterWorldGlyphRuntimeFailed = true
-                waterWorldGlyphT0Accepted = false
-                if (orbHostWasMounted) waterWorldOrbHostState = null
-                val handoffState = matchingSnapshot?.resultHandoffState
-                val completedSubstages = handoffState?.completedSubstages
-                    ?.map { it.contractId }
-                    .orEmpty()
                 recognitionEvidenceRecorder.recordGateDiagnostic(
-                    "TAB3_VISUAL_GATE_FAILED_AFTER_RESULT_HOST_MOUNT",
-                    mapOf(
-                        "sessionId" to sid,
-                        "attemptId" to failedAttemptId,
-                        "failureCode" to failureCode,
-                        "route" to currentRoute,
-                        "stage" to diagnosticPlaybackController.currentStage.name,
-                        "t0WasAccepted" to t0WasAccepted,
-                        "orbHostWasMounted" to orbHostWasMounted,
-                        "orbHostReleased" to (orbHostWasMounted && waterWorldOrbHostState == null),
-                        "resultReady" to (matchingSnapshot?.productionResult?.ready == true),
-                        "resultHandoffStatus" to handoffState?.transactionStatus?.name,
-                        "completedResultSubstages" to completedSubstages,
-                        "resultNavigationRequested" to false,
-                    ),
+                    "VISUAL_GATE_FAILED_AFTER_RESULT",
+                    mapOf("attemptId" to failedAttemptId, "failureCode" to failureCode, "route" to currentRoute),
                 )
-                Log.w(
-                    "RecognitionRevealHandoff",
-                    "TAB3_VISUAL_GATE_FAILED_AFTER_RESULT_HOST_MOUNT session=$sid " +
-                        "attempt=$failedAttemptId failureCode=$failureCode " +
-                        "stage=${diagnosticPlaybackController.currentStage.name} " +
-                        "t0WasAccepted=$t0WasAccepted orbHostReleased=$orbHostWasMounted " +
-                        "resultHandoffStatus=${handoffState?.transactionStatus?.name ?: "MISSING"}",
-                )
+                return@LaunchedEffect
             }
             RecognitionVisualGateFailureDisposition.STATIC_FALLBACK_BEFORE_RESULT -> {
                 val sid = recognitionSessionId ?: return@LaunchedEffect
@@ -1942,34 +1846,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     }
                 }
                 composable(
-                    route = "first_capture_guide?returnToHome={returnToHome}",
-                    arguments = listOf(navArgument("returnToHome") {
-                        type = NavType.BoolType
-                        defaultValue = true
-                    }),
-                    enterTransition = { fadeIn(tween(240)) },
-                    exitTransition = { fadeOut(tween(240)) },
-                    popEnterTransition = { EnterTransition.None },
-                    popExitTransition = { ExitTransition.None },
-                ) { entry ->
-                    val returnToHome = entry.arguments?.getBoolean("returnToHome") ?: true
-                    Box(Modifier.fillMaxSize()) {
-                        RecognitionFirstCaptureGuideOverlay(
-                            onComplete = {
-                                RecognitionFirstCaptureGuideStore(context).markCompleted()
-                                startCapture(
-                                    returnToHome = returnToHome,
-                                    replaceGuideEntry = true,
-                                )
-                            },
-                            onDismiss = {
-                                clearRecognitionSession()
-                                nav.popBackStack()
-                            },
-                        )
-                    }
-                }
-                composable(
                     route = "identify?openGallery={openGallery}",
                     arguments = listOf(navArgument("openGallery") {
                         type = NavType.BoolType
@@ -2154,32 +2030,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             }.await()
                         },
                         prepareSubject = { magicTouchRuntime.initialize() },
-                        onMagicTouchTiming = { identity, stage, event, startNs, endNs, result ->
-                            recognitionEvidenceRecorder.recordGateDiagnostic(
-                                "MAGICTOUCH_PHASE_TIMING",
-                                mapOf(
-                                    "selectedEngine" to "MAGIC_TOUCH_V2",
-                                    "sessionId" to identity.sessionId,
-                                    "attemptId" to identity.attemptId,
-                                    "imageId" to identity.imageId,
-                                    "photoSha256" to identity.photoSha256,
-                                    "stage" to stage,
-                                    "event" to event,
-                                    "startUptimeNs" to startNs,
-                                    "endUptimeNs" to endNs,
-                                    "durationMs" to ((endNs - startNs) / 1_000_000L).coerceAtLeast(0L),
-                                    "result" to result,
-                                ),
-                            )
-                        },
-                        onPhotoFrameRequested = { armRecognitionGate(RecognitionGateId.PHOTO_FIRST_FRAME) },
-                        onPhotoFrameCommitted = { committedAtMs ->
-                            if (armRecognitionGate(RecognitionGateId.PROCESSING_GEOMETRY)) {
-                                diagnosticPlaybackController.resubmitCachedProcessingGeometryIfReady(
-                                    SystemClock.uptimeMillis(),
-                                )
-                            }
-                        },
                         onSubjectGeometry = { resolvedSubject, geometry ->
                             val sessionId = recognitionSessionId
                             if (sessionId != null && attemptId != null &&
@@ -2218,259 +2068,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 scope.launch { retryReadyRecognitionHandoff(attemptId) }
                             }
                         },
-                        onProcessingPhotoSnapshot = { photo ->
-                            val sessionId = recognitionSessionId
-                            if (sessionId != null && attemptId != null && activeRecognitionAttemptId == attemptId) {
-                                val measuredGeometryVersion = photo.geometryVersion.takeIf { it > 0L }
-                                val bounds = photo.viewportBoundsInWindow
-                                val measuredViewportIdentity = if (bounds.isValid()) {
-                                    listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
-                                        .joinToString(":") { it.toRawBits().toUInt().toString(16) }
-                                } else null
-                                val priorGeometryVersion = activeGateGeometryVersion
-                                val priorViewportIdentity = activeGateViewportIdentity
-                                if (priorGeometryVersion != null &&
-                                    (priorGeometryVersion != measuredGeometryVersion ||
-                                        priorViewportIdentity != measuredViewportIdentity)
-                                ) {
-                                    val now = SystemClock.uptimeMillis()
-                                    val geometryInvalidated = gateDeadlineTracker?.invalidateSatisfiedGate(
-                                        RecognitionGateId.PROCESSING_GEOMETRY,
-                                        "PROCESSING_GEOMETRY_IDENTITY_CHANGED_AFTER_RECEIPT",
-                                        now,
-                                        expected = "version=$priorGeometryVersion viewport=$priorViewportIdentity",
-                                        actual = "version=$measuredGeometryVersion viewport=$measuredViewportIdentity",
-                                    ) == true
-                                    val anchorInvalidated = gateDeadlineTracker?.invalidateSatisfiedGate(
-                                        RecognitionGateId.ORB_ANCHOR,
-                                        "ORB_ANCHOR_IDENTITY_CHANGED_AFTER_RECEIPT",
-                                        now,
-                                        expected = "version=$priorGeometryVersion viewport=$priorViewportIdentity",
-                                        actual = "version=$measuredGeometryVersion viewport=$measuredViewportIdentity",
-                                    ) == true
-                                    if (geometryInvalidated || anchorInvalidated) gateDeadlineWake.trySend(Unit)
-                                    acceptedGateGeometryVersions.clear()
-                                    acceptedGateViewportIdentities.clear()
-                                }
-                                activeGateGeometryVersion = measuredGeometryVersion
-                                activeGateViewportIdentity = measuredViewportIdentity
-                                // This callback may precede the first committed photo frame. The
-                                // controller caches the measured geometry; the accepted PFF
-                                // callback is the only production path that arms this child Gate.
-                                revealSessionStore.updateProcessingPhoto(RecognitionRevealKey(sessionId, attemptId), photo)
-                                recordFishPathSessionStoreBinding(
-                                    "PROCESSING_PHOTO",
-                                    RecognitionRevealKey(sessionId, attemptId),
-                                )
-                                scope.launch { retryReadyRecognitionHandoff(attemptId) }
-                            }
-                        },
-                        onFishPathSnapshot = { pathSnapshot, prepareController, commitController ->
-                            val sessionId = recognitionSessionId
-                            if (sessionId != null && attemptId != null && activeRecognitionAttemptId == attemptId &&
-                                sessionImage?.imageId == pathSnapshot.imageId &&
-                                sessionImage?.photoSha256 == pathSnapshot.photoSha256
-                            ) {
-                                val key = RecognitionRevealKey(sessionId, attemptId)
-                                val currentDecision = diagnosticPlaybackController.currentRevealDecision()
-                                if (currentDecision in setOf(
-                                        RecognitionRevealDecisionState.FISH_FOCUS_READY,
-                                        RecognitionRevealDecisionState.ORB_ONLY_READY,
-                                    ) && gateDeadlineTracker?.isSatisfied(RecognitionGateId.REVEAL_DECISION) != true
-                                ) {
-                                    armRecognitionGate(RecognitionGateId.REVEAL_DECISION)
-                                    satisfyRecognitionGate(
-                                        RecognitionGateId.REVEAL_DECISION,
-                                        sourceEventId = "REVEAL_BRANCH_DECIDED:${currentDecision.name}",
-                                        stageId = RecognitionSceneStage.PATH_TO_FISH.name,
-                                        kfId = "KF09",
-                                        contentHash = sessionImage?.photoSha256,
-                                    )
-                                }
-                                if (gateDeadlineTracker?.isSatisfied(RecognitionGateId.MASK_CONTOUR_PSTAR) != true) {
-                                    armRecognitionGate(RecognitionGateId.MASK_CONTOUR_PSTAR)
-                                    satisfyRecognitionGate(
-                                        RecognitionGateId.MASK_CONTOUR_PSTAR,
-                                        sourceEventId = "MASK_CONTOUR_PSTAR_READY:${pathSnapshot.fishPathId}",
-                                        stageId = RecognitionSceneStage.PATH_TO_FISH.name,
-                                        kfId = "KF10",
-                                        geometryVersion = pathSnapshot.geometryVersion,
-                                        contentHash = pathSnapshot.calculateContentSha256(),
-                                    )
-                                }
-                                armRecognitionGate(RecognitionGateId.PATH_BOUND)
-                                val controllerPrepared = prepareController()
-                                val storePrepared = controllerPrepared && revealSessionStore.prepareFishPathSnapshot(
-                                    key,
-                                    pathSnapshot,
-                                )
-                                val storeWaitingForInputs = !storePrepared && revealSessionStore.isFishPathWaitingForInputs(key)
-                                if (storeWaitingForInputs) {
-                                    diagnosticPlaybackController.clearPreparedFishPathSnapshot()
-                                    recordFishPathSessionStoreBinding("PATH_BIND_WAITING_INPUTS", key)
-                                    android.util.Log.i(
-                                        "RecognitionRevealHandoff",
-                                        "FISH_PATH_SNAPSHOT_DEFERRED session=$sessionId attempt=$attemptId " +
-                                            "path=${pathSnapshot.fishPathId} " +
-                                            "pendingInputs=${revealSessionStore.snapshot?.fishPathSnapshotBindingDiagnostic?.get("pendingInputs")}",
-                                    )
-                                    false
-                                } else {
-                                    val contentHash = pathSnapshot.calculateContentSha256()
-                                    val commitIdentity = RecognitionPathBindingIdentity(
-                                        recognitionSessionId = sessionId,
-                                        attemptId = attemptId,
-                                        photoId = pathSnapshot.imageId,
-                                        photoIdentityHash = pathSnapshot.photoSha256,
-                                        pathSnapshotContentHash = contentHash,
-                                        fishPathId = pathSnapshot.fishPathId,
-                                        maskSha256 = pathSnapshot.maskSha256,
-                                        maskVersion = pathSnapshot.maskVersion,
-                                        geometryVersion = pathSnapshot.geometryVersion,
-                                    )
-                                    val committedReceipt = pathBindingCommitCoordinator.commit(
-                                        identity = commitIdentity,
-                                        nowUptimeMs = SystemClock.uptimeMillis(),
-                                        controllerPrepared = controllerPrepared,
-                                        storePrepared = storePrepared,
-                                        commitController = commitController,
-                                        commitStore = { receipt -> revealSessionStore.commitPreparedFishPathSnapshot(key, receipt) },
-                                        compensateController = { receipt -> diagnosticPlaybackController.abortFishPathBinding(receipt) },
-                                        abortPreparedController = { diagnosticPlaybackController.clearPreparedFishPathSnapshot() },
-                                        abortStore = { receipt -> revealSessionStore.abortPreparedFishPathSnapshot(key, receipt?.receiptId) },
-                                    )
-                                    val accepted = committedReceipt != null
-                                    if (accepted) {
-                                        val commitReceipt = requireNotNull(committedReceipt)
-                                        val commitEvidence = mapOf<String, Any?>(
-                                            "sessionId" to sessionId,
-                                            "attemptId" to attemptId,
-                                            "photoId" to pathSnapshot.imageId,
-                                            "photoSha256" to pathSnapshot.photoSha256,
-                                            "photoContentVersion" to pathSnapshot.photoContentVersion,
-                                            "maskSha256" to pathSnapshot.maskSha256,
-                                            "maskVersion" to pathSnapshot.maskVersion,
-                                            "geometryVersion" to pathSnapshot.geometryVersion,
-                                            "fishPathId" to pathSnapshot.fishPathId,
-                                            "fishPathHash" to contentHash,
-                                            "pathBindingReceiptId" to commitReceipt.receiptId,
-                                            "commitAuthority" to commitReceipt.commitAuthority,
-                                            "committedAtUptimeMs" to commitReceipt.committedAtUptimeMs,
-                                            "modelIdentity" to pathSnapshot.modelVersion,
-                                            "controllerPrepared" to controllerPrepared,
-                                            "storePrepared" to storePrepared,
-                                            "controllerCommitted" to diagnosticPlaybackController.fishPathSnapshotReady(),
-                                            "storeBindingState" to revealSessionStore.snapshot?.fishPathSnapshotBindingState?.name,
-                                            "result" to "ACCEPTED",
-                                            "failureReason" to null,
-                                        )
-                                        recognitionEvidenceRecorder.recordOrbRuntime(
-                                            fileName = "waterlight_paths.jsonl",
-                                            type = "FISHPATH_COMMITTED",
-                                            payload = commitEvidence,
-                                        )
-                                        recognitionEvidenceRecorder.recordGateDiagnostic(
-                                            "FISHPATH_COMMITTED",
-                                            commitEvidence,
-                                        )
-                                        android.util.Log.i(
-                                            "RecognitionFishPath",
-                                            "FISHPATH_COMMITTED sessionId=$sessionId attemptId=$attemptId " +
-                                                "fishPathId=${pathSnapshot.fishPathId} fishPathHash=$contentHash " +
-                                                "maskSha256=${pathSnapshot.maskSha256} maskVersion=${pathSnapshot.maskVersion} " +
-                                                "geometryVersion=${pathSnapshot.geometryVersion} " +
-                                                "receiptId=${commitReceipt.receiptId} at=${commitReceipt.committedAtUptimeMs}",
-                                        )
-                                        satisfyRecognitionGate(
-                                            RecognitionGateId.PATH_BOUND,
-                                            sourceEventId = commitReceipt.receiptId,
-                                            stageId = RecognitionSceneStage.PATH_TO_FISH.name,
-                                            kfId = "KF10",
-                                            geometryVersion = pathSnapshot.geometryVersion,
-                                            contentHash = contentHash,
-                                            snapshotId = pathSnapshot.fishPathId,
-                                            snapshotContentHash = contentHash,
-                                            eventTimestampUptimeMs = commitReceipt.committedAtUptimeMs,
-                                        )
-                                    } else {
-                                        failRecognitionGate(RecognitionGateId.PATH_BOUND, "PATH_BIND_PREPARE_OR_COMMIT_REJECTED")
-                                    }
-                                    recordFishPathSessionStoreBinding("PATH_BIND_COMMIT", key)
-                                    android.util.Log.i(
-                                        "RecognitionRevealHandoff",
-                                        "FISH_PATH_SNAPSHOT session=$sessionId attempt=$attemptId " +
-                                            "image=${pathSnapshot.imageId} path=${pathSnapshot.fishPathId} " +
-                                            "mask=${pathSnapshot.maskSha256.take(16)} mask_version=${pathSnapshot.maskVersion} " +
-                                            "geometry_version=${pathSnapshot.geometryVersion} received=$accepted " +
-                                            "controllerPrepared=$controllerPrepared storePrepared=$storePrepared " +
-                                            "binding=${revealSessionStore.snapshot?.fishPathSnapshotBindingState} " +
-                                            "reason=${revealSessionStore.snapshot?.fishPathSnapshotBindingDiagnostic?.get("reason")}",
-                                    )
-                                    scope.launch { retryReadyRecognitionHandoff(attemptId) }
-                                    accepted
-                                }
-                            } else {
-                                false
-                            }
-                        },
-                        onOrbOnlyReturnPathSnapshot = { routeSnapshot ->
-                            val sessionId = recognitionSessionId
-                            val activeAttempt = attemptId
-                            val activeImage = sessionImage
-                            if (sessionId != null && activeAttempt != null &&
-                                activeRecognitionAttemptId == activeAttempt && activeImage != null &&
-                                activeImage.imageId == routeSnapshot.imageId &&
-                                activeImage.photoSha256 == routeSnapshot.photoSha256
-                            ) {
-                                armRecognitionGate(RecognitionGateId.ORB_ONLY_RETURN_PATH)
-                                val identity = com.yujian.ai.ui.waterlight.core.RecognitionSceneIdentity(
-                                    sessionId = sessionId,
-                                    attemptId = activeAttempt,
-                                    imageId = activeImage.imageId,
-                                    photoSha256 = activeImage.photoSha256,
-                                    photoContentVersion = activeImage.photoIdentity?.photoContentVersion ?: 0L,
-                                    photoIdentity = activeImage.photoIdentity,
-                                )
-                                val controllerAccepted = diagnosticPlaybackController.onOrbOnlyReturnPathAvailable(
-                                    routeSnapshot,
-                                    identity,
-                                )
-                                val storeAccepted = revealSessionStore.updateOrbOnlyReturnPathSnapshot(
-                                    RecognitionRevealKey(sessionId, activeAttempt),
-                                    routeSnapshot,
-                                )
-                                if (storeAccepted && controllerAccepted) {
-                                    satisfyRecognitionGate(
-                                        RecognitionGateId.ORB_ONLY_RETURN_PATH,
-                                        sourceEventId = "ORB_ONLY_RETURN_PATH_BOUND:${routeSnapshot.pathId}",
-                                        stageId = diagnosticPlaybackController.currentStage.name,
-                                        kfId = "KF14",
-                                        geometryVersion = routeSnapshot.geometryVersion,
-                                        contentHash = routeSnapshot.calculateContentSha256(),
-                                    )
-                                }
-                                android.util.Log.i(
-                                    "RecognitionRevealHandoff",
-                                    "ORB_ONLY_RETURN_PATH session=$sessionId attempt=$activeAttempt " +
-                                        "path=${routeSnapshot.pathId} geometry=${routeSnapshot.geometryVersion} " +
-                                        "accepted=${storeAccepted && controllerAccepted}",
-                                )
-                                scope.launch { retryReadyRecognitionHandoff(activeAttempt) }
-                            }
-                        },
                         recognitionSessionId = recognitionSessionId,
                         recognitionAttemptId = attemptId,
-                        recognitionEvidenceRecorder = recognitionEvidenceRecorder,
-                        recognitionAttemptDeadline = recognitionAttemptDeadline,
-                        diagnosticPlaybackController = diagnosticPlaybackController,
-                        diagnosticDisplayMode = diagnosticDisplayMode,
-                        diagnosticReturnRevision = diagnosticReturnRevision,
-                        onDiagnosticDisplayModeChange = { diagnosticDisplayMode = it },
-                        onDiagnosticRevealRequested = { result ->
-                            val activeAttempt = attemptId
-                            if (activeAttempt == null) "Recognition attempt is unavailable"
-                            else requestDiagnosticReveal(result, activeAttempt)
-                        },
                         onFinished = { result ->
                             val activeAttempt = attemptId
                             if (activeAttempt != null) {
@@ -2484,26 +2083,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     deliverRecognitionAttempt(result, activeAttempt)
                                 }
                             }
-                        },
-                        onFinishedAccepted = { result ->
-                            val activeAttempt = attemptId
-                            val accepted = if (!result.ready) currentRoute != "recognizing"
-                            else activeAttempt?.let {
-                                revealSessionStore.navigationAccepted(
-                                    RecognitionRevealKey(recognitionSessionId.orEmpty(), it),
-                                )
-                            } == true
-                            Log.i("RecognitionRevealHandoff", "RESULT_HANDOFF_${if (accepted) "ACCEPTED" else "REJECTED"} phase=CALLBACK attempt=$activeAttempt route=$currentRoute reason=${if (accepted) "NONE" else "NAVIGATION_NOT_ACCEPTED"}")
-                            accepted
-                        },
-                        onProductionGlyphReadinessAccepted = { readiness ->
-                            val sessionId = recognitionSessionId
-                            val activeAttempt = attemptId
-                            sessionId != null && activeAttempt != null && activeRecognitionAttemptId == activeAttempt &&
-                                revealSessionStore.recordProductionGlyphReadiness(
-                                    RecognitionRevealKey(sessionId, activeAttempt),
-                                    readiness,
-                                )
                         },
                         onV3RevealEvidence = evidence@{ evidence ->
                             val sessionId = recognitionSessionId
@@ -2521,27 +2100,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     "mask=${evidence.maskSha256.take(12)} species=${evidence.speciesName}",
                             )
                             accepted
-                        },
-                        onWaterWorldOrbHostUpdate = { next ->
-                            val current = waterWorldOrbHostState
-                            val sameRendererInputs = current != null && current.bitmap === next.bitmap &&
-                                current.photoTransform == next.photoTransform &&
-                                current.orbCenterPx == next.orbCenterPx &&
-                                current.orbCoreDiameterPx == next.orbCoreDiameterPx &&
-                                current.sessionId == next.sessionId && current.attemptId == next.attemptId &&
-                                current.imageId == next.imageId && current.photoSha256 == next.photoSha256 &&
-                                current.glyphIdentity == next.glyphIdentity &&
-                                current.geometryVersion == next.geometryVersion &&
-                                current.attemptEvidenceDirectory == next.attemptEvidenceDirectory
-                            if (!sameRendererInputs) waterWorldOrbHostState = next
-                        },
-                        onVisualGateFallback = { result, failureCode ->
-                            val activeAttempt = attemptId
-                            if (activeAttempt != null) {
-                                deliverVisualGateStaticFallback(result, activeAttempt, failureCode)
-                            } else {
-                                false
-                            }
                         },
                         onFailure = { error ->
                             if (attemptId != null && activeRecognitionAttemptId == attemptId && currentRoute == "recognizing") {
@@ -2716,7 +2274,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else {
                         RecognitionResultScreen(
                             directStaticResult = false,
-                            externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
+                            externalGlyphRuntimeOwnsName = false,
                             onDirectResultFormDrawn = { receipt ->
                                 val accepted = revealSessionStore.markDirectResultFormDrawn(
                                     resultSnapshot.key,

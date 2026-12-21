@@ -466,7 +466,7 @@ object RecognitionEvidenceZipExporter {
         File(reports, "model_summary.json").writeText(modelSummary.toString(2), Charsets.UTF_8)
         File(reports, "production_render_summary.json").writeText(
             JSONObject()
-                .put("visualOwner", "AI-Orb-Demo Tab3 WaterWorldProductionOrb")
+                .put("visualOwner", "FishScan V3.2")
                 .put("stageSource", "logs/stage_timeline.jsonl and logs/recognition_events.jsonl")
                 .put("gpuReceiptSource", "logs/gpu_trace.jsonl")
                 .put("glyphEvidenceSource", "transition/glyph_runtime/")

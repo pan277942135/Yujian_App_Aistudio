@@ -28,7 +28,7 @@ class ProductionOrbOwnershipSourceTest {
         val app = source("app/src/main/java/com/yujian/ai/YujianApp.kt")
         val recognition = source("recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt")
         val entry = recognition.substringAfter("fun RecognizingScreen(")
-            .substringBefore("/** Presentation-only shell")
+            .substringBefore("internal const val GENERIC_RECOGNITION_FAILURE_MESSAGE")
         assertFalse(app.contains("WaterWorldProductionOrb("))
         assertTrue(entry.contains("FishScanRevealScene("))
         assertFalse(entry.contains("RecognitionProcessingScene("))
@@ -37,21 +37,12 @@ class ProductionOrbOwnershipSourceTest {
 
     @Test
     fun resultPhotoContinuationCannotRestoreAnOrbOrGenericGlyphDissolve() {
-        val overlay = source(
-            "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultPhotoEnergyOverlay.kt",
-        )
         val resultComponents = source(
             "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultComponents.kt",
         )
-
-        assertTrue(resultComponents.contains("RecognitionResultPhotoEnergyOverlay("))
+        assertFalse(resultComponents.contains("RecognitionResultPhotoEnergyOverlay("))
         assertFalse(resultComponents.contains("RecognitionRevealOpticalOverlay"))
-        assertFalse(overlay.contains("AIOrbCore"))
-        assertFalse(overlay.contains("AIOrbVisualState"))
-        assertFalse(overlay.contains("orbToGlyph"))
-        assertFalse(overlay.contains("ORB_TO_NAME"))
-        assertTrue(overlay.contains("onOrbReturnRenderComplete"))
-        assertTrue(overlay.contains("onResidueRenderComplete"))
+        assertFalse(File(repositoryRoot, "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionResultPhotoEnergyOverlay.kt").exists())
     }
 
     @Test

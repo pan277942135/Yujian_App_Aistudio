@@ -2,12 +2,48 @@
   "schema_version": 1,
   "application_id": "com.yujian.ai.uiv2",
   "expected_variant": "debug",
-  "required_abis": ["arm64-v8a"],
-  "forbidden_extensions": [".pth", ".pt", ".ckpt", ".safetensors", ".pkl", ".h5", ".npy", ".npz"],
-  "forbidden_asset_prefixes": ["assets/models_"],
-  "forbidden_name_markers": ["best_ckpt", "state_dict", "torchscript", "confusion_matrix"],
-  "model_binary_extensions": [".onnx", ".tflite", ".task"],
-  "uncompressed_required_suffixes": [".task"],
+  "required_abis": [
+    "arm64-v8a"
+  ],
+  "forbidden_extensions": [
+    ".pth",
+    ".pt",
+    ".ckpt",
+    ".safetensors",
+    ".pkl",
+    ".h5",
+    ".npy",
+    ".npz"
+  ],
+  "forbidden_asset_prefixes": [
+    "assets/models_",
+    "assets/orb_v3/",
+    "assets/water_world_v2_1/",
+    "assets/transition_visual_execution/",
+    "assets/transition_contracts/",
+    "assets/task_demo/",
+    "assets/visual_reference/",
+    "assets/tab2_background/",
+    "assets/empty_home_runtime_v1/",
+    "assets/home_empty_v1_3/",
+    "assets/home_normal/",
+    "assets/test_catches/",
+    "assets/high_fidelity/"
+  ],
+  "forbidden_name_markers": [
+    "best_ckpt",
+    "state_dict",
+    "torchscript",
+    "confusion_matrix"
+  ],
+  "model_binary_extensions": [
+    ".onnx",
+    ".tflite",
+    ".task"
+  ],
+  "uncompressed_required_suffixes": [
+    ".task"
+  ],
   "required_assets": [
     {
       "path": "assets/fish_detector_yolox_nano_v0_1.onnx",
@@ -38,21 +74,60 @@
       "sha256": "074983e5ba3cb3e80c9d30353106ce0142c61e86dfb5d791d3919fa41b5c3cd8"
     },
     {
-      "path": "assets/orb_v3/manifest/SHA256SUMS",
-      "sha256": "216f4c4cebf43dc18b1d17c3e6f6573fb75e57eef5ca3e151c95da261dd6f957"
-    },
-    {
-      "path": "assets/orb_v3/manifest/ORB_V3_ASSET_MANIFEST.json",
-      "sha256": "774ae2c4a8ab388f5e310a815912488d7287230cf4304b11668e5be6db41e902"
-    },
-    {
       "path": "assets/fonts/NotoSansSC-variable.ttf",
       "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
     },
     {
       "path": "assets/fonts/MaShanZheng-Regular.ttf",
       "sha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb"
+    },
+    {
+      "path": "assets/fish_realm/fish_realm.json",
+      "sha256": "0c92833e29cba4dd659130cb36177fa11a98d5300fc0146cbc3c61f8cd670e56"
+    },
+    {
+      "path": "assets/fish_realm/assets/deep_v1.webp",
+      "sha256": "4bf193a7d7223c3a6e8cacec337f845bb7588664832b3127dc3677c92bcd4c2d"
+    },
+    {
+      "path": "assets/fish_realm/assets/shallows_v1.webp",
+      "sha256": "b101869495d4e939399c7841e27b82dbd4caa54d1a804257a881d708544ba348"
+    },
+    {
+      "path": "assets/shutter_ink/atlas.png",
+      "sha256": "c454bb3ad966e4dd2e5f2c3ef9a0bcac2eafde62c7ec6ad4d97873e2ff2918cf"
+    },
+    {
+      "path": "assets/shutter_ink/particles.json",
+      "sha256": "23a4bb6911cf3353db522640f4120bb375f27f8757084b67d0dd7fdbbc78d775"
+    },
+    {
+      "path": "assets/aquaglass_v6/shaders/aqua_glass_v6.agsl",
+      "sha256": "89aeb7a41b4ee1ea0a0e4c860d2c53684af3e0f242409f1d937e043df8dc09b7"
+    },
+    {
+      "path": "assets/aquaglass_v6/shaders/bubble_refraction_v6.agsl",
+      "sha256": "f4a3456f6f08d4791e85f30bba5716fbd952896231045df198202173e31d66f0"
+    },
+    {
+      "path": "assets/lake_glass_v2/assets/android_runtime/api24_static/lake_glass_static_layered_v3.png",
+      "sha256": "23a493146f7fbb06469e56ae18b2ed8d58b610d981169c8987319481c0df5368"
+    },
+    {
+      "path": "assets/normal_home_runtime_v1/camera/camera_button_base.png",
+      "sha256": "501abcc58a65263dd879ad198a0a033630ab4bdcaf945eb02599e4f1249ca327"
+    },
+    {
+      "path": "assets/normal_home_runtime_v1/camera/camera_gold_rim_mask.png",
+      "sha256": "9cbee62354d015dfe3d003de2bdc43b3336a621635f88d4bde36fe10c7e7a43d"
+    },
+    {
+      "path": "assets/normal_home_runtime_v1/camera/camera_breath_glow.png",
+      "sha256": "de989d9c4021220198370b535e8e4c8c3fbba2db53547771fc52d6cdbc0ac00e"
+    },
+    {
+      "path": "assets/empty_home_runtime_v2/static/scene_base.webp",
+      "sha256": "bea927920ec277f97bee88a52786bfd930ad7d276e34b5b0ee7645560f8c8fd5"
     }
-  ],
-  "orb_asset_prefixes": ["assets/orb_v3/", "assets/kf00/ag22/"]
+  ]
 }

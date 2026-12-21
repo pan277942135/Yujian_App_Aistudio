@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/db-v32-no-orb-main-closure]
     paths-ignore:
       - ".github/workflows/nh01-cloud-runtime.yml"
       - ".github/workflows/control-plane-admission.yml"
@@ -399,7 +399,7 @@ jobs:
         run: |
           python3 scripts/verify_lake_glass_android_packaging.py
           python3 scripts/verify_empty_home_runtime_v2.py
-          python3 scripts/verify_normal_home_runtime_v1.py
+          python3 scripts/verify_v32_production_slim.py
           python3 scripts/verify_recognition_design_closure_v1_1.py
           python3 scripts/verify_recognition_runtime_contract.py
           python3 scripts/verify_magictouch_model_asset.py
@@ -501,6 +501,7 @@ jobs:
           set -euo pipefail
           extra=()
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]] ||
+             [[ "${{ github.event_name }}" == "push" && "${{ github.ref_name }}" == "integration/db-v32-no-orb-main-closure" ]] ||
              [[ "${{ github.event_name }}" == "pull_request" && "${{ github.head_ref }}" == "integration/db-v32-no-orb-main-closure" ]] ||
              [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" && "${{ contains(github.event.head_commit.message, '[yujian-v32-arm64]') }}" == "true" ]]; then
             # Acceptance APKs are trimmed to arm64-v8a during the build itself.
@@ -568,8 +569,32 @@ jobs:
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.
+      - name: Build ARM64 shrunk QA release
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        run: |
+          bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-qa-release \
+            gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" \
+            -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true :app:assembleRelease \
+            --console=plain --stacktrace --max-workers=2
+          python3 scripts/verify_v32_fish_scan.py --apk app/build/outputs/apk/release/app-release.apk --source-sha "$SOURCE_SHA"
+          python3 scripts/ci/package_v21_build_only_apk.py \
+            --apk app/build/outputs/apk/release/app-release.apk --variant release \
+            --source-sha "$SOURCE_SHA" --output-dir build/v32-qa-delivery \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          (cd build/v32-qa-delivery && sha256sum -c SHA256SUMS)
+
+      - name: Upload ARM64 shrunk QA release
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: YuJian-V32-ARM64-QA-${{ env.SOURCE_SHA }}
+          path: build/v32-qa-delivery
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Stage build-only Debug APK and provenance
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_only) || (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         run: |
           python3 scripts/ci/package_v21_build_only_apk.py \
             --apk app/build/outputs/apk/debug/app-debug.apk \
@@ -590,11 +615,11 @@ jobs:
               summary.write(json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
           PY
 
-      - name: Upload single build-only V2.1 Debug APK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+      - name: Upload build-only V3.2 Debug APK
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_only) || (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         uses: actions/upload-artifact@v4
         with:
-          name: YUJIAN-V21-DEBUG-APK-${{ env.SOURCE_SHA }}
+          name: YUJIAN-V32-DEBUG-APK-${{ env.SOURCE_SHA }}
           path: build/v21-build-only-delivery
           if-no-files-found: error
           retention-days: 14

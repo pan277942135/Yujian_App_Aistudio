@@ -103,9 +103,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.FlashOn
@@ -114,10 +111,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import android.graphics.BitmapFactory
-import android.widget.Toast
-import com.yujian.ai.media.TestGallerySeeder
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -128,16 +122,12 @@ import com.yujian.ai.media.RecognitionImageStore
 import com.yujian.ai.model.CapturePresentation
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionCameraCaptureContract
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideOverlay
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuidePage
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideStore
 import com.yujian.ai.ui.identify.RecognitionCameraControlsGeometry
 import com.yujian.ai.ui.identify.RecognitionCameraCaptureOutput
 import com.yujian.ai.ui.identify.RecognitionCameraCaptureState
 import com.yujian.ai.ui.identify.RecognitionContentScaleMode
 import com.yujian.ai.ui.identify.RecognitionSourcePhoto
 import com.yujian.ai.ui.identify.calculateRecognitionImageTransform
-import com.yujian.ai.ui.identify.shouldShowRecognitionFirstCaptureGuide
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -179,8 +169,6 @@ fun IdentifyScreen(
     captureResetToken: Int = 0,
     onBack: () -> Unit,
     onImageReady: (SelectedImage) -> Unit,
-    onGuideComplete: (() -> Unit)? = null,
-    onGuideDismiss: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -240,19 +228,6 @@ fun IdentifyScreen(
     LaunchedEffect(previewAlpha) {
         if (previewAlpha >= .999f && previewStreaming) CaptureNavigationTransition.log("CAMERA_READY", "first_frame_visible_ms=${android.os.SystemClock.uptimeMillis()} zoom_ratio=$zoomRatio")
     }
-    var firstCaptureGuideVisible by rememberSaveable(autoOpenGallery, captureResetToken) {
-        mutableStateOf(false)
-    }
-    var firstCaptureGuidePresented by rememberSaveable(autoOpenGallery, captureResetToken) {
-        mutableStateOf(false)
-    }
-    var firstCaptureGuidePage by rememberSaveable(autoOpenGallery, captureResetToken) {
-        mutableStateOf(RecognitionFirstCaptureGuidePage.P01)
-    }
-    var galleryVisitedThisSession by rememberSaveable(autoOpenGallery, captureResetToken) {
-        mutableStateOf(autoOpenGallery)
-    }
-    val firstCaptureGuideStore = remember(context) { RecognitionFirstCaptureGuideStore(context) }
     var galleryAutoOpenPending by remember(autoOpenGallery, captureResetToken) {
         mutableStateOf(autoOpenGallery)
     }
@@ -265,7 +240,6 @@ fun IdentifyScreen(
     LaunchedEffect(captureState) {
         if (captureState != RecognitionCameraCaptureState.CAPTURING) frozenPreview = null
     }
-    var showTestSamplesSheet by remember { mutableStateOf(false) }
     var torchEnabled by remember { mutableStateOf(false) }
     // This local handoff is set before navigation, so CameraX and its controls
     // cannot share a frame with the Recognition processing scene.
@@ -479,7 +453,6 @@ fun IdentifyScreen(
 
     fun openGallery() {
         if (!galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
-            galleryVisitedThisSession = true
             galleryBusy = true
             error = null
             runCatching {
@@ -762,29 +735,6 @@ fun IdentifyScreen(
         }
     }
 
-    LaunchedEffect(
-        autoOpenGallery,
-        galleryVisitedThisSession,
-        hasCameraPermission,
-        cameraBound,
-        imageCaptureReady,
-        previewStreaming,
-        galleryAutoOpenPending,
-        captureHandoffActive,
-    ) {
-        if (captureHandoffActive || firstCaptureGuidePresented || galleryAutoOpenPending || !cameraCanCapture()) {
-            return@LaunchedEffect
-        }
-        firstCaptureGuideVisible = shouldShowRecognitionFirstCaptureGuide(
-            cameraPermissionGranted = hasCameraPermission,
-            previewReady = cameraCanCapture(),
-            galleryPickerPending = galleryAutoOpenPending || autoOpenGallery,
-            guideCompleted = firstCaptureGuideStore.isCompleted(),
-            galleryVisitedThisSession = galleryVisitedThisSession || autoOpenGallery,
-        )
-        firstCaptureGuidePresented = true
-    }
-
     BackHandler(enabled = captureState == RecognitionCameraCaptureState.CAPTURING) {
         // Keep the bound CameraX surface alive until the request has a terminal result.
     }
@@ -924,7 +874,7 @@ fun IdentifyScreen(
             }
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !firstCaptureGuideVisible) {
+        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
@@ -982,7 +932,7 @@ fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !galleryAutoOpenPending && !firstCaptureGuideVisible) {
+        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !galleryAutoOpenPending) {
             if (!hasCameraPermission) {
                 Button(
                     onClick = {
@@ -1002,7 +952,7 @@ fun IdentifyScreen(
             }
         }
 
-        error?.takeIf { handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !firstCaptureGuideVisible }?.let {
+        error?.takeIf { handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING }?.let {
             Text(
                 text = it,
                 color = Color.White,
@@ -1012,7 +962,7 @@ fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !firstCaptureGuideVisible) {
+        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .height(panelHeight)
@@ -1131,127 +1081,7 @@ fun IdentifyScreen(
             }
         }
 
-        if (showTestSamplesSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showTestSamplesSheet = false },
-                containerColor = Color(0xFF1E282D),
-                contentColor = Color.White,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "测试鱼获图片",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    TestGallerySeeder.seedTestImagesIfNeeded(context)
-                                    Toast.makeText(context, "已同步到模拟器系统相册！可在相册中直接查看", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        ) {
-                            Text("同步至相册", fontSize = 12.sp)
-                        }
-                    }
-                    Text(
-                        text = "点击以下图片直接测试识别，或点击右下角从系统相册选取：",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
-                    )
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 380.dp),
-                    ) {
-                        items(TestGallerySeeder.SAMPLE_ITEMS) { item ->
-                            val thumbBitmap = remember(item.assetName) {
-                                runCatching {
-                                    context.assets.open("test_catches/${item.assetName}").use {
-                                        BitmapFactory.decodeStream(it)
-                                    }
-                                }.getOrNull()
-                            }
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        showTestSamplesSheet = false
-                                        scope.launch {
-                                            error = null
-                                            runCatching {
-                                                RecognitionImageStore.normalizeAsset(
-                                                    context,
-                                                    "test_catches/${item.assetName}",
-                                                    "test_sample",
-                                                )
-                                            }.onSuccess { selected ->
-                                                handoffImage = selected
-                                                onImageReady(selected)
-                                            }.onFailure {
-                                                error = "测试照片读取失败，请重试"
-                                            }
-                                        }
-                                    },
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF28363D)),
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    if (thumbBitmap != null) {
-                                        Image(
-                                            bitmap = thumbBitmap.asImageBitmap(),
-                                            contentDescription = item.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(110.dp)
-                                                .clip(RoundedCornerShape(8.dp)),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
-            }
-        }
 
-        if (firstCaptureGuideVisible) {
-            RecognitionFirstCaptureGuideOverlay(
-                initialPage = firstCaptureGuidePage,
-                onComplete = {
-                    firstCaptureGuideStore.markCompleted()
-                    firstCaptureGuideVisible = false
-                    onGuideComplete?.invoke()
-                },
-                onDismiss = {
-                    if (onGuideDismiss != null) onGuideDismiss()
-                    else firstCaptureGuideVisible = false
-                },
-                onPageChanged = { firstCaptureGuidePage = it },
-            )
-        }
+
     }
 }

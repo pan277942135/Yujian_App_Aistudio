@@ -33,7 +33,7 @@ def main():
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     ui = "recognition-ui/src/main/java/com/yujian/ai/ui/"
-    entry = source(ui + "screens/RecognizingScreen.kt").split("fun RecognizingScreen(", 1)[1].split("/** Presentation-only shell", 1)[0]
+    entry = source(ui + "screens/RecognizingScreen.kt").split("fun RecognizingScreen(", 1)[1].split("internal const val GENERIC_RECOGNITION_FAILURE_MESSAGE", 1)[0]
     app = source("app/src/main/java/com/yujian/ai/YujianApp.kt")
     startup = source("app/src/main/java/com/yujian/ai/YujianApplication.kt")
     overlay = source(ui + "recognition/v3/FishScanRevealOverlay.kt")
