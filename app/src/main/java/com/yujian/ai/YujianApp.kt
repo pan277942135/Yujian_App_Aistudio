@@ -906,6 +906,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var catchSaveRequiresLogin by remember { mutableStateOf(false) }
     var pendingRecognitionLoginReturn by remember { mutableStateOf(false) }
     var navigatingFromResult by remember { mutableStateOf(false) }
+    var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
     var guestRegistrationPromptVisible by remember { mutableStateOf(false) }
     var guestMigrationPending by remember { mutableStateOf(false) }
     var guideSpecies by remember { mutableStateOf(emptyList<FishGuideItem>()) }
@@ -983,6 +984,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         captureResetToken++
         scope.launch(Dispatchers.IO) {
             runCatching { RecognitionImageStore.pruneStaleInputs(context, keepFilePath = null) }
+        }
+    }
+
+    // Keep the committed Result alive until the destination has been composed.
+    LaunchedEffect(currentRoute, pendingSavedAttemptId) {
+        val savedAttempt = pendingSavedAttemptId ?: return@LaunchedEffect
+        if (currentRoute == null || currentRoute == "result") return@LaunchedEffect
+        pendingSavedAttemptId = null
+        if (activeRecognitionAttemptId == savedAttempt) {
+            clearRecognitionSession(completionReason = "SAVED")
         }
     }
 
@@ -2514,7 +2525,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 ownerKey = active?.userId ?: "guest:$guestId",
                                                 loading = false,
                                             )
-                                            catchReload++
+                                            // The saved record is already in the resolved archive.
+                                            // An immediate reload can replace the visible Home snapshot.
                                             if (active != null) {
                                                 scope.launch {
                                                     val privacy = runCatching { authRepository.getPrivacySettings(active.accessToken) }.getOrNull()
@@ -2541,6 +2553,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }
                                             catchSaving = false
                                             navigatingFromResult = true
+                                            pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
                                                 nav.navigate("catch/${Uri.encode(createdRecord.id)}") {
                                                     popUpTo("home") { inclusive = false }
@@ -2551,9 +2564,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                     popUpTo("home") { inclusive = false }
                                                     launchSingleTop = true
                                                 }
-                                            }
-                                            if (activeRecognitionAttemptId == saveAttemptId) {
-                                                clearRecognitionSession(completionReason = "SAVED")
                                             }
                                         } else {
                                             val error = requireNotNull(saveResult.exceptionOrNull())
