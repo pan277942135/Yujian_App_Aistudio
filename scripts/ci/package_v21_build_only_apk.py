@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CONTRACT_PATH = Path(__file__).resolve().parent / "acceptance_apk_contract.json"
@@ -40,7 +41,9 @@ def load_contract(path: Path = CONTRACT_PATH) -> dict:
 
 
 def run(command: list[str]) -> str:
-    completed = subprocess.run(command, check=True, capture_output=True, text=True)
+    completed = subprocess.run(command, capture_output=True, text=True)
+    if completed.returncode:
+        raise RuntimeError(f"{command[0]} failed ({completed.returncode}): {completed.stderr.strip()}")
     return completed.stdout + completed.stderr
 
 
@@ -111,7 +114,7 @@ def build_report(
             if Path(lowered).suffix in forbidden_ext:
                 reasons.append("training artifact extension")
             if name.startswith("assets/") and forbidden_prefixes and name.startswith(forbidden_prefixes):
-                reasons.append("mirrored models_ asset prefix")
+                reasons.append("forbidden legacy asset prefix")
             if name.startswith("assets/") and any(marker in lowered for marker in forbidden_markers):
                 reasons.append("training artifact name marker")
             if reasons:
@@ -149,6 +152,20 @@ def build_report(
         if unexpected:
             violations.append(f"unexpected model binaries packaged: {', '.join(unexpected)}")
 
+        asset_bytes: dict[str, dict[str, int]] = {}
+        for info in infos:
+            name = info.filename.lower()
+            if info.is_dir() or not name.startswith("assets/"):
+                continue
+            suffix = Path(name).suffix
+            category = ("models" if suffix in model_ext else
+                        "images" if suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif"} else
+                        "fonts" if suffix in {".ttf", ".otf"} else "other")
+            bucket = asset_bytes.setdefault(category, {"compressed": 0, "uncompressed": 0, "entries": 0})
+            bucket["compressed"] += info.compress_size
+            bucket["uncompressed"] += info.file_size
+            bucket["entries"] += 1
+
         abi_bytes: dict[str, dict[str, int]] = {}
         for info in infos:
             parts = info.filename.split("/")
@@ -180,6 +197,7 @@ def build_report(
         "signing_certificate_sha256": signer_certs[0] if signer_certs else None,
         "packaged_abis": abis,
         "native_library_bytes_by_abi": abi_bytes,
+        "asset_bytes_by_category": asset_bytes,
         "required_asset_count": len(required),
         "build_variant": "debug",
         "acceptance_contract": "PASS" if not violations else "FAIL",
@@ -193,10 +211,14 @@ def main() -> None:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--aapt", required=True, type=Path)
+    parser.add_argument("--aapt", type=Path)
+    parser.add_argument("--apkanalyzer", type=Path)
     parser.add_argument("--apksigner", required=True, type=Path)
     parser.add_argument("--contract", type=Path, default=CONTRACT_PATH)
+    parser.add_argument("--variant", choices=("debug", "release"), default="debug")
     args = parser.parse_args()
+    # Android SDK manifest tools require a fully qualified APK path.
+    args.apk = args.apk.resolve()
 
     if not re.fullmatch(r"[0-9a-f]{40}", args.source_sha):
         raise SystemExit("SOURCE_SHA must be a full lowercase Git SHA")
@@ -210,9 +232,18 @@ def main() -> None:
         )
 
     contract = load_contract(args.contract)
-    application_id, version_code, version_name = parse_badging(
-        run([str(args.aapt), "dump", "badging", str(args.apk)])
-    )
+    if args.apkanalyzer:
+        manifest = ET.fromstring(run([str(args.apkanalyzer), "manifest", "print", str(args.apk)]))
+        android = "{http://schemas.android.com/apk/res/android}"
+        application_id = manifest.get("package")
+        version_code = manifest.get(android + "versionCode")
+        version_name = manifest.get(android + "versionName")
+    elif args.aapt:
+        application_id, version_code, version_name = parse_badging(
+            run([str(args.aapt), "dump", "badging", str(args.apk)])
+        )
+    else:
+        parser.error("provide --aapt or --apkanalyzer")
     signer_certs = parse_signer_certs(
         run([str(args.apksigner), "verify", "--verbose", "--print-certs", str(args.apk)])
     )
@@ -233,9 +264,10 @@ def main() -> None:
         print("ACCEPTANCE_APK_CONTRACT=FAIL")
         raise SystemExit(1)
 
+    report["build_variant"] = args.variant
     report["closure_state"] = "BUILD_PASS / DEVICE_QA_PENDING"
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    apk_name = f"YuJian_V21_arm64_Debug_{args.source_sha[:12]}.apk"
+    apk_name = f"YuJian_V32_arm64_{args.variant}_{args.source_sha[:12]}.apk"
     staged_apk = args.output_dir / apk_name
     shutil.copyfile(args.apk, staged_apk)
     report["apk_file"] = apk_name

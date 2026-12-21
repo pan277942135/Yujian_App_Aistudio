@@ -74,6 +74,8 @@ data class RecognitionRevealSessionSnapshot(
     val handoff: RecognitionRevealHandoff? = null,
     val highConfidenceResult: Boolean = false,
     val revealDecision: RecognitionRevealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH,
+    /** V3 real-mask/real-classifier receipt; replaces the legacy P* path join for V3. */
+    val v3RevealEvidence: RecognitionV3RevealEvidence? = null,
     val resultHandoffState: RecognitionResultHandoffState = RecognitionResultHandoffState(),
     val committedResultSnapshot: FrozenRecognitionResultSnapshot? = null,
     val commitCandidateSnapshotId: String? = null,
@@ -955,6 +957,32 @@ class RecognitionRevealSessionStore : ViewModel() {
     }
 
     @Synchronized
+    /**
+     * V3 receives the real Mask and the real Classifier before it plays its own reveal.
+     * Recording that receipt makes Compare/Result reachable with STATIC_RESULT semantics:
+     * the animated reveal already happened inside the V3 scene, and no P* path or Glyph is
+     * fabricated to satisfy the legacy FULL_REVEAL join.
+     */
+    fun recordV3RevealEvidence(
+        key: RecognitionRevealKey,
+        evidence: RecognitionV3RevealEvidence,
+    ): Boolean {
+        val current = snapshot?.takeIf { it.matches(key) } ?: return false
+        val image = current.image ?: return false
+        val prediction = current.prediction ?: return false
+        if (!evidence.isValid()) return false
+        if (evidence.sessionId != key.recognitionSessionId ||
+            evidence.attemptId != key.recognitionAttemptId || evidence.imageId != image.imageId
+        ) return false
+        if (evidence.photoSha256 != image.photoSha256) return false
+        if (evidence.speciesKey != prediction.top1.speciesKey) return false
+        snapshot = current.copy(
+            revealDecision = RecognitionRevealDecisionState.STATIC_RESULT,
+            v3RevealEvidence = evidence,
+        )
+        return true
+    }
+
     fun completeAttempt(
         key: RecognitionRevealKey,
         result: ProductionRecognitionResult,
@@ -1182,6 +1210,9 @@ class RecognitionRevealSessionStore : ViewModel() {
         if (!result.ready || result.prediction == null) return null
         val current = snapshot?.takeIf { it.matches(key) } ?: return null
         val image = current.image ?: return null
+        if (!classifierReceiptIdentityMatches(key, image, result) ||
+            !sameClassifierReceiptPair(current.prediction, result.prediction)
+        ) return null
         val existingStatic = current.handoff?.takeIf {
             it.key == key && it.imageId == image.imageId &&
                 it.resultIdentity == result.prediction?.top1?.speciesKey &&

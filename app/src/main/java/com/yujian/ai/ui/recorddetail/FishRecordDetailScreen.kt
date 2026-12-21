@@ -128,6 +128,10 @@ fun FishRecordDetailScreen(
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
                 val bsideUrl = bsideUrlFor(record)
+                // A locally persisted B face (real cutout on the scene the reveal locked) is a valid
+                // B even when the server has not generated one, so the flip control must honour it.
+                val localBsideReady = bsideUrl?.startsWith("file://") == true
+                val bsideReady = record.bsideStatus == BsideStatus.READY || localBsideReady
                 val listState = rememberLazyListState()
                 val revealPreferences = remember(context) {
                     context.getSharedPreferences(FishRecordDetailPreferences, Context.MODE_PRIVATE)
@@ -144,7 +148,7 @@ fun FishRecordDetailScreen(
                 }
                 var bsideImageLoaded by remember(record.id, bsideUrl) { mutableStateOf(false) }
                 var bsideUnavailable by remember(record.id, bsideUrl) {
-                    mutableStateOf(record.bsideStatus == BsideStatus.READY && bsideUrl.isNullOrBlank())
+                    mutableStateOf(bsideReady && bsideUrl.isNullOrBlank())
                 }
                 var bsideReloadToken by remember(record.id) { mutableStateOf(0) }
 
@@ -167,7 +171,7 @@ fun FishRecordDetailScreen(
                 }
 
                 LaunchedEffect(record.id, record.bsideStatus, bsideUrl) {
-                    if (record.bsideStatus != BsideStatus.READY) {
+                    if (!bsideReady) {
                         showingBside = false
                         bsideUnavailable = false
                         bsideImageLoaded = false
@@ -196,7 +200,7 @@ fun FishRecordDetailScreen(
                         pageResumed &&
                         !bsideUnavailable &&
                         FishRecordDetailPresentation.shouldAutoRevealBside(
-                            status = record.bsideStatus,
+                            status = if (bsideReady) BsideStatus.READY else record.bsideStatus,
                             hasAsset = !bsideUrl.isNullOrBlank(),
                             firstRevealDone = firstRevealDone,
                         ) &&
@@ -254,7 +258,7 @@ fun FishRecordDetailScreen(
                             imageUrl = imageUrlFor(record),
                             bsideUrl = bsideUrl,
                             showBside = showingBside && !bsideUnavailable,
-                            canFlip = record.bsideStatus == BsideStatus.READY &&
+                            canFlip = bsideReady &&
                                 !bsideUrl.isNullOrBlank() &&
                                 !bsideUnavailable,
                             bsideReloadToken = bsideReloadToken,

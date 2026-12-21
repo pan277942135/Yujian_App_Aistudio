@@ -3,7 +3,14 @@ package com.yujian.ai.ui.screens
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
 import android.util.Log
+import com.yujian.ai.ui.recognition.v3.RecognitionV3Flags
 import java.security.MessageDigest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -40,6 +47,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Scale
@@ -154,7 +163,6 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealCubicPath
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealMotionPolicy
-import com.yujian.ai.ui.recognition.reveal.RecognitionResultPhotoEnergyOverlay
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhotoGeometry
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPhase
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealTitleMode
@@ -473,69 +481,6 @@ fun RecognitionResultOpticalLayer(
                     "start=${event.pathGeometry?.start} end=${event.pathGeometry?.end} geometry=${event.geometryVersion}",
             )
         }
-        // The Hero owns the photo while shared geometry is still measuring. Only
-        // present the shared optical photo after the Hero can yield ownership.
-        if (revealPresentationReady && hostBounds != null && resultHost.accepts(resultFrame, WaterLightHostGeometry(
-                hostType, resultFrame.geometryVersion,
-                hostBounds.left, hostBounds.top, hostBounds.right, hostBounds.bottom,
-            ))) RecognitionResultPhotoEnergyOverlay(
-            modifier = Modifier.fillMaxSize(),
-            bitmap = image?.bitmap,
-            handoff = presentedHandoff,
-            photoGeometry = photoTransitionGeometry,
-            geometry = revealGeometry,
-            fallbackOrbReturnPathSegments = fallbackReturnPathSegments,
-            frameState = revealFrameState,
-            holdPhotoUntilHeroReady = !heroRenderReady,
-            material = resultHost.material,
-            energyEvent = resultEnergyEvent,
-            waterLightFrame = resultFrame,
-            sceneIdentity = resultSceneIdentity,
-            onOrbReturnRenderComplete = { receipt ->
-                val accepted = if (receipt.identity == resultSceneIdentity) {
-                    diagnosticPlaybackController?.onOrbReturnRenderComplete(receipt, resultSceneIdentity) ?: false
-                } else false
-                if (accepted) returnCanvasReceiptAccepted = true
-                val rejectionDetails = if (accepted) emptyMap() else
-                    diagnosticPlaybackController?.orbReturnReceiptDiagnostics(receipt).orEmpty()
-                val rejectionFields = (rejectionDetails["failedFields"] as? List<*>)
-                    ?.joinToString(",") { it.toString() }.orEmpty()
-                val rejectionKey = "ORB_RETURN:$rejectionFields"
-                if (accepted || returnReceiptRejectionKeys.add(rejectionKey)) {
-                    recognitionEvidenceRecorder?.recordGateDiagnostic(
-                        if (accepted) "RETURN_RENDER_RECEIPT_ACCEPTED" else "RETURN_RENDER_RECEIPT_REJECTED",
-                        mapOf(
-                        "stage" to receipt.stage.name,
-                        "attemptIdHash" to resultEventIdentityHash(receipt.identity.attemptId),
-                        "imageIdHash" to resultEventIdentityHash(receipt.identity.imageId),
-                        "pathId" to receipt.pathId,
-                        "maskSha256" to receipt.maskSha256,
-                        "maskVersion" to receipt.maskVersion,
-                        "pathGeometryVersion" to receipt.pathGeometryVersion,
-                        "geometryVersion" to receipt.resultGeometryVersion,
-                        "renderedSegmentCount" to receipt.renderedSegmentCount,
-                        "renderedProgress" to receipt.renderedProgress,
-                        "renderedPathLength" to receipt.renderedPathLength,
-                        "drawPassSequence" to receipt.drawPassSequence,
-                        "pathCanvasSubmitted" to receipt.pathCanvasSubmitted,
-                        "identityAccepted" to (receipt.identity == resultSceneIdentity),
-                        "controllerAccepted" to accepted,
-                        "expectedActual" to rejectionDetails,
-                        "failureReason" to if (accepted) null else rejectionFields.ifBlank { "CONTROLLER_RECEIPT_REJECTED" },
-                        ),
-                    )
-                }
-                accepted
-            },
-            onResidueRenderComplete = { receipt ->
-                if (receipt.identity == resultSceneIdentity) {
-                    diagnosticPlaybackController?.onResidueRenderComplete(receipt, resultSceneIdentity) ?: true
-                } else false
-            },
-            onOrbReturnReceiptPrecheck = { payload ->
-                recognitionEvidenceRecorder?.recordGateDiagnostic("ORB_RETURN_RECEIPT_PRECHECK", payload)
-            },
-        )
         if (diagnosticUiAvailable) {
             val playback = requireNotNull(diagnosticPlaybackController)
             val stage = diagnosticStage
@@ -1093,12 +1038,28 @@ fun ResultHeroViewport(
     revealFrameState: State<RecognitionRevealFrame>? = null,
     sharedPhotoGeometryReady: Boolean = false,
     holdPhotoUntilReady: Boolean = false,
+    handoffImageId: String? = null,
+    handoffSpeciesName: String? = null,
     onHeroSnapshot: ((RecognitionRevealWindowRect, NormalizedSourceRect?, Boolean) -> Unit)? = null,
 ) {
     val shape = YuJianRadius.resultHero
     val revealFrame = revealFrameState?.value
-    val hideForSharedPhotoTransition = sharedPhotoGeometryReady && revealFrame != null &&
-        (revealFrame.photoProgress < 1f || holdPhotoUntilReady)
+    // V3.1 contract 09: adopt the exact frame the reveal published (fish cutout on the calm tint)
+    // so the Result hero starts on those pixels — no photo re-crop, no letterbox bars.
+    val v3Handoff = if (RecognitionV3Flags.ENABLED) {
+        remember(handoffImageId, handoffSpeciesName, bitmap) {
+            val id = handoffImageId.orEmpty()
+            if (id.isBlank()) null else FishScanResultHandoff.adopt(
+                imageId = id,
+                speciesName = handoffSpeciesName.orEmpty(),
+                nowMs = android.os.SystemClock.uptimeMillis(),
+            )
+        }
+    } else null
+    // V3.1 hands the fish cutout + species name straight to the Result screen, so the Hero must
+    // stay visible from the first composition instead of yielding to the legacy shared photo.
+    val hideForSharedPhotoTransition = !RecognitionV3Flags.ENABLED && sharedPhotoGeometryReady &&
+        revealFrame != null && (revealFrame.photoProgress < 1f || holdPhotoUntilReady)
     var heroBounds by remember(bitmap) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
     var plannedCrop by remember(bitmap) { mutableStateOf<PhotoCropRect?>(null) }
     var renderReady by remember(bitmap) { mutableStateOf(false) }
@@ -1109,6 +1070,24 @@ fun ResultHeroViewport(
             plannedCrop?.toNormalizedSourceRect(bitmap.width, bitmap.height),
             renderReady,
         )
+    }
+    if (RecognitionV3Flags.ENABLED) {
+        // V3.1 contract 09: the Result hero must be delivered continuously from the reveal frame.
+        // This receipt proves the hero drew the handed-off cutout/photo at the Result anchor box
+        // (no letterbox bars, no duplicate strip) instead of re-animating the photo.
+        LaunchedEffect(renderReady, heroBounds) {
+            val bounds = heroBounds ?: return@LaunchedEffect
+            if (!renderReady) return@LaunchedEffect
+            Log.i(
+                "YujianV3Reveal",
+                "V3_RESULT_HERO_DRAW mode=${if (v3Handoff != null) "reveal-handoff" else if (evidenceFirst) "evidence" else "photo"} " +
+                    "handoff=${v3Handoff != null} " +
+                    "left=${bounds.left.toInt()} top=${bounds.top.toInt()} " +
+                    "right=${bounds.right.toInt()} bottom=${bounds.bottom.toInt()} " +
+                    "widthDp=$widthDp heightDp=$heightDp crop=${plannedCrop != null} " +
+                    "hiddenByLegacyPhoto=false topographicTs=${android.os.SystemClock.uptimeMillis()}",
+            )
+        }
     }
     Box(
         Modifier
@@ -1124,18 +1103,29 @@ fun ResultHeroViewport(
             .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
             .testTag("recognition-result-hero"),
     ) {
-        FishPhotoBitmapImage(
-            bitmap = bitmap,
-            modifier = Modifier.fillMaxSize(),
-            contentDescription = "识别鱼获照片",
-            boundingBox = bbox,
-            primaryAmbiguous = primaryAmbiguous,
-            allowSubjectCrop = !evidenceFirst,
-            onRenderGeometry = { crop, ready ->
-                plannedCrop = crop
-                renderReady = ready
-            },
-        )
+        if (v3Handoff != null) {
+            LaunchedEffect(v3Handoff) { renderReady = true }
+            // Contract 09 + K12: the hero is the handed-off frame on its B face and the source photo
+            // on its A face; one card, one 360ms flip, no re-crop and no letterbox bars.
+            ResultHeroABFace(
+                photo = bitmap,
+                handoff = v3Handoff,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            FishPhotoBitmapImage(
+                bitmap = bitmap,
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = "识别鱼获照片",
+                boundingBox = bbox,
+                primaryAmbiguous = primaryAmbiguous,
+                allowSubjectCrop = !evidenceFirst,
+                onRenderGeometry = { crop, ready ->
+                    plannedCrop = crop
+                    renderReady = ready
+                },
+            )
+        }
     }
 }
 
@@ -1164,7 +1154,12 @@ private fun SpeciesIdentityRow(
     onChange: () -> Unit,
 ) {
     val compactTitle = widthDp <= 359
-    val isDirectStatic = resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
+    // V3.1 contract 09: one species name, switched atomically. The reveal screen and the Result
+    // screen share the same real classifier string, so the Result title renders as plain text from
+    // first composition and never re-runs the legacy particle-glyph reveal (which produced a
+    // second, partially formed name next to the handed-off one).
+    val isDirectStatic = RecognitionV3Flags.ENABLED ||
+        resultDisplayMode == RecognitionResultDisplayMode.DIRECT_STATIC_RESULT
     val revealFrame = revealFrameState?.value
     // DIRECT_STATIC_RESULT renders the real classifier name as ordinary text from first composition.
     // It never enters the particle-glyph reveal path and never waits for a glyph render receipt.
@@ -1177,6 +1172,18 @@ private fun SpeciesIdentityRow(
     val revealFormationProgress = revealFrame?.titleFormationProgress ?: 1f
     val revealProgress = revealFrame?.titleRevealProgress ?: 1f
     val speciesDisplayName = resultSpeciesDisplayName(speciesName)
+    if (RecognitionV3Flags.ENABLED) {
+        // Atomic name receipt: exactly one Text node carries the species name, painted on the
+        // first frame, with no glyph formation pass layered behind it.
+        LaunchedEffect(speciesDisplayName) {
+            Log.i(
+                "YujianV3Reveal",
+                "V3_RESULT_NAME_ATOMIC name=$speciesDisplayName mode=STATIC " +
+                    "glyphReveal=false duplicate=false compactTitle=$compactTitle " +
+                    "ts=${android.os.SystemClock.uptimeMillis()}",
+            )
+        }
+    }
     var speciesGlyphPath by remember(
         speciesDisplayName, compactTitle, widthDp, glyphSceneIdentity, glyphSpeciesKey,
         glyphSnapshotId, glyphSnapshotContentHash,
@@ -1478,9 +1485,22 @@ private fun ResultMetadataStrip(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            CatchFactRow(Icons.Rounded.Straighten, "长度", if (length.isBlank()) "请输入" else "$length cm", enabled, accessibilityFontScale) { onField(ResultEditableField.LENGTH) }
-            CatchFactRow(Icons.Rounded.Scale, "重量", if (weight.isBlank()) "请输入" else "$weight kg", enabled, accessibilityFontScale) { onField(ResultEditableField.WEIGHT) }
-            CatchFactRow(Icons.Rounded.LocationOn, "地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "请选择" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
+            // K11/K12: 长度 and 重量 share one row, left and right, before the location line.
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(1f)) {
+                    CatchFactRow(Icons.Rounded.Straighten, "长度", if (length.isBlank()) "待补充" else length, enabled, accessibilityFontScale, unit = "cm") { onField(ResultEditableField.LENGTH) }
+                }
+                Box(
+                    Modifier
+                        .padding(top = 12.dp, bottom = 12.dp)
+                        .width(1.dp)
+                        .background(Color(0x220F4F4C)),
+                ) {}
+                Box(Modifier.weight(1f)) {
+                    CatchFactRow(Icons.Rounded.Scale, "重量", if (weight.isBlank()) "待补充" else weight, enabled, accessibilityFontScale, unit = "kg") { onField(ResultEditableField.WEIGHT) }
+                }
+            }
+            CatchFactRow(Icons.Rounded.LocationOn, "钓获地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "待补充" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
         }
     }
 }
@@ -1566,6 +1586,7 @@ private fun CatchFactRow(
     value: String,
     enabled: Boolean,
     accessibilityFontScale: Boolean,
+    unit: String = "",
     onClick: () -> Unit,
 ) {
     Box(
@@ -1595,7 +1616,7 @@ private fun CatchFactRow(
                 modifier = Modifier.padding(start = 10.dp),
             )
             Spacer(Modifier.weight(1f))
-            val placeholder = value == "请输入" || value == "请选择" || value == "正在获取位置…"
+            val placeholder = value == "待补充" || value == "请输入" || value == "请选择" || value == "正在获取位置…"
             Text(
                 value,
                 color = if (placeholder) MutedInk else DeepInk,
@@ -1605,6 +1626,15 @@ private fun CatchFactRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (unit.isNotBlank()) {
+                Text(
+                    unit,
+                    color = MutedInk,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(start = 3.dp),
+                )
+            }
             Icon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
@@ -1636,13 +1666,39 @@ private fun ResultMemoryNote(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "写下这次鱼获的故事",
-                color = DeepInk,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.Create,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = YuJianColors.DeepLakeBlue.copy(alpha = 0.78f),
+                )
+                Text(
+                    "鱼获手记",
+                    color = DeepInk,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Rounded.Mic,
+                    contentDescription = "语音录入",
+                    modifier = Modifier.size(16.dp),
+                    tint = YuJianColors.DeepLakeBlue.copy(alpha = 0.78f),
+                )
+                Text(
+                    "语音录入",
+                    color = MutedInk,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(start = 4.dp).testTag("recognition-story-voice"),
+                )
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1656,7 +1712,7 @@ private fun ResultMemoryNote(
             ) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     if (value.isBlank()) {
-                        Text("记录这一刻的感受……", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
+                        Text("记录这次鱼获的难忘时刻……", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
                     }
                     BasicTextField(
                         value = value,
@@ -1826,7 +1882,7 @@ private fun ResultDualActionButton(
     onClick: () -> Unit,
 ) {
     val isContinue = destination == RecognitionSaveDestination.MEMORY
-    val text = if (isContinue) "继续记忆" else "保存本次鱼获"
+    val text = if (isContinue) "继续记录记忆" else "保存本次鱼获"
     val icon = if (isContinue) Icons.Rounded.PhotoLibrary else Icons.Rounded.Save
     val loading = loadingDestination == destination
     if (useResultSurfaceActions) {

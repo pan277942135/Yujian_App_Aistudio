@@ -1,0 +1,208 @@
+{
+  "measurements": [
+    {
+      "abi_bytes": {
+        "arm64-v8a": 52240448,
+        "armeabi-v7a": 37006760,
+        "x86": 66774744,
+        "x86_64": 63739856
+      },
+      "apk_bytes": 278291089,
+      "apk_sha256": "64f0f03ad9582b3465dbd74a8eb075b0b65f5bb17f53e646a684060b5b34c2fc",
+      "candidate_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "categories": {
+        "fonts": {
+          "compressed_bytes": 43637004,
+          "raw_bytes": 57069848
+        },
+        "images": {
+          "compressed_bytes": 68053273,
+          "raw_bytes": 68053273
+        },
+        "models": {
+          "compressed_bytes": 41032607,
+          "raw_bytes": 47034688
+        },
+        "native": {
+          "compressed_bytes": 97712688,
+          "raw_bytes": 219761808
+        },
+        "other": {
+          "compressed_bytes": 27322980,
+          "raw_bytes": 81818576
+        },
+        "other_assets": {
+          "compressed_bytes": 342810,
+          "raw_bytes": 1473137
+        }
+      },
+      "saved_vs_previous_debug_bytes": null,
+      "snapshot": "isolated_reconstructed",
+      "source_sha": "03c90a37e065fa5341782133cdfbdbdcee9323ca",
+      "source_tree": "6251e06e4d94817f539a41971648e430fed3b4ef",
+      "stage": "B0",
+      "variant": "debug"
+    },
+    {
+      "abi_bytes": {
+        "arm64-v8a": 52240448
+      },
+      "apk_bytes": 203247748,
+      "apk_sha256": "6c6f929603d6e040328b328517bfb0ab486c4d14c714bc46fbdeacf47287bc00",
+      "candidate_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "categories": {
+        "fonts": {
+          "compressed_bytes": 43637004,
+          "raw_bytes": 57069848
+        },
+        "images": {
+          "compressed_bytes": 68053273,
+          "raw_bytes": 68053273
+        },
+        "models": {
+          "compressed_bytes": 41032607,
+          "raw_bytes": 47034688
+        },
+        "native": {
+          "compressed_bytes": 22672453,
+          "raw_bytes": 52240448
+        },
+        "other": {
+          "compressed_bytes": 27322980,
+          "raw_bytes": 81818576
+        },
+        "other_assets": {
+          "compressed_bytes": 342810,
+          "raw_bytes": 1473137
+        }
+      },
+      "saved_vs_previous_debug_bytes": 75043341,
+      "snapshot": "isolated_reconstructed",
+      "source_sha": "03c90a37e065fa5341782133cdfbdbdcee9323ca",
+      "source_tree": "6251e06e4d94817f539a41971648e430fed3b4ef",
+      "stage": "B1",
+      "variant": "debug"
+    },
+    {
+      "abi_bytes": {
+        "arm64-v8a": 52240448
+      },
+      "apk_bytes": 176528325,
+      "apk_sha256": "5cfe3d7693a82d2d9aaeb04e1e10352b5a46ad22b81891f2235cf4c5069d0da1",
+      "candidate_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "categories": {
+        "fonts": {
+          "compressed_bytes": 43637004,
+          "raw_bytes": 57069848
+        },
+        "images": {
+          "compressed_bytes": 43343358,
+          "raw_bytes": 43343358
+        },
+        "models": {
+          "compressed_bytes": 41032607,
+          "raw_bytes": 47034688
+        },
+        "native": {
+          "compressed_bytes": 22672453,
+          "raw_bytes": 52240448
+        },
+        "other": {
+          "compressed_bytes": 25635487,
+          "raw_bytes": 77802204
+        },
+        "other_assets": {
+          "compressed_bytes": 63060,
+          "raw_bytes": 170100
+        }
+      },
+      "saved_vs_previous_debug_bytes": 26719423,
+      "snapshot": "isolated_reconstructed",
+      "source_sha": "173b5861b3f894175ef2ed5e69065ab8c00fea47",
+      "source_tree": "d89b0b1e225bf24feb52c1fb98153d1c73ef8d3e",
+      "stage": "B2",
+      "variant": "debug"
+    },
+    {
+      "abi_bytes": {
+        "arm64-v8a": 52240448
+      },
+      "apk_bytes": 174256876,
+      "apk_sha256": "895ad33127cecf47290147bd83679632baed3e2610cf0e8e781fc84858ba4ffb",
+      "candidate_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "categories": {
+        "fonts": {
+          "compressed_bytes": 43637004,
+          "raw_bytes": 57069848
+        },
+        "images": {
+          "compressed_bytes": 41530393,
+          "raw_bytes": 41530393
+        },
+        "models": {
+          "compressed_bytes": 40580354,
+          "raw_bytes": 43779453
+        },
+        "native": {
+          "compressed_bytes": 22672453,
+          "raw_bytes": 52240448
+        },
+        "other": {
+          "compressed_bytes": 25635508,
+          "raw_bytes": 77802204
+        },
+        "other_assets": {
+          "compressed_bytes": 57971,
+          "raw_bytes": 148760
+        }
+      },
+      "saved_vs_previous_debug_bytes": 2271449,
+      "snapshot": "exact_candidate",
+      "source_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "source_tree": "330ba91fcc08097465a8c638984ae42ad4c71c5a",
+      "stage": "B3",
+      "variant": "debug"
+    },
+    {
+      "abi_bytes": {
+        "arm64-v8a": 52240448
+      },
+      "apk_bytes": 87297209,
+      "apk_sha256": "64ba748604f6ab5af37011fea95509a59d75620a5867abd514f325fdd99e9af6",
+      "candidate_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "categories": {
+        "fonts": {
+          "compressed_bytes": 15119543,
+          "raw_bytes": 23630236
+        },
+        "images": {
+          "compressed_bytes": 7789808,
+          "raw_bytes": 7789808
+        },
+        "models": {
+          "compressed_bytes": 40506169,
+          "raw_bytes": 43779453
+        },
+        "native": {
+          "compressed_bytes": 21182504,
+          "raw_bytes": 52240448
+        },
+        "other": {
+          "compressed_bytes": 2587780,
+          "raw_bytes": 5163292
+        },
+        "other_assets": {
+          "compressed_bytes": 64210,
+          "raw_bytes": 159145
+        }
+      },
+      "saved_vs_previous_debug_bytes": null,
+      "snapshot": "exact_candidate",
+      "source_sha": "59b91851463afa9de5a81268b9d5c7f99f1dfbd9",
+      "source_tree": "330ba91fcc08097465a8c638984ae42ad4c71c5a",
+      "stage": "B4",
+      "variant": "release"
+    }
+  ],
+  "note": "B4 release is reported separately; reconstructed snapshots are benchmark-only."
+}

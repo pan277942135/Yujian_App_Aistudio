@@ -2,7 +2,6 @@ package com.yujian.ai.ui.home
 
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
-import com.yujian.ai.ui.identify.RecognitionFirstCaptureGuideStore
 
 import android.graphics.Bitmap
 import android.Manifest
@@ -83,9 +82,7 @@ internal fun HomeCameraButton(
     val view = LocalView.current
     val resolvedSize = visualSize ?: CaptureVisualTokens.ButtonDiameterDp.dp
     val resolvedOpticalDiameterDp = resolvedSize.value * opticalRatio.coerceIn(0.1f, 1f)
-    val guideStore = remember(context) { RecognitionFirstCaptureGuideStore(context) }
     fun prewarmProvider() {
-        if (!guideStore.isCompleted()) return
         runCatching {
             val future = ProcessCameraProvider.getInstance(context.applicationContext)
             future.addListener({
@@ -95,8 +92,8 @@ internal fun HomeCameraButton(
             }, ContextCompat.getMainExecutor(context))
         }
     }
-    LaunchedEffect(context, guideStore) {
-        if (guideStore.isCompleted() && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) prewarmProvider()
+    LaunchedEffect(context) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) prewarmProvider()
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -108,7 +105,7 @@ internal fun HomeCameraButton(
         if (CaptureNavigationTransition.active.value) return
         CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
         CaptureNavigationTransition.begin()
-        if (guideStore.isCompleted()) prewarmProvider()
+        prewarmProvider()
         activationJob[0] = scope.launch {
             delay(CaptureNavigationTransition.HeroExpandMs)
             CaptureNavigationTransition.entering.value = true
@@ -140,9 +137,7 @@ internal fun HomeCameraButton(
     val sweep = cameraSweepState(sceneTime)
     YuJianCaptureButton(
         onClick = {
-            if (!guideStore.isCompleted()) {
-                onClick()
-            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 activate()
             } else {
                 permission.launch(Manifest.permission.CAMERA)

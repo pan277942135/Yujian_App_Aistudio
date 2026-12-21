@@ -88,9 +88,8 @@ class RecognitionSubjectAttemptRoutingTest {
             "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionSubjectAttemptRunner.kt",
             "src/main/java/com/yujian/ai/ui/screens/RecognitionSubjectAttemptRunner.kt",
         ).readText()
-        val screen = sourceFile(
-            "recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
-            "src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
+        val scene = sourceFile(
+            "recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanRevealScene.kt",
         ).readText()
 
         assertEquals(1, Regex("FishContourGeometry\\.getLargestConnectedComponent\\(").findAll(adapter).count())
@@ -101,10 +100,10 @@ class RecognitionSubjectAttemptRoutingTest {
         assertTrue(runner.contains("result.trustedContourGeometry"))
         assertFalse(runner.contains("BitmapFactory.decodeByteArray"))
         assertFalse(runner.contains("RecognitionMaskContourExtractor.extract"))
-        assertFalse(screen.contains("RecognitionMaskContourExtractor.extract(loaded.width"))
-        assertTrue(screen.contains("result.trustedContourGeometry"))
-        assertTrue(screen.contains("result.maskPngBytes?.copyToByteArray()"))
-        assertTrue(screen.contains("recognitionEvidenceRecorder?.recordMaskArtifact"))
+        assertTrue(scene.contains("subject?.trustedContourGeometry?.takeIf { it.isComplete() }"))
+        assertTrue(scene.contains("subject.maskPngBytes?.copyToByteArray()"))
+        assertTrue(scene.contains("contour = trusted"))
+        assertTrue(scene.contains("FishScanResultHandoff.publish("))
     }
 
     private fun sourceFile(vararg relativePaths: String): File {

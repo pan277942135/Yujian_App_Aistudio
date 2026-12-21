@@ -35,7 +35,7 @@ CONTRACT = {
     "expected_variant": "debug",
     "required_abis": ["arm64-v8a"],
     "forbidden_extensions": [".pth", ".pt", ".ckpt"],
-    "forbidden_asset_prefixes": ["assets/models_"],
+    "forbidden_asset_prefixes": ["assets/models_", "assets/orb_v3/", "assets/transition_contracts/", "assets/home_normal/"],
     "forbidden_name_markers": ["best_ckpt", "state_dict", "torchscript", "confusion_matrix"],
     "model_binary_extensions": [".onnx", ".tflite", ".task"],
     "uncompressed_required_suffixes": [".task"],
@@ -149,6 +149,18 @@ class AcceptanceContractTest(unittest.TestCase):
         ]
         _, violations = self.evaluate(entries)
         self.assertTrue(any("must stay uncompressed" in item for item in violations), violations)
+
+    def test_legacy_orb_and_background_are_rejected(self) -> None:
+        for name in ("assets/orb_v3/volume.bin", "assets/transition_contracts/old.json", "assets/home_normal/old.png"):
+            _, violations = self.evaluate(base_entries() + [(name, b"legacy", zipfile.ZIP_DEFLATED)])
+            self.assertTrue(any(name in item for item in violations), violations)
+
+    def test_camera_and_kf00_are_not_forbidden(self) -> None:
+        _, violations = self.evaluate(base_entries() + [
+            ("assets/kf00/ag22/shaders/aqua_glass_v22.agsl", b"shader", zipfile.ZIP_DEFLATED),
+            ("assets/shutter_ink/atlas.png", b"camera", zipfile.ZIP_DEFLATED),
+        ])
+        self.assertEqual(violations, [])
 
     def test_unexpected_model_binary_is_rejected(self) -> None:
         entries = base_entries() + [

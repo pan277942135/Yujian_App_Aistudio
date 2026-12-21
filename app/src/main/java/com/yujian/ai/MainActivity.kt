@@ -18,10 +18,7 @@ import com.yujian.ai.diagnostics.StartupCrashReporter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.lifecycleScope
-import com.yujian.ai.media.TestGallerySeeder
 import com.yujian.ai.ui.theme.YujianTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,10 +40,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
-        }
-
-        lifecycleScope.launch {
-            TestGallerySeeder.seedTestImagesIfNeeded(applicationContext)
         }
 
         setContent {

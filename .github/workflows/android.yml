@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/db-v32-no-orb-main-closure]
     paths-ignore:
       - ".github/workflows/nh01-cloud-runtime.yml"
       - ".github/workflows/control-plane-admission.yml"
@@ -399,7 +399,7 @@ jobs:
         run: |
           python3 scripts/verify_lake_glass_android_packaging.py
           python3 scripts/verify_empty_home_runtime_v2.py
-          python3 scripts/verify_normal_home_runtime_v1.py
+          python3 scripts/verify_v32_production_slim.py
           python3 scripts/verify_recognition_design_closure_v1_1.py
           python3 scripts/verify_recognition_runtime_contract.py
           python3 scripts/verify_magictouch_model_asset.py
@@ -468,8 +468,8 @@ jobs:
       - name: Verify Android module boundaries
         run: python3 scripts/ci/verify_android_module_boundaries.py
 
-      - name: Verify V2.1 production Orb ownership and stage contract
-        run: python3 scripts/verify_v21_production_orb_ownership.py
+      - name: Verify V3.2 Fish Scan production ownership and handoff
+        run: python3 scripts/verify_v32_fish_scan.py
 
       - name: Acceptance APK contract gate self-tests
         run: python3 scripts/ci/tests/test_acceptance_apk_contract.py
@@ -500,7 +500,10 @@ jobs:
         run: |
           set -euo pipefail
           extra=()
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]]; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]] ||
+             [[ "${{ github.event_name }}" == "push" && "${{ github.ref_name }}" == "integration/db-v32-no-orb-main-closure" ]] ||
+             [[ "${{ github.event_name }}" == "pull_request" && "${{ github.head_ref }}" == "integration/db-v32-no-orb-main-closure" ]] ||
+             [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" && "${{ contains(github.event.head_commit.message, '[yujian-v32-arm64]') }}" == "true" ]]; then
             # Acceptance APKs are trimmed to arm64-v8a during the build itself.
             extra+=("-PyujianAcceptanceAbi=arm64-v8a")
             echo "ASSEMBLY_ABI_SCOPE=acceptance-arm64-v8a"
@@ -528,12 +531,12 @@ jobs:
       - name: Verify packaged recognition assets in APK
         run: python3 scripts/verify_packaged_android_apk.py
 
-      - name: Verify packaged V2.1 Orb ownership
+      - name: Verify packaged V3.2 Fish Scan and assets
         run: |
-          python3 scripts/verify_v21_production_orb_apk.py \
+          python3 scripts/verify_v32_fish_scan.py \
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --source-sha "$SOURCE_SHA" \
-            --report build/runtime-apks/v21_production_orb_apk_ownership.json
+            --report build/runtime-apks/v32_fish_scan_apk.json
 
       - name: Verify packaged MagicTouch V2 model identity
         run: python3 scripts/verify_magictouch_model_asset.py --apk app/build/outputs/apk/debug/app-debug.apk
@@ -566,8 +569,47 @@ jobs:
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.
+      - name: Ensure Android manifest analyzer is available
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        run: |
+          if [[ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" ]]; then
+            sdkmanager --install "cmdline-tools;latest"
+          fi
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+
+      - name: Build ARM64 shrunk QA release
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        run: |
+          bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-qa-release \
+            gradle -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true :app:assembleRelease \
+            --console=plain --stacktrace --max-workers=2
+          python3 scripts/verify_v32_fish_scan.py --apk app/build/outputs/apk/release/app-release.apk --source-sha "$SOURCE_SHA"
+          python3 scripts/ci/package_v21_build_only_apk.py \
+            --apk app/build/outputs/apk/release/app-release.apk --variant release \
+            --source-sha "$SOURCE_SHA" --output-dir build/v32-qa-delivery \
+            --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
+            --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          (cd build/v32-qa-delivery && sha256sum -c SHA256SUMS)
+
+      - name: Preserve failed release audit APK for diagnosis
+        if: ${{ failure() && hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-unverified-release-${{ env.SOURCE_SHA }}
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+      - name: Upload ARM64 shrunk QA release
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: YuJian-V32-ARM64-QA-${{ env.SOURCE_SHA }}
+          path: build/v32-qa-delivery
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Stage build-only Debug APK and provenance
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_only) || (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         run: |
           python3 scripts/ci/package_v21_build_only_apk.py \
             --apk app/build/outputs/apk/debug/app-debug.apk \
@@ -588,11 +630,11 @@ jobs:
               summary.write(json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
           PY
 
-      - name: Upload single build-only V2.1 Debug APK
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+      - name: Upload build-only V3.2 Debug APK
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_only) || (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         uses: actions/upload-artifact@v4
         with:
-          name: YUJIAN-V21-DEBUG-APK-${{ env.SOURCE_SHA }}
+          name: YUJIAN-V32-DEBUG-APK-${{ env.SOURCE_SHA }}
           path: build/v21-build-only-delivery
           if-no-files-found: error
           retention-days: 14
@@ -603,7 +645,7 @@ jobs:
           mkdir -p build/runtime-apks
           cp app/build/outputs/apk/debug/app-debug.apk build/runtime-apks/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk build/runtime-apks/app-debug-androidTest.apk
-          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
+          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json v32_fish_scan_apk.json > SHA256SUMS)
           test -s build/runtime-apks/app-debug.apk
           test -s build/runtime-apks/app-debug-androidTest.apk
 
@@ -653,7 +695,7 @@ jobs:
             app/build/outputs/apk/debug/YuJian-debug.apk
             build/runtime-apks/model_release_contract.json
             build/runtime-apks/apk_model_trace.json
-            build/runtime-apks/v21_production_orb_apk_ownership.json
+            build/runtime-apks/v32_fish_scan_apk.json
           if-no-files-found: error
           retention-days: 7
 
@@ -665,8 +707,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "build/full-surface-apk/${filename}"
           cp build/runtime-apks/model_release_contract.json build/full-surface-apk/model_release_contract.json
           cp build/runtime-apks/apk_model_trace.json build/full-surface-apk/apk_model_trace.json
-          cp build/runtime-apks/v21_production_orb_apk_ownership.json build/full-surface-apk/v21_production_orb_apk_ownership.json
-          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
+          cp build/runtime-apks/v32_fish_scan_apk.json build/full-surface-apk/v32_fish_scan_apk.json
+          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v32_fish_scan_apk.json > SHA256SUMS)
           python3 scripts/verify_full_surface_apk_bundle.py \
             --bundle-dir build/full-surface-apk \
             --build-sha "$SOURCE_SHA" \
@@ -1974,7 +2016,7 @@ jobs:
 
   package-v21-evidence:
     name: Package exact-head V2.1 Evidence ZIP
-    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' }}
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) && needs.build.result == 'success' && needs.android-runtime.result == 'success' }}
     needs: [build, android-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 20

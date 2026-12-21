@@ -1,0 +1,39 @@
+name: Release packaging diagnosis
+on:
+  push:
+    branches: [integration/db-v32-no-orb-main-closure]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: ${{ contains(github.event.head_commit.message, '[inspect-v32-packaging]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shrink: [enabled, disabled]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Build with AGP-selected AAPT2
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SHRINK: ${{ matrix.shrink }}
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          extra=()
+          if [[ "$SHRINK" == disabled ]]; then extra+=("-PyujianQaDisableResourceShrink=true"); fi
+          gradle -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true "${extra[@]}" :app:assembleRelease --console=plain --max-workers=2
+          python3 scripts/verify_v32_fish_scan.py --apk app/build/outputs/apk/release/app-release.apk --source-sha "$SOURCE_SHA"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print app/build/outputs/apk/release/app-release.apk > /dev/null
