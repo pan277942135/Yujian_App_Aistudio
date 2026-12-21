@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -84,6 +85,9 @@ internal fun AquaGlassHeroCard(
     onPhotoSlotUpdated: ((rectRootPx: Rect, cornerPx: Float, plan: AquaGlassRenderPlan?, bitmap: Bitmap?) -> Unit)? = null,
     onCardTap: (() -> Unit)? = null,
     handleClickDirectly: Boolean = true,
+    fishFilmState: FishFilmMotion.FishLightState? = null,
+    verifiedGeometry: FishFilmVerification? = null,
+    glassEdgeReflect: Float = 0f,
 ) {
     val density = LocalDensity.current
     val cardW = layout.heroWidthDp
@@ -380,12 +384,18 @@ internal fun AquaGlassHeroCard(
                 .fillMaxSize()
                 .clip(RoundedCornerShape((geometry.radius / density.density).dp)),
         ) {
+            var lastSlotRect by remember(item.recordId) { mutableStateOf<Rect?>(null) }
+            LaunchedEffect(planBitmap, renderPlan?.planHash, lastSlotRect) {
+                val rect = lastSlotRect ?: return@LaunchedEffect
+                onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
+            }
             // ---- photo under-layer ------------------------------------------------------
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .onGloballyPositioned { coords ->
                         val rect = coords.boundsInRoot()
+                        lastSlotRect = rect
                         onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
                     }
                     .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
@@ -442,6 +452,74 @@ internal fun AquaGlassHeroCard(
                         fishPhotoSourceVersion = catch.imageUrl,
                         onLoadResult = { photoReady = it },
                         onIntrinsicSize = { w, h -> sourceSize = w to h },
+                    )
+                }
+            }
+
+            // V2.2 Fish Film («鱼影浮生»): rendered STRICTLY when verified decision != OFF
+            // and clipped to the real persisted cubic contour (never bbox, never fake glint).
+            val filmRec = verifiedGeometry?.record
+            val filmPathBytes = verifiedGeometry?.pathBytes
+            if (fishFilmState != null && fishFilmState.gain > 0.002f &&
+                !suppressPhoto &&
+                verifiedGeometry != null &&
+                verifiedGeometry.decision != FishFilmDecision.OFF &&
+                filmRec != null &&
+                filmPathBytes != null
+            ) {
+                val contextForTex = androidx.compose.ui.platform.LocalContext.current
+                val caustics = remember(contextForTex) { FishFilmCausticsTexture.get(contextForTex) }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val coverScale = maxOf(
+                        size.width / filmRec.uprightWidthPx.coerceAtLeast(1).toFloat(),
+                        size.height / filmRec.uprightHeightPx.coerceAtLeast(1).toFloat(),
+                    )
+                    val drawW = filmRec.uprightWidthPx * coverScale
+                    val drawH = filmRec.uprightHeightPx * coverScale
+                    val offX = (size.width - drawW) * 0.5f
+                    val offY = (size.height - drawH) * 0.49f
+                    val path = FishContourMaskBuilder.buildPath(filmPathBytes, drawW, drawH, offX, offY)
+                    if (path != null) {
+                        val cx = offX + drawW * filmRec.centroidX
+                        val cy = offY + drawH * filmRec.centroidY
+                        drawIntoCanvas { canvas ->
+                            FishFilmRenderer.drawFallbackFilm(
+                                canvas = canvas.nativeCanvas,
+                                maskPath = path,
+                                caustics = caustics,
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                centerX = cx,
+                                centerY = cy,
+                                isVertical = filmRec.isVerticalFish,
+                                strength = fishFilmState.gain,
+                                phase = fishFilmState.phase,
+                                direction = fishFilmState.direction,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // V2.2 border-only glass edge specular reflection (0.86 * sin(pi*u)); never covers fish subject.
+            if (glassEdgeReflect > 0.01f && !suppressPhoto) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = geometry.radius
+                    val strokeW = 2.0f * density.density
+                    val edgeBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.0f),
+                            Color(0xFFCFFBFF).copy(alpha = 0.36f * glassEdgeReflect),
+                            Color.White.copy(alpha = 0.62f * glassEdgeReflect),
+                            Color.White.copy(alpha = 0.0f),
+                        ),
+                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                    )
+                    drawRoundRect(
+                        brush = edgeBrush,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW),
                     )
                 }
             }

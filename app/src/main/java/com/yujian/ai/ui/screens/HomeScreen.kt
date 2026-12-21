@@ -99,6 +99,7 @@ internal fun HomeScreen(
     motionStateOverride: HomeMotionState? = null,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
+    ownerScope: String = "guest",
 ) {
     val view = LocalView.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -182,6 +183,7 @@ internal fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
                 transitionController = transitionController,
                 onCatchOpen = onCatchOpen,
+                ownerScope = ownerScope,
             )
         }
     }

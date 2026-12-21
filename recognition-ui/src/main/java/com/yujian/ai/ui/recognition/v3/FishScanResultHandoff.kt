@@ -4,10 +4,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 
 /**
- * V3.2 R4 contract — Result Hero continuous delivery.
+ * V3.2 R4 + V2.2 contract — Result Hero continuous delivery & per-attempt handoff.
  *
- * Carries the exact real fish cutout, locked fish-realm sceneId, shared EXIF-upright crop rect
- * (so Face A never recomputes a blind center Cover), layout version, and optical metadata.
+ * Carries the exact real fish cutout, locked fish-realm sceneId, shared EXIF-upright crop rect,
+ * attempt identity, and immutable [FishVisualGeometrySnapshot] so concurrent or interleaved saves
+ * never read another attempt's cutout, scene, or draw receipt.
  */
 object FishScanResultHandoff {
 
@@ -29,28 +30,59 @@ object FishScanResultHandoff {
         val inkCenterNormY: Float = 0.845f,
         val celebrationTier: String = "NORMAL",
         val safeBouncePeak: Float = 1.06f,
+        /** V2.2: immutable attempt binding preventing cross-attempt reads during interleaved saves. */
+        val attemptId: String? = null,
+        /** V2.2: immutable side-channel contour + sealed two-loop draw receipt. */
+        val visualSnapshot: FishVisualGeometrySnapshot? = null,
+        val exifOrientation: Int = 1,
     )
+
+    private const val MAX_ATTEMPT_FRAMES = 4
 
     @Volatile
     private var frame: Frame? = null
 
+    private val framesByAttempt = LinkedHashMap<String, Frame>()
+
     fun publish(frame: Frame) {
         this.frame = frame
+        frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
+            synchronized(framesByAttempt) {
+                framesByAttempt[id] = frame
+                while (framesByAttempt.size > MAX_ATTEMPT_FRAMES) {
+                    val first = framesByAttempt.keys.firstOrNull() ?: break
+                    framesByAttempt.remove(first)
+                }
+            }
+        }
     }
 
-    /** The last published frame, for the B-face snapshot (composed at save, never re-animated). */
+    /** The last published frame, kept for backward compatibility. Prefer [peekForAttempt]. */
     fun peek(): Frame? = frame
+
+    /** Attempt-scoped lookup so interleaved saves never borrow another attempt's frame. */
+    fun peekForAttempt(attemptId: String?): Frame? {
+        if (attemptId.isNullOrBlank()) return null
+        return synchronized(framesByAttempt) { framesByAttempt[attemptId] }
+            ?: frame?.takeIf { it.attemptId == attemptId }
+    }
 
     /** Only a still-fresh presentation is adopted; a replayed or stale frame falls back to photo. */
     fun adopt(imageId: String, speciesName: String, nowMs: Long, maxAgeMs: Long = 12_000L): Frame? {
         val candidate = frame ?: return null
         if (candidate.imageId != imageId) return null
-        if (!speciesName.isNullOrBlank() && candidate.speciesName != speciesName) return null
+        if (speciesName.isNotBlank() && candidate.speciesName != speciesName) return null
         if (nowMs - candidate.handedOffAtMs > maxAgeMs) return null
         return candidate
     }
 
+    fun clearAttempt(attemptId: String) {
+        synchronized(framesByAttempt) { framesByAttempt.remove(attemptId) }
+        if (frame?.attemptId == attemptId) frame = null
+    }
+
     fun clear() {
         frame = null
+        synchronized(framesByAttempt) { framesByAttempt.clear() }
     }
 }

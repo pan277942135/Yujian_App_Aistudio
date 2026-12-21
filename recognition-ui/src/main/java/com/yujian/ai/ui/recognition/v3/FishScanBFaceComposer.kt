@@ -8,47 +8,92 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
 import androidx.compose.ui.graphics.asAndroidBitmap
+import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
 import com.yujian.ai.ui.recognition.realm.FishRealmPersistence
 import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import java.io.File
+import java.io.FileOutputStream
 
 /**
- * Builds the persisted B face (鱼境珍藏) for one saved catch.
+ * Builds the persisted B face (鱼境珍藏) and matching tight transparent cutout for one saved catch.
  *
- * Bottom layer is the *locked* scene window, top layer is the real cutout the reveal used. No shutter,
- * no ink name, no confetti and no second species label: B is a still of the fish in its water, not a
- * poster of the animation. The composition is written once to app-private storage and the binding
- * (scene id + version + sha + crop) is stored next to it, so a later pool change cannot repaint it.
+ * V2.2 P0 fixes:
+ * - Explicit integrity rejection: `null` integrity is now REJECTED (`BODY_INTEGRITY_MISSING`), never skipped.
+ * - Per-attempt lookup (`lockedFor(attemptId)`, `integrityFor(attemptId)`, `peekForAttempt(attemptId)`)
+ *   prevents concurrent/interleaved attempts from borrowing another fish's scene or cutout.
+ * - Atomic temp-write + rename + SHA256 digest persisted with exact cutout destination pose.
  */
 object FishScanBFaceComposer {
 
     private const val TAG = "YujianV3Reveal"
-    private const val TARGET_W = 1080
-    private const val TARGET_H = 760
+    const val TARGET_W = 1080
+    const val TARGET_H = 760
     private const val FISH_MARGIN = 0.05f
 
+    data class CompositionReceipt(
+        val bFaceFilePath: String,
+        val cutoutFilePath: String?,
+        val bFaceSha256: String,
+        val standaloneOk: Boolean,
+        val sceneId: String,
+        val sceneVersion: Int,
+        val sceneSha256: String,
+        val sceneCrop: FishRealmCropRect,
+        val targetW: Int,
+        val targetH: Int,
+        val cutoutWidthPx: Int,
+        val cutoutHeightPx: Int,
+        val cutoutDstLeft: Float,
+        val cutoutDstTop: Float,
+        val cutoutDstRight: Float,
+        val cutoutDstBottom: Float,
+        val attemptId: String,
+    )
+
+    /** Backward-compatible entry point; prefer [composeAndBindForAttempt]. */
     fun composeAndBind(context: Context, catchId: String): String? {
+        val lastAttempt = FishRealmRuntime.lastLocked?.attemptId
+        return composeAndBindForAttempt(context, catchId, lastAttempt, FishScanResultHandoff.peekForAttempt(lastAttempt))
+            ?.bFaceFilePath
+    }
+
+    /**
+     * Composes and binds B face + transparent cutout strictly from the specified [attemptId].
+     * Explicitly refuses null or non-standalone body integrity receipts.
+     */
+    fun composeAndBindForAttempt(
+        context: Context,
+        catchId: String,
+        attemptId: String?,
+        frameOverride: FishScanResultHandoff.Frame? = null,
+    ): CompositionReceipt? {
         if (catchId.isBlank()) return null
-        // §07: a clipped / unusable body keeps the original photo. Only a body the reveal trusted
-        // may stand alone in the water, so the gate is read from the same integrity receipt.
-        FishRealmRuntime.lastIntegrity?.let { integrity ->
-            if (!integrity.allowsStandaloneBFace) {
-                Log.i(
-                    TAG,
-                    "V32_SCENE_BFACE skip reason=BODY_${integrity.status} " +
-                        "detail=${integrity.reason} catch=$catchId",
-                )
+        if (attemptId.isNullOrBlank()) {
+            Log.i(TAG, "V32_SCENE_BFACE skip reason=ATTEMPT_MISSING catch=$catchId")
+            return null
+        }
+        val integrity = FishRealmRuntime.integrityFor(attemptId)
+        if (integrity == null) {
+            Log.i(TAG, "V32_SCENE_BFACE skip reason=BODY_INTEGRITY_MISSING attempt=$attemptId catch=$catchId")
+            return null
+        }
+        if (!integrity.allowsStandaloneBFace) {
+            Log.i(
+                TAG,
+                "V32_SCENE_BFACE skip reason=BODY_${integrity.status} detail=${integrity.reason} catch=$catchId",
+            )
+            return null
+        }
+        val locked = FishRealmRuntime.lockedFor(attemptId) ?: run {
+            Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_LOCKED_SCENE attempt=$attemptId catch=$catchId")
+            return null
+        }
+        val frame = frameOverride?.takeIf { it.attemptId == attemptId }
+            ?: FishScanResultHandoff.peekForAttempt(attemptId)
+            ?: run {
+                Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_HANDOFF attempt=$attemptId catch=$catchId")
                 return null
             }
-        }
-        val locked = FishRealmRuntime.lastLocked ?: run {
-            Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_LOCKED_SCENE catch=$catchId")
-            return null
-        }
-        val frame = FishScanResultHandoff.peek() ?: run {
-            Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_HANDOFF catch=$catchId")
-            return null
-        }
         return runCatching { compose(context, catchId, locked, frame) }.getOrElse { error ->
             Log.w(TAG, "V32_SCENE_BFACE failed catch=$catchId ${error.message}")
             FishRealmPersistence.markBFaceUnavailable(context, catchId, error.message.orEmpty())
@@ -61,11 +106,10 @@ object FishScanBFaceComposer {
         catchId: String,
         locked: FishRealmRuntime.LockedScene,
         frame: FishScanResultHandoff.Frame,
-    ): String {
+    ): CompositionReceipt {
         val out = Bitmap.createBitmap(TARGET_W, TARGET_H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val plateBitmap = locked.image.asAndroidBitmap()
-        // Canvas wants an integer source rect, so the fractional crop is floored/ceiled to stay inside the asset.
         val crop = Rect(
             locked.crop.left.toInt().coerceAtLeast(0),
             locked.crop.top.toInt().coerceAtLeast(0),
@@ -73,45 +117,102 @@ object FishScanBFaceComposer {
             locked.crop.bottom.toInt().coerceAtMost(plateBitmap.height),
         )
         canvas.drawBitmap(plateBitmap, crop, RectF(0f, 0f, TARGET_W.toFloat(), TARGET_H.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-        // A calm water light so the plate reads as depth, never as a flat fill.
         val light = Paint().apply { color = 0x14FFFFFF }
         canvas.drawRect(0f, 0f, TARGET_W.toFloat(), TARGET_H * 0.22f, light)
 
-        val cutW = frame.cutoutWidthPx.toFloat()
-        val cutH = frame.cutoutHeightPx.toFloat()
+        val cutBitmap = frame.cutout.asAndroidBitmap()
+        val cutW = frame.cutoutWidthPx.toFloat().coerceAtLeast(0f)
+        val cutH = frame.cutoutHeightPx.toFloat().coerceAtLeast(0f)
+        var dstRect = RectF(0f, 0f, 0f, 0f)
         if (cutW > 0f && cutH > 0f) {
             val scale = minOf(TARGET_W / cutW, TARGET_H / cutH) * (1f - 2f * FISH_MARGIN)
             val dw = cutW * scale
             val dh = cutH * scale
-            val dst = RectF(
+            dstRect = RectF(
                 (TARGET_W - dw) / 2f,
                 (TARGET_H - dh) / 2f - TARGET_H * 0.02f,
                 (TARGET_W + dw) / 2f,
                 (TARGET_H + dh) / 2f - TARGET_H * 0.02f,
             )
             canvas.drawBitmap(
-                frame.cutout.asAndroidBitmap(),
+                cutBitmap,
                 Rect(0, 0, cutW.toInt(), cutH.toInt()),
-                dst,
+                dstRect,
                 Paint(Paint.FILTER_BITMAP_FLAG),
             )
         }
-        val file = FishRealmPersistence.bFaceFile(context, catchId)
-        file.outputStream().use { stream -> out.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+
+        val targetFile = FishRealmPersistence.bFaceFile(context, catchId)
+        val bBytes = writeBitmapAtomically(out, targetFile)
         out.recycle()
+        val bSha = FishVisualGeometrySnapshot.sha256Hex(bBytes)
+
+        var cutoutPath: String? = null
+        if (cutW > 0f && cutH > 0f && !cutBitmap.isRecycled) {
+            val cutoutFile = FishRealmPersistence.cutoutFile(context, catchId)
+            val savedCutout = runCatching {
+                writeBitmapAtomically(cutBitmap, cutoutFile)
+                cutoutFile.absolutePath
+            }.getOrNull()
+            cutoutPath = savedCutout
+        }
+
         FishRealmPersistence.bind(
             context = context,
             catchId = catchId,
             binding = locked.binding,
-            bFaceFile = file.absolutePath,
+            bFaceFile = targetFile.absolutePath,
             attemptId = locked.attemptId,
+            cutoutFile = cutoutPath,
+            standaloneOk = cutoutPath != null && dstRect.width() > 1f && dstRect.height() > 1f,
+            bFaceSha256 = bSha,
+            targetW = TARGET_W,
+            targetH = TARGET_H,
+            cutoutDstLeft = dstRect.left,
+            cutoutDstTop = dstRect.top,
+            cutoutDstRight = dstRect.right,
+            cutoutDstBottom = dstRect.bottom,
         )
         Log.i(
             TAG,
             "V32_SCENE_BFACE catch=$catchId scene=${locked.scene.key} " +
-                "file=${file.name} bytes=${file.length()} crop=${FishRealmRuntime.cropReceipt(locked)}",
+                "file=${targetFile.name} bytes=${bBytes.size} cutout=${cutoutPath != null} " +
+                "crop=${FishRealmRuntime.cropReceipt(locked)}",
         )
-        return file.absolutePath
+        return CompositionReceipt(
+            bFaceFilePath = targetFile.absolutePath,
+            cutoutFilePath = cutoutPath,
+            bFaceSha256 = bSha,
+            standaloneOk = cutoutPath != null && dstRect.width() > 1f && dstRect.height() > 1f,
+            sceneId = locked.scene.id,
+            sceneVersion = locked.scene.version,
+            sceneSha256 = locked.scene.sha256,
+            sceneCrop = locked.crop,
+            targetW = TARGET_W,
+            targetH = TARGET_H,
+            cutoutWidthPx = frame.cutoutWidthPx,
+            cutoutHeightPx = frame.cutoutHeightPx,
+            cutoutDstLeft = dstRect.left,
+            cutoutDstTop = dstRect.top,
+            cutoutDstRight = dstRect.right,
+            cutoutDstBottom = dstRect.bottom,
+            attemptId = locked.attemptId,
+        )
+    }
+
+    private fun writeBitmapAtomically(bitmap: Bitmap, dest: File): ByteArray {
+        val baos = java.io.ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)) { "PNG compress failed" }
+        val bytes = baos.toByteArray()
+        val tmp = File(dest.parentFile, "${dest.name}.tmp")
+        FileOutputStream(tmp).use { stream ->
+            stream.write(bytes)
+            stream.flush()
+            stream.fd.sync()
+        }
+        if (dest.exists()) dest.delete()
+        check(tmp.renameTo(dest)) { "Atomic rename failed for ${dest.name}" }
+        return bytes
     }
 
     /** Local B face for the detail route, or null so the caller keeps the server/remote B face. */

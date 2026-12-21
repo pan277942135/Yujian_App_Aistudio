@@ -81,6 +81,10 @@ fun FishScanRevealOverlay(
     resultTitleWidthPx: Float? = null,
     /** Single shared optical center override in normalized viewport coords (x, y). */
     opticalCenterNorm: Offset = Offset(0.5f, 0.845f),
+    /** V2.2 side-channel draw receipt collector (never alters visuals or timing). */
+    drawReceiptCollector: FishDrawReceiptCollector? = null,
+    drawReceiptKey: String? = null,
+    drawFrameSeq: Long = -1L,
 ) {
     val density = LocalDensity.current
     val dp = density.density
@@ -311,14 +315,31 @@ fun FishScanRevealOverlay(
                 addRect(Rect(0f, 0f, w, h))
                 op(this, canvasContour, PathOperation.Difference)
             }
+            val effAlpha = frame.orbitFade * (1f - waterEase)
+            var didDraw = false
             clipPath(outsidePath) {
-                drawR4TwoLoopPerimeter(
+                didDraw = drawR4TwoLoopPerimeter(
                     measure = canvasMeasure,
                     length = canvasLength,
                     orbitProgress = frame.orbitProgress,
                     orbitPass = frame.orbitPass,
                     dp = dp,
-                    alpha = frame.orbitFade * (1f - waterEase),
+                    alpha = effAlpha,
+                )
+            }
+            if (didDraw && drawReceiptCollector != null && drawReceiptKey != null && drawFrameSeq >= 0L &&
+                canvasLength.isFinite() && canvasLength > 0f
+            ) {
+                val loopP = if (frame.orbitPass >= 2) (frame.orbitProgress - 1f).coerceIn(0f, 1f)
+                else frame.orbitProgress.coerceIn(0f, 1f)
+                val visible = w > 1f && h > 1f && effAlpha > FishDrawReceiptCollector.MIN_EFFECTIVE_ALPHA
+                drawReceiptCollector.issued(
+                    key = drawReceiptKey,
+                    frameSeq = drawFrameSeq,
+                    pass = frame.orbitPass,
+                    p = loopP,
+                    alpha = effAlpha.coerceIn(0f, 1f),
+                    visible = visible,
                 )
             }
         }
@@ -565,10 +586,10 @@ private fun DrawScope.drawR4TwoLoopPerimeter(
     orbitPass: Int,
     dp: Float,
     alpha: Float,
-) {
+): Boolean {
     val fast = orbitPass >= 2
     val loopP = if (fast) (orbitProgress - 1f).coerceIn(0f, 1f) else orbitProgress.coerceIn(0f, 1f)
-    if (loopP <= 0.002f) return
+    if (loopP <= 0.002f || !length.isFinite() || length <= 0f || !alpha.isFinite() || alpha <= 0.01f) return false
     val fullPath = FishScanGeometryPaths.partialOf(measure, length, 0f, 1f)
     val headSeg = FishScanGeometryPaths.partialOf(measure, length, 0f, loopP)
     // Pass 2 keeps pass 1 dimmed at 50% behind it (matching engine.js:102).
@@ -599,6 +620,7 @@ private fun DrawScope.drawR4TwoLoopPerimeter(
         drawPath(seg, col.copy(alpha = 0.62f * z * alpha), style = Stroke(width = (6.5f * (0.3f + 0.7f * z)) * dp, cap = StrokeCap.Round))
         drawPath(seg, Color.White.copy(alpha = z * alpha), style = Stroke(width = 2.7f * (0.3f + 0.7f * z) * dp, cap = StrokeCap.Round))
     }
+    return true
 }
 
 /** R4 K06 belly-pivot elliptical wave + trailing crescents + baked real-color old-scene flecks. */

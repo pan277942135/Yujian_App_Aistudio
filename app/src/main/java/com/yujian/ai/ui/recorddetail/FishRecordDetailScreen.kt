@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.recorddetail
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -45,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -84,13 +87,21 @@ import com.yujian.ai.ui.home.aquaglass.AquaGlassMapsLoadState
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionTimings
+import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
+import com.yujian.ai.ui.home.aquaglass.FishFilmDecision
+import com.yujian.ai.ui.home.aquaglass.FishFilmMotion
+import com.yujian.ai.ui.home.aquaglass.FishFilmVerification
 import com.yujian.ai.ui.home.aquaglass.rememberAquaGlassFrozenMapsLoadState
 import com.yujian.ai.ui.home.aquaglass.resolveAquaGlassCapability
 import com.yujian.ai.ui.home.rememberHomeMotionState
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import com.yujian.ai.ui.screens.BgContentSurface
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val FishRecordDetailPreferences = "fish_record_detail_v1"
 
@@ -114,6 +125,7 @@ fun FishRecordDetailScreen(
     fromHome: Boolean = false,
     transitionController: CatchDetailTransitionController? = null,
     onRequestBack: (() -> Unit)? = null,
+    ownerScope: String = "guest",
 ) {
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -192,6 +204,54 @@ fun FishRecordDetailScreen(
                 var bsideReloadToken by remember(record.id) { mutableStateOf(0) }
                 var returningFromBside by remember(record.id) { mutableStateOf(false) }
 
+                // V2.2 real persisted geometry + upright fish cutout + clean locked water realm.
+                var filmVerification by remember(record.id, ownerScope, reduceMotion) {
+                    mutableStateOf<FishFilmVerification?>(null)
+                }
+                var cutoutBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
+                var cleanRealmBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
+                val resolvedSourceUrl = imageUrlFor(record)
+                LaunchedEffect(record.id, ownerScope, resolvedSourceUrl, reduceMotion) {
+                    val result = withContext(Dispatchers.IO) {
+                        val localPhoto = resolvedSourceUrl
+                            ?.removePrefix("file://")
+                            ?.let(::File)
+                            ?.takeIf { it.exists() }
+                        val v = CatchVisualGeometryStore.verifyAndLoad(
+                            context = context,
+                            ownerScope = ownerScope,
+                            recordId = record.id,
+                            clientRecordId = record.clientRecordId,
+                            localPhotoFile = localPhoto,
+                            reduceMotion = reduceMotion,
+                        )
+                        if (v.decision == FishFilmDecision.HOME_AND_FLIP && v.record != null) {
+                            val rec = v.record
+                            val cut = rec.cutoutFilePath?.let { path ->
+                                val f = File(path)
+                                if (f.exists()) runCatching { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() }.getOrNull()
+                                else null
+                            }
+                            val scene = rec.sceneId?.let { id ->
+                                FishRealmRuntime.catalog(context)?.scenes?.firstOrNull { it.id == id }
+                            }
+                            val realm = scene?.let { s ->
+                                runCatching {
+                                    context.assets.open("fish_realm/assets/${s.file}").use { stream ->
+                                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                                    }
+                                }.getOrNull()
+                            }
+                            Triple(v, cut, realm)
+                        } else {
+                            Triple(v, null, null)
+                        }
+                    }
+                    filmVerification = result.first
+                    cutoutBitmap = result.second
+                    cleanRealmBitmap = result.third
+                }
+
                 // Seed image aspect from active transition session bitmap if available so hero height
                 // matches the aspect bucket on frame 1 without a layout jump.
                 val seedAspect = remember(record.id) {
@@ -214,14 +274,24 @@ fun FishRecordDetailScreen(
                 val noteRisePx = with(density) { CatchDetailTransitionTimings.NOTE_RISE_DP.dp.toPx() }
                 val galleryRisePx = with(density) { CatchDetailTransitionTimings.GALLERY_RISE_DP.dp.toPx() }
                 val suppressHeroPhoto = transitionController?.suppressesDetailPhoto(record.id) == true
+                val fallbackFadeAlpha = if (transitionController?.session?.recordId == record.id) {
+                    transitionController.fallbackFadeAlpha
+                } else 1f
+                val layeredFlipReady = filmVerification?.decision == FishFilmDecision.HOME_AND_FLIP &&
+                    cutoutBitmap != null && cleanRealmBitmap != null
 
                 val handleBack: () -> Unit = {
                     val popTarget = onRequestBack ?: onBack
                     if (showingBside && !reduceMotion && !returningFromBside) {
                         returningFromBside = true
                         showingBside = false
+                        val waitMs = if (layeredFlipReady) {
+                            FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS.toLong()
+                        } else {
+                            CatchDetailTransitionTimings.FLIP_MS.toLong()
+                        }
                         scope.launch {
-                            delay(CatchDetailTransitionTimings.FLIP_MS.toLong())
+                            delay(waitMs)
                             returningFromBside = false
                             popTarget()
                         }
@@ -338,7 +408,7 @@ fun FishRecordDetailScreen(
                         item {
                             FishRecordHeroCard(
                                 record = record,
-                                imageUrl = imageUrlFor(record),
+                                imageUrl = resolvedSourceUrl,
                                 bsideUrl = bsideUrl,
                                 showBside = showingBside && !bsideUnavailable,
                                 canFlip = bsideReady &&
@@ -352,6 +422,11 @@ fun FishRecordDetailScreen(
                                 suppressPhoto = suppressHeroPhoto,
                                 metaAlpha = metaAlpha,
                                 reduceMotion = reduceMotion,
+                                verification = filmVerification,
+                                cleanRealmBitmap = cleanRealmBitmap,
+                                cleanRealmCrop = filmVerification?.record?.sceneCrop,
+                                cutoutBitmap = cutoutBitmap,
+                                fallbackFadeAlpha = fallbackFadeAlpha,
                                 onEdit = { onEditRecord(record) },
                                 onFlip = { showingBside = !showingBside },
                                 onBsideLoadResult = { loaded ->
@@ -375,6 +450,9 @@ fun FishRecordDetailScreen(
                                 },
                                 onFirstPhotoDrawn = {
                                     transitionController?.onDetailFirstPhotoDrawn(record.id)
+                                },
+                                onFirstPhotoDrawnWithVersion = { version ->
+                                    transitionController?.onDetailFirstPhotoDrawn(record.id, version)
                                 },
                                 onIntrinsicSize = { w, h ->
                                     if (w > 0 && h > 0) {

@@ -2,13 +2,13 @@ package com.yujian.ai.ui.recognition.realm
 
 import android.content.Context
 import org.json.JSONObject
+import java.io.File
 
 /**
- * The immutable scene binding stored with one catch (V3.2 R2 §08/§09).
+ * The immutable scene binding stored with one catch (V3.2 R2 §08/§09 + V2.2 pose metadata).
  *
- * It deliberately stores the *identity* (id + version + sha256 + crop strategy + crop window), never
- * a random seed: a later pool change, a third background or a shuffled manifest must not be able to
- * turn an old catch into different water.
+ * Stores identity + crop window + verified cutout placement (never a random seed), so later pool
+ * changes cannot repaint an old catch and Detail's layered flip can match the exact B end pose.
  */
 data class FishRealmBinding(
     val sceneId: String,
@@ -61,22 +61,42 @@ data class FishRealmBinding(
 }
 
 /**
- * Local store for the per-catch B face.
- *
- * The saved B face is a derived snapshot (real cutout over the locked scene) plus the binding above.
- * The original photo, the real mask and the classification are never overwritten — B is an extra
- * file next to the catch, and its absence simply keeps A.
+ * Local store for the per-catch B face and tight real cutout used by Detail's layered flip.
  */
 object FishRealmPersistence {
     private const val PREFS = "fish_realm_bindings_v1"
     private const val KEY_PREFIX = "catch:"
     private const val DIR = "fish_realm_b"
 
-    fun bind(context: Context, catchId: String, binding: FishRealmBinding, bFaceFile: String?, attemptId: String?) {
+    fun bind(
+        context: Context,
+        catchId: String,
+        binding: FishRealmBinding,
+        bFaceFile: String?,
+        attemptId: String?,
+        cutoutFile: String? = null,
+        standaloneOk: Boolean = false,
+        bFaceSha256: String? = null,
+        targetW: Int = 1080,
+        targetH: Int = 760,
+        cutoutDstLeft: Float = 0f,
+        cutoutDstTop: Float = 0f,
+        cutoutDstRight: Float = 0f,
+        cutoutDstBottom: Float = 0f,
+    ) {
         if (catchId.isBlank()) return
         val json = binding.toJson().apply {
             put("attemptId", attemptId.orEmpty())
             put("bFaceFile", bFaceFile.orEmpty())
+            put("cutoutFile", cutoutFile.orEmpty())
+            put("standaloneOk", standaloneOk)
+            put("bFaceSha256", bFaceSha256.orEmpty())
+            put("targetW", targetW)
+            put("targetH", targetH)
+            put("cutoutDstLeft", cutoutDstLeft.toDouble())
+            put("cutoutDstTop", cutoutDstTop.toDouble())
+            put("cutoutDstRight", cutoutDstRight.toDouble())
+            put("cutoutDstBottom", cutoutDstBottom.toDouble())
             put("boundAtMs", System.currentTimeMillis())
         }
         context.applicationContext
@@ -89,7 +109,8 @@ object FishRealmPersistence {
             "V32_SCENE_BIND catch=$catchId scene=${binding.sceneId}@${binding.sceneVersion} " +
                 "sha=${binding.assetSha256.take(12)} pool=v${binding.poolVersion} " +
                 "crop=[${binding.crop.left.toInt()},${binding.crop.top.toInt()} " +
-                "${binding.crop.width.toInt()}x${binding.crop.height.toInt()}] bFace=${bFaceFile != null}",
+                "${binding.crop.width.toInt()}x${binding.crop.height.toInt()}] " +
+                "bFace=${bFaceFile != null} standaloneOk=$standaloneOk",
         )
     }
 
@@ -99,29 +120,50 @@ object FishRealmPersistence {
         return runCatching { FishRealmBinding.from(JSONObject(raw)) }.getOrNull()
     }
 
-    fun readBFacePath(context: Context, catchId: String): String? {
+    fun readRawJson(context: Context, catchId: String): JSONObject? {
         val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PREFIX + catchId, null) ?: return null
-        val path = runCatching { JSONObject(raw).optString("bFaceFile") }.getOrNull().orEmpty()
-        return path.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+        return runCatching { JSONObject(raw) }.getOrNull()
     }
 
-    fun bFaceFile(context: Context, catchId: String): java.io.File {
-        val dir = java.io.File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
-        // Sanitize to a plain ASCII name: the catch id is ours, but a stray '/', ':junk' or an over-long
-        // guest id would otherwise produce a name the filesystem rejects or a path that escapes the dir.
+    fun readBFacePath(context: Context, catchId: String): String? {
+        val path = readRawJson(context, catchId)?.optString("bFaceFile").orEmpty()
+        return path.takeIf { it.isNotBlank() && File(it).exists() }
+    }
+
+    fun readCutoutPath(context: Context, catchId: String): String? {
+        val path = readRawJson(context, catchId)?.optString("cutoutFile").orEmpty()
+        return path.takeIf { it.isNotBlank() && File(it).exists() }
+    }
+
+    fun bFaceFile(context: Context, catchId: String): File = privateFile(context, "b", catchId)
+
+    fun cutoutFile(context: Context, catchId: String): File = privateFile(context, "cutout", catchId)
+
+    private fun privateFile(context: Context, prefix: String, catchId: String): File {
+        val dir = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
         val safe = buildString {
             for (ch in catchId.take(96)) append(if (ch.isLetterOrDigit() || ch == '-') ch else '_')
         }.ifEmpty { "unknown" }
-        return java.io.File(dir, "b_$safe.png")
+        return File(dir, "${prefix}_$safe.png")
     }
 
-    /** Folded A face of a stored catch: the binding is readable but the file was lost. */
     fun markBFaceUnavailable(context: Context, catchId: String, reason: String) {
         android.util.Log.w("YujianV3Reveal", "V32_SCENE_BFACE_UNAVAILABLE catch=$catchId reason=$reason")
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_PREFIX + catchId + ":bface", reason)
+            .apply()
+    }
+
+    fun deleteFor(context: Context, catchId: String) {
+        if (catchId.isBlank()) return
+        runCatching { bFaceFile(context, catchId).delete() }
+        runCatching { cutoutFile(context, catchId).delete() }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_PREFIX + catchId)
+            .remove(KEY_PREFIX + catchId + ":bface")
             .apply()
     }
 

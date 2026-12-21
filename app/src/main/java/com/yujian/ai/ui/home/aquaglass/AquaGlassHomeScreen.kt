@@ -106,6 +106,7 @@ internal fun AquaGlassHomeContent(
     modifier: Modifier = Modifier,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
+    ownerScope: String = "guest",
 ) {
     // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
     // instead of leaving the home on the loading tint forever.
@@ -267,6 +268,7 @@ internal fun AquaGlassHomeContent(
                 capabilityTag = capability.mode.tag,
                 transitionController = transitionController,
                 onCatchOpen = onCatchOpen,
+                ownerScope = ownerScope,
             )
         }
         if (layout.policy == AquaGlassScrollPolicy.SCROLL) {
@@ -320,6 +322,7 @@ private fun AquaGlassAnchoredContent(
     capabilityTag: String,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
+    ownerScope: String = "guest",
 ) {
     val chromeExit = if (transitionController != null &&
         (transitionController.phase == CatchDetailTransitionPhase.SHARED ||
@@ -568,6 +571,7 @@ private fun AquaGlassAlbumPager(
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     chromeAlpha: Float = 1f,
+    ownerScope: String = "guest",
 ) {
     val items = selection.items
     val ids = items.map { it.recordId }
@@ -580,63 +584,135 @@ private fun AquaGlassAlbumPager(
     }
     val pagerState = key(ids) { rememberPagerState(initialPage = initialIndex) { physicalPageCount } }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val stepDp = layout.pagerStepDp
     val pageSpacingDp = stepDp - layout.heroWidthDp
     val sideScale = AquaGlassReference.SIDE_SCALE_X
     val rotation = AquaGlassReference.SIDE_ROTATION_DEG
     val single = items.size == 1
     val allowDip = layout.policy != AquaGlassScrollPolicy.SCROLL
+    val reduceMotion = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) <= 0.01f
+        }.getOrDefault(false)
+    }
 
-    // Per-card live photo slot snapshots (root px) for single-owner transition handoff.
+    // Bounded photoSlots cache: pruned to {current - 1, current, current + 1} + active transition lease.
     val photoSlots = remember(ids) {
         mutableMapOf<Int, Quad<Rect, Float, AquaGlassRenderPlan?, Bitmap?>>()
     }
+    androidx.compose.runtime.DisposableEffect(ids) {
+        onDispose { photoSlots.clear() }
+    }
+    LaunchedEffect(pagerState.currentPage, transitionController?.phase) {
+        val activePage = transitionController?.session?.physicalPage
+        val keep = buildSet {
+            add(pagerState.currentPage - 1)
+            add(pagerState.currentPage)
+            add(pagerState.currentPage + 1)
+            if (activePage != null) add(activePage)
+        }
+        val iter = photoSlots.keys.iterator()
+        while (iter.hasNext()) {
+            if (iter.next() !in keep) iter.remove()
+        }
+    }
+
+    // Bounded ±1 real CatchVisualGeometryStore verification cache (never hardcoded true or false!).
+    val verifications = remember(ids, ownerScope, reduceMotion) {
+        androidx.compose.runtime.mutableStateMapOf<String, FishFilmVerification>()
+    }
+    LaunchedEffect(pagerState.currentPage, ids, ownerScope, reduceMotion) {
+        val indices = listOf(pagerState.currentPage - 1, pagerState.currentPage, pagerState.currentPage + 1)
+            .filter { it in 0 until physicalPageCount }
+        val toCheck = indices.mapNotNull { items.getOrNull(it % items.size) }.distinctBy { it.recordId }
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            toCheck.associate { entry ->
+                val resolvedPath = resolveImageUrl(entry.catch.imageUrl)
+                    ?.removePrefix("file://")
+                    ?.let { java.io.File(it) }
+                    ?.takeIf { it.exists() }
+                entry.recordId to CatchVisualGeometryStore.verifyAndLoad(
+                    context = context,
+                    ownerScope = ownerScope,
+                    recordId = entry.recordId,
+                    clientRecordId = entry.catch.clientRecordId,
+                    localPhotoFile = resolvedPath,
+                    reduceMotion = reduceMotion,
+                )
+            }
+        }
+        verifications.putAll(loaded)
+        // Prune far verification entries.
+        val keepIds = toCheck.map { it.recordId }.toSet()
+        verifications.keys.toList().forEach { k -> if (k !in keepIds) verifications.remove(k) }
+    }
+
     val pressAnim = remember { Animatable(0f) }
     var navigatingGuard by remember { mutableStateOf(false) }
     var lastSettledId by remember(ids) {
         mutableStateOf(items.getOrNull(initialIndex % items.size)?.recordId)
     }
-    val glintGate = remember(ids) { SingleShotGlintGate(lastSettledId) }
+    var lastSettledPage by remember(ids) { mutableIntStateOf(initialIndex) }
+    val tailProgressMs = remember { Animatable(FishFilmMotion.TAIL_DURATION_MS.toFloat()) }
+    var tailDirection by remember { mutableIntStateOf(1) }
+    var tailRecordId by remember { mutableStateOf<String?>(null) }
 
-    // Cancel any open press animation as soon as the pager starts moving.
+    // Cancel press & tail immediately whenever user starts dragging.
     LaunchedEffect(pagerState.isScrollInProgress) {
         if (pagerState.isScrollInProgress) {
             pressAnim.snapTo(0f)
+            if (tailProgressMs.value < FishFilmMotion.TAIL_DURATION_MS) {
+                tailProgressMs.snapTo(FishFilmMotion.TAIL_DURATION_MS.toFloat())
+                tailRecordId = null
+            }
         }
     }
 
-    // Honest single-shot mask glint check on settled record change (§3).
-    // Current persisted storage has NO standalone alpha mask (only composited B-face PNGs),
-    // so eligibility logs MASK_GLINT_DISABLED_NO_VALID_MASK and never fakes a glint.
-    LaunchedEffect(pagerState.settledPage, ids) {
+    // One-shot 495ms tail strictly on genuine settled switch to a NEW verified record ID.
+    LaunchedEffect(pagerState.settledPage, ids, reduceMotion) {
         val settledItem = items.getOrNull(pagerState.settledPage % items.size) ?: return@LaunchedEffect
         val isReturn = transitionController?.returningFromDetail == true
         val isSameRefresh = settledItem.recordId == lastSettledId
-        val eligibility = CatchAlphaMaskEligibility(
-            recordId = settledItem.recordId,
-            hasPersistedAlphaMask = false,
-            isLoaded = false,
-        )
-        val shouldGlint = glintGate.shouldTriggerOnSettle(
-            settledRecordId = settledItem.recordId,
-            isReturningFromDetail = isReturn,
-            isSameRecordRefresh = isSameRefresh,
-            eligibility = eligibility,
-        )
-        if (!shouldGlint && !isSameRefresh && !isReturn && com.yujian.ai.BuildConfig.DEBUG) {
+        val deltaDir = if (pagerState.settledPage >= lastSettledPage) 1 else -1
+        val v = verifications[settledItem.recordId]
+        val eligibleForTail = !reduceMotion &&
+            !isReturn &&
+            !isSameRefresh &&
+            v != null &&
+            v.decision != FishFilmDecision.OFF
+
+        if (eligibleForTail) {
+            tailRecordId = settledItem.recordId
+            tailDirection = deltaDir
+            tailProgressMs.snapTo(0f)
+            tailProgressMs.animateTo(
+                targetValue = FishFilmMotion.TAIL_DURATION_MS.toFloat(),
+                animationSpec = tween(
+                    durationMillis = FishFilmMotion.TAIL_DURATION_MS.toInt(),
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+            )
+            tailRecordId = null
+        } else if (!isSameRefresh && !isReturn && com.yujian.ai.BuildConfig.DEBUG) {
             android.util.Log.i(
                 "KF00AquaGlass",
-                "mask_glint record=${homeAuditHash(settledItem.recordId)} eligible=false reason=${eligibility.disableReason}",
+                "fish_film record=${homeAuditHash(settledItem.recordId)} decision=${v?.decision ?: FishFilmDecision.OFF} " +
+                    "reason=${v?.reason ?: FishFilmRejectReason.NO_RECORD}",
             )
         }
         lastSettledId = settledItem.recordId
+        lastSettledPage = pagerState.settledPage
         if (isReturn) {
             transitionController?.consumeHomeReturnFlag()
         }
         navigatingGuard = false
     }
 
-    // Release double-tap guard whenever transition returns cleanly to HOME.
     LaunchedEffect(transitionController?.phase) {
         if (transitionController?.phase == CatchDetailTransitionPhase.HOME) {
             navigatingGuard = false
@@ -646,8 +722,15 @@ private fun AquaGlassAlbumPager(
     val flingBehavior = PagerDefaults.flingBehavior(
         state = pagerState,
         snapPositionalThreshold = AquaGlassCarouselMotion.SNAP_DISTANCE_FRACTION,
-        snapAnimationSpec = tween(durationMillis = AquaGlassCarouselMotion.SETTLE_DURATION_MS),
+        snapAnimationSpec = tween(durationMillis = FishFilmMotion.SETTLE_SHORT_MS),
     )
+
+    // Continuous drag lighting state computed once per frame (AT MOST ONE fish lit at any instant!).
+    val signedDragPages = if (single) 0f else pagerState.currentPageOffsetFraction
+    val dragLight = if (!reduceMotion && abs(signedDragPages) > 0.002f) {
+        FishFilmMotion.drag(signedDragPages)
+    } else null
+    val activeDragPhysicalPage = dragLight?.let { pagerState.currentPage + it.relativePage }
 
     Box(
         modifier = Modifier
@@ -692,6 +775,19 @@ private fun AquaGlassAlbumPager(
             } else 1f
             val suppressPhoto = transitionController?.suppressesHomePhoto(item.recordId) == true
 
+            // Strictly one lit fish at any frame: drag light wins over tail; tail runs only on settled ID.
+            val cardFilmState: FishFilmMotion.FishLightState? = when {
+                reduceMotion -> null
+                dragLight != null && activeDragPhysicalPage == index -> dragLight
+                dragLight == null && tailRecordId == item.recordId &&
+                    tailProgressMs.value < FishFilmMotion.TAIL_DURATION_MS ->
+                    FishFilmMotion.tail(tailProgressMs.value, tailDirection)
+                else -> null
+            }
+            val edgeReflect = if (!reduceMotion && !single) {
+                FishFilmMotion.glassEdgeReflect(abs(signedDragPages).coerceIn(0f, 1f))
+            } else 0f
+
             val onTapAction: () -> Unit = {
                 val action = AquaGlassCarouselMotion.resolveTapAction(
                     isSideCard = isSideCard,
@@ -704,9 +800,18 @@ private fun AquaGlassAlbumPager(
                 when (action) {
                     AquaGlassCarouselMotion.TapAction.CENTER_SIDE_CARD -> {
                         scope.launch {
+                            val dist = abs(pagerState.currentPage - index).toFloat()
                             pagerState.animateScrollToPage(
                                 page = index,
-                                animationSpec = tween(durationMillis = AquaGlassCarouselMotion.SETTLE_DURATION_MS),
+                                animationSpec = tween(durationMillis = FishFilmMotion.settleDurationMs(dist)),
+                            )
+                        }
+                    }
+                    AquaGlassCarouselMotion.TapAction.SETTLE_ONLY -> {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = pagerState.currentPage,
+                                animationSpec = tween(durationMillis = FishFilmMotion.SETTLE_SHORT_MS),
                             )
                         }
                     }
@@ -728,13 +833,14 @@ private fun AquaGlassAlbumPager(
                                     sourceAspectRatio = slot.fourth?.let { b ->
                                         b.width.toFloat() / b.height.coerceAtLeast(1).toFloat()
                                     },
+                                    sourceFitsCover = true,
+                                    ownerScope = ownerScope,
                                 ),
                             )
                         } else {
                             onCatchClick(item.recordId)
                         }
                     }
-                    AquaGlassCarouselMotion.TapAction.SETTLE_ONLY,
                     AquaGlassCarouselMotion.TapAction.NONE -> Unit
                 }
             }
@@ -788,8 +894,16 @@ private fun AquaGlassAlbumPager(
                     suppressPhoto = suppressPhoto,
                     panelAlpha = panelBlend,
                     handleClickDirectly = false,
+                    fishFilmState = cardFilmState,
+                    verifiedGeometry = verifications[item.recordId],
+                    glassEdgeReflect = edgeReflect,
                     onPhotoSlotUpdated = { rect, cornerPx, plan, bitmap ->
                         photoSlots[index] = Quad(rect, cornerPx, plan, bitmap)
+                        if (transitionController?.phase == CatchDetailTransitionPhase.RETURN ||
+                            transitionController?.phase == CatchDetailTransitionPhase.RETURN_PREVIEW
+                        ) {
+                            transitionController.onHomeTargetMeasured(item.recordId, rect, cornerPx)
+                        }
                     },
                 )
             }

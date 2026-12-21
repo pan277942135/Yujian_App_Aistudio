@@ -2,7 +2,9 @@ package com.yujian.ai.ui.recorddetail
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,18 +31,27 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -49,6 +60,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.catches.RemoteCatch
@@ -56,20 +69,27 @@ import com.yujian.ai.ui.components.FishPhotoErrorPlaceholder
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.components.YuJianGlassCard
-import com.yujian.ai.ui.designsystem.components.YuJianIconAction
-import com.yujian.ai.ui.designsystem.components.YuJianIconActionFamily
-import com.yujian.ai.ui.designsystem.components.YuJianIconActionTone
 import com.yujian.ai.ui.designsystem.glass.YuJianGlassLevel
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionTimings
+import com.yujian.ai.ui.home.aquaglass.FishFilmCausticsTexture
+import com.yujian.ai.ui.home.aquaglass.FishFilmDecision
+import com.yujian.ai.ui.home.aquaglass.FishFilmMotion
+import com.yujian.ai.ui.home.aquaglass.FishFilmRenderer
+import com.yujian.ai.ui.home.aquaglass.FishFilmVerification
+import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * KF00 V2 Detail Hero Card (`Catch_Detail_V2.png` + `02_CONTRACT.md` §4–§5):
- * - 22 dp rounded card, 1 dp crisp white highlight rim, subtle bottom-left scrim.
- * - Species name `22.sp` bold white + single meta row + bottom-right translucent dark glass `编辑 >` pill.
- * - Large font (`>= 1.3x`) or narrow width (`< 300 dp`) moves metadata cleanly below the photo.
- * - Real 360 ms 3D Y-axis flip between A (source photo) and B (saved fish memory); text never mirrors.
- * - Photo tap is strictly decoupled from `编辑 >` so accidental taps never open the editor.
+ * KF00 V2.2 Detail Hero Card（「一面记忆，一面鱼境」):
+ * - When verified `HOME_AND_FLIP` with real upright cutout + locked clean water realm:
+ *   runs the layered `890ms` (`localT 0..620`) flip where the room wing rotates away, the clean
+ *   water realm stays calm underneath, and the upright real fish cutout lifts (never flips/mirrors)
+ *   with warm sun fan + soft contact shadow + caustics shimmer. Mid-flip tap reverses smoothly.
+ * - Otherwise falls back cleanly to static A/B switching (no fake 3D float/lift/synthetic contour).
+ * - `fallbackFadeAlpha` drives the real `160ms` fade fallback when transition prepare times out.
+ * - All interactive controls reserve `>= 48.dp` touch targets.
  */
 @Composable
 fun FishRecordHeroCard(
@@ -86,11 +106,17 @@ fun FishRecordHeroCard(
     suppressPhoto: Boolean = false,
     metaAlpha: Float = 1f,
     reduceMotion: Boolean = false,
+    verification: FishFilmVerification? = null,
+    cleanRealmBitmap: ImageBitmap? = null,
+    cleanRealmCrop: FishRealmCropRect? = null,
+    cutoutBitmap: ImageBitmap? = null,
+    fallbackFadeAlpha: Float = 1f,
     onEdit: () -> Unit,
     onFlip: () -> Unit,
     onBsideLoadResult: (Boolean) -> Unit,
     onTargetPhotoRectChanged: ((Rect, Float) -> Unit)? = null,
     onFirstPhotoDrawn: (() -> Unit)? = null,
+    onFirstPhotoDrawnWithVersion: ((String) -> Unit)? = null,
     onIntrinsicSize: ((Int, Int) -> Unit)? = null,
 ) {
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -98,17 +124,46 @@ fun FishRecordHeroCard(
     val heroCornerDp = 22.dp
     val heroShape = RoundedCornerShape(heroCornerDp)
     val density = LocalDensity.current
+    val context = LocalContext.current
     val cornerPx = with(density) { heroCornerDp.toPx() }
     val placeMetaBelow = fontScale >= 1.3f || heroWidthDp < 300
 
-    // Single Animatable driving continuous 3D Y-axis flip (0° = A, 180° = B).
-    val flipAngle = remember(record.id) { Animatable(if (showBside && canFlip) 180f else 0f) }
-    LaunchedEffect(showBside, canFlip, reduceMotion) {
+    val verifiedRec = verification?.record
+    val layeredFlipReady = canFlip &&
+        !reduceMotion &&
+        verification?.decision == FishFilmDecision.HOME_AND_FLIP &&
+        verifiedRec != null &&
+        cutoutBitmap != null &&
+        cleanRealmBitmap != null
+
+    // Layered flip local timeline (0 = A photo, 620 = B fish realm). Reverses smoothly mid-flight.
+    val localT = remember(record.id) {
+        Animatable(if (showBside && layeredFlipReady) FishFilmMotion.FLIP_LOCAL_MS else 0f)
+    }
+    LaunchedEffect(showBside, layeredFlipReady, reduceMotion) {
+        if (!layeredFlipReady) return@LaunchedEffect
+        val target = if (showBside) FishFilmMotion.FLIP_LOCAL_MS else 0f
+        val delta = abs(target - localT.value)
+        val durationMs = ((delta / FishFilmMotion.FLIP_LOCAL_MS) * FishFilmMotion.FLIP_WALL_MS)
+            .roundToInt()
+            .coerceAtLeast(16)
+        localT.animateTo(
+            targetValue = target,
+            animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
+        )
+    }
+
+    // Legacy static/simple flip fallback when layered B assets are not verified.
+    val simpleFlipAngle = remember(record.id) {
+        Animatable(if (showBside && canFlip && !layeredFlipReady) 180f else 0f)
+    }
+    LaunchedEffect(showBside, canFlip, layeredFlipReady, reduceMotion) {
+        if (layeredFlipReady) return@LaunchedEffect
         val target = if (showBside && canFlip) 180f else 0f
         if (reduceMotion) {
-            flipAngle.snapTo(target)
+            simpleFlipAngle.snapTo(target)
         } else {
-            flipAngle.animateTo(
+            simpleFlipAngle.animateTo(
                 targetValue = target,
                 animationSpec = tween(
                     durationMillis = CatchDetailTransitionTimings.FLIP_MS,
@@ -118,43 +173,242 @@ fun FishRecordHeroCard(
         }
     }
 
-    val angle = flipAngle.value
-    val renderBsideFace = canFlip && angle >= 90f
-    val displayedUrl = if (renderBsideFace) bsideUrl else imageUrl
-    val mediaMode = FishRecordHeroMediaPolicy.mode(renderBsideFace)
+    val pose = if (layeredFlipReady) FishFilmMotion.flipFromLocalT(localT.value) else null
+    val caustics = remember(context, layeredFlipReady) {
+        if (layeredFlipReady) FishFilmCausticsTexture.get(context) else null
+    }
+    val renderSimpleBside = !layeredFlipReady && canFlip && simpleFlipAngle.value >= 90f
+    val showBLabel = pose?.showBLabel ?: (showBside && canFlip)
+    val effectiveMetaAlpha = metaAlpha * (pose?.metaAlpha ?: 1f)
+    val effectiveBtnAlpha = metaAlpha * (pose?.faceButtonAlpha ?: 1f)
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // Notify parent once real A-side photo pixels are actually drawn (never while suppressed).
+    var reportedFirstFrameFor by remember(record.id, imageUrl) { mutableStateOf(false) }
+    var aPhotoLoaded by remember(record.id, imageUrl) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = fallbackFadeAlpha.coerceIn(0f, 1f) },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
                 .graphicsLayer {
-                    rotationY = angle
-                    cameraDistance = 12f * density.density
+                    if (!layeredFlipReady) {
+                        rotationY = simpleFlipAngle.value
+                        cameraDistance = 12f * density.density
+                    }
                 }
                 .onGloballyPositioned { coords ->
                     onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
                 }
                 .clip(heroShape),
         ) {
-            // Keep inner face upright on B side so neither the image nor overlay copy is mirrored.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        rotationY = if (renderBsideFace) 180f else 0f
-                    },
-            ) {
+            if (layeredFlipReady && pose != null && verifiedRec != null && cleanRealmBitmap != null && cutoutBitmap != null) {
+                // Layer 0 (Bottom): calm locked clean water realm (never rotates or mirrors).
+                if (pose.localT > 0.5f) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
+                            .testTag("detail_realm_backdrop"),
+                    ) {
+                        val cw = cleanRealmBitmap.width.toFloat()
+                        val ch = cleanRealmBitmap.height.toFloat()
+                        val (srcOffset, srcSize) = if (cleanRealmCrop != null &&
+                            cleanRealmCrop.width > 0.01f && cleanRealmCrop.height > 0.01f
+                        ) {
+                            val sx = (cleanRealmCrop.left * cw).roundToInt().coerceIn(0, cleanRealmBitmap.width - 1)
+                            val sy = (cleanRealmCrop.top * ch).roundToInt().coerceIn(0, cleanRealmBitmap.height - 1)
+                            val sw = (cleanRealmCrop.width * cw).roundToInt().coerceIn(1, cleanRealmBitmap.width - sx)
+                            val sh = (cleanRealmCrop.height * ch).roundToInt().coerceIn(1, cleanRealmBitmap.height - sy)
+                            IntOffset(sx, sy) to IntSize(sw, sh)
+                        } else {
+                            // Aspect-preserving cover crop centered slightly high to preserve upper light.
+                            val targetAspect = size.width / size.height.coerceAtLeast(1f)
+                            val srcAspect = cw / ch.coerceAtLeast(1f)
+                            val (sw, sh) = if (srcAspect > targetAspect) {
+                                (ch * targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.width) to cleanRealmBitmap.height
+                            } else {
+                                cleanRealmBitmap.width to (cw / targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.height)
+                            }
+                            val sx = ((cleanRealmBitmap.width - sw) * 0.5f).roundToInt().coerceAtLeast(0)
+                            val sy = ((cleanRealmBitmap.height - sh) * 0.35f).roundToInt().coerceAtLeast(0)
+                            IntOffset(sx, sy) to IntSize(sw, sh)
+                        }
+                        drawImage(
+                            image = cleanRealmBitmap,
+                            srcOffset = srcOffset,
+                            srcSize = srcSize,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                        )
+                    }
+                }
+
+                // Layer 1 (Middle): rotating A-room photo wing fading smoothly over [108, 247].
+                if (pose.oldRoomAlpha > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = (if (suppressPhoto) 0f else 1f) * pose.oldRoomAlpha
+                                rotationY = pose.wingAngleYDeg
+                                rotationZ = pose.wingAngleZDeg
+                                scaleX = pose.wingScale
+                                scaleY = pose.wingScale
+                                translationX = pose.wingShiftUnit * density.density
+                                cameraDistance = 12f * density.density
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                if (!suppressPhoto && aPhotoLoaded && !reportedFirstFrameFor) {
+                                    reportedFirstFrameFor = true
+                                    onFirstPhotoDrawn?.invoke()
+                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                                }
+                            },
+                    ) {
+                        RemoteImage(
+                            url = imageUrl,
+                            authToken = accessToken,
+                            modifier = Modifier.fillMaxSize(),
+                            contentDescription = "${metadata.speciesName} 鱼获照片",
+                            contentScale = ContentScale.Crop,
+                            smartFishPhoto = true,
+                            fishPhotoSourceVersion = record.id,
+                            onIntrinsicSize = onIntrinsicSize,
+                            onLoadResult = { loaded ->
+                                aPhotoLoaded = loaded
+                                if (loaded && !suppressPhoto && !reportedFirstFrameFor) {
+                                    reportedFirstFrameFor = true
+                                    onFirstPhotoDrawn?.invoke()
+                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                                }
+                            },
+                            placeholder = { FishPhotoErrorPlaceholder() },
+                        )
+                    }
+                }
+
+                // Layer 2 & 3 (Top): warm radial sun fan + upright real fish cutout + contact shadow + caustics.
+                if (pose.localT > 2f) {
+                    val liftPx = 22f * density.density * pose.lift
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
+                            .testTag("detail_fish_cutout_layer"),
+                    ) {
+                        val tw = verifiedRec.targetW.coerceAtLeast(1).toFloat()
+                        val th = verifiedRec.targetH.coerceAtLeast(1).toFloat()
+                        val dstLeftRatio = (verifiedRec.cutoutDstLeft / tw).coerceIn(0f, 1f)
+                        val dstTopRatio = (verifiedRec.cutoutDstTop / th).coerceIn(0f, 1f)
+                        val dstRightRatio = (verifiedRec.cutoutDstRight / tw).coerceIn(dstLeftRatio, 1f)
+                        val dstBottomRatio = (verifiedRec.cutoutDstBottom / th).coerceIn(dstTopRatio, 1f)
+                        val hasBounds = dstRightRatio - dstLeftRatio > 0.02f && dstBottomRatio - dstTopRatio > 0.02f
+
+                        val drawLeft = if (hasBounds) size.width * dstLeftRatio else size.width * 0.1f
+                        val drawTop = (if (hasBounds) size.height * dstTopRatio else size.height * 0.18f) - liftPx
+                        val drawW = (if (hasBounds) size.width * (dstRightRatio - dstLeftRatio) else size.width * 0.8f)
+                            .coerceAtLeast(1f)
+                        val drawH = (if (hasBounds) size.height * (dstBottomRatio - dstTopRatio) else size.height * 0.64f)
+                            .coerceAtLeast(1f)
+                        val cx = drawLeft + drawW * 0.5f
+                        val cy = drawTop + drawH * 0.5f
+
+                        // Warm radial sun fan behind lifting fish.
+                        if (pose.lift > 0.01f || pose.localT >= FishFilmMotion.FLIP_SIDE_SWITCH_LOCAL_T) {
+                            val fanAlpha = (0.45f * pose.lift + 0.18f * (pose.localT / FishFilmMotion.FLIP_LOCAL_MS)).coerceIn(0f, 0.65f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color(0xFFFFF7D1).copy(alpha = fanAlpha),
+                                        0.52f to Color(0xFF9DF0EE).copy(alpha = fanAlpha * 0.42f),
+                                        1f to Color.Transparent,
+                                    ),
+                                    center = Offset(cx, cy),
+                                    radius = maxOf(drawW, drawH) * 0.92f,
+                                ),
+                                center = Offset(cx, cy),
+                                radius = maxOf(drawW, drawH) * 0.92f,
+                            )
+                        }
+
+                        // Soft contact shadow directly underneath lifting fish.
+                        if (pose.lift > 0.02f) {
+                            drawOval(
+                                color = Color(0xFF06232D).copy(alpha = 0.24f * pose.lift),
+                                topLeft = Offset(cx - drawW * 0.36f, drawTop + drawH + liftPx * 0.35f - drawH * 0.06f),
+                                size = androidx.compose.ui.geometry.Size(drawW * 0.72f, (drawH * 0.12f).coerceAtLeast(8f)),
+                            )
+                        }
+
+                        // Upright real fish cutout (NEVER flips horizontally or vertically!).
+                        drawImage(
+                            image = cutoutBitmap,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(cutoutBitmap.width, cutoutBitmap.height),
+                            dstOffset = IntOffset(drawLeft.roundToInt(), drawTop.roundToInt()),
+                            dstSize = IntSize(drawW.roundToInt(), drawH.roundToInt()),
+                        )
+
+                        // Subtle caustics shimmer during mid-flip across fish silhouette.
+                        val pathBytes = verification.pathBytes
+                        if (pose.filmLight > 0.01f && pathBytes != null && caustics != null) {
+                            val fishPath = android.graphics.Path().apply {
+                                addOval(drawLeft, drawTop, drawLeft + drawW, drawTop + drawH, android.graphics.Path.Direction.CW)
+                            }
+                            drawIntoCanvas { canvas ->
+                                FishFilmRenderer.drawFallbackFilm(
+                                    canvas = canvas.nativeCanvas,
+                                    maskPath = fishPath,
+                                    caustics = caustics,
+                                    widthPx = size.width,
+                                    heightPx = size.height,
+                                    centerX = cx,
+                                    centerY = cy,
+                                    isVertical = verifiedRec.isVerticalFish,
+                                    strength = pose.filmLight * 0.65f,
+                                    phase = pose.filmPhase,
+                                    direction = if (showBside) 1 else -1,
+                                )
+                            }
+                        }
+                    }
+                    LaunchedEffect(showBside, pose.localT >= FishFilmMotion.FLIP_LOCAL_MS * 0.9f) {
+                        if (showBside && pose.localT >= FishFilmMotion.FLIP_LOCAL_MS * 0.9f) {
+                            onBsideLoadResult(true)
+                        }
+                    }
+                }
+            } else {
+                // Static A/B fallback (no fake 3D float/lift/synthetic realm).
+                val displayedUrl = if (renderSimpleBside) bsideUrl else imageUrl
+                val mediaMode = FishRecordHeroMediaPolicy.mode(renderSimpleBside)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f },
+                        .graphicsLayer {
+                            rotationY = if (renderSimpleBside) 180f else 0f
+                            alpha = if (suppressPhoto) 0f else 1f
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (!suppressPhoto && !renderSimpleBside && aPhotoLoaded && !reportedFirstFrameFor) {
+                                reportedFirstFrameFor = true
+                                onFirstPhotoDrawn?.invoke()
+                                imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                            }
+                        },
                 ) {
                     RemoteImage(
                         url = displayedUrl,
                         authToken = accessToken,
                         modifier = Modifier.fillMaxSize(),
-                        contentDescription = if (renderBsideFace) {
+                        contentDescription = if (renderSimpleBside) {
                             "${metadata.speciesName} 鱼获记忆"
                         } else {
                             "${metadata.speciesName} 鱼获照片"
@@ -166,28 +420,40 @@ fun FishRecordHeroCard(
                         },
                         preserveEvidenceWithFitBackdrop = mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
                         trimVerifiedLetterbox = mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
-                        smartFishPhoto = !renderBsideFace,
+                        smartFishPhoto = !renderSimpleBside,
                         fishPhotoSourceVersion = record.id,
-                        reloadToken = if (renderBsideFace) bsideReloadToken else 0,
-                        onIntrinsicSize = if (!renderBsideFace) onIntrinsicSize else null,
+                        reloadToken = if (renderSimpleBside) bsideReloadToken else 0,
+                        onIntrinsicSize = if (!renderSimpleBside) onIntrinsicSize else null,
                         onLoadResult = { loaded ->
-                            if (renderBsideFace) {
+                            if (renderSimpleBside) {
                                 onBsideLoadResult(loaded)
-                            } else if (loaded) {
-                                onFirstPhotoDrawn?.invoke()
+                            } else {
+                                aPhotoLoaded = loaded
+                                if (loaded && !suppressPhoto && !reportedFirstFrameFor) {
+                                    reportedFirstFrameFor = true
+                                    onFirstPhotoDrawn?.invoke()
+                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                                }
                             }
                         },
-                        placeholder = {
-                            FishPhotoErrorPlaceholder()
-                        },
+                        placeholder = { FishPhotoErrorPlaceholder() },
                     )
                 }
+            }
 
+            // Bottom scrim + species metadata + edit pill stay upright and respect `effectiveMetaAlpha`.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationY = if (!layeredFlipReady && renderSimpleBside) 180f else 0f
+                    },
+            ) {
                 if (!placeMetaBelow) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(metaAlpha)
+                            .alpha(effectiveMetaAlpha)
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
@@ -201,18 +467,14 @@ fun FishRecordHeroCard(
                 }
 
                 if (canFlip) {
-                    YuJianIconAction(
-                        icon = Icons.Rounded.Flip,
-                        contentDescription = if (showBside) "切回鱼获照片" else "切换鱼获记忆",
+                    HeroFlipPill(
+                        label = if (showBLabel) "看原图" else "看鱼境",
+                        contentDescription = if (showBLabel) "切回鱼获照片" else "查看水下鱼境",
                         onClick = onFlip,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .alpha(metaAlpha)
-                            .testTag("detail_flip_button"),
-                        family = YuJianIconActionFamily.UTILITY,
-                        tone = YuJianIconActionTone.ON_MEDIA,
-                        supportDisc = true,
+                            .padding(end = 10.dp, top = 8.dp)
+                            .alpha(effectiveBtnAlpha),
                     )
                 }
 
@@ -221,7 +483,7 @@ fun FishRecordHeroCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .alpha(metaAlpha)
+                            .alpha(effectiveMetaAlpha)
                             .padding(start = 16.dp, end = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -272,7 +534,7 @@ fun FishRecordHeroCard(
         if (placeMetaBelow) {
             Spacer(Modifier.height(10.dp))
             YuJianGlassCard(
-                modifier = Modifier.fillMaxWidth().alpha(metaAlpha),
+                modifier = Modifier.fillMaxWidth().alpha(effectiveMetaAlpha),
                 level = YuJianGlassLevel.Medium,
                 shape = RoundedCornerShape(18.dp),
             ) {
@@ -318,6 +580,57 @@ fun FishRecordHeroCard(
 }
 
 @Composable
+private fun HeroFlipPill(
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillShape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .clip(pillShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = Color.White),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription }
+            .testTag("detail_flip_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Color(0x6B081B24), pillShape)
+                .border(1.dp, Color.White.copy(alpha = 0.44f), pillShape)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = YuJianTypography.caption.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = Icons.Rounded.Flip,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun HeroEditPill(
     onClick: () -> Unit,
     onMedia: Boolean,
@@ -326,7 +639,6 @@ private fun HeroEditPill(
     val bgColor = if (onMedia) Color(0x6B081B24) else YuJianColors.DeepLakeBlue.copy(alpha = 0.10f)
     val borderColor = if (onMedia) Color.White.copy(alpha = 0.42f) else YuJianColors.DeepLakeBlue.copy(alpha = 0.25f)
     val fgColor = if (onMedia) Color.White else YuJianColors.DeepLakeBlue
-    // Outer Box reserves >= 48 dp touch target; visual pill inside stays sleek to match Catch_Detail_V2.png.
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()

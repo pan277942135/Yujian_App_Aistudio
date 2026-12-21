@@ -187,7 +187,7 @@ class AquaGlassCarouselMotionTest {
     fun transition_timings_match_motion_json_contract() {
         assertEquals(420, CatchDetailTransitionTimings.OPEN_TOTAL_MS)
         assertEquals(320, CatchDetailTransitionTimings.RETURN_TOTAL_MS)
-        assertEquals(360, CatchDetailTransitionTimings.FLIP_MS)
+        assertEquals(890, CatchDetailTransitionTimings.FLIP_MS)
         assertEquals(450L, CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
         assertEquals(160, CatchDetailTransitionTimings.FALLBACK_FADE_MS)
 

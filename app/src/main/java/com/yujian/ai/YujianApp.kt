@@ -10,6 +10,7 @@ import android.content.ClipboardManager
 import androidx.core.content.FileProvider
 import com.yujian.ai.ai.RecognitionAttemptDiagnostics
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -112,6 +113,7 @@ import com.yujian.ai.ui.identify.RecognitionUiState
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
 import com.yujian.ai.ui.recognition.v3.FishScanBFaceComposer
+import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealSessionStore
@@ -156,6 +158,7 @@ import android.provider.Settings
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
 import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
+import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
 import com.yujian.ai.ui.recorddetail.FishRecordDetailPresentation
 import com.yujian.ai.ui.recorddetail.FishRecordDetailScreen
 import com.yujian.ai.ui.recorddetail.FishRecordDetailRoute
@@ -211,6 +214,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val scope = rememberCoroutineScope()
     val sessionManager = remember { UserSessionManager(context) }
     val guestId = remember { sessionManager.guestId() }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            CatchVisualGeometryStore.cleanupOrphans(activityContext)
+        }
+    }
     val authRepository = remember { AuthRepository() }
     val promptFrequencyStore = remember { PrivacyPromptFrequencyStore(context) }
     val catchRepository = remember { CatchRepository() }
@@ -1146,6 +1154,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 guestCatchRepository.migrateToRemote(loggedIn.accessToken, catchRepository, localCatchOverlays)
             }
                 .onSuccess {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            CatchVisualGeometryStore.migrateOwnerScope(
+                                context = activityContext,
+                                fromOwnerScope = "guest:$guestId",
+                                toOwnerScope = "auth:${loggedIn.userId}",
+                            )
+                        }
+                    }
                     guestMigrationPending = false
                     catchReload++
                 }
@@ -1744,6 +1761,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onProfileClick = { if (active == null) nav.navigate("auth/login") else nav.navigate("my") },
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
                         transitionController = catchDetailTransition,
+                        ownerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId",
                         onCatchOpen = { source ->
                             catchDetailTransition.beginOpen(
                                 source = source,
@@ -1828,7 +1846,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             nav.popBackStack()
                         }
                     }
-                    BackHandler(enabled = editingRecord == null) { requestDetailBack() }
+                    PredictiveBackHandler(enabled = editingRecord == null) { progressFlow ->
+                        try {
+                            progressFlow.collect { backEvent ->
+                                catchDetailTransition.previewReturn(backEvent.progress)
+                            }
+                            requestDetailBack()
+                        } catch (_: CancellationException) {
+                            catchDetailTransition.cancelReturn(scope)
+                        }
+                    }
                     DisposableEffect(catchId) {
                         onDispose {
                             catchDetailTransition.clearHomeOrigin(catchId)
@@ -1859,6 +1886,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         fromHome = fromHome,
                         transitionController = catchDetailTransition,
                         onRequestBack = requestDetailBack,
+                        ownerScope = session?.userId?.let { "auth:$it" } ?: "guest:$guestId",
                         onOpenFishGuide = { record ->
                             if (record.speciesId.isNotBlank()) {
                                 nav.navigate("species/${Uri.encode(record.speciesId)}")
@@ -2514,25 +2542,48 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 val active = session
                                 val selected = resultSnapshot.image
                                 val saveAttemptId = resultSnapshot.key.recognitionAttemptId
+                                val frameForAttempt = FishScanResultHandoff.peekForAttempt(saveAttemptId)
+                                val visualSnapshot = frameForAttempt?.visualSnapshot
+                                val saveOwnerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId"
+                                val sourceFile = File(selected.filePath)
                                 scope.launch {
                                         catchSaving = true
                                         catchSaveError = null
                                         catchSaveRequiresLogin = false
                                         val saveResult = runCatching {
                                             if (active == null) {
-                                                guestCatchRepository.saveCatch(File(selected.filePath), draft)
+                                                guestCatchRepository.saveCatch(sourceFile, draft)
                                             } else {
-                                                val upload = catchRepository.uploadImage(active.accessToken, File(selected.filePath))
+                                                val upload = catchRepository.uploadImage(active.accessToken, sourceFile)
                                                 catchRepository.saveCatch(active.accessToken, upload, draft)
                                             }
                                         }
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
-                                            // V3.2 R2 §08: freeze the B face (real cutout + the scene
-                                            // this attempt locked) and bind its identity to this catch.
-                                            // Failure keeps A; it never blocks the save.
+                                            // V3.2 R2 §08 + V2.2: freeze the B face using the exact attempt
+                                            // captured on save, then atomically persist the verified fish contour
+                                            // and sealed two-loop receipt. Failure keeps A; never blocks save.
+                                            val bFaceReceipt = runCatching {
+                                                FishScanBFaceComposer.composeAndBindForAttempt(
+                                                    context = activityContext,
+                                                    catchId = createdRecord.id,
+                                                    attemptId = saveAttemptId,
+                                                    frameOverride = frameForAttempt,
+                                                )
+                                            }.getOrNull()
                                             runCatching {
-                                                FishScanBFaceComposer.composeAndBind(activityContext, createdRecord.id)
+                                                withContext(Dispatchers.IO) {
+                                                    CatchVisualGeometryStore.commit(
+                                                        context = activityContext,
+                                                        ownerScope = saveOwnerScope,
+                                                        clientRecordId = createdRecord.clientRecordId ?: createdRecord.id,
+                                                        recordId = createdRecord.id,
+                                                        sourceFile = sourceFile,
+                                                        snapshot = visualSnapshot,
+                                                        bFaceReceipt = bFaceReceipt,
+                                                        accepted = true,
+                                                    )
+                                                }
                                             }
                                             // KF00 V2.0: keep the display-only subject geometry that the
                                             // recognition run already produced. No model is re-run here and

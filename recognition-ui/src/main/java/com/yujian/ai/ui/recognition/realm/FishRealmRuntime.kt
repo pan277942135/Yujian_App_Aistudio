@@ -60,8 +60,44 @@ object FishRealmRuntime {
     var lastIntegrity: FishBodyIntegrity? = null
         private set
 
+    private val lockedByAttempt = LinkedHashMap<String, LockedScene>()
+    private val integrityByAttempt = LinkedHashMap<String, FishBodyIntegrity>()
+    private const val MAX_ATTEMPT_CACHE = 6
+
     fun recordIntegrity(value: FishBodyIntegrity) {
         lastIntegrity = value
+        lastLocked?.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
+            synchronized(integrityByAttempt) {
+                integrityByAttempt[id] = value
+                while (integrityByAttempt.size > MAX_ATTEMPT_CACHE) {
+                    val first = integrityByAttempt.keys.firstOrNull() ?: break
+                    integrityByAttempt.remove(first)
+                }
+            }
+        }
+    }
+
+    fun recordIntegrityForAttempt(attemptId: String, value: FishBodyIntegrity) {
+        lastIntegrity = value
+        if (attemptId.isBlank()) return
+        synchronized(integrityByAttempt) {
+            integrityByAttempt[attemptId] = value
+            while (integrityByAttempt.size > MAX_ATTEMPT_CACHE) {
+                val first = integrityByAttempt.keys.firstOrNull() ?: break
+                integrityByAttempt.remove(first)
+            }
+        }
+    }
+
+    fun lockedFor(attemptId: String): LockedScene? {
+        if (attemptId.isBlank()) return null
+        return synchronized(lockedByAttempt) { lockedByAttempt[attemptId] }
+            ?: lastLocked?.takeIf { it.attemptId == attemptId }
+    }
+
+    fun integrityFor(attemptId: String): FishBodyIntegrity? {
+        if (attemptId.isBlank()) return null
+        return synchronized(integrityByAttempt) { integrityByAttempt[attemptId] }
     }
 
     @Volatile
@@ -164,6 +200,13 @@ object FishRealmRuntime {
             forced = forcedId != null,
         )
         lastLocked = locked
+        synchronized(lockedByAttempt) {
+            lockedByAttempt[attemptId] = locked
+            while (lockedByAttempt.size > MAX_ATTEMPT_CACHE) {
+                val first = lockedByAttempt.keys.firstOrNull() ?: break
+                lockedByAttempt.remove(first)
+            }
+        }
         Log.i(
             TAG,
             "V32_SCENE_PICK attempt=$attemptId id=${locked.scene.key} pool=v${locked.poolVersion} " +
@@ -201,6 +244,9 @@ object FishRealmRuntime {
     /** Test seam: forget everything (new attempt ids still re-roll on their own). */
     fun resetForTest() {
         lastLocked = null
+        lastIntegrity = null
+        synchronized(lockedByAttempt) { lockedByAttempt.clear() }
+        synchronized(integrityByAttempt) { integrityByAttempt.clear() }
         catalogCache = null
         loader = null
         loaderContext = null
