@@ -24,6 +24,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install YAML dependency
+        run: python3 -m pip install PyYAML==6.0.3
       - name: Verify cross-SHA budget, capability and CI routing
         run: python3 -m unittest discover -s tools/work_execution_v2 -p 'test_*.py' -v
       - name: Show optical-only routing decision

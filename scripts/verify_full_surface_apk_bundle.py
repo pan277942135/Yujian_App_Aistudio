@@ -38,7 +38,7 @@ def main() -> int:
 
     contract_path = bundle / "model_release_contract.json"
     trace_path = bundle / "apk_model_trace.json"
-    orb_ownership_path = bundle / "v21_production_orb_apk_ownership.json"
+    orb_ownership_path = bundle / "v32_fish_scan_apk.json"
     sums_path = bundle / "SHA256SUMS"
     for required in (contract_path, trace_path, orb_ownership_path, sums_path):
         if not required.is_file() or required.stat().st_size == 0:
@@ -54,7 +54,8 @@ def main() -> int:
     if trace.get("apk_sha256") != sha256(apk):
         raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: APK digest does not match its embedded trace")
     if (orb_ownership.get("status") != "PASS"
-            or orb_ownership.get("sourceCommitSha") != args.build_sha
+            or orb_ownership.get("sourceSha") != args.build_sha
+            or not orb_ownership.get("apkVerified")
             or orb_ownership.get("apkSha256") != sha256(apk)):
         raise SystemExit("FULL_SURFACE_APK_BUNDLE_FAILED: Orb ownership proof does not bind to this source and APK")
 

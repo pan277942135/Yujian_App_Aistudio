@@ -500,7 +500,9 @@ jobs:
         run: |
           set -euo pipefail
           extra=()
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]]; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_only }}" == "true" ]] ||
+             [[ "${{ github.event_name }}" == "pull_request" && "${{ github.head_ref }}" == "integration/db-v32-no-orb-main-closure" ]] ||
+             [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" && "${{ contains(github.event.head_commit.message, '[yujian-v32-arm64]') }}" == "true" ]]; then
             # Acceptance APKs are trimmed to arm64-v8a during the build itself.
             extra+=("-PyujianAcceptanceAbi=arm64-v8a")
             echo "ASSEMBLY_ABI_SCOPE=acceptance-arm64-v8a"
@@ -603,7 +605,7 @@ jobs:
           mkdir -p build/runtime-apks
           cp app/build/outputs/apk/debug/app-debug.apk build/runtime-apks/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk build/runtime-apks/app-debug-androidTest.apk
-          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
+          (cd build/runtime-apks && sha256sum app-debug.apk app-debug-androidTest.apk model_release_contract.json apk_model_trace.json v32_fish_scan_apk.json > SHA256SUMS)
           test -s build/runtime-apks/app-debug.apk
           test -s build/runtime-apks/app-debug-androidTest.apk
 
@@ -665,8 +667,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "build/full-surface-apk/${filename}"
           cp build/runtime-apks/model_release_contract.json build/full-surface-apk/model_release_contract.json
           cp build/runtime-apks/apk_model_trace.json build/full-surface-apk/apk_model_trace.json
-          cp build/runtime-apks/v32_fish_scan_apk.json build/full-surface-apk/v21_production_orb_apk_ownership.json
-          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v21_production_orb_apk_ownership.json > SHA256SUMS)
+          cp build/runtime-apks/v32_fish_scan_apk.json build/full-surface-apk/v32_fish_scan_apk.json
+          (cd build/full-surface-apk && sha256sum "${filename}" model_release_contract.json apk_model_trace.json v32_fish_scan_apk.json > SHA256SUMS)
           python3 scripts/verify_full_surface_apk_bundle.py \
             --bundle-dir build/full-surface-apk \
             --build-sha "$SOURCE_SHA" \
