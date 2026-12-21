@@ -10,13 +10,15 @@ Measured by [CI run 50723610917](https://github.com/pan277942135/Yujian_App_Aist
 | B3 | debug | 174,256,876 | 2,271,449 | `59b91851463afa9de5a81268b9d5c7f99f1dfbd9` | `895ad33127cecf47290147bd83679632baed3e2610cf0e8e781fc84858ba4ffb` |
 | B4 | release | 87,297,209 | — | `59b91851463afa9de5a81268b9d5c7f99f1dfbd9` | `64ba748604f6ab5af37011fea95509a59d75620a5867abd514f325fdd99e9af6` |
 
-B0 and B1 use the same isolated reconstructed pre-slim source with the latest Aqua Glass layout. B0 includes all ABIs and B1 selects ARM64. B2 restores eight deduplicated packaged files in a temporary candidate snapshot. B3 is the exact candidate Debug. B4 is the exact candidate QA Release with R8 and resource shrinking. B4 is reported separately from Debug. Snapshot commits exist only in CI. Signing keys can differ between runs, so the APK SHA identifies each individual build.
+B0 and B1 use the same isolated reconstructed pre-slim source with the latest Aqua Glass layout. B0 includes all ABIs and B1 selects ARM64. B2 restores eight deduplicated packaged files in a temporary candidate snapshot. B3 is the exact candidate Debug. The original B4 build lacked AndroidManifest.xml and resources.arsc and is INVALID. It must not be used as an acceptance APK. Subsequent builds use AGP's matching AAPT2 and require both entries. B4 is reported separately from Debug. Snapshot commits exist only in CI. Signing keys can differ between runs, so the APK SHA identifies each individual build.
 
-The measured ARM64 Debug is 174.26 MB and the QA Release is 87.30 MB (decimal). The Debug 150 MB target was not reached. Production models, native inference runtimes and frozen assets remain. No model was requantized and no production capability was removed to meet a size target.
+The measured ARM64 Debug is 174.26 MB (decimal). The 87.30 MB B4 archive was invalid and is excluded from size conclusions. The Debug 150 MB target was not reached. Production models, native inference runtimes and frozen assets remain. No model was requantized and no production capability was removed to meet a size target.
 
 ## Resolved dependencies
 
 The [benchmark artifacts](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/50723610917#artifacts) include the release runtime dependency tree and dependency insight for CameraX video, extended icons, ONNX Runtime, TensorFlow Lite and MediaPipe. CameraX video supports fish-memory capture. Extended icons are used by authentication and record screens. The inference runtimes have production callers. Release rules retain native entry points and the reflective MagicTouch engine; optional unused MediaPipe APIs are scoped in the R8 rules.
+
+The [current benchmark workflow](https://github.com/pan277942135/Yujian_App_Aistudio/actions/workflows/v32-apk-size-benchmark.yml) validates the manifest and resource table before recording a stage. The release packaging diagnostic compares resource shrinking with the AGP-selected toolchain.
 
 ## Verification boundary
 

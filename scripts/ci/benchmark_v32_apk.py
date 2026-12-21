@@ -66,6 +66,8 @@ def measure(stage, apk, provenance):
               ("native", "models", "images", "fonts", "other_assets", "other")}
     abi = {}
     with zipfile.ZipFile(apk) as archive:
+        if "AndroidManifest.xml" not in archive.namelist() or "resources.arsc" not in archive.namelist():
+            raise SystemExit("Invalid APK: manifest or resource table missing")
         for entry in archive.infolist():
             if entry.is_dir():
                 continue

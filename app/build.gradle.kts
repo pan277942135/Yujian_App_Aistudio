@@ -103,7 +103,9 @@ android {
         }
         release {
             isMinifyEnabled = true
-            isShrinkResources = true
+            // Only the isolated QA diagnostic may disable resource shrinking.
+            isShrinkResources = !(providers.gradleProperty("yujianQaReleaseSigning").orNull == "true" &&
+                providers.gradleProperty("yujianQaDisableResourceShrink").orNull == "true")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // CI acceptance builds use the CI debug key. Normal releases retain their own signing configuration.
             if (providers.gradleProperty("yujianQaReleaseSigning").orNull == "true") {

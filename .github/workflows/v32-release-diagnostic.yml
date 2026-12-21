@@ -1,41 +1,39 @@
-name: Release APK diagnostic
+name: Release packaging diagnosis
 on:
   push:
     branches: [integration/db-v32-no-orb-main-closure]
 permissions:
   contents: read
-  actions: read
 jobs:
-  inspect:
-    if: ${{ contains(github.event.head_commit.message, '[inspect-v32-release]') }}
+  compare:
+    if: ${{ contains(github.event.head_commit.message, '[inspect-v32-packaging]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shrink: [enabled, disabled]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          name: diagnostic-unverified-release-973133c19a95098e224cfc3432b4f99c7cccab81
-          run-id: 50729169288
-          github-token: ${{ github.token }}
-          path: diagnostic
-      - name: Inspect actual APK structure
-        shell: bash
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Build with AGP-selected AAPT2
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SHRINK: ${{ matrix.shrink }}
         run: |
           set -euo pipefail
-          apk="$(find "$PWD/diagnostic" -name '*.apk' -print -quit)"
-          test -n "$apk"
-          file "$apk"
-          python3 - "$apk" <<'PY'
-          import sys, zipfile, os
-          p=sys.argv[1]
-          with zipfile.ZipFile(p) as z:
-              names=z.namelist()
-              print("bytes=",os.path.getsize(p),"entries=",len(names))
-              print("manifest=", "AndroidManifest.xml" in names, "resources=", "resources.arsc" in names)
-              print("manifest_like=", [n for n in names if "manifest" in n.lower()][:35])
-              print("first_entries=", names[:25])
-          PY
-          for tool in "$ANDROID_HOME/build-tools/35.0.0/aapt" "$ANDROID_HOME/build-tools/35.0.0/aapt2"; do
-            "$tool" dump badging "$apk" > /tmp/badging 2>&1 || true
-            head -c 700 /tmp/badging; echo
-          done
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > /tmp/manifest 2>&1 || true
-          head -c 700 /tmp/manifest; echo
+          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          extra=()
+          if [[ "$SHRINK" == disabled ]]; then extra+=("-PyujianQaDisableResourceShrink=true"); fi
+          gradle -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true "${extra[@]}" :app:assembleRelease --console=plain --max-workers=2
+          python3 scripts/verify_v32_fish_scan.py --apk app/build/outputs/apk/release/app-release.apk --source-sha "$SOURCE_SHA"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print app/build/outputs/apk/release/app-release.apk > /dev/null

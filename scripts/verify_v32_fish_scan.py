@@ -51,6 +51,8 @@ def main():
     if args.apk:
         require(bool(args.source_sha and re.fullmatch("[0-9a-f]{40}", args.source_sha)), "source SHA")
         with zipfile.ZipFile(args.apk) as archive:
+            require("AndroidManifest.xml" in archive.namelist(), "APK manifest missing")
+            require("resources.arsc" in archive.namelist(), "APK resource table missing")
             dex = b"".join(archive.read(n) for n in archive.namelist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex", n))
             for marker in (b"FishScanRevealScene", b"FishScanRevealController", b"FishScanV32Elements"):
                 require(marker in dex, "missing DEX marker " + marker.decode())
