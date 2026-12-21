@@ -202,34 +202,116 @@ internal data class OpticsLayerResult(
 )
 
 /**
- * R3-01: weak registry of live background programs, so `releaseForLowMemory` can drop every B0
- * reference in the process without the store having to know which composition created it.
+ * A B0 owner that can drop its cached background snapshot on memory pressure.
+ *
+ * Extracted as an interface so [AquaGlassB0Registry]'s concurrency contract can be unit tested
+ * without constructing the API 33-only RuntimeShader program.
+ */
+internal fun interface AquaGlassB0Releasable {
+    /**
+     * Drops references to the currently published B0 bitmap/shader. Implementations must NOT
+     * recycle bitmaps that may still be referenced by an in-flight frame, BitmapShader or
+     * transition; the last native/GC owner releases the pixels.
+     *
+     * @return true when a published B0 generation or in-flight materialisation was invalidated;
+     *   false when this call was an idempotent no-op for an already-released generation.
+     */
+    fun releaseB0(): Boolean
+}
+
+/** Result of one [AquaGlassB0Registry.releaseAll] pass, for logs and injection tests. */
+internal data class AquaGlassB0ReleaseResult(
+    val liveTargets: Int,
+    val released: Int,
+    val noOp: Int,
+    val failures: Int,
+)
+
+/**
+ * R3-01 / KF00 V2.3 B00: weak registry of live background programs, so `releaseForLowMemory` can
+ * drop every B0 reference in the process without the store having to know which composition
+ * created it.
+ *
+ * Concurrency contract (regression for the CMS-AL20 crash):
+ *  - the backing store is a plain mutable list guarded by [lock]; it is never mutated through a
+ *    CopyOnWriteArrayList iterator (whose `remove()` throws UnsupportedOperationException);
+ *  - dead weak references are purged and the live strong-reference snapshot is taken UNDER the
+ *    lock, then every release callback runs OUTSIDE the lock so a callback that re-registers (or
+ *    triggers initialisation) cannot ConcurrentModificationException or deadlock;
+ *  - a target registered from inside a release callback is retained for the NEXT pass rather than
+ *    released re-entrantly;
+ *  - identity dedupe: the same instance is never held twice even if `init`/register runs twice;
+ *  - one failing target never aborts the pass: dead refs were already purged and every remaining
+ *    live target is still released; failures are counted and reported, never swallowed as a skip
+ *    of the cleanup itself.
  */
 internal object AquaGlassB0Registry {
-    private val programs = java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<AquaGlassBackgroundProgram>>()
+    private val lock = Any()
+    private val targets = mutableListOf<java.lang.ref.WeakReference<AquaGlassB0Releasable>>()
 
-    @RequiresApi(33)
-    fun register(program: AquaGlassBackgroundProgram) {
-        programs.removeAll { it.get() == null }
-        programs.add(java.lang.ref.WeakReference(program))
-    }
-
-    @RequiresApi(33)
-    fun releaseAll() {
-        val iterator = programs.iterator()
-        while (iterator.hasNext()) {
-            val live = iterator.next().get()
-            if (live == null) {
-                iterator.remove()
-            } else {
-                live.releaseB0()
+    fun register(target: AquaGlassB0Releasable) {
+        synchronized(lock) {
+            if (targets.none { it.get() === target }) {
+                targets.add(java.lang.ref.WeakReference(target))
             }
         }
+    }
+
+    fun releaseAll(): AquaGlassB0ReleaseResult {
+        // Purge + snapshot atomically. Strong refs keep every target alive for this pass even if
+        // the only other reference (a composition) is disappearing concurrently.
+        val snapshot: List<AquaGlassB0Releasable> = synchronized(lock) {
+            val alive = ArrayList<AquaGlassB0Releasable>(targets.size)
+            val iterator = targets.iterator()
+            while (iterator.hasNext()) {
+                val target = iterator.next().get()
+                if (target == null) {
+                    iterator.remove()
+                } else {
+                    alive.add(target)
+                }
+            }
+            alive
+        }
+
+        var released = 0
+        var noOp = 0
+        var failures = 0
+        for (target in snapshot) {
+            try {
+                if (target.releaseB0()) released++ else noOp++
+            } catch (t: Throwable) {
+                // Cleanup of the registry itself already happened above; keep releasing the rest
+                // instead of aborting the whole low-memory pass on one bad program.
+                failures++
+                runCatching {
+                    AquaBackgroundDiagnosticHub.onDrawFailure("B0 release failed: ${t.message}")
+                }
+            }
+        }
+        return AquaGlassB0ReleaseResult(snapshot.size, released, noOp, failures)
+    }
+
+    /** Number of still-reachable registrations (dead refs purged first). Test/diagnostic use. */
+    fun liveCount(): Int = synchronized(lock) {
+        val iterator = targets.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().get() == null) iterator.remove()
+        }
+        targets.size
+    }
+
+    /** Test-only: drop all registrations. */
+    fun clearForTest() = synchronized(lock) { targets.clear() }
+
+    /** Test-only: insert an arbitrary (e.g. already cleared) weak reference deterministically. */
+    internal fun registerReferenceForTest(ref: java.lang.ref.WeakReference<AquaGlassB0Releasable>) {
+        synchronized(lock) { targets.add(ref) }
     }
 }
 
 @RequiresApi(33)
-internal class AquaGlassBackgroundProgram(private val source: String) {
+internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlassB0Releasable {
     private val shader = RuntimeShader(source)
     private val paint = Paint().apply {
         isAntiAlias = false
@@ -274,7 +356,7 @@ internal class AquaGlassBackgroundProgram(private val source: String) {
 
     companion object {
         /** R3-01: process-level release of every live B0 snapshot (see [AquaGlassB0Registry]). */
-        fun releaseAllB0() = AquaGlassB0Registry.releaseAll()
+        fun releaseAllB0(): AquaGlassB0ReleaseResult = AquaGlassB0Registry.releaseAll()
     }
 
     private fun bindMapsTo(targetShader: RuntimeShader, maps: AquaGlassFrozenMaps, reportToHub: Boolean): Boolean {
@@ -401,15 +483,28 @@ internal class AquaGlassBackgroundProgram(private val source: String) {
     }
 
     /**
-     * R3-01: drop this pass's B0 references without recycling them.
+     * R3-01 / B00: drop this pass's B0 references without recycling them.
+     *
+     * Generation is advanced so a GPU materialisation that was in flight under the old generation
+     * cannot commit afterwards (it recycles its own never-published bitmap). A repeated release
+     * for the same already-dropped generation is an idempotent no-op; a B0 published after this
+     * call belongs to the new generation and can be released by a later trim.
+     *
+     * @return true when a published/in-flight B0 generation was actually invalidated.
      */
-    internal fun releaseB0() {
+    override fun releaseB0(): Boolean {
+        // Only a published snapshot or an in-flight materialisation owns releasable work. Nulling
+        // is idempotent and we never recycle, so a repeated trim after the worker has observed the
+        // generation fence is a reported no-op rather than a second release of the same B0 version.
+        val hasWork = b0 != null || b0FrameId >= 0L || asyncRefreshInFlight
+        if (!hasWork) return false
         b0Generation.incrementAndGet()
         b0 = null
         b0Shader = null
         b0W = 0
         b0H = 0
         b0FrameId = -1L
+        return true
     }
 
     /**

@@ -262,7 +262,14 @@ internal object AquaGlassFrozenStore {
         // F04: derived blur bitmaps drop with the rest of the derived caches (refs only, no recycle).
         AquaGlassBandBlurCache.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            AquaGlassBackgroundProgram.releaseAllB0()
+            // B00: registry purges dead refs under its own lock and releases outside it; the result
+            // is logged so device trims can be correlated instead of crashing on COW remove().
+            val result = AquaGlassBackgroundProgram.releaseAllB0()
+            android.util.Log.i(
+                "AquaGlassLowMem",
+                "releaseForLowMemory b0 live=${result.liveTargets} released=${result.released} " +
+                    "noOp=${result.noOp} failures=${result.failures}",
+            )
         }
         release()
         AquaGlassResourceGeneration.bump("low_memory_release")

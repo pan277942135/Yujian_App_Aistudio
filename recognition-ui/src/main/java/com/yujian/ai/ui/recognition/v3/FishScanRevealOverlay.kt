@@ -53,7 +53,7 @@ import kotlin.math.sqrt
  *           around centroid; NO `heroGrow` multiplied in.
  *  - P0-05: K09 parallel real-shutter disassembly (264 samples, short arcs <= 0.18D) and
  *           rank-driven wet ink (`InkRevealR32.agsl` + fallback) locked to `C`.
- *  - P0-06: One tiered celebration (`14 / 26 / 34` pieces, 650ms) + 310ms quiet reading tail.
+ *  - B08: One tiered celebration (`28 / 36 / 44` pieces, 780ms) + 180ms quiet reading tail.
  *  - P0-08/09: Single-pass `PhotoReturn` (`alpha = M + (1-M)*E`), NO `drawFormSkeleton`.
  *  - P0-10: `LongScanR33` directional scan (0..720ms) + strict 2-loop arc-length perimeter
  *           (720..1720ms slow + 1720..2220ms fast @ 2x) + scale glint (2220..2420ms).
@@ -443,7 +443,7 @@ fun FishScanRevealOverlay(
             }
         }
 
-        // Celebration back layer (650ms window, strictly <= 34 pieces, leaving 310ms quiet read).
+        // Celebration back layer (B08 780ms window, 28/36/44 tier pieces, 180ms quiet read to H).
         val burstMs = frame.gElapsedMs
         val maxPieces = celebrationTier.pieceCount
         if (frame.confetti > 0f && burstMs in 0f..CatchSpray.DURATION_MS) {
@@ -519,7 +519,7 @@ fun FishScanRevealOverlay(
                 V32WaterReceipt.confettiIssued = true
                 android.util.Log.i(
                     "YujianV3Reveal",
-                    "V32_CATCH_SPRAY tier=${celebrationTier.name} pieces=$maxPieces window=650ms water=${V32WaterReceipt.mode}",
+                    "V32_CATCH_SPRAY tier=${celebrationTier.name} pieces=$maxPieces window=780ms water=${V32WaterReceipt.mode}",
                 )
             }
         }

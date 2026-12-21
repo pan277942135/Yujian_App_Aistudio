@@ -1485,19 +1485,63 @@ private fun ResultMetadataStrip(
             Modifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // K11/K12: 长度 and 重量 share one row, left and right, before the location line.
-            Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(1f)) {
-                    CatchFactRow(Icons.Rounded.Straighten, "长度", if (length.isBlank()) "待补充" else length, enabled, accessibilityFontScale, unit = "cm") { onField(ResultEditableField.LENGTH) }
+            // B10: 长度/重量 are two side-by-side columns, each an icon + vertical label/value
+            // stack (never a single compressed "长度 待补充 cm >" line). At large font scale the
+            // two columns become full-width stacked rows so values never ellipsize into the unit.
+            if (accessibilityFontScale) {
+                Column(Modifier.fillMaxWidth()) {
+                    CatchMeasureCell(
+                        icon = Icons.Rounded.Straighten,
+                        label = "鱼体长度",
+                        value = if (length.isBlank()) "待补充" else length,
+                        unit = "cm",
+                        enabled = enabled,
+                        onClick = { onField(ResultEditableField.LENGTH) },
+                    )
+                    Box(
+                        Modifier
+                            .padding(horizontal = 14.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0x1F0F4F4C)),
+                    )
+                    CatchMeasureCell(
+                        icon = Icons.Rounded.Scale,
+                        label = "鱼体重量",
+                        value = if (weight.isBlank()) "待补充" else weight,
+                        unit = "kg",
+                        enabled = enabled,
+                        onClick = { onField(ResultEditableField.WEIGHT) },
+                    )
                 }
-                Box(
-                    Modifier
-                        .padding(top = 12.dp, bottom = 12.dp)
-                        .width(1.dp)
-                        .background(Color(0x220F4F4C)),
-                ) {}
-                Box(Modifier.weight(1f)) {
-                    CatchFactRow(Icons.Rounded.Scale, "重量", if (weight.isBlank()) "待补充" else weight, enabled, accessibilityFontScale, unit = "kg") { onField(ResultEditableField.WEIGHT) }
+            } else {
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) {
+                        CatchMeasureCell(
+                            icon = Icons.Rounded.Straighten,
+                            label = "鱼体长度",
+                            value = if (length.isBlank()) "待补充" else length,
+                            unit = "cm",
+                            enabled = enabled,
+                            onClick = { onField(ResultEditableField.LENGTH) },
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .padding(top = 14.dp, bottom = 14.dp)
+                            .width(1.dp)
+                            .background(Color(0x220F4F4C)),
+                    ) {}
+                    Box(Modifier.weight(1f)) {
+                        CatchMeasureCell(
+                            icon = Icons.Rounded.Scale,
+                            label = "鱼体重量",
+                            value = if (weight.isBlank()) "待补充" else weight,
+                            unit = "kg",
+                            enabled = enabled,
+                            onClick = { onField(ResultEditableField.WEIGHT) },
+                        )
+                    }
                 }
             }
             CatchFactRow(Icons.Rounded.LocationOn, "钓获地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "待补充" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
@@ -1576,6 +1620,70 @@ private fun ResultContentDrivenSurface(
             .border(1.dp, border, shape),
     ) {
         content()
+    }
+}
+
+/**
+ * B10 measurement cell: leading icon + a two-line stack (small label over the value/unit baseline
+ * row). Used by the 长度/重量 two-column grid so half-width columns never compress label, value
+ * and unit onto one crowded line. The whole cell remains an editable button.
+ */
+@Composable
+private fun CatchMeasureCell(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    unit: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val placeholder = value == "待补充" || value == "请输入"
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = YuJianColors.DeepLakeBlue.copy(alpha = 0.78f),
+        )
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(
+                label,
+                color = MutedInk,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Row {
+                Text(
+                    value,
+                    color = if (placeholder) MutedInk else DeepInk,
+                    fontSize = if (placeholder) 15.sp else 18.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                if (unit.isNotBlank()) {
+                    Text(
+                        unit,
+                        color = MutedInk,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .padding(start = 3.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

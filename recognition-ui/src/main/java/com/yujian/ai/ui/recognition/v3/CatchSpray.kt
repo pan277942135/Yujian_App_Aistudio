@@ -64,8 +64,14 @@ internal object CatchSpray {
     @Volatile
     private var sheet: Sheet? = null
 
-    /** R4 frozen celebration window: 650ms, leaving 310ms quiet reading tail before H. */
-    const val DURATION_MS = 650f
+    /**
+     * KF00 V2.3 B08 visible celebration window: last authored pieces settle and are gone by
+     * 780ms; the G→H hold stays 960ms so at least 180ms of quiet ink reading remains.
+     */
+    const val DURATION_MS = 780f
+
+    /** B08 hard cap across all tiers (record = 44). */
+    const val MAX_PIECES = 44
 
     val count: Int get() = particles?.size ?: 0
 
@@ -118,7 +124,7 @@ internal object CatchSpray {
     /**
      * Draw one layer. [fromG] is ms since the first complete ink frame; [layerFront] selects the
      * near pieces that are drawn **over** the ink, the rest go behind it.
-     * [maxPieces] caps pieces to R4 celebration tiers (14 normal / 26 first-catch / 34 record).
+     * [maxPieces] caps pieces to B08 celebration tiers (28 normal / 36 first-catch / 44 record).
      */
     fun draw(
         scope: DrawScope,
@@ -128,13 +134,13 @@ internal object CatchSpray {
         rippleY: Float,
         availWidth: Float,
         availHeight: Float,
-        maxPieces: Int = 14,
+        maxPieces: Int = 28,
         timeScale: Float = 1f,
     ) {
         val list = particles ?: return
         val cells = sheet?.cells ?: return
         if (fromG < 0f || fromG >= DURATION_MS) return
-        val limit = maxPieces.coerceIn(1, 34).coerceAtMost(list.size)
+        val limit = maxPieces.coerceIn(1, MAX_PIECES).coerceAtMost(list.size)
         val stride = (list.size.toFloat() / limit.toFloat()).coerceAtLeast(1f)
         val sx = availWidth / DEMO_W
         val sy = (availHeight / DEMO_H).coerceAtLeast(0.4f)

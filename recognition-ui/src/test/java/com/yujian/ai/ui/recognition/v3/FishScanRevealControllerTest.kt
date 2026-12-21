@@ -17,7 +17,7 @@ import org.junit.Test
  * - K06 belly-pivot wave: 2300..3420ms (strict zero leak before 2300ms)
  * - K07/K08 bounce: 3420..3600..3860ms (1.0 -> safePeak<=1.06 -> 1.0)
  * - R = max(S+3860, classifierReady); parallel K09 shutter break + ink = 860ms (rScaledMs 0..360)
- * - G = first frame at full ink (planned S+4720); celebration = 650ms + 310ms quiet tail = 960ms
+ * - G = first frame at full ink (planned S+4720); B08 celebration = 780ms + 180ms quiet tail = 960ms
  * - H = max(R+1820, G+960, resultPrepared) (planned S+5680)
  * - K11 handoff = real 520ms mapped once to 440ms authoring track (O planned S+6200)
  */
@@ -42,7 +42,7 @@ class FishScanRevealControllerTest {
         assertEquals(1_820L, timeline.revealTotalMs)
         assertEquals(520L, timeline.resultTransitionMs)
         assertEquals(6_200L, timeline.sToOrderBudgetMs)
-        assertEquals(310L, timeline.quietReadTailMs)
+        assertEquals(180L, timeline.quietReadTailMs)
     }
 
     @Test
@@ -187,7 +187,7 @@ class FishScanRevealControllerTest {
     }
 
     @Test
-    fun celebration_runs_650ms_leaving_310ms_quiet_read_before_handoff() {
+    fun celebration_runs_780ms_leaving_180ms_quiet_read_before_handoff() {
         val c = started()
         val begin = s(c)
         assertEquals(0f, c.frame(begin + 4_719L).confetti, 0.0001f)
@@ -196,7 +196,10 @@ class FishScanRevealControllerTest {
         assertTrue(launch.confetti in 0f..0.01f)
         val active = c.frame(begin + 5_100L)
         assertTrue(active.confetti in 0.4f..0.8f)
-        val quietStart = c.frame(begin + 5_370L)
+        // B08: pieces must still be emitted at G+550ms under the 780ms window.
+        val lateActive = c.frame(begin + 5_270L)
+        assertTrue(lateActive.confetti > 0f)
+        val quietStart = c.frame(begin + 5_500L)
         assertEquals(0f, quietStart.confetti, 0.0001f)
         assertEquals(FishScanStage.INK_HOLD, quietStart.stage)
         val quietEnd = c.frame(begin + 5_679L)

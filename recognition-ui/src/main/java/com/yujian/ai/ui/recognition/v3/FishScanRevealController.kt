@@ -20,7 +20,7 @@ import kotlin.math.sin
  *  - R = max(S + 3860, trusted classifier ready);
  *  - K09 parallel shutter disassembly + rank-driven ink forming: R..R+860 (3860..4720ms);
  *  - G = first actually drawn frame where ink coverage reaches 1.0 (planned S+4720);
- *  - K10 celebration (0..650ms) + quiet reading tail (650..960ms) => 960ms total after G;
+ *  - K10 celebration (0..780ms, B08) + quiet reading tail (780..960ms) => 960ms total after G;
  *  - H = max(R + 1820, G + 960, real Result prepared) (planned S+5680);
  *  - K11 single-pass photo return & real Result handoff: H..O (520ms, planned S+6200).
  */
@@ -67,8 +67,8 @@ data class FishScanTimeline(
     val shutterBreakEndMs: Long = 4720L,
     val inkFormStartMs: Long = 3860L,
     val inkFormEndMs: Long = 4720L,
-    /** K10 hold after G: 650ms celebration + 310ms quiet reading tail = 960ms. */
-    val confettiMs: Long = 650L,
+    /** K10 hold after G: B08 780ms celebration window + 180ms quiet reading tail = 960ms. */
+    val confettiMs: Long = 780L,
     val inkHoldMs: Long = 960L,
     /** K11 handoff H..O = 520ms real duration. */
     val resultTransitionMs: Long = 520L,
@@ -138,7 +138,7 @@ data class FishScanFrame(
     val ink: Float = 0f,
     /** Scaled clock r = clamp((now - R) * 360 / 860, 0, 360) for InkRevealR32 & shard arcs. */
     val rScaledMs: Float = 0f,
-    /** 0..1 single celebration burst (G..G+650ms). Returns 0 outside burst so 310ms stays quiet. */
+    /** 0..1 single celebration burst (G..G+780ms). Returns 0 outside burst so 180ms stays quiet. */
     val confetti: Float = 0f,
     /** ms elapsed since G (first complete ink frame), or -1 before G. */
     val gElapsedMs: Float = -1f,

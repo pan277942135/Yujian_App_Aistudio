@@ -53,7 +53,7 @@ class V32R3ContractAssertionsTest {
         val rStart = k08End
         val k09DurationMs = 860
         val gPlanned = rStart + k09DurationMs
-        val celebrationEnd = 650
+        val celebrationEnd = 780
         val readingMinMs = 960
         val hPlanned = gPlanned + readingMinMs
         val k11DurationMs = 520
@@ -71,7 +71,7 @@ class V32R3ContractAssertionsTest {
         assertEquals(180, k07Peak - k06End)
         assertEquals(260, k08End - k07Peak)
         assertEquals(4720, gPlanned)
-        assertEquals("Quiet reading tail after celebration must be 310ms", 310, readingMinMs - celebrationEnd)
+        assertEquals("B08 quiet reading tail after 780ms celebration must be 180ms", 180, readingMinMs - celebrationEnd)
         assertEquals(5680, hPlanned)
         assertEquals(6200, oPlanned)
 

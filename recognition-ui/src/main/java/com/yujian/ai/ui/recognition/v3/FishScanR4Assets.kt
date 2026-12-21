@@ -29,12 +29,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * V3.2 R4 celebration tiers — record overrides first-catch overrides normal (zero stacking).
+ * KF00 V2.3 B08 celebration tiers — record overrides first-catch overrides normal (zero stacking).
+ * Contract §B08 recommended values: 28 normal / 36 first-catch / 44 record, all drawn from the
+ * same authored 120-row atlas sheet (sampled by stride, never fabricated dots).
  */
 enum class FishScanCelebrationTier(val pieceCount: Int) {
-    NORMAL(14),
-    FIRST_CATCH(26),
-    RECORD(34),
+    NORMAL(28),
+    FIRST_CATCH(36),
+    RECORD(44),
 }
 
 /**

@@ -9,5 +9,14 @@
                 <action android:name="com.yujian.ai.DEBUG_LAKE_GLASS_SHADER_LAB" />
             </intent-filter>
         </activity>
+
+        <!-- B00 debug-only deterministic low-memory injection; absent from release. -->
+        <receiver
+            android:name=".ui.home.aquaglass.DebugTrimReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.yujian.ai.debug.TRIM_UI_HIDDEN" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
