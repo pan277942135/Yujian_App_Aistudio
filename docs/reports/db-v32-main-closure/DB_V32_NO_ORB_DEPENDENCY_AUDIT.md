@@ -1,7 +1,9 @@
 # DB V3.2 No-Orb dependency audit
 
-Source Main e2e46bb249defd68177af87c46f78359d51e5ab6, DB b686dcd887320642bbbf9a7114d1a78a38742d55. The DB history is retained by a two-parent merge.
+The production RecognizingScreen calls FishScanRevealScene. The old RecognitionProcessingScene fallback, YujianApp WaterWorldProductionOrb mount and startup WaterWorld Orb/WaterLight/Glyph preload dispatch were removed. FishScan owns the production reveal and navigation. The subject callback no longer retries through the old visual path.
 
-The production RecognizingScreen calls FishScanRevealScene directly. The legacy RecognitionProcessingScene fallback and the YujianApp WaterWorldProductionOrb mount were removed. Application startup no longer dispatches WaterWorld Orb/WaterLight/Glyph preloads. The legacy retry from the subject callback was removed. Home capture artwork remains independent.
+Legacy renderer sources and their dedicated resources and tests were deleted. The exact removed paths, original sizes and hashes are recorded in [ORB_THREE_GENERATIONS_CLEANUP](../../audit/ORB_THREE_GENERATIONS_CLEANUP.md). The source and packaged APK are checked by scripts/verify_v32_fish_scan.py and scripts/verify_v32_production_slim.py.
 
-Remaining source includes the legacy RecognitionProcessingScene and WaterWorld renderer, referenced by instrumentation and historical tests. These sources and their assets have not been fully removed or proven absent from the APK. Shared fonts include MaShanZheng-Regular.ttf, used by Fish Scan. Do not remove shared resources without dependency verification. Full asset cleanup and APK verification remain open.
+Shared resources and live callers are retained. The FishScan ink renderer uses the shared MaShanZheng font. The home camera CTA and capture permission flow remain independent of FishScan. WaterLight core geometry and receipt types are consumed by RecognitionRevealSessionStore and the recognition domain. These data types do not start the deleted Orb renderer. FishRealm, Aqua Glass, camera assets and the pinned inference models remain in production.
+
+The current all-module CI and packaged APK gates passed on 768d99964c2cf136062deab25d755d9acd334b8b. Runtime visual and Huawei performance acceptance remain pending.
