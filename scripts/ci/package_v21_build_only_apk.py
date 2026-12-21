@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CONTRACT_PATH = Path(__file__).resolve().parent / "acceptance_apk_contract.json"
@@ -210,7 +211,8 @@ def main() -> None:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--aapt", required=True, type=Path)
+    parser.add_argument("--aapt", type=Path)
+    parser.add_argument("--apkanalyzer", type=Path)
     parser.add_argument("--apksigner", required=True, type=Path)
     parser.add_argument("--contract", type=Path, default=CONTRACT_PATH)
     parser.add_argument("--variant", choices=("debug", "release"), default="debug")
@@ -228,9 +230,18 @@ def main() -> None:
         )
 
     contract = load_contract(args.contract)
-    application_id, version_code, version_name = parse_badging(
-        run([str(args.aapt), "dump", "badging", str(args.apk)])
-    )
+    if args.apkanalyzer:
+        manifest = ET.fromstring(run([str(args.apkanalyzer), "manifest", "print", str(args.apk)]))
+        android = "{http://schemas.android.com/apk/res/android}"
+        application_id = manifest.get("package")
+        version_code = manifest.get(android + "versionCode")
+        version_name = manifest.get(android + "versionName")
+    elif args.aapt:
+        application_id, version_code, version_name = parse_badging(
+            run([str(args.aapt), "dump", "badging", str(args.apk)])
+        )
+    else:
+        parser.error("provide --aapt or --apkanalyzer")
     signer_certs = parse_signer_certs(
         run([str(args.apksigner), "verify", "--verbose", "--print-certs", str(args.apk)])
     )

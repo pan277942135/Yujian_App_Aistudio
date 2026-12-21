@@ -569,6 +569,14 @@ jobs:
 
       # Build Once contract: the two files below are the only APK pair any
       # Android Runtime job is allowed to install.
+      - name: Ensure Android manifest analyzer is available
+        if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
+        run: |
+          if [[ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" ]]; then
+            sdkmanager --install "cmdline-tools;latest"
+          fi
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+
       - name: Build ARM64 shrunk QA release
         if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         run: |
@@ -580,9 +588,17 @@ jobs:
           python3 scripts/ci/package_v21_build_only_apk.py \
             --apk app/build/outputs/apk/release/app-release.apk --variant release \
             --source-sha "$SOURCE_SHA" --output-dir build/v32-qa-delivery \
-            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt2" \
+            --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           (cd build/v32-qa-delivery && sha256sum -c SHA256SUMS)
+
+      - name: Preserve failed release audit APK for diagnosis
+        if: ${{ failure() && hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-unverified-release-${{ env.SOURCE_SHA }}
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
 
       - name: Upload ARM64 shrunk QA release
         if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
