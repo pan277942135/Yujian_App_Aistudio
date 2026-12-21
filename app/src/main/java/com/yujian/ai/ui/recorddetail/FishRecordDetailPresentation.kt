@@ -49,11 +49,17 @@ object FishRecordDetailPresentation {
     fun capturedAt(record: RemoteCatch): String? =
         PresentationSanitizer.formatDetailTimestamp(record.capturedAt, record.createdAt)
 
+    fun heroMetaLine(record: RemoteCatch): String? =
+        listOfNotNull(measurement(record), location(record))
+            .takeIf(List<String>::isNotEmpty)
+            ?.joinToString(" · ")
+
     fun shouldAutoRevealBside(
         status: BsideStatus,
         hasAsset: Boolean,
         firstRevealDone: Boolean,
-    ): Boolean = status == BsideStatus.READY && hasAsset && !firstRevealDone
+        fromHome: Boolean = false,
+    ): Boolean = !fromHome && status == BsideStatus.READY && hasAsset && !firstRevealDone
 
     private fun formatNumber(value: Float): String = "%.2f".format(Locale.US, value)
         .trimEnd('0')

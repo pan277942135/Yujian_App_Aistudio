@@ -152,6 +152,10 @@ import com.yujian.ai.ui.home.HomeState
 import com.yujian.ai.ui.home.resolveHomeState
 import com.yujian.ai.ui.home.validHomeRecords
 import com.yujian.ai.ui.components.GuestRegistrationDialog
+import android.provider.Settings
+import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
+import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
+import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
 import com.yujian.ai.ui.recorddetail.FishRecordDetailPresentation
 import com.yujian.ai.ui.recorddetail.FishRecordDetailScreen
 import com.yujian.ai.ui.recorddetail.FishRecordDetailRoute
@@ -1592,6 +1596,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         return null
     }
 
+    val catchDetailTransition = remember { CatchDetailTransitionController() }
+    val isReduceMotion = remember(activityContext) {
+        runCatching {
+            Settings.Global.getFloat(
+                activityContext.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) <= 0.01f
+        }.getOrDefault(false)
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
@@ -1685,9 +1700,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onFieldEdited = { if (authError != null) authError = null },
                     )
                 }
-                composable("home", exitTransition = {
-                    fadeOut(tween(240))
-                }) {
+                composable(
+                    "home",
+                    exitTransition = {
+                        if (catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(240))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (catchDetailTransition.phase == CatchDetailTransitionPhase.RETURN) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(240))
+                        }
+                    },
+                ) {
                     val active = session
                     // The Home state is derived only from fish records. Login,
                     // loading, and server statistics never select Empty/Normal.
@@ -1714,6 +1743,19 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onRecordDaysClick = { nav.navigate("record_calendar") },
                         onProfileClick = { if (active == null) nav.navigate("auth/login") else nav.navigate("my") },
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
+                        transitionController = catchDetailTransition,
+                        onCatchOpen = { source ->
+                            catchDetailTransition.beginOpen(
+                                source = source,
+                                reduceMotion = isReduceMotion,
+                                scope = scope,
+                                onNavigate = {
+                                    nav.navigate("catch/" + Uri.encode(source.recordId)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        },
                     )
                 }
                 composable(
@@ -1756,10 +1798,42 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         navArgument("catchId") { type = NavType.StringType },
                         navArgument("section") { type = NavType.StringType; defaultValue = "" },
                     ),
+                    enterTransition = {
+                        if (catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(240))
+                        }
+                    },
+                    popExitTransition = {
+                        if (catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(240))
+                        }
+                    },
                 ) { entry ->
                     val catchId = entry.arguments?.getString("catchId").orEmpty()
                     val initialSection = entry.arguments?.getString("section").orEmpty()
                     var editingRecord by remember(catchId) { mutableStateOf<RemoteCatch?>(null) }
+                    val fromHome = catchDetailTransition.homeOriginRecordId == catchId
+                    val requestDetailBack: () -> Unit = {
+                        if (catchDetailTransition.hasActiveSessionFor(catchId)) {
+                            catchDetailTransition.beginReturn(
+                                reduceMotion = isReduceMotion,
+                                scope = scope,
+                                onPopBack = { nav.popBackStack() },
+                            )
+                        } else {
+                            nav.popBackStack()
+                        }
+                    }
+                    BackHandler(enabled = editingRecord == null) { requestDetailBack() }
+                    DisposableEffect(catchId) {
+                        onDispose {
+                            catchDetailTransition.clearHomeOrigin(catchId)
+                        }
+                    }
                     val detailState = FishRecordDetailPresentation.resolve(
                         catchId = catchId,
                         records = catchesState.catches,
@@ -1782,6 +1856,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         accessToken = session?.accessToken.orEmpty(),
                         onBack = { nav.popBackStack() },
                         onRetry = { catchReload++ },
+                        fromHome = fromHome,
+                        transitionController = catchDetailTransition,
+                        onRequestBack = requestDetailBack,
                         onOpenFishGuide = { record ->
                             if (record.speciesId.isNotBlank()) {
                                 nav.navigate("species/${Uri.encode(record.speciesId)}")
@@ -2771,6 +2848,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     LegalDocumentScreen(title = "用户协议", isPrivacyPolicy = false, onBack = { nav.popBackStack() })
                 }
             }
+            CatchSharedPhotoOverlay(controller = catchDetailTransition)
             CaptureEntryButtonHandoff()
             if (guestRegistrationPromptVisible) {
                 GuestRegistrationDialog(

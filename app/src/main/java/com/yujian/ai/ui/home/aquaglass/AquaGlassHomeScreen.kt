@@ -66,6 +66,14 @@ import com.yujian.ai.ui.home.GeminiHomeScrollPolicy
 import com.yujian.ai.ui.home.resolveHomeStatValues
 import com.yujian.ai.ui.home.NormalHomeAvatarButton
 import com.yujian.ai.ui.home.resolveResolvedHomeGeometry
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -96,6 +104,8 @@ internal fun AquaGlassHomeContent(
     motionState: HomeMotionState,
     initialSelectedCatchId: String?,
     modifier: Modifier = Modifier,
+    transitionController: CatchDetailTransitionController? = null,
+    onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
 ) {
     // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
     // instead of leaving the home on the loading tint forever.
@@ -255,6 +265,8 @@ internal fun AquaGlassHomeContent(
                 motionState = motionState,
                 initialSelectedCatchId = initialSelectedCatchId,
                 capabilityTag = capability.mode.tag,
+                transitionController = transitionController,
+                onCatchOpen = onCatchOpen,
             )
         }
         if (layout.policy == AquaGlassScrollPolicy.SCROLL) {
@@ -306,7 +318,18 @@ private fun AquaGlassAnchoredContent(
     motionState: HomeMotionState,
     initialSelectedCatchId: String?,
     capabilityTag: String,
+    transitionController: CatchDetailTransitionController? = null,
+    onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
 ) {
+    val chromeExit = if (transitionController != null &&
+        (transitionController.phase == CatchDetailTransitionPhase.SHARED ||
+            transitionController.phase == CatchDetailTransitionPhase.DETAIL_A ||
+            transitionController.phase == CatchDetailTransitionPhase.RETURN) &&
+        transitionController.session?.fallbackFade == false
+    ) {
+        CatchDetailTransitionTimings.chromeExit(transitionController.progress)
+    } else 0f
+    val chromeAlpha = (1f - chromeExit).coerceIn(0f, 1f)
     // ---- brand + avatar ------------------------------------------------------
     maps.brandWordmark?.let { wordmark -> Image(
         bitmap = wordmark.asImageBitmap(),
@@ -497,7 +520,10 @@ private fun AquaGlassAnchoredContent(
             resolveImageUrl = resolveImageUrl,
             accessToken = accessToken,
             onCatchClick = onCatchClick,
-            initialSelectedCatchId = initialSelectedCatchId,
+            initialSelectedCatchId = transitionController?.lastOpenedRecordId ?: initialSelectedCatchId,
+            transitionController = transitionController,
+            onCatchOpen = onCatchOpen,
+            chromeAlpha = chromeAlpha,
         )
     }
 
@@ -539,6 +565,9 @@ private fun AquaGlassAlbumPager(
     accessToken: String,
     onCatchClick: (String) -> Unit,
     initialSelectedCatchId: String?,
+    transitionController: CatchDetailTransitionController? = null,
+    onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
+    chromeAlpha: Float = 1f,
 ) {
     val items = selection.items
     val ids = items.map { it.recordId }
@@ -549,15 +578,76 @@ private fun AquaGlassAlbumPager(
         val explicit = selection.indexOfRecord(initialSelectedCatchId)
         centerCycle + (if (explicit >= 0) explicit else 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
     }
-    // The pager is keyed by recordId, so edits / refreshes / deletions keep the same page for the
-    // same record instead of silently sliding to a neighbour (R1-05).
     val pagerState = key(ids) { rememberPagerState(initialPage = initialIndex) { physicalPageCount } }
+    val scope = rememberCoroutineScope()
     val stepDp = layout.pagerStepDp
-    // Real track step: the next page's snap position IS the visible peek, not a graphics illusion.
     val pageSpacingDp = stepDp - layout.heroWidthDp
     val sideScale = AquaGlassReference.SIDE_SCALE_X
     val rotation = AquaGlassReference.SIDE_ROTATION_DEG
     val single = items.size == 1
+    val allowDip = layout.policy != AquaGlassScrollPolicy.SCROLL
+
+    // Per-card live photo slot snapshots (root px) for single-owner transition handoff.
+    val photoSlots = remember(ids) {
+        mutableMapOf<Int, Quad<Rect, Float, AquaGlassRenderPlan?, Bitmap?>>()
+    }
+    val pressAnim = remember { Animatable(0f) }
+    var navigatingGuard by remember { mutableStateOf(false) }
+    var lastSettledId by remember(ids) {
+        mutableStateOf(items.getOrNull(initialIndex % items.size)?.recordId)
+    }
+    val glintGate = remember(ids) { SingleShotGlintGate(lastSettledId) }
+
+    // Cancel any open press animation as soon as the pager starts moving.
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        if (pagerState.isScrollInProgress) {
+            pressAnim.snapTo(0f)
+        }
+    }
+
+    // Honest single-shot mask glint check on settled record change (§3).
+    // Current persisted storage has NO standalone alpha mask (only composited B-face PNGs),
+    // so eligibility logs MASK_GLINT_DISABLED_NO_VALID_MASK and never fakes a glint.
+    LaunchedEffect(pagerState.settledPage, ids) {
+        val settledItem = items.getOrNull(pagerState.settledPage % items.size) ?: return@LaunchedEffect
+        val isReturn = transitionController?.returningFromDetail == true
+        val isSameRefresh = settledItem.recordId == lastSettledId
+        val eligibility = CatchAlphaMaskEligibility(
+            recordId = settledItem.recordId,
+            hasPersistedAlphaMask = false,
+            isLoaded = false,
+        )
+        val shouldGlint = glintGate.shouldTriggerOnSettle(
+            settledRecordId = settledItem.recordId,
+            isReturningFromDetail = isReturn,
+            isSameRecordRefresh = isSameRefresh,
+            eligibility = eligibility,
+        )
+        if (!shouldGlint && !isSameRefresh && !isReturn && com.yujian.ai.BuildConfig.DEBUG) {
+            android.util.Log.i(
+                "KF00AquaGlass",
+                "mask_glint record=${homeAuditHash(settledItem.recordId)} eligible=false reason=${eligibility.disableReason}",
+            )
+        }
+        lastSettledId = settledItem.recordId
+        if (isReturn) {
+            transitionController?.consumeHomeReturnFlag()
+        }
+        navigatingGuard = false
+    }
+
+    // Release double-tap guard whenever transition returns cleanly to HOME.
+    LaunchedEffect(transitionController?.phase) {
+        if (transitionController?.phase == CatchDetailTransitionPhase.HOME) {
+            navigatingGuard = false
+        }
+    }
+
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapPositionalThreshold = AquaGlassCarouselMotion.SNAP_DISTANCE_FRACTION,
+        snapAnimationSpec = tween(durationMillis = AquaGlassCarouselMotion.SETTLE_DURATION_MS),
+    )
 
     Box(
         modifier = Modifier
@@ -568,6 +658,7 @@ private fun AquaGlassAlbumPager(
     ) {
         HorizontalPager(
             state = pagerState,
+            flingBehavior = flingBehavior,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { clip = false }
@@ -584,17 +675,102 @@ private fun AquaGlassAlbumPager(
             } else {
                 ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
             }
-            val distance = min(1f, abs(offsetFraction))
-            val isFocused = abs(offsetFraction) < 0.5f
+            val u = AquaGlassCarouselMotion.smoothDistance(offsetFraction)
+            val isSideCard = abs(offsetFraction) >= 0.5f
+            val isSettledCenter = !isSideCard && !pagerState.isScrollInProgress &&
+                pagerState.currentPage == index && pagerState.settledPage == index
+            val dipDp = if (single) 0f else AquaGlassCarouselMotion.dipDp(offsetFraction, allowDip)
+            val cardAlpha = if (isSideCard) {
+                (1f - 0.10f * u) * chromeAlpha
+            } else {
+                1f
+            }
+            val panelBlend = if (transitionController != null &&
+                transitionController.suppressesHomePhoto(item.recordId)
+            ) {
+                (1f - CatchDetailTransitionTimings.panelBlend(transitionController.progress)).coerceIn(0f, 1f)
+            } else 1f
+            val suppressPhoto = transitionController?.suppressesHomePhoto(item.recordId) == true
+
+            val onTapAction: () -> Unit = {
+                val action = AquaGlassCarouselMotion.resolveTapAction(
+                    isSideCard = isSideCard,
+                    isScrollingOrDragging = pagerState.isScrollInProgress,
+                    isPageSettled = isSettledCenter,
+                    isTransitionActive = transitionController?.phase != null &&
+                        transitionController.phase != CatchDetailTransitionPhase.HOME,
+                    alreadyNavigating = navigatingGuard,
+                )
+                when (action) {
+                    AquaGlassCarouselMotion.TapAction.CENTER_SIDE_CARD -> {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = index,
+                                animationSpec = tween(durationMillis = AquaGlassCarouselMotion.SETTLE_DURATION_MS),
+                            )
+                        }
+                    }
+                    AquaGlassCarouselMotion.TapAction.OPEN_DETAIL -> {
+                        navigatingGuard = true
+                        val slot = photoSlots[index]
+                        if (onCatchOpen != null && slot != null) {
+                            onCatchOpen(
+                                CatchTransitionSource(
+                                    recordId = item.recordId,
+                                    physicalPage = index,
+                                    photoKey = item.catch.imageUrl,
+                                    sourceVersion = item.catch.imageUrl,
+                                    photoRectRootPx = slot.first,
+                                    clipRectRootPx = slot.first,
+                                    cornerRadiusPx = slot.second,
+                                    renderPlanHash = slot.third?.planHash,
+                                    bitmap = slot.fourth,
+                                    sourceAspectRatio = slot.fourth?.let { b ->
+                                        b.width.toFloat() / b.height.coerceAtLeast(1).toFloat()
+                                    },
+                                ),
+                            )
+                        } else {
+                            onCatchClick(item.recordId)
+                        }
+                    }
+                    AquaGlassCarouselMotion.TapAction.SETTLE_ONLY,
+                    AquaGlassCarouselMotion.TapAction.NONE -> Unit
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .zIndex(if (isFocused) 1f else 0f)
+                    .zIndex(AquaGlassCarouselMotion.cardZIndex(offsetFraction))
                     .graphicsLayer {
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
-                        scaleX = 1f - (1f - sideScale) * distance
-                        scaleY = 1f - (1f - sideScale) * distance
+                        scaleX = 1f - (1f - sideScale) * u
+                        scaleY = 1f - (1f - sideScale) * u
                         rotationZ = -rotation * offsetFraction
-                        alpha = 1f - 0.10f * distance
+                        translationY = dipDp * density
+                        alpha = cardAlpha
+                    }
+                    .pointerInput(index, isSideCard, item.recordId) {
+                        detectTapGestures(
+                            onPress = {
+                                if (!isSideCard && !pagerState.isScrollInProgress) {
+                                    scope.launch {
+                                        pressAnim.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(AquaGlassCarouselMotion.PRESS_HOLD_MS.toInt()),
+                                        )
+                                    }
+                                    tryAwaitRelease()
+                                    scope.launch {
+                                        pressAnim.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = tween(AquaGlassCarouselMotion.PRESS_HOLD_MS.toInt()),
+                                        )
+                                    }
+                                }
+                            },
+                            onTap = { onTapAction() },
+                        )
                     }
                     .fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -606,18 +782,29 @@ private fun AquaGlassAlbumPager(
                     accessToken = accessToken,
                     onCatchClick = onCatchClick,
                     compact = false,
-                    sideProgress = distance,
+                    sideProgress = u,
                     sideDirection = if (offsetFraction > 0f) 1 else -1,
+                    pressScale = AquaGlassCarouselMotion.pressScale(!isSideCard, pressAnim.value),
+                    suppressPhoto = suppressPhoto,
+                    panelAlpha = panelBlend,
+                    handleClickDirectly = false,
+                    onPhotoSlotUpdated = { rect, cornerPx, plan, bitmap ->
+                        photoSlots[index] = Quad(rect, cornerPx, plan, bitmap)
+                    },
                 )
             }
         }
-        AquaGlassPagerDots(
-            layout = layout,
-            pageCount = items.size,
-            activeIndex = if (items.isEmpty()) 0 else pagerState.settledPage % items.size,
-        )
+        Box(Modifier.graphicsLayer { alpha = chromeAlpha }) {
+            AquaGlassPagerDots(
+                layout = layout,
+                pageCount = items.size,
+                activeIndex = if (items.isEmpty()) 0 else pagerState.settledPage % items.size,
+            )
+        }
     }
 }
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIndex: Int) {
@@ -687,7 +874,7 @@ private fun AquaGlassAlbumPlaceholder(layout: AquaGlassLayout) {
  * from that same shader. Falls back to the clean plate and the RGBA bubble maps below API 33.
  */
 @Composable
-private fun AquaGlassBackdrop(
+internal fun AquaGlassBackdrop(
     maps: AquaGlassFrozenMaps,
     capability: AquaGlassCapability,
     motionState: HomeMotionState,

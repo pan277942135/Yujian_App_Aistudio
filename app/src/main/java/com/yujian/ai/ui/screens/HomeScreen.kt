@@ -66,6 +66,8 @@ import com.yujian.ai.ui.home.EmptyHomeRuntimeAssets
 import com.yujian.ai.ui.home.calculateEmptyHomeLayoutMapping
 import com.yujian.ai.ui.home.HomeMotionState
 import com.yujian.ai.ui.home.aquaglass.AquaGlassHomeContent
+import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
+import com.yujian.ai.ui.home.aquaglass.CatchTransitionSource
 import com.yujian.ai.ui.home.GeminiHomeLayoutVariant
 import com.yujian.ai.ui.adaptive.AdaptiveWidthClass
 import com.yujian.ai.ui.adaptive.rememberSafeDrawingInsets
@@ -95,6 +97,8 @@ internal fun HomeScreen(
     layoutVariant: GeminiHomeLayoutVariant = GeminiHomeLayoutVariant.ADAPTIVE_V2,
     initialSelectedCatchId: String? = null,
     motionStateOverride: HomeMotionState? = null,
+    transitionController: CatchDetailTransitionController? = null,
+    onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
 ) {
     val view = LocalView.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -176,6 +180,8 @@ internal fun HomeScreen(
                 motionState = homeMotionState,
                 initialSelectedCatchId = initialSelectedCatchId,
                 modifier = Modifier.fillMaxSize(),
+                transitionController = transitionController,
+                onCatchOpen = onCatchOpen,
             )
         }
     }

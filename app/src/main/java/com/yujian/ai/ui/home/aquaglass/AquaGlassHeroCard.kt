@@ -49,6 +49,9 @@ import com.yujian.ai.ui.home.toFishPhotoBoundingBox
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
  * One Aqua Glass catch record card.
@@ -75,6 +78,12 @@ internal fun AquaGlassHeroCard(
     compact: Boolean = false,
     sideProgress: Float = 0f,
     sideDirection: Int = 0,
+    pressScale: Float = 1f,
+    suppressPhoto: Boolean = false,
+    panelAlpha: Float = 1f,
+    onPhotoSlotUpdated: ((rectRootPx: Rect, cornerPx: Float, plan: AquaGlassRenderPlan?, bitmap: Bitmap?) -> Unit)? = null,
+    onCardTap: (() -> Unit)? = null,
+    handleClickDirectly: Boolean = true,
 ) {
     val density = LocalDensity.current
     val cardW = layout.heroWidthDp
@@ -293,13 +302,26 @@ internal fun AquaGlassHeroCard(
         }
     }
 
+    val cornerPx = geometry.radius
+    val cardClickModifier = if (handleClickDirectly) {
+        Modifier.clickable {
+            if (onCardTap != null) onCardTap() else onCatchClick(item.recordId)
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .size(cardW.dp, cardH.dp)
-            .graphicsLayer { clip = false }
+            .graphicsLayer {
+                clip = false
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .testTag(if (sideProgress > 0.5f) "aqua-home-side-card" else "aqua-home-hero-card")
             .semantics { contentDescription = cardDescription }
-            .clickable { onCatchClick(item.recordId) },
+            .then(cardClickModifier),
     ) {
         // Dual ambient + contact shadows and outer +5 design px beveled liquid-glass frame
         // drawn strictly outside the clipped rounded card edge (matching HTML Lab demo()).
@@ -362,6 +384,11 @@ internal fun AquaGlassHeroCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        val rect = coords.boundsInRoot()
+                        onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
+                    }
+                    .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
                     .drawWithContent {
                         underLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(underLayer)
@@ -420,20 +447,24 @@ internal fun AquaGlassHeroCard(
             }
 
             // C0 photo -> one dynamic cubic-Bezier wave panel (C1) -> one SDF glass edge (C2).
-            AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry)
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
+                AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry)
+            }
 
             // ---- text, always last --------------------------------------------------------
-            AquaGlassPanelText(
-                item = item,
-                layout = cardLayout,
-                geometry = geometry,
-                compact = compact,
-                sideProgress = sideProgress,
-                row1Wraps = row1Wraps,
-                stackMetrics = stackMetrics,
-                weightText = weightText,
-                lengthText = lengthText,
-            )
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
+                AquaGlassPanelText(
+                    item = item,
+                    layout = cardLayout,
+                    geometry = geometry,
+                    compact = compact,
+                    sideProgress = sideProgress,
+                    row1Wraps = row1Wraps,
+                    stackMetrics = stackMetrics,
+                    weightText = weightText,
+                    lengthText = lengthText,
+                )
+            }
         }
     }
 }

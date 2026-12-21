@@ -34,6 +34,15 @@ data class FishRecordDetailGeometry(
 
 object FishRecordDetailGeometryResolver {
     const val MAX_CONTENT_WIDTH_DP = 560
+    const val LANDSCAPE_ASPECT_THRESHOLD = 1.15f
+    const val PORTRAIT_ASPECT_THRESHOLD = 0.85f
+    const val LANDSCAPE_MIN_DP = 226
+    const val LANDSCAPE_MAX_DP = 250
+    const val SQUARE_MIN_DP = 260
+    const val SQUARE_MAX_DP = 290
+    const val PORTRAIT_MIN_DP = 300
+    const val PORTRAIT_MAX_DP = 334
+    private const val REFERENCE_HERO_WIDTH_DP = 353f
     private val HERO_ASPECT = FishRecordDetailFrozenGeometry.heroAspectRatio
 
     fun resolve(profile: AdaptiveLayoutProfile): FishRecordDetailGeometry =
@@ -52,5 +61,26 @@ object FishRecordDetailGeometryResolver {
             heroWidthDp = heroWidth,
             heroHeightDp = (heroWidth / HERO_ASPECT).roundToInt(),
         )
+    }
+
+    /**
+     * KF00 V2 Detail hero height buckets (`02_CONTRACT.md` §5):
+     * - Landscape (aspect > 1.15): 226–250 dp on phone reference width
+     * - Square (0.85–1.15): 260–290 dp on phone reference width
+     * - Portrait (aspect < 0.85): 300–334 dp on phone reference width
+     * Scaled proportionally for tablets (`heroWidthDp > 353`) while keeping natural framing.
+     */
+    fun resolveHeroHeightDp(heroWidthDp: Int, imageAspectRatio: Float?): Int {
+        val aspect = imageAspectRatio?.takeIf { it.isFinite() && it > 0.1f } ?: HERO_ASPECT
+        val raw = (heroWidthDp / aspect).roundToInt()
+        val widthScale = (heroWidthDp / REFERENCE_HERO_WIDTH_DP).coerceAtLeast(0.85f)
+        val (minDp, maxDp) = when {
+            aspect > LANDSCAPE_ASPECT_THRESHOLD -> LANDSCAPE_MIN_DP to LANDSCAPE_MAX_DP
+            aspect < PORTRAIT_ASPECT_THRESHOLD -> PORTRAIT_MIN_DP to PORTRAIT_MAX_DP
+            else -> SQUARE_MIN_DP to SQUARE_MAX_DP
+        }
+        val scaledMin = (minDp * widthScale).roundToInt()
+        val scaledMax = (maxDp * widthScale).roundToInt()
+        return raw.coerceIn(scaledMin, scaledMax)
     }
 }
