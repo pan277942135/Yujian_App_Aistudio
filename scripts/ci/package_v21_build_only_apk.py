@@ -217,6 +217,8 @@ def main() -> None:
     parser.add_argument("--contract", type=Path, default=CONTRACT_PATH)
     parser.add_argument("--variant", choices=("debug", "release"), default="debug")
     args = parser.parse_args()
+    # Android SDK manifest tools require a fully qualified APK path.
+    args.apk = args.apk.resolve()
 
     if not re.fullmatch(r"[0-9a-f]{40}", args.source_sha):
         raise SystemExit("SOURCE_SHA must be a full lowercase Git SHA")

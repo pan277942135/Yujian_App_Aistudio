@@ -1,0 +1,41 @@
+name: Release APK diagnostic
+on:
+  push:
+    branches: [integration/db-v32-no-orb-main-closure]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    if: ${{ contains(github.event.head_commit.message, '[inspect-v32-release]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: diagnostic-unverified-release-973133c19a95098e224cfc3432b4f99c7cccab81
+          run-id: 50729169288
+          github-token: ${{ github.token }}
+          path: diagnostic
+      - name: Inspect actual APK structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find "$PWD/diagnostic" -name '*.apk' -print -quit)"
+          test -n "$apk"
+          file "$apk"
+          python3 - "$apk" <<'PY'
+          import sys, zipfile, os
+          p=sys.argv[1]
+          with zipfile.ZipFile(p) as z:
+              names=z.namelist()
+              print("bytes=",os.path.getsize(p),"entries=",len(names))
+              print("manifest=", "AndroidManifest.xml" in names, "resources=", "resources.arsc" in names)
+              print("manifest_like=", [n for n in names if "manifest" in n.lower()][:35])
+              print("first_entries=", names[:25])
+          PY
+          for tool in "$ANDROID_HOME/build-tools/35.0.0/aapt" "$ANDROID_HOME/build-tools/35.0.0/aapt2"; do
+            "$tool" dump badging "$apk" > /tmp/badging 2>&1 || true
+            head -c 700 /tmp/badging; echo
+          done
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > /tmp/manifest 2>&1 || true
+          head -c 700 /tmp/manifest; echo
