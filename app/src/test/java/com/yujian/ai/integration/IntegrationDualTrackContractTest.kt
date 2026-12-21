@@ -33,7 +33,7 @@ class IntegrationDualTrackContractTest {
         // order is irrelevant under the P0 parallel contract; only presence matters.
         assertTrue("MagicTouch model preload must be started in onCreate", idxModel > 0)
         assertTrue("recognition prewarm must be dispatched in onCreate", idxRecognition > 0)
-        assertTrue("WaterWorld preload must be started in onCreate", idxWaterWorld > 0)
+        assertTrue("Legacy WaterWorld preload must not run at startup", idxWaterWorld < 0)
 
         // The old serial gate awaited a MagicTouch terminal state before starting the
         // recognition pipeline. P0 supplementary contract §01–02 forbids that chain.
@@ -85,20 +85,13 @@ class IntegrationDualTrackContractTest {
         val recognition = java.io.File(
             "../recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt",
         ).readText()
-        val host = java.io.File(
-            "../waterlight-renderer/src/main/java/com/example/waterworld/host/WaterWorldProductionOrb.kt",
-        ).readText()
         val captureButton = java.io.File(
             "../recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt",
         ).readText()
-        assertTrue("the app root owns the sole production visual surface", app.contains("WaterWorldProductionOrb("))
-        assertTrue("recognition prepares the Tab3 host state", recognition.contains("WaterWorldProductionOrbHostState"))
-        assertFalse("the old recognition Orb fallback is removed", recognition.contains("AIOrbCore("))
-        assertFalse("the old Processing adapter is removed", recognition.contains("ProcessingWaterOrb"))
-        val releaseOnDispose = Regex("onDispose\\s*\\{([^}]*)\\}", RegexOption.DOT_MATCHES_ALL)
-            .findAll(host)
-            .any { it.groupValues[1].contains("view.release()") }
-        assertTrue("the Tab3 host releases GL resources on disposal", releaseOnDispose)
+        assertFalse("recognition must not mount the legacy Orb", app.contains("WaterWorldProductionOrb("))
+        val entry = recognition.substringAfter("fun RecognizingScreen(").substringBefore("/** Presentation-only shell")
+        assertTrue("Fish Scan owns the production reveal", entry.contains("FishScanRevealScene("))
+        assertFalse("no legacy scene fallback", entry.contains("RecognitionProcessingScene("))
         assertFalse("the capture artwork is owned by the capture button", captureButton.contains("AIOrbCore"))
         assertTrue(captureButton.contains("val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1"))
         val assets = java.io.File(

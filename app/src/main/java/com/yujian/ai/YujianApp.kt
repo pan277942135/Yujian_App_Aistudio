@@ -103,7 +103,6 @@ import com.yujian.ai.ui.screens.LegalDocumentScreen
 import com.yujian.ai.media.RecognitionImageStore
 import com.yujian.ai.ui.screens.RecognitionIssueScreen
 import com.yujian.ai.ui.screens.RecognitionResultScreen
-import com.example.waterworld.host.WaterWorldProductionOrb
 import com.example.waterworld.host.WaterWorldProductionOrbHostState
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceIdentity
 import com.yujian.ai.ui.recognition.diagnostics.RecognitionEvidenceZipExporter
@@ -117,6 +116,7 @@ import com.yujian.ai.ui.identify.RecognitionCaptureEntryDestination
 import com.yujian.ai.ui.identify.resolveFirstCaptureEntryDestination
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealEligibility
+import com.yujian.ai.ui.recognition.v3.FishScanBFaceComposer
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealHandoff
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealSessionStore
@@ -1861,7 +1861,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (File(record.imageUrl).exists()) "file://${record.imageUrl}"
                             else catchRepository.resolveUrl(record.imageUrl)
                         },
-                        bsideUrlFor = { record -> catchRepository.resolveUrl(record.bsideUri) },
+                        bsideUrlFor = { record ->
+                            // A B face composed on this device (real cutout on the reveal's locked
+                            // scene) wins over the server one: it is the same fish and the same water.
+                            FishScanBFaceComposer.localBFaceUri(activityContext, record.id)
+                                ?: catchRepository.resolveUrl(record.bsideUri)
+                        },
                         accessToken = session?.accessToken.orEmpty(),
                         onBack = { nav.popBackStack() },
                         onRetry = { catchReload++ },
@@ -2144,7 +2149,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         }.onFailure { Log.e("RecognitionResultEvidence", "subject failure evidence write failed", it) }
                                     }
                                     revealSessionStore.updateSubject(RecognitionRevealKey(sessionId, activeAttempt), resolved, geometry)
-                                    scope.launch { retryReadyRecognitionHandoff(activeAttempt) }
                                 }
                             }.await()
                         },
@@ -2489,6 +2493,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     RecognitionRevealKey(sessionId, activeAttempt),
                                     readiness,
                                 )
+                        },
+                        onV3RevealEvidence = evidence@{ evidence ->
+                            val sessionId = recognitionSessionId
+                            val activeAttempt = attemptId
+                            if (sessionId == null || activeAttempt == null ||
+                                activeRecognitionAttemptId != activeAttempt
+                            ) return@evidence false
+                            val accepted = revealSessionStore.recordV3RevealEvidence(
+                                RecognitionRevealKey(sessionId, activeAttempt),
+                                evidence,
+                            )
+                            Log.i(
+                                "RecognitionRevealHandoff",
+                                "V3_REVEAL_EVIDENCE_RECORDED attempt=$activeAttempt accepted=$accepted " +
+                                    "mask=${evidence.maskSha256.take(12)} species=${evidence.speciesName}",
+                            )
+                            accepted
                         },
                         onWaterWorldOrbHostUpdate = { next ->
                             val current = waterWorldOrbHostState
@@ -2880,6 +2901,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         }
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
+                                            // V3.2 R2 §08: freeze the B face (real cutout + the scene
+                                            // this attempt locked) and bind its identity to this catch.
+                                            // Failure keeps A; it never blocks the save.
+                                            runCatching {
+                                                FishScanBFaceComposer.composeAndBind(activityContext, createdRecord.id)
+                                            }
                                             // KF00 V2.0: keep the display-only subject geometry that the
                                             // recognition run already produced. No model is re-run here and
                                             // the archived photo is untouched; the home card reads this back
@@ -3186,81 +3213,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 composable("user_agreement") {
                     LegalDocumentScreen(title = "用户协议", isPrivacyPolicy = false, onBack = { nav.popBackStack() })
                 }
-            }
-            val orbHost = waterWorldOrbHostState?.takeIf {
-                it.sessionId == recognitionSessionId && it.attemptId == activeRecognitionAttemptId &&
-                    it.imageId == sessionImage?.imageId && it.photoSha256 == sessionImage?.photoSha256 &&
-                    currentRoute in setOf("recognizing", "result")
-            }
-            orbHost?.let { host ->
-                val renderOrbScene = currentRoute == "recognizing" ||
-                    (currentRoute == "result" && waterWorldGlyphStage != RecognitionSceneStage.RESIDUE_SETTLE)
-                WaterWorldProductionOrb(
-                    bitmap = host.bitmap,
-                    photoTransform = host.photoTransform,
-                    orbCenterPx = host.orbCenterPx,
-                    orbCoreDiameterPx = host.orbCoreDiameterPx,
-                    // Keep asset staging, source capture, and the shared GL context alive across
-                    // the early Result navigation; the renderer is hidden until its Glyph stage.
-                    renderingActive = true,
-                    sessionId = host.sessionId,
-                    attemptId = host.attemptId,
-                    imageId = host.imageId,
-                    photoSha256 = host.photoSha256,
-                    glyphIdentity = host.glyphIdentity,
-                    glyphSceneStage = waterWorldGlyphStage.name,
-                    glyphGeometryVersion = host.geometryVersion,
-                    glyphAttemptEvidenceDirectory = host.attemptEvidenceDirectory,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        alpha = if (renderOrbScene) 1f else 0f
-                    },
-                    onFirstFramePresented = host.onFirstFramePresented,
-                    onDiagnostic = host.onDiagnostic,
-                    onGlyphRuntimeEvent = { event, payload ->
-                        val eventMatchesHost = payload["sessionId"] == host.sessionId &&
-                            payload["attemptId"] == host.attemptId && payload["imageId"] == host.imageId &&
-                            payload["photoSha256"] == host.photoSha256
-                        if (eventMatchesHost) {
-                            val glyphResourceFailure = event in setOf(
-                                "TAB3_GLYPH_RUNTIME_UNAVAILABLE",
-                                "TAB3_GLYPH_RUNTIME_FAILURE",
-                                "TAB3_GLYPH_RUNTIME_CACHE_UNAVAILABLE",
-                                "TAB3_GLYPH_PREWARM_FAILURE",
-                                "TAB3_GLYPH_ACTIVATION_FAILURE",
-                                "TAB3_GLYPH_PREPARATION_FAILURE",
-                                "TAB3_GLYPH_T0_SURFACE_PROOF_FAILURE",
-                            )
-                            when {
-                                event == "TAB3_GLYPH_T0_SURFACE_PROOF_ACCEPTED" -> {
-                                    waterWorldGlyphT0Accepted = true
-                                    waterWorldGlyphRuntimeFailed = false
-                                }
-                                glyphResourceFailure -> {
-                                    waterWorldGlyphRuntimeFailed = true
-                                    waterWorldGlyphT0Accepted = false
-                                    val reason = (payload["errorCode"] as? String)
-                                        ?: (payload["errorMessage"] as? String)
-                                        ?: event
-                                    waterWorldGlyphRuntimeFailureCode = "GLYPH_RESOURCE_UNAVAILABLE:$reason"
-                                    when (diagnosticPlaybackController.currentStage) {
-                                        RecognitionSceneStage.ORB_TO_NAME -> failRecognitionGate(
-                                            RecognitionGateId.GLYPH_PATH,
-                                            waterWorldGlyphRuntimeFailureCode!!,
-                                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
-                                        )
-                                        RecognitionSceneStage.SPECIES_NAME_REVEAL -> failRecognitionGate(
-                                            RecognitionGateId.GLYPH_REVEAL_NAME_STABLE,
-                                            waterWorldGlyphRuntimeFailureCode!!,
-                                            com.yujian.ai.ui.waterlight.core.RecognitionGateFailureKind.SOFT_RESOURCE_UNAVAILABLE,
-                                        )
-                                        else -> Unit
-                                    }
-                                }
-                            }
-                        }
-                        host.onGlyphRuntimeEvent(event, payload)
-                    },
-                )
             }
             CaptureEntryButtonHandoff()
             if (guestRegistrationPromptVisible) {

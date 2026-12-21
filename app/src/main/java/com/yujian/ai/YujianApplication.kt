@@ -69,27 +69,8 @@ class YujianApplication : Application() {
         recognitionPipeline.startPrewarm(applicationScope)
         observePipelineReadiness()
 
-        // Orb/WaterLight/Glyph CPU staging runs on the preloader's bounded daemons;
-        // observe real slot completion instead of assuming object construction is READY.
-        observeWaterWorldCpuReadiness()
-
-        // GPU gates have no EGL context in Application and must be completed by the GL
-        // thread after a real presented frame. Queue them now and bridge the production
-        // GL lifecycle (context generation / loss / recreate) into the registry.
-        listOf(
-            EngineGate.ORB_GPU_READY,
-            EngineGate.WATERLIGHT_GPU_READY,
-            EngineGate.GLYPH_GPU_READY,
-        ).forEach { gate ->
-            engineStartupRegistry.queue(gate, "waiting-for-production-gl-context")
-        }
-        observeWaterWorldGpuReadiness()
-
-        // Orb + WaterLight + Glyph CPU staging runs on the preloader's bounded daemons.
-        beginCpuGate(EngineGate.ORB_CPU_READY, "waterworld-orb-cpu")
-        beginCpuGate(EngineGate.WATERLIGHT_CPU_READY, "waterlight-fixed-cpu")
-        beginCpuGate(EngineGate.GLYPH_CPU_READY, "glyph-cpu-assets")
-        WaterWorldProductionPreloader.startPreload(this)
+        // Fish Scan owns the recognition reveal. Legacy WaterWorld CPU/GPU staging
+        // has no production consumer and must not compete with model prewarming.
 
         engineStartupRegistry.succeed(
             EngineGate.APP_READY,

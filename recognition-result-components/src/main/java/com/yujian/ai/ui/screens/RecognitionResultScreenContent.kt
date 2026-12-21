@@ -51,6 +51,9 @@ data class RecognitionResultScreenContentModel(
     val evidenceExportEnabled: Boolean,
     val evidenceExportStatus: String,
     val evidenceExportError: String?,
+    /** V3.1: image identity + species name used to adopt the published reveal handoff frame. */
+    val heroImageId: String? = null,
+    val heroSpeciesName: String? = null,
 )
 
 data class RecognitionResultScreenContentActions(
@@ -101,6 +104,8 @@ fun RecognitionResultScreenContent(
                     revealFrameState = model.revealFrameState,
                     sharedPhotoGeometryReady = model.sharedPhotoGeometryReady,
                     holdPhotoUntilReady = model.holdPhotoUntilReady,
+                    handoffImageId = model.heroImageId,
+                    handoffSpeciesName = model.heroSpeciesName,
                     onHeroSnapshot = actions.onHeroSnapshot,
                 )
             }

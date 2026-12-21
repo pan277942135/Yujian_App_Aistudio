@@ -239,7 +239,7 @@ class RecognitionFrozenFlowEmulatorTest {
         render(state, FrozenState.RESULT_LOW, "无法确认是什么鱼", "07_result_low.png")
         assertVisible("手动选择鱼种")
         assertVisible("重新拍摄")
-        listOf("长度", "重量", "地点", "编辑鱼获记录").forEach {
+        listOf("长度", "重量", "钓获地点", "编辑鱼获记录").forEach {
             assertFalse(composeRule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
         }
         listOf("还不能确定这是什么鱼", "打开鱼种选择", "其他鱼种（可选）", "补充鱼获信息", "认识完成")
@@ -408,7 +408,7 @@ class RecognitionFrozenFlowEmulatorTest {
         composeRule.onNodeWithText("修改鱼种").assertIsDisplayed()
         composeRule.onNodeWithText("长度").assertIsDisplayed()
         composeRule.onNodeWithText("重量").assertIsDisplayed()
-        composeRule.onNodeWithText("地点").assertIsDisplayed()
+        composeRule.onNodeWithText("钓获地点").assertIsDisplayed()
         composeRule.onNodeWithText("写下这次鱼获的故事").assertIsDisplayed()
         composeRule.onNodeWithText("继续记忆").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("保存本次鱼获").performScrollTo().assertIsDisplayed()

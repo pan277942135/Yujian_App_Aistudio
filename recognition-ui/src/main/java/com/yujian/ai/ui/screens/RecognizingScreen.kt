@@ -103,6 +103,7 @@ import com.yujian.ai.magictouch.runtime.MagicTouchModelSpec
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.identify.RecognitionImageTransform
+import com.yujian.ai.ui.recognition.v3.FishScanRevealScene
 import com.yujian.ai.ui.identify.NormalizedSourceRect
 import com.yujian.ai.ui.identify.DisplayRect
 import com.yujian.ai.ui.identify.RecognitionUiState
@@ -296,32 +297,23 @@ fun RecognizingScreen(
     onVisualGateFallback: ((ProductionRecognitionResult, String) -> Boolean)? = null,
     onProductionGlyphReadinessAccepted: ((RecognitionGlyphReadiness) -> Boolean)? = null,
     onWaterWorldOrbHostUpdate: ((WaterWorldProductionOrbHostState) -> Unit)? = null,
-) = RecognitionProcessingScene(
-    image, onBack, recognize, generateSubject, onFinished, onFailure,
-    phaseOverride, visualClockOverrideMs, motionPolicyOverride = motionPolicyOverride,
-    onSubjectGeometry = onSubjectGeometry,
-    onProcessingPhotoSnapshot = onProcessingPhotoSnapshot,
-    onFishPathSnapshot = onFishPathSnapshot,
-    onOrbOnlyReturnPathSnapshot = onOrbOnlyReturnPathSnapshot,
-    recognitionSessionId = recognitionSessionId,
-    recognitionAttemptId = recognitionAttemptId,
-    recognitionEvidenceRecorder = recognitionEvidenceRecorder,
-    diagnosticPlaybackController = diagnosticPlaybackController,
-    diagnosticDisplayMode = diagnosticDisplayMode,
-    onDiagnosticDisplayModeChange = onDiagnosticDisplayModeChange,
-    onDiagnosticRevealRequested = onDiagnosticRevealRequested,
-    diagnosticReturnRevision = diagnosticReturnRevision,
-    generateSubjectWithConfidence = generateSubjectWithConfidence,
-    recognitionAttemptDeadline = recognitionAttemptDeadline,
-    prepareSubject = prepareSubject,
-    onMagicTouchTiming = onMagicTouchTiming,
-    onPhotoFrameRequested = onPhotoFrameRequested,
-    onPhotoFrameCommitted = onPhotoFrameCommitted,
-    onFinishedAccepted = onFinishedAccepted,
-    onVisualGateFallback = onVisualGateFallback,
-    onProductionGlyphReadinessAccepted = onProductionGlyphReadinessAccepted,
-    onWaterWorldOrbHostUpdate = onWaterWorldOrbHostUpdate,
-)
+    onV3RevealEvidence: (com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence) -> Boolean = { false },
+) {
+    FishScanRevealScene(
+        image = image,
+        onBack = onBack,
+        recognize = recognize,
+        generateSubject = generateSubject,
+        generateSubjectWithConfidence = generateSubjectWithConfidence,
+        prepareSubject = prepareSubject,
+        recognitionSessionId = recognitionSessionId,
+        recognitionAttemptId = recognitionAttemptId,
+        onFinished = { result -> onFinished(result) },
+        onFailure = onFailure,
+        onSubjectGeometry = { resolved -> onSubjectGeometry(resolved, null) },
+        onV3RevealEvidence = onV3RevealEvidence,
+    )
+}
 
 /** Presentation-only shell: it never changes detector, crop, classifier, or result semantics. */
 @Composable

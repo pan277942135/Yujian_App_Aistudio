@@ -832,6 +832,8 @@ fun RecognitionResultScreen(
                 resultPageScrollable = resultPageScrollable,
                 resultContentAlpha = resultContentAlpha,
                 heroBitmap = heroImageBitmap,
+                heroImageId = image?.imageId,
+                heroSpeciesName = prediction?.top1?.speciesName,
                 heroBoundingBox = bbox,
                 heroPrimaryAmbiguous = primaryFishAmbiguous,
                 heroWidthDp = geometry.heroWidthDp,

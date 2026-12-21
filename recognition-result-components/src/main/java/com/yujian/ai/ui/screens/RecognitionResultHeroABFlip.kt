@@ -1,0 +1,210 @@
+package com.yujian.ai.ui.screens
+
+import android.util.Log
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
+import com.yujian.ai.ui.recognition.v3.FishScanEnvironmentPlate
+import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private const val FLIP_TAG = "YujianV3Reveal"
+
+/**
+ * K12: the Result hero is one card with two faces.
+ *
+ *  - A face: the original photo, restored on the same rounded card the reveal landed on;
+ *  - B face: 鱼境珍藏 — the real cutout fish on the lake-glass plate the reveal came from.
+ *
+ * Only the card rotates (90° swaps the texture, 180° lands it), 360ms in total and after the user
+ * taps: it is a browsing gesture, never part of the recognition budget.
+ */
+@Composable
+fun ResultHeroABFace(
+    photo: ImageBitmap,
+    handoff: FishScanResultHandoff.Frame,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // B 面必须来自本次识别锁定的同一水境（V3.2 R2 §05/§09），不是又随机一张、也不是固定一张。
+    val lockedScene = FishRealmRuntime.lastLocked
+    var plate by remember(handoff.handedOffAtMs) { mutableStateOf<ImageBitmap?>(lockedScene?.image) }
+    var showBack by remember(handoff.handedOffAtMs) { mutableStateOf(false) }
+    LaunchedEffect(handoff.handedOffAtMs) {
+        if (plate == null) plate = FishScanEnvironmentPlate.load(context)
+    }
+
+    val rotation by animateFloatAsState(
+        targetValue = if (showBack) 180f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "resultHeroFlip",
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationY = rotation
+                    cameraDistance = 14f * density.density
+                },
+        ) {
+            if (rotation <= 90f) {
+                // A face: the source photo, cover-cropped inside the card.
+                Canvas(Modifier.fillMaxSize()) {
+                    val srcW = photo.width.toFloat()
+                    val srcH = photo.height.toFloat()
+                    if (srcW <= 0f || srcH <= 0f) return@Canvas
+                    val scale = max(size.width / srcW, size.height / srcH)
+                    val dw = (srcW * scale).roundToInt()
+                    val dh = (srcH * scale).roundToInt()
+                    drawImage(
+                        image = photo,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(photo.width, photo.height),
+                        dstOffset = IntOffset(((size.width - dw) / 2f).roundToInt(), ((size.height - dh) / 2f).roundToInt()),
+                        dstSize = IntSize(dw, dh),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
+            } else {
+                // B face: 鱼境珍藏, un-mirrored so the fish reads the right way round.
+                Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val bg = plate
+                        if (bg != null) {
+                            val crop = lockedScene?.takeIf { it.image === bg }?.crop
+                            drawImage(
+                                image = bg,
+                                srcOffset = crop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero,
+                                srcSize = crop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
+                                    ?: IntSize(bg.width, bg.height),
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                            )
+                        } else {
+                            drawRect(Color(0xFF0F3330))
+                        }
+                        val cutW = handoff.cutoutWidthPx.toFloat()
+                        val cutH = handoff.cutoutHeightPx.toFloat()
+                        if (cutW > 0f && cutH > 0f) {
+                            val scale = min(size.width / cutW, size.height / cutH) * 0.80f
+                            val dw = (cutW * scale).roundToInt().coerceAtLeast(1)
+                            val dh = (cutH * scale).roundToInt().coerceAtLeast(1)
+                            drawImage(
+                                image = handoff.cutout,
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(handoff.cutoutWidthPx, handoff.cutoutHeightPx),
+                                dstOffset = IntOffset(
+                                    ((size.width - dw) / 2f).roundToInt(),
+                                    ((size.height - dh) / 2f).roundToInt() - (size.height * 0.03f).roundToInt(),
+                                ),
+                                dstSize = IntSize(dw, dh),
+                                filterQuality = FilterQuality.Medium,
+                            )
+                        }
+                        // A calm inner light so the plate never looks like a flat fill.
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
+                            ),
+                        )
+                    }
+                    Text(
+                        text = "鱼境珍藏",
+                        color = Color(0xFFE4C39B),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, bottom = 10.dp),
+                    )
+                }
+            }
+        }
+
+        // The only control: a small glass flip button in the bottom-right corner of the card.
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = 10.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color(0x33FFFFFF))
+                .border(1.dp, Color(0x88E4C39B), CircleShape)
+                .semantics { contentDescription = "翻看鱼境珍藏" }
+                .clickable {
+                    showBack = !showBack
+                    Log.i(
+                        FLIP_TAG,
+                        "V32_RESULT_FLIP face=${if (showBack) "B" else "A"} " +
+                            "handoffTs=${handoff.handedOffAtMs} species=${handoff.speciesName}",
+                    )
+                },
+        ) {
+            Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                val r = size.minDimension * 0.5f
+                val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = Color(0xFFFFE6BE),
+                    radius = r * 0.92f,
+                    center = c,
+                    style = Stroke(width = r * 0.16f, cap = StrokeCap.Round),
+                )
+                // Two arrows: the card can be turned.
+                drawLine(
+                    color = Color(0xFFFFE6BE),
+                    start = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.30f),
+                    end = androidx.compose.ui.geometry.Offset(c.x + r * 0.5f, c.y - r * 0.30f),
+                    strokeWidth = r * 0.14f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = Color(0xFFFFE6BE),
+                    start = androidx.compose.ui.geometry.Offset(c.x - r * 0.42f, c.y - r * 0.52f),
+                    end = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.28f),
+                    strokeWidth = r * 0.14f,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
