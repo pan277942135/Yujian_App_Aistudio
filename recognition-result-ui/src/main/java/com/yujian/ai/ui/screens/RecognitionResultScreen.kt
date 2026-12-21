@@ -929,7 +929,9 @@ fun RecognitionResultScreen(
                     subjectResult = subjectResult,
                     externalGlyphRuntimeOwnsName = externalGlyphRuntimeOwnsName,
                 ),
-                evidenceExportEnabled = BuildConfig.DEBUG && recognitionEvidenceRecorder != null,
+                evidenceExportEnabled = BuildConfig.DEBUG &&
+                    recognitionEvidenceRecorder != null &&
+                    ResultAcceptanceSwitches.evidenceExportPanelEnabled(context),
                 evidenceExportStatus = evidenceExportStatus,
                 evidenceExportError = evidenceExportError,
             ),

@@ -146,6 +146,9 @@ class RecognitionResultHandoffProductionNavigationTest {
         activeEvidenceDir = evidenceDir
         activeDevice = device
         activeTargetContext = targetContext
+        // B10.7: the evidence export bar is opt-in on ordinary launches; this instrumented flow
+        // intentionally exercises active evidence collection, so enable it via the test seam.
+        com.yujian.ai.ui.screens.ResultAcceptanceSwitches.overrideEvidencePanelForTest = true
         flowStartedNs = SystemClock.elapsedRealtimeNanos()
         checkpointSequence.set(0L)
         lastWatchdogCaptureNs.set(0L)
