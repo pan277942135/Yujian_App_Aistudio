@@ -580,7 +580,7 @@ jobs:
           python3 scripts/ci/package_v21_build_only_apk.py \
             --apk app/build/outputs/apk/release/app-release.apk --variant release \
             --source-sha "$SOURCE_SHA" --output-dir build/v32-qa-delivery \
-            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt2" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           (cd build/v32-qa-delivery && sha256sum -c SHA256SUMS)
 

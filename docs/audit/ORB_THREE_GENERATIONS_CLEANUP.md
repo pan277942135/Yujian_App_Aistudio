@@ -1,6 +1,6 @@
 # Legacy Orb asset cleanup
 
-The production FishScan scene owns the reveal. These assets belonged to the unmounted WaterWorld/Orb host and its demo, staging and glyph loaders. Shared fonts and camera assets remain. Legacy renderer code retirement requires separate verification.
+The production FishScan scene owns the reveal. These assets belonged to the unmounted WaterWorld/Orb host and its demo, staging and glyph loaders. Shared fonts and camera assets remain. Legacy renderer and dedicated tests were removed. Shared water-light utilities remain for their live callers.
 
 | Path | Bytes | SHA256 | Reason |
 |---|---:|---|---|

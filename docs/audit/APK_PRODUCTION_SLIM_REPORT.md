@@ -1,29 +1,23 @@
-# APK production slimming report
+# V3.2 APK production slimming
 
-## Measurement status
+Measured by [CI run 50723610917](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/50723610917) for candidate `59b91851463afa9de5a81268b9d5c7f99f1dfbd9`. Full raw/compressed ZIP byte totals are in [measurement JSON](measurements/v32-apk-size-59b9185.json).
 
-B0 full ABI, B1 ARM64, B2 legacy assets, B3 production deduplication and B4 R8 release require same-source comparable builds. Earlier PR APK measurements are historical and cannot establish the final size. The CI QA release gate writes exact-source bytes, SHA256, ABI/native totals and asset category totals in apk-provenance.json. A complete B0–B4 comparison remains pending until all five builds are measured.
+| Stage | Variant | APK bytes | Saved vs previous Debug | Source SHA | APK SHA256 |
+|---|---|---:|---:|---|---|
+| B0 | debug | 278,291,089 | — | `03c90a37e065fa5341782133cdfbdbdcee9323ca` | `64f0f03ad9582b3465dbd74a8eb075b0b65f5bb17f53e646a684060b5b34c2fc` |
+| B1 | debug | 203,247,748 | 75,043,341 | `03c90a37e065fa5341782133cdfbdbdcee9323ca` | `6c6f929603d6e040328b328517bfb0ab486c4d14c714bc46fbdeacf47287bc00` |
+| B2 | debug | 176,528,325 | 26,719,423 | `173b5861b3f894175ef2ed5e69065ab8c00fea47` | `5cfe3d7693a82d2d9aaeb04e1e10352b5a46ad22b81891f2235cf4c5069d0da1` |
+| B3 | debug | 174,256,876 | 2,271,449 | `59b91851463afa9de5a81268b9d5c7f99f1dfbd9` | `895ad33127cecf47290147bd83679632baed3e2610cf0e8e781fc84858ba4ffb` |
+| B4 | release | 87,297,209 | — | `59b91851463afa9de5a81268b9d5c7f99f1dfbd9` | `64ba748604f6ab5af37011fea95509a59d75620a5867abd514f325fdd99e9af6` |
 
-## Acceptance
+B0 and B1 use the same isolated reconstructed pre-slim source with the latest Aqua Glass layout. B0 includes all ABIs and B1 selects ARM64. B2 restores eight deduplicated packaged files in a temporary candidate snapshot. B3 is the exact candidate Debug. B4 is the exact candidate QA Release with R8 and resource shrinking. B4 is reported separately from Debug. Snapshot commits exist only in CI. Signing keys can differ between runs, so the APK SHA identifies each individual build.
 
-The 100 MB goal is observational. Required model and runtime capabilities must remain. Runtime/device tests are intentionally excluded. SIX_SECOND_DEVICE_VALIDATION_PENDING.
+The measured ARM64 Debug is 174.26 MB and the QA Release is 87.30 MB (decimal). The Debug 150 MB target was not reached. Production models, native inference runtimes and frozen assets remain. No model was requantized and no production capability was removed to meet a size target.
 
-## Reproducible B0–B4 measurement
+## Resolved dependencies
 
-The V3.2 APK size benchmark workflow runs five actual builds on an explicitly marked
-Integration push. B0/B1 share the same isolated reconstructed source (pre-slim
-merge plus the latest Aqua Glass layout update). B2 restores only the eight
-deduplicated packaged files in an isolated snapshot of the candidate. B3 and
-B4 use the exact candidate source. The workflow records the candidate SHA,
-actual snapshot commit and tree, APK SHA256, ZIP raw/compressed category sizes,
-ABI totals and bytes. B0–B3 are Debug comparisons. B4 is a separate signed QA
-Release with R8 and resource shrinking. Snapshot commits exist only on the
-temporary CI runner and never enter production history.
+The [benchmark artifacts](https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/50723610917#artifacts) include the release runtime dependency tree and dependency insight for CameraX video, extended icons, ONNX Runtime, TensorFlow Lite and MediaPipe. CameraX video supports fish-memory capture. Extended icons are used by authentication and record screens. The inference runtimes have production callers. Release rules retain native entry points and the reflective MagicTouch engine; optional unused MediaPipe APIs are scoped in the R8 rules.
 
-The benchmark also uploads the resolved Release dependency tree and dependency
-insight for CameraX video, extended icons, ONNX Runtime, TensorFlow Lite and
-MediaPipe. CameraX video supports fish-memory capture, extended icons are used
-by authentication and record screens, and the three inference runtimes have
-production callers. Removing any of these requires replacing their capabilities.
-The CI summary artifact supplies measured values and identifies its exact
-candidate. The 100 MB target remains observational.
+## Verification boundary
+
+The final Main build has its own exact-SHA APK content audit and signing identity. Device rendering, Huawei ARM64 end-to-end timing and visual acceptance remain pending. SIX_SECOND_DEVICE_VALIDATION_PENDING.

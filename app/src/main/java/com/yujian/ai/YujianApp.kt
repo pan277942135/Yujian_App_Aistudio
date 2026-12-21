@@ -1290,13 +1290,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val sessionId = recognitionSessionId ?: return false
         val key = RecognitionRevealKey(sessionId, attemptId)
         val saved = revealSessionStore.snapshot?.takeIf { it.matches(key) } ?: return false
+        // FishScan owns visual completion. Legacy callbacks cannot navigate early.
+        if (saved.v3RevealEvidence == null) return false
         val result = saved.productionResult?.takeIf { it.ready }
         if (!RecognitionResultNavigationReadiness.canNavigate(
                 classifierReady = result != null,
                 identityCurrent = saved.image?.let { it.imageId.isNotBlank() && it.photoSha256.isNotBlank() } == true,
                 decision = saved.revealDecision,
                 fishPathBound = saved.fishPathSnapshot != null,
-                orbOnlyPathReady = saved.orbOnlyReturnPathSnapshot?.isValid() == true,
+                orbOnlyPathReady = false,
             )
         ) {
             Log.i(
@@ -1479,16 +1481,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     "top1" to result.prediction?.top1?.toString()), result.failureCause)
         }
         if (result.ready) {
-            if (diagnosticPlaybackController.isFailed() &&
-                diagnosticDisplayMode != RecognitionProgressDisplayMode.STEP_DIAGNOSTIC
-            ) {
-                deliverVisualGateStaticFallback(
-                    result = result,
-                    attemptId = attemptId,
-                    failureCode = diagnosticPlaybackController.lastGateFailureCode() ?: "VISUAL_GATE_FAILED",
-                )
-                return
-            }
             val handoff = completeRecognitionAttempt(result, attemptId)
             if (handoff == null || !RecognitionRevealDecisionGate.isNavigable(
                     handoff.revealDecision ?: RecognitionRevealDecisionState.WAITING_BOTH,
@@ -2047,36 +2039,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 activeRecognitionAttemptId == attemptId && sessionImage != null &&
                                 (geometry == null || sessionImage?.imageId == geometry.imageId)
                             ) {
-                                if (resolvedSubject.status != SubjectStatus.PROCESSING) {
-                                    if (resolvedSubject.status != SubjectStatus.READY) {
-                                        armRecognitionGate(RecognitionGateId.MASK_CONTOUR_PSTAR)
-                                        satisfyRecognitionGate(
-                                            RecognitionGateId.MASK_CONTOUR_PSTAR,
-                                            sourceEventId = "MASK_TERMINAL:${resolvedSubject.status.name}",
-                                            stageId = diagnosticPlaybackController.currentStage.name,
-                                            kfId = "KF10",
-                                            contentHash = resolvedSubject.maskSha256.takeIf(String::isNotBlank),
-                                            resultStatus = "DEGRADED_ACCEPTED",
-                                        )
-                                    } else if (diagnosticPlaybackController.currentStage.ordinal >=
-                                        RecognitionSceneStage.PATH_TO_FISH.ordinal
-                                    ) {
-                                        // P* binding in RecognizingScreen only runs once PATH_TO_FISH is active;
-                                        // arming earlier causes MASK_CONTOUR_PSTAR_TIMEOUT during ORB_RELEASE/PERIMETER_ARRIVAL.
-                                        armRecognitionGate(RecognitionGateId.MASK_CONTOUR_PSTAR)
-                                    }
-                                }
+                                val key = RecognitionRevealKey(sessionId, attemptId)
+                                val priorGeometry = revealSessionStore.snapshot?.takeIf { it.matches(key) }?.subjectGeometry
                                 subjectResult = resolvedSubject
-                                revealSessionStore.updateSubject(
-                                    RecognitionRevealKey(sessionId, attemptId),
-                                    resolvedSubject,
-                                    geometry,
-                                )
-                                recordFishPathSessionStoreBinding(
-                                    "SUBJECT_GEOMETRY",
-                                    RecognitionRevealKey(sessionId, attemptId),
-                                )
-                                scope.launch { retryReadyRecognitionHandoff(attemptId) }
+                                revealSessionStore.updateSubject(key, resolvedSubject, geometry ?: priorGeometry)
                             }
                         },
                         recognitionSessionId = recognitionSessionId,

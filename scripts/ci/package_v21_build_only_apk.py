@@ -40,7 +40,9 @@ def load_contract(path: Path = CONTRACT_PATH) -> dict:
 
 
 def run(command: list[str]) -> str:
-    completed = subprocess.run(command, check=True, capture_output=True, text=True)
+    completed = subprocess.run(command, capture_output=True, text=True)
+    if completed.returncode:
+        raise RuntimeError(f"{command[0]} failed ({completed.returncode}): {completed.stderr.strip()}")
     return completed.stdout + completed.stderr
 
 
