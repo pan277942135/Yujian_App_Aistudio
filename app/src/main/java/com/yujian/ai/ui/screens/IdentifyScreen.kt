@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.recognition.v3.GalleryLight
+import com.yujian.ai.ui.recognition.v3.GalleryCrystal
+import com.yujian.ai.ui.recognition.v3.PreloadCrystal
+import androidx.compose.ui.graphics.graphicsLayer
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.designsystem.components.CaptureButtonOptics
@@ -215,6 +219,7 @@ fun IdentifyScreen(
     var shutterClickElapsed by remember { mutableStateOf<Long?>(null) }
     var hintHeightPx by remember { mutableStateOf(0f) }
     var headerBottomPx by remember { mutableStateOf(0f) }
+    var exiting by remember(captureResetToken) { mutableStateOf(false) }
     val captureHandoffActive = CaptureNavigationTransition.active.value && !autoOpenGallery
     var captureTarget by remember { mutableStateOf(Offset.Unspecified) }
     var shutterDiameterPx by remember { mutableStateOf(0f) }
@@ -222,9 +227,10 @@ fun IdentifyScreen(
     var captureRootPositionReady by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         CaptureNavigationTransition.log("CAMERA_PREPARING", "camera_entry_ms=${android.os.SystemClock.uptimeMillis()}")
-        onDispose { CaptureNavigationTransition.finish() }
+        onDispose { if (!CaptureNavigationTransition.reversing) CaptureNavigationTransition.finish() }
     }
     val previewAlpha by animateFloatAsState(if (previewStreaming) 1f else 0f, tween(150), label = "camera-first-frame")
+    LaunchedEffect(hasCameraPermission) { CaptureNavigationTransition.log("PERMISSION", "granted=$hasCameraPermission") }
     LaunchedEffect(previewAlpha) {
         if (previewAlpha >= .999f && previewStreaming) CaptureNavigationTransition.log("CAMERA_READY", "first_frame_visible_ms=${android.os.SystemClock.uptimeMillis()} zoom_ratio=$zoomRatio")
     }
@@ -232,17 +238,21 @@ fun IdentifyScreen(
         mutableStateOf(autoOpenGallery)
     }
     var captureState by remember { mutableStateOf(RecognitionCameraCaptureState.INITIALIZING) }
+    fun exitCamera() {
+        if (exiting || galleryBusy || captureState == RecognitionCameraCaptureState.CAPTURING) return
+        exiting = true
+        onBack()
+    }
     var cameraRetry by remember { mutableStateOf(0) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var previewBounds by remember { mutableStateOf(IntSize.Zero) }
     var previewWindowBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var frozenPreview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(captureState) {
-        if (captureState != RecognitionCameraCaptureState.CAPTURING) frozenPreview = null
-    }
+
     var torchEnabled by remember { mutableStateOf(false) }
     // This local handoff is set before navigation, so CameraX and its controls
     // cannot share a frame with the Recognition processing scene.
+    var stillBlend by remember(captureResetToken) { mutableStateOf(0f) }
     var handoffImage by remember { mutableStateOf<SelectedImage?>(null) }
 
     val cameraController = remember(context) {
@@ -426,14 +436,18 @@ fun IdentifyScreen(
         }
     }
 
+    PreloadCrystal()
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         galleryAutoOpenPending = false
         if (uri == null) {
+            GalleryLight.abandon()
             galleryBusy = false
             return@rememberLauncherForActivityResult
         }
+        GalleryLight.returned(lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+        galleryBusy = true
         scope.launch {
             error = null
             runCatching {
@@ -442,6 +456,7 @@ fun IdentifyScreen(
                 // Commit the new normalized bitmap before navigation. The
                 // camera/previous selection must never leak into the first
                 // Recognition frame.
+                GalleryLight.bind(selected.imageId)
                 handoffImage = selected
                 onImageReady(selected)
             }.onFailure {
@@ -452,7 +467,9 @@ fun IdentifyScreen(
     }
 
     fun openGallery() {
-        if (!galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
+        CaptureNavigationTransition.pressedAt = null
+        if (!galleryBusy && (!captureHandoffActive || autoOpenGallery) && captureState != RecognitionCameraCaptureState.CAPTURING) {
+            GalleryLight.launch()
             galleryBusy = true
             error = null
             runCatching {
@@ -504,6 +521,7 @@ fun IdentifyScreen(
             measuredPreview.left, measuredPreview.top, measuredPreview.right, measuredPreview.bottom,
             captureTarget.x, captureTarget.y, shutterDiameterPx,
         )
+        stillBlend = 0f
         frozenPreview = previewView?.bitmap
         captureState = capturingState
         error = null
@@ -611,6 +629,13 @@ fun IdentifyScreen(
                                     )
                                     val presentedImage = details.selectedImage.copy(capturePresentation = presentation)
                                     handoffImage = presentedImage
+                                    if (frozenPreview != null) {
+                                        val start = android.os.SystemClock.uptimeMillis()
+                                        while (android.os.SystemClock.uptimeMillis()-start < 190L) {
+                                            withFrameNanos { }
+                                            stillBlend = CaptureNavigationTransition.ease(android.os.SystemClock.uptimeMillis()-start,0,190)
+                                        }
+                                    }
                                     logCapture(requestId, "capture_presentation", "preview=$measuredPreview shutter=$captureTarget image=${presentedImage.imageId} sha256=${presentedImage.photoSha256}")
                                     runCatching { onImageReady(presentedImage) }
                                         .onSuccess {
@@ -722,6 +747,7 @@ fun IdentifyScreen(
         // Re-entering Capture after a result must restore a live camera preview,
         // never the last photo that was handed to Processing.
         handoffImage = null
+        frozenPreview = null
         galleryBusy = false
         error = null
         galleryAutoOpenPending = autoOpenGallery
@@ -735,11 +761,12 @@ fun IdentifyScreen(
         }
     }
 
+    BackHandler(enabled = !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) { exitCamera() }
     BackHandler(enabled = captureState == RecognitionCameraCaptureState.CAPTURING) {
         // Keep the bound CameraX surface alive until the request has a terminal result.
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (exiting && !CaptureNavigationTransition.active.value) 0f else CaptureNavigationTransition.cameraAlpha() }.onGloballyPositioned {
         captureRootOrigin = it.boundsInWindow().topLeft
         captureRootPositionReady = true
     }) {
@@ -749,6 +776,8 @@ fun IdentifyScreen(
         val shutterDiameter = if (hasHomeCenter) CaptureNavigationTransition.homeDiameterDp.dp
             else CaptureVisualTokens.buttonDiameter(maxWidth.value).dp
         val cameraDensity = LocalDensity.current
+        val viewportWidth = with(cameraDensity) { maxWidth.toPx() }
+        val viewportHeight = with(cameraDensity) { maxHeight.toPx() }
         val fontScale = cameraDensity.fontScale
         val panelContentHeight = if (maxHeight < 560.dp) 150.dp else 166.dp
         val defaultControlBottom = safeInsets.calculateBottomPadding() + (panelContentHeight - shutterDiameter) / 2f
@@ -759,19 +788,18 @@ fun IdentifyScreen(
         } else defaultControlBottom
         val panelControlBottom = if (hasHomeAnchor && anchoredControlBottom > 0.dp) anchoredControlBottom else defaultControlBottom
         val basePanelHeight = panelContentHeight + safeInsets.calculateBottomPadding()
-        val panelHeight = maxOf(basePanelHeight, panelControlBottom + shutterDiameter + 24.dp)
+        val unit = minOf(maxWidth.value / 420f, maxHeight.value / 935f)
+        val panelHeight = maxOf(panelControlBottom + shutterDiameter + 8.dp, (215f * unit).dp)
         val cameraAreaHeight = maxHeight - panelHeight
         val headerGap = if (maxHeight < 640.dp) 4.dp else 15.dp
         val headerBottom = if (headerBottomPx > 0f) with(cameraDensity) { headerBottomPx.toDp() }
             else safeInsets.calculateTopPadding() + 8.dp + (48f * fontScale).dp + headerGap
         val hintHeight = if (hintHeightPx > 0f) with(cameraDensity) { hintHeightPx.toDp() } else (18f * fontScale).dp
-        val zoomBottomOffset = captureZoomEntryBottomOffset(hintHeight.value).dp
-        val framingBottom = cameraAreaHeight - zoomBottomOffset - 44.dp
-        val guideSpace = (framingBottom - headerBottom).coerceAtLeast(8.dp)
-        val guideHeight = (guideSpace * .84f).coerceAtMost(maxWidth * CaptureVisualTokens.GuideWidthFraction * CaptureVisualTokens.GuideHeightToWidth)
-        val guideTop = headerBottom + (guideSpace - guideHeight) / 2f
-        val cameraInk = Color(0xFF19565B)
-        val secondaryInk = Color(0xFF627E7E)
+        val zoomBottomOffset = (53f * unit).dp
+        val guideTop = maxOf((203f * unit).dp, headerBottom)
+        val guideHeight = minOf((337f * unit).dp, cameraAreaHeight - zoomBottomOffset - 48.dp - guideTop).coerceAtLeast(1.dp)
+        val cameraInk = Color.White
+        val secondaryInk = Color.White
         val layoutDirection = LocalLayoutDirection.current
         val captureControlsPlacement = remember(maxWidth, safeInsets, layoutDirection) {
             RecognitionCameraControlsGeometry.resolve(
@@ -785,33 +813,10 @@ fun IdentifyScreen(
         val displayedPhoto = handoffImage
         if (displayedPhoto != null) {
             val isCameraPhoto = displayedPhoto.source.contains("camera", ignoreCase = true)
-            BoxWithConstraints(if (isCameraPhoto) Modifier.fillMaxWidth().height(cameraAreaHeight) else Modifier.fillMaxSize()) {
-                val density = LocalDensity.current
-                val transform = remember(displayedPhoto.imageId, maxWidth, maxHeight, density) {
-                    if (isCameraPhoto) {
-                    calculateRecognitionImageTransform(
-                        containerWidth = with(density) { maxWidth.toPx() },
-                        containerHeight = with(density) { maxHeight.toPx() },
-                        imageWidth = displayedPhoto.bitmap.width,
-                        imageHeight = displayedPhoto.bitmap.height,
-                        contentScaleMode = RecognitionContentScaleMode.CROP,
-                    )
-                    } else {
-                        com.yujian.ai.ui.recognition.planRecognitionPhotoFlow(
-                            displayedPhoto.bitmap.width, displayedPhoto.bitmap.height,
-                            with(density) { maxWidth.toPx() }, with(density) { maxHeight.toPx() }, density.density,
-                            with(density) { safeInsets.calculateLeftPadding(layoutDirection).toPx() },
-                            with(density) { safeInsets.calculateTopPadding().toPx() },
-                            with(density) { safeInsets.calculateRightPadding(layoutDirection).toPx() },
-                            with(density) { safeInsets.calculateBottomPadding().toPx() }, false,
-                        ).startTransform
-                    }
-                }
-                RecognitionSourcePhoto(
-                    bitmap = displayedPhoto.bitmap.asImageBitmap(),
-                    transform = transform,
-                    contentDescription = "刚拍下的鱼获",
-                )
+            com.yujian.ai.ui.recognition.v3.UprightStill(displayedPhoto.bitmap,isCameraPhoto,displayedPhoto.imageId)
+            if (isCameraPhoto && stillBlend < 1f) frozenPreview?.let {
+                Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().height(cameraAreaHeight).alpha(1f-stillBlend),
+                    contentScale=ContentScale.Crop)
             }
         } else if (galleryBusy) {
             // Keep the shared frosted base visible while the new gallery image is normalized.
@@ -825,7 +830,8 @@ fun IdentifyScreen(
                     }.also { previewView = it }
                 },
                 modifier = Modifier.fillMaxWidth().height(cameraAreaHeight)
-                    .onGloballyPositioned { previewBounds = it.size; previewWindowBounds = it.boundsInWindow() }
+                    .onGloballyPositioned { if (previewBounds != it.size) CaptureNavigationTransition.log("PREVIEW_ATTACHED", "size=${it.size}")
+                        previewBounds = it.size; previewWindowBounds = it.boundsInWindow() }
                     .alpha(previewAlpha),
                 update = {
                     previewView = it
@@ -835,14 +841,11 @@ fun IdentifyScreen(
         }
 
 
-        if (handoffImage == null && captureState == RecognitionCameraCaptureState.CAPTURING) {
+        if (captureState == RecognitionCameraCaptureState.CAPTURING && handoffImage == null) {
             frozenPreview?.let { frozen ->
                 Image(frozen.asImageBitmap(), "拍摄定格", contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(cameraAreaHeight))
             }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(panelHeight)
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xE0D7EFEB), Color(0xD1A1D6D2)))))
             if (captureTarget.x.isFinite()) {
                 val density = context.resources.displayMetrics.density
                 val shutterSize = shutterDiameter.value * density
@@ -859,7 +862,10 @@ fun IdentifyScreen(
                     Image(
                         painterResource(YuJianCaptureButtonAssets.HOME_IDLE),
                         contentDescription = null,
-                        modifier = Modifier.size(shutterDiameter),
+                        modifier = Modifier.size(shutterDiameter).graphicsLayer {
+                            scaleX = CaptureNavigationTransition.pressScale(shutterClickElapsed ?: 240L)
+                            scaleY = scaleX
+                        },
                     )
                     shutterClickElapsed?.let { elapsed ->
                         CaptureButtonOptics(
@@ -875,8 +881,10 @@ fun IdentifyScreen(
         }
 
         if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
+            Box(Modifier.fillMaxWidth().height((185f * unit).dp)
+                .background(Brush.verticalGradient(listOf(Color(0x85002328), Color.Transparent))))
             IconButton(
-                onClick = onBack,
+                onClick = ::exitCamera,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(top = safeInsets.calculateTopPadding(), start = 12.dp),
@@ -888,18 +896,18 @@ fun IdentifyScreen(
                 )
             }
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = safeInsets.calculateTopPadding() + 8.dp)
+                Modifier.align(Alignment.TopCenter).padding(top = maxOf(safeInsets.calculateTopPadding(), (71f * unit - 14f).dp))
                     .onGloballyPositioned { headerBottomPx = it.boundsInWindow().bottom - captureRootOrigin.y },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("拍照识鱼", color = cameraInk, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(headerGap))
+                Spacer(Modifier.height((47f * unit - 24f).coerceAtLeast(4f).dp))
                 Text("请将整条鱼放在取景框中央", color = secondaryInk, fontSize = 14.sp, lineHeight = 20.sp)
             }
-            Canvas(Modifier.align(Alignment.TopCenter).offset(y = guideTop).fillMaxWidth(CaptureVisualTokens.GuideWidthFraction).height(guideHeight).testTag("capture-composition-guide")) {
+            Canvas(Modifier.align(Alignment.TopCenter).offset(y = guideTop).fillMaxWidth(394f / 420f).height(guideHeight).testTag("capture-composition-guide")) {
                 val line = Path()
                 val x = size.width; val y = size.height
-                val arm = minOf(50.dp.toPx(), size.height / 3f); val radius = minOf(12.dp.toPx(), arm / 2f)
+                val arm = minOf((46 * unit).dp.toPx(), size.height / 3f); val radius = minOf((18 * unit).dp.toPx(), arm / 2f)
                 line.moveTo(arm, 0f); line.lineTo(radius, 0f)
                 line.quadraticTo(0f, 0f, 0f, radius); line.lineTo(0f, arm)
                 line.moveTo(x - arm, 0f); line.lineTo(x - radius, 0f)
@@ -909,7 +917,7 @@ fun IdentifyScreen(
                 line.moveTo(x, y - arm); line.lineTo(x, y - radius)
                 line.quadraticTo(x, y, x - radius, y); line.lineTo(x - arm, y)
                 drawPath(line, Color(0xFFD8B36A).copy(alpha = .13f), style = Stroke(10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                drawPath(line, Color.White.copy(alpha = .95f), style = Stroke(1.9.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawPath(line, Color.White.copy(alpha = .95f), style = Stroke((4 * unit).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
             }
             CaptureZoomDial(
                 current = zoomRatio, minimum = minZoomRatio, maximum = maxZoomRatio,
@@ -921,14 +929,6 @@ fun IdentifyScreen(
                     CaptureNavigationTransition.log("ZOOM_REQUEST", "zoom_ratio=$ratio")
                 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = panelHeight + zoomBottomOffset),
-            )
-            Text(
-                "可双指缩放，尽量拍清鱼头、鱼尾与鱼身轮廓",
-                color = secondaryInk, fontSize = 12.sp, lineHeight = 18.sp,
-                onTextLayout = { hintHeightPx = it.size.height.toFloat() },
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp, bottom = panelHeight + 16.dp),
             )
         }
 
@@ -963,13 +963,6 @@ fun IdentifyScreen(
         }
 
         if (handoffImage == null && captureState != RecognitionCameraCaptureState.CAPTURING) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .height(panelHeight)
-                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xE0D7EFEB), Color(0xD1A1D6D2))))
-                    .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)),
-            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1036,7 +1029,7 @@ fun IdentifyScreen(
 
         // V24-01 §3: Keep the shared crystal shutter mounted at the exact optical center & diameter
         // across gallery selection and photo handoff (never hides, shrinks, or swaps buttons).
-        if (captureState != RecognitionCameraCaptureState.CAPTURING) {
+        if (captureState != RecognitionCameraCaptureState.CAPTURING || handoffImage != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1062,17 +1055,18 @@ fun IdentifyScreen(
                     .alpha(if (captureHandoffActive) 0f else 1f),
                 contentAlignment = Alignment.Center,
             ) {
-                YuJianCaptureButton(
+                if (galleryBusy || handoffImage?.source == "gallery") {
+                    GalleryCrystal(viewportWidth, viewportHeight,
+                        captureTarget.x-captureRootOrigin.x,captureTarget.y-captureRootOrigin.y)
+                } else YuJianCaptureButton(
                     onClick = {
                         if (shutterClickElapsed == null) scope.launch {
                             val pressedAt = android.os.SystemClock.uptimeMillis()
                             try {
-                                do {
-                                    shutterClickElapsed = android.os.SystemClock.uptimeMillis() - pressedAt
-                                    withFrameNanos { }
-                                } while (android.os.SystemClock.uptimeMillis() - pressedAt < 80L)
+                                CaptureNavigationTransition.pressedAt = pressedAt
+                                shutterClickElapsed = 0L
                                 capture()
-                                while (android.os.SystemClock.uptimeMillis() - pressedAt < CaptureVisualTokens.ClickRippleDurationMs) {
+                                while (android.os.SystemClock.uptimeMillis() - pressedAt < 240L) {
                                     shutterClickElapsed = android.os.SystemClock.uptimeMillis() - pressedAt
                                     withFrameNanos { }
                                 }

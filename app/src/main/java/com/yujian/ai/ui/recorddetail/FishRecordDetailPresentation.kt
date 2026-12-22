@@ -47,7 +47,9 @@ object FishRecordDetailPresentation {
     fun story(record: RemoteCatch): String? = sanitizeOptionalText(record.story)
 
     fun capturedAt(record: RemoteCatch): String? =
-        PresentationSanitizer.formatDetailTimestamp(record.capturedAt, record.createdAt)
+        PresentationSanitizer.resolveTimestamp(record.capturedAt, record.createdAt).date?.let {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(it)
+        }
 
     fun heroMetaLine(record: RemoteCatch): String? =
         listOfNotNull(measurement(record), location(record))
@@ -61,7 +63,7 @@ object FishRecordDetailPresentation {
         fromHome: Boolean = false,
     ): Boolean = !fromHome && status == BsideStatus.READY && hasAsset && !firstRevealDone
 
-    private fun formatNumber(value: Float): String = "%.2f".format(Locale.US, value)
+    private fun formatNumber(value: Float): String = "%.3f".format(Locale.US, value)
         .trimEnd('0')
         .trimEnd('.')
 }

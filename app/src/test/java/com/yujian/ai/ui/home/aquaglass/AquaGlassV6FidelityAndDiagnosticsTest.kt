@@ -333,8 +333,9 @@ class AquaGlassV6FidelityAndDiagnosticsTest {
 
     @Test
     fun `v3_2 timestamp, metric formatting, 4-state panel modes, and no-calendar contract hold`() {
-        assertEquals("12月12日  16:28", formatHomeCardTimestamp("2025-12-12T16:28:00+08:00", null))
-        assertEquals("12月12日", formatHomeCardTimestamp("2025-12-12", null))
+        val prefix = if (java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) == 2025) "" else "2025年"
+        assertEquals(prefix + "12月12日  16:28", formatHomeCardTimestamp("2025-12-12T16:28:00+08:00", null))
+        assertEquals(prefix + "12月12日", formatHomeCardTimestamp("2025-12-12", null))
         assertEquals("时间未知", formatHomeCardTimestamp(null, null))
         assertEquals("时间未知", formatHomeCardTimestamp("invalid", " "))
 

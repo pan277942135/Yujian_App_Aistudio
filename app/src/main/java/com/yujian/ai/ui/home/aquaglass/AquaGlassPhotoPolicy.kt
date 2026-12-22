@@ -197,6 +197,7 @@ internal fun decideAquaGlassPhoto(
     coverageThreshold: Float = AquaGlassReference.COVERAGE_FILL_THRESHOLD,
     subjectRetentionThreshold: Float = AquaGlassReference.SUBJECT_RETENTION_THRESHOLD,
     panelOcclusionLimit: Float = AquaGlassReference.PANEL_OCCLUSION_LIMIT,
+    separatePhotoSlot: Boolean = false,
 ): AquaGlassPhotoDecision {
     if (cardWidthDp <= 0f || cardHeightDp <= 0f || sourceWidthPx <= 0 || sourceHeightPx <= 0) {
         return AquaGlassPhotoDecision(
@@ -223,7 +224,7 @@ internal fun decideAquaGlassPhoto(
     }
     val cardCornerRadius = cardWidthDp * AquaGlassReference.HERO_CORNER_RADIUS_PX /
         AquaGlassReference.HERO_W_PX
-    val coverageCard = roundedCardCoverage(
+    val coverageCard = if (separatePhotoSlot) mediaFit else roundedCardCoverage(
         photoWidthDp = fitPhotoWidth,
         photoHeightDp = fitPhotoHeight,
         cardWidthDp = cardWidthDp,
@@ -282,7 +283,7 @@ internal fun decideAquaGlassPhoto(
     // truncated after the veto). On every non-fill path the crop resets to the complete
     // EXIF-oriented source, then the maximum-safe solver translates and scales the full image.
     val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
-    val candidate = if (!fillAccepted && hasTrustedSubject) {
+    val candidate = if (!separatePhotoSlot && !fillAccepted && hasTrustedSubject) {
         aquaGlassMaximumSafePlacement(
             sourceWidthPx, sourceHeightPx, photoInsetDp, photoInsetDp,
             mediaW, mediaH, plan.orientedBoundingBox, panelRectCardDp,

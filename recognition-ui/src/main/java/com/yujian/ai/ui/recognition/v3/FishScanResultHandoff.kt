@@ -35,6 +35,13 @@ object FishScanResultHandoff {
         /** V2.2: immutable side-channel contour + sealed two-loop draw receipt. */
         val visualSnapshot: FishVisualGeometrySnapshot? = null,
         val exifOrientation: Int = 1,
+        val session: String? = null,
+        val photoSha: String? = null,
+        val version: Long = 0L,
+        val ink: ImageBitmap? = null,
+        val soft: ImageBitmap? = null,
+        val realm: ImageBitmap? = null,
+        val captureTime: Long = 0L,
     )
 
     private const val MAX_ATTEMPT_FRAMES = 4
@@ -66,6 +73,11 @@ object FishScanResultHandoff {
         return synchronized(framesByAttempt) { framesByAttempt[attemptId] }
             ?: frame?.takeIf { it.attemptId == attemptId }
     }
+
+    fun claim(session: String, attempt: String, image: String, sha: String, version: Long) =
+        peekForAttempt(attempt)?.takeIf {
+            it.session == session && it.imageId == image && it.photoSha == sha && it.version == version
+        }
 
     /** Only a still-fresh presentation is adopted; a replayed or stale frame falls back to photo. */
     fun adopt(imageId: String, speciesName: String, nowMs: Long, maxAgeMs: Long = 12_000L): Frame? {

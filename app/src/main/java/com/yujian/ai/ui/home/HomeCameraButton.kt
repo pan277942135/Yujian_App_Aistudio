@@ -118,7 +118,7 @@ internal fun HomeCameraButton(
     }
     BackHandler(enabled = transitionActive && !CaptureNavigationTransition.entering.value) {
         activationJob[0]?.cancel()
-        CaptureNavigationTransition.finish()
+        CaptureNavigationTransition.reverse()
     }
     val active = emptyHomeMotionActive(
         running = motionState.running,

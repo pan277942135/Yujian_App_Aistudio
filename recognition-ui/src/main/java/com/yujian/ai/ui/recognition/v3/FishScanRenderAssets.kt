@@ -56,6 +56,7 @@ class FishScanRenderAssets(
     val grains: List<FishGrain>,
     val maskCoverage: Float,
     val prepareMs: Long,
+    val edgeCut: Boolean = false,
 ) {
     val aspect: Float get() = photoWidth.toFloat() / photoHeight.toFloat()
 }
@@ -84,13 +85,25 @@ object FishScanRenderAssetFactory {
         val right = ((bounds.right + 0.004f) * photoW).toInt().coerceIn(left + 1, photoW)
         val bottom = ((bounds.bottom + 0.004f) * photoH).toInt().coerceIn(top + 1, photoH)
 
+        if (roi != Rect(0f, 0f, 1f, 1f) || !contour.isComplete()) return null
         val mask = maskPng?.let { bytes ->
+            if (bytes.size < 24 || !bytes.copyOfRange(0, 8).contentEquals(
+                    byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))) return null
+            val header = java.nio.ByteBuffer.wrap(bytes)
+            if (header.getInt(16) != contour.maskGridWidth || header.getInt(20) != contour.maskGridHeight ||
+                contour.maskGridWidth.toLong() * contour.maskGridHeight > 16_777_216L) return null
             runCatching {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                     inScaled = false
                 })
             }.getOrNull()
+        } ?: return null
+        val pixels = IntArray(mask.width * mask.height)
+        mask.getPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
+        if (!mask.hasAlpha() || !MaskGuard.accepts(pixels, mask.width, mask.height, bounds)) {
+            mask.recycle()
+            return null
         }
 
         val cutW = right - left
@@ -106,7 +119,7 @@ object FishScanRenderAssetFactory {
                 android.graphics.Rect(0, 0, cutW, cutH),
                 Paint(Paint.FILTER_BITMAP_FLAG),
             )
-            if (mask != null) {
+            run {
                 val sx = mask.width.toFloat() / photoW
                 val sy = mask.height.toFloat() / photoH
                 val maskRect = android.graphics.Rect(
@@ -124,13 +137,13 @@ object FishScanRenderAssetFactory {
                 despillMaskBorderPixels(cutPixels, cutW, cutH)
                 cutout.setPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
             }
-            if (mask != null) {
+            run {
                 val m = measureMask(mask, bounds, photoW, photoH)
                 centroid = m.first
                 coverage = m.second
             }
         } finally {
-            mask?.recycle()
+            mask.recycle()
         }
 
         val soft = downscale(photo, maxCacheDim)
@@ -153,6 +166,7 @@ object FishScanRenderAssetFactory {
             grains = grains,
             maskCoverage = coverage,
             prepareMs = elapsed,
+            edgeCut = MaskGuard.cutAcrossEdge(pixels,contour.maskGridWidth,contour.maskGridHeight,bounds),
         )
     }
 

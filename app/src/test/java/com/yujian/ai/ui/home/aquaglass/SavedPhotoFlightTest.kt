@@ -1,0 +1,31 @@
+package com.yujian.ai.ui.home.aquaglass
+
+import androidx.compose.ui.geometry.Rect
+import org.junit.Assert.*
+import org.junit.Test
+
+class SavedPhotoFlightTest {
+    @Test fun onlyCurrentCenteredRecordCanTakeOwnership() {
+        val key = SaveDestinationKey("token","guest","one","v1",true)
+        for (wrong in listOf(key.copy(token="old"),key.copy(owner="other"),key.copy(record="two"),
+            key.copy(version="v2"),key.copy(home=false))) assertFalse(key.accepts(wrong,true))
+        assertFalse(key.accepts(key,false))
+        assertTrue(key.accepts(key,true))
+        val detail = key.copy(home=false)
+        assertTrue(detail.accepts(detail,false))
+    }
+
+    @Test fun flightInterpolatesInnerAndOuterGeometry() {
+        val a = PhotoEndpoint.fit(Rect(28f,94f,392f,369f),.6f,24f)
+        val b = PhotoEndpoint.fit(Rect(48f,218f,318f,546f),.6f,22f).copy(bottom=0f)
+        assertEquals(a,a.toward(b,SaveMotion.position(0f)))
+        assertEquals(b,a.toward(b,SaveMotion.position(1f)))
+        for (i in 0..320) {
+            val at = i/320f
+            val pose = a.toward(b,SaveMotion.position(at))
+            assertEquals(.6f,pose.image.width/pose.image.height,.0001f)
+            assertTrue(pose.bottom <= pose.top)
+            assertTrue(SaveMotion.opacity(at) in 0f..1f)
+        }
+    }
+}

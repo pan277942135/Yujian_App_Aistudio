@@ -88,16 +88,19 @@ internal fun AquaGlassHeroCard(
     fishFilmState: FishFilmMotion.FishLightState? = null,
     verifiedGeometry: FishFilmVerification? = null,
     glassEdgeReflect: Float = 0f,
+    centered: Boolean = false,
+    owner: String = "",
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val cardW = layout.heroWidthDp
-    val cardH = layout.heroHeightDp
+    val cardH = layout.heroHeightDp - if ((item.catch.weightKg ?: 0f) <= 0f &&
+        (item.catch.lengthCm ?: 0f) <= 0f) cardW * 25f / 270f else 0f
     val cardScale = (cardW / 237.6f).coerceIn(0.88f, 1.24f)
     val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (15.8f * cardScale).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11.5f * cardScale).sp)
-    val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (AquaGlassReference.HERO_WEIGHT_SP * cardScale).sp)
-    val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (15.5f * cardScale).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (9.68f * cardScale).sp)
+    val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (11.45f * cardScale).sp)
+    val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (11.45f * cardScale).sp)
     val catch = item.catch
     val infoMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 12)
     val hasWeight = catch.weightKg?.let { it.isFinite() && it > 0f } == true
@@ -125,11 +128,11 @@ internal fun AquaGlassHeroCard(
 
     val weightText = catch.weightKg
         ?.takeIf { it.isFinite() && it > 0f }
-        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 2) }
+        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 3) }
         ?.takeIf { it.isNotEmpty() }
     val lengthText = catch.lengthCm
         ?.takeIf { it.isFinite() && it > 0f }
-        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 1) }
+        ?.let { formatHomeMetric(it.toDouble(), maxDecimals = 3) }
         ?.takeIf { it.isNotEmpty() }
     val metricIconSizeDp = 36f * refS
     val metricIconGapDp = 10f * refS
@@ -153,7 +156,7 @@ internal fun AquaGlassHeroCard(
     val metricWrapExtraPx = if (stackMetrics && singleMetricHeightPx != null) {
         singleMetricHeightPx + with(density) { (8f * refS).dp.toPx() }.toInt()
     } else 0
-    val geometry = AquaGlassCardGeometryPx.solve(
+    val measuredGeometry = AquaGlassCardGeometryPx.solve(
         widthDp = cardW,
         heightDp = cardH,
         density = density.density,
@@ -161,6 +164,12 @@ internal fun AquaGlassHeroCard(
         firstRowHeightPx = maxOf(titleHeightPx, dateHeightPx),
         metricRowHeightPx = singleMetricHeightPx,
         extraWrapHeightPx = row1WrapExtraPx + metricWrapExtraPx,
+    )
+    val geometry = measuredGeometry.copy(
+        panelTop = minOf(cardW * 328f / 270f * density.density,
+            measuredGeometry.height - maxOf(titleHeightPx, dateHeightPx) - row1WrapExtraPx -
+                (singleMetricHeightPx ?: 0) - metricWrapExtraPx - 16f * density.density),
+        waveAmplitude = 0f,
     )
     val cardLayout = layout.copy(
         panelOffsetXDp = 0f,
@@ -170,10 +179,13 @@ internal fun AquaGlassHeroCard(
     )
     val panelRect = cardLayout.panelRectDp()
 
+    val trip = LocalSaveFlight.current?.takeIf { it.key.home && it.key.owner == owner &&
+        it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
+    val local = remember(item.recordId, catch.imageUrl, owner) { trip?.bitmap }
     var photoReady by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
     var firstDrawnNotified by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
-    var sourceSize by remember(item.recordId, catch.imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var planBitmap by remember(item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var sourceSize by remember(item.recordId, catch.imageUrl) { mutableStateOf(local?.let { it.width to it.height }) }
+    var planBitmap by remember(item.recordId, catch.imageUrl, owner) { mutableStateOf(local) }
     var c0Bitmap by remember(item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
     var c0BitmapKey by remember(item.recordId, catch.imageUrl) { mutableStateOf<String?>(null) }
     val underLayer: GraphicsLayer = rememberGraphicsLayer()
@@ -189,7 +201,9 @@ internal fun AquaGlassHeroCard(
         } else {
             decideAquaGlassPhoto(
                 cardWidthDp = layout.heroWidthDp,
-                cardHeightDp = layout.heroHeightDp,
+                cardHeightDp = cardLayout.panelOffsetYDp,
+                separatePhotoSlot = true,
+                subjectRetentionThreshold = .999f,
                 photoInsetDp = 0f,
                 panelRectCardDp = panelRect,
                 sourceWidthPx = size.first,
@@ -205,6 +219,7 @@ internal fun AquaGlassHeroCard(
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
     // the immutable plan. The planner is never invoked a second time in production.
     LaunchedEffect(renderPlan?.planHash, item.recordId, accessToken, catch.imageUrl, density.density, layout.heroWidthDp, layout.heroHeightDp) {
+        if (local != null) return@LaunchedEffect
         val plan = renderPlan
         val url = resolveImageUrl(catch.imageUrl)
         if (plan == null) {
@@ -394,7 +409,8 @@ internal fun AquaGlassHeroCard(
             // ---- photo under-layer ------------------------------------------------------
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .size(cardW.dp, cardLayout.panelOffsetYDp.dp)
+                    .clip(RoundedCornerShape(topStart = (22 * cardW / 270).dp, topEnd = (22 * cardW / 270).dp))
                     .onGloballyPositioned { coords ->
                         val rect = coords.boundsInRoot()
                         lastSlotRect = rect
@@ -430,7 +446,11 @@ internal fun AquaGlassHeroCard(
                                     geometryVersion = geometryNow,
                                 ),
                             )
-                            if (!suppressPhoto && !firstDrawnNotified) {
+                            if (centered && trip != null && !suppressPhoto) lastSlotRect?.let { box ->
+                                trip.drawn(SaveDestinationKey(trip.key.token,owner,catch.id,catch.imageUrl,true),
+                                    PhotoEndpoint.home(box,cornerPx,planNow),true)
+                            }
+                            if (centered && !suppressPhoto && !firstDrawnNotified) {
                                 firstDrawnNotified = true
                                 onFirstPhotoDrawn?.invoke(item.recordId)
                             }
@@ -458,10 +478,6 @@ internal fun AquaGlassHeroCard(
                         fishPhotoSourceVersion = catch.imageUrl,
                         onLoadResult = { loaded ->
                             photoReady = loaded
-                            if (loaded && !suppressPhoto && !firstDrawnNotified) {
-                                firstDrawnNotified = true
-                                onFirstPhotoDrawn?.invoke(item.recordId)
-                            }
                         },
                         onIntrinsicSize = { w, h -> sourceSize = w to h },
                     )
@@ -575,6 +591,9 @@ internal fun AquaGlassHeroCard(
 
             // C0 photo -> one dynamic cubic-Bezier wave panel (C1) -> one SDF glass edge (C2).
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
+                Box(Modifier.offset(y = cardLayout.panelOffsetYDp.dp)
+                    .size(cardW.dp, cardLayout.panelHeightDp.dp)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xDEFFFFFF), Color(0xE6C5F5F2)))))
                 AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry)
             }
 
@@ -615,14 +634,14 @@ private fun AquaGlassPanelText(
     val w = layout.heroWidthDp
     val refS = w / AquaGlassReference.HERO_W_PX
     val cardScale = (w / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
-    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (AquaGlassReference.HERO_TITLE_SP * cardScale).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (AquaGlassReference.HERO_LOCATION_SP * cardScale).sp)
-    val metricBaseStyle = AquaGlassType.heroMetric.copy(fontSize = (AquaGlassReference.HERO_WEIGHT_SP * cardScale).sp)
-    val unitBaseStyle = AquaGlassType.heroUnit.copy(fontSize = (AquaGlassReference.HERO_UNIT_SP * cardScale).sp)
+    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (18 * w / 270).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11 * w / 270).sp)
+    val metricBaseStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * w / 270).sp)
+    val unitBaseStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * w / 270).sp)
     val density = LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 12)
 
-    val safePad = AquaGlassReference.PANEL_TEXT_LEFT_PX * refS
+    val safePad = w / 18f
     val safeRight = w - safePad
     val safeWidthDp = (safeRight - safePad).coerceAtLeast(1f)
     val panel = layout.panelRectDp()
@@ -633,9 +652,9 @@ private fun AquaGlassPanelText(
     val titleMeasured = measurer.measure(item.title, style = titleStyle)
     val dateMeasured = item.dateText?.takeIf { it.isNotBlank() }?.let { measurer.measure(it, style = dateStyle) }
     val waveClearanceDp = geometry.waveAmplitude / density.density
-    val minRow1Top = panel.top + waveClearanceDp + (if (isCompactMode) 20f else 18f) * refS
-    val nominalTitleBaseline = panel.top + (if (isCompactMode) 71f else 68f) * refS
-    val nominalDateBaseline = panel.top + (if (isCompactMode) 68f else 65f) * refS
+    val minRow1Top = panel.top + waveClearanceDp + 14f * refS
+    val nominalTitleBaseline = panel.top + 53f * refS
+    val nominalDateBaseline = panel.top + 50f * refS
     val titleAscentDp = titleMeasured.firstBaseline / density.density
     val dateAscentDp = (dateMeasured?.firstBaseline ?: 0f) / density.density
     val titleBaseline = maxOf(nominalTitleBaseline, minRow1Top + titleAscentDp)
@@ -656,12 +675,12 @@ private fun AquaGlassPanelText(
     )
 
     val ruleShiftDp = if (row1Wraps) {
-        (row1BottomDp + 10f * refS - (panel.top + 91f * refS)).coerceAtLeast(0f)
+        (row1BottomDp + 10f * refS - (panel.top + 79f * refS)).coerceAtLeast(0f)
     } else 0f
-    val ruleYDp = panel.top + 91f * refS + ruleShiftDp
+    val ruleYDp = panel.top + 79f * refS + ruleShiftDp
     val metricMeasured = measurer.measure("12.88", style = metricBaseStyle)
     val metricHeightDp = metricMeasured.size.height / density.density
-    val nominalMetricBaseline = panel.top + 160f * refS + ruleShiftDp
+    val nominalMetricBaseline = panel.top + 127f * refS + ruleShiftDp
     val metricBaseline = maxOf(nominalMetricBaseline, ruleYDp + 16f * refS + metricMeasured.firstBaseline / density.density)
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha }) {
@@ -882,7 +901,7 @@ private fun AquaGlassMetricColumn(
     fun build(fit: Float) = buildAnnotatedString {
         pushStyle(
             SpanStyle(
-                fontSize = (AquaGlassReference.HERO_WEIGHT_SP * cardScale * fit).sp,
+                fontSize = (11.45f * cardScale * fit).sp,
                 color = AquaGlassReference.HERO_METRIC_COLOR,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             ),
@@ -926,7 +945,7 @@ private fun AquaGlassMetricColumn(
     val iconStartDp = columnLeftDp + ((columnWidthDp - groupWidthDp) / 2f).coerceAtLeast(0f)
     val textStartDp = iconStartDp + iconSizeDp + iconGapDp
     val textSlotDp = (columnRightDp - textStartDp).coerceAtLeast(1f)
-    val iconTopDp = baselineDp - (AquaGlassReference.HERO_WEIGHT_SP * cardScale * fit) * 0.36f - iconSizeDp / 2f
+    val iconTopDp = baselineDp - (11.45f * cardScale * fit) * 0.36f - iconSizeDp / 2f
     Image(
         painter = androidx.compose.ui.res.painterResource(iconRes),
         contentDescription = null,
@@ -960,7 +979,7 @@ private fun measureMetricWidth(
     text = buildAnnotatedString {
         pushStyle(
             SpanStyle(
-                fontSize = (AquaGlassReference.HERO_WEIGHT_SP * cardScale * fit).sp,
+                fontSize = (11.45f * cardScale * fit).sp,
                 color = AquaGlassReference.HERO_METRIC_COLOR,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             ),

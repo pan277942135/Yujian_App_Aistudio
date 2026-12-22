@@ -65,15 +65,15 @@ object AquaGlassCarouselMotion {
 
     /**
      * Decides the target page delta (-1, 0, +1) when a horizontal drag ends.
-     * Speed (`>= 0.85 pages/s`) takes priority over distance (`> 30%` of page step).
+     * Speed (`> 0.85 pages/s`) takes priority over distance (`> 30%` of page step).
      * Never advances more than 1 page per gesture.
      */
     fun targetPageDelta(
         draggedOffsetPages: Float,
         velocityPagesPerSec: Float,
     ): Int {
-        if (velocityPagesPerSec >= FLING_SPEED_PAGES_PER_SEC) return 1
-        if (velocityPagesPerSec <= -FLING_SPEED_PAGES_PER_SEC) return -1
+        if (velocityPagesPerSec > FLING_SPEED_PAGES_PER_SEC) return 1
+        if (velocityPagesPerSec < -FLING_SPEED_PAGES_PER_SEC) return -1
         if (draggedOffsetPages > SNAP_DISTANCE_FRACTION) return 1
         if (draggedOffsetPages < -SNAP_DISTANCE_FRACTION) return -1
         return 0

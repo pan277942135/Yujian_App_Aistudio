@@ -59,9 +59,9 @@ object CatchDetailTransitionTimings {
     const val CHROME_EXIT_END_MS = 150f
     const val PHOTO_START_MS = 40f
     const val PHOTO_END_MS = 330f
-    const val PANEL_BLEND_START_MS = 100f
-    const val PANEL_BLEND_END_MS = 300f
-    const val META_START_MS = 180f
+    const val PANEL_BLEND_START_MS = 0f
+    const val PANEL_BLEND_END_MS = 120f
+    const val META_START_MS = 205f
     const val META_END_MS = 380f
     const val NOTE_START_MS = 210f
     const val NOTE_END_MS = 375f
@@ -101,6 +101,7 @@ data class CatchTransitionSource(
     val renderPlanHash: String? = null,
     val bitmap: Bitmap? = null,
     val sourceAspectRatio: Float? = null,
+    val sourcePose: PhotoEndpoint? = null,
     val sourceFitsCover: Boolean = true,
     val ownerScope: String = "",
 )
@@ -124,6 +125,7 @@ data class CatchTransitionSession(
     val renderPlanHash: String? = null,
     val bitmap: Bitmap? = null,
     val sourceAspectRatio: Float? = null,
+    val sourcePose: PhotoEndpoint? = null,
     val sourceFitsCover: Boolean = true,
     val fromHome: Boolean = true,
     val fallbackFade: Boolean = false,
@@ -232,6 +234,7 @@ class CatchDetailTransitionController {
             renderPlanHash = source.renderPlanHash,
             bitmap = source.bitmap,
             sourceAspectRatio = source.sourceAspectRatio,
+            sourcePose = source.sourcePose,
             sourceFitsCover = source.sourceFitsCover,
             fromHome = true,
             fallbackFade = !canAnimate,
@@ -301,14 +304,8 @@ class CatchDetailTransitionController {
                 phase = CatchDetailTransitionPhase.DETAIL_A
                 logEvent(updated, "OWNER_SWITCH_TO_DETAIL", "detail")
             } else {
-                // Keep overlay until Detail genuinely submits its drawn frame (bounded by 160ms safety).
                 progress = 1f
                 logEvent(updated, "WAIT_DETAIL_DRAW_READY", "overlay")
-                delay(CatchDetailTransitionTimings.FALLBACK_FADE_MS.toLong())
-                if (phase == CatchDetailTransitionPhase.SHARED && session?.token == updated.token) {
-                    phase = CatchDetailTransitionPhase.DETAIL_A
-                    logEvent(updated, "OWNER_SWITCH_TIMEOUT", "detail")
-                }
             }
         }
     }
@@ -322,10 +319,10 @@ class CatchDetailTransitionController {
     }
 
     /** Called ONLY once Detail hero's actual photo content has rendered once (never on invisible alpha=0 load). */
-    fun onDetailFirstPhotoDrawn(recordId: String, contentVersion: String? = null) {
+    fun onDetailFirstPhotoDrawn(recordId: String, contentVersion: String, token: String?) {
         val current = session ?: return
         if (current.recordId != recordId) return
-        if (contentVersion != null && contentVersion != current.sourceVersion) return
+        if (token != current.token || contentVersion != current.sourceVersion) return
         detailFirstDrawn = true
         if (phase == CatchDetailTransitionPhase.SHARED && progress >= 0.995f) {
             phase = CatchDetailTransitionPhase.DETAIL_A
@@ -515,50 +512,12 @@ fun CatchSharedPhotoOverlay(
     }
 
     val q = CatchDetailTransitionTimings.photoMove(controller.progress)
-    val left = lerpF(homeRect.left, target.left, q)
-    val top = lerpF(homeRect.top, target.top, q)
-    val width = lerpF(homeRect.width, target.width, q).coerceAtLeast(1f)
-    val height = lerpF(homeRect.height, target.height, q).coerceAtLeast(1f)
-    val radius = lerpF(homeCorner, session.targetCornerPx, q).coerceAtLeast(0f)
-
-    val imgW = bitmap.width.coerceAtLeast(1).toFloat()
-    val imgH = bitmap.height.coerceAtLeast(1).toFloat()
-
-    // Compute exact endpoint uniform scales so t=0 matches source framing and t=1 matches target framing.
-    val srcScale = if (session.sourceFitsCover) {
-        max(homeRect.width / imgW, homeRect.height / imgH)
-    } else {
-        min(homeRect.width / imgW, homeRect.height / imgH)
-    }
-    val dstScale = max(target.width / imgW, target.height / imgH)
-    val scale = lerpF(srcScale, dstScale, q).coerceAtLeast(0.001f)
-    val drawW = imgW * scale
-    val drawH = imgH * scale
-    val drawLeft = left + (width - drawW) * 0.5f
-    val drawTop = top + (height - drawH) * 0.5f
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val clip = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = left,
-                    top = top,
-                    right = left + width,
-                    bottom = top + height,
-                    cornerRadius = CornerRadius(radius, radius),
-                ),
-            )
-        }
-        clipPath(clip) {
-            drawImage(
-                image = bitmap.asImageBitmap(),
-                srcOffset = IntOffset.Zero,
-                srcSize = IntSize(bitmap.width, bitmap.height),
-                dstOffset = IntOffset(drawLeft.roundToInt(), drawTop.roundToInt()),
-                dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
-            )
-        }
-    }
+    val aspect = bitmap.width.toFloat()/bitmap.height
+    val src = session.sourcePose?.let { it.copy(box=homeRect,
+        image=it.image.translate(homeRect.topLeft-it.box.topLeft)) }
+        ?: PhotoEndpoint.fit(homeRect,aspect,homeCorner).copy(bottom=0f)
+    val dst = PhotoEndpoint.fit(target,aspect,session.targetCornerPx)
+    Canvas(modifier.fillMaxSize()) { drawSharedSource(bitmap,src.toward(dst,q)) }
 }
 
 private fun lerpF(a: Float, b: Float, t: Float): Float = a + (b - a) * t

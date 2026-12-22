@@ -35,13 +35,23 @@ fun RecognizingScreen(
     generateSubject: (suspend (SelectedImage, NormalizedFishBox) -> FishSubjectResult)? = null,
     onFinished: (ProductionRecognitionResult) -> Unit, onFailure: (Throwable) -> Unit = {},
     onSubjectGeometry: (FishSubjectResult, RecognitionSubjectGeometrySnapshot?) -> Unit = { _, _ -> },
+    onCancelScan: () -> Unit = {},
+    onRetryScan: () -> Unit = {},
+    onReselect: () -> Unit = {},
+    firstCatch: Boolean = false,
+    scientificName: (String) -> String? = { null },
+    deadline: com.yujian.ai.ai.RecognitionAttemptDeadline? = null,
     recognitionSessionId: String? = null,
     recognitionAttemptId: String? = null,
     generateSubjectWithConfidence: (suspend (SelectedImage, NormalizedFishBox, Float) -> FishSubjectResult)? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
     onV3RevealEvidence: (com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence) -> Boolean = { false },
 ) {
+    androidx.compose.runtime.key(recognitionSessionId, recognitionAttemptId, image?.imageId, image?.photoSha256, image?.bitmap) {
     FishScanRevealScene(
+        firstCatch = firstCatch,
+        scientificName = scientificName,
+        onCancelScan = onCancelScan, onRetryScan = onRetryScan, onReselect = onReselect, deadline = deadline,
         image = image,
         onBack = onBack,
         recognize = recognize,
@@ -55,6 +65,7 @@ fun RecognizingScreen(
         onSubjectGeometry = { resolved -> onSubjectGeometry(resolved, null) },
         onV3RevealEvidence = onV3RevealEvidence,
     )
+    }
 }
 
 internal const val GENERIC_RECOGNITION_FAILURE_MESSAGE = "识别没有完成\n请重新拍摄或选择照片"

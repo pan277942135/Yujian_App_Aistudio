@@ -110,7 +110,7 @@ class V24VisualClosureTest {
             safeEndPx = 0f,
             safeBottomPx = 72f,
         )
-        assertEquals(322f / 210f, placement.heroAspect, 0.01f)
+        assertEquals(364f / 275f, placement.heroAspect, 0.01f)
         assertTrue(placement.heroRectPx.width > 0f && placement.heroRectPx.height > 0f)
         assertTrue(placement.titleCenterPx.y > placement.heroRectPx.bottom)
     }

@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
+import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
+import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
+import androidx.activity.compose.PredictiveBackHandler
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.provider.Settings
@@ -123,6 +127,8 @@ fun FishRecordDetailScreen(
     onGenerateMemory: ((RemoteCatch) -> Unit)?,
     onRefreshBsideStatus: suspend (String) -> Boolean,
     fromHome: Boolean = false,
+    directSave: SavedPhotoFlight? = null,
+    onDirectBox: (PhotoEndpoint) -> Unit = {},
     transitionController: CatchDetailTransitionController? = null,
     onRequestBack: (() -> Unit)? = null,
     ownerScope: String = "guest",
@@ -255,14 +261,15 @@ fun FishRecordDetailScreen(
 
                 // Seed image aspect from active transition session bitmap if available so hero height
                 // matches the aspect bucket on frame 1 without a layout jump.
-                val seedAspect = remember(record.id) {
-                    val bmp = transitionController?.session?.takeIf { it.recordId == record.id }?.bitmap
-                    if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else null
+                val sourceSession = transitionController?.session?.takeIf {
+                    it.recordId == record.id && it.ownerScope == ownerScope && it.sourceVersion == record.imageUrl
                 }
-                var imageAspectRatio by remember(record.id) { mutableStateOf(seedAspect) }
-                val heroHeightDp = remember(geometry.heroWidthDp, imageAspectRatio) {
-                    FishRecordDetailGeometryResolver.resolveHeroHeightDp(geometry.heroWidthDp, imageAspectRatio)
+                val original = (sourceSession?.bitmap ?: directSave?.bitmap)?.takeUnless { it.isRecycled }
+                val seedAspect = remember(record.id,record.imageUrl) { original?.let { it.width.toFloat()/it.height } }
+                val heroHeightDp = remember(geometry.heroWidthDp, seedAspect) {
+                    FishRecordDetailGeometryResolver.resolveHeroHeightDp(geometry.heroWidthDp, seedAspect)
                 }
+                var measured by remember(record.id) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.
                 val activeTransition = transitionController?.hasActiveSessionFor(record.id) == true &&
@@ -274,30 +281,29 @@ fun FishRecordDetailScreen(
                 val galleryAlpha = if (activeTransition) CatchDetailTransitionTimings.galleryReveal(tProgress) else 1f
                 val noteRisePx = with(density) { CatchDetailTransitionTimings.NOTE_RISE_DP.dp.toPx() }
                 val galleryRisePx = with(density) { CatchDetailTransitionTimings.GALLERY_RISE_DP.dp.toPx() }
-                val suppressHeroPhoto = transitionController?.suppressesDetailPhoto(record.id) == true
+                val suppressHeroPhoto = transitionController?.suppressesDetailPhoto(record.id) == true && tProgress < 1f
                 val fallbackFadeAlpha = if (transitionController?.session?.recordId == record.id) {
                     transitionController.fallbackFadeAlpha
                 } else 1f
                 val layeredFlipReady = filmVerification?.decision == FishFilmDecision.HOME_AND_FLIP &&
                     cutoutBitmap != null && cleanRealmBitmap != null
 
+                var flipMoving by remember(record.id) { mutableStateOf(false) }
+                val popTarget = onRequestBack ?: onBack
                 val handleBack: () -> Unit = {
-                    val popTarget = onRequestBack ?: onBack
-                    if (showingBside && !reduceMotion && !returningFromBside) {
-                        returningFromBside = true
-                        showingBside = false
-                        val waitMs = if (layeredFlipReady) {
-                            FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS.toLong()
-                        } else {
-                            CatchDetailTransitionTimings.FLIP_MS.toLong()
-                        }
-                        scope.launch {
-                            delay(waitMs)
-                            returningFromBside = false
-                            popTarget()
-                        }
-                    } else {
-                        popTarget()
+                    if (!returningFromBside) {
+                        if (showingBside || flipMoving) {
+                            returningFromBside = true
+                            showingBside = false
+                        } else popTarget()
+                    }
+                }
+                PredictiveBackHandler(enabled = showingBside || flipMoving || returningFromBside) { events ->
+                    try {
+                        events.collect { }
+                        handleBack()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        // No navigation or face mutation before gesture commit.
                     }
                 }
 
@@ -354,7 +360,7 @@ fun FishRecordDetailScreen(
                             status = if (bsideReady) BsideStatus.READY else record.bsideStatus,
                             hasAsset = !bsideUrl.isNullOrBlank(),
                             firstRevealDone = firstRevealDone,
-                            fromHome = fromHome,
+                            fromHome = fromHome || directSave != null,
                         ) &&
                         !autoRevealStarted
                     ) {
@@ -429,7 +435,16 @@ fun FishRecordDetailScreen(
                                 cutoutBitmap = cutoutBitmap,
                                 fallbackFadeAlpha = fallbackFadeAlpha,
                                 onEdit = { onEditRecord(record) },
-                                onFlip = { showingBside = !showingBside },
+                                original = original,
+                                restoring = returningFromBside,
+                                onMotion = { moving, atFront ->
+                                    flipMoving = moving
+                                    if (!moving && atFront && returningFromBside) {
+                                        returningFromBside = false
+                                        popTarget()
+                                    }
+                                },
+                                onFlip = { if (!flipMoving && !returningFromBside && !activeTransition) showingBside = !showingBside },
                                 onBsideLoadResult = { loaded ->
                                     if (showingBside) {
                                         if (loaded) {
@@ -442,6 +457,11 @@ fun FishRecordDetailScreen(
                                     }
                                 },
                                 onTargetPhotoRectChanged = { rectPx, cornerPx ->
+                                    if (seedAspect != null) {
+                                        val pose = PhotoEndpoint.fit(rectPx,seedAspect,cornerPx)
+                                        measured = pose
+                                        onDirectBox(pose)
+                                    }
                                     transitionController?.onDetailTargetMeasured(
                                         recordId = record.id,
                                         targetRectPx = rectPx,
@@ -449,16 +469,14 @@ fun FishRecordDetailScreen(
                                         scope = scope,
                                     )
                                 },
-                                onFirstPhotoDrawn = {
-                                    transitionController?.onDetailFirstPhotoDrawn(record.id)
-                                    onFirstPhotoDrawn?.invoke(record.id)
-                                },
                                 onFirstPhotoDrawnWithVersion = { version ->
-                                    transitionController?.onDetailFirstPhotoDrawn(record.id, version)
-                                },
-                                onIntrinsicSize = { w, h ->
-                                    if (w > 0 && h > 0) {
-                                        imageAspectRatio = w.toFloat() / h.toFloat()
+                                    if (version == record.imageUrl) {
+                                        transitionController?.onDetailFirstPhotoDrawn(record.id,version,sourceSession?.token)
+                                        val box = measured
+                                        if (directSave != null && box != null && original != null) {
+                                            directSave.drawn(SaveDestinationKey(directSave.key.token,ownerScope,record.id,version,false),box,true)
+                                        }
+                                        onFirstPhotoDrawn?.invoke(record.id)
                                     }
                                 },
                             )

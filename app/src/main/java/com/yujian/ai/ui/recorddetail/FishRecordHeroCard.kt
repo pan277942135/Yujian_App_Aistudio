@@ -1,5 +1,10 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
+import com.yujian.ai.ui.home.aquaglass.drawSharedSource
+import com.yujian.ai.ui.home.aquaglass.FishContourMaskBuilder
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -41,7 +46,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -117,6 +121,9 @@ fun FishRecordHeroCard(
     fallbackFadeAlpha: Float = 1f,
     onEdit: () -> Unit,
     onFlip: () -> Unit,
+    original: android.graphics.Bitmap? = null,
+    restoring: Boolean = false,
+    onMotion: (moving:Boolean, atFront:Boolean) -> Unit = { _,_ -> },
     onBsideLoadResult: (Boolean) -> Unit,
     onTargetPhotoRectChanged: ((Rect, Float) -> Unit)? = null,
     onFirstPhotoDrawn: (() -> Unit)? = null,
@@ -140,29 +147,48 @@ fun FishRecordHeroCard(
         cutoutBitmap != null &&
         cleanRealmBitmap != null
 
+    val silhouette = remember(verification?.pathBytes) {
+        verification?.pathBytes?.let { FishContourMaskBuilder.buildPath(it,1f,1f,0f,0f) }
+    }
+    val sourceBounds = remember(silhouette) {
+        silhouette?.let { path -> android.graphics.RectF().also { path.computeBounds(it,true) } }
+    }
+    fun origin(w:Float,h:Float): Rect? {
+        val rec = verifiedRec ?: return null
+        val bounds = sourceBounds ?: return null
+        val fit = PhotoEndpoint.fit(Rect(0f,0f,w,h),rec.uprightWidthPx.toFloat()/rec.uprightHeightPx,0f).image
+        return Rect(fit.left+(bounds.left-.004f)*fit.width,fit.top+(bounds.top-.004f)*fit.height,
+            fit.left+(bounds.right+.004f)*fit.width,fit.top+(bounds.bottom+.004f)*fit.height)
+    }
+
     // Layered flip local timeline (0 = A photo, 620 = B fish realm). Reverses smoothly mid-flight.
     val localT = remember(record.id) {
         Animatable(if (showBside && layeredFlipReady) FishFilmMotion.FLIP_LOCAL_MS else 0f)
     }
-    LaunchedEffect(showBside, layeredFlipReady, reduceMotion) {
+    LaunchedEffect(showBside, layeredFlipReady, reduceMotion,restoring) {
         if (!layeredFlipReady) return@LaunchedEffect
         val target = if (showBside) FishFilmMotion.FLIP_LOCAL_MS else 0f
         val delta = abs(target - localT.value)
-        val durationMs = ((delta / FishFilmMotion.FLIP_LOCAL_MS) * FishFilmMotion.FLIP_WALL_MS)
+        onMotion(true,false)
+        val durationMs = ((delta / FishFilmMotion.FLIP_LOCAL_MS) *
+            (if(restoring) FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS else FishFilmMotion.FLIP_WALL_MS))
             .roundToInt()
             .coerceAtLeast(16)
         localT.animateTo(
             targetValue = target,
             animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
         )
+        androidx.compose.runtime.withFrameNanos { }
+        onMotion(false,target==0f)
     }
 
     // Static A/B fallback fade (B14: no fake 3D full-card flip when layered assets are unavailable).
     val simpleFade = remember(record.id) {
         Animatable(if (showBside && canFlip && !layeredFlipReady) 1f else 0f)
     }
-    LaunchedEffect(showBside, canFlip, layeredFlipReady, reduceMotion) {
+    LaunchedEffect(showBside, canFlip, layeredFlipReady, reduceMotion,restoring) {
         if (layeredFlipReady) return@LaunchedEffect
+        onMotion(true,false)
         val target = if (showBside && canFlip) 1f else 0f
         if (reduceMotion) {
             simpleFade.snapTo(target)
@@ -175,6 +201,8 @@ fun FishRecordHeroCard(
                 ),
             )
         }
+        androidx.compose.runtime.withFrameNanos { }
+        onMotion(false,target==0f)
     }
 
     val pose = if (layeredFlipReady) FishFilmMotion.flipFromLocalT(localT.value) else null
@@ -202,7 +230,8 @@ fun FishRecordHeroCard(
                 .onGloballyPositioned { coords ->
                     onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
                 }
-                .clip(heroShape),
+                .clip(heroShape)
+                .clickable(enabled=canFlip,onClick=onFlip),
         ) {
             if (layeredFlipReady && pose != null && verifiedRec != null && cleanRealmBitmap != null && cutoutBitmap != null) {
                 // Layer 0 (Bottom): calm locked clean water realm (never rotates or mirrors).
@@ -268,7 +297,7 @@ fun FishRecordHeroCard(
                                 scaleX = pose.wingScale
                                 scaleY = pose.wingScale
                                 translationX = pose.wingShiftUnit * density.density
-                                cameraDistance = 12f * density.density
+                                cameraDistance = 720f * density.density
                                 compositingStrategy = if (punchOutFish) {
                                     CompositingStrategy.Offscreen
                                 } else {
@@ -278,17 +307,11 @@ fun FishRecordHeroCard(
                             .drawWithContent {
                                 drawContent()
                                 if (punchOutFish) {
-                                    val tw = verifiedRec.targetW.coerceAtLeast(1).toFloat()
-                                    val th = verifiedRec.targetH.coerceAtLeast(1).toFloat()
-                                    val dstL = (verifiedRec.cutoutDstLeft / tw).coerceIn(0f, 1f)
-                                    val dstT = (verifiedRec.cutoutDstTop / th).coerceIn(0f, 1f)
-                                    val dstR = (verifiedRec.cutoutDstRight / tw).coerceIn(dstL, 1f)
-                                    val dstB = (verifiedRec.cutoutDstBottom / th).coerceIn(dstT, 1f)
-                                    val hasBounds = dstR - dstL > 0.02f && dstB - dstT > 0.02f
-                                    val cutL = if (hasBounds) size.width * dstL else size.width * 0.1f
-                                    val cutT = if (hasBounds) size.height * dstT else size.height * 0.18f
-                                    val cutW = (if (hasBounds) size.width * (dstR - dstL) else size.width * 0.8f).coerceAtLeast(1f)
-                                    val cutH = (if (hasBounds) size.height * (dstB - dstT) else size.height * 0.64f).coerceAtLeast(1f)
+                                    val start = origin(size.width,size.height) ?: return@drawWithContent
+                                    val cutL = start.left
+                                    val cutT = start.top
+                                    val cutW = start.width.coerceAtLeast(1f)
+                                    val cutH = start.height.coerceAtLeast(1f)
                                     drawImage(
                                         image = cutoutBitmap,
                                         srcOffset = IntOffset.Zero,
@@ -301,11 +324,16 @@ fun FishRecordHeroCard(
                                 if (!suppressPhoto && aPhotoLoaded && !reportedFirstFrameFor) {
                                     reportedFirstFrameFor = true
                                     onFirstPhotoDrawn?.invoke()
-                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                                    onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                                 }
                             },
                     ) {
-                        RemoteImage(
+                        if (original != null) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                                if (!suppressPhoto && !original.isRecycled) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
+                            }
+                        } else RemoteImage(
                             url = imageUrl,
                             authToken = accessToken,
                             modifier = Modifier.fillMaxSize(),
@@ -316,11 +344,6 @@ fun FishRecordHeroCard(
                             onIntrinsicSize = onIntrinsicSize,
                             onLoadResult = { loaded ->
                                 aPhotoLoaded = loaded
-                                if (loaded && !suppressPhoto && !reportedFirstFrameFor) {
-                                    reportedFirstFrameFor = true
-                                    onFirstPhotoDrawn?.invoke()
-                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
-                                }
                             },
                             placeholder = { FishPhotoErrorPlaceholder() },
                         )
@@ -336,22 +359,19 @@ fun FishRecordHeroCard(
                             .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
                             .testTag("detail_fish_cutout_layer"),
                     ) {
-                        val tw = verifiedRec.targetW.coerceAtLeast(1).toFloat()
-                        val th = verifiedRec.targetH.coerceAtLeast(1).toFloat()
-                        val dstLeftRatio = (verifiedRec.cutoutDstLeft / tw).coerceIn(0f, 1f)
-                        val dstTopRatio = (verifiedRec.cutoutDstTop / th).coerceIn(0f, 1f)
-                        val dstRightRatio = (verifiedRec.cutoutDstRight / tw).coerceIn(dstLeftRatio, 1f)
-                        val dstBottomRatio = (verifiedRec.cutoutDstBottom / th).coerceIn(dstTopRatio, 1f)
-                        val hasBounds = dstRightRatio - dstLeftRatio > 0.02f && dstBottomRatio - dstTopRatio > 0.02f
-
-                        val drawLeft = if (hasBounds) size.width * dstLeftRatio else size.width * 0.1f
-                        val drawTop = (if (hasBounds) size.height * dstTopRatio else size.height * 0.18f) - liftPx
-                        val drawW = (if (hasBounds) size.width * (dstRightRatio - dstLeftRatio) else size.width * 0.8f)
-                            .coerceAtLeast(1f)
-                        val drawH = (if (hasBounds) size.height * (dstBottomRatio - dstTopRatio) else size.height * 0.64f)
-                            .coerceAtLeast(1f)
-                        val cx = drawLeft + drawW * 0.5f
-                        val cy = drawTop + drawH * 0.5f
+                        val start = origin(size.width,size.height) ?: return@Canvas
+                        val vertically = verifiedRec.isVerticalFish
+                        val b = pose.floatProgress
+                        val factor = if(vertically) .92f+.09f*pose.lift else .89f+.043f*pose.lift
+                        val targetScale = minOf(size.width/start.width, size.height/start.height)*factor
+                        val scale = 1+(targetScale-1)*b
+                        val drawW = (start.width*scale).coerceIn(1f,size.width)
+                        val drawH = (start.height*scale).coerceIn(1f,size.height)
+                        val cx = (start.center.x+(size.width*.5f-start.center.x)*b).coerceIn(drawW/2,size.width-drawW/2)
+                        val goal = size.height * if(vertically) .448f else .462f
+                        val cy = (start.center.y+(goal-start.center.y)*b-liftPx).coerceIn(drawH/2,size.height-drawH/2)
+                        val drawLeft = cx-drawW/2
+                        val drawTop = cy-drawH/2
 
                         // Warm radial sun fan behind lifting fish.
                         if (pose.lift > 0.01f || pose.localT >= FishFilmMotion.FLIP_SIDE_SWITCH_LOCAL_T) {
@@ -392,9 +412,14 @@ fun FishRecordHeroCard(
                         // Subtle caustics shimmer during mid-flip across fish silhouette.
                         val pathBytes = verification.pathBytes
                         if (pose.filmLight > 0.01f && pathBytes != null && caustics != null) {
-                            val fishPath = android.graphics.Path().apply {
-                                addOval(drawLeft, drawTop, drawLeft + drawW, drawTop + drawH, android.graphics.Path.Direction.CW)
-                            }
+                            val bounds = sourceBounds ?: return@Canvas
+                            val sx = drawW/(bounds.width()+.008f)
+                            val sy = drawH/(bounds.height()+.008f)
+                            val fishPath = android.graphics.Path(silhouette ?: return@Canvas)
+                            fishPath.transform(android.graphics.Matrix().apply {
+                                setScale(sx,sy)
+                                postTranslate(drawLeft-(bounds.left-.004f)*sx,drawTop-(bounds.top-.004f)*sy)
+                            })
                             drawIntoCanvas { canvas ->
                                 FishFilmRenderer.drawFallbackFilm(
                                     canvas = canvas.nativeCanvas,
@@ -438,11 +463,16 @@ fun FishRecordHeroCard(
                             if (!suppressPhoto && !renderSimpleBside && aPhotoLoaded && !reportedFirstFrameFor) {
                                 reportedFirstFrameFor = true
                                 onFirstPhotoDrawn?.invoke()
-                                imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
+                                onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         },
                 ) {
-                    RemoteImage(
+                    if (!renderSimpleBside && original != null) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                            if (!suppressPhoto && !original.isRecycled) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
+                        }
+                    } else RemoteImage(
                         url = displayedUrl,
                         authToken = accessToken,
                         modifier = Modifier.fillMaxSize(),
@@ -467,11 +497,6 @@ fun FishRecordHeroCard(
                                 onBsideLoadResult(loaded)
                             } else {
                                 aPhotoLoaded = loaded
-                                if (loaded && !suppressPhoto && !reportedFirstFrameFor) {
-                                    reportedFirstFrameFor = true
-                                    onFirstPhotoDrawn?.invoke()
-                                    imageUrl?.let { onFirstPhotoDrawnWithVersion?.invoke(it) }
-                                }
                             }
                         },
                         placeholder = { FishPhotoErrorPlaceholder() },

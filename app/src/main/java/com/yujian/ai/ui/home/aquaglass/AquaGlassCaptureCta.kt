@@ -47,7 +47,7 @@ internal fun AquaGlassCaptureCta(
             motionState = motionState,
             visualSize = artVisualDp.dp,
             touchTargetSize = touchDp.dp,
-            opticalRatio = opticalRatio,
+            opticalRatio = 1f,
             modifier = Modifier.testTag("aqua-home-cta-button"),
         )
     }

@@ -44,6 +44,7 @@ object FishBodyIntegrityClassifier {
         bounds: Rect,
         coverage: Float,
         photoAspect: Float = 1f,
+        edgeCut: Boolean? = null,
     ): FishBodyIntegrity {
         if (bounds.width <= 0f || bounds.height <= 0f) {
             return FishBodyIntegrity(FishBodyIntegrityStatus.UNUSABLE, "EMPTY_BOUNDS")
@@ -59,7 +60,7 @@ object FishBodyIntegrityClassifier {
         }
         // A wide fish touching left/right is normal in a horizontal photo; a cut through the head or
         // the tail (top/bottom on a landscape frame) is what the detection box truncation looks like.
-        val headTailCut = touches.any { it == "TOP" || it == "BOTTOM" }
+        val headTailCut = edgeCut ?: touches.any { it == "TOP" || it == "BOTTOM" }
         if (headTailCut) {
             return FishBodyIntegrity(FishBodyIntegrityStatus.CLIPPED, "FRAME_TOUCH_${touches.joinToString("+")}")
         }

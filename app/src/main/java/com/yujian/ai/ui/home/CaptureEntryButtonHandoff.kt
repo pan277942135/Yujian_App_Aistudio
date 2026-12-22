@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
-/** One topmost render owner keeps the exact Home physical center through the 580ms handoff. */
+/** One topmost render owner keeps the exact Home physical center through the 540ms handoff. */
 @Composable
 fun CaptureEntryButtonHandoff() {
     val active = CaptureNavigationTransition.active.value
@@ -39,7 +39,9 @@ fun CaptureEntryButtonHandoff() {
         while (active && CaptureNavigationTransition.active.value) {
             withFrameNanos {
                 elapsedMs = CaptureNavigationTransition.elapsedMs()
-                if (elapsedMs >= CaptureNavigationTransition.HeroTotalTransitionMs) {
+                CaptureNavigationTransition.position.value = elapsedMs
+                if (if (CaptureNavigationTransition.reversing) elapsedMs == 0L
+                    else elapsedMs >= CaptureNavigationTransition.HeroTotalTransitionMs) {
                     CaptureNavigationTransition.finish()
                 }
             }
@@ -50,7 +52,7 @@ fun CaptureEntryButtonHandoff() {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val center = CaptureNavigationTransition.homeCenter - origin
     val diameter = CaptureNavigationTransition.homeDiameterDp.dp
-    // 1.22x scale plus 36dp outward click water-light has reserved transparent bounds.
+    // 1.20x scale plus 36dp outward click water-light has reserved transparent bounds.
     val containerSize = diameter * 1.45f + 48.dp
     val half = with(LocalDensity.current) { containerSize.toPx() / 2f }
 

@@ -52,6 +52,7 @@ object FishRecordDetailGeometryResolver {
         val width = safeWidthDp.coerceAtMost(MAX_CONTENT_WIDTH_DP).coerceAtLeast(1)
         val margin = when {
             width <= 320 -> 16
+            width <= 376 -> 16
             width <= 393 -> 20
             else -> 24
         }

@@ -1,5 +1,12 @@
 package com.yujian.ai.ui.home.aquaglass
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import com.yujian.ai.ui.home.captureHomeExit
+import com.yujian.ai.ui.home.CaptureNavigationTransition
 import com.yujian.ai.R
 import android.graphics.Bitmap
 import android.os.Build
@@ -230,7 +237,7 @@ internal fun AquaGlassHomeContent(
                 inheritedHeroWidthDp = null,
                 inheritedScrollRequired = false,
                 textMetrics = textMetrics,
-            )
+            ).homeComposition(density.fontScale)
         }
         LaunchedEffect(layout.geometryEvidence?.geometryVersion) {
             layout.geometryEvidence?.let { evidence ->
@@ -277,19 +284,19 @@ internal fun AquaGlassHomeContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .captureHomeExit().verticalScroll(scrollState)
                     .testTag("aqua-home-scroll"),
             ) {
                 Box(Modifier.fillMaxWidth().size(viewportWidthDp.dp, layout.contentHeightDp.dp)) { content() }
             }
         } else {
-            Box(Modifier.fillMaxSize()) { content() }
+            Box(Modifier.fillMaxSize().captureHomeExit()) { content() }
         }
 
         // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
         // 96dp bottom clearance keeps it clear of the central capture orb.
         val diagActivity = if (com.yujian.ai.BuildConfig.DEBUG) LocalContext.current.findActivity() else null
-        if (diagActivity != null) {
+        if (diagActivity?.intent?.getBooleanExtra("yujian_visual_diagnostics", false) == true) {
             VisualDiagnosticsFab(
                 activity = diagActivity,
                 modifier = Modifier
@@ -389,7 +396,7 @@ private fun AquaGlassAnchoredContent(
         val columnLeft = centerX - statColumnWidth / 2f
         BaselineText(
             text = value.toString(),
-            style = AquaGlassType.statNumber,
+            style = AquaGlassType.statNumber.copy(fontSize = (24f * layout.heroWidthDp / 270f).sp),
             baselineDp = layout.statNumberBaselineYDp,
             modifier = Modifier.offset(columnLeft.dp, 0.dp),
             widthDp = statColumnWidth,
@@ -398,7 +405,7 @@ private fun AquaGlassAnchoredContent(
         )
         BaselineText(
             text = label,
-            style = AquaGlassType.statLabel,
+            style = AquaGlassType.statLabel.copy(fontSize = (12f * layout.heroWidthDp / 270f).sp),
             baselineDp = layout.statLabelBaselineYDp,
             modifier = Modifier.offset(columnLeft.dp, 0.dp),
             widthDp = statColumnWidth,
@@ -444,8 +451,8 @@ private fun AquaGlassAnchoredContent(
     val albumTitleCenterYDp = layout.albumTitleBaselineYDp - albumTitleAscentDp * 0.42f
     val allSlotDensity = LocalDensity.current
     BaselineText(
-        text = AquaGlassReference.ALBUM_TITLE,
-        style = AquaGlassType.albumTitle,
+        text = "我的鱼获",
+        style = AquaGlassType.albumTitle.copy(fontSize = (18f * layout.heroWidthDp / 270f).sp),
         baselineDp = layout.albumTitleBaselineYDp,
         modifier = Modifier.offset(layout.albumLeftDp.dp, 0.dp),
         widthDp = (layout.albumRightDp - layout.albumLeftDp - 72f).coerceAtLeast(80f),
@@ -592,8 +599,8 @@ private fun AquaGlassAlbumPager(
     val context = LocalContext.current
     val stepDp = layout.pagerStepDp
     val pageSpacingDp = stepDp - layout.heroWidthDp
-    val sideScale = AquaGlassReference.SIDE_SCALE_X
-    val rotation = AquaGlassReference.SIDE_ROTATION_DEG
+    val sideScale = .902f
+    val rotation = 5f
     val single = items.size == 1
     val allowDip = layout.policy != AquaGlassScrollPolicy.SCROLL
     val reduceMotion = remember(context) {
@@ -724,11 +731,26 @@ private fun AquaGlassAlbumPager(
         }
     }
 
-    val flingBehavior = PagerDefaults.flingBehavior(
-        state = pagerState,
-        snapPositionalThreshold = AquaGlassCarouselMotion.SNAP_DISTANCE_FRACTION,
-        snapAnimationSpec = tween(durationMillis = FishFilmMotion.SETTLE_SHORT_MS),
-    )
+    var fingerDown by remember(ids) { mutableStateOf(false) }
+    LaunchedEffect(initialSelectedCatchId, ids) {
+        if (initialSelectedCatchId != null && selection.indexOfRecord(initialSelectedCatchId) >= 0) {
+            pagerState.scrollToPage(initialIndex)
+        }
+    }
+    LaunchedEffect(CaptureNavigationTransition.active.value, transitionController?.phase) {
+        if (CaptureNavigationTransition.active.value || transitionController?.session != null) tailRecordId = null
+    }
+    fun settle(page: Int) {
+        val target = page.coerceIn(0, physicalPageCount - 1)
+        val remaining = abs(target - pagerState.currentPage - pagerState.currentPageOffsetFraction)
+        val duration = FishFilmMotion.settleDurationMs(remaining)
+        scope.launch {
+            pagerState.animateScrollToPage(target, animationSpec = tween(duration, easing = { x ->
+                if (duration == FishFilmMotion.SETTLE_LONG_MS) FishFilmMotion.smoothstep(0f, 1f, x)
+                else FishFilmMotion.easeOutCubic(x)
+            }))
+        }
+    }
 
     // Continuous drag lighting state computed once per frame anchored at drag start (no half-page sign flip!).
     val dragAnchor = remember(ids) {
@@ -737,7 +759,7 @@ private fun AquaGlassAlbumPager(
             var active: Boolean = false
         }
     }
-    val isPagerDragging = pagerState.isScrollInProgress
+    val isPagerDragging = fingerDown || pagerState.isScrollInProgress
     if (isPagerDragging && !dragAnchor.active) {
         dragAnchor.startPage = pagerState.currentPage
         dragAnchor.active = true
@@ -765,11 +787,55 @@ private fun AquaGlassAlbumPager(
     ) {
         HorizontalPager(
             state = pagerState,
-            flingBehavior = flingBehavior,
+            userScrollEnabled = false,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { clip = false }
-                .testTag("aqua-home-album-pager"),
+                .testTag("aqua-home-album-pager")
+                .pointerInput(ids, stepDp, pagerState) {
+                    if (single) return@pointerInput
+                    val step = stepDp.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val origin = pagerState.currentPage
+                        var previous = down
+                        var moved = false
+                        var velocity = 0f
+                        var target = origin
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed) break
+                                val age = change.uptimeMillis - previous.uptimeMillis
+                                val dx = down.position.x - change.position.x
+                                if (change.changedToUpIgnoreConsumed()) {
+                                    if (moved) {
+                                        change.consume()
+                                        target += AquaGlassCarouselMotion.targetPageDelta(dx / step, if (age < 90) velocity else 0f)
+                                    }
+                                    break
+                                }
+                                if (!moved && abs(dx) > step * 7f / 288f) {
+                                    moved = true
+                                    fingerDown = true
+                                    tailRecordId = null
+                                    dragAnchor.startPage = origin
+                                    dragAnchor.active = true
+                                }
+                                if (moved) {
+                                    change.consume()
+                                    val current = pagerState.currentPage - origin + pagerState.currentPageOffsetFraction
+                                    pagerState.dispatchRawDelta(dx.coerceIn(-step, step) - current * step)
+                                    velocity = (previous.position.x - change.position.x) * 1000f / (step * age.coerceAtLeast(1L))
+                                    previous = change
+                                }
+                            }
+                        } finally {
+                            if (moved) settle(target)
+                            fingerDown = false
+                        }
+                    }
+                },
             pageSize = PageSize.Fixed(layout.heroWidthDp.dp),
             contentPadding = PaddingValues(horizontal = layout.pagerContentPaddingDp.dp),
             pageSpacing = pageSpacingDp.dp,
@@ -780,7 +846,7 @@ private fun AquaGlassAlbumPager(
             val offsetFraction = if (single) {
                 0f
             } else {
-                ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
             }
             val u = AquaGlassCarouselMotion.smoothDistance(offsetFraction)
             val isSideCard = abs(offsetFraction) >= 0.5f
@@ -788,7 +854,7 @@ private fun AquaGlassAlbumPager(
                 pagerState.currentPage == index && pagerState.settledPage == index
             val dipDp = if (single) 0f else AquaGlassCarouselMotion.dipDp(offsetFraction, allowDip)
             val cardAlpha = if (isSideCard) {
-                (1f - 0.10f * u) * chromeAlpha
+                if (abs(offsetFraction) > 1.35f) 0f else chromeAlpha
             } else {
                 1f
             }
@@ -823,13 +889,7 @@ private fun AquaGlassAlbumPager(
                 )
                 when (action) {
                     AquaGlassCarouselMotion.TapAction.CENTER_SIDE_CARD -> {
-                        scope.launch {
-                            val dist = abs(pagerState.currentPage - index).toFloat()
-                            pagerState.animateScrollToPage(
-                                page = index,
-                                animationSpec = tween(durationMillis = FishFilmMotion.settleDurationMs(dist)),
-                            )
-                        }
+                        settle(index)
                     }
                     AquaGlassCarouselMotion.TapAction.SETTLE_ONLY -> {
                         scope.launch {
@@ -857,7 +917,8 @@ private fun AquaGlassAlbumPager(
                                     sourceAspectRatio = slot.fourth?.let { b ->
                                         b.width.toFloat() / b.height.coerceAtLeast(1).toFloat()
                                     },
-                                    sourceFitsCover = true,
+                                    sourceFitsCover = slot.third?.fillMode == AquaGlassPhotoMode.FULL_BLEED.name,
+                                    sourcePose = slot.third?.let { PhotoEndpoint.home(slot.first,slot.second,it) },
                                     ownerScope = ownerScope,
                                 ),
                             )
@@ -876,8 +937,8 @@ private fun AquaGlassAlbumPager(
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         scaleX = 1f - (1f - sideScale) * u
                         scaleY = 1f - (1f - sideScale) * u
-                        rotationZ = -rotation * offsetFraction
-                        translationY = dipDp * density
+                        rotationZ = -rotation * kotlin.math.sign(offsetFraction) * u
+                        translationY = (dipDp + 6f * u) * layout.heroWidthDp / 270f * density
                         alpha = cardAlpha
                     }
                     .pointerInput(index, isSideCard, item.recordId) {
@@ -903,7 +964,7 @@ private fun AquaGlassAlbumPager(
                         )
                     }
                     .fillMaxSize(),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopCenter,
             ) {
                 AquaGlassHeroCard(
                     item = item,
@@ -921,6 +982,8 @@ private fun AquaGlassAlbumPager(
                     fishFilmState = cardFilmState,
                     verifiedGeometry = verifications[item.recordId],
                     glassEdgeReflect = edgeReflect,
+                    centered = isSettledCenter && abs(offsetFraction) < .001f,
+                    owner = ownerScope,
                     onFirstPhotoDrawn = onFirstPhotoDrawn,
                     onPhotoSlotUpdated = { rect, cornerPx, plan, bitmap ->
                         photoSlots[index] = Quad(rect, cornerPx, plan, bitmap)
@@ -958,7 +1021,7 @@ private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIn
     }
     val dots = window.count()
     val d = layout.pagerDotSizeDp
-    val activeW = layout.referencePxToDp(AquaGlassReference.PAGER_ACTIVE_DOT_WIDTH_PX)
+    val activeW = d * 2.5f
     val gap = layout.pagerDotGapDp
     val groupWidth = (dots - 1) * (d + gap) + activeW
     val startX = layout.viewportWidthDp / 2f - groupWidth / 2f
@@ -980,7 +1043,7 @@ private fun AquaGlassPagerDots(layout: AquaGlassLayout, pageCount: Int, activeIn
                     .size(dotW.dp, d.dp)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(percent = 50))
                     .background(
-                        if (isActive) AquaGlassReference.PAGER_DOT_ACTIVE_COLOR
+                        if (isActive) Color(0xFF009FA7)
                         else AquaGlassReference.PAGER_DOT_INACTIVE_COLOR,
                     )
                     .testTag(if (isActive) "aqua-home-dot-active" else "aqua-home-dot-$index"),

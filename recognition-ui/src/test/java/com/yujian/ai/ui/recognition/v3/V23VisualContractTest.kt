@@ -81,7 +81,7 @@ class V23VisualContractTest {
     fun waveCurveQ_andRevealAt_honorStartGateAndFishExclusion() {
         assertEquals(0f, FishContourDistanceField.waveCurveQ(-0.2f), 1e-5f)
         assertEquals(0f, FishContourDistanceField.waveCurveQ(0f), 1e-5f)
-        assertEquals(0.28f * 0.5f + 0.72f * 0.25f, FishContourDistanceField.waveCurveQ(0.5f), 1e-5f)
+        assertEquals(0.16f * 0.5f + 0.84f * 0.25f, FishContourDistanceField.waveCurveQ(0.5f), 1e-5f)
         assertEquals(1f, FishContourDistanceField.waveCurveQ(1f), 1e-5f)
         assertEquals(1f, FishContourDistanceField.waveCurveQ(1.4f), 1e-5f)
 
@@ -151,7 +151,7 @@ class V23VisualContractTest {
 
     @Test
     fun catchSpray_enforcesV23DurationAndPieceCap() {
-        assertEquals(780f, CatchSpray.DURATION_MS, 1e-4f)
-        assertEquals(44, CatchSpray.MAX_PIECES)
+        assertEquals(650f, CatchSpray.DURATION_MS, 1e-4f)
+        assertEquals(34, CatchSpray.MAX_PIECES)
     }
 }

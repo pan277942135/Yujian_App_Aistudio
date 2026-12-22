@@ -50,7 +50,7 @@ class FishContourDistanceField(
      *
      * Formula (V2.3 B05):
      *   `p = clamp((sMs - 2300) / 1120, 0, 1)`
-     *   `q = 0.28 * p + 0.72 * p^2`
+     *   `q = 0.16 * p + 0.84 * p^2`
      *   `radius = -1.20 * b + (dMax + 2.40 * b) * q`
      *   `u = radius - d + eta`
      *   `reveal = smoothstep(-b, b, u)`
@@ -94,10 +94,10 @@ class FishContourDistanceField(
     }
 
     companion object {
-        /** Exact B05 nonlinear wave progression `q = 0.28 * p + 0.72 * p^2`. */
+        /** Exact B05 nonlinear wave progression `q = 0.16 * p + 0.84 * p^2`. */
         fun waveCurveQ(p: Float): Float {
             val x = p.coerceIn(0f, 1f)
-            return 0.28f * x + 0.72f * x * x
+            return 0.16f * x + 0.84f * x * x
         }
 
         /** Pure B05 smooth reveal weight at normalized contour distance `d`. */

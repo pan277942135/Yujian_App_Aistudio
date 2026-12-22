@@ -166,7 +166,7 @@ class FishRecordDetailPresentationTest {
 
         assertEquals(null, FishRecordDetailPresentation.location(missingLocation))
         assertEquals("浙江 · 千岛湖", FishRecordDetailPresentation.location(record))
-        assertEquals("今天 20:07", FishRecordDetailPresentation.capturedAt(missingLocation))
+        assertEquals(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(todayAt2007.time), FishRecordDetailPresentation.capturedAt(missingLocation))
         assertFalse(FishRecordDetailPresentation.capturedAt(missingLocation)!!.contains("T20:07"))
     }
 

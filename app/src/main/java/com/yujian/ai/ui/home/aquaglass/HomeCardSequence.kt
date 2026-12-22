@@ -176,9 +176,11 @@ internal fun formatHomeCardTimestamp(capturedAt: String?, createdAt: String?): S
         PresentationSanitizer.TimestampSource.Missing -> null
     }
     val hasTime = PresentationSanitizer.sanitizeOptionalText(raw)?.contains(':') == true
-    val pattern = if (hasTime) "M月d日  HH:mm" else "M月d日"
+    val year = java.util.Calendar.getInstance().apply { time = date }.get(java.util.Calendar.YEAR)
+    val prefix = if (year == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) "" else "yyyy年"
+    val pattern = prefix + if (hasTime) "M月d日  HH:mm" else "M月d日"
     return java.text.SimpleDateFormat(pattern, java.util.Locale.CHINA).apply {
-        timeZone = resolved.timeZone
+        timeZone = java.util.TimeZone.getDefault()
     }.format(date)
 }
 

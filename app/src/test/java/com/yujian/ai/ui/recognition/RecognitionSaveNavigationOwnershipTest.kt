@@ -11,16 +11,20 @@ class RecognitionSaveNavigationOwnershipTest {
         val root = generateSequence(File(".").canonicalFile) { it.parentFile }
             .first { File(it, "app/build.gradle.kts").isFile }
         val source = File(root, "app/src/main/java/com/yujian/ai/YujianApp.kt").readText()
-        val save = source.substringAfter("onSave = { draft, feedback, destination ->")
+        val save = source.substringAfter("onSave = save@{ draft, feedback, destination ->")
             .substringBefore("val error = requireNotNull(saveResult.exceptionOrNull())")
         assertTrue(save.contains("catchesState = CatchArchiveState("))
         assertFalse(save.contains("catchReload++"))
         assertTrue(save.contains("pendingSavedAttemptId = saveAttemptId"))
         assertFalse(save.contains("""clearRecognitionSession(completionReason = "SAVED")"""))
-        val cleanup = source.substringAfter("LaunchedEffect(currentRoute, pendingSavedAttemptId)")
-            .substringBefore("fun startCapture(")
-        assertTrue(cleanup.contains("""currentRoute == null || currentRoute == "result""""))
-        assertTrue(cleanup.contains("activeRecognitionAttemptId == savedAttempt"))
+        val cleanup = source.substringAfter("LaunchedEffect(currentRoute,flight,flightOwner)")
+            .substringBefore("Scaffold(")
+        assertTrue(cleanup.contains("trip.targetReady.await()"))
+        assertTrue(cleanup.contains("activeRecognitionAttemptId == pendingSavedAttemptId"))
         assertTrue(cleanup.contains("""clearRecognitionSession(completionReason = "SAVED")"""))
+        val success = cleanup.substringAfter("if (received != null)").substringBefore("} else {")
+        assertTrue(success.contains("trip.land(isReduceMotion)"))
+        assertTrue(success.contains("trip.announce && key.home"))
+        assertFalse(cleanup.substringAfter("PHOTO_TARGET_UNAVAILABLE").contains("FIRST_CARD_DRAWN"))
     }
 }

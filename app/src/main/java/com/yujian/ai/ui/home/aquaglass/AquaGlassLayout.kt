@@ -593,3 +593,30 @@ internal fun AquaGlassLayout.heroPhotoViewportDp(): AquaGlassBox =
 /** Wave panel rect in card-local dp. */
 internal fun AquaGlassLayout.panelRectDp(): AquaGlassBox =
     AquaGlassBox(panelOffsetXDp, panelOffsetYDp, panelOffsetXDp + panelWidthDp, panelOffsetYDp + panelHeightDp)
+/** Project the 366×810 composition into the root. Keep the accessibility solver for
+ * constrained displays where the measured chrome requires scrolling. */
+internal fun AquaGlassLayout.homeComposition(fontScale: Float): AquaGlassLayout {
+    val s = minOf(viewportWidthDp / 366f, viewportHeightDp / 810f)
+    val x = (viewportWidthDp - 366f * s) / 2
+    val y = (viewportHeightDp - 810f * s) / 2
+    if (fontScale > 1.15f || s < .86f || safeTopDp > y + 45*s ||
+        viewportHeightDp - safeBottomDp < y + 780*s) return copy(pagerStepDp = heroWidthDp * 288/270)
+    fun box(l: Float, t: Float, w: Float, h: Float) =
+        AquaGlassBox(x + l*s, y + t*s, x + (l+w)*s, y + (t+h)*s)
+    return copy(
+        brandWordmark = box(23f, 46f, 68f, 34f), brandStroke = box(21f, 76f, 74f, 13f),
+        avatar = box(304f, 45f, 39f, 39f),
+        statCentersXDp = List(3) { x + (23 + (it + .5f)*320/3)*s },
+        statNumberBaselineYDp = y + 132*s, statLabelBaselineYDp = y + 156*s,
+        statDividerTopDp = y + 123*s, statDividerBottomDp = y + 141*s,
+        albumRowTopDp = y + 185*s, albumRowBottomDp = y + 212*s,
+        albumTitleBaselineYDp = y + 205*s, allEntryBaselineYDp = y + 204*s,
+        albumLeftDp = x + 23*s, albumRightDp = x + 343*s,
+        heroWidthDp = 270*s, heroHeightDp = 398*s, heroLeftDp = x + 48*s, heroTopDp = y + 218*s,
+        heroCornerRadiusDp = 23*s, panelOffsetYDp = 328*s, panelHeightDp = 70*s,
+        pagerCenterYDp = y + 623*s, pagerDotSizeDp = 6*s, pagerDotGapDp = 6*s, pagerStepDp = 288*s,
+        ctaArt = box(140f, 664f, 86f, 86f), ctaOpticalDp = 86*s,
+        ctaTouchDp = maxOf(48f, 86*s), ctaLabelBaselineYDp = y + 769*s,
+        policy = AquaGlassScrollPolicy.FIXED, contentHeightDp = viewportHeightDp,
+    )
+}

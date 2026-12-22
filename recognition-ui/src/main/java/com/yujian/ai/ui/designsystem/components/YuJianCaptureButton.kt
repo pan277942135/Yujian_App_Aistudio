@@ -142,13 +142,7 @@ fun YuJianCaptureButton(
         value
     } else 0f
     val clickCycle = clickElapsedMs?.let { CaptureVisualTokens.clickRippleProgress(it) }
-    val pressScale = clickElapsedMs?.let {
-        when {
-            it < 80L -> 1f - .04f * (it / 80f)
-            it < 180L -> .96f + .04f * ((it - 80L) / 100f)
-            else -> 1f
-        }
-    } ?: 1f
+    val pressScale = clickElapsedMs?.let(CaptureNavigationTransition::pressScale) ?: 1f
     val resolvedPressScale = clickElapsedMs?.let {
         if (CaptureNavigationTransition.active.value) CaptureNavigationTransition.transitionScale(it) else pressScale
     } ?: pressScale

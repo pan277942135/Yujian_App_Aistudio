@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import androidx.compose.ui.graphics.drawscope.scale
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -120,10 +121,11 @@ internal fun DrawScope.drawCrystalShutter(
     V32WaterReceipt.mode = reliefMode
     if (phase < 0f) return
 
-    // Real crystal shutter shell (shared HOME_IDLE artwork). Exact B02 scale: 1.00*D0 -> 1.06*D0
-    // cubic ease-out over first 160ms, holding steady until R (zero breathing wobble).
+    // Only the physical camera press changes the diameter. Gallery keeps the measured shell.
     if (!hideGlass && rScaledMs < 300f && idle > 0.01f) {
-        val scaleFactor = SharedShutterAnchor.opticalScaleAt(water?.ageMs ?: 160f)
+        val scaleFactor = com.yujian.ai.ui.home.CaptureNavigationTransition.run {
+            pressedAt?.let { pressScale(android.os.SystemClock.uptimeMillis() - it) } ?: 1f
+        }
         val diam = radius * 2f * scaleFactor
         val drawShell: DrawScope.() -> Unit = {
             if (shutterImage != null) {
@@ -173,7 +175,7 @@ internal fun DrawScope.drawCrystalShutter(
             }
         }
         if (rScaledMs > 30f) {
-            val sectors = 36
+            val sectors = 56
             val cutFraction = v32Smooth(30f, 300f, rScaledMs)
             val keepPath = Path().apply {
                 for (i in 0 until sectors) {
@@ -419,7 +421,7 @@ internal fun DrawScope.drawInkName(
  * API < 33). Tight-bounds center stays locked to (centerX, centerY) — zero horizontal drift or
  * re-centering while forming.
  */
-internal fun DrawScope.drawInkNameR4(
+internal fun DrawScope.drawInkName(
     inkAsset: InkRankAsset,
     centerX: Float,
     centerY: Float,
@@ -434,18 +436,11 @@ internal fun DrawScope.drawInkNameR4(
     val top = centerY - drawHeight * 0.5f
     val dst = RectF(left, top, left + drawWidth, top + drawHeight)
     if (haloAlpha > 0.01f) {
-        drawOval(
-            brush = Brush.radialGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.34f * alpha * haloAlpha),
-                    Color.Transparent,
-                ),
-                center = Offset(centerX, centerY),
-                radius = drawWidth * 0.62f,
-            ),
-            topLeft = Offset(centerX - drawWidth * 0.62f, centerY - drawHeight * 0.90f),
-            size = Size(drawWidth * 1.24f, drawHeight * 1.80f),
-        )
+        val point = Offset(centerX,centerY)
+        scale(1.1f,.54f,point) {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.34f*alpha*haloAlpha),Color.Transparent),
+                point,drawWidth*.62f),drawWidth*.62f,point)
+        }
     }
     drawIntoCanvas { canvas ->
         InkRevealShader.draw(canvas.nativeCanvas, inkAsset, dst, rScaledMs, alpha)
@@ -461,11 +456,11 @@ internal fun DrawScope.drawConfettiFallback(
     area: Rect,
     glyphBand: Rect,
     seed: Int,
-    density: Float = 1f,
-) {
-    if (progress <= 0f || progress >= 1f) return
+    count: Int = 14,
+): Int {
+    if (count <= 0 || progress <= 0f || progress >= 1f) return 0
+    var visible = 0
     val rnd = Random(seed)
-    val count = (16 * density).toInt().coerceIn(12, 20)
     val fade = when {
         progress < 0.12f -> progress / 0.12f
         progress > 0.72f -> (1f - progress) / 0.28f
@@ -478,19 +473,18 @@ internal fun DrawScope.drawConfettiFallback(
             V32Palette.confettiGold,
         )
         val color = colors[it % 3]
-        val startX = area.left + rnd.nextFloat() * area.width
-        val startY = area.top + rnd.nextFloat() * area.height * 0.30f
-        val drift = (rnd.nextFloat() - 0.2f) * area.width * 0.16f
-        val fall = area.height * (0.30f + rnd.nextFloat() * 0.28f)
+        val unit = area.width / 420f
+        val side = if (it % 2 == 0) 1f else -1f
         val t = progress
-        val x = startX + drift * t + sin((t * 3.1f + it) * 2.2f) * area.width * 0.012f
-        val y = startY + fall * easeInOutCubic(t)
-        val size = 3.2f + rnd.nextFloat() * 5.4f
+        val x = glyphBand.center.x + side * (104f + rnd.nextFloat()*22f + t*(42f+rnd.nextFloat()*33f))*unit
+        val y = glyphBand.center.y + (12f + rnd.nextFloat()*24f - 4*t*(1-t)*(40f+rnd.nextFloat()*76f) + t*t*40f)*unit
+        val size = (5f + rnd.nextFloat() * 7f)*unit
         // Never over the name band or over the fish eye region.
         val blocked = (x > glyphBand.left && x < glyphBand.right && y > glyphBand.top && y < glyphBand.bottom) ||
             (x > area.center.x - area.width * 0.10f && x < area.center.x + area.width * 0.10f &&
                 y > area.center.y - area.height * 0.06f && y < area.center.y + area.height * 0.06f)
-        if (blocked) return@repeat
+        if (blocked || x !in 0f..this.size.width || y !in 0f..this.size.height) return@repeat
+        visible++
         rotate(degrees = (it * 37f + t * 240f) % 360f, pivot = Offset(x, y)) {
             drawRoundRect(
                 color = color.copy(alpha = 0.88f * fade),
@@ -500,6 +494,7 @@ internal fun DrawScope.drawConfettiFallback(
             )
         }
     }
+    return visible
 }
 
 internal fun easeInOutCubic(p: Float): Float {

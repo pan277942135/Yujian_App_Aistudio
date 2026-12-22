@@ -30,11 +30,14 @@ object CatchSaveMetadataParser {
             ',' in trimmed -> throw IllegalArgumentException("${label}格式不正确，请使用一个小数点")
             else -> trimmed
         }
-        val number = normalized.toDoubleOrNull()
-            ?: throw IllegalArgumentException("${label}格式不正确，请重新输入")
-        require(number.isFinite() && number > 0.0 && number <= 1000.0) {
+        require(Regex("""(?:[0-9]+(?:[.,][0-9]{1,3})?|[.,][0-9]{1,3})""").matches(normalized)) {
+            "${label}请输入有效数字，最多三位小数"
+        }
+        val decimal = normalized.toBigDecimal()
+        require(decimal.signum() > 0 && decimal <= 1000.toBigDecimal()) {
             "${label}需大于 0，且不能超过 1000"
         }
+        val number = decimal.toDouble()
         return number
     }
 }

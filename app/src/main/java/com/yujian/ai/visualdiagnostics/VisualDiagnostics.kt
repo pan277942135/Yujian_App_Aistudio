@@ -228,6 +228,8 @@ object VisualDiagnostics {
         }
         Thread({
             val result = runCatching {
+                val timing = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.snapshot().orEmpty()
+                File(active.manifestDir, "gallery_water_uptime_ms.json").writeText(JSONObject(timing).toString(2))
                 EvidenceExporter(app, active, recorder!!, performanceCollector).export(activity)
             }.getOrElse {
                 event(

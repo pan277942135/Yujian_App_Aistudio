@@ -1046,18 +1046,6 @@ fun ResultHeroViewport(
 ) {
     val shape = YuJianRadius.resultHero
     val revealFrame = revealFrameState?.value
-    // V3.1 contract 09: adopt the exact frame the reveal published (fish cutout on the calm tint)
-    // so the Result hero starts on those pixels — no photo re-crop, no letterbox bars.
-    val v3Handoff = if (RecognitionV3Flags.ENABLED) {
-        remember(handoffImageId, handoffSpeciesName, bitmap) {
-            val id = handoffImageId.orEmpty()
-            if (id.isBlank()) null else FishScanResultHandoff.adopt(
-                imageId = id,
-                speciesName = handoffSpeciesName.orEmpty(),
-                nowMs = android.os.SystemClock.uptimeMillis(),
-            )
-        }
-    } else null
     // V3.1 hands the fish cutout + species name straight to the Result screen, so the Hero must
     // stay visible from the first composition instead of yielding to the legacy shared photo.
     val hideForSharedPhotoTransition = !RecognitionV3Flags.ENABLED && sharedPhotoGeometryReady &&
@@ -1082,8 +1070,8 @@ fun ResultHeroViewport(
             if (!renderReady) return@LaunchedEffect
             Log.i(
                 "YujianV3Reveal",
-                "V3_RESULT_HERO_DRAW mode=${if (v3Handoff != null) "reveal-handoff" else if (evidenceFirst) "evidence" else "photo"} " +
-                    "handoff=${v3Handoff != null} " +
+                "V3_RESULT_HERO_DRAW mode=${if (evidenceFirst) "evidence" else "photo"} " +
+                    "handoff=false " +
                     "left=${bounds.left.toInt()} top=${bounds.top.toInt()} " +
                     "right=${bounds.right.toInt()} bottom=${bounds.bottom.toInt()} " +
                     "widthDp=$widthDp heightDp=$heightDp crop=${plannedCrop != null} " +
@@ -1105,16 +1093,7 @@ fun ResultHeroViewport(
             .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
             .testTag("recognition-result-hero"),
     ) {
-        if (v3Handoff != null) {
-            LaunchedEffect(v3Handoff) { renderReady = true }
-            // Contract 09 + K12: the hero is the handed-off frame on its B face and the source photo
-            // on its A face; one card, one 360ms flip, no re-crop and no letterbox bars.
-            ResultHeroABFace(
-                photo = bitmap,
-                handoff = v3Handoff,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        run {
             FishPhotoBitmapImage(
                 bitmap = bitmap,
                 modifier = Modifier.fillMaxSize(),

@@ -21,20 +21,20 @@ class CaptureButtonMotionTest {
 
     @Test
     fun heroTransitionExpandsAndSettlesOnTheShared580msClock() {
-        assertEquals(300L, CaptureNavigationTransition.HeroExpandMs)
-        assertEquals(280L, CaptureNavigationTransition.HeroShrinkMs)
-        assertEquals(580L, CaptureNavigationTransition.HeroTotalTransitionMs)
-        assertEquals(1.22f, CaptureNavigationTransition.HeroPeakScale, 0.0001f)
+        assertEquals(120L, CaptureNavigationTransition.HeroExpandMs)
+        assertEquals(160L, CaptureNavigationTransition.HeroShrinkMs)
+        assertEquals(540L, CaptureNavigationTransition.HeroTotalTransitionMs)
+        assertEquals(1.20f, CaptureNavigationTransition.HeroPeakScale, 0.0001f)
         assertEquals(1f, CaptureNavigationTransition.transitionScale(0L), 0.0001f)
-        assertEquals(1.055f, CaptureNavigationTransition.transitionScale(150L), 0.0001f)
-        assertEquals(1.22f, CaptureNavigationTransition.transitionScale(300L), 0.0001f)
-        assertEquals(1.055f, CaptureNavigationTransition.transitionScale(440L), 0.0001f)
-        assertEquals(1f, CaptureNavigationTransition.transitionScale(580L), 0.0001f)
+        assertEquals(1.10f, CaptureNavigationTransition.transitionScale(60L), 0.0001f)
+        assertEquals(1.20f, CaptureNavigationTransition.transitionScale(300L), 0.0001f)
+        assertEquals(1.10f, CaptureNavigationTransition.transitionScale(460L), 0.0001f)
+        assertEquals(1f, CaptureNavigationTransition.transitionScale(540L), 0.0001f)
         assertEquals(1f, CaptureNavigationTransition.transitionScale(700L), 0.0001f)
 
-        val expand = (0L..300L step 10L).map(CaptureNavigationTransition::transitionScale)
+        val expand = (0L..120L step 10L).map(CaptureNavigationTransition::transitionScale)
         assertTrue(expand.zipWithNext().all { (a, b) -> b >= a })
-        val shrink = (300L..580L step 10L).map(CaptureNavigationTransition::transitionScale)
+        val shrink = (380L..540L step 10L).map(CaptureNavigationTransition::transitionScale)
         assertTrue(shrink.zipWithNext().all { (a, b) -> b <= a })
     }
 

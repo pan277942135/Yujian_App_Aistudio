@@ -16,6 +16,14 @@ class CatchSaveMetadataParserTest {
     }
 
     @Test
+    fun threeDecimalsRangeAndOffsetReadback() {
+        val saved = CatchSaveMetadataParser.parse("36.125","1,287","","")
+        assertEquals(36.125, saved.lengthCm!!, 0.0)
+        assertEquals(1.287, saved.weightKg!!, 0.0)
+        assertEquals(1000.0,CatchSaveMetadataParser.parse("1000.000","","","").lengthCm!!,0.0)
+    }
+
+    @Test
     fun blankValuesRemainNullInsteadOfBecomingZero() {
         val metadata = CatchSaveMetadataParser.parse("", "   ", "", " ")
 
@@ -27,7 +35,7 @@ class CatchSaveMetadataParserTest {
 
     @Test
     fun rejectsInvalidAndOutOfRangeMeasurementsBeforeUpload() {
-        listOf("0", "-2", "NaN", "Infinity", "1000.01", "bad", "1,2,3").forEach { value ->
+        listOf("0", "-2", "NaN", "Infinity", "1000.01", "bad", "1,2,3", "1,2.1", "1e2", "1.0001", "1.0000", "-0.1", "2.").forEach { value ->
             runCatching { CatchSaveMetadataParser.parse(value, "", "", "") }
                 .onSuccess { throw AssertionError("Accepted invalid length '$value'") }
         }

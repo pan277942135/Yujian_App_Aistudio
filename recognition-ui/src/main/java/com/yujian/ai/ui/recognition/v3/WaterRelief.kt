@@ -68,7 +68,7 @@ half4 main(float2 xy) {
     float a=atan(q.y,q.x);
     float jitter=sin(5.0*a+0.022*d)+0.48*cos(11.0*a-0.036*d)+0.19*sin(23.0*a+0.09*d);
     d+=jitter*(0.4+d*0.011);
-    float p=fract(ageMs/mix(1340.0,1000.0,inkMode));
+    float p=fract(ageMs/mix(1200.0,1000.0,inkMode));
     float r0=mix(43.0,29.0,inkMode);
     float falloff=clamp((limit-d)/25.0,0.0,1.0);
     float3 w=(swell(d,p,limit,r0)+swell(d,fract(p+0.5),limit,r0))*gain*falloff;
@@ -88,7 +88,7 @@ half4 main(float2 xy) {
 }
 """
 
-    /** Shutter: 43U→202U, period 1340ms, sy 0.45. Ink: 29U→199U, period 1000ms, sy 0.165. */
+    /** Shutter: 43U→202U, period 1200ms, sy 0.45. Ink: 29U→199U, period 1000ms, sy 0.165. */
     data class Spec(
         val center: Offset,
         val unit: Float,
@@ -122,6 +122,8 @@ half4 main(float2 xy) {
 
     val mode: String get() = if (shader() != null) "SHADER" else "VECTOR"
 
+    fun warm() { shader() }
+
     private fun shader(): RuntimeShader? {
         if (shaderBroken || Build.VERSION.SDK_INT < 33) return null
         shader?.let { return it }
@@ -153,7 +155,7 @@ half4 main(float2 xy) {
         sceneOffsetX: Float,
         sceneOffsetY: Float,
     ): Boolean {
-        val rs = shader() ?: return false
+        val rs = shader ?: return false
         if (scene == null || spec.gain <= 0f) return false
         val ok = runCatching {
             val bitmapShader = BitmapShader(scene, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
@@ -258,7 +260,7 @@ internal fun DrawScope.drawWaterSunFleck(center: Offset, radius: Float, activeMs
 internal fun DrawScope.drawWaterReliefVector(spec: WaterRelief.Spec, window: Rect) {
     if (spec.gain <= 0f) return
     val sy = spec.sy
-    val period = if (spec.ink) 1000f else 1340f
+    val period = if (spec.ink) 1000f else 1200f
     val limit = spec.limit
     val u = spec.unit
     val r0 = if (spec.ink) 29f else 43f

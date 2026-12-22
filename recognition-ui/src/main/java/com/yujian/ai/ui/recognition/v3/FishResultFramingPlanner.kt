@@ -50,28 +50,14 @@ object FishResultFramingPlanner {
         safeBottomPx: Float = 0f,
         state: RecognitionResultVisualState = RecognitionResultVisualState.HIGH,
     ): FishResultHeroPlacement {
-        val d = density.coerceAtLeast(1f)
-        val safeWidthDp = ((viewportWidthPx - safeStartPx - safeEndPx) / d).coerceAtLeast(1f).roundToInt()
-        val safeHeightDp = ((viewportHeightPx - safeTopPx - safeBottomPx) / d).coerceAtLeast(1f).roundToInt()
-        val geometry = RecognitionResultGeometryResolver.resolve(
-            windowWidthDp = safeWidthDp,
-            contentHeightDp = safeHeightDp,
-            state = state,
-        )
-        val contentMaxW = (RecognitionResultGeometryResolver.MAX_CONTENT_WIDTH_DP * d)
-        val availableContentW = (viewportWidthPx - safeStartPx - safeEndPx).coerceAtLeast(1f)
-        val contentOriginX = safeStartPx + ((availableContentW - minOf(availableContentW, contentMaxW)) * 0.5f)
-        val heroLeft = contentOriginX + geometry.horizontalMarginDp * d
-        val heroWidth = (geometry.heroWidthDp * d).coerceAtLeast(1f)
-        val heroHeight = (geometry.heroHeightDp * d).coerceAtLeast(1f)
-        // YuJianBackCenterTitleTopBar has statusBarInset (safeTopPx) + top padding (8dp) + minHeight (56dp),
-        // followed by Spacer(8dp) before ResultHeroViewport.
-        val topBarBottom = safeTopPx + 8f * d + 56f * d
-        val heroTop = topBarBottom + 8f * d
-        val heroRect = Rect(heroLeft, heroTop, heroLeft + heroWidth, heroTop + heroHeight)
-        val titleTop = heroRect.bottom + 12f * d
-        val titleWidth = (heroWidth * 0.48f).coerceAtLeast(48f * d)
-        val titleCenter = Offset(heroRect.left + titleWidth * 0.5f, titleTop + 18f * d)
+        val d = minOf(viewportWidthPx / 420f, viewportHeightPx / 935f)
+        val x = (viewportWidthPx - 420 * d) / 2
+        val y = (viewportHeightPx - 935 * d) / 2
+        val heroWidth = 364 * d
+        val heroHeight = 275 * d
+        val heroRect = Rect(x + 28*d, y + 94*d, x + 392*d, y + 369*d)
+        val titleWidth = 112*d
+        val titleCenter = Offset(x + 90*d, y + 404*d)
         return FishResultHeroPlacement(
             heroRectPx = heroRect,
             titleCenterPx = titleCenter,

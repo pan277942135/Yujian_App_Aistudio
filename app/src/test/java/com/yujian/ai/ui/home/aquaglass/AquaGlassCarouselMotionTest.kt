@@ -41,7 +41,8 @@ class AquaGlassCarouselMotionTest {
 
     @Test
     fun targetPageDelta_prioritizes_velocity_and_never_jumps_more_than_one_page() {
-        assertEquals(1, AquaGlassCarouselMotion.targetPageDelta(draggedOffsetPages = 0.05f, velocityPagesPerSec = 0.85f))
+        assertEquals(0, AquaGlassCarouselMotion.targetPageDelta(draggedOffsetPages = 0.05f, velocityPagesPerSec = 0.85f))
+        assertEquals(1, AquaGlassCarouselMotion.targetPageDelta(0.05f, 0.851f))
         assertEquals(-1, AquaGlassCarouselMotion.targetPageDelta(draggedOffsetPages = 0.45f, velocityPagesPerSec = -0.90f))
         assertEquals(1, AquaGlassCarouselMotion.targetPageDelta(draggedOffsetPages = 0.31f, velocityPagesPerSec = 0.0f))
         assertEquals(-1, AquaGlassCarouselMotion.targetPageDelta(draggedOffsetPages = -0.31f, velocityPagesPerSec = 0.0f))

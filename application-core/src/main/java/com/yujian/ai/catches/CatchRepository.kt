@@ -131,6 +131,12 @@ class CatchRepository(
         )
     }
 
+    suspend fun savePhoto(token: String, file: File, draft: CatchSaveDraft): RemoteCatch = withContext(Dispatchers.IO) {
+        require(draft.clientRecordId.isNotBlank() && draft.clientRecordId.length <= 128)
+        val metadata = draft.metadata ?: CatchSaveMetadata(null, null, null, null)
+        findVerifiedByClientRecordId(token, draft, metadata) ?: saveCatch(token, uploadImage(token, file), draft)
+    }
+
     suspend fun saveCatch(token: String, upload: UploadedCatchImage, draft: CatchSaveDraft): RemoteCatch = withContext(Dispatchers.IO) {
         val classifier = draft.classifierResult
         val metadata = draft.metadata ?: classifier?.toCatchSaveMetadata() ?: CatchSaveMetadata(null, null, null, null)
@@ -295,6 +301,8 @@ class CatchRepository(
         if (record.id.isBlank() || !imageBelongsToRecord || record.speciesId != draft.speciesId ||
             record.speciesName != draft.speciesName || record.clientRecordId != draft.clientRecordId
         ) throw IOException("保存响应中的鱼种、照片或迁移映射不完整")
+        if (draft.capturedAt != null && !sameTimestamp(record.capturedAt, draft.capturedAt))
+            throw IOException("服务端钓获时间与提交时间不一致")
         if (!sameMeasurement(record.lengthCm, metadata.lengthCm) ||
             !sameMeasurement(record.weightKg, metadata.weightKg) ||
             record.location != metadata.location || record.story != metadata.story

@@ -30,13 +30,14 @@ import kotlin.math.sqrt
 
 /**
  * KF00 V2.3 B08 celebration tiers — record overrides first-catch overrides normal (zero stacking).
- * Contract §B08 recommended values: 28 normal / 36 first-catch / 44 record, all drawn from the
+ * Contract §B08 recommended values: 14 normal / 26 first-catch / 34 record, all drawn from the
  * same authored 120-row atlas sheet (sampled by stride, never fabricated dots).
  */
 enum class FishScanCelebrationTier(val pieceCount: Int) {
-    NORMAL(28),
-    FIRST_CATCH(36),
-    RECORD(44),
+    NORMAL(14),
+    FIRST_CATCH(26),
+    RECORD(34),
+    OFF(0),
 }
 
 /**
@@ -154,7 +155,7 @@ internal object InkRankBuilder {
     fun prepare(text: String, typeface: Typeface): InkRankAsset? {
         val clean = text.trim().filterNot(Char::isWhitespace)
         if (clean.isEmpty()) return null
-        val textSize = 112f
+        val textSize = minOf(112f, 680f / clean.length)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             this.textSize = textSize
@@ -301,7 +302,8 @@ half4 main(float2 xy) {
     float order = clamp(float(rank.eval(xy).r), 0.0, 1.0);
     float landing = 114.0 + 218.0 * order;
     float fill = smoothstep(landing, landing + 28.0, rMs);
-    return src * half(fill);
+    half3 gold = half3(0.862745, 0.803922, 0.556863) * src.a;
+    return half4(mix(gold, src.rgb, half(fill)), src.a) * half(fill);
 }
 """
 
@@ -377,9 +379,12 @@ uniform float photoPhase;
 half4 main(float2 xy) {
     float2 p = sourcePivot + (xy - screenPivot) / max(pxPerSource, 0.0001);
     float v = clamp((xy.y - clipTopHeight.x) / max(clipTopHeight.y, 1.0), 0.0, 1.0);
-    float lag = v < 0.42 ? mix(0.22, 0.08, v / 0.42) : (v < 0.68 ? mix(0.08, 0.0, (v - 0.42) / 0.26) : mix(0.0, 0.045, (v - 0.68) / 0.32));
+    float lo = v < .18 ? 0.0 : v < .36 ? .18 : v < .46 ? .36 : v < .58 ? .46 : v < .70 ? .58 : .70;
+    float hi = v < .18 ? .18 : v < .36 ? .36 : v < .46 ? .46 : v < .58 ? .58 : v < .70 ? .70 : 1.0;
+    float h = photoPhase * 440.0;
     float m = float(alphaMask.eval(p).a);
-    float a = m + (1.0 - m) * smoothstep(lag, 1.0, photoPhase);
+    float a = m + (1.0 - m) * mix(smoothstep(85.0+170.0*abs(lo-.55),330.0,h),
+        smoothstep(85.0+170.0*abs(hi-.55),330.0,h),(v-lo)/(hi-lo));
     return photo.eval(p) * half(a);
 }
 """
@@ -463,6 +468,8 @@ internal object SharedShutterAsset {
 
     @Volatile
     private var cachedSamples: List<ShutterParticleSample>? = null
+
+    fun current() = cachedImage
 
     fun load(context: Context): ImageBitmap? {
         cachedImage?.let { return it }
@@ -619,10 +626,14 @@ internal object R4WaveMath {
     ): Float {
         val cx = centroidInCanvas.x
         val cy = centroidInCanvas.y
-        val dxL = (cx - fishBoundsInCanvas.left).coerceAtLeast(1f)
-        val dxR = (fishBoundsInCanvas.right - cx).coerceAtLeast(1f)
-        val dyT = (cy - fishBoundsInCanvas.top).coerceAtLeast(1f)
-        val dyB = (fishBoundsInCanvas.bottom - cy).coerceAtLeast(1f)
+        if (!cx.isFinite() || !cy.isFinite() || !fishBoundsInCanvas.isFinite ||
+            fishBoundsInCanvas.isEmpty || !fishBoundsInCanvas.contains(centroidInCanvas) ||
+            !viewportWidth.isFinite() || !viewportHeight.isFinite() ||
+            viewportWidth <= 2 * marginPx || viewportHeight <= 2 * marginPx) return 1f
+        val dxL = (cx - fishBoundsInCanvas.left).coerceAtLeast(1e-6f)
+        val dxR = (fishBoundsInCanvas.right - cx).coerceAtLeast(1e-6f)
+        val dyT = (cy - fishBoundsInCanvas.top).coerceAtLeast(1e-6f)
+        val dyB = (fishBoundsInCanvas.bottom - cy).coerceAtLeast(1e-6f)
         val peak = minOf(
             1.06f,
             (cx - marginPx) / dxL,

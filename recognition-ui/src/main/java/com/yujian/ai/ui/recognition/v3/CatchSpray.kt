@@ -66,12 +66,12 @@ internal object CatchSpray {
 
     /**
      * KF00 V2.3 B08 visible celebration window: last authored pieces settle and are gone by
-     * 780ms; the G→H hold stays 960ms so at least 180ms of quiet ink reading remains.
+     * 650ms; the G→H hold stays 960ms so at least 180ms of quiet ink reading remains.
      */
-    const val DURATION_MS = 780f
+    const val DURATION_MS = 650f
 
-    /** B08 hard cap across all tiers (record = 44). */
-    const val MAX_PIECES = 44
+    /** B08 hard cap across all tiers (record = 34). */
+    const val MAX_PIECES = 34
 
     val count: Int get() = particles?.size ?: 0
 
@@ -124,7 +124,7 @@ internal object CatchSpray {
     /**
      * Draw one layer. [fromG] is ms since the first complete ink frame; [layerFront] selects the
      * near pieces that are drawn **over** the ink, the rest go behind it.
-     * [maxPieces] caps pieces to B08 celebration tiers (28 normal / 36 first-catch / 44 record).
+     * [maxPieces] caps pieces to B08 celebration tiers (14 normal / 26 first-catch / 34 record).
      */
     fun draw(
         scope: DrawScope,
@@ -138,11 +138,13 @@ internal object CatchSpray {
         timeScale: Float = 1f,
         inkHalfWidthPx: Float = 0f,
         inkHalfHeightPx: Float = 0f,
-    ) {
-        val list = particles ?: return
-        val cells = sheet?.cells ?: return
-        if (fromG < 0f || fromG >= DURATION_MS) return
-        val limit = maxPieces.coerceIn(1, MAX_PIECES).coerceAtMost(list.size)
+    ): Int {
+        val list = particles ?: return 0
+        val cells = sheet?.cells ?: return 0
+        if (fromG < 0f || fromG >= DURATION_MS) return 0
+        val limit = maxPieces.coerceIn(0, MAX_PIECES).coerceAtMost(list.size)
+        if (limit == 0) return 0
+        var visible = 0
         val stride = (list.size.toFloat() / limit.toFloat()).coerceAtLeast(1f)
         val sx = availWidth / DEMO_W
         val sy = (availHeight / DEMO_H).coerceAtLeast(0.4f)
@@ -156,35 +158,20 @@ internal object CatchSpray {
             for (k in 0 until limit) {
                 val p = list[(k * stride).toInt().coerceIn(0, list.lastIndex)]
                 if (layerFront != (p.depth == 2)) continue
-                // Two-burst rhythm inside 780ms: early burst G+0..120ms, secondary wave G+135..260ms.
-                val burstStart = if (k % 5 < 3) (p.start * 0.36f).coerceAtMost(120f)
-                else 135f + (p.start * 0.38f).coerceAtMost(125f)
-                val lifeMs = (p.life * 0.72f).coerceIn(220f, (DURATION_MS - burstStart).coerceAtLeast(220f))
-                val p0 = (fromG - burstStart) / lifeMs
-                if (p0 <= 0f || p0 >= 1f) continue
-                val angle = p.spin + p0 * p.speed
-                val x = p.x + p.dx * (1f - (1f - p0).pow(2.5f)) + 16f * p0 * sin(angle)
-                val y = p.y - 4f * p.h * p0 * (1f - p0) + 112f * p0 * p0
-                val s = p.size * 1.18f * (0.82f + 0.20f * sin(p0 * Math.PI.toFloat()))
-                val px = inkCenterX + (x - DEMO_CX) * sx
-                val py = rippleY + (y - DEMO_WATER_Y) * sy
-                // B08: Guard band computed strictly from actual rendered ink bounds (no demo pixels).
-                val guard = if (p.depth != 2) 1f else if (hasInkBounds) {
-                    val padX = inkHalfWidthPx + 14f * sx
-                    val padY = inkHalfHeightPx + 8f * sy
-                    maxOf(
-                        smooth(padX - 10f * sx, padX + 8f * sx, abs(px - inkCenterX)),
-                        smooth(padY - 8f * sy, padY + 8f * sy, abs(py - inkCenterY)),
-                    )
-                } else {
-                    maxOf(
-                        smooth(146f, 164f, abs(x - DEMO_CX)),
-                        maxOf(smooth(694f, 717f, y), 1f - smooth(504f, 521f, y)),
-                    )
-                }
-                val alpha = smooth(0f, 0.08f, p0) * (1f - smooth(0.70f, 1f, p0)) *
-                    (if (p.depth == 0) 0.78f else 1f) * guard
-                if (alpha <= 0.01f) continue
+                val a = ((k*43 + 11) % 101) / 100f
+                val b = ((k*73 + 31) % 97) / 96f
+                val v = ((k*37 + 5) % 89) / 88f
+                val start = v * 82
+                val u = ((fromG-start)/(492+158*a-start)).coerceIn(0f,1f)
+                val angle = a*6.283185f + u*5
+                val side = if (k % 2 == 0) 1 else -1
+                val unit = minOf(availWidth/.94f/420f, availHeight/935f)
+                val px = inkCenterX + side*(108 + a*22 + u*(42+b*49))*unit
+                val py = inkCenterY + (11+(v-.5f)*40-4*u*(1-u)*(32+82*b)+u*u*41)*unit
+                if (hasInkBounds && abs(px-inkCenterX) < inkHalfWidthPx && py > inkCenterY - maxOf(60*unit,inkHalfHeightPx)) continue
+                val alpha = smooth(0f,.16f,u)*(1-smooth(.54f,1f,u))
+                if (alpha <= .01f) continue
+                val s = (9+12*a)*unit/sizeScale
                 dst.set(-s * 0.5f, -s * 0.65f, s * 0.5f, s * 0.65f)
                 paint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
                 val cell = cells.getOrNull(p.kind) ?: cells[0]
@@ -194,9 +181,11 @@ internal object CatchSpray {
                 nc.scale(0.45f + 0.55f * abs(cos(angle)), 1f)
                 nc.scale(sizeScale, sizeScale)
                 nc.drawBitmap(cell, null, dst, paint)
+                if (px in 0f..scope.size.width && py in 0f..scope.size.height) visible++
                 nc.restore()
             }
         }
+        return visible
     }
 
     private fun smooth(a: Float, b: Float, x: Float): Float {

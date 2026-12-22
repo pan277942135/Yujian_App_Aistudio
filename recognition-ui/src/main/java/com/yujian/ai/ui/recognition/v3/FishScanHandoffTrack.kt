@@ -40,19 +40,19 @@ internal object FishScanHandoffTrack {
      */
     val fishUnwind = 0f to 120f
     val waterOut = 0f to 120f
-    val glass = 18f to 330f
-    val inkGlowOut = 38f to 284f
-    val inkScale = 16f to 344f
-    val inkCenter = 22f to 390f
-    val corner = 90f to 340f
-    val photo = 120f to 340f
-    val header = 148f to 300f
-    val edit = 294f to 388f
-    val metrics = 300f to 387f
-    val location = 306f to 400f
-    val note = 312f to 414f
-    val buttons = 318f to 428f
-    val flip = 336f to 410f
+    val glass = 30f to 330f
+    val inkGlowOut = 0f to 155f
+    val inkScale = 12f to 344f
+    val inkCenter = 0f to 390f
+    val corner = 0f to 340f
+    val photo = 0f to 340f
+    val header = 148f to 250f
+    val edit = 294f to 365f
+    val metrics = 308f to 390f
+    val location = 308f to 390f
+    val note = 325f to 408f
+    val buttons = 348f to 428f
+    val flip = 340f to 428f
 
     /**
      * The one easing of the whole handoff: p²(3−2p) over [a, b]. At p=0 and p=1 the derivative is
@@ -65,14 +65,6 @@ internal object FishScanHandoffTrack {
     }
 
     fun ease(window: Pair<Float, Float>, tMs: Float): Float = ease(window.first, window.second, tMs)
-
-    /**
-     * The name does not travel on a straight line: `b` drives a shallow upward arc so the ink
-     * reads as one stroke being carried down-left, not as a text box being tweened.
-     * Coefficient authored in `dev/timeline.js` (`0.07122`).
-     */
-    fun inkSag(startY: Float, endY: Float, b: Float): Float =
-        0.07122f * (startY - endY) * b * (1f - b)
 
     data class InkPose(
         val centerX: Float,
@@ -99,7 +91,7 @@ internal object FishScanHandoffTrack {
         val b = ease(inkCenter, hMs)
         val scale = 1f + (endScale - 1f) * s
         val cx = startCenterX + (endCenterX - startCenterX) * b
-        val cy = startCenterY + (endCenterY - startCenterY) * b - inkSag(startCenterY, endCenterY, b)
+        val cy = startCenterY + (endCenterY - startCenterY) * b
         return InkPose(cx, cy, scale, b)
     }
 

@@ -1,5 +1,12 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.recognition.v3.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.yujian.ai.recognition.result.BuildConfig
 import android.Manifest
 import android.content.pm.PackageManager
@@ -53,11 +60,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.graphicsLayer
@@ -197,6 +202,7 @@ fun RecognitionResultScreen(
     onPlaybackInterrupted: (RecognitionRevealKey) -> Unit = {},
     /** DIRECT_RESULT_MODE_V1: show the real species name directly as text, skipping particle-glyph reveal. */
     directStaticResult: Boolean = false,
+    faceState: ResultFaceState? = null,
     /** Hold the Result title and prevent a competing Compose path while Water World owns it. */
     externalGlyphRuntimeOwnsName: Boolean = false,
     /** Accepts only a measured draw of this Attempt's visible, interactive Result form. */
@@ -308,10 +314,17 @@ fun RecognitionResultScreen(
     val speciesImages = remember(availableSpecies, speciesCoverUrlFor) {
         availableSpecies.associate { it.id to speciesCoverUrlFor(it.coverImage) }
     }
-    var selectedKey by rememberSaveable(prediction, uiState) {
+    val attempt = resultSnapshot?.key
+    val face = faceState ?: remember(attempt) { ResultFaceState() }
+    val owned = remember(attempt, image?.photoSha256) {
+        if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
+            attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L) else null
+    }
+    val draftKey = attempt?.recognitionAttemptId ?: image?.imageId
+    var selectedKey by rememberSaveable(draftKey, prediction, uiState) {
         mutableStateOf(if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesKey else "")
     }
-    var selectedName by rememberSaveable(prediction, uiState) {
+    var selectedName by rememberSaveable(draftKey, prediction, uiState) {
         mutableStateOf(if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesName else "")
     }
     val selectedScientificName = resolveRecognitionScientificName(selectedKey, availableSpecies)
@@ -322,17 +335,17 @@ fun RecognitionResultScreen(
         else -> SpeciesSelectorEntryContext.EDIT_CONFIRMED
     }
     var editField by remember(prediction) { mutableStateOf<ResultEditableField?>(null) }
-    var lengthText by rememberSaveable(prediction) { mutableStateOf("") }
-    var weightText by rememberSaveable(prediction) { mutableStateOf("") }
-    var locationText by rememberSaveable(prediction) { mutableStateOf("") }
-    var storyText by rememberSaveable(prediction) { mutableStateOf("") }
+    var lengthText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
+    var weightText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
+    var locationText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
+    var storyText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
     var saveRequested by remember(prediction) { mutableStateOf(false) }
     var metadataValidationError by remember(prediction) { mutableStateOf<String?>(null) }
     val clientRecordId = rememberSaveable(resultSnapshot?.committedPayload?.snapshotId ?: prediction) {
         resultSnapshot?.committedPayload?.snapshotId ?: java.util.UUID.randomUUID().toString()
     }
     var requestedSaveDestination by remember(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
-    var lastSaveDestination by rememberSaveable(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
+    var lastSaveDestination by rememberSaveable(draftKey, prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
     var pendingSaveDestination by remember(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
     var discardConfirmationVisible by remember(prediction) { mutableStateOf(false) }
     var pendingExitAction by remember(prediction) { mutableStateOf<PendingExitAction?>(null) }
@@ -376,12 +389,44 @@ fun RecognitionResultScreen(
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (fine || coarse) resolveCurrentLocation() else purposeVisible = true
     }
-    val currentTime = remember(image?.imageId, image?.captureTimestampEpochMs) {
-        image?.let {
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
-                .format(Date(it.captureTimestampEpochMs))
-        }.orEmpty()
+    val fromGallery = image?.source == "gallery"
+    val originalTime = rememberSaveable(draftKey) {
+        owned?.captureTime?.takeIf { it > 0 } ?: image?.captureTimestampEpochMs?.takeIf { !fromGallery && it > 0 }
+            ?: System.currentTimeMillis()
     }
+    var caughtAt by rememberSaveable(draftKey) { mutableStateOf(originalTime) }
+    var editedTime by rememberSaveable(draftKey) { mutableStateOf(false) }
+    fun pickTime() {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = caughtAt }
+        android.app.DatePickerDialog(context, { _, year, month, day ->
+            android.app.TimePickerDialog(context, { _, hour, minute ->
+                val at = runCatching {
+                    cal.clear()
+                    cal.isLenient = false
+                    cal.set(year,month,day,hour,minute,0)
+                    cal.timeInMillis
+                }.getOrNull()
+                if (at != null) {
+                    caughtAt = at
+                    editedTime = true
+                    metadataValidationError = null
+                } else metadataValidationError = "所选时间在当前时区无效"
+            },cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE),true).show()
+        },cal.get(java.util.Calendar.YEAR),cal.get(java.util.Calendar.MONTH),cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+    }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val words = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!words.isNullOrBlank()) storyText = (storyText + words).takeUnicodeCodePoints(300)
+        }
+    }
+    fun dictate() {
+        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+        }.onFailure { metadataValidationError = "系统语音录入不可用，请使用键盘输入" }
+    }
+    val iso = remember { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US) }
+    val currentTime = iso.format(Date(caughtAt))
     // Keep the AndroidImageBitmap wrapper stable across the shared 60fps scene clock.
     // ResultHeroViewport keys its crop render and measured snapshot by this value.
     val heroImageBitmap = remember(image?.imageId, image?.bitmap?.generationId) {
@@ -489,7 +534,7 @@ fun RecognitionResultScreen(
     val directResultReady = revealRuntime.directResultReady
 
     fun save(destination: RecognitionSaveDestination) {
-        if (saving || saveRequested) return
+        if (saving || saveRequested || face.busy) return
         if (selectedKey.isBlank()) {
             pendingSaveDestination = destination
             selectorVisible = true
@@ -531,7 +576,7 @@ fun RecognitionResultScreen(
             .put("weight_kg", metadata.weightKg ?: JSONObject.NULL)
             .put("location", metadata.location ?: JSONObject.NULL)
             .put("story", metadata.story ?: JSONObject.NULL)
-            .put("created_at", currentTime)
+            .put("created_at", iso.format(Date()))
         onSave(
             CatchSaveDraft(
                 speciesId = selectedKey,
@@ -578,7 +623,7 @@ fun RecognitionResultScreen(
     }
 
     val baselineSpeciesKey = if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesKey else ""
-    val needsDiscardConfirmation = recognitionRequiresDiscardConfirmation(
+    val needsDiscardConfirmation = editedTime || recognitionRequiresDiscardConfirmation(
         speciesChanged = selectedKey != baselineSpeciesKey,
         length = lengthText,
         weight = weightText,
@@ -590,7 +635,7 @@ fun RecognitionResultScreen(
     )
 
     fun requestExit(action: PendingExitAction) {
-        if (saving || saveRequested) return
+        if (saving || saveRequested || face.busy) return
         if (needsDiscardConfirmation) {
             pendingExitAction = action
             discardConfirmationVisible = true
@@ -824,7 +869,66 @@ fun RecognitionResultScreen(
             rootBounds = RecognitionRevealWindowRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
         },
     ) {
-        RecognitionResultScreenContent(
+        if (directStaticResult && uiState == RecognitionUiState.RESULT_HIGH && heroImageBitmap != null && resultSnapshot != null) {
+            val active = directResultReady && resultInteractionsEnabled && !saveBusy && !face.busy
+            val submitted = remember(draftKey) { AtomicBoolean(false) }
+            val flip = {
+                if (active && owned?.realm != null) scope.launch { face.show(face.turn.value < .5f) }
+                Unit
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                SharedAquaGlassPlate.current()?.let { SharedAquaGlassPlate.drawCover(this,it) }
+                    ?: drawRect(androidx.compose.ui.graphics.Color(0xFFE3FFF8))
+            }
+            val committed = resultSnapshot.committedPayload
+            Box(Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                if (active && committed != null && heroSnapshot?.renderReady == true &&
+                    resultSnapshot.directResultFormDrawReceipt == null && submitted.compareAndSet(false,true)) {
+                    val receipt = com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultFormDrawReceipt(
+                        identity=resultSceneIdentity, snapshotId=committed.snapshotId, snapshotContentHash=committed.contentHash,
+                        resultIdentity=prediction.top1.speciesKey,layoutWidthPx=size.width.toInt(),layoutHeightPx=size.height.toInt(),
+                        contentDrawn=true,formVisible=true,formInteractive=true,drawPassSequence=resultInfoDrawPassSequence.incrementAndGet(),
+                        completedAtUptimeMs=SystemClock.uptimeMillis())
+                    resultFrameHandler.post {
+                        if (!onDirectResultFormDrawn(receipt)) submitted.set(false)
+                        else Log.i("FishScan","R8_RESULT_FIRST_DRAW attempt=$draftKey time=${receipt.completedAtUptimeMs} sourceEnd=${owned?.handedOffAtMs}")
+                    }
+                }
+            }) {
+                ResultSurface(
+                    fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
+                        locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
+                        activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME }),
+                    actions=if (!active) null else ResultEdits(
+                        { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
+                        ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
+                        { storyText=it.takeUnicodeCodePoints(300) },::dictate,
+                        { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
+                    h=440f,canFlip=owned?.realm != null,flip=flip,
+                    hero={ modifier ->
+                        ResultHeroABFace(heroImageBitmap,owned,face,active,flip,modifier) { rect ->
+                            val crop=owned?.sharedCropRect?.let {
+                                com.yujian.ai.ui.identify.NormalizedSourceRect(it.left/heroImageBitmap.width,it.top/heroImageBitmap.height,
+                                    it.right/heroImageBitmap.width,it.bottom/heroImageBitmap.height)
+                            }
+                            heroSnapshot=RecognitionRevealHeroSnapshot(RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom),crop,true)
+                        }
+                    },
+                    name={ modifier ->
+                        val slot=modifier.onGloballyPositioned {
+                            val rect=it.boundsInWindow()
+                            revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
+                        }
+                        val ink=owned?.ink?.takeIf { selectedName==owned.speciesName }
+                        if(ink!=null) Image(ink,selectedName,slot,contentScale=ContentScale.Fit)
+                        else Box(slot,contentAlignment=androidx.compose.ui.Alignment.Center) {
+                            androidx.compose.material3.Text(selectedName,fontSize=if(selectedName.length>4) 16.sp else 23.sp,
+                                fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))
+                        }
+                    })
+            }
+        } else RecognitionResultScreenContent(
             model = RecognitionResultScreenContentModel(
                 title = if (resultHandoffMotionActive && !resultSceneHandoffAccepted && !resultInteractionsEnabled) "识别中" else "识别结果",
                 backEnabled = !saving && !saveRequested,

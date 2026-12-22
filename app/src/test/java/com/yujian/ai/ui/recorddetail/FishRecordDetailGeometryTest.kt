@@ -39,7 +39,7 @@ class FishRecordDetailGeometryTest {
         assertEquals(841, FishRecordDetailFrozenGeometry.heroWidthPx)
         assertEquals(540, FishRecordDetailFrozenGeometry.heroHeightPx)
 
-        val expected = mapOf(320 to (288 to 185), 360 to (320 to 205), 393 to (353 to 227), 411 to (363 to 233))
+        val expected = mapOf(320 to (288 to 185), 360 to (328 to 211), 366 to (334 to 214), 393 to (353 to 227), 411 to (363 to 233))
         expected.forEach { (width, size) ->
             val geometry = FishRecordDetailGeometryResolver.resolve(width)
             assertEquals(size.first, geometry.heroWidthDp)

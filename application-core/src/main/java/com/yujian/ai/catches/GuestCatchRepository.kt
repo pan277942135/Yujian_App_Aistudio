@@ -59,14 +59,16 @@ private fun sameMeasurement(remote: Float?, local: Float?): Boolean = when {
     else -> kotlin.math.abs(remote - local) <= 0.0001f
 }
 
-private fun sameTimestamp(remote: String, local: String): Boolean {
-    fun millis(value: String): Long? = runCatching {
-        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).parse(value)?.time
+internal fun catchMillis(value: String): Long? {
+    val normalized = value.replace(Regex("""[.][0-9]+(?=Z|[+-])"""), "")
+    if (!Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})""").matches(normalized)) return null
+    return runCatching {
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply { isLenient = false }.parse(normalized)?.time
     }.getOrNull()
-    val remoteMillis = millis(remote)
-    val localMillis = millis(local)
-    return remoteMillis != null && remoteMillis == localMillis
 }
+
+internal fun sameTimestamp(remote: String, local: String): Boolean =
+    catchMillis(remote)?.let { it == catchMillis(local) } == true
 
 /**
  * App-private archive used while the user is a guest.
@@ -75,9 +77,14 @@ private fun sameTimestamp(remote: String, local: String): Boolean {
  * needs to be able to complete the core loop, so we persist the photo and the
  * recognition result locally until the user decides to sign in.
  */
-class GuestCatchRepository(context: Context) {
-    private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    private val imageDirectory = File(context.filesDir, "guest_catches").apply { mkdirs() }
+class GuestCatchRepository internal constructor(
+    private val preferences: android.content.SharedPreferences,
+    private val imageDirectory: File,
+) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE),
+        File(context.filesDir, "guest_catches").apply { mkdirs() },
+    )
 
     suspend fun listCatches(): List<RemoteCatch> = withContext(Dispatchers.IO) {
         readCatches()
@@ -103,7 +110,7 @@ class GuestCatchRepository(context: Context) {
             confidence = draft.confidence,
             modelVersion = draft.modelVersion,
             capturedAt = timestamp,
-            createdAt = timestamp,
+            createdAt = nowIso(),
             lengthCm = metadata?.lengthCm?.toFloat()
                 ?: if (metadata == null) classifier?.takeIf { it.has("length_cm") && !it.isNull("length_cm") }?.optDouble("length_cm")?.toFloat() else null,
             weightKg = metadata?.weightKg?.toFloat()
@@ -116,10 +123,17 @@ class GuestCatchRepository(context: Context) {
             compositionHint = CatchCompositionHintParser.fromDetectorResult(draft.detectorResult),
         )
         synchronized(preferences) {
+            fun verified(existing: RemoteCatch): RemoteCatch {
+                requireSameSaveIntent(existing, draft, record)
+                val photo = File(existing.imageUrl)
+                if (photo != destination || !photo.isFile || photo.length() != source.length())
+                    throw IOException("游客鱼获照片回读失败")
+                if (existing.createdAt.isBlank()) throw IOException("游客鱼获建档时间缺失")
+                return existing
+            }
             val existing = readCatches().firstOrNull { it.clientRecordId == clientRecordId }
             if (existing != null) {
-                requireSameSaveIntent(existing, draft, record)
-                return@synchronized existing
+                return@synchronized verified(existing)
             }
             try {
                 source.copyTo(destination, overwrite = true)
@@ -127,13 +141,18 @@ class GuestCatchRepository(context: Context) {
                 destination.delete()
                 throw error
             }
-            val records = JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]")
+            val previous = preferences.getString(KEY_RECORDS, "[]") ?: "[]"
+            val records = JSONArray(previous)
             records.put(record.toJson())
             if (!preferences.edit().putString(KEY_RECORDS, records.toString()).commit()) {
+                // Android updates the in-memory snapshot even when flushing the disk fails.
+                preferences.edit().putString(KEY_RECORDS, previous).commit()
                 destination.delete()
                 throw IOException("游客鱼获没有持久化成功")
             }
-            record
+            val reread = readCatches().singleOrNull { it.clientRecordId == clientRecordId }
+                ?: throw IOException("游客鱼获回读失败")
+            verified(reread)
         }
     }
 
@@ -218,7 +237,9 @@ class GuestCatchRepository(context: Context) {
         JSONObject(preferences.getString(KEY_MIGRATIONS, "{}") ?: "{}")
     }.getOrDefault(JSONObject())
 
-    fun statistics(catches: List<RemoteCatch>): CatchStatistics {
+    fun statistics(records: List<RemoteCatch>): CatchStatistics {
+        val catches = records.distinctBy { it.clientRecordId?.takeIf(String::isNotBlank) ?: it.id }
+            .sortedByDescending { catchMillis(it.capturedAt.ifBlank { it.createdAt }) ?: 0L }
         val species = catches.groupingBy { it.speciesId.ifBlank { it.speciesName } }.eachCount()
         val names = catches.associateBy { it.speciesId.ifBlank { it.speciesName } }
         return CatchStatistics(
@@ -227,8 +248,12 @@ class GuestCatchRepository(context: Context) {
             topSpecies = species.entries
                 .sortedByDescending { it.value }
                 .map { (id, count) -> SpeciesCatchCount(id, names[id]?.speciesName.orEmpty(), count) },
-            recentSpecies = catches.lastOrNull()?.speciesName?.takeIf(String::isNotBlank),
-            recordDays = catches.map { it.capturedAt.ifBlank { it.createdAt }.take(10) }
+            recentSpecies = catches.firstOrNull()?.speciesName?.takeIf(String::isNotBlank),
+            recordDays = catches.map {
+                val value = it.capturedAt.ifBlank { it.createdAt }
+                catchMillis(value)?.let { at -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(at)) }
+                    ?: value.take(10)
+            }
                 .filter(String::isNotBlank)
                 .distinct()
                 .size,
@@ -257,9 +282,9 @@ class GuestCatchRepository(context: Context) {
         location = catchStoryFromWire(optString("location"))
             ?: catchStoryFromWire(optString("location_name")),
         bsideStatus = BsideStatus.fromWire(optString("bside_status")),
-        bsideUri = optString("bside_uri").takeIf(String::isNotBlank),
+        bsideUri = optString("bside_uri").takeUnless { isNull("bside_uri") || it.isBlank() },
         story = catchStoryFromWire(optString("story")),
-        clientRecordId = optString("client_record_id").takeIf(String::isNotBlank),
+        clientRecordId = optString("client_record_id").takeUnless { isNull("client_record_id") || it.isBlank() },
         compositionHint = CatchCompositionHint.fromJson(optJSONObject("composition_hint")),
     )
 

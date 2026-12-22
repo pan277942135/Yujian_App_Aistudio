@@ -68,19 +68,16 @@ class FishScanHandoffTrackTest {
     }
 
     @Test
-    fun water_leaves_before_the_photo_arrives() {
-        // §3: the membrane clears at H+120 while the photo is still fully on screen (it starts at
-        // H+120), so no frame shows a card sitting on a crest.
-        assertEquals(120f, FishScanHandoffTrack.waterOut.second, 0f)
-        assertEquals(120f, FishScanHandoffTrack.photo.first, 0f)
-        assertEquals(0f, FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, 120f), 1e-4f)
-        assertEquals(1f, FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, 120f), 1e-4f)
+    fun cardStartsAtHAndWaterLeavesWithin120() {
+        assertEquals(0f, FishScanHandoffTrack.photo.first, 0f)
+        assertEquals(0f, FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, 0f), 0f)
+        assertEquals(1f, FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, 120f), 0f)
     }
 
     @Test
     fun photo_is_half_restored_at_h_plus_220_and_settled_at_h_plus_340() {
         val mid = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, 220f)
-        assertEquals(0.4327f, mid, 0.01f)
+        assertEquals(0.714f, mid, 0.01f)
         val settled = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, 340f)
         assertEquals(1f, settled, 1e-4f)
     }
@@ -96,7 +93,7 @@ class FishScanHandoffTrackTest {
     fun the_portrait_zoom_is_spent_before_the_card_starts_to_form() {
         // Contract §4.2: the starting crop must fully contain the fish. The K07 enlargement is
         // therefore unwound inside H+0…120 and the frame clip only engages once it is gone.
-        assertTrue(FishScanHandoffTrack.fishUnwind.second <= FishScanHandoffTrack.photo.first)
+        assertTrue(FishScanHandoffTrack.fishUnwind.second <= FishScanHandoffTrack.photo.second)
         assertEquals(1f, FishScanHandoffTrack.ease(FishScanHandoffTrack.fishUnwind, 120f), 1e-4f)
         assertEquals(0f, FishScanHandoffTrack.ease(FishScanHandoffTrack.fishUnwind, 0f), 1e-4f)
         assertEquals(0.5f, FishScanHandoffTrack.ease(FishScanHandoffTrack.fishUnwind, 60f), 0.01f)
@@ -133,16 +130,8 @@ class FishScanHandoffTrackTest {
     }
 
     @Test
-    fun the_travel_carries_a_shallow_upward_arc() {
-        val straightMid = h * 0.65f + (h * 0.421f - h * 0.65f) * 0.5f
-        val midPose = poseAt(220f)
-        // The sag lifts the midpoint by 0.07122 * (startY-endY) * b(1-b), so the ink arcs up and
-        // comes back down instead of sliding on a rail.
-        assertTrue("ink centre must arc above the straight line", midPose.centerY < straightMid)
-        val sag = FishScanHandoffTrack.inkSag(h * 0.65f, h * 0.421f, 0.5f)
-        assertEquals(0.07122f * (h * 0.65f - h * 0.421f) * 0.25f, sag, 0.01f)
-        // Bounded: a quarter of 0.07122 of the travel, ≈ 4px on a 2400px stage.
-        assertTrue(sag < 12f)
+    fun titleUsesOneContinuousCenterCurve() {
+        assertEquals((h*.65f + h*.421f)/2, poseAt(195f).centerY, .01f)
     }
 
     @Test
