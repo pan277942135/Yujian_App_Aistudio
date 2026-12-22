@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
 import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
@@ -187,9 +188,19 @@ fun FishRecordDetailScreen(
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
                 val lifecycleOwner = LocalLifecycleOwner.current
-                val bsideUrl = bsideUrlFor(record)
+                var master by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                    mutableStateOf<RealmMaster?>(null)
+                }
+                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                    if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
+                        runCatching {
+                            RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
+                        }.onFailure { android.util.Log.w("FishScan","R14_DETAIL_UNAVAILABLE",it) }.getOrNull()
+                    }
+                }
+                val bsideUrl = if (RealmMaster.enabled) null else bsideUrlFor(record)
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
-                val bsideReady = record.bsideStatus == BsideStatus.READY || localBsideReady
+                val bsideReady = if (RealmMaster.enabled) master != null else record.bsideStatus == BsideStatus.READY || localBsideReady
                 val listState = rememberLazyListState()
                 val revealPreferences = remember(context) {
                     context.getSharedPreferences(FishRecordDetailPreferences, Context.MODE_PRIVATE)
@@ -206,7 +217,7 @@ fun FishRecordDetailScreen(
                 }
                 var bsideImageLoaded by remember(record.id, bsideUrl) { mutableStateOf(false) }
                 var bsideUnavailable by remember(record.id, bsideUrl) {
-                    mutableStateOf(bsideReady && bsideUrl.isNullOrBlank())
+                    mutableStateOf(bsideReady && master == null && bsideUrl.isNullOrBlank())
                 }
                 var bsideReloadToken by remember(record.id) { mutableStateOf(0) }
                 var returningFromBside by remember(record.id) { mutableStateOf(false) }
@@ -232,7 +243,7 @@ fun FishRecordDetailScreen(
                             localPhotoFile = localPhoto,
                             reduceMotion = reduceMotion,
                         )
-                        if (v.decision == FishFilmDecision.HOME_AND_FLIP && v.record != null) {
+                        if (!RealmMaster.enabled && v.decision == FishFilmDecision.HOME_AND_FLIP && v.record != null) {
                             val rec = v.record
                             val cut = rec.cutoutFilePath?.let { path ->
                                 val f = File(path)
@@ -281,13 +292,12 @@ fun FishRecordDetailScreen(
                 val galleryAlpha = if (activeTransition) CatchDetailTransitionTimings.galleryReveal(tProgress) else 1f
                 val noteRisePx = with(density) { CatchDetailTransitionTimings.NOTE_RISE_DP.dp.toPx() }
                 val galleryRisePx = with(density) { CatchDetailTransitionTimings.GALLERY_RISE_DP.dp.toPx() }
-                val suppressHeroPhoto = transitionController?.suppressesDetailPhoto(record.id) == true && tProgress < 1f
+                val suppressHeroPhoto = (transitionController?.suppressesDetailPhoto(record.id) == true && tProgress < 1f) ||
+                    (directSave != null && directSave.progress.value < 1f && !directSave.targetDrawn.isCompleted &&
+                        com.yujian.ai.ui.home.aquaglass.LocalSaveFlight.current === directSave)
                 val fallbackFadeAlpha = if (transitionController?.session?.recordId == record.id) {
                     transitionController.fallbackFadeAlpha
                 } else 1f
-                val layeredFlipReady = filmVerification?.decision == FishFilmDecision.HOME_AND_FLIP &&
-                    cutoutBitmap != null && cleanRealmBitmap != null
-
                 var flipMoving by remember(record.id) { mutableStateOf(false) }
                 val popTarget = onRequestBack ?: onBack
                 val handleBack: () -> Unit = {
@@ -325,12 +335,12 @@ fun FishRecordDetailScreen(
                         .collect { heroVisible = it }
                 }
 
-                LaunchedEffect(record.id, record.bsideStatus, bsideUrl) {
+                LaunchedEffect(record.id, record.bsideStatus, bsideUrl, master) {
                     if (!bsideReady) {
                         showingBside = false
                         bsideUnavailable = false
                         bsideImageLoaded = false
-                    } else if (bsideUrl.isNullOrBlank()) {
+                    } else if (master == null && bsideUrl.isNullOrBlank()) {
                         showingBside = false
                         bsideUnavailable = true
                         bsideImageLoaded = false
@@ -344,7 +354,7 @@ fun FishRecordDetailScreen(
                 LaunchedEffect(
                     record.id,
                     record.bsideStatus,
-                    bsideUrl,
+                    bsideUrl, master,
                     firstRevealDone,
                     autoRevealStarted,
                     heroVisible,
@@ -358,7 +368,7 @@ fun FishRecordDetailScreen(
                         !bsideUnavailable &&
                         FishRecordDetailPresentation.shouldAutoRevealBside(
                             status = if (bsideReady) BsideStatus.READY else record.bsideStatus,
-                            hasAsset = !bsideUrl.isNullOrBlank(),
+                            hasAsset = (master != null || !bsideUrl.isNullOrBlank()),
                             firstRevealDone = firstRevealDone,
                             fromHome = fromHome || directSave != null,
                         ) &&
@@ -419,7 +429,7 @@ fun FishRecordDetailScreen(
                                 bsideUrl = bsideUrl,
                                 showBside = showingBside && !bsideUnavailable,
                                 canFlip = bsideReady &&
-                                    !bsideUrl.isNullOrBlank() &&
+                                    (master != null || !bsideUrl.isNullOrBlank()) &&
                                     !bsideUnavailable,
                                 bsideReloadToken = bsideReloadToken,
                                 accessToken = accessToken,
@@ -430,11 +440,13 @@ fun FishRecordDetailScreen(
                                 metaAlpha = metaAlpha,
                                 reduceMotion = reduceMotion,
                                 verification = filmVerification,
-                                cleanRealmBitmap = cleanRealmBitmap,
+                                master = master,
+                                cleanRealmBitmap = master?.background?.asImageBitmap() ?: cleanRealmBitmap,
                                 cleanRealmCrop = filmVerification?.record?.sceneCrop,
-                                cutoutBitmap = cutoutBitmap,
+                                cutoutBitmap = master?.raw?.asImageBitmap() ?: cutoutBitmap,
                                 fallbackFadeAlpha = fallbackFadeAlpha,
                                 onEdit = { onEditRecord(record) },
+                                owner = ownerScope,
                                 original = original,
                                 restoring = returningFromBside,
                                 onMotion = { moving, atFront ->
@@ -460,6 +472,9 @@ fun FishRecordDetailScreen(
                                     if (seedAspect != null) {
                                         val pose = PhotoEndpoint.fit(rectPx,seedAspect,cornerPx)
                                         measured = pose
+                                        if (directSave != null) directSave.measured(
+                                            directSave.key.copy(owner=ownerScope,record=record.id,version=record.imageUrl,home=false),
+                                            pose,true,-1,"detail")
                                         onDirectBox(pose)
                                     }
                                     transitionController?.onDetailTargetMeasured(
@@ -474,7 +489,7 @@ fun FishRecordDetailScreen(
                                         transitionController?.onDetailFirstPhotoDrawn(record.id,version,sourceSession?.token)
                                         val box = measured
                                         if (directSave != null && box != null && original != null) {
-                                            directSave.drawn(SaveDestinationKey(directSave.key.token,ownerScope,record.id,version,false),box,true)
+                                            directSave.drawn(directSave.key.copy(owner=ownerScope,record=record.id,version=version,home=false),box,true)
                                         }
                                         onFirstPhotoDrawn?.invoke(record.id)
                                     }

@@ -1,5 +1,8 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.recognition.v3.RealmMaster
+import com.yujian.ai.ui.home.aquaglass.waterEdge
+import com.yujian.ai.ui.home.aquaglass.LocalLanding
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
 import com.yujian.ai.ui.home.aquaglass.drawSharedSource
 import com.yujian.ai.ui.home.aquaglass.FishContourMaskBuilder
@@ -117,10 +120,12 @@ fun FishRecordHeroCard(
     verification: FishFilmVerification? = null,
     cleanRealmBitmap: ImageBitmap? = null,
     cleanRealmCrop: FishRealmCropRect? = null,
+    master: RealmMaster? = null,
     cutoutBitmap: ImageBitmap? = null,
     fallbackFadeAlpha: Float = 1f,
     onEdit: () -> Unit,
     onFlip: () -> Unit,
+    owner: String = "",
     original: android.graphics.Bitmap? = null,
     restoring: Boolean = false,
     onMotion: (moving:Boolean, atFront:Boolean) -> Unit = { _,_ -> },
@@ -141,9 +146,9 @@ fun FishRecordHeroCard(
 
     val verifiedRec = verification?.record
     val layeredFlipReady = canFlip &&
-        !reduceMotion &&
+        (master != null || (!reduceMotion &&
         verification?.decision == FishFilmDecision.HOME_AND_FLIP &&
-        verifiedRec != null &&
+        verifiedRec != null)) &&
         cutoutBitmap != null &&
         cleanRealmBitmap != null
 
@@ -154,6 +159,7 @@ fun FishRecordHeroCard(
         silhouette?.let { path -> android.graphics.RectF().also { path.computeBounds(it,true) } }
     }
     fun origin(w:Float,h:Float): Rect? {
+        if (master != null) return master.spec.source(w,h).map(master.spec.fish)
         val rec = verifiedRec ?: return null
         val bounds = sourceBounds ?: return null
         val fit = PhotoEndpoint.fit(Rect(0f,0f,w,h),rec.uprightWidthPx.toFloat()/rec.uprightHeightPx,0f).image
@@ -174,7 +180,7 @@ fun FishRecordHeroCard(
             (if(restoring) FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS else FishFilmMotion.FLIP_WALL_MS))
             .roundToInt()
             .coerceAtLeast(16)
-        localT.animateTo(
+        if (reduceMotion) localT.snapTo(target) else localT.animateTo(
             targetValue = target,
             animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
         )
@@ -207,7 +213,7 @@ fun FishRecordHeroCard(
 
     val pose = if (layeredFlipReady) FishFilmMotion.flipFromLocalT(localT.value) else null
     val caustics = remember(context, layeredFlipReady) {
-        if (layeredFlipReady) FishFilmCausticsTexture.get(context) else null
+        if (layeredFlipReady && master == null) FishFilmCausticsTexture.get(context) else null
     }
     val renderSimpleBside = !layeredFlipReady && canFlip && simpleFade.value >= 0.5f
     val showBLabel = pose?.showBLabel ?: (showBside && canFlip)
@@ -216,6 +222,8 @@ fun FishRecordHeroCard(
 
     // Notify parent once real A-side photo pixels are actually drawn (never while suppressed).
     var reportedFirstFrameFor by remember(record.id, imageUrl) { mutableStateOf(false) }
+    val landing = LocalLanding.current?.takeIf { it.matches(owner,record.id,record.imageUrl,false,null) }
+    LaunchedEffect(landing,showBside) { if (showBside) landing?.cancelled = true }
     var aPhotoLoaded by remember(record.id, imageUrl) { mutableStateOf(false) }
 
     Column(
@@ -227,13 +235,14 @@ fun FishRecordHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
+                .waterEdge(landing,334f)
                 .onGloballyPositioned { coords ->
                     onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
                 }
                 .clip(heroShape)
                 .clickable(enabled=canFlip,onClick=onFlip),
         ) {
-            if (layeredFlipReady && pose != null && verifiedRec != null && cleanRealmBitmap != null && cutoutBitmap != null) {
+            if (layeredFlipReady && pose != null && (master != null || verifiedRec != null) && cleanRealmBitmap != null && cutoutBitmap != null) {
                 // Layer 0 (Bottom): calm locked clean water realm (never rotates or mirrors).
                 if (pose.localT > 0.5f) {
                     Canvas(
@@ -242,6 +251,11 @@ fun FishRecordHeroCard(
                             .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
                             .testTag("detail_realm_backdrop"),
                     ) {
+                        if (master != null) {
+                            val plan = master.spec.card(size.width,size.height,cornerPx)
+                            master.backdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
+                            return@Canvas
+                        }
                         val cw = cleanRealmBitmap.width.toFloat()
                         val ch = cleanRealmBitmap.height.toFloat()
                         val (srcOffset, srcSize) = if (cleanRealmCrop != null &&
@@ -338,8 +352,8 @@ fun FishRecordHeroCard(
                             authToken = accessToken,
                             modifier = Modifier.fillMaxSize(),
                             contentDescription = "${metadata.speciesName} 鱼获照片",
-                            contentScale = ContentScale.Crop,
-                            smartFishPhoto = true,
+                            contentScale = if (RealmMaster.enabled) ContentScale.Fit else ContentScale.Crop,
+                            smartFishPhoto = !RealmMaster.enabled,
                             fishPhotoSourceVersion = record.id,
                             onIntrinsicSize = onIntrinsicSize,
                             onLoadResult = { loaded ->
@@ -360,7 +374,11 @@ fun FishRecordHeroCard(
                             .testTag("detail_fish_cutout_layer"),
                     ) {
                         val start = origin(size.width,size.height) ?: return@Canvas
-                        val vertically = verifiedRec.isVerticalFish
+                        if (master != null) {
+                            master.flip(drawContext.canvas.nativeCanvas,size.width,size.height,cornerPx,pose.localT)
+                            return@Canvas
+                        }
+                        val vertically = requireNotNull(verifiedRec).isVerticalFish
                         val b = pose.floatProgress
                         val factor = if(vertically) .92f+.09f*pose.lift else .89f+.043f*pose.lift
                         val targetScale = minOf(size.width/start.width, size.height/start.height)*factor
@@ -429,7 +447,7 @@ fun FishRecordHeroCard(
                                     heightPx = size.height,
                                     centerX = cx,
                                     centerY = cy,
-                                    isVertical = verifiedRec.isVerticalFish,
+                                    isVertical = vertically,
                                     strength = pose.filmLight * 0.65f,
                                     phase = pose.filmPhase,
                                     direction = if (showBside) 1 else -1,
@@ -481,14 +499,14 @@ fun FishRecordHeroCard(
                         } else {
                             "${metadata.speciesName} 鱼获照片"
                         },
-                        contentScale = if (mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT) {
+                        contentScale = if (RealmMaster.enabled || mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT) {
                             ContentScale.Fit
                         } else {
                             ContentScale.Crop
                         },
                         preserveEvidenceWithFitBackdrop = mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
-                        trimVerifiedLetterbox = mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
-                        smartFishPhoto = !renderSimpleBside,
+                        trimVerifiedLetterbox = !RealmMaster.enabled && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
+                        smartFishPhoto = !RealmMaster.enabled && !renderSimpleBside,
                         fishPhotoSourceVersion = record.id,
                         reloadToken = if (renderSimpleBside) bsideReloadToken else 0,
                         onIntrinsicSize = if (!renderSimpleBside) onIntrinsicSize else null,

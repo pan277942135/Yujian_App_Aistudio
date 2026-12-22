@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -54,7 +55,7 @@ import kotlin.math.sqrt
  *           around centroid; NO `heroGrow` multiplied in.
  *  - P0-05: K09 parallel real-shutter disassembly (264 samples, short arcs <= 0.18D) and
  *           rank-driven wet ink (`InkRevealR32.agsl` + fallback) locked to `C`.
- *  - B08: One tiered celebration (`14 / 26 / 34` pieces, 650ms) + 310ms quiet reading tail.
+ *  - B08: One tiered celebration (36 / 52 / 64 blooms, 950ms) + 10ms quiet.
  *  - P0-08/09: Single-pass `PhotoReturn` (`alpha = M + (1-M)*E`), NO `drawFormSkeleton`.
  *  - P0-10: `LongScanR33` directional scan (0..720ms) + strict 2-loop arc-length perimeter
  *           (720..1720ms slow + 1720..2220ms fast @ 2x) + scale glint (2220..2420ms).
@@ -98,6 +99,8 @@ internal fun FishScanRevealOverlay(
     remember { V32WaterReceipt.reset() }
     val light = timeline ?: remember { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
     val tick = crystalTime(light)
+    val batch = light.bloom
+    val painter = remember { CatchSpray.Renderer() }
     val hidden = androidx.compose.runtime.produceState(false,appContext) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FishScanDebugClock.waterIconHidden(appContext) }
     }
@@ -193,18 +196,24 @@ internal fun FishScanRevealOverlay(
         val centroid = assets?.centroid ?: fishBounds.center
         val fishPivot = Offset(mapX(centroid.x), mapY(centroid.y))
 
-        val plate = environment
+        val master = wave?.master
+        val plan = master?.let {
+            val k = dstW / stage.photo.width
+            RealmPlan(k,Offset(dstLeft,dstTop)-stage.photo.topLeft*k).bounce(it.spec.centroid,frame.fishScale)
+        }
+        val plate = master?.background?.asImageBitmap() ?: environment
+        val activeCrop = sceneCrop.takeIf { master == null }
         val plateBitmap = if (frame.sceneVisible) plate?.asAndroidBitmap() else null
-        val cropW = sceneCrop?.width?.takeIf { it > 0f } ?: (plate?.width?.toFloat() ?: w)
-        val cropH = sceneCrop?.height?.takeIf { it > 0f } ?: (plate?.height?.toFloat() ?: h)
+        val cropW = activeCrop?.width?.takeIf { it > 0f } ?: (plate?.width?.toFloat() ?: w)
+        val cropH = activeCrop?.height?.takeIf { it > 0f } ?: (plate?.height?.toFloat() ?: h)
         val plateScaleX = w / cropW
         val plateScaleY = h / cropH
-        val plateOffsetX = -(sceneCrop?.left ?: 0f) * plateScaleX
-        val plateOffsetY = -(sceneCrop?.top ?: 0f) * plateScaleY
+        val plateOffsetX = -(activeCrop?.left ?: 0f) * plateScaleX
+        val plateOffsetY = -(activeCrop?.top ?: 0f) * plateScaleY
 
         var photoReturnShaderDrawn = false
         // 2. P0-03 STRICT GATE: Zero pixels of the new fish realm may draw before S+2300ms!
-        if (!frame.sceneVisible) {
+        if (!frame.sceneVisible || sEl <= 2300f) {
             drawIntoCanvas { original.draw(it.nativeCanvas,photo.asAndroidBitmap()) }
             onPhotoDrawn()
         } else if (frame.wave < 1f && wave != null) {
@@ -212,7 +221,12 @@ internal fun FishScanRevealOverlay(
         } else {
             // Post-K06 (>=3420ms): old scene dissolved to zero; fish realm fills background until K11 glass out.
             val realmAlpha = (1f - realmOut).coerceIn(0f, 1f)
-            if (realmAlpha > 0.005f) {
+            if (master != null && plan != null) {
+                val alpha = RealmSpec.worldAlpha(hMs)
+                val canvas = drawContext.canvas.nativeCanvas
+                master.backdrop(canvas,master.world(w),w,h,alpha)
+                master.shadow(canvas,plan,alpha*RealmSpec.wet(sEl))
+            } else if (realmAlpha > 0.005f) {
                 if (plate != null) {
                     val srcOff = sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
                     val srcSz = sceneCrop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
@@ -249,7 +263,11 @@ internal fun FishScanRevealOverlay(
                     }
                     val photoBmp = photo.asAndroidBitmap()
                     val cutoutMaskBmp = assets?.fishCutout?.asAndroidBitmap()
-                    photoReturnShaderDrawn = PhotoReturnShader.let { s ->
+                    photoReturnShaderDrawn = if (master != null && plan != null && hMs < 330f) {
+                        master.cleanReturn(drawContext.canvas.nativeCanvas,photoBmp,
+                            Rect(dstLeft,dstTop,dstLeft+dstW,dstTop+dstH),hMs,plan)
+                        true
+                    } else PhotoReturnShader.let { s ->
                         var ok = false
                         drawIntoCanvas { canvas ->
                             ok = s.draw(
@@ -284,7 +302,11 @@ internal fun FishScanRevealOverlay(
 
         // 3. P0-04: Real fish cutout, pixel-locked to photo mapping. Bounce strictly by frame.fishScale.
         val cutout = assets?.fishCutout
-        if (cutout != null && frame.sceneVisible) {
+        if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
+            if (hMs < 330f) clipPath(stagePath) {
+                master.subject(drawContext.canvas.nativeCanvas,plan,RealmSpec.wet(sEl))
+            }
+        } else if (cutout != null && frame.sceneVisible && sEl > 2300f) {
             val cw = dstW * (assets.cutoutSrcPx.width / assets.photoWidth)
             val chh = dstH * (assets.cutoutSrcPx.height / assets.photoHeight)
             val cx = dstLeft + (assets.cutoutSrcPx.left / assets.photoWidth) * dstW
@@ -325,20 +347,20 @@ internal fun FishScanRevealOverlay(
                 op(this, canvasContour, PathOperation.Difference)
             }
             val effAlpha = frame.orbitFade * (1f - waterEase)
+            val trace = R13.Trace(sEl)
             var didDraw = false
             clipPath(outsidePath) {
                 didDraw = drawR4TwoLoopPerimeter(
                     measure = canvasMeasure,
                     length = canvasLength,
-                    orbitProgress = frame.orbitProgress,
-                    orbitPass = frame.orbitPass,
+                    trace = trace,
                     dp = unit,
-                    alpha = effAlpha,
                 )
             }
             if (didDraw && drawReceiptCollector != null && drawReceiptKey != null && drawFrameSeq >= 0L &&
                 canvasLength.isFinite() && canvasLength > 0f
             ) {
+                light.trace(frame.orbitPass,trace.coverage,trace.head)
                 val loopP = if (frame.orbitPass >= 2) (frame.orbitProgress - 1f).coerceIn(0f, 1f)
                 else frame.orbitProgress.coerceIn(0f, 1f)
                 val visible = w > 1f && h > 1f && effAlpha > FishDrawReceiptCollector.MIN_EFFECTIVE_ALPHA
@@ -400,9 +422,7 @@ internal fun FishScanRevealOverlay(
         // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
         val now = tick.value
         val shutterAge = light.age(now).toFloat()
-        val shutterGain = (.69f - .53f * smoothRange(0f, 400f, sEl)) *
-            (1f - smoothRange(3600f, 3860f, sEl)) *
-            (1f - waterExit)
+        val shutterGain = R13.ring(sEl)
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
         val useRealmForShutter = frame.sceneVisible && frame.wave >= 1f && plateBitmap != null
@@ -453,14 +473,13 @@ internal fun FishScanRevealOverlay(
             sceneOffsetX = waterOffsetX,
             sceneOffsetY = waterOffsetY,
             hideGlass = hidden.value,
+            shine = R13.shine(sEl),
         )
 
         if (shutterGain > 0f) light.drawn(android.os.SystemClock.uptimeMillis())
 
-        // 9. P0-05/P0-06: Soft glow behind ink + tiered celebration (14/26/34) + rank-driven wet ink.
         if (frame.rScaledMs >= 65f) {
-            val glowOut = FishScanHandoffTrack.ease(0f to 155f, hMs)
-            val glowAlpha = smoothRange(65f, 335f, frame.rScaledMs) * (1f - glowOut)
+            val glowAlpha = R13.glow(sEl)
             if (glowAlpha > 0.01f) {
                 val center = Offset(pose.centerX, pose.centerY)
                 scale(1.1f, .54f, center) {
@@ -472,43 +491,11 @@ internal fun FishScanRevealOverlay(
 
         val burstMs = frame.gElapsedMs
         val maxPieces = celebrationTier.pieceCount
-        var drawnPieces = 0
-        if (maxPieces > 0 && frame.confetti > 0f && burstMs in 0f..CatchSpray.DURATION_MS) {
-            if (CatchSpray.count > 0) {
-                drawnPieces += CatchSpray.draw(
-                    scope = this,
-                    fromG = burstMs,
-                    layerFront = false,
-                    inkCenterX = pose.centerX,
-                    rippleY = pose.centerY + inkDrawH * 0.25f,
-                    availWidth = w * 0.94f,
-                    availHeight = h,
-                    maxPieces = maxPieces,
-                    inkHalfWidthPx = inkDrawW * 0.5f,
-                    inkHalfHeightPx = inkDrawH * 0.5f,
-                )
-            } else {
-                drawnPieces += drawConfettiFallback(
-                    progress = burstMs / CatchSpray.DURATION_MS,
-                    count = maxPieces,
-                    area = Rect(0f, h * 0.45f, w, h * 0.94f),
-                    glyphBand = Rect(
-                        pose.centerX - inkDrawW * 0.55f,
-                        pose.centerY - inkDrawH * 0.65f,
-                        pose.centerX + inkDrawW * 0.55f,
-                        pose.centerY + inkDrawH * 0.65f,
-                    ),
-                    seed = (speciesName?.hashCode() ?: 0) xor 0x5A31,
-                )
-            }
-        }
-
+        var completeInk = false
         // Rank-driven ink (InkRevealR32.agsl on API 33+, rank buckets on API < 33).
         if (frame.rScaledMs >= 100f) {
-            val haloAlpha = 4f * cardEase * (1f - cardEase) *
-                (1f - FishScanHandoffTrack.ease(FishScanHandoffTrack.inkGlowOut,hMs))
             if (inkAsset != null) {
-                drawInkName(
+                val issued = drawInkName(
                     inkAsset = inkAsset,
                     centerX = pose.centerX,
                     centerY = pose.centerY,
@@ -516,9 +503,10 @@ internal fun FishScanRevealOverlay(
                     drawHeight = inkDrawH,
                     rScaledMs = frame.rScaledMs,
                     alpha = 1f,
-                    haloAlpha = haloAlpha,
+                    haloAlpha = 0f,
                 )
-                if (frame.rScaledMs >= 360f) {
+                if (issued && frame.rScaledMs >= 360f) {
+                    completeInk = true
                     onInkDrawn(Offset(pose.centerX, pose.centerY))
                     if (frame.transition >= 1f) onFinalDrawn()
                 }
@@ -526,7 +514,7 @@ internal fun FishScanRevealOverlay(
         }
 
         if (frame.rScaledMs > 265f && burstMs < 800f && hMs == 0f) {
-            val strength = smoothRange(265f, 360f, frame.rScaledMs) * (1f - smoothRange(490f, 800f, burstMs))
+            val strength = R13.ripple(sEl)
             repeat(3) { j ->
                 val radius = (42 + 29 * j + max(0f,burstMs) * .06f) * unit
                 drawOval(Color(0xAAE7FFFF), Offset(pose.centerX-radius,pose.centerY+60*unit-radius*.096f),
@@ -534,29 +522,24 @@ internal fun FishScanRevealOverlay(
             }
         }
 
-        // Celebration front layer.
-        if (maxPieces > 0 && frame.confetti > 0f && burstMs in 0f..CatchSpray.DURATION_MS && CatchSpray.count > 0) {
-            drawnPieces += CatchSpray.draw(
-                scope = this,
-                fromG = burstMs,
-                layerFront = true,
-                inkCenterX = pose.centerX,
-                rippleY = pose.centerY + inkDrawH * 0.25f,
-                availWidth = w * 0.94f,
-                availHeight = h,
-                maxPieces = maxPieces,
-                inkHalfWidthPx = inkDrawW * 0.5f,
-                inkHalfHeightPx = inkDrawH * 0.5f,
-            )
-        }
-        if (maxPieces > 0 && burstMs >= 0f) {
-            V32WaterReceipt.confettiPieces = maxOf(drawnPieces,V32WaterReceipt.confettiPieces)
-            if (!V32WaterReceipt.confettiIssued && burstMs >= CatchSpray.DURATION_MS) {
+        // One batch after this attempt's ink draw. A late receipt never moves G, H or O.
+        if (burstMs >= 0f && !batch.complete) {
+            val view = original.stage.viewport
+            batch.sample(burstMs,maxPieces,completeInk,pose.centerX,pose.centerY,unit,inkDrawH,
+                view.safeLeft,w-view.safeRight,view.safeTop)
+            if (batch.visible > 0) painter.draw(this,batch)
+            V32WaterReceipt.confettiPieces = batch.peak
+            if (burstMs >= CatchSpray.DURATION_MS) {
+                batch.complete = true
                 V32WaterReceipt.confettiIssued = true
-                android.util.Log.i(
-                    "YujianV3Reveal",
-                    "V32_CATCH_SPRAY tier=${celebrationTier.name} pieces=$maxPieces peakDrawn=${V32WaterReceipt.confettiPieces} window=650ms water=${V32WaterReceipt.mode}",
-                )
+                light.mark("bloomParents",batch.launched.toLong())
+                light.mark("bloomChildren",batch.split.toLong())
+                light.mark("bloomRepeatedLaunches",batch.duplicates.toLong())
+                light.mark("bloomLastVisibleG",batch.lastVisible.toLong())
+                light.mark("bloomPeakVisible",V32WaterReceipt.confettiPieces.toLong())
+                android.util.Log.i("YujianV3Reveal", "V32_CATCH_SPRAY tier="+celebrationTier.name+
+                    " parents="+batch.launched+" children="+batch.split+" lastG="+batch.lastVisible+
+                    " peakDrawn="+V32WaterReceipt.confettiPieces+" window=950ms")
             }
         }
     }
@@ -611,48 +594,30 @@ private fun DrawScope.drawR4LongScan(fishPath: Path, bounds: Rect, sMs: Float) {
     }
 }
 
-/** R4 K04/K05 strict 2-loop arc-length perimeter (`108/1000` cyan slow, `180/1000` warm gold fast). */
-private fun DrawScope.drawR4TwoLoopPerimeter(
-    measure: PathMeasure,
-    length: Float,
-    orbitProgress: Float,
-    orbitPass: Int,
-    dp: Float,
-    alpha: Float,
-): Boolean {
-    val fast = orbitPass >= 2
-    val loopP = if (fast) (orbitProgress - 1f).coerceIn(0f, 1f) else orbitProgress.coerceIn(0f, 1f)
-    if (loopP <= 0.002f || !length.isFinite() || length <= 0f || !alpha.isFinite() || alpha <= 0.01f) return false
-    val fullPath = FishScanGeometryPaths.partialOf(measure, length, 0f, 1f)
-    val headSeg = FishScanGeometryPaths.partialOf(measure, length, 0f, loopP)
-    // Keep the first orbit behind the second pass.
-    if (fast) {
-        drawPath(fullPath, Color(0xFFB8F9FF).copy(alpha = 0.28f * alpha), style = Stroke(width = 1.4f * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-    drawPath(headSeg, Color(0xFF00575F).copy(alpha = 0.57f * alpha), style = Stroke(width = 5f * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(headSeg, (if (fast) Color(0xFFFFF9E4) else Color(0xFFEAFFFF)).copy(alpha = alpha), style = Stroke(width = 2.65f * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
+private val cyan = intArrayOf(0xf2ffff,0x91faff,0x52d5fd,0x4ae9d9)
+private val gold = intArrayOf(0xfffeed,0xffdf97,0x89f6f4,0x72caff)
 
-    val tailFrac = if (fast) 0.180f else 0.108f
-    val colors = if (fast) {
-        listOf(Color(0xFFFFFEED), Color(0xFFFFDF97), Color(0xFF89F6F4), Color(0xFF72CAFF))
-    } else {
-        listOf(Color(0xFFF2FFFF), Color(0xFF91FAFF), Color(0xFF52D5FD), Color(0xFF4AE9D9))
+private fun DrawScope.drawR4TwoLoopPerimeter(
+    measure: PathMeasure, length: Float, trace: R13.Trace, dp: Float,
+): Boolean {
+    if (trace.coverage <= 0f || trace.fade <= 0 || !length.isFinite() || length <= 0) return false
+    fun stroke(path: Path, width: Float, color: Color, opacity: Float) {
+        drawPath(path,color.copy(alpha = opacity), style = Stroke(width=width*dp,cap=StrokeCap.Round,join=StrokeJoin.Round))
     }
-    val slices = 18
-    val span = min(loopP, tailFrac)
-    for (i in 0 until slices) {
-        val f0 = i.toFloat() / slices
-        val f1 = (i + 1).toFloat() / slices
-        val segEnd = (loopP - span * f0).coerceIn(0f, 1f)
-        val segStart = (loopP - span * f1).coerceIn(0f, 1f)
-        if (segEnd <= segStart) continue
-        val z = 1f - f0
-        val seg = FishScanGeometryPaths.partialOf(measure, length, segStart, segEnd)
-        val col = colors[(f0 * colors.size).toInt().coerceIn(0, colors.lastIndex)]
-        drawPath(seg, col.copy(alpha = .07f*z*alpha), style = Stroke(width=22f*dp, cap=StrokeCap.Round))
-        drawPath(seg, col.copy(alpha = .15f*z*alpha), style = Stroke(width=13f*dp, cap=StrokeCap.Round))
-        drawPath(seg, col.copy(alpha = .38f*z*alpha), style = Stroke(width=6f*dp, cap=StrokeCap.Round))
-        drawPath(seg, Color.White.copy(alpha = .94f*z*alpha), style = Stroke(width=2.7f*dp, cap=StrokeCap.Round))
+    val line = FishScanGeometryPaths.partialOf(measure,length,0f,trace.coverage)
+    stroke(line,4.2f,Color(0xff07536d),trace.base)
+    stroke(line,2.4f,Color(0xffeaffff),trace.core)
+    trace.forTail { from,to,z,band ->
+        val path = FishScanGeometryPaths.partialOf(measure,length,from,to)
+        val t = .3f+.7f*z
+        fun channel(shift: Int) = trace.mix(((cyan[band] shr shift) and 255).toFloat(),
+            ((gold[band] shr shift) and 255).toFloat()).roundToInt()
+        val col = Color(channel(16),channel(8),channel(0))
+        val a = z*trace.fade
+        stroke(path,t*trace.mix(13f,19f),col,a*trace.mix(.12f,.16f))
+        stroke(path,t*trace.mix(8f,11f),col,a*trace.mix(.24f,.34f))
+        stroke(path,t*trace.mix(4f,6f),col,a*trace.mix(.62f,.86f))
+        stroke(path,t*2.4f,Color.White,a)
     }
     return true
 }

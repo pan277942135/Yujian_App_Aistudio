@@ -22,6 +22,7 @@ class ScanWave internal constructor(
     viewportW: Float,
     viewportH: Float,
     pivot: Offset,
+    val master: RealmMaster? = null,
 ) {
     val w = edges.width
     val h = edges.height
@@ -52,7 +53,11 @@ class ScanWave internal constructor(
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(frozen,null,RectF(0f,0f,w.toFloat(),h.toFloat()),paint)
         surface.getPixels(old, 0, w, 0, 0, w, h)
-        canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
+        if (master != null) {
+            val p = master.world(w.toFloat())
+            master.backdrop(canvas,p,w.toFloat(),h.toFloat())
+            master.shadow(canvas,p)
+        } else canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
             (crop.left + crop.width).roundToInt(), (crop.top + crop.height).roundToInt()), RectF(0f,0f,w.toFloat(),h.toFloat()), paint)
         surface.getPixels(next, 0, w, 0, 0, w, h)
         val rng = Random(172923)
@@ -126,7 +131,7 @@ class ScanWave internal constructor(
                     for ((off,col,stroke) in arcs) {
                         val brush = Brush.horizontalGradient(0f to Color.Transparent,.16f to col,.4f to Color.Transparent,
                             .68f to col,.88f to Color.Transparent,1f to col, startX=ox-radius,endX=ox+radius)
-                        drawCircle(brush,radius+off,Offset(ox,oy),alpha,Stroke(stroke))
+                        drawCircle(brush,radius+off,Offset(ox,oy),alpha*R13.auxiliary,Stroke(stroke))
                     }
                 }
             }
@@ -136,7 +141,7 @@ class ScanWave internal constructor(
                 val x = flake.nx+u*(flake.dirX*flake.travelDp*.52f+flake.bias*12)
                 val y = flake.ny+u*(flake.dirY*flake.travelDp*.52f-6)
                 val radius = flake.radiusDp*(1-u*.74f)
-                drawCircle(Color(flake.colorArgb),radius,Offset(x,y),.95f*ease(0f,.19f,u)*(1-ease(.32f,.95f,u))*gain)
+                drawCircle(Color(flake.colorArgb),radius,Offset(x,y),R13.auxiliary*.95f*ease(0f,.19f,u)*(1-ease(.32f,.95f,u))*gain)
             }
         }
     }

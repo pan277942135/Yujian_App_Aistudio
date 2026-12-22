@@ -175,6 +175,7 @@ class GuestCatchRepository internal constructor(
         token: String,
         remote: CatchRepository,
         overlays: CatchLocalOverlayStore,
+        onVerifiedMigration: (RemoteCatch, RemoteCatch) -> Unit = { _, _ -> },
     ): Map<String, String> = withContext(Dispatchers.IO) {
         remote.requireMetadataMigrationSupport(token)
         val records = readCatches()
@@ -210,6 +211,7 @@ class GuestCatchRepository internal constructor(
                 "游客鱼获迁移映射保存失败"
             }
             migratedIds[record.id] = reread.id
+            onVerifiedMigration(record,reread)
             removeMigratedRecord(record)
         }
         migratedIds
@@ -237,28 +239,7 @@ class GuestCatchRepository internal constructor(
         JSONObject(preferences.getString(KEY_MIGRATIONS, "{}") ?: "{}")
     }.getOrDefault(JSONObject())
 
-    fun statistics(records: List<RemoteCatch>): CatchStatistics {
-        val catches = records.distinctBy { it.clientRecordId?.takeIf(String::isNotBlank) ?: it.id }
-            .sortedByDescending { catchMillis(it.capturedAt.ifBlank { it.createdAt }) ?: 0L }
-        val species = catches.groupingBy { it.speciesId.ifBlank { it.speciesName } }.eachCount()
-        val names = catches.associateBy { it.speciesId.ifBlank { it.speciesName } }
-        return CatchStatistics(
-            totalCatches = catches.size,
-            speciesCount = species.size,
-            topSpecies = species.entries
-                .sortedByDescending { it.value }
-                .map { (id, count) -> SpeciesCatchCount(id, names[id]?.speciesName.orEmpty(), count) },
-            recentSpecies = catches.firstOrNull()?.speciesName?.takeIf(String::isNotBlank),
-            recordDays = catches.map {
-                val value = it.capturedAt.ifBlank { it.createdAt }
-                catchMillis(value)?.let { at -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(at)) }
-                    ?: value.take(10)
-            }
-                .filter(String::isNotBlank)
-                .distinct()
-                .size,
-        )
-    }
+    fun statistics(records: List<RemoteCatch>) = archiveStatistics(records)
 
     private fun readCatches(): List<RemoteCatch> {
         val records = runCatching { JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]") }
@@ -324,3 +305,26 @@ class GuestCatchRepository internal constructor(
         const val KEY_MIGRATIONS = "record_migrations"
     }
 }
+
+internal fun archiveStatistics(records: List<RemoteCatch>): CatchStatistics {
+        val catches = records.distinctBy { it.clientRecordId?.takeIf(String::isNotBlank) ?: it.id }
+            .sortedByDescending { catchMillis(it.capturedAt.ifBlank { it.createdAt }) ?: 0L }
+        val species = catches.mapNotNull { it.confirmedSpecies }.groupingBy { it }.eachCount()
+        val names = catches.associateBy { it.speciesId.ifBlank { it.speciesName } }
+        return CatchStatistics(
+            totalCatches = catches.size,
+            speciesCount = species.size,
+            topSpecies = species.entries
+                .sortedByDescending { it.value }
+                .map { (id, count) -> SpeciesCatchCount(id, names[id]?.speciesName.orEmpty(), count) },
+            recentSpecies = catches.firstOrNull()?.speciesName?.takeIf(String::isNotBlank),
+            recordDays = catches.map {
+                val value = it.capturedAt.ifBlank { it.createdAt }
+                catchMillis(value)?.let { at -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(at)) }
+                    ?: value.take(10)
+            }
+                .filter(String::isNotBlank)
+                .distinct()
+                .size,
+        )
+    }

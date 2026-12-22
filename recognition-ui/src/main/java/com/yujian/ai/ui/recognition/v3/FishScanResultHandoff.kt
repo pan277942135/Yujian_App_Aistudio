@@ -41,10 +41,12 @@ object FishScanResultHandoff {
         val ink: ImageBitmap? = null,
         val soft: ImageBitmap? = null,
         val realm: ImageBitmap? = null,
+        val master: RealmMaster? = null,
+        val verifiedMaskSha: String? = null,
         val captureTime: Long = 0L,
     )
 
-    private const val MAX_ATTEMPT_FRAMES = 4
+    private const val MAX_ATTEMPT_FRAMES = 2
 
     @Volatile
     private var frame: Frame? = null

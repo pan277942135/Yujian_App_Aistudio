@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.home
 
+import com.yujian.ai.catches.confirmedSpecies
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,7 @@ internal fun resolveHomeStatValues(
 ): HomeStatValues {
     val validCatches = orderedHomeRecords(catches)
     val localSpeciesCount = validCatches
-        .map { it.speciesId.ifBlank { it.speciesName } }
+        .mapNotNull { it.confirmedSpecies }
         .filter(String::isNotBlank)
         .distinct()
         .size

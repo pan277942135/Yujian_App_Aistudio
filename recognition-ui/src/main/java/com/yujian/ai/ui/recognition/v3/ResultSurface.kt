@@ -70,6 +70,20 @@ data class ResultEdits(
     val voice: () -> Unit, val save: (Boolean) -> Unit, val error: (() -> Unit)?,
 )
 
+fun savePressScale(ms: Float): Float = 1f-.04f*kotlin.math.sin(Math.PI.toFloat()*(ms/100).coerceIn(0f,1f))
+
+@Composable
+fun Modifier.savePress(accepted: Boolean): Modifier {
+    val pulse = remember { Animatable(100f) }
+    LaunchedEffect(accepted) {
+        if (accepted) {
+            pulse.snapTo(0f)
+            pulse.animateTo(100f,tween(100,easing=androidx.compose.animation.core.LinearEasing))
+        } else pulse.snapTo(100f)
+    }
+    return graphicsLayer { scaleX = savePressScale(pulse.value); scaleY = scaleX }
+}
+
 fun captureDisplayTime(epoch: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(epoch))
 
 /** The same layout is measured before H and after O. No listeners or focus during the reveal. */
@@ -178,9 +192,9 @@ fun ResultSurface(
                 for (home in listOf(false,true)) {
                     val shape = RoundedCornerShape((29*u).dp)
                     label(if(fields.savingHome==home) "保存中…" else if(home) "保存鱼获" else "保存并补充",
-                        Modifier.at(if(home) 215 else 24,786,181,58).track(t.buttons).clip(shape)
-                            .background(if(home) Color(0xFFFFECBD) else Color(0xCAE6FFFF))
-                            .tap { focus.clearFocus(); actions?.save?.invoke(home) },17,true)
+                        Modifier.at(if(home) 215 else 24,786,181,58).track(t.buttons).tap { focus.clearFocus(); actions?.save?.invoke(home) }
+                            .savePress(fields.savingHome==home).clip(shape)
+                            .background(if(home) Color(0xFFFFECBD) else Color(0xCAE6FFFF)),17,true)
                 }
             }
         }

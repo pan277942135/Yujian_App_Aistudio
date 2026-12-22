@@ -80,6 +80,7 @@ internal fun buildHomeCardSelection(
     coverage: AchievementCoverage,
     statistics: CatchStatistics = CatchStatistics(),
     limit: Int = ACHIEVEMENT_MAX_CARDS,
+    focusRecordId: String? = null,
     timestampOf: (RemoteCatch) -> Long? = {
         PresentationSanitizer.resolveTimestamp(it.capturedAt, it.createdAt).millis
     },
@@ -114,7 +115,9 @@ internal fun buildHomeCardSelection(
     countExcluded("CAPPED", (ordered.size - limit).coerceAtLeast(0))
     if (coverage == AchievementCoverage.PARTIAL) countExcluded("UPSTREAM_PARTIAL")
 
-    val page = ordered.take(limit.coerceAtLeast(0))
+    val focus = ordered.indexOfFirst { it.id == focusRecordId }
+    val offset = if (focus >= limit && limit > 0) (focus-limit/2).coerceIn(0,ordered.size-limit) else 0
+    val page = ordered.drop(offset).take(limit.coerceAtLeast(0))
     val items = page.map { catch ->
         val species = PresentationSanitizer.sanitizeOptionalText(catch.speciesName)
             ?.takeIf { it.isNotBlank() } ?: "未识别"

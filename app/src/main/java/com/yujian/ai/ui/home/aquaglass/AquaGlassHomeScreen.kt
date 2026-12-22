@@ -182,11 +182,15 @@ internal fun AquaGlassHomeContent(
     }
     // R3 FINAL FIX2 P0-01: cards are the real record stream, not achievement winners. Pager,
     // dots, selected index and detail navigation all read this one selection.
-    val cardSequence = remember(recentCatches, coverage, statistics) {
+    val focusId = remember(recentCatches,initialSelectedCatchId,transitionController?.lastOpenedRecordId) {
+        initialSelectedCatchId ?: transitionController?.lastOpenedRecordId
+    }
+    val cardSequence = remember(recentCatches, coverage, statistics,focusId) {
         buildHomeCardSelection(
             catches = recentCatches,
             coverage = coverage,
             statistics = statistics,
+            focusRecordId = focusId,
         )
     }
     val selection = cardSequence.selection
@@ -384,6 +388,12 @@ private fun AquaGlassAnchoredContent(
 
     // ---- statistics ---------------------------------------------------------
     val statValues = remember(statistics, recentCatches) { resolveHomeStatValues(statistics, recentCatches) }
+    val feedback = LocalLanding.current?.takeIf { it.key.home && it.key.owner == ownerScope && !it.cancelled }
+    val hold = LocalSaveFlight.current?.takeIf { it.key.home && it.key.owner == ownerScope }
+    val delta = (hold?.changes ?: feedback?.stats)?.takeIf {
+        it.updated == StatTriple(statValues.speciesCount,statValues.catchCount,statValues.recordDays)
+    }
+    val d = if (hold != null) -1L else feedback?.elapsed ?: 720L
     val statItems = listOf(
         Triple(statValues.speciesCount, AquaGlassReference.STAT_LABEL_SPECIES, onSpeciesClick),
         Triple(statValues.catchCount, AquaGlassReference.STAT_LABEL_CATCHES, onCatchesClick),
@@ -395,8 +405,9 @@ private fun AquaGlassAnchoredContent(
         val centerX = layout.statCentersXDp[index]
         val columnLeft = centerX - statColumnWidth / 2f
         BaselineText(
-            text = value.toString(),
-            style = AquaGlassType.statNumber.copy(fontSize = (24f * layout.heroWidthDp / 270f).sp),
+            text = (delta?.value(index,d) ?: value).toString(),
+            numberScale = delta?.scale(index,d) ?: 1f,
+            style = AquaGlassType.statNumber.copy(fontFeatureSettings="tnum",fontSize = (24f * layout.heroWidthDp / 270f).sp),
             baselineDp = layout.statNumberBaselineYDp,
             modifier = Modifier.offset(columnLeft.dp, 0.dp),
             widthDp = statColumnWidth,
@@ -675,7 +686,9 @@ private fun AquaGlassAlbumPager(
     var tailRecordId by remember { mutableStateOf<String?>(null) }
 
     // Cancel press & tail immediately whenever user starts dragging.
-    LaunchedEffect(pagerState.isScrollInProgress) {
+    val feedback = LocalLanding.current
+    LaunchedEffect(pagerState.isScrollInProgress,feedback) {
+        if (pagerState.isScrollInProgress) feedback?.cancelled = true
         if (pagerState.isScrollInProgress) {
             pressAnim.snapTo(0f)
             if (tailProgressMs.value < FishFilmMotion.TAIL_DURATION_MS) {
@@ -732,9 +745,12 @@ private fun AquaGlassAlbumPager(
     }
 
     var fingerDown by remember(ids) { mutableStateOf(false) }
+    val returning = transitionController?.session?.takeIf { transitionController.phase == CatchDetailTransitionPhase.RETURN }
     LaunchedEffect(initialSelectedCatchId, ids) {
         if (initialSelectedCatchId != null && selection.indexOfRecord(initialSelectedCatchId) >= 0) {
-            pagerState.scrollToPage(initialIndex)
+            val physical = returning?.physicalPage?.takeIf { it in 0 until physicalPageCount &&
+                items[it%items.size].recordId == initialSelectedCatchId }
+            pagerState.scrollToPage(physical ?: initialIndex)
         }
     }
     LaunchedEffect(CaptureNavigationTransition.active.value, transitionController?.phase) {
@@ -863,7 +879,9 @@ private fun AquaGlassAlbumPager(
             ) {
                 (1f - CatchDetailTransitionTimings.panelBlend(transitionController.progress)).coerceIn(0f, 1f)
             } else 1f
-            val suppressPhoto = transitionController?.suppressesHomePhoto(item.recordId) == true
+            val returningHere = returning?.recordId == item.recordId && isSettledCenter
+            val suppressPhoto = transitionController?.suppressesHomePhoto(item.recordId) == true &&
+                !(returningHere && transitionController.progress <= 0f)
 
             // Strictly one lit fish at any frame: drag light wins over tail; tail runs only on settled ID.
             val cardFilmState: FishFilmMotion.FishLightState? = when {
@@ -982,6 +1000,10 @@ private fun AquaGlassAlbumPager(
                     fishFilmState = cardFilmState,
                     verifiedGeometry = verifications[item.recordId],
                     glassEdgeReflect = edgeReflect,
+                    physicalPage = index,
+                    onReturnDraw = if (!returningHere) null else { page,geometry ->
+                        transitionController?.receivedHome(returning?.token,ownerScope,item.recordId,item.catch.imageUrl,CardStamp(page,geometry))
+                    },
                     centered = isSettledCenter && abs(offsetFraction) < .001f,
                     owner = ownerScope,
                     onFirstPhotoDrawn = onFirstPhotoDrawn,
@@ -990,7 +1012,7 @@ private fun AquaGlassAlbumPager(
                         if (transitionController?.phase == CatchDetailTransitionPhase.RETURN ||
                             transitionController?.phase == CatchDetailTransitionPhase.RETURN_PREVIEW
                         ) {
-                            transitionController.onHomeTargetMeasured(item.recordId, rect, cornerPx)
+                            if (isSettledCenter) transitionController.onHomeTargetMeasured(item.recordId, rect, cornerPx)
                         }
                     },
                 )

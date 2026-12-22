@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.recognition.v3.savePress
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -2000,7 +2001,7 @@ private fun ResultDualActionButton(
         ResultSurfaceActionButton(
             text = text,
             icon = icon,
-            modifier = modifier,
+            modifier = modifier.savePress(loading),
             enabled = enabled,
             loading = loading,
             compactLayout = compactLayout,
@@ -2012,7 +2013,7 @@ private fun ResultDualActionButton(
         YuJianPrimaryButton(
             text = text,
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.savePress(loading),
             enabled = enabled,
             loading = loading,
             variant = if (isContinue) YuJianActionButtonVariant.SECONDARY_STRONG else YuJianActionButtonVariant.PRIMARY,

@@ -24,7 +24,8 @@ class RecognitionSaveNavigationOwnershipTest {
         assertTrue(cleanup.contains("""clearRecognitionSession(completionReason = "SAVED")"""))
         val success = cleanup.substringAfter("if (received != null)").substringBefore("} else {")
         assertTrue(success.contains("trip.land(isReduceMotion)"))
-        assertTrue(success.contains("trip.announce && key.home"))
+        assertTrue(success.contains("handedOff && key.home && flight === trip"))
+        assertTrue(success.substringAfter("handedOff && key.home").contains("if (trip.announce)"))
         assertFalse(cleanup.substringAfter("PHOTO_TARGET_UNAVAILABLE").contains("FIRST_CARD_DRAWN"))
     }
 }

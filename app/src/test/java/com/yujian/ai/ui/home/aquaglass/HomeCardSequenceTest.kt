@@ -46,6 +46,18 @@ class HomeCardSequenceTest {
 
     private fun ids(n: Int) = (1..n).map { "c$it" }
 
+    @Test fun oldRecordInLongArchiveGetsItsActualOrderedWindow() {
+        val rows = ids(136).map { catch(it,photo="same",time=it.drop(1).toLong()/2) }
+        fun select(id:String) = buildHomeCardSelection(rows.reversed(),AchievementCoverage.FULL_VERIFIED,
+            limit=8, focusRecordId=id,timestampOf={it.capturedAt.toLong()}).selection.items.map { it.recordId }
+        val all=rows.sortedWith(compareByDescending<RemoteCatch> { it.capturedAt.toLong() }.thenBy {it.id}).map {it.id}
+        for(id in all) {
+            val page=select(id)
+            assertTrue(id in page)
+            assertEquals(all.subList(all.indexOf(page.first()),all.indexOf(page.first())+8),page)
+        }
+    }
+
     @Test fun acceptanceMatrix_cardCountsMatchRecordCounts() {
         assertEquals(1, build(ids(1).map { catch(it) }).selection.items.size)
         assertEquals(2, build(ids(2).map { catch(it) }).selection.items.size)

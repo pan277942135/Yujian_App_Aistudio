@@ -1,0 +1,137 @@
+package com.yujian.ai.ui.recognition.v3
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import java.io.File
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.rules.TemporaryFolder
+import kotlin.math.*
+
+class RealmSpecTest {
+    @get:Rule val temp=TemporaryFolder()
+    private val identity=ScanOwner("s","attempt","image","a".repeat(64),2L)
+    private val shape=Rect(15f,205f,365f,388f)
+    private val spec=RealmSpec(identity,"e".repeat(64),"shallows",1,"b".repeat(64),420f,935f,
+        Rect(30f,20f,870f,1890f),Rect(0f,0f,420f,560f),840,1120,Rect(30f,410f,730f,776f),
+        shape,Offset(120f,300f),1)
+    private fun close(a:Float,b:Float)=assertEquals(a,b,.00025f)
+
+    @Test fun lightSamplingUsesTwoNineByNineGridsAndTieGoesLeft() {
+        val coords=mutableSetOf<Pair<Int,Int>>()
+        assertEquals(1,RealmColor.side { x,y->coords+=x to y; 0x555555 })
+        assertEquals(162,coords.size)
+        assertTrue(72 to 150 in coords && 348 to 190 in coords)
+        assertEquals(-1,RealmColor.side { x,_->if(x<200) 0xff0000 else 0x00ff00 })
+        assertEquals(1,RealmColor.side { x,_->if(x<200) 0x00ff00 else 0x0000ff })
+    }
+
+    @Test fun immutableMaskConsumesFirstSolidNeighborAndPreservesThinFin() {
+        val pixels=intArrayOf(0,0,0,0xffff0000.toInt(),0x80646464.toInt(),0xff00ff00.toInt(),0,0x01000000,0)
+        val original=pixels.copyOf()
+        assertEquals(0,RealmColor.wet(pixels,3,0,0f,0f,-1))
+        val edge=RealmColor.wet(pixels,3,4,0f,0f,0)
+        assertEquals(100,edge ushr 24)
+        assertEquals(113,edge ushr 16 and 255)
+        assertEquals(84,edge ushr 8 and 255)
+        assertEquals(1,RealmColor.wet(pixels,3,7,0f,0f,-1) ushr 24)
+        assertArrayEquals(original,pixels)
+        val solid=IntArray(9){0xff404040.toInt()}
+        for(i in 0..934) {
+            val c=RealmColor.wet(solid,3,4,34f,i.toFloat(),0x404040)
+            assertTrue(c and 255 in 64..76)
+        }
+    }
+
+    @Test fun wetAndDryHaveIndependentIntervals() {
+        for(t in listOf(0,2300,2500,6070,6200)) close(0f,RealmSpec.wet(t.toFloat()))
+        close(.5f,RealmSpec.wet(3050f))
+        close(.928433f,RealmSpec.wet(3420f))
+        for(t in listOf(3600,3860,4720,5680,5780)) close(1f,RealmSpec.wet(t.toFloat()))
+        close(1f,RealmSpec.worldAlpha(30f))
+        close(.5f,RealmSpec.worldAlpha(180f))
+        close(0f,RealmSpec.worldAlpha(330f))
+        close(0f,RealmSpec.worldAlpha(440f))
+    }
+
+    @Test fun sourceCentroidAndTightBoundsHaveDifferentJobs() {
+        assertEquals(shape,spec.fish)
+        val p=spec.source(334f,330f)
+        assertEquals(p.map(spec.centroid),p.bounce(spec.centroid,1.06f).map(spec.centroid))
+        for (box in listOf(shape,Rect(40f,0f,82f,410f),Rect(0f,335f,407f,342f),Rect(50f,2f,57f,473f))) {
+            val s=spec.copy(bounds=box,centroid=box.center)
+            for ((w,h) in listOf(364f to 275f,334f to 276f,334f to 330f)) {
+                val k=s.card(w,h,21f)
+                val b=k.map(box)
+                close(w/2,b.center.x)
+                close(h/2,b.center.y)
+                close(1/1.18f,max(b.width/w,b.height/h))
+                assertEquals(k,s.flip(w,h,620f,21f))
+                assertEquals(s.source(w,h),s.flip(w,h,0f,21f))
+                for(t in 0..620) {
+                    val at=s.flip(w,h,t.toFloat(),21f).map(box)
+                    assertTrue(at.left>=-.001 && at.right<=w+.001 && at.top>=-.001 && at.bottom<=h+.001)
+                }
+            }
+        }
+    }
+
+    @Test fun edgesOnlyExtendNarrowLitBandAndGuardRoundedCorners() {
+        close(8f,RealmSpec.band(-40f,420f,40f,1f))
+        close(33f,RealmSpec.band(33f,420f,40f,1f))
+        close(412f,RealmSpec.band(480f,420f,40f,1f))
+        val square=spec.copy(bounds=Rect(0f,100f,350f,450f))
+        assertTrue(square.card(320f,320f,160f).roundedSafety)
+        assertFalse(square.card(320f,320f,12f).roundedSafety)
+    }
+
+    @Test fun crashAfterWriteAndTwoVersionsSurviveColdReadsAndMigration() {
+        val root=temp.newFolder()
+        fun store()=RealmArchive(root)
+        val data=byteArrayOf(1,2,3)
+        val deep=spec.copy(owner=identity.copy(attempt="fresh"),scene="deep",side=-1,maskSha="f".repeat(64))
+        store().prepare("guest","a",identity,spec,data)
+        store().prepare("guest","b",deep.owner,deep,data)
+        assertNull(store().resolve("other","one","a","img"))
+        assertNull(store().resolve("guest","one",null,"img"))
+        val one=store().resolve("guest","one","a","img")!!
+        assertEquals(spec,one.spec)
+        assertArrayEquals(data,one.png)
+        assertEquals(deep,store().resolve("guest","two","b","img")!!.spec)
+        assertEquals(spec,store().resolve("guest","one","a","img")!!.spec)
+        repeat(2) { store().migrate("guest","one","img","auth","123","server","a","one") }
+        assertNull(store().resolve("guest","one","a","img"))
+        assertEquals(spec,store().resolve("auth","123","one","server")!!.spec)
+        store().remove("auth","123","one")
+        assertNull(store().resolve("auth","123","one","server"))
+        assertEquals(deep,store().resolve("guest","two","b","img")!!.spec)
+    }
+
+    @Test fun failureCompensationWrongOwnerVersionCorruptionAndRetry() {
+        val path=temp.newFile()
+        val store=RealmArchive(path)
+        fun stage()=store.prepare("owner","nonce",identity,spec,byteArrayOf(2))
+        assertTrue(runCatching { stage() }.isFailure)
+        assertTrue(path.delete())
+        assertTrue(runCatching { store.prepare("owner","nonce",identity.copy(version=0),spec,byteArrayOf(1)) }.isFailure)
+        stage()
+        store.discard("owner","nonce")
+        assertNull(store.resolve("owner","ok","nonce","img"))
+        repeat(2){stage()}
+        assertTrue(runCatching { store.prepare("owner","nonce",identity,spec.copy(side=-1),byteArrayOf(1)) }.isFailure)
+        assertNotNull(store.resolve("owner","ok","nonce","img"))
+        assertTrue(runCatching {store.resolve("owner","ok","nonce","wrong")}.isFailure)
+        assertTrue(runCatching {store.resolve("owner","ok","wrong","img")}.isFailure)
+        val file=path.listFiles()!!.single()
+        file.appendBytes(byteArrayOf(0))
+        assertTrue(runCatching {store.resolve("owner","ok","nonce","img")}.isFailure)
+    }
+
+    @Test fun rejectMissingSourceEmptyMaskAndInvalidGeometry() {
+        for (bad in listOf<()->RealmSpec>({ spec.copy(owner=identity.copy(sha="")) },
+            { spec.copy(maskSha="") }, { spec.copy(centroid=Offset.Zero) }, { spec.copy(side=0) },
+            { spec.copy(cut=Rect.Zero) }, { spec.copy(photo=Rect(0f,0f,12f,44f)) })) {
+            assertTrue(runCatching(bad).isFailure)
+        }
+    }
+}

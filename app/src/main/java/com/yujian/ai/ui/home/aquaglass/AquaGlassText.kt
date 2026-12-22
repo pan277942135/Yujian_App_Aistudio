@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.home.aquaglass
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -90,6 +91,7 @@ internal fun BaselineText(
     textAlign: TextAlign = TextAlign.Start,
     maxLines: Int = 1,
     testTag: String? = null,
+    numberScale: Float = 1f,
 ) {
     val density = LocalDensity.current
     val widthPx = widthDp?.takeIf { it > 0f }?.let { with(density) { it.dp.roundToPx() }.coerceAtLeast(1) }
@@ -116,7 +118,11 @@ internal fun BaselineText(
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
-            modifier = if (widthPx != null) Modifier.fillMaxWidth() else Modifier,
+            modifier = (if (widthPx != null) Modifier.fillMaxWidth() else Modifier).graphicsLayer {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f,.6f)
+                scaleX=numberScale
+                scaleY=numberScale
+            },
         )
     }
 }

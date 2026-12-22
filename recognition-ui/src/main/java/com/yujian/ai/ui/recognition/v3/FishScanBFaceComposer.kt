@@ -50,13 +50,6 @@ object FishScanBFaceComposer {
         val attemptId: String,
     )
 
-    /** Backward-compatible entry point; prefer [composeAndBindForAttempt]. */
-    fun composeAndBind(context: Context, catchId: String): String? {
-        val lastAttempt = FishRealmRuntime.lastLocked?.attemptId
-        return composeAndBindForAttempt(context, catchId, lastAttempt, FishScanResultHandoff.peekForAttempt(lastAttempt))
-            ?.bFaceFilePath
-    }
-
     /**
      * Composes and binds B face + transparent cutout strictly from the specified [attemptId].
      * Explicitly refuses null or non-standalone body integrity receipts.
@@ -88,12 +81,15 @@ object FishScanBFaceComposer {
             Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_LOCKED_SCENE attempt=$attemptId catch=$catchId")
             return null
         }
-        val frame = frameOverride?.takeIf { it.attemptId == attemptId }
+        if (frameOverride != null && frameOverride.attemptId != attemptId) return null
+        val frame = frameOverride
             ?: FishScanResultHandoff.peekForAttempt(attemptId)
             ?: run {
                 Log.i(TAG, "V32_SCENE_BFACE skip reason=NO_HANDOFF attempt=$attemptId catch=$catchId")
                 return null
             }
+        // R14 persists its verified inputs transactionally under owner + record, never a shared JPEG.
+        if (RealmMaster.enabled) return null
         return runCatching { compose(context, catchId, locked, frame) }.getOrElse { error ->
             Log.w(TAG, "V32_SCENE_BFACE failed catch=$catchId ${error.message}")
             FishRealmPersistence.markBFaceUnavailable(context, catchId, error.message.orEmpty())

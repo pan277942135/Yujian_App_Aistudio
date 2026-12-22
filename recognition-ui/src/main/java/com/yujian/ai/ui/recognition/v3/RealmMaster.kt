@@ -1,0 +1,234 @@
+package com.yujian.ai.ui.recognition.v3
+
+import android.content.Context
+import android.graphics.*
+import android.util.Log
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.yujian.ai.recognition.ui.BuildConfig
+import com.yujian.ai.ui.recognition.realm.FishRealmAssetLoader
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
+import java.io.*
+import kotlin.math.*
+
+/** All bitmaps are immutable after preparation. No per-frame segmentation, readback or CPU recoloring. */
+class RealmMaster private constructor(
+    val spec: RealmSpec,
+    val raw: Bitmap,
+    val background: Bitmap,
+    private val wet: Bitmap,
+    private val shade: Bitmap,
+    private val shadowBox: Rect,
+) {
+    private var reportedInset=false
+    private fun Rect.android()=RectF(left,top,right,bottom)
+    private fun pen(alpha:Float=1f)=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+        this.alpha=(255*alpha).roundToInt().coerceIn(0,255)
+    }
+    fun world(w:Float) = RealmPlan(w/spec.width,Offset.Zero)
+
+    fun backdrop(c:Canvas,p:RealmPlan,w:Float,h:Float,alpha:Float=1f) {
+        if(alpha<=0f) return
+        val bounds=p.map(Rect(0f,0f,spec.width,spec.height))
+        val paint=pen()
+        c.save()
+        c.clipRect(0f,0f,w,h)
+        if(alpha<1) c.saveLayerAlpha(0f,0f,w,h,(255*alpha).roundToInt())
+        if (bounds.left>0 || bounds.top>0 || bounds.right<w || bounds.bottom<h) {
+            // Extend a strip of the already lit background. The last band is always the unmodified center.
+            fun bands(lo:Float,hi:Float,n:Float,px:Int,extent:Float):List<Band> {
+                val pad=max(2*spec.unit*p.scale,2f)
+                val strip=(px*8*spec.unit/extent).roundToInt().coerceIn(1,px)
+                return buildList {
+                    if (lo>0) add(Band(0f,lo+pad,0,strip,true))
+                    if (hi<n) add(Band(hi-pad,n,px-strip,px,true))
+                    add(Band(lo,hi,0,px,false))
+                }
+            }
+            val xs=bands(bounds.left,bounds.right,w,background.width,spec.width)
+            val ys=bands(bounds.top,bounds.bottom,h,background.height,spec.height)
+            for(x in xs) for(y in ys) {
+                c.save()
+                c.scale(if(x.flip) -1f else 1f, if(y.flip) -1f else 1f,(x.a+x.b)/2,(y.a+y.b)/2)
+                c.drawBitmap(background,android.graphics.Rect(x.l,y.l,x.r,y.r),RectF(x.a,y.a,x.b,y.b),paint)
+                c.restore()
+            }
+        } else c.drawBitmap(background,null,bounds.android(),paint)
+        if(alpha<1) c.restore()
+        c.restore()
+    }
+    private data class Band(val a:Float,val b:Float,val l:Int,val r:Int,val flip:Boolean)
+
+    fun shadow(c:Canvas,p:RealmPlan,opacity:Float=1f) {
+        if(opacity<=0) return
+        val paint=pen(.08f*opacity)
+        paint.color=0xff063c4b.toInt()
+        paint.alpha=(255*.08f*opacity).roundToInt().coerceIn(0,255)
+        c.drawBitmap(shade,null,p.map(shadowBox).android(),paint)
+    }
+
+    fun subject(c:Canvas,p:RealmPlan,weight:Float) {
+        val dst=p.map(spec.fish).android()
+        if(weight<=0f || weight>=1f) {
+            c.drawBitmap(if(weight>=1f) wet else raw,null,dst,pen())
+            return
+        }
+        // ADD in an isolated transparent layer interpolates premultiplied RGB and alpha together.
+        c.saveLayer(dst,null)
+        c.drawBitmap(raw,null,dst,pen(1-weight))
+        val mix=pen(weight)
+        mix.xfermode=PorterDuffXfermode(PorterDuff.Mode.ADD)
+        c.drawBitmap(wet,null,dst,mix)
+        c.restore()
+    }
+
+    fun flip(c:Canvas,w:Float,h:Float,radius:Float,t:Float) {
+        val plan=spec.flip(w,h,t,radius)
+        val wet=R13.ease(77f,497f,t)
+        shadow(c,plan,R13.ease(45f,160f,t))
+        // Preserve the original flip glint only while lifting. Its coverage is the actual alpha.
+        val light=R13.ease(10f,168f,t)*(1-R13.ease(448f,619f,t))
+        if (light<=0f) {
+            subject(c,plan,wet)
+            return
+        }
+        val box=plan.map(spec.fish).android()
+        c.saveLayer(box,null)
+        subject(c,plan,wet)
+        val band=pen(.14f*light)
+        val x=box.left+box.width()*(1.6f*t/620f-.3f)
+        band.shader=LinearGradient(x-box.width()*.24f,box.top,x+box.width()*.24f,box.bottom,
+            intArrayOf(0x00ffffff,0xffefffff.toInt(),0x00ffffff),null,Shader.TileMode.CLAMP)
+        band.xfermode=PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        c.drawRect(box,band)
+        c.restore()
+    }
+
+    fun card(c:Canvas,w:Float,h:Float,radius:Float) {
+        val p=spec.card(w,h,radius)
+        if (p.roundedSafety && !reportedInset) {
+            reportedInset=true
+            Log.i("YujianR14","CARD_FIT_REDUCED reason=rounded_corner")
+        }
+        backdrop(c,p,w,h)
+        shadow(c,p)
+        subject(c,p,1f)
+    }
+
+    /** K11 staged photo return, excluding the still-moving subject until the exact A endpoint. */
+    fun cleanReturn(c:Canvas,photo:Bitmap,frame:Rect,h:Float,p:RealmPlan) {
+        if(h<=85) return
+        val paint=pen()
+        val box=frame.android()
+        if(h>=330) { c.drawBitmap(photo,null,box,paint); return }
+        c.saveLayer(box,null)
+        c.drawBitmap(photo,null,box,paint)
+        val positions=floatArrayOf(0f,.18f,.36f,.46f,.58f,.7f,1f)
+        val colors=IntArray(positions.size) { (255*R13.ease(85+abs(positions[it]-.55f)*170,330f,h)).roundToInt() shl 24 }
+        paint.shader=LinearGradient(0f,frame.top,0f,frame.bottom,colors,positions,Shader.TileMode.CLAMP)
+        paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        c.drawRect(box,paint)
+        paint.shader=null
+        paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+        c.drawBitmap(raw,null,p.map(spec.fish).android(),paint)
+        c.restore()
+    }
+
+    fun stage(context:Context,account:String,client:String,source:ScanOwner) {
+        val png=ByteArrayOutputStream()
+        check(raw.compress(Bitmap.CompressFormat.PNG,100,png))
+        archive(context).prepare(account,client,source,spec,png.toByteArray())
+    }
+
+    companion object {
+        val enabled get() = BuildConfig.R14_REALM
+        fun archive(context:Context)=RealmArchive(File(context.noBackupFilesDir,"realms/r14"))
+
+        suspend fun restore(context:Context,account:String,id:String,client:String?,image:String): RealmMaster? {
+            if (!enabled) return null
+            val entry=archive(context).resolve(account,id,client,image) ?: return null
+            val s=entry.spec
+            val asset=FishRealmRuntime.catalog(context)?.scenes?.singleOrNull {
+                it.id==s.scene && it.version==s.revision && it.sha256==s.sceneSha
+            } ?: error("R14_SCENE_VERSION")
+            val ready=FishRealmAssetLoader(context).load(asset) as? com.yujian.ai.ui.recognition.realm.FishRealmAssetResult.Ready
+                ?: error("R14_ASSET")
+            val raw=checkNotNull(BitmapFactory.decodeByteArray(entry.png,0,entry.png.size))
+            require(raw.width==s.cut.width.toInt() && raw.height==s.cut.height.toInt())
+            return prepare(s,ready.image.asAndroidBitmap(),raw,true)
+        }
+
+        internal fun build(stage:ScanProjection,a:FishScanRenderAssets,locked:FishRealmRuntime.LockedScene,mask:String): RealmMaster? {
+            if (!enabled) return null
+            val scene=locked.scene
+            val v=stage.viewport
+            val crop=locked.crop
+            require(stage.owner.attempt==locked.attemptId && a.roi==Rect(0f,0f,1f,1f) && !a.edgeCut)
+            val spec=RealmSpec(stage.owner,mask,scene.id,scene.version,scene.sha256,v.width,v.height,
+                Rect(crop.left,crop.top,crop.right,crop.bottom),stage.photo,a.photoWidth,a.photoHeight,
+                a.cutoutSrcPx,stage.map(a.fishBounds),stage.map(a.centroid),1)
+            return prepare(spec,locked.image.asAndroidBitmap(),a.fishCutout.asAndroidBitmap(),false)
+        }
+
+        private fun prepare(seed:RealmSpec,source:Bitmap,raw:Bitmap,restore:Boolean):RealmMaster {
+            val w=seed.width
+            val h=seed.height
+            val scale=minOf(1f,seed.crop.width/w,sqrt(3000000f/(w*h)))
+            val bw=max(1,(w*scale).roundToInt())
+            val bh=max(1,(h*scale).roundToInt())
+            val bg=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888)
+            val canvas=Canvas(bg)
+            val crop=seed.crop
+            require(crop.left >= -.1f && crop.top >= -.1f && crop.right <= source.width+.1f &&
+                crop.bottom <= source.height+.1f)
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(source,null,RectF(-crop.left*bw/crop.width,-crop.top*bh/crop.height,
+                (source.width-crop.left)*bw/crop.width,(source.height-crop.top)*bh/crop.height),paint)
+            fun sample(x:Float,y:Float)=bg.getPixel((x*bw/420).roundToInt().coerceIn(0,bw-1),
+                (y*bh/935).roundToInt().coerceIn(0,bh-1))
+            val side=if (restore) seed.side else RealmColor.side { x,y->sample(x.toFloat(),y.toFloat()) }
+            canvas.save()
+            canvas.scale(bw/420f,bh/935f)
+            paint.shader=RadialGradient(if(side>0)80f else 340f,128f,580f,0x0afffae1,0x00fffae1,Shader.TileMode.CLAMP)
+            canvas.drawRect(0f,0f,420f,935f,paint)
+            paint.shader=LinearGradient(0f,0f,0f,935f,0x00052d39,0x07052d39,Shader.TileMode.CLAMP)
+            canvas.drawRect(0f,0f,420f,935f,paint)
+            canvas.restore()
+            val rw=raw.width
+            val rh=raw.height
+            val read=IntArray(rw*rh)
+            raw.getPixels(read,0,rw,0,0,rw,rh)
+            val output=IntArray(read.size)
+            val plate=IntArray(bw*bh)
+            bg.getPixels(plate,0,bw,0,0,bw,bh)
+            var l=rw;var top=rh;var r=0;var b=0
+            val fish=seed.fish
+            for(i in read.indices) {
+                if(read[i] ushr 24 == 0) continue
+                val u=i%rw
+                val v=i/rw
+                l=min(l,u);r=max(r,u+1);top=min(top,v);b=max(b,v+1)
+                val x=(fish.left+(u+.5f)*seed.rawScale)*420/w
+                val y=(fish.top+(v+.5f)*seed.rawScale)*935/h
+                val ex=((x+12*side)*bw/420).toInt().coerceIn(0,bw-1)
+                val ey=((y-8)*bh/935).toInt().coerceIn(0,bh-1)
+                output[i]=RealmColor.wet(read,rw,i,x,y,plate[ey*bw+ex])
+            }
+            check(r>l && b>top)
+            val bounds=Rect(fish.topLeft+Offset(l.toFloat(),top.toFloat())*seed.rawScale,
+                fish.topLeft+Offset(r.toFloat(),b.toFloat())*seed.rawScale)
+            val spec=seed.copy(side=side,bounds=bounds)
+            if(restore) require(spec==seed)
+            val wet=Bitmap.createBitmap(output,rw,rh,Bitmap.Config.ARGB_8888)
+            val offsets=IntArray(2)
+            val blur=Paint().apply { maskFilter=BlurMaskFilter(11*spec.unit/spec.rawScale,BlurMaskFilter.Blur.NORMAL) }
+            val shadow=raw.extractAlpha(blur,offsets)
+            val at=fish.topLeft+Offset(offsets[0].toFloat(),offsets[1].toFloat())*spec.rawScale+
+                Offset(-7f*side,9f)*spec.unit
+            val shade=Rect(at,at+Offset(shadow.width.toFloat(),shadow.height.toFloat())*spec.rawScale)
+            Log.i("YujianR14","master="+spec.scene+" side="+side+" restore="+restore)
+            return RealmMaster(spec,raw,bg,wet,shadow,shade)
+        }
+    }
+}

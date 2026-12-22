@@ -134,7 +134,7 @@ object FishScanRenderAssetFactory {
                 canvas.drawBitmap(mask, maskRect, android.graphics.Rect(0, 0, cutW, cutH), dstIn)
                 val cutPixels = IntArray(cutW * cutH)
                 cutout.getPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
-                despillMaskBorderPixels(cutPixels, cutW, cutH)
+                if (!RealmMaster.enabled) despillMaskBorderPixels(cutPixels, cutW, cutH)
                 cutout.setPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
             }
             run {

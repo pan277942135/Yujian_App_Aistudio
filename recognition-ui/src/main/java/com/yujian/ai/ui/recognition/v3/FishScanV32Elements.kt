@@ -91,6 +91,7 @@ internal fun DrawScope.drawCrystalShutter(
     sceneOffsetX: Float = 0f,
     sceneOffsetY: Float = 0f,
     hideGlass: Boolean = false,
+    shine: Float = 1f,
 ) {
     if (rScaledMs >= 360f) return
     val breakProgress = (rScaledMs / 360f).coerceIn(0f, 1f)
@@ -158,7 +159,7 @@ internal fun DrawScope.drawCrystalShutter(
             val gy = center.y - radius * 0.66f
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(V32Palette.goldBright.copy(alpha = 0.48f * idle), Color.Transparent),
+                    listOf(V32Palette.goldBright.copy(alpha = 0.48f * idle * shine), Color.Transparent),
                     center = Offset(gx, gy),
                     radius = radius * 0.34f,
                 ),
@@ -170,7 +171,7 @@ internal fun DrawScope.drawCrystalShutter(
                     center = center,
                     radius = radius * 1.4f,
                     activeMs = water.ageMs,
-                    alpha = idle,
+                    alpha = idle * shine,
                 )
             }
         }
@@ -430,8 +431,8 @@ internal fun DrawScope.drawInkName(
     rScaledMs: Float,
     alpha: Float,
     haloAlpha: Float = 0f,
-) {
-    if (alpha <= 0.01f || rScaledMs < 100f || drawWidth <= 1f || drawHeight <= 1f) return
+): Boolean {
+    if (alpha <= 0.01f || rScaledMs < 100f || drawWidth <= 1f || drawHeight <= 1f) return false
     val left = centerX - drawWidth * 0.5f
     val top = centerY - drawHeight * 0.5f
     val dst = RectF(left, top, left + drawWidth, top + drawHeight)
@@ -442,59 +443,7 @@ internal fun DrawScope.drawInkName(
                 point,drawWidth*.62f),drawWidth*.62f,point)
         }
     }
-    drawIntoCanvas { canvas ->
-        InkRevealShader.draw(canvas.nativeCanvas, inkAsset, dst, rScaledMs, alpha)
-    }
-}
-
-/**
- * Fallback burst used only when the 鳞光 atlas cannot be loaded: keeps a readable celebration
- * instead of silently showing nothing. The production path is [CatchSpray] (14/26/34 tiered pieces).
- */
-internal fun DrawScope.drawConfettiFallback(
-    progress: Float,
-    area: Rect,
-    glyphBand: Rect,
-    seed: Int,
-    count: Int = 14,
-): Int {
-    if (count <= 0 || progress <= 0f || progress >= 1f) return 0
-    var visible = 0
-    val rnd = Random(seed)
-    val fade = when {
-        progress < 0.12f -> progress / 0.12f
-        progress > 0.72f -> (1f - progress) / 0.28f
-        else -> 1f
-    }.coerceIn(0f, 1f)
-    repeat(count) {
-        val colors = listOf(
-            V32Palette.confettiMint,
-            V32Palette.confettiWater,
-            V32Palette.confettiGold,
-        )
-        val color = colors[it % 3]
-        val unit = area.width / 420f
-        val side = if (it % 2 == 0) 1f else -1f
-        val t = progress
-        val x = glyphBand.center.x + side * (104f + rnd.nextFloat()*22f + t*(42f+rnd.nextFloat()*33f))*unit
-        val y = glyphBand.center.y + (12f + rnd.nextFloat()*24f - 4*t*(1-t)*(40f+rnd.nextFloat()*76f) + t*t*40f)*unit
-        val size = (5f + rnd.nextFloat() * 7f)*unit
-        // Never over the name band or over the fish eye region.
-        val blocked = (x > glyphBand.left && x < glyphBand.right && y > glyphBand.top && y < glyphBand.bottom) ||
-            (x > area.center.x - area.width * 0.10f && x < area.center.x + area.width * 0.10f &&
-                y > area.center.y - area.height * 0.06f && y < area.center.y + area.height * 0.06f)
-        if (blocked || x !in 0f..this.size.width || y !in 0f..this.size.height) return@repeat
-        visible++
-        rotate(degrees = (it * 37f + t * 240f) % 360f, pivot = Offset(x, y)) {
-            drawRoundRect(
-                color = color.copy(alpha = 0.88f * fade),
-                topLeft = Offset(x - size / 2f, y - size * 0.32f),
-                size = Size(size * 1.5f, size * 0.62f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size * 0.3f),
-            )
-        }
-    }
-    return visible
+    return InkRevealShader.draw(drawContext.canvas.nativeCanvas, inkAsset, dst, rScaledMs, alpha)
 }
 
 internal fun easeInOutCubic(p: Float): Float {

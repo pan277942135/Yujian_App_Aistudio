@@ -189,7 +189,7 @@ class AquaGlassCarouselMotionTest {
         assertEquals(420, CatchDetailTransitionTimings.OPEN_TOTAL_MS)
         assertEquals(320, CatchDetailTransitionTimings.RETURN_TOTAL_MS)
         assertEquals(890, CatchDetailTransitionTimings.FLIP_MS)
-        assertEquals(450L, CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
+        assertEquals(5000L, CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
         assertEquals(160, CatchDetailTransitionTimings.FALLBACK_FADE_MS)
 
         assertEquals(0f, CatchDetailTransitionTimings.chromeExit(0f), 1e-4f)

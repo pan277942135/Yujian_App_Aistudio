@@ -39,6 +39,8 @@ fun RecognizingScreen(
     onRetryScan: () -> Unit = {},
     onReselect: () -> Unit = {},
     firstCatch: Boolean = false,
+    knownSpecies: Set<String>? = null,
+    reduceMotion: Boolean = false,
     scientificName: (String) -> String? = { null },
     deadline: com.yujian.ai.ai.RecognitionAttemptDeadline? = null,
     recognitionSessionId: String? = null,
@@ -49,7 +51,7 @@ fun RecognizingScreen(
 ) {
     androidx.compose.runtime.key(recognitionSessionId, recognitionAttemptId, image?.imageId, image?.photoSha256, image?.bitmap) {
     FishScanRevealScene(
-        firstCatch = firstCatch,
+        firstCatch = firstCatch, knownSpecies = knownSpecies, reduceMotion = reduceMotion,
         scientificName = scientificName,
         onCancelScan = onCancelScan, onRetryScan = onRetryScan, onReselect = onReselect, deadline = deadline,
         image = image,

@@ -42,7 +42,7 @@ class ScanProjectionTest {
     }
 
     @Test fun allTiersAndHandoffSamples() {
-        assertEquals(listOf(14,26,34,0), FishScanCelebrationTier.entries.map { it.pieceCount })
+        assertEquals(listOf(36,52,64,0), FishScanCelebrationTier.entries.map { it.pieceCount })
         with(FishScanHandoffTrack) {
             val t = toTrackMs(440f)
             assertEquals(.880f,ease(metrics,t),.002f)

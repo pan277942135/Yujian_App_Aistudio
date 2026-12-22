@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,11 @@ fun ResultHeroABFace(
         }
         val scene = handoff?.realm
         if (state.turn.value >= .5f && scene != null) {
+            val master = handoff.master
+            if (master != null) {
+                master.card(drawContext.canvas.nativeCanvas,size.width,size.height,size.width*24/364)
+                return@Canvas
+            }
             centered(scene,max(size.width/scene.width,size.height/scene.height))
             val fish = handoff.cutout
             centered(fish,min(size.width/fish.width*.89f,size.height/fish.height*.88f),.487f)

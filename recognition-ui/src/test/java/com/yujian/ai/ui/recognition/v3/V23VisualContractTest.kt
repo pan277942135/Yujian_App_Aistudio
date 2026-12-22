@@ -150,8 +150,8 @@ class V23VisualContractTest {
     }
 
     @Test
-    fun catchSpray_enforcesV23DurationAndPieceCap() {
-        assertEquals(650f, CatchSpray.DURATION_MS, 1e-4f)
-        assertEquals(34, CatchSpray.MAX_PIECES)
+    fun catchSpray_enforcesR13DurationAndPieceCap() {
+        assertEquals(950f, CatchSpray.DURATION_MS, 1e-4f)
+        assertEquals(64, CatchSpray.MAX_PIECES)
     }
 }

@@ -88,6 +88,8 @@ internal fun AquaGlassHeroCard(
     fishFilmState: FishFilmMotion.FishLightState? = null,
     verifiedGeometry: FishFilmVerification? = null,
     glassEdgeReflect: Float = 0f,
+    physicalPage: Int = -1,
+    onReturnDraw: ((Int,String) -> Unit)? = null,
     centered: Boolean = false,
     owner: String = "",
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
@@ -179,8 +181,11 @@ internal fun AquaGlassHeroCard(
     )
     val panelRect = cardLayout.panelRectDp()
 
+    val stamp = CardStamp(physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
+    val flash = LocalLanding.current?.takeIf { centered && it.matches(owner,catch.id,catch.imageUrl,true,stamp) }
     val trip = LocalSaveFlight.current?.takeIf { it.key.home && it.key.owner == owner &&
         it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
+    val inFlight = centered && trip != null && trip.progress.value < 1f
     val local = remember(item.recordId, catch.imageUrl, owner) { trip?.bitmap }
     var photoReady by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
     var firstDrawnNotified by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
@@ -335,6 +340,7 @@ internal fun AquaGlassHeroCard(
     Box(
         modifier = modifier
             .size(cardW.dp, cardH.dp)
+            .waterEdge(flash,270f)
             .graphicsLayer {
                 clip = false
                 scaleX = pressScale
@@ -402,6 +408,13 @@ internal fun AquaGlassHeroCard(
                 .clip(RoundedCornerShape((geometry.radius / density.density).dp)),
         ) {
             var lastSlotRect by remember(item.recordId) { mutableStateOf<Rect?>(null) }
+            LaunchedEffect(trip,centered,physicalPage,renderPlan?.planHash,lastSlotRect) {
+                val box = lastSlotRect ?: return@LaunchedEffect
+                if (trip != null && renderPlan != null && centered) {
+                    trip.measured(trip.key.copy(owner=owner,record=catch.id,version=catch.imageUrl,home=true),
+                        PhotoEndpoint.home(box,cornerPx,renderPlan),true,physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
+                }
+            }
             LaunchedEffect(planBitmap, renderPlan?.planHash, lastSlotRect) {
                 val rect = lastSlotRect ?: return@LaunchedEffect
                 onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
@@ -416,7 +429,7 @@ internal fun AquaGlassHeroCard(
                         lastSlotRect = rect
                         onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
                     }
-                    .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
+                    .graphicsLayer { alpha = if (suppressPhoto || inFlight) 0f else 1f }
                     .drawWithContent {
                         underLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(underLayer)
@@ -446,9 +459,10 @@ internal fun AquaGlassHeroCard(
                                     geometryVersion = geometryNow,
                                 ),
                             )
-                            if (centered && trip != null && !suppressPhoto) lastSlotRect?.let { box ->
-                                trip.drawn(SaveDestinationKey(trip.key.token,owner,catch.id,catch.imageUrl,true),
-                                    PhotoEndpoint.home(box,cornerPx,planNow),true)
+                            if (centered && !suppressPhoto) onReturnDraw?.invoke(physicalPage,geometryNow)
+                            if (centered && trip != null && !suppressPhoto && !inFlight) lastSlotRect?.let { box ->
+                                trip.drawn(trip.key.copy(owner=owner,record=catch.id,version=catch.imageUrl,home=true),
+                                    PhotoEndpoint.home(box,cornerPx,planNow),true,physicalPage,geometryNow)
                             }
                             if (centered && !suppressPhoto && !firstDrawnNotified) {
                                 firstDrawnNotified = true

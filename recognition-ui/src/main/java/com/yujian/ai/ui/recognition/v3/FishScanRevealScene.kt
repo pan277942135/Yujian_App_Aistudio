@@ -81,6 +81,8 @@ fun FishScanRevealScene(
     onRetryScan: () -> Unit = {},
     onReselect: () -> Unit = {},
     firstCatch: Boolean = false,
+    knownSpecies: Set<String>? = null,
+    reduceMotion: Boolean = false,
     scientificName: (String) -> String? = { null },
     deadline: com.yujian.ai.ai.RecognitionAttemptDeadline? = null,
     recognitionSessionId: String? = null,
@@ -176,7 +178,7 @@ fun FishScanRevealScene(
             val locked = sceneLocked
             if (prepared != null && locked != null && wave != null) {
                 val resized = locked.forViewport(view)
-                val replacement = withContext(Dispatchers.Default) { makeWave(rebuilt,prepared,resized) }
+                val replacement = withContext(Dispatchers.Default) { makeWave(rebuilt,prepared,resized,wave?.master?.spec?.maskSha.orEmpty()) }
                 ensureActive()
                 if (replacement == null) return@LaunchedEffect
                 val limit = rebuilt.stage.bounce(prepared.fishBounds,prepared.centroid)
@@ -378,7 +380,11 @@ fun FishScanRevealScene(
                 primaryDetection = primaryDet,
             )
             targetCropRect = framingDecision.sharedCropRect
-            celebrationTier = if (firstCatch) FishScanCelebrationTier.FIRST_CATCH else FishScanCelebrationTier.NORMAL
+            // Weight records require data which is first entered on Result, after G.
+            val key = prediction.top1.speciesKey
+            celebrationTier = R13.tier(reduceMotion,record=false,
+                first=firstCatch || knownSpecies?.contains(key)==false,
+                trusted=key.isNotBlank() && (firstCatch || knownSpecies!=null))
             // §10: what may be shown as a standalone fish on B is decided here, once, and logged.
             val integrity = FishBodyIntegrityClassifier.classify(
                 bounds = prepared.fishBounds,
@@ -412,7 +418,7 @@ fun FishScanRevealScene(
                 }
                 val stage = plate.stage
                 realm = realm.forViewport(stage.viewport)
-                val candidate = withContext(Dispatchers.Default) { makeWave(plate,prepared,realm) }
+                val candidate = withContext(Dispatchers.Default) { makeWave(plate,prepared,realm,subject.geometry?.maskSha256.orEmpty()) }
                 if (stage.viewport != currentView || original !== plate) continue
                 val limit = stage.bounce(prepared.fishBounds,prepared.centroid)
                 safePeak = limit.peak
@@ -425,7 +431,7 @@ fun FishScanRevealScene(
                 wave = candidate
                 break
             }
-            if (wave == null) {
+            if (wave == null || (RealmMaster.enabled && wave?.master == null)) {
                 activeCollector?.cancel("MISSING_CONTOUR_FIELD")
                 waiting = false
                 waitJob.cancel()
@@ -615,7 +621,9 @@ fun FishScanRevealScene(
                         version = selected.photoIdentity?.photoContentVersion ?: 0L,
                         ink = r4Ink.inkImage,
                         soft = handoffAssets.flatBackground,
-                        realm = realm.image,
+                        realm = realm.image.takeIf { !RealmMaster.enabled || wave?.master != null },
+                        master = wave?.master,
+                        verifiedMaskSha = subject.maskSha256,
                         captureTime = captureTime,
                         imageId = selected.imageId,
                         speciesName = prediction.top1.speciesName,
@@ -737,7 +745,7 @@ private fun FishRealmRuntime.LockedScene.forViewport(view: ScanViewport) = copy(
         sourceWidth = sourceWidth, sourceHeight = sourceHeight, targetWidth = view.width, targetHeight = view.height,
         anchorX = scene.anchorX, anchorY = scene.anchorY), sourceHeight = sourceHeight))
 
-private fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: FishRealmRuntime.LockedScene): ScanWave? {
+private fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: FishRealmRuntime.LockedScene, maskSha: String): ScanWave? {
     val stage = plate.stage
     val view = stage.viewport
     val fish = stage.map(prepared.fishBounds)
@@ -745,8 +753,10 @@ private fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: Fi
     val waveY = FishScanWaveProfile.r4SafePivot(pivot.y,fish.bottom,view.shutter.y - view.diameter/2,12*stage.unit)
     val edges = FishContourDistanceField.build(prepared.contour,view.width,view.height,stage.normalizedPhoto,640)
         ?: return null
+    val master = runCatching { RealmMaster.build(stage,prepared,realm,maskSha) }
+        .onFailure { Log.w(V3_TAG,"R14 master unavailable, keep original result",it) }.getOrNull()
     return ScanWave(edges,stage,plate.frozen,realm.image.asAndroidBitmap(),realm.crop,
-        view.width,view.height,Offset(pivot.x,waveY))
+        view.width,view.height,Offset(pivot.x,waveY), master)
 }
 
 internal data class RevealPipelineOutcome(

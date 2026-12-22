@@ -5,202 +5,149 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.RectF
-import android.util.Log
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import org.json.JSONArray
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
+import kotlin.math.*
+import kotlin.random.Random
 
-/**
- * V1.1 §6.1 — 鳞光撒花: 120 pieces, three emitters (44 centre + 38 left + 38 right), three depth
- * layers (36 far / 60 mid / 24 near), one atlas, one launch.
- *
- * The 16 rounded rects of the previous build read as confetti near the water colour and collided
- * with the K09 shell fragments. This port keeps the authored conditions from dev/particles.json
- * verbatim (fixed, replayable) and the sampling of dev/CatchSpray.java, so the burst rises out of
- * the water under the name, expands into a wide fan and then crosses the card downwards.
- *
- * Nothing here allocates per frame: the 120 rows are parsed once on first use and the atlas is a
- * single 512×64 bitmap drawn cell by cell.
- */
+/** One deterministic batch per attempt. Slots 4*i .. 4*i+3 belong to a single bloom. */
+internal class BloomBatch(seed: Int) {
+    class Bloom(i: Int, val a: Float, val b: Float, val v: Float) {
+        val lane = ((5*i % 13) + .5f) / 13f
+        val depth = ((3*(i/13) + i%13)%5 + .5f) / 5f
+        val birth = 105*v
+        val apex = 365+105*b
+        val end = 900+50*a
+    }
+    class Pose {
+        var x = 0f
+        var y = 0f
+        var size = 0f
+        var angle = 0f
+        var alpha = 0f
+        var cell = 0
+    }
+    private val random = Random(seed)
+    val flowers = Array(CatchSpray.MAX_PIECES) { Bloom(it,random.nextFloat(),random.nextFloat(),random.nextFloat()) }
+    val quads = Array(4 * flowers.size) { Pose() }
+    var complete = false
+    var peak = 0
+        private set
+    var lastVisible = -1f
+        private set
+    var visible = 0
+        private set
+    var launched = 0
+        private set
+    var split = 0
+        private set
+    private var lastG = -1f
+    private var issued = 0L
+    private var divided = 0L
+    val duplicates get() = launched - java.lang.Long.bitCount(issued)
+    private var factor = 1f
+    private var centerX = 0f
+    private var centerY = 0f
+    private var usable = 0f
+
+    private fun emit(slot: Int, x: Float, y: Float, s: Float, angle: Float, alpha: Float, cell: Int) {
+        if (alpha <= 0) return
+        val q = quads[slot]
+        q.x = centerX + x*factor
+        q.y = centerY + y*factor
+        q.size = s*factor
+        q.angle = angle
+        q.alpha = alpha
+        q.cell = cell%8
+        visible++
+    }
+
+    fun sample(g: Float, count: Int, inkDrawn: Boolean, x: Float, y: Float, unit: Float,
+               inkHeight: Float, left: Float, right: Float, top: Float) {
+        visible = 0
+        for (q in quads) q.alpha = 0f
+        if (!inkDrawn || g < 0 || g < lastG || g >= CatchSpray.DURATION_MS || count <= 0) return
+        lastG = g
+        val room = min(x-left,right-x)
+        // Rotated half diagonal <= 12.73. Rise starts 88 above the anchor.
+        factor = minOf(unit, room/145, (y-top-inkHeight/2)/301)
+        if (factor <= 0) return
+        centerX = x
+        centerY = min(y,y-inkHeight/2+74*factor)
+        usable = room/factor
+        for (i in 0 until min(count,flowers.size)) {
+            val p = flowers[i]
+            if (g < p.birth) continue
+            val id = 1L shl i
+            if (issued and id == 0L) { issued = issued or id; launched++ }
+            if (g >= p.apex && divided and id == 0L) { divided = divided or id; split += 3 }
+            if (g >= p.end) continue
+            val lane = p.lane-.5f
+            val px = (lane*350+(p.a-.5f)*11).coerceIn(23-usable,usable-23)
+            val py = -143-83*p.depth-12*p.v
+            val spin = (p.a-.5f)*2.2f
+            val size = 12+6*p.a
+            val turn = 2*PI.toFloat()
+            if (g < p.apex) {
+                val u = (g-p.birth)/(p.apex-p.birth)
+                val rise = u*(2-u)
+                emit(i*4, lane*228*(1-rise)+px*rise,(-88-13*p.b)*(1-rise)+py*rise,
+                    size,turn*p.a+spin*u,R13.ease(0f,.12f,u),i)
+            } else {
+                val u = (g-p.apex)/(p.end-p.apex)
+                val fade = R13.ease(0f,.24f,u)
+                emit(i*4,px,py,size*(1-.42f*fade),turn*p.a+spin,1-fade,i)
+                for (j in 0..2) {
+                    val theta = turn*(p.v+j/3f)
+                    val radius = 28+18*p.a
+                    val out = u*(2-u)
+                    val dx = (cos(theta)*radius).coerceIn(9-usable-px,usable-9-px)
+                    emit(i*4+j+1,px+dx*out,py+sin(theta)*radius*out+12*u*u,
+                        (6+4*p.b)*(1-.32f*u),theta+spin*u,
+                        .94f*R13.ease(0f,.13f,u)*(1-R13.ease(.18f,1f,u)),i+j)
+                }
+            }
+        }
+        peak = max(peak,visible)
+        if (visible > 0) lastVisible = g
+    }
+}
+
 internal object CatchSpray {
-
-    private const val TAG = "YujianV3Reveal"
-    private const val SHEET = "shutter_ink/atlas.png"
-    private const val DATA = "shutter_ink/particles.json"
-
-    /** Demo coordinate space the authored conditions live in (V1.1 §6.1). */
-    private const val DEMO_W = 420f
-    private const val DEMO_H = 935f
-    private const val DEMO_CX = 210f
-    private const val DEMO_WATER_Y = 699f
-    private const val CELL = 64f
-
-    data class Particle(
-        val x: Float,
-        val y: Float,
-        val dx: Float,
-        val h: Float,
-        val start: Float,
-        val life: Float,
-        val depth: Int,
-        val kind: Int,
-        val spin: Float,
-        val speed: Float,
-        val size: Float,
-    )
-
-    private data class Sheet(val cells: List<Bitmap>)
-
-    @Volatile
-    private var particles: List<Particle>? = null
-
-    @Volatile
-    private var sheet: Sheet? = null
-
-    /**
-     * KF00 V2.3 B08 visible celebration window: last authored pieces settle and are gone by
-     * 650ms; the G→H hold stays 960ms so at least 180ms of quiet ink reading remains.
-     */
-    const val DURATION_MS = 650f
-
-    /** B08 hard cap across all tiers (record = 34). */
-    const val MAX_PIECES = 34
-
-    val count: Int get() = particles?.size ?: 0
-
+    const val DURATION_MS = 950f
+    const val MAX_PIECES = 64
+    @Volatile private var sheet: Array<Bitmap>? = null
     fun load(context: Context): Boolean {
-        if (particles != null && sheet != null) return true
+        if (sheet != null) return true
         return runCatching {
-            if (particles == null) {
-                val json = context.assets.open(DATA).bufferedReader().use { it.readText() }
-                val array = JSONArray(json)
-                val list = ArrayList<Particle>(array.length())
-                for (i in 0 until array.length()) {
-                    val o = array.getJSONObject(i)
-                    list += Particle(
-                        x = o.getDouble("x").toFloat(),
-                        y = o.getDouble("y").toFloat(),
-                        dx = o.getDouble("dx").toFloat(),
-                        h = o.getDouble("h").toFloat(),
-                        start = o.getDouble("start").toFloat(),
-                        life = o.getDouble("life").toFloat(),
-                        depth = o.getInt("depth"),
-                        kind = o.getInt("kind"),
-                        spin = o.getDouble("spin").toFloat(),
-                        speed = o.getDouble("speed").toFloat(),
-                        size = o.getDouble("size").toFloat(),
-                    )
-                }
-                particles = list
-            }
-            if (sheet == null) {
-                val opts = BitmapFactory.Options().apply { inScaled = false }
-                val atlas = context.assets.open(SHEET).use { BitmapFactory.decodeStream(it, null, opts) }
-                    ?: return false
-                // Slice the 512×64 atlas into eight 64×64 cells with a half-texel inset, so every
-                // draw is a plain float-rect blit and no density rescale can creep in.
-                val cells = ArrayList<Bitmap>(8)
-                for (kind in 0 until 8) {
-                    val x = kind * CELL.toInt()
-                    cells += Bitmap.createBitmap(atlas, x, 0, CELL.toInt(), CELL.toInt())
-                }
-                sheet = Sheet(cells)
-            }
-            Log.i(TAG, "V32_CATCH_SPRAY ready particles=${particles?.size} cells=${sheet?.cells?.size}")
+            val atlas = context.assets.open("shutter_ink/atlas.png").use { BitmapFactory.decodeStream(it) }
+                ?: return false
+            sheet = Array(8) { Bitmap.createBitmap(atlas,it*64,0,64,64) }
             true
-        }.getOrElse { error ->
-            Log.w(TAG, "V32_CATCH_SPRAY failed ${error.message}")
-            false
-        }
+        }.getOrDefault(false)
     }
-
-    /**
-     * Draw one layer. [fromG] is ms since the first complete ink frame; [layerFront] selects the
-     * near pieces that are drawn **over** the ink, the rest go behind it.
-     * [maxPieces] caps pieces to B08 celebration tiers (14 normal / 26 first-catch / 34 record).
-     */
-    fun draw(
-        scope: DrawScope,
-        fromG: Float,
-        layerFront: Boolean,
-        inkCenterX: Float,
-        rippleY: Float,
-        availWidth: Float,
-        availHeight: Float,
-        maxPieces: Int = 28,
-        timeScale: Float = 1f,
-        inkHalfWidthPx: Float = 0f,
-        inkHalfHeightPx: Float = 0f,
-    ): Int {
-        val list = particles ?: return 0
-        val cells = sheet?.cells ?: return 0
-        if (fromG < 0f || fromG >= DURATION_MS) return 0
-        val limit = maxPieces.coerceIn(0, MAX_PIECES).coerceAtMost(list.size)
-        if (limit == 0) return 0
-        var visible = 0
-        val stride = (list.size.toFloat() / limit.toFloat()).coerceAtLeast(1f)
-        val sx = availWidth / DEMO_W
-        val sy = (availHeight / DEMO_H).coerceAtLeast(0.4f)
-        val sizeScale = (sx + sy) / 2f
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        val dst = RectF()
-        val hasInkBounds = inkHalfWidthPx > 1f && inkHalfHeightPx > 1f
-        val inkCenterY = rippleY - inkHalfHeightPx * 0.5f
-        scope.drawIntoCanvas { canvas ->
-            val nc = canvas.nativeCanvas
-            for (k in 0 until limit) {
-                val p = list[(k * stride).toInt().coerceIn(0, list.lastIndex)]
-                if (layerFront != (p.depth == 2)) continue
-                val a = ((k*43 + 11) % 101) / 100f
-                val b = ((k*73 + 31) % 97) / 96f
-                val v = ((k*37 + 5) % 89) / 88f
-                val start = v * 82
-                val u = ((fromG-start)/(492+158*a-start)).coerceIn(0f,1f)
-                val angle = a*6.283185f + u*5
-                val side = if (k % 2 == 0) 1 else -1
-                val unit = minOf(availWidth/.94f/420f, availHeight/935f)
-                val px = inkCenterX + side*(108 + a*22 + u*(42+b*49))*unit
-                val py = inkCenterY + (11+(v-.5f)*40-4*u*(1-u)*(32+82*b)+u*u*41)*unit
-                if (hasInkBounds && abs(px-inkCenterX) < inkHalfWidthPx && py > inkCenterY - maxOf(60*unit,inkHalfHeightPx)) continue
-                val alpha = smooth(0f,.16f,u)*(1-smooth(.54f,1f,u))
-                if (alpha <= .01f) continue
-                val s = (9+12*a)*unit/sizeScale
-                dst.set(-s * 0.5f, -s * 0.65f, s * 0.5f, s * 0.65f)
-                paint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
-                val cell = cells.getOrNull(p.kind) ?: cells[0]
-                nc.save()
-                nc.translate(px, py)
-                nc.rotate(Math.toDegrees((0.62f * angle).toDouble()).toFloat())
-                nc.scale(0.45f + 0.55f * abs(cos(angle)), 1f)
-                nc.scale(sizeScale, sizeScale)
-                nc.drawBitmap(cell, null, dst, paint)
-                if (px in 0f..scope.size.width && py in 0f..scope.size.height) visible++
-                nc.restore()
+    class Renderer {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val dst = RectF()
+        fun draw(scope: DrawScope, batch: BloomBatch) {
+            val atlas = sheet
+            scope.drawIntoCanvas { canvas ->
+                val native = canvas.nativeCanvas
+                for (q in batch.quads) {
+                    if (q.alpha <= 0) continue
+                    val half = q.size/2
+                    dst.set(-half,-half,half,half)
+                    native.save()
+                    native.translate(q.x,q.y)
+                    native.rotate(q.angle*180f/PI.toFloat())
+                    paint.color = if (q.cell%2 == 0) 0xffbfead9.toInt() else 0xffffdfa4.toInt()
+                    paint.alpha = (255*q.alpha).roundToInt()
+                    if (atlas != null) native.drawBitmap(atlas[q.cell],null,dst,paint)
+                    else native.drawOval(-half,-half*.46f,half,half*.46f,paint)
+                    native.restore()
+                }
             }
         }
-        return visible
     }
-
-    private fun smooth(a: Float, b: Float, x: Float): Float {
-        val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
-
-    fun resetForTest() {
-        particles = null
-        sheet = null
-    }
-
-    @Suppress("unused")
-    private fun anchorOrigin(): Offset = Offset(DEMO_CX, DEMO_WATER_Y)
-
-    @Suppress("unused")
-    private fun hintBand(): Rect = Rect(0f, 488f, DEMO_W, DEMO_WATER_Y)
 }

@@ -29,6 +29,14 @@ android {
         buildConfigField("String", "VERSION_NAME", quotedBuildConfig("2.3.3-orb-wake-v1.1-20261103"))
     }
 
+    buildTypes {
+        getByName("debug") {
+            val enabled = providers.gradleProperty("yujian.r14").orNull?.toBooleanStrict() ?: true
+            buildConfigField("boolean", "R14_REALM", enabled.toString())
+        }
+        getByName("release") { buildConfigField("boolean", "R14_REALM", "false") }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

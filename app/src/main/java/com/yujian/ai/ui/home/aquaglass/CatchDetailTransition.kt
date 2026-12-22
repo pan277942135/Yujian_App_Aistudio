@@ -51,7 +51,7 @@ object CatchDetailTransitionTimings {
     const val OPEN_TOTAL_MS = 420
     const val RETURN_TOTAL_MS = 320
     const val FLIP_MS = FishFilmMotion.FLIP_WALL_MS
-    const val PREPARE_TIMEOUT_MS = 450L
+    const val PREPARE_TIMEOUT_MS = 5000L
     const val FALLBACK_FADE_MS = 160
 
     const val PRESS_RELEASE_END_MS = 70f
@@ -172,6 +172,24 @@ class CatchDetailTransitionController {
     private var timeoutJob: Job? = null
     private var fadeJob: Job? = null
     private var detailFirstDrawn = false
+    internal var landing by mutableStateOf<Landing?>(null)
+    private var returnDraw = kotlinx.coroutines.CompletableDeferred<CardStamp>()
+
+    fun focusSaved(id: String) { lastOpenedRecordId = id }
+
+    internal fun receivedHome(token:String?,owner:String,id:String,version:String,stamp:CardStamp) {
+        val active=session ?: return
+        if (active.token == token && active.ownerScope == owner && active.recordId == id &&
+            active.sourceVersion == version && phase == CatchDetailTransitionPhase.RETURN && progress <= 0f)
+            returnDraw.complete(stamp)
+    }
+
+    private fun receivedDetail(s:CatchTransitionSession) {
+        if (session?.token != s.token || phase != CatchDetailTransitionPhase.SHARED) return
+        phase = CatchDetailTransitionPhase.DETAIL_A
+        landing = Landing(SaveDestinationKey(s.token,s.ownerScope,s.recordId,s.sourceVersion,false),null)
+        logEvent(s,"OWNER_SWITCH_DRAW_READY","detail")
+    }
 
     fun hasActiveSessionFor(recordId: String): Boolean =
         session?.recordId == recordId && phase != CatchDetailTransitionPhase.HOME
@@ -207,7 +225,8 @@ class CatchDetailTransitionController {
         onNavigate: () -> Unit,
     ) {
         if (phase != CatchDetailTransitionPhase.HOME) return
-        val token = UUID.randomUUID().toString().take(8)
+        landing = null
+        val token = UUID.randomUUID().toString()
         val hashed = hashId(source.recordId)
         val canAnimate = !reduceMotion &&
             source.photoRectRootPx.width > 1f &&
@@ -253,7 +272,7 @@ class CatchDetailTransitionController {
             return
         }
 
-        // 450ms prepare ceiling from click: if target hasn't measured yet, execute real 160ms fade-in.
+        // Bounded prepare ceiling from click: if target hasn't measured yet, execute real 160ms fade-in.
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
             delay(CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
@@ -301,11 +320,15 @@ class CatchDetailTransitionController {
             }
             if (detailFirstDrawn) {
                 progress = 1f
-                phase = CatchDetailTransitionPhase.DETAIL_A
-                logEvent(updated, "OWNER_SWITCH_TO_DETAIL", "detail")
+                receivedDetail(updated)
             } else {
                 progress = 1f
                 logEvent(updated, "WAIT_DETAIL_DRAW_READY", "overlay")
+                delay(5000)
+                if (session?.token == updated.token && phase == CatchDetailTransitionPhase.SHARED) {
+                    phase = CatchDetailTransitionPhase.DETAIL_A
+                    logEvent(updated,"DETAIL_DRAW_TIMEOUT","unconfirmed")
+                }
             }
         }
     }
@@ -324,14 +347,14 @@ class CatchDetailTransitionController {
         if (current.recordId != recordId) return
         if (token != current.token || contentVersion != current.sourceVersion) return
         detailFirstDrawn = true
-        if (phase == CatchDetailTransitionPhase.SHARED && progress >= 0.995f) {
-            phase = CatchDetailTransitionPhase.DETAIL_A
-            logEvent(current, "OWNER_SWITCH_DRAW_READY", "detail")
+        if (phase == CatchDetailTransitionPhase.SHARED && progress >= 1f) {
+            receivedDetail(current)
         }
     }
 
     /** Live Predictive Back preview (0=Detail, 1=back). Separated from commit so commit always fires. */
     fun previewReturn(backFraction: Float) {
+        landing = null
         val current = session ?: return
         if (current.fallbackFade || current.targetRectPx == null) return
         if (phase == CatchDetailTransitionPhase.DETAIL_A || phase == CatchDetailTransitionPhase.RETURN_PREVIEW) {
@@ -394,6 +417,9 @@ class CatchDetailTransitionController {
             return
         }
 
+        landing = null
+        returnDraw = kotlinx.coroutines.CompletableDeferred()
+        val receipt = returnDraw
         val startProgress = progress.coerceIn(0f, 1f)
         phase = CatchDetailTransitionPhase.RETURN
         logEvent(current, "BACK_COMMIT", "overlay")
@@ -410,6 +436,12 @@ class CatchDetailTransitionController {
             ) {
                 progress = value
             }
+            val stamp = kotlinx.coroutines.withTimeoutOrNull(5000) { receipt.await() }
+            if (session?.token != current.token || phase != CatchDetailTransitionPhase.RETURN) return@launch
+            if (stamp != null) {
+                landing = Landing(SaveDestinationKey(UUID.randomUUID().toString(),current.ownerScope,
+                    current.recordId,current.sourceVersion,true),stamp)
+            } else logEvent(current,"HOME_DRAW_TIMEOUT","unconfirmed")
             logEvent(current, "LEASE_RELEASE", "home")
             releaseToHome()
         }

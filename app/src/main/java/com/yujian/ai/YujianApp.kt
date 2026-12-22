@@ -1,5 +1,12 @@
 package com.yujian.ai
 
+import com.yujian.ai.catches.canSubmitCatch
+import com.yujian.ai.ui.recognition.v3.RealmMaster
+import com.yujian.ai.ui.recognition.v3.ScanOwner
+import com.yujian.ai.ui.home.aquaglass.Landing
+import com.yujian.ai.ui.home.aquaglass.StatChange
+import com.yujian.ai.ui.home.aquaglass.LocalLanding
+import com.yujian.ai.catches.confirmedSpecies
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
 import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoOverlay
@@ -999,6 +1006,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 ),
             )
             terminalLoggedAttempts.remove(clearedAttemptId)
+            FishScanResultHandoff.clearAttempt(clearedAttemptId)
         }
         subjectAttemptRunner.cancel()
         diagnosticPlaybackController.cancelSession()
@@ -1176,7 +1184,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         guestMigrationPending = true
         scope.launch {
             runCatching {
-                guestCatchRepository.migrateToRemote(loggedIn.accessToken, catchRepository, localCatchOverlays)
+                guestCatchRepository.migrateToRemote(loggedIn.accessToken, catchRepository, localCatchOverlays) { old, fresh ->
+                    runCatching {
+                        RealmMaster.archive(activityContext).migrate("guest:"+guestId,old.id,old.imageUrl,
+                            "auth:"+loggedIn.userId,fresh.id,fresh.imageUrl,old.clientRecordId ?: old.id,
+                            requireNotNull(fresh.clientRecordId))
+                    }.onFailure { Log.w("FishScan","R14_GUEST_MAPPING_PENDING",it) }
+                }
             }
                 .onSuccess { migratedIds ->
                     runCatching {
@@ -1660,6 +1674,20 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             if (activeRecognitionAttemptId == attempt) clearRecognitionSession(completionReason = "SAVED")
         }
     }
+    val landing = catchDetailTransition.landing
+    LaunchedEffect(landing, flightOwner, currentRoute, flight) {
+        if (landing == null) return@LaunchedEffect
+        val destination = if (landing.key.home) currentRoute=="home" else
+            backStackEntry?.arguments?.getString("catchId")==landing.key.record
+        if (destination && landing.key.owner == flightOwner && flight == null && !isReduceMotion) {
+            while (!landing.cancelled && landing.elapsed < 720) {
+                androidx.compose.runtime.withFrameNanos {
+                    landing.elapsed = SystemClock.uptimeMillis()-landing.start
+                }
+            }
+        }
+        if (catchDetailTransition.landing === landing) catchDetailTransition.landing = null
+    }
     LaunchedEffect(currentRoute,flight,flightOwner) {
         val trip = flight ?: return@LaunchedEffect
         val key = trip.key
@@ -1671,10 +1699,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         } else null
         if (flight !== trip) return@LaunchedEffect
         if (received != null) {
-            val event = if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN"
-            Log.i("YujianR4Event","$event token=${key.token} version=${key.version.hashCode()}")
-            trip.land(isReduceMotion)
-            if (trip.announce && key.home && flight === trip) collectionNotice = key.token
+            val handedOff = withTimeoutOrNull(5000) { trip.land(isReduceMotion) } == true
+            if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
+            if (handedOff && key.home && flight === trip) {
+                catchDetailTransition.focusSaved(key.record)
+                if (trip.announce) collectionNotice = key.token
+                if (!isReduceMotion) catchDetailTransition.landing = Landing(key,trip.stamp,trip.changes)
+            } else if (!handedOff) Log.w("YujianR4Event","PHOTO_HANDOFF_CANCELLED token="+key.token)
         } else {
             Log.w("YujianR4Event","PHOTO_TARGET_UNAVAILABLE token=${key.token} matched=$destinationMatches")
         }
@@ -1696,7 +1727,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             // Empty vs Normal from the active local/remote fish archive.
             val frozenLayer = rememberGraphicsLayer()
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
-            androidx.compose.runtime.CompositionLocalProvider(LocalSaveFlight provides activeFlight) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             NavHost(nav, startDestination = "home", modifier = Modifier.freezeDeparture(activeFlight, frozenLayer)) {
                 composable("login") {
                     LaunchedEffect(Unit) {
@@ -2108,7 +2139,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             },
                         scientificName = { key -> com.yujian.ai.ui.recognition.reveal.resolveRecognitionScientificName(
                             key, guideSpecies.ifEmpty { localGuideItems() }) },
-                        firstCatch = catchesState.resolved && catchesState.ownerKey == (session?.userId ?: "guest:$guestId") &&
+                        reduceMotion = isReduceMotion,
+                        knownSpecies = catchesState.takeIf { archive ->
+                            archive.resolved && archive.ownerKey == (session?.userId ?: "guest:$guestId") &&
+                                !archive.loading && archive.statistics.totalCatches == archive.catches.distinctBy { it.id }.size &&
+                                archive.statistics.speciesCount == archive.catches.mapNotNull { it.confirmedSpecies }.distinct().size
+                        }?.catches?.mapNotNull { it.confirmedSpecies }?.toSet(),
+                        firstCatch = catchesState.resolved && !catchesState.loading && catchesState.ownerKey == (session?.userId ?: "guest:$guestId") &&
                             catchesState.statistics.totalCatches == 0 && catchesState.catches.isEmpty(),
                         deadline = recognitionAttemptDeadline,
                         onCancelScan = {
@@ -2648,7 +2685,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 )
                             },
                             onSave = save@{ draft, feedback, destination ->
-                                if (catchSaving || faceState.busy || navigatingFromResult) return@save
+                                if (!canSubmitCatch(catchSaving,faceState.busy,navigatingFromResult)) return@save
                                 val active = session
                                 val selected = resultSnapshot.image
                                 val saveAttemptId = resultSnapshot.key.recognitionAttemptId
@@ -2665,6 +2702,24 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 scope.launch {
                                         catchSaveError = null
                                         catchSaveRequiresLogin = false
+                                        val statsBefore = runCatching {
+                                            if (active==null) guestCatchRepository.statistics(guestCatchRepository.listCatches())
+                                            else catchRepository.statistics(active.accessToken)
+                                        }.getOrNull()
+                                        if (!stillCurrent()) return@launch
+                                        val master = frameForAttempt?.master
+                                        val identity = ScanOwner(resultSnapshot.key.recognitionSessionId,saveAttemptId,
+                                            selected.imageId,selected.photoSha256,selected.photoIdentity?.photoContentVersion ?: 0L)
+                                        suspend fun prepareB() = withContext(Dispatchers.IO) {
+                                            if (master == null) return@withContext false
+                                            runCatching {
+                                                require(master.spec.maskSha == frameForAttempt.verifiedMaskSha &&
+                                                    master.spec.owner == identity)
+                                                master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity)
+                                            }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
+                                        }
+                                        val staged = prepareB()
+                                        if (!stillCurrent()) return@launch
                                         val saveResult = runCatching {
                                             if (active == null) {
                                                 guestCatchRepository.saveCatch(sourceFile, draft)
@@ -2675,10 +2730,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         if (!stillCurrent()) return@launch
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
+                                            val committedAt = SystemClock.uptimeMillis()
+                                            if (master != null && (staged || prepareB())) {
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        require(createdRecord.clientRecordId == null ||
+                                                            createdRecord.clientRecordId == draft.clientRecordId)
+                                                        val entry = RealmMaster.archive(activityContext).resolve(saveOwnerScope,
+                                                            createdRecord.id,draft.clientRecordId,createdRecord.imageUrl)
+                                                        check(entry?.spec == master.spec)
+                                                        Log.i("FishScan","R14_BOUND "+master.spec.scene)
+                                                    }.onFailure { Log.w("FishScan","R14_BIND_PENDING",it) }
+                                                }
+                                            }
                                             // V3.2 R2 §08 + V2.2: freeze the B face using the exact attempt
                                             // captured on save, then atomically persist the verified fish contour
                                             // and sealed two-loop receipt. Failure keeps A; never blocks save.
-                                            val bFaceReceipt = if (frameForAttempt == null) null else runCatching {
+                                            val bFaceReceipt = if (RealmMaster.enabled || frameForAttempt == null) null else runCatching {
                                                 withContext(Dispatchers.IO) { FishScanBFaceComposer.composeAndBindForAttempt(
                                                     context = activityContext,
                                                     catchId = createdRecord.id,
@@ -2726,12 +2794,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 .distinctBy { it.clientRecordId?.takeIf(String::isNotBlank) ?: it.id }
                                                 .sortedByDescending { com.yujian.ai.presentation.PresentationSanitizer
                                                     .resolveTimestamp(it.capturedAt,it.createdAt).date?.time ?: 0L }
-                                            val updatedStats = if (active == null) {
-                                                guestCatchRepository.statistics(guestCatchRepository.listCatches())
-                                            } else {
-                                                runCatching { catchRepository.statistics(active.accessToken) }
-                                                    .getOrElse { catchesState.statistics }
-                                            }
+                                            val statsAfter = runCatching {
+                                                if (active == null) guestCatchRepository.statistics(guestCatchRepository.listCatches())
+                                                else catchRepository.statistics(active.accessToken)
+                                            }.getOrNull()
+                                            val changes = StatChange.verified(statsBefore,statsAfter,createdRecord.confirmedSpecies != null)
+                                            if (changes == null) Log.i("YujianR4Event","STATS_SNAPSHOT_UNAVAILABLE_OR_CONCURRENT")
+                                            val updatedStats = statsAfter ?: catchesState.statistics
                                             if (!stillCurrent()) return@launch
                                             catchesState = CatchArchiveState(
                                                 catches = updatedCatches,
@@ -2786,9 +2855,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }
                                             val home = destination == RecognitionSaveDestination.HOME
                                             val trip = startRect?.let {
-                                                SavedPhotoFlight(SaveDestinationKey(saveAttemptId,saveOwnerScope,createdRecord.id,createdRecord.imageUrl,home),
+                                                SavedPhotoFlight(SaveDestinationKey(UUID.randomUUID().toString(),saveOwnerScope,createdRecord.id,createdRecord.imageUrl,home,
+                                                    saveAttemptId,draft.clientRecordId),
                                                     PhotoEndpoint.fit(it,selected.bitmap.width.toFloat()/selected.bitmap.height,it.width*24/364,crop),
-                                                    selected.bitmap,true)
+                                                    selected.bitmap,true).also {
+                                                        it.mark("PHOTO_COMMIT_CONFIRMED",committedAt)
+                                                        if (home) it.changes = changes
+                                                    }
                                             }
                                             flight = trip
                                             if (trip != null) {
@@ -2811,6 +2884,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }
                                         } else {
                                             val error = requireNotNull(saveResult.exceptionOrNull())
+                                            if (staged && (error as? ApiException)?.statusCode in listOf(400,403,422)) {
+                                                withContext(Dispatchers.IO) {
+                                                    RealmMaster.archive(activityContext).discard(saveOwnerScope,draft.clientRecordId)
+                                                }
+                                            }
                                             recognitionEvidenceRecorder.recordSaveOutcome(
                                                 stage = diagnosticPlaybackController.currentStage,
                                                 errorType = error.javaClass.simpleName,

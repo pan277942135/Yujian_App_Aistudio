@@ -18,6 +18,28 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+fun canSubmitCatch(saving:Boolean,turning:Boolean,leaving:Boolean) = !saving && !turning && !leaving
+
+/** After a transport failure query the same key. Never turn an uncertain response into another POST. */
+internal suspend fun confirmCatchWrite(
+    submit:suspend ()->RemoteCatch,
+    rejected:(Exception)->Boolean,
+    recover:suspend ()->RemoteCatch?,
+): RemoteCatch {
+    return try { submit() } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (rejected(error)) throw error
+        val recovered = try { recover() }
+        catch (lookupError: CancellationException) { throw lookupError }
+        catch (lookupError: Exception) {
+            if (lookupError !== error) error.addSuppressed(lookupError)
+            null
+        }
+        recovered ?: throw error
+    }
+}
+
 data class UploadedCatchImage(val uploadId: String, val imageUrl: String)
 
 enum class BsideStatus {
@@ -70,6 +92,10 @@ data class RemoteCatch(
 ) {
     val confidencePercent: Int get() = (confidence * 100).roundToInt().coerceIn(0, 100)
 }
+
+val RemoteCatch.confirmedSpecies: String?
+    get() = speciesId.trim().takeIf { key -> key.isNotEmpty() && key.lowercase() !in
+        setOf("pending","unknown","unconfirmed","unidentified","待确认","未识别") }
 
 data class SpeciesCatchCount(val speciesId: String, val speciesName: String, val count: Int)
 
@@ -156,7 +182,7 @@ class CatchRepository(
             .put("story", metadata.story ?: JSONObject.NULL)
             .put("captured_at", draft.capturedAt ?: JSONObject.NULL)
             .put("client_record_id", draft.clientRecordId)
-        try {
+        confirmCatchWrite(submit = {
             val response = json("POST", "/api/v1/catches", token, body)
             if (!response.optBoolean("saved", false)) throw IOException("服务端未确认鱼获保存成功")
             val catchId = response.optString("catch_id").takeIf(String::isNotBlank)
@@ -168,20 +194,7 @@ class CatchRepository(
             validateSavedCatch(reread, draft, metadata)
             if (reread.imageUrl != returned.imageUrl) throw IOException("重新读取后鱼获照片关联发生变化")
             reread
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            if (error.isDefiniteSaveRejection()) throw error
-            val recovered = try {
-                findVerifiedByClientRecordId(token, draft, metadata)
-            } catch (lookupError: CancellationException) {
-                throw lookupError
-            } catch (lookupError: Exception) {
-                error.addSuppressed(lookupError)
-                null
-            }
-            recovered ?: throw error
-        }
+        }, rejected = { it.isDefiniteSaveRejection() }, recover = { findVerifiedByClientRecordId(token,draft,metadata) })
     }
 
     private suspend fun findVerifiedByClientRecordId(

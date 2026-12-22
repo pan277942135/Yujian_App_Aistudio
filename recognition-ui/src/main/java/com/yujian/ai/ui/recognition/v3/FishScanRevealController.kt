@@ -20,7 +20,7 @@ import kotlin.math.sin
  *  - R = max(S + 3860, trusted classifier ready);
  *  - K09 parallel shutter disassembly + rank-driven ink forming: R..R+860 (3860..4720ms);
  *  - G = first actually drawn frame where ink coverage reaches 1.0 (planned S+4720);
- *  - K10 celebration (0..650ms, B08) + quiet reading tail (650..960ms) => 960ms total after G;
+ *  - K10 celebration (0..950ms, B08) + quiet reading tail (650..960ms) => 960ms total after G;
  *  - H = S+5680 after preparation is locked before S;
  *  - K11 single-pass photo return & real Result handoff: H..O (520ms, planned S+6200).
  */
@@ -67,8 +67,8 @@ data class FishScanTimeline(
     val shutterBreakEndMs: Long = 4720L,
     val inkFormStartMs: Long = 3860L,
     val inkFormEndMs: Long = 4720L,
-    /** K10 hold after G: B08 650ms celebration window + 310ms quiet reading tail = 960ms. */
-    val confettiMs: Long = 650L,
+    /** K10 hold after G: B08 950ms celebration window + 10ms quiet reading tail = 960ms. */
+    val confettiMs: Long = 950L,
     val inkHoldMs: Long = 960L,
     /** K11 handoff H..O = 520ms real duration. */
     val resultTransitionMs: Long = 520L,
@@ -138,7 +138,7 @@ data class FishScanFrame(
     val ink: Float = 0f,
     /** Scaled clock r = clamp((now - R) * 360 / 860, 0, 360) for InkRevealR32 & shard arcs. */
     val rScaledMs: Float = 0f,
-    /** 0..1 single celebration burst (G..G+650ms). Returns 0 outside burst so 180ms stays quiet. */
+    /** 0..1 single celebration burst (G..G+950ms). Returns 0 outside burst so 10ms stays quiet. */
     val confetti: Float = 0f,
     /** ms elapsed since G (first complete ink frame), or -1 before G. */
     val gElapsedMs: Float = -1f,
@@ -192,7 +192,6 @@ class FishScanRevealController(
         private set
     var oAtMs: Long = -1L
         private set
-    private var confettiAnchorAtMs: Long = -1L
 
     val maskReady: Boolean get() = maskReadyAtMs >= 0L
     val classifierReady: Boolean get() = classifierReadyAtMs >= 0L
@@ -294,10 +293,7 @@ class FishScanRevealController(
         // Glint (鳞光): 2220..2420ms, peak at 2290ms.
         val glintProgress = ((sMs - timeline.glintStartMs) / (timeline.glintEndMs - timeline.glintStartMs))
             .coerceIn(0f, 1f)
-        val glintAlpha = if (t in timeline.glintStartMs..timeline.glintEndMs) {
-            FishScanWaveProfile.smoothstep(timeline.glintStartMs.toFloat(), timeline.glintPeakMs.toFloat(), sMs) *
-                (1f - FishScanWaveProfile.smoothstep(timeline.glintPeakMs.toFloat(), timeline.glintEndMs.toFloat(), sMs))
-        } else 0f
+        val glintAlpha = R13.glint(sMs)
 
         // K06: 2300..3420ms elliptical wave + granular dissolve. STRICT zero leak before 2300ms.
         val sceneVisible = t >= timeline.waveStartMs

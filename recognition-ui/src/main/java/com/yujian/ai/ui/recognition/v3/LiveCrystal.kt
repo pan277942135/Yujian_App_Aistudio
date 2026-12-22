@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 class CrystalTimeline(val origin: Long) {
     private val events = linkedMapOf<String, Long>()
     private var lastDraw: Long? = null
+    internal val bloom by lazy { BloomBatch(owner?.hashCode() ?: origin.hashCode()) }
     var imageId: String? = null
     var claimed = false
     var owner: ScanOwner? = null
@@ -52,6 +53,10 @@ class CrystalTimeline(val origin: Long) {
             events.keys.removeAll { it.startsWith("bounceLimit_") }
             events["bounceLimit_" + bounce.edge] = (bounce.peak * 100000).toLong()
         }
+    }
+    @Synchronized internal fun trace(pass:Int,coverage:Float,head:Float) {
+        events["loop"+pass+"LastBasePermille"] = (coverage*1000).toLong()
+        events["loop"+pass+"LastHeadPermille"] = (head*1000).toLong()
     }
     @Synchronized fun mark(key: String, now: Long) { events.putIfAbsent(key, now) }
     @Synchronized fun snapshot() = events.toMap()
