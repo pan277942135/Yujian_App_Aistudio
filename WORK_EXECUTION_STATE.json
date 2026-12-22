@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "375519617b71f12b57a5264862f65ee350240e84",
-  "checkpoint_updated_at": "2026-12-22T14:22:48+00:00",
-  "next_action": "Check exact Main CI and admission. For V2.4 self-tests follow docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md section 00. Keep emulator, Huawei and candidate evidence separate.",
+  "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890",
+  "checkpoint_updated_at": "2026-12-22T18:23:30+00:00",
+  "next_action": "Measure saved-catch delivery and detail photo ownership. Keep the R13 regression path, R14 control and Release defaults separate from the R16.1 Debug target. Check exact Main Android CI and admission. Huawei CMS-AL20 DEVICE_PENDING.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "375519617b71f12b57a5264862f65ee350240e84",
+    "exact_head": "175b440c5f9bb18c2c21096320588de654f8f890",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3633,6 +3633,16 @@
       "runtime": "NOT_RUN",
       "huawei": "DEVICE_PENDING",
       "r14_r16": "CANDIDATE_VISUAL_PENDING"
+    },
+    "v24_r161": {
+      "M1": {
+        "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890",
+        "previous_source_sha": "375519617b71f12b57a5264862f65ee350240e84",
+        "development_check": "A diagnostic gallery run isolated a false raster rejection at the smoothed control hull comparison. A fresh real offline scan reached a sealed two-lap draw, a matched original-photo result and a reversible water-scene face. Negative bitmap tests rejected altered inputs. Completion exceeded the visual budget and the ink, celebration and final transition still need work.",
+        "tests": 929,
+        "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
+        "huawei": "DEVICE_PENDING"
+      }
     }
   },
   "round_01_compile_fix_02": {
@@ -3790,5 +3800,78 @@
     "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
     "reason": "Synchronize provenance after the reviewed PR #11 merge. Preserve prior Work status and blockers.",
     "device_validation": "NOT_RUN"
+  },
+  "execution_v2": {
+    "issues": {
+      "1f6a62977ea9f695752f": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Two emulator exits after the scan state began. One separate Vulkan timeout before scan.",
+            "hypothesis": "Test the production stroke in isolation on the same emulator. Separate GPU failures from receipt gaps.",
+            "source_sha": "375519617b71f12b57a5264862f65ee350240e84"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The dedicated software Vulkan configuration completed playback and a cold real run without a process restart. No claim of a driver fix on other configurations.",
+          "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+        },
+        "gate_id": "M1",
+        "symptom_key": "first_scan_render_interrupted",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "6edfac4715c3c2f24b33": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "DEV01 diagnostic on 2fb3310 unchanged checks, A0-A2 accepted, A3 LEFT before scan. Local receipt retained.",
+            "hypothesis": "A verified LCC is compared with the smoothed Bezier control hull rather than foreground bounds.",
+            "source_sha": "375519617b71f12b57a5264862f65ee350240e84"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "A real API 36 gallery input passed canonical foreground and contour checks and started a single production scan. Altered content, encodings and curves still failed.",
+          "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+        },
+        "gate_id": "M1",
+        "symptom_key": "trusted_mask_no_scan",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "812480f27b8cb6abe300": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Interactive A and B shown. Empty identity in geometry logs. No first interactive form receipt, then RESULT_GEOMETRY_TIMEOUT.",
+            "hypothesis": "Direct Result loses the accepted owner when the optional legacy animation handoff is absent.",
+            "source_sha": "375519617b71f12b57a5264862f65ee350240e84"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The same attempt delivered a measured photo host and a single interactive form receipt with no first-failure record.",
+          "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+        },
+        "gate_id": "M1",
+        "symptom_key": "direct_result_identity",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "e9ed9c3ba2175d907644": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Isolated real-mask replay at 1x, 60 submissions with missing first pass receipt.",
+            "hypothesis": "A lap may switch before its last visible stroke is issued on a slow display.",
+            "source_sha": "375519617b71f12b57a5264862f65ee350240e84"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The revised full-resolution perimeter produced ordered physical drawing samples on both laps during the real run and in measured replay. The actual draw checks still apply. This is a reachability check only.",
+          "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+        },
+        "gate_id": "M1",
+        "symptom_key": "orbit_receipt_sparse",
+        "task_id": "YUJIAN_V24_R8"
+      }
+    },
+    "schema_version": "1.0"
   }
 }

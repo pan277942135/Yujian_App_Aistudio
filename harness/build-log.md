@@ -1103,3 +1103,11 @@ Source `8e860b901f14f2ae53e83437222240e0c29d1608`, control plane `45b28850ff0389
 ## 2026-12-22T10:46:13+00:00 · YUJIAN_V24_R8
 
 Source `c845ad7366e4906a0d0933d623ce81e84878eb77`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. Delta3 JVM subsets passed. V3.2 source gate caught missing ink rim during review. Restored glyph edge fade under R13 and checked V3.2 gate with no verifier changes. Added guest normalized media integrity and fast-commit press protection. R14 default and disabled BuildConfig confirmed. Final SHA full host suite and GitHub checks pending. Huawei DEVICE_PENDING.
+
+## 2026-12-22T18:23:30+00:00 · YUJIAN_V24_R8 / R16.1 M1
+
+Product commit 175b440c5f9bb18c2c21096320588de654f8f890. A diagnostic gallery run isolated a false raster rejection at the smoothed control hull comparison. A fresh real offline scan reached a sealed two-lap draw, a matched original-photo result and a reversible water-scene face. Negative bitmap tests rejected altered inputs. Completion exceeded the visual budget and the ink, celebration and final transition still need work.
+The local debug candidate used the reviewed edits on 2fb3310c673d14abee0c7d7af920cce26ee2d2ac before commit.
+Host checks ran 929 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
+Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
+Next action is to measure saved-catch delivery and detail photo ownership. Keep the R13 regression path, R14 control and Release defaults separate from the R16.1 Debug target.
