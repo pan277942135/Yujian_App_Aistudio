@@ -1091,3 +1091,7 @@ Source `49ccd7ab9a913286cdec04135d6fa7e33606fbd1`, control plane `9bc0648fe294b2
 ## 2026-12-22T10:13:00+00:00 · YUJIAN_V24_R8
 
 Source `8aa09fd2c72c04b02432bca9bf7106dfd5a43908`, control plane `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`. R8 rounds 01-04 and P0-F01-06. Production unchanged since 49ccd7ab9a913286cdec04135d6fa7e33606fbd1. Main 0b4a3bd CI exposed a timezone-dependent test and missing historical design fixtures and scripts. Verified Shanghai and UTC day and year boundaries, 1069 local JVM tests, lint 0 errors / 69 warnings, Debug, AndroidTest x4, Release Kotlin, model and resource packaging. Normal Home 62 checks, W1 16 tests and three page contracts passed. Remote rerun pending. Huawei and all visual acceptance DEVICE_PENDING.
+
+## 2026-12-22T10:27:25+00:00 · YUJIAN_V24_R8
+
+Source `45b28850ff0389f729a2401f5b1d5eef5e661bc7`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. Fast-forward from 6200c45 to the single design ZIP on Main. All eight digests and reference Node samples match. No product changes in that increment. Apply P1 through P5 under R8. No runtime acceptance.
