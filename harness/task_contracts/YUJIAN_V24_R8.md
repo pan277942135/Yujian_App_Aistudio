@@ -8,3 +8,7 @@ Main authority at 6625a226119078d8b0cca0f5106808aeb6171bdd in pan277942135/Yujia
 4. Shared image to Home or detail A, return to the same record, layered detail flip and privacy.
 
 Keep model, identity, privacy and evidence protections. Require static checks, JVM tests, lint, Debug and AndroidTest assembly, resource integrity, Main admission and exact-head Android CI. Preserve historical failures. Follow the existing bounded recovery and state-only checkpoint protocol. Record unobserved runtime and Huawei visual acceptance separately as DEVICE_PENDING. No release authorization.
+
+## R8 framing addendum
+
+Main fe175bfc34b9361c5d64b3b50a386b5175a4f520 adds docs/design/Yujian_R8_Framing_P0.md and the framing reference (SHA256 b40b2e2bedbc7b18a452bde88b50d7184203eccf5a709ea28422528818e37903). Apply P0-F01–06 in the same task. Update R8-25 to distinguish safe and conservative projection, retaining the previous album projection only in isolated tests. Keep the original, locked transform, shared water clock and real 6200 ms reveal. Retain device-pending status for actual measurements.
