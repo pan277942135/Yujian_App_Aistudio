@@ -468,6 +468,14 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
+- id: YUJIAN_V24_R16_1_M4_RESUME
+  owner: Work
+  status: PAUSED_BY_USER
+  action: >-
+    Keep the M3 product baseline. Await explicit resumption after the local M4 blend
+    regression failed at 3320 ms. Read the handoff at
+    harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/rounds/R16_1_M4_Pause_Handoff.md
+    and verify the private 22-file snapshot before resuming. FULL_01 has not started.
 - id: YUJIAN_TAB3_FOUR_ROUND_CLOSURE_ROUND_02_REVIEW
   owner: ChatGPT
   status: COMPLETED_PASS

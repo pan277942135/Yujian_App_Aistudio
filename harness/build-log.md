@@ -1127,3 +1127,11 @@ The local debug candidate used the reviewed edits on 9832f9c3bf0ada8827bc35648df
 Host checks ran 939 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
 Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
 Next action is to exercise the measured reveal, two bursts and realm combinations. Continue reviewing the open camera entry timing and first visible motion on the development candidate.
+
+## 2026-12-22T23:41:30+00:00 · YUJIAN_V24_R8 / R16.1 paused after M4 local replay
+
+[Detailed handoff](reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/rounds/R16_1_M4_Pause_Handoff.md)
+
+- Product baseline 249c60b97cb401c0bed61568eacc1c5246c3e041 remains unchanged. Android CI and control-plane admission passed on 88a6d76f3797f7563521c5a6d14c126ccf688685 and the two earlier stage checkpoints.
+- M4 remains private uncommitted work. The recognition UI module passed 422 host tests. Two isolated real-mask replays returned final draw receipts. Motion gaps remain. The independent blend comparison failed at 3320 ms with maximum channel delta 7 against 6. The remaining three comparisons and all 65 window reads were not reached.
+- At the user's request development is paused. On explicit resumption, recover the checked local snapshot and investigate the failing blend before the remaining visual and real-entry checks. No full acceptance, recommended build or release. Huawei CMS-AL20 remains DEVICE_PENDING.
