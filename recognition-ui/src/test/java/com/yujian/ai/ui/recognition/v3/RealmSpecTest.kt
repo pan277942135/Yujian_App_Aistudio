@@ -127,6 +127,23 @@ class RealmSpecTest {
         assertTrue(runCatching {store.resolve("owner","ok","nonce","img")}.isFailure)
     }
 
+    @Test fun guestPhotosWithSamePathAndLengthCannotBorrowAnotherMask() {
+        val file=temp.newFile().apply {writeBytes(byteArrayOf(1,2,3))}
+        val archive=RealmArchive(temp.newFolder())
+        val key="guest:user"
+        val version=archive.mediaVersion(key,file.absolutePath).substringAfterLast("#")
+        archive.prepare(key,"c",identity,spec,byteArrayOf(6),version)
+        fun read()=archive.resolve(key,"catch","c",file.absolutePath)
+        file.writeBytes(byteArrayOf(3,2,1))
+        assertTrue(runCatching { read() }.isFailure)
+        file.writeBytes(byteArrayOf(1,2,3))
+        assertEquals(spec,read()?.spec)
+        file.writeBytes(byteArrayOf(3,2,1))
+        assertTrue(runCatching { read() }.isFailure)
+        assertTrue(file.delete())
+        assertTrue(runCatching { read() }.isFailure)
+    }
+
     @Test fun rejectMissingSourceEmptyMaskAndInvalidGeometry() {
         for (bad in listOf<()->RealmSpec>({ spec.copy(owner=identity.copy(sha="")) },
             { spec.copy(maskSha="") }, { spec.copy(centroid=Offset.Zero) }, { spec.copy(side=0) },

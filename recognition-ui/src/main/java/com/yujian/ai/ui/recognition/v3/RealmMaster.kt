@@ -135,10 +135,13 @@ class RealmMaster private constructor(
         c.restore()
     }
 
-    fun stage(context:Context,account:String,client:String,source:ScanOwner) {
+    fun stage(context:Context,account:String,client:String,source:ScanOwner,normalized:File) {
         val png=ByteArrayOutputStream()
         check(raw.compress(Bitmap.CompressFormat.PNG,100,png))
-        archive(context).prepare(account,client,source,spec,png.toByteArray())
+        val db=archive(context)
+        val version=if (account.startsWith("guest:")) db.mediaVersion(account,normalized.absolutePath)
+            .substringAfterLast("#") else ""
+        db.prepare(account,client,source,spec,png.toByteArray(),version)
     }
 
     companion object {

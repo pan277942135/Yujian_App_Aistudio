@@ -131,7 +131,6 @@ class SavedPhotoFlight(
         if(reduceMotion) progress.snapTo(1f) else progress.animateTo(1f,tween(320,easing=LinearEasing))
         mark("PHOTO_TRAJECTORY_END")
         targetDrawn.await()
-        withFrameNanos { }
         if (!receipt.ready(progress.value) || bitmap.isRecycled) return false
         mark("PHOTO_HANDOFF")
         android.util.Log.i("YujianR4Event","PHOTO_LANDED token=${key.token} home=${key.home}")

@@ -75,11 +75,12 @@ fun savePressScale(ms: Float): Float = 1f-.04f*kotlin.math.sin(Math.PI.toFloat()
 @Composable
 fun Modifier.savePress(accepted: Boolean): Modifier {
     val pulse = remember { Animatable(100f) }
+    val pressScope = rememberCoroutineScope()
     LaunchedEffect(accepted) {
-        if (accepted) {
+        if (accepted) pressScope.launch {
             pulse.snapTo(0f)
             pulse.animateTo(100f,tween(100,easing=androidx.compose.animation.core.LinearEasing))
-        } else pulse.snapTo(100f)
+        }
     }
     return graphicsLayer { scaleX = savePressScale(pulse.value); scaleY = scaleX }
 }

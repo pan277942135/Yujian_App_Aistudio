@@ -2715,7 +2715,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             runCatching {
                                                 require(master.spec.maskSha == frameForAttempt.verifiedMaskSha &&
                                                     master.spec.owner == identity)
-                                                master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity)
+                                                master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity,sourceFile)
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }
                                         val staged = prepareB()

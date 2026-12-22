@@ -503,7 +503,7 @@ internal fun FishScanRevealOverlay(
                     drawHeight = inkDrawH,
                     rScaledMs = frame.rScaledMs,
                     alpha = 1f,
-                    haloAlpha = 0f,
+                    haloAlpha = 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
                 )
                 if (issued && frame.rScaledMs >= 360f) {
                     completeInk = true

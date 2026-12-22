@@ -432,7 +432,7 @@ fun FishScanRevealScene(
                 break
             }
             if (wave == null || (RealmMaster.enabled && wave?.master == null)) {
-                activeCollector?.cancel("MISSING_CONTOUR_FIELD")
+                activeCollector?.cancel(if (wave == null) "MISSING_CONTOUR_FIELD" else "R14_PREPARATION_FAILED")
                 waiting = false
                 waitJob.cancel()
                 onFinished(result)

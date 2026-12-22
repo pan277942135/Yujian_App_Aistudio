@@ -12,6 +12,23 @@ class RealmArchive(private val root:File) {
     data class Entry(val owner:String,val id:String,val client:String,val imageVersion:String,
                      val spec:RealmSpec,val png:ByteArray)
     private fun digest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes)
+    // A guest media path can be reused. Bind its bytes as well as the path, before ID promotion.
+    internal fun mediaVersion(owner:String, image:String):String {
+        require(image.isNotBlank())
+        if (!owner.startsWith("guest:")) return image
+        val file = File(image.removePrefix("file://"))
+        require(file.isAbsolute && file.isFile && file.length()>0)
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { stream ->
+            val bytes = ByteArray(32768)
+            while (true) {
+                val n = stream.read(bytes)
+                if (n < 0) break
+                hash.update(bytes,0,n)
+            }
+        }
+        return image+"#"+hash.digest().joinToString("") { "%02x".format(it) }
+    }
     private fun path(account:String,key:String,staged:Boolean):File {
         require(account.isNotBlank() && key.isNotBlank())
         val id=digest((account.length.toString()+":"+account+key).toByteArray()).joinToString("") { "%02x".format(it) }
@@ -81,20 +98,21 @@ class RealmArchive(private val root:File) {
         }
     }
 
-    fun prepare(owner:String,client:String,source:ScanOwner,spec:RealmSpec,png:ByteArray) = synchronized(lock) {
+    fun prepare(owner:String,client:String,source:ScanOwner,spec:RealmSpec,png:ByteArray,preparedVersion:String="") = synchronized(lock) {
         require(spec.owner==source)
         val file=path(owner,client,true)
         val existing=read(file)
-        if (existing==null) write(file,Entry(owner,"",client,"",spec,png))
-        else require(existing.spec==spec && existing.client==client && existing.owner==owner)
+        if (existing==null) write(file,Entry(owner,"",client,preparedVersion,spec,png))
+        else require(existing.spec==spec && existing.imageVersion==preparedVersion && existing.client==client && existing.owner==owner)
     }
 
     fun resolve(owner:String,record:String,client:String?,image:String):Entry? = synchronized(lock) {
-        require(image.isNotBlank())
         val file=path(owner,record,false)
+        if (!file.isFile && (client.isNullOrBlank() || !path(owner,client,true).isFile)) return@synchronized null
+        val version=mediaVersion(owner,image)
         val existing=read(file)
         if (existing!=null) {
-            require(existing.owner==owner && existing.id==record && existing.imageVersion==image &&
+            require(existing.owner==owner && existing.id==record && existing.imageVersion==version &&
                 (client.isNullOrBlank() || existing.client==client))
             return@synchronized existing
         }
@@ -102,9 +120,10 @@ class RealmArchive(private val root:File) {
         val staged=path(owner,client,true)
         val data=read(staged) ?: return@synchronized null
         require(data.owner==owner && data.client==client && data.id.isEmpty())
-        write(file,data.copy(id=record,imageVersion=image))
+        require(data.imageVersion.isEmpty() || data.imageVersion==version.substringAfterLast("#"))
+        write(file,data.copy(id=record,imageVersion=version))
         val result=checkNotNull(read(file))
-        require(result.spec==data.spec && result.id==record && result.imageVersion==image)
+        require(result.spec==data.spec && result.id==record && result.imageVersion==version)
         staged.delete()
         result
     }

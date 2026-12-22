@@ -436,11 +436,20 @@ internal fun DrawScope.drawInkName(
     val left = centerX - drawWidth * 0.5f
     val top = centerY - drawHeight * 0.5f
     val dst = RectF(left, top, left + drawWidth, top + drawHeight)
-    if (haloAlpha > 0.01f) {
-        val point = Offset(centerX,centerY)
-        scale(1.1f,.54f,point) {
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.34f*alpha*haloAlpha),Color.Transparent),
-                point,drawWidth*.62f),drawWidth*.62f,point)
+    if (haloAlpha > 0f && !inkAsset.inkBitmap.isRecycled) {
+        // The ink edge follows the same glyph alpha and the receding R13 glow, without an oval plate.
+        val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.WHITE,
+                android.graphics.PorterDuff.Mode.SRC_IN)
+            this.alpha = (255f * alpha * haloAlpha * .45f).toInt().coerceIn(0,255)
+        }
+        val radius = drawHeight * .012f
+        val rim = RectF()
+        for (side in 0..3) {
+            rim.set(dst)
+            rim.offset(when (side) { 0 -> radius; 1 -> -radius; else -> 0f },
+                       when (side) { 2 -> radius; 3 -> -radius; else -> 0f })
+            drawContext.canvas.nativeCanvas.drawBitmap(inkAsset.inkBitmap,null,rim,pen)
         }
     }
     return InkRevealShader.draw(drawContext.canvas.nativeCanvas, inkAsset, dst, rScaledMs, alpha)
