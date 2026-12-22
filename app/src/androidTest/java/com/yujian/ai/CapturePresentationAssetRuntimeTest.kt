@@ -17,6 +17,23 @@ class CapturePresentationAssetRuntimeTest {
         val bitmap = BitmapFactory.decodeResource(context.resources, YuJianCaptureButtonAssets.HOME_IDLE)
         requireNotNull(bitmap)
         assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
+        var left = bitmap.width
+        var right = -1
+        var top = bitmap.height
+        var bottom = -1
+        val row = IntArray(bitmap.width)
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row,0,row.size,0,y,row.size,1)
+            for (x in row.indices) if (Color.alpha(row[x]) > 128) {
+                left = minOf(left,x)
+                right = maxOf(right,x)
+                top = minOf(top,y)
+                bottom = maxOf(bottom,y)
+            }
+        }
+        val scale = YuJianCaptureButtonAssets.GlassTextureScale
+        assertEquals(238f/240, scale*(right-left+1)/bitmap.width, .02f)
+        assertEquals(238f/240, scale*(bottom-top+1)/bitmap.height, .02f)
         bitmap.recycle()
     }
 

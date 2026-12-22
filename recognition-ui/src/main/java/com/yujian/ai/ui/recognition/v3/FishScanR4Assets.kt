@@ -489,7 +489,8 @@ internal object SharedShutterAsset {
         val h = bmp.height
         val cx = w * 0.5f
         val cy = h * 0.5f
-        val maxR = min(w, h) * 0.48f
+        // Particle origins use the same texture-to-glass transform as the live shell.
+        val maxR = min(w, h) * .5f / YuJianCaptureButtonAssets.GlassTextureScale
         val iconPool = ArrayList<Triple<Float, Float, Int>>()
         val corePool = ArrayList<Triple<Float, Float, Int>>()
         val ringPool = ArrayList<Triple<Float, Float, Int>>()

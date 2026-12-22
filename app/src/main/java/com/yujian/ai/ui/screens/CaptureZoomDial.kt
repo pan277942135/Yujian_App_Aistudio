@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,12 +64,14 @@ internal fun CaptureZoomDial(
     onZoom: (Float) -> Unit,
     modifier: Modifier = Modifier,
     availableHeightDp: Float = 240f,
+    unit: Float = 1f,
 ) {
     var presetsVisible by remember { mutableStateOf(false) }
     val fontScale = LocalDensity.current.fontScale
     val dialHeight = (availableHeightDp - 48f - 8f - 24f * fontScale).coerceIn(8f, 64f).dp
     BackHandler(enabled = presetsVisible || expanded) { presetsVisible = false; onExpandedChange(false) }
-    val pillWidth = (80f + (LocalDensity.current.fontScale - 1f).coerceIn(0f, .5f) * 40f).dp
+    val pillWidth = maxOf(110f * unit, 80f * fontScale.coerceIn(1f, 1.5f)).dp
+    val pillHeight = maxOf(36f * unit, 24f * fontScale).coerceIn(30f, 48f).dp
     val ink = Color(0xFF19565B)
     val latestRatio = rememberUpdatedState(current)
     val latestZoom = rememberUpdatedState(onZoom)
@@ -141,11 +140,13 @@ internal fun CaptureZoomDial(
                     else -> presetsVisible = true
                 }
             }, contentAlignment = Alignment.Center) {
-            Row(Modifier.height(40.dp).background(Color.White.copy(alpha = .35f), RoundedCornerShape(20.dp))
-                .border(1.dp, Color.White.copy(alpha = .65f), RoundedCornerShape(20.dp)).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Default.ZoomIn, null, tint = ink, modifier = Modifier.size(18.dp))
-                Text(String.format(Locale.US, "%.1fx", current), color = ink, fontSize = 16.sp, maxLines = 1)
+            Box(
+                Modifier.width(pillWidth).height(pillHeight)
+                    .background(Color(0x66082E3C), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = .6f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(String.format(Locale.US, "%.1fx", current), color = Color.White, fontSize = 16.sp, maxLines = 1)
             }
         }
     }

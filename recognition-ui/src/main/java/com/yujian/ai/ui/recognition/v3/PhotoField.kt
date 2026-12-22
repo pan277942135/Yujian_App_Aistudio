@@ -18,53 +18,175 @@ internal class EdgeField(pixels: IntArray, val width: Int, val height: Int) {
     private val sum = Array(3) { IntArray(stride*(height+1)) }
     init {
         require(width*height == pixels.size && width > 0 && height > 0)
+        val (b, g, r) = sum
         for (y in 0 until height) {
-            val row = IntArray(3)
+            var blue = 0
+            var green = 0
+            var red = 0
+            var i = (y+1)*stride + 1
             for (x in 0 until width) {
-                val color = pixels[y*width+x]
-                val i = (y+1)*stride+x+1
-                for (c in 0..2) {
-                    row[c] += color ushr (8*c) and 255
-                    sum[c][i] = sum[c][i-stride]+row[c]
-                }
+                val pixel = pixels[y*width+x]
+                blue += pixel and 255
+                green += pixel ushr 8 and 255
+                red += pixel ushr 16 and 255
+                b[i] = b[i-stride] + blue
+                g[i] = g[i-stride] + green
+                r[i] = r[i-stride] + red
+                i++
             }
         }
     }
 
-    private fun average(c: Int,x: Int,y: Int,rx: Int,ry: Int): Float {
-        val left = max(0,x-rx)
-        val right = min(width,x+rx+1)
-        val top = max(0,y-ry)
-        val bottom = min(height,y+ry+1)
-        val s = sum[c]
-        return (s[bottom*stride+right] - s[bottom*stride+left] - s[top*stride+right] +
-            s[top*stride+left]).toFloat()/((right-left)*(bottom-top))
+    // A straight edge has exactly the same falloff and blur radii along its entire
+    // length. Reuse these for the row or column. Only the four corners need hypot.
+    private class Kernel {
+        var rx = 0
+        var ry = 0
+        var detail = 1f
+        var glow = 1f
     }
 
-    fun sample(stage: ScanProjection,x: Float,y: Float): Int {
+    private fun kernel(stage: PhotoPlane, d: Float, above: Boolean, out: Kernel): Kernel {
         val box = stage.photo
-        val px = x.coerceIn(box.left,box.right)
-        val py = y.coerceIn(box.top,box.bottom)
-        val d = hypot(x-px,y-py)/stage.unit
-        if (d == 0f && minOf(px-box.left,box.right-px,py-box.top,box.bottom-py) > 3*stage.unit) return 0
-        if (y >= stage.fadeEnd) return 0
-        val sx = ((px-box.left)/box.width*width).toInt().coerceIn(0,width-1)
-        val sy = ((py-box.top)/box.height*height).toInt().coerceIn(0,height-1)
-        val rx = (min(205f,d*.84f)*width*stage.unit/box.width).roundToInt()
-        val ry = (min(121f,d*.55f)*height*stage.unit/box.height).roundToInt()
+        out.rx = (min(205f,d*.84f)*width*stage.unit/box.width).roundToInt()
+        out.ry = (min(121f,d*.55f)*height*stage.unit/box.height).roundToInt()
         val wide = box.height < stage.viewport.height*410/935
         fun ease(length: Float): Float {
             val t = (d/length).coerceIn(0f,1f)
             return t*t*(3-2*t)
         }
-        val detail = 1 - ease(if (wide) 104f else 156f)*(if (y < box.top) .78f else .87f)
-        val glow = 1 - ease(if (wide) 50f else 45f)*(if (wide) .28f else .16f)
-        var color = (255*stage.opacity(y)*detail*glow).roundToInt() shl 24
+        out.detail = 1 - ease(if (wide) 104f else 156f)*(if (above) .78f else .87f)
+        out.glow = 1 - ease(if (wide) 50f else 45f)*(if (wide) .28f else .16f)
+        return out
+    }
+
+    private fun blend(x: Int, y: Int, k: Kernel, alpha: Float): Int {
+        val rx = k.rx
+        val ry = k.ry
+        val l = max(0,x-rx)
+        val r = min(width,x+rx+1)
+        val t = max(0,y-ry)
+        val b = min(height,y+ry+1)
+        val l2 = max(0,x-rx*3/5)
+        val r2 = min(width,x+rx*3/5+1)
+        val t2 = max(0,y-ry*3/5)
+        val b2 = min(height,y+ry*3/5+1)
+        val n = ((r-l)*(b-t)).toFloat()
+        val n2 = ((r2-l2)*(b2-t2)).toFloat()
+        val top = t*stride
+        val bottom = b*stride
+        val top2 = t2*stride
+        val bottom2 = b2*stride
+        var color = (alpha*k.detail*k.glow).roundToInt() shl 24
         for (c in 0..2) {
-            val value = average(c,sx,sy,rx,ry)*.54f + average(c,sx,sy,rx*3/5,ry*3/5)*.46f
+            val s = sum[c]
+            val a = s[bottom+r] - s[bottom+l] - s[top+r] + s[top+l]
+            val fine = s[bottom2+r2] - s[bottom2+l2] - s[top2+r2] + s[top2+l2]
+            val value = a/n*.54f + fine/n2*.46f
             color = color or (value.roundToInt().coerceIn(0,255) shl (8*c))
         }
         return color
+    }
+
+    private fun index(p: Float, start: Float, size: Float, count: Int) =
+        ((p-start)/size*count).toInt().coerceIn(0,count-1)
+
+    fun sample(stage: ScanProjection, x: Float, y: Float): Int {
+        val box = stage.photo
+        val margin = 3*stage.unit
+        if (y >= stage.fadeEnd || (min(x-box.left,box.right-x) > margin &&
+                min(y-box.top,box.bottom-y) > margin)) return 0
+        val px = x.coerceIn(box.left,box.right)
+        val py = y.coerceIn(box.top,box.bottom)
+        return blend(index(px,box.left,box.width,width), index(py,box.top,box.height,height),
+            kernel(stage.plane,hypot(x-px,y-py)/stage.unit,y < box.top,Kernel()),255*stage.opacity(y))
+    }
+
+    fun raster(stage: PhotoPlane, w: Int, h: Int): IntArray {
+        val colors = IntArray(w*h)
+        val box = stage.photo
+        val unit = stage.unit
+        val v = stage.viewport
+        val margin = 3*unit
+        val sourceX = IntArray(w)
+        val dx = FloatArray(w)
+        var skipStart = w
+        var skipEnd = w
+        val columns = Array(w) { i ->
+            val x = (i+.5f)*v.width/w
+            val px = x.coerceIn(box.left,box.right)
+            if (min(x-box.left,box.right-x) > margin) {
+                if (skipStart == w) skipStart = i
+                skipEnd = i+1
+            }
+            sourceX[i] = index(px,box.left,box.width,width)
+            dx[i] = x-px
+            kernel(stage,abs(dx[i])/unit,false,Kernel())
+        }
+        val row = Kernel()
+        val corner = Kernel()
+        for (j in 0 until h) {
+            val y = (j+.5f)*v.height/h
+            if (y >= stage.fadeEnd) break
+            val py = y.coerceIn(box.top,box.bottom)
+            val sourceY = index(py,box.top,box.height,height)
+            val dy = y-py
+            val alpha = 255*stage.opacity(y)
+            val above = y < box.top
+            val skip = if (min(y-box.top,box.bottom-y) > margin) skipStart else w
+            kernel(stage,abs(dy)/unit,above,row)
+            var i = 0
+            while (i < w) {
+                if (i == skip) {
+                    i = skipEnd
+                    continue
+                }
+                val k = when {
+                    dy == 0f -> columns[i]
+                    dx[i] == 0f -> row
+                    else -> kernel(stage,hypot(dx[i],dy)/unit,above,corner)
+                }
+                colors[j*w+i] = blend(sourceX[i],sourceY,k,alpha)
+                i++
+            }
+        }
+        return colors
+    }
+}
+
+/**
+ * Temporary edge pixels for one exact, unmodified, upright bitmap.
+ * The early border is never eligible for the scene, inference or a draw receipt.
+ */
+internal class GalleryBorder private constructor(
+    val source: Bitmap, val plane: PhotoPlane, val edges: Bitmap,
+    private val generation: Int, private val early: Boolean,
+) {
+    fun matches(bitmap: Bitmap, layout: PhotoPlane): Boolean =
+        !early && source === bitmap && !source.isRecycled &&
+            generation == source.generationId && plane == layout
+
+    companion object {
+        fun make(bitmap: Bitmap, stage: PhotoPlane, early: Boolean = false): GalleryBorder {
+            val id = bitmap.generationId
+            // Only provisional, out-of-photo fill uses a small texture. Both
+            // draws use the full canonical photograph and identical transforms.
+            val limit = if (early) 224f else 896f
+            val v = stage.viewport
+            val ratio = min(1f, limit/max(v.width,v.height))
+            val w = (v.width*ratio).roundToInt().coerceAtLeast(1)
+            val h = (v.height*ratio).roundToInt().coerceAtLeast(1)
+            val sw = (stage.photo.width*ratio).roundToInt().coerceIn(1,w)
+            val sh = (stage.photo.height*ratio).roundToInt().coerceIn(1,h)
+            val small = Bitmap.createScaledBitmap(bitmap,sw,sh,true)
+            val pixels = IntArray(sw*sh)
+            small.getPixels(pixels,0,sw,0,0,sw,sh)
+            if (small !== bitmap) small.recycle()
+            val colors = EdgeField(pixels,sw,sh).raster(stage,w,h)
+            val edges = Bitmap.createBitmap(colors,w,h,Bitmap.Config.ARGB_8888)
+            check(id == bitmap.generationId)
+            return GalleryBorder(bitmap,stage,edges,id,early)
+        }
     }
 }
 
@@ -101,25 +223,12 @@ internal class ScanPlate private constructor(
     }
 
     companion object {
-        fun prepare(stage: ScanProjection, bitmap: Bitmap): ScanPlate {
+        fun prepare(stage: ScanProjection, bitmap: Bitmap, ready: GalleryBorder? = null): ScanPlate {
             val v = stage.viewport
-            val ratio = min(1f, 896f/max(v.width,v.height))
-            val w = (v.width*ratio).roundToInt().coerceAtLeast(1)
-            val h = (v.height*ratio).roundToInt().coerceAtLeast(1)
-            val sw = (stage.photo.width*ratio).roundToInt().coerceIn(1,w)
-            val sh = (stage.photo.height*ratio).roundToInt().coerceIn(1,h)
-            val small = Bitmap.createScaledBitmap(bitmap,sw,sh,true)
-            val pixels = IntArray(sw*sh)
-            small.getPixels(pixels,0,sw,0,0,sw,sh)
-            if (small !== bitmap) small.recycle()
-            val field = EdgeField(pixels,sw,sh)
-            val colors = IntArray(w*h)
-            for (y in 0 until h) {
-                val py = (y+.5f)*v.height/h
-                if (py > stage.fadeEnd) break
-                for (x in 0 until w) colors[y*w+x] = field.sample(stage,(x+.5f)*v.width/w,py)
-            }
-            val edges = Bitmap.createBitmap(colors,w,h,Bitmap.Config.ARGB_8888)
+            val edges = ready?.takeIf { it.matches(bitmap,stage.plane) }?.edges
+                ?: GalleryBorder.make(bitmap,stage.plane).edges
+            val w = edges.width
+            val h = edges.height
             val surface = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             val plate = ScanPlate(stage,edges,surface)
             val canvas = Canvas(surface)

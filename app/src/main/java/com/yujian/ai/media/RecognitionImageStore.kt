@@ -18,12 +18,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
 object RecognitionImageStore {
+    // One pair of clocks per import step. Exclude URIs, hashes, EXIF contents and file names.
+    private inline fun <T> measureImport(step: String, block: () -> T): T {
+        if (!com.yujian.ai.BuildConfig.DEBUG) return block()
+        val elapsed = android.os.SystemClock.uptimeMillis()
+        val cpu = android.os.SystemClock.currentThreadTimeMillis()
+        android.os.Trace.beginSection("YJ.$step")
+        return try {
+            block()
+        } finally {
+            android.os.Trace.endSection()
+            val end = android.os.SystemClock.uptimeMillis()
+            android.util.Log.d("YJImport", "stage=$step start=$elapsed end=$end " +
+                "duration=${end - elapsed} cpu=${android.os.SystemClock.currentThreadTimeMillis() - cpu}")
+        }
+    }
+
     data class CameraTarget(val file: File, val uri: Uri)
 
     data class CameraNormalizationResult(
@@ -43,18 +60,26 @@ object RecognitionImageStore {
         return CameraTarget(file, uri)
     }
 
-    suspend fun normalize(context: Context, uri: Uri, source: String): SelectedImage = withContext(Dispatchers.IO) {
+    suspend fun normalize(
+        context: Context, uri: Uri, source: String,
+        onUpright: ((Bitmap) -> Unit)? = null,
+    ): SelectedImage = withContext(Dispatchers.IO) {
         // Copy the provider URI into app-private cache once. This avoids relying on
         // the photo provider granting multiple readable streams and also makes
         // Google Photos / cloud-backed content URIs behave like local files.
         val tempDir = File(context.cacheDir, "gallery_imports").apply { mkdirs() }
         val tempFile = File(tempDir, "import_${UUID.randomUUID()}.img")
         try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                tempFile.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("无法读取照片")
-            require(tempFile.length() > 0L) { "照片内容为空，请重新选择" }
-            normalizeLocalFile(context, tempFile, source, "照片格式不受支持")
+            val digest = MessageDigest.getInstance("SHA-256")
+            val count = measureImport("gallery.copyAndHash") {
+                val stream = context.contentResolver.openInputStream(uri) ?: error("无法读取照片")
+                DigestInputStream(stream, digest).use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                }
+            }
+            require(count > 0L && tempFile.length() == count) { "照片内容为空，请重新选择" }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            normalizeLocalFile(context, tempFile, source, "照片格式不受支持", sha, onUpright)
         } finally {
             tempFile.delete()
         }
@@ -89,7 +114,7 @@ object RecognitionImageStore {
             }
             val expectedSha256 = sourceDigest.digest().joinToString("") { "%02x".format(it) }
             require(sha256(tempFile) == expectedSha256) { "测试照片源文件校验失败" }
-            normalizeLocalFile(storageContext, tempFile, source, "测试照片格式不受支持").also { selected ->
+            normalizeLocalFile(storageContext, tempFile, source, "测试照片格式不受支持", expectedSha256).also { selected ->
                 require(selected.photoIdentity?.sourceBytesSha256 == expectedSha256) { "测试照片身份校验失败" }
             }
         } finally {
@@ -107,23 +132,23 @@ object RecognitionImageStore {
         captureTimestampEpochMs: Long? = null,
     ): CameraNormalizationResult = withContext(Dispatchers.IO) {
         require(file.exists() && file.length() > 0L) { "没有读取到拍照内容，请重新拍摄" }
-        val sourceBytesSha256 = sha256(file)
+        val sourceBytesSha256 = measureImport("source.hash") { sha256(file) }
 
-        val exif = runCatching { ExifInterface(file) }.getOrNull()
+        val exif = measureImport("source.exif") { runCatching { ExifInterface(file) }.getOrNull() }
         val rawOrientation = exif?.getAttribute(ExifInterface.TAG_ORIENTATION)
         val rotation = exif?.rotationDegrees ?: 0
         val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             ?.takeIf { it in ExifInterface.ORIENTATION_NORMAL..ExifInterface.ORIENTATION_ROTATE_270 }
             ?: ExifInterface.ORIENTATION_NORMAL
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        measureImport("source.bounds") { BitmapFactory.decodeFile(file.absolutePath, bounds) }
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "拍照文件无法解析，请重新拍摄" }
 
         var sample = 1
         val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
         while (maxDimension / sample > 2048) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
+        val decoded = measureImport("source.decode") { BitmapFactory.decodeFile(file.absolutePath, options) }
             ?: error("拍照文件无法解析，请重新拍摄")
         val importedAt = System.currentTimeMillis()
         val exifCaptureTime = captureTimeFromExif(exif, importedAt)
@@ -149,9 +174,10 @@ object RecognitionImageStore {
         file: File,
         source: String,
         invalidMessage: String,
+        sourceBytesSha256: String,
+        onUpright: ((Bitmap) -> Unit)? = null,
     ): SelectedImage {
-        val sourceBytesSha256 = sha256(file)
-        val exif = runCatching { ExifInterface(file) }.getOrNull()
+        val exif = measureImport("source.exif") { runCatching { ExifInterface(file) }.getOrNull() }
         val rawOrientation = exif?.getAttribute(ExifInterface.TAG_ORIENTATION)
         val rotation = exif?.rotationDegrees ?: 0
         val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
@@ -161,14 +187,14 @@ object RecognitionImageStore {
         // BitmapFactory intentionally returns null when inJustDecodeBounds=true;
         // valid decoding is determined from outWidth/outHeight instead.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        measureImport("source.bounds") { BitmapFactory.decodeFile(file.absolutePath, bounds) }
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { invalidMessage }
 
         var sample = 1
         val maxDimension = maxOf(bounds.outWidth, bounds.outHeight)
         while (maxDimension / sample > 2048) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
+        val decoded = measureImport("source.decode") { BitmapFactory.decodeFile(file.absolutePath, options) }
             ?: error(invalidMessage)
         val captureTime = captureTimeFromExif(exif, System.currentTimeMillis())
         return persistNormalized(
@@ -177,6 +203,7 @@ object RecognitionImageStore {
             captureTimestampEpochMs = captureTime.first,
             captureTimestampSource = captureTime.second,
             rawExifOrientation = rawOrientation,
+            onUpright = onUpright,
         )
     }
 
@@ -190,25 +217,33 @@ object RecognitionImageStore {
         captureTimestampEpochMs: Long,
         captureTimestampSource: String,
         rawExifOrientation: String? = null,
+        onUpright: ((Bitmap) -> Unit)? = null,
     ): SelectedImage {
         // Normalize all eight EXIF orientations, including mirrors, before any
         // detector, segmenter, crop or UI consumes this canonical bitmap.
-        val oriented = applyExifOrientation(decoded, orientation)
+        val oriented = measureImport("image.orientation") { applyExifOrientation(decoded, orientation) }
 
         // CameraX already encodes its ViewPort crop in the saved JPEG. Preserve all
         // upright pixels for inference and the archive. Preview alignment is display-only.
         var visible = oriented
-        val canonicalBitmap = toCanonicalSrgbArgb8888(visible)
+        val canonicalBitmap = measureImport("image.srgb") { toCanonicalSrgbArgb8888(visible) }
         if (canonicalBitmap !== visible && !visible.isRecycled) visible.recycle()
         visible = canonicalBitmap
-        val canonicalPixelSha256 = CanonicalPhotoPixelsV1.sha256(visible.width, visible.height) { rowIndex, row ->
-            visible.getPixels(row, 0, visible.width, 0, rowIndex, visible.width, 1)
+        // Read-only from here. The observer may prepare display pixels, but the
+        // SelectedImage is not available until the digest and write succeed.
+        onUpright?.invoke(visible)
+        val canonicalPixelSha256 = measureImport("image.pixels") {
+            CanonicalPhotoPixelsV1.sha256(visible.width, visible.height) { rowIndex, row ->
+                visible.getPixels(row, 0, visible.width, 0, rowIndex, visible.width, 1)
+            }
         }
 
         val dir = File(context.filesDir, "recognition_inputs").apply { mkdirs() }
         val normalized = File(dir, "input_${UUID.randomUUID()}.jpg")
-        normalized.outputStream().use { output ->
-            check(visible.compress(Bitmap.CompressFormat.JPEG, 92, output)) { "无法保存识别照片" }
+        measureImport("image.encode") {
+            normalized.outputStream().use { output ->
+                check(visible.compress(Bitmap.CompressFormat.JPEG, 92, output)) { "无法保存识别照片" }
+            }
         }
         check(normalized.exists() && normalized.length() > 0L) { "无法保存识别照片" }
         val imageId = "yj_img_${UUID.randomUUID()}"

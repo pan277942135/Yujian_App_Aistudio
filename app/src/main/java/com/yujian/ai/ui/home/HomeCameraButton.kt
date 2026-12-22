@@ -14,14 +14,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.camera.lifecycle.ProcessCameraProvider
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.requiredSize
@@ -72,12 +68,6 @@ internal fun HomeCameraButton(
     val scope = rememberCoroutineScope()
     val activationJob = remember { arrayOfNulls<Job>(1) }
     val transitionActive = CaptureNavigationTransition.active.value
-    var clickElapsedMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(transitionActive) {
-        while (transitionActive) {
-            withFrameNanos { clickElapsedMs = CaptureNavigationTransition.elapsedMs() }
-        }
-    }
     val context = LocalContext.current
     val view = LocalView.current
     val resolvedSize = visualSize ?: CaptureVisualTokens.ButtonDiameterDp.dp
@@ -107,7 +97,9 @@ internal fun HomeCameraButton(
         CaptureNavigationTransition.begin()
         prewarmProvider()
         activationJob[0] = scope.launch {
-            delay(CaptureNavigationTransition.HeroExpandMs)
+            // The shared shutter owns the full 540 ms curve. Prepare CameraX
+            // after the activation frame, while the home layer is still visible.
+            withFrameNanos { }
             CaptureNavigationTransition.entering.value = true
             CaptureNavigationTransition.log("CAMERA_ENTERING")
             onClick()
@@ -151,7 +143,7 @@ internal fun HomeCameraButton(
             CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
         },
         enabled = enabled,
-        motionEnabled = active,
+        motionEnabled = active && !transitionActive,
         rasterAssets = rasterAssets,
         rasterMotion = YuJianCaptureButtonRasterMotion(
             breathScale = cameraBreathScale(sceneTime + CAMERA_BREATH_PHASE_OFFSET_SECONDS),
@@ -167,6 +159,5 @@ internal fun HomeCameraButton(
         frozenVisual = true,
         frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
         onCaptureHaptic = { if (!transitionActive) captureClickHaptic(context, view) },
-        clickElapsedMs = if (transitionActive) clickElapsedMs else null,
     )
 }

@@ -103,6 +103,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -172,7 +173,9 @@ private fun logCapture(requestId: String, event: String, fields: String = "") {
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
 @Composable
-fun IdentifyScreen(
+internal fun IdentifyScreen(
+    cameraBindings: CameraBindingSlot,
+    currentEntry: Boolean,
     image: SelectedImage?,
     autoOpenGallery: Boolean = false,
     captureResetToken: Int = 0,
@@ -222,20 +225,27 @@ fun IdentifyScreen(
     var maxZoomRatio by remember { mutableStateOf(1f) }
     var zoomDialExpanded by remember { mutableStateOf(false) }
     var shutterClickElapsed by remember { mutableStateOf<Long?>(null) }
-    var hintHeightPx by remember { mutableStateOf(0f) }
     var headerBottomPx by remember { mutableStateOf(0f) }
     var exiting by remember(captureResetToken) { mutableStateOf(false) }
     val captureHandoffActive = CaptureNavigationTransition.active.value && !autoOpenGallery
     var captureTarget by remember { mutableStateOf(Offset.Unspecified) }
     var shutterDiameterPx by remember { mutableStateOf(0f) }
-    var captureRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    // NavHost fills the root. Use its window origin on the first composition
+    // too, before onGloballyPositioned reports the exact local coordinates.
+    var captureRootOrigin by remember(view) {
+        val origin = IntArray(2)
+        view.getLocationInWindow(origin)
+        mutableStateOf(Offset(origin[0].toFloat(),origin[1].toFloat()))
+    }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     val currentView by androidx.compose.runtime.rememberUpdatedState(
         scanViewport(rootSize.width.coerceAtLeast(1).toFloat(),rootSize.height.coerceAtLeast(1).toFloat()))
+    var earlyPhoto by remember(captureResetToken) {
+        mutableStateOf<com.yujian.ai.ui.recognition.v3.GalleryPreview?>(null)
+    }
     var still by remember(captureResetToken) { mutableStateOf<PreparedStill?>(null) }
     var initialPhoto by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var capturedPreview by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var captureRootPositionReady by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         CaptureNavigationTransition.log("CAMERA_PREPARING", "camera_entry_ms=${android.os.SystemClock.uptimeMillis()}")
         onDispose { if (!CaptureNavigationTransition.reversing) CaptureNavigationTransition.finish() }
@@ -290,7 +300,7 @@ fun IdentifyScreen(
     }.getOrDefault(false)
 
     fun cameraCanCapture(): Boolean =
-        hasCameraPermission && cameraBound && previewStreaming && imageCaptureInstanceReady()
+        currentEntry && hasCameraPermission && cameraBound && previewStreaming && imageCaptureInstanceReady()
 
     fun syncCaptureState() {
         if (captureState == RecognitionCameraCaptureState.CAPTURING ||
@@ -321,17 +331,32 @@ fun IdentifyScreen(
         }
     }
 
-    DisposableEffect(cameraController, lifecycleOwner, hasCameraPermission, cameraRetry) {
-        var disposed = false
+    // A permission may be granted in Settings while this destination is stopped.
+    DisposableEffect(lifecycleOwner, currentEntry) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (currentEntry && event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (granted && !hasCameraPermission && error == CameraPermissionHint) error = null
+                hasCameraPermission = granted
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val cameraActive = currentEntry && hasCameraPermission
+    DisposableEffect(cameraController, lifecycleOwner, cameraActive, cameraRetry) {
+        val binding = cameraBindings.claim(cameraActive) { cameraController.unbind() }
         cameraBound = false
         imageCaptureReady = false
         previewStreaming = false
         captureState = RecognitionCameraCaptureState.INITIALIZING
-        if (hasCameraPermission) {
+        if (binding != null) {
             val initializationFuture = cameraController.getInitializationFuture()
             initializationFuture.addListener(
                 {
-                    if (disposed) return@addListener
+                    if (!binding.active) return@addListener
                     val initialized = runCatching {
                         initializationFuture.get()
                         CaptureNavigationTransition.log("PROVIDER_READY", "camera_provider_ready_ms=${android.os.SystemClock.uptimeMillis()}")
@@ -383,7 +408,6 @@ fun IdentifyScreen(
                 }
         }
         onDispose {
-            disposed = true
             logCapture(
                 activeCaptureRequestId ?: "camera-controller",
                 "camera_controller_dispose",
@@ -392,7 +416,7 @@ fun IdentifyScreen(
                     "active_capture_request_id=${diagnosticValue(activeCaptureRequestId)} " +
                     "teardown_during_capture=${captureState == RecognitionCameraCaptureState.CAPTURING && activeCaptureRequestId != null}",
             )
-            cameraController.unbind()
+            binding?.close()
         }
     }
 
@@ -452,18 +476,30 @@ fun IdentifyScreen(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         galleryAutoOpenPending = false
+        earlyPhoto = null
         if (uri == null) {
             GalleryLight.abandon()
             galleryBusy = false
             return@rememberLauncherForActivityResult
         }
         GalleryLight.returned(lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+        if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d(
+            "YJImport", "stage=callback at=${android.os.SystemClock.uptimeMillis()}",
+        )
         galleryBusy = true
         scope.launch {
             error = null
             runCatching {
-                val result = RecognitionImageStore.normalize(context, uri, "gallery")
-                still = GalleryLight.prepare(result,currentView)
+                val (result, ready) = GalleryLight.importGallery(
+                    viewport = { currentView },
+                    display = { earlyPhoto = it },
+                ) { onUpright ->
+                    RecognitionImageStore.normalize(context, uri, "gallery", onUpright)
+                }
+                still = ready
+                if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d(
+                    "YJImport", "stage=navigate at=${android.os.SystemClock.uptimeMillis()}",
+                )
                 result
             }.onSuccess { selected ->
                 // Commit the new normalized bitmap before navigation. The
@@ -473,8 +509,10 @@ fun IdentifyScreen(
                 handoffImage = selected
                 onImageReady(selected)
             }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
                 error = GalleryImageFailureHint
             }
+            earlyPhoto = null
             galleryBusy = false
         }
     }
@@ -788,20 +826,24 @@ fun IdentifyScreen(
         // never the last photo that was handed to Processing.
         handoffImage = null
         frozenPreview = null
+        earlyPhoto = null
         galleryBusy = false
         error = null
         galleryAutoOpenPending = autoOpenGallery
     }
 
-    LaunchedEffect(autoOpenGallery, captureResetToken) {
-        if (autoOpenGallery) openGallery()
-        else if (!hasCameraPermission && !permissionRequested) {
-            permissionRequested = true
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+    LaunchedEffect(autoOpenGallery, captureResetToken, currentEntry) {
+        if (!currentEntry) return@LaunchedEffect
+        if (autoOpenGallery) {
+            openGallery()
+        } else if (!hasCameraPermission && !permissionRequested) {
+            // Home already asked on the shutter press. After a denial leave
+            // the gallery available and wait for an explicit camera retry.
+            error = CameraPermissionHint
         }
     }
 
-    BackHandler(enabled = !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) { exitCamera() }
+    BackHandler(enabled = currentEntry && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) { exitCamera() }
     BackHandler(enabled = captureState == RecognitionCameraCaptureState.CAPTURING) {
         // Keep the bound CameraX surface alive until the request has a terminal result.
     }
@@ -809,7 +851,6 @@ fun IdentifyScreen(
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (exiting && !CaptureNavigationTransition.active.value) 0f else CaptureNavigationTransition.cameraAlpha() }.onGloballyPositioned {
         rootSize = it.size
         captureRootOrigin = it.boundsInWindow().topLeft
-        captureRootPositionReady = true
     }) {
         CaptureFrostedBackground(Modifier.fillMaxSize())
         val homeCenter = CaptureNavigationTransition.homeCenter
@@ -822,25 +863,23 @@ fun IdentifyScreen(
         val fontScale = cameraDensity.fontScale
         val panelContentHeight = if (maxHeight < 560.dp) 150.dp else 166.dp
         val defaultControlBottom = safeInsets.calculateBottomPadding() + (panelContentHeight - shutterDiameter) / 2f
-        val hasHomeAnchor = captureRootPositionReady && hasHomeCenter
+        val hasHomeAnchor = hasHomeCenter
         val anchoredControlBottom = if (hasHomeAnchor) {
             val localHomeCenterY = homeCenter.y - captureRootOrigin.y
             with(cameraDensity) { (maxHeight.toPx() - localHomeCenterY - shutterDiameter.toPx() / 2f).toDp() }
         } else defaultControlBottom
         val panelControlBottom = if (hasHomeAnchor && anchoredControlBottom > 0.dp) anchoredControlBottom else defaultControlBottom
-        val basePanelHeight = panelContentHeight + safeInsets.calculateBottomPadding()
         val unit = minOf(maxWidth.value / 420f, maxHeight.value / 935f)
         val panelHeight = maxOf(panelControlBottom + shutterDiameter + 8.dp, (215f * unit).dp)
         val cameraAreaHeight = maxHeight - panelHeight
         val headerGap = if (maxHeight < 640.dp) 4.dp else 15.dp
         val headerBottom = if (headerBottomPx > 0f) with(cameraDensity) { headerBottomPx.toDp() }
             else safeInsets.calculateTopPadding() + 8.dp + (48f * fontScale).dp + headerGap
-        val hintHeight = if (hintHeightPx > 0f) with(cameraDensity) { hintHeightPx.toDp() } else (18f * fontScale).dp
         val zoomBottomOffset = (53f * unit).dp
         val guideTop = maxOf((203f * unit).dp, headerBottom)
         val guideHeight = minOf((337f * unit).dp, cameraAreaHeight - zoomBottomOffset - 48.dp - guideTop).coerceAtLeast(1.dp)
-        val cameraInk = Color.White
-        val secondaryInk = Color.White
+        val panelInk = Color(0xFF064D53)
+        val cameraInk = if (hasCameraPermission) Color.White else panelInk
         val layoutDirection = LocalLayoutDirection.current
         val captureControlsPlacement = remember(maxWidth, safeInsets, layoutDirection) {
             RecognitionCameraControlsGeometry.resolve(
@@ -860,8 +899,8 @@ fun IdentifyScreen(
                     if (isCameraPhoto) initialPhoto else null,stillBlend)
             }
         } else if (galleryBusy) {
-            // Keep the shared frosted base visible while the new gallery image is normalized.
-        } else if (hasCameraPermission) {
+            earlyPhoto?.Draw(currentView)
+        } else if (cameraActive) {
             AndroidView(
                 factory = { context ->
                     PreviewView(context).apply {
@@ -904,13 +943,14 @@ fun IdentifyScreen(
                         painterResource(YuJianCaptureButtonAssets.HOME_IDLE),
                         contentDescription = null,
                         modifier = Modifier.size(shutterDiameter).graphicsLayer {
-                            scaleX = CaptureNavigationTransition.pressScale(shutterClickElapsed ?: 240L)
+                            scaleX = YuJianCaptureButtonAssets.GlassTextureScale *
+                                CaptureNavigationTransition.pressScale(shutterClickElapsed ?: 240L)
                             scaleY = scaleX
                         },
                     )
                     shutterClickElapsed?.let { elapsed ->
                         CaptureButtonOptics(
-                            visualSize = shutterDiameter,
+                            visualSize = shutterDiameter * YuJianCaptureButtonAssets.GlassTextureScale,
                             progress = CaptureVisualTokens.clickRippleProgress(elapsed),
                             click = true,
                             cameraReady = true,
@@ -922,8 +962,8 @@ fun IdentifyScreen(
         }
 
         if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
-            Box(Modifier.fillMaxWidth().height((185f * unit).dp)
-                .background(Brush.verticalGradient(listOf(Color(0x85002328), Color.Transparent))))
+            if (hasCameraPermission) Box(Modifier.fillMaxWidth().height((185f * unit).dp)
+                .background(Brush.verticalGradient(listOf(Color(0x8C002C3C), Color.Transparent))))
             IconButton(
                 onClick = ::exitCamera,
                 modifier = Modifier
@@ -933,7 +973,9 @@ fun IdentifyScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",
-                    tint = cameraInk,
+                    tint = panelInk,
+                    modifier = Modifier.size(32.dp).background(Color.White.copy(alpha = .65f), CircleShape)
+                        .padding(5.dp),
                 )
             }
             Column(
@@ -943,7 +985,7 @@ fun IdentifyScreen(
             ) {
                 Text("拍照识鱼", color = cameraInk, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height((47f * unit - 24f).coerceAtLeast(4f).dp))
-                Text("请将整条鱼放在取景框中央", color = secondaryInk, fontSize = 14.sp, lineHeight = 20.sp)
+                Text("请将整条鱼放在取景框中央", color = cameraInk, fontSize = 14.sp, lineHeight = 20.sp)
             }
             Canvas(Modifier.align(Alignment.TopCenter).offset(y = guideTop).fillMaxWidth(394f / 420f).height(guideHeight).testTag("capture-composition-guide")) {
                 val line = Path()
@@ -960,8 +1002,9 @@ fun IdentifyScreen(
                 drawPath(line, Color(0xFFD8B36A).copy(alpha = .13f), style = Stroke(10.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 drawPath(line, Color.White.copy(alpha = .95f), style = Stroke((4 * unit).dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
             }
-            CaptureZoomDial(
+            if (hasCameraPermission) CaptureZoomDial(
                 current = zoomRatio, minimum = minZoomRatio, maximum = maxZoomRatio,
+                unit = unit,
                 expanded = zoomDialExpanded,
                 availableHeightDp = (cameraAreaHeight - zoomBottomOffset - headerBottom - 8.dp).value,
                 onExpandedChange = { zoomDialExpanded = it },
@@ -975,13 +1018,25 @@ fun IdentifyScreen(
 
         if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !galleryAutoOpenPending) {
             if (!hasCameraPermission) {
-                Button(
-                    onClick = {
+                // Keep the explanation with its action above the camera controls.
+                // A fixed bottom offset intersects the larger empty-home shutter.
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = error ?: CameraPermissionHint,
+                        color = panelInk,
+                        textAlign = TextAlign.Center,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = {
                         permissionRequested = true
                         permissionLauncher.launch(Manifest.permission.CAMERA)
-                    },
-                    modifier = Modifier.align(Alignment.Center),
-                ) { Text("开启相机") }
+                    }) { Text("开启相机") }
+                }
             } else if (captureState == RecognitionCameraCaptureState.ERROR) {
                 Button(
                     onClick = {
@@ -993,7 +1048,7 @@ fun IdentifyScreen(
             }
         }
 
-        error?.takeIf { handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING }?.let {
+        error?.takeIf { hasCameraPermission && handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING }?.let {
             Text(
                 text = it,
                 color = Color.White,
@@ -1003,7 +1058,7 @@ fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && captureState != RecognitionCameraCaptureState.CAPTURING) {
+        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1025,11 +1080,11 @@ fun IdentifyScreen(
                         .background(Color.White.copy(alpha = .28f)), contentAlignment = Alignment.Center) {
                         albumThumbnail?.let { thumbnail ->
                             Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } ?: Icon(Icons.Default.Collections, null, tint = cameraInk, modifier = Modifier.size(24.dp))
+                        } ?: Icon(Icons.Default.Collections, null, tint = panelInk, modifier = Modifier.size(24.dp))
                     }
                     Text(
                         text = "相册",
-                        color = cameraInk,
+                        color = panelInk,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                     )
@@ -1058,12 +1113,12 @@ fun IdentifyScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(46.dp).clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = .48f), CircleShape)
-                        .background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
+                        .border(1.dp, Color.White.copy(alpha = .85f), CircleShape)
+                        .background(Color.White.copy(alpha = .28f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.FlashOn,
-                            contentDescription = null, tint = if (cameraController.cameraInfo?.hasFlashUnit() == true) { if (torchEnabled) Color(0xFFB68A3D) else cameraInk } else secondaryInk.copy(alpha = .4f), modifier = Modifier.size(22.dp))
+                            contentDescription = null, tint = if (cameraController.cameraInfo?.hasFlashUnit() == true) { if (torchEnabled) Color(0xFFB68A3D) else panelInk } else panelInk.copy(alpha = .55f), modifier = Modifier.size(22.dp))
                     }
-                    Text("闪光灯", color = cameraInk, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text("闪光灯", color = panelInk, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
         }

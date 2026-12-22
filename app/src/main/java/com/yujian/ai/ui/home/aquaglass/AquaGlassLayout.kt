@@ -599,13 +599,18 @@ internal fun AquaGlassLayout.homeComposition(fontScale: Float): AquaGlassLayout 
     val s = minOf(viewportWidthDp / 366f, viewportHeightDp / 810f)
     val x = (viewportWidthDp - 366f * s) / 2
     val y = (viewportHeightDp - 810f * s) / 2
-    if (fontScale > 1.15f || s < .86f || safeTopDp > y + 45*s ||
+    // Allow a taller status bar to use the space above the statistics. It must
+    // not change the optical shutter size or reflow the album on a normal phone.
+    val headerY = maxOf(45f, (safeTopDp - y) / s)
+    if (fontScale > 1.15f || s < .86f || headerY > 70f ||
         viewportHeightDp - safeBottomDp < y + 780*s) return copy(pagerStepDp = heroWidthDp * 288/270)
     fun box(l: Float, t: Float, w: Float, h: Float) =
         AquaGlassBox(x + l*s, y + t*s, x + (l+w)*s, y + (t+h)*s)
+    val headerScale = minOf(1f, (104f - headerY) / 44f)
     return copy(
-        brandWordmark = box(23f, 46f, 68f, 34f), brandStroke = box(21f, 76f, 74f, 13f),
-        avatar = box(304f, 45f, 39f, 39f),
+        brandWordmark = box(23f, headerY + headerScale, 68*headerScale, 34*headerScale),
+        brandStroke = box(23 - 2*headerScale, headerY + 31*headerScale, 74*headerScale, 13*headerScale),
+        avatar = box(343 - 39*headerScale, headerY, 39*headerScale, 39*headerScale),
         statCentersXDp = List(3) { x + (23 + (it + .5f)*320/3)*s },
         statNumberBaselineYDp = y + 132*s, statLabelBaselineYDp = y + 156*s,
         statDividerTopDp = y + 123*s, statDividerBottomDp = y + 141*s,

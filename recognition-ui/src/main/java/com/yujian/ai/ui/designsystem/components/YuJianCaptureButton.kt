@@ -51,6 +51,10 @@ private val RasterCaptureVisualSize = 64.dp
 
 /** Frozen idle art belongs to the capture control, not to an Orb renderer. */
 object YuJianCaptureButtonAssets {
+    // Alpha > 128 spans 320/384 of this frozen texture. The optical reference
+    // fills 238/240 of its slot. Preserve the touch target and layout diameter.
+    const val GlassTextureScale = (238f / 240f) * (384f / 320f)
+
     val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1
 }
 
@@ -119,6 +123,8 @@ fun YuJianCaptureButton(
     val visibleSweepAlpha = if (effectiveMotionEnabled) rasterMotion?.sweepAlpha ?: sweepAlpha else 0f
     val resolvedVisualSize = visualSize
         ?: if (rasterAssets != null) RasterCaptureVisualSize else CaptureVisualSize
+    val textureScale = if (frozenVisual && frozenVisualResource == YuJianCaptureButtonAssets.HOME_IDLE)
+        YuJianCaptureButtonAssets.GlassTextureScale else 1f
     val resolvedTouchTarget = touchTargetSize ?: YuJianSpacing.captureTouchTarget
     val idleProgress = if (frozenVisual && effectiveMotionEnabled && clickElapsedMs == null) {
         val idle = rememberYuJianInfiniteTransition(label = "CaptureIdleGlint")
@@ -166,7 +172,7 @@ fun YuJianCaptureButton(
                 .size(resolvedVisualSize)
                 .then(visualModifier)
                 .graphicsLayer {
-                    scaleX = if (frozenVisual) resolvedPressScale * captureIdleBreathScale(idleBreathProgress) else visualScale
+                    scaleX = if (frozenVisual) resolvedPressScale * captureIdleBreathScale(idleBreathProgress) * textureScale else visualScale
                     scaleY = if (frozenVisual) scaleX else visualScale
                     alpha = 1f // Visual integrity is independent of whether interaction is enabled.
                 }
@@ -229,7 +235,7 @@ fun YuJianCaptureButton(
         }
         if (frozenVisual && (effectiveMotionEnabled || clickCycle != null)) {
             CaptureButtonOptics(
-                visualSize = resolvedVisualSize,
+                visualSize = resolvedVisualSize * textureScale,
                 progress = clickCycle ?: idleProgress,
                 click = clickCycle != null,
                 cameraReady = cameraReady,

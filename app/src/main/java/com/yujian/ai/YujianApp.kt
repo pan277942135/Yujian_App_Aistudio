@@ -103,6 +103,7 @@ import com.yujian.ai.privacy.suppressAfterManualWithdrawal
 import com.yujian.ai.ui.screens.FishGuideHomeScreen
 import com.yujian.ai.ui.screens.FishSpeciesDetailScreen
 import com.yujian.ai.ui.screens.HomeScreen
+import com.yujian.ai.ui.screens.CameraBindingSlot
 import com.yujian.ai.ui.screens.IdentifyScreen
 import com.yujian.ai.ui.auth.LoginV2Screen
 import com.yujian.ai.ui.auth.RegisterV2Screen
@@ -955,6 +956,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var promptFrequency by remember { mutableStateOf(promptFrequencyStore.load()) }
     var correctionPromptVisible by remember { mutableStateOf(false) }
     val backStackEntry by nav.currentBackStackEntryAsState()
+    val cameraBindings = remember { CameraBindingSlot() }
     val currentRoute = backStackEntry?.destination?.route
     var pendingMediaCatchId by remember { mutableStateOf<String?>(null) }
     val memoryMediaPicker = rememberLauncherForActivityResult(
@@ -1096,10 +1098,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     fun handleIdentifyImageReady(selected: SelectedImage) {
         subjectAttemptRunner.cancel()
-        val prepared = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.owner?.takeIf {
-            it.image == selected.imageId && it.sha == selected.photoSha256 &&
-                it.version == (selected.photoIdentity?.photoContentVersion ?: 0L)
-        }
+        val prepared = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.preparedOwnerFor(
+            selected.imageId, selected.photoSha256, selected.photoIdentity?.photoContentVersion ?: 0L,
+        )
         val sid = prepared?.session ?: UUID.randomUUID().toString()
         val aid = prepared?.attempt ?: UUID.randomUUID().toString()
         if (!preparing.compareAndSet(null,aid)) return
@@ -2100,6 +2101,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     },
                 ) { entry ->
                     IdentifyScreen(
+                        cameraBindings = cameraBindings,
+                        currentEntry = backStackEntry === entry && nav.currentBackStackEntry === entry,
                         image = sessionImage,
                         autoOpenGallery = entry.arguments?.getBoolean("openGallery") == true,
                         captureResetToken = captureResetToken,
@@ -2117,13 +2120,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None },
                     popExitTransition = { ExitTransition.None },
-                ) {
+                ) { recognitionEntry ->
                     val activeSessionId = recognitionSessionId
                     val attemptId = activeRecognitionAttemptId
                     val selectedImage = sessionImage
                     if (!isRecognizingRouteReady(activeSessionId, attemptId, selectedImage != null)) {
                         LaunchedEffect(currentRoute, activeSessionId) {
-                            if (currentRoute == "recognizing") {
+                            if (currentRoute == "recognizing" &&
+                                canRecoverRecognitionEntry(recognitionEntry, nav.currentBackStackEntry)
+                            ) {
                                 Log.w(
                                     "RecognitionProcessingScene",
                                     "RECOGNIZING_ROUTE_MISSING_ATTEMPT session=${activeSessionId.orEmpty()} " +
@@ -2386,10 +2391,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None },
                     popExitTransition = { ExitTransition.None },
-                ) {
+                ) { issueEntry ->
                     val current = productionResult
                     if (current == null && !recognitionTechnicalFailure) {
-                        LaunchedEffect(Unit) { startCapture() }
+                        LaunchedEffect(backStackEntry) {
+                            if (canRecoverRecognitionEntry(issueEntry, nav.currentBackStackEntry)) startCapture()
+                        }
                     } else {
                         RecognitionIssueScreen(
                             image = sessionImage,
@@ -2440,7 +2447,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None },
                     popExitTransition = { ExitTransition.None },
-                ) {
+                ) { resultEntry ->
                     val revealSnapshot = revealSessionStore.snapshot?.takeIf { snapshot ->
                         snapshot.recognitionSessionId == recognitionSessionId &&
                             snapshot.recognitionAttemptId == activeRecognitionAttemptId
@@ -2514,8 +2521,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         )
                     }
                     if (resultSnapshot == null) {
-                        LaunchedEffect(Unit) {
-                            if (!navigatingFromResult) {
+                        LaunchedEffect(backStackEntry) {
+                            if (!navigatingFromResult && canRecoverRecognitionEntry(resultEntry, nav.currentBackStackEntry)) {
                                 startCapture()
                             }
                         }
@@ -3242,6 +3249,11 @@ private fun authErrorMessage(error: Throwable, fallback: String): String {
 private fun Throwable.causes(): Sequence<Throwable> = generateSequence(this) { current ->
     current.cause?.takeUnless { it === current }
 }
+
+// A departing destination can recompose with an empty attempt before
+// currentBackStackEntryAsState catches up. Only recover the live stack entry.
+internal fun <T : Any> canRecoverRecognitionEntry(rendered: T, active: T?): Boolean =
+    rendered === active
 
 internal fun isRecognizingRouteReady(
     sessionId: String?,

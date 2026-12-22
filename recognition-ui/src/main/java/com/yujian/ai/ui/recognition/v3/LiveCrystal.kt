@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.yujian.ai.model.SelectedImage
+import com.yujian.ai.recognition.ui.BuildConfig
 import java.util.UUID
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.graphics.nativeCanvas
@@ -28,6 +29,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,10 +39,42 @@ import kotlinx.coroutines.withContext
 class CrystalTimeline(val origin: Long) {
     private val events = linkedMapOf<String, Long>()
     private var lastDraw: Long? = null
+    private var submittedWater = 0
+    private var submittedPhoto = false
+
+    internal fun submitted(view: android.view.View, photo: Boolean) {
+        if (!BuildConfig.DEBUG) return
+        if (photo) {
+            if (submittedPhoto) return
+            submittedPhoto = true
+        } else {
+            if (submittedWater >= 2 || !waterStarted()) return
+            if (++submittedWater == 2) {
+                mark("secondWaterDraw", SystemClock.uptimeMillis())
+                return
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated &&
+            view.viewTreeObserver.isAlive) {
+            val key = if (photo) "firstPhotoCommit" else "firstWaterCommit"
+            view.viewTreeObserver.registerFrameCommitCallback {
+                val at = SystemClock.uptimeMillis()
+                mark(key, at)
+                android.util.Log.d("YJImport", "stage=$key origin=$origin at=$at")
+            }
+        }
+    }
+
+    @Synchronized private fun waterStarted() = "firstWaterDraw" in events
     internal val bloom by lazy { BloomBatch(owner?.hashCode() ?: origin.hashCode()) }
     var imageId: String? = null
     var claimed = false
     var owner: ScanOwner? = null
+    // Only the first transfer from capture can adopt the prepared identity.
+    // Retrying keeps the photo and phase, never the cancelled inference key.
+    fun preparedOwnerFor(image: String, sha: String, version: Long): ScanOwner? =
+        owner?.takeIf { !claimed && it.image == image && it.sha == sha && it.version == version }
+
     internal var staged: ScanPlate? = null
     internal var retained: java.lang.ref.WeakReference<ScanPlate>? = null
     internal fun retain(plate: ScanPlate) {
@@ -66,9 +102,22 @@ class CrystalTimeline(val origin: Long) {
             ("galleryCallback" !in events && !claimed)) return
         mark("firstWaterDraw", now)
         val gap = now - (lastDraw ?: now)
-        events["maxWaitFrameGap"] = maxOf(events["maxWaitFrameGap"] ?: 0L, gap)
+        if (gap > (events["maxWaitFrameGap"] ?: -1L)) {
+            events["maxWaitFrameGap"] = gap
+            events["gapEndsAt"] = now
+        }
         lastDraw = now
     }
+    internal fun reportTiming(point: String) {
+        if (!BuildConfig.DEBUG) return
+        val times = snapshot()
+        android.util.Log.d("YJImport", "stage=$point origin=$origin " +
+            listOf("galleryCallback", "drawable", "firstWaterDraw", "secondWaterDraw",
+                "firstPhotoDraw", "plateReady", "maxWaitFrameGap", "gapEndsAt",
+                "firstWaterCommit", "firstPhotoCommit")
+                .joinToString(" ") { "$it=${times[it] ?: -1L}" })
+    }
+
     fun age(now: Long) = (now - origin).coerceAtLeast(0L)
     fun phase(now: Long) = (age(now) % 2400) / 1200f
     fun diameter(base: Float) = base
@@ -84,13 +133,77 @@ object GalleryLight {
         current?.mark("galleryCallback", now)
         if (resumed) current?.mark("drawable", now)
     }
-    suspend fun prepare(image: SelectedImage, view: ScanViewport): PreparedStill {
+    /**
+     * The importer publishes only an upright, colour-normalised bitmap. Prepare
+     * its border concurrently with the identity digest and JPEG. The pending
+     * view never owns the scan clock and cannot admit a recognition attempt.
+     */
+    suspend fun importGallery(
+        viewport: () -> ScanViewport,
+        display: (GalleryPreview) -> Unit,
+        normalize: suspend ((Bitmap) -> Unit) -> SelectedImage,
+    ): Pair<SelectedImage, PreparedStill> = coroutineScope {
+        val clock = requireNotNull(current)
+        val initial = viewport()
+        var job: Deferred<GalleryBorder>? = null
+        val image = normalize { bitmap ->
+            check(job == null)
+            job = async(Dispatchers.Default) {
+                val plane = ScanProjection.preserve(initial,bitmap.width,bitmap.height)
+                val early = measuredBorder(bitmap, plane, early = true)
+                withContext(Dispatchers.Main.immediate) {
+                    if (clock === current && viewport() == initial) display(GalleryPreview(clock,early))
+                }
+                measuredBorder(bitmap, plane, early = false)
+            }
+        }
+        val border = job?.await()
+        check(clock === current)
+        image to prepare(image,viewport(),border)
+    }
+
+    private fun measuredBorder(bitmap: Bitmap, plane: PhotoPlane, early: Boolean): GalleryBorder {
+        if (!BuildConfig.DEBUG) return GalleryBorder.make(bitmap,plane,early)
+        val name = if (early) "scan.previewBorder" else "scan.border"
+        val start = SystemClock.uptimeMillis()
+        val cpu = SystemClock.currentThreadTimeMillis()
+        android.os.Trace.beginSection("YJ.$name")
+        return try {
+            GalleryBorder.make(bitmap,plane,early)
+        } finally {
+            android.os.Trace.endSection()
+            val end = SystemClock.uptimeMillis()
+            android.util.Log.d("YJImport", "stage=$name start=$start end=$end duration=${end-start} " +
+                "cpu=${SystemClock.currentThreadTimeMillis()-cpu}")
+        }
+    }
+
+    suspend fun prepare(image: SelectedImage, view: ScanViewport): PreparedStill =
+        prepare(image,view,null)
+
+    private suspend fun prepare(image: SelectedImage, view: ScanViewport, border: GalleryBorder?): PreparedStill {
         val clock = if (image.source == "gallery") current else null
         val time = clock ?: CrystalTimeline(SystemClock.uptimeMillis()).also { current = it }
         val key = image.scanOwner(UUID.randomUUID().toString(), UUID.randomUUID().toString())
         time.imageId = key.image
         time.owner = key
-        val plate = withContext(Dispatchers.Default) { image.preparePlate(key,view) }
+        val queued = SystemClock.uptimeMillis()
+        val plate = withContext(Dispatchers.Default) {
+            val start = SystemClock.uptimeMillis()
+            val cpu = SystemClock.currentThreadTimeMillis()
+            if (BuildConfig.DEBUG) android.os.Trace.beginSection("YJ.scan.plate")
+            try {
+                image.preparePlate(key, view, border)
+            } finally {
+                if (BuildConfig.DEBUG) {
+                    android.os.Trace.endSection()
+                    val end = SystemClock.uptimeMillis()
+                    android.util.Log.d("YJImport", "stage=scan.plate queued=$queued start=$start end=$end " +
+                        "duration=${end-start} cpu=${SystemClock.currentThreadTimeMillis()-cpu}")
+                }
+            }
+        }
+        time.mark("plateReady", SystemClock.uptimeMillis())
         check(time === current && key == time.owner)
         time.staged = plate
         time.projection(plate.stage)
@@ -162,6 +275,7 @@ internal fun PendingCrystal(timeline: CrystalTimeline, view: ScanViewport) {
 private fun CrystalLayer(timeline: CrystalTimeline, viewportWidth: Float, viewportHeight: Float,
                          cx: Float, cy: Float, modifier: Modifier) {
     val time = crystalTime(timeline)
+    val host = androidx.compose.ui.platform.LocalView.current
     Canvas(modifier) {
         val now = time.value
         val diameter = timeline.diameter(size.minDimension)
@@ -174,6 +288,32 @@ private fun CrystalLayer(timeline: CrystalTimeline, viewportWidth: Float, viewpo
             sceneOffsetX = center.x - cx + (viewportWidth - (bg?.width ?: 0) * scale) / 2f,
             sceneOffsetY = center.y - cy + (viewportHeight - (bg?.height ?: 0) * scale) / 2f)
         timeline.drawn(SystemClock.uptimeMillis())
+        timeline.submitted(host, photo = false)
+    }
+}
+
+class GalleryPreview internal constructor(
+    private val clock: CrystalTimeline, private val border: GalleryBorder,
+) {
+    @Composable
+    fun Draw(view: ScanViewport) {
+        val plane = border.plane
+        if (plane.viewport != view || clock !== GalleryLight.current) return
+        val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+        val src = plane.photo
+        val dst = remember(plane) { RectF(src.left,src.top,src.right,src.bottom) }
+        val window = remember(view) { RectF(0f,0f,view.width,view.height) }
+        val first = remember(border) { java.util.concurrent.atomic.AtomicBoolean(true) }
+        Canvas(Modifier.fillMaxSize()) {
+            if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
+            drawIntoCanvas {
+                it.nativeCanvas.drawBitmap(border.edges,null,window,paint)
+                it.nativeCanvas.drawBitmap(border.source,null,dst,paint)
+            }
+            if (BuildConfig.DEBUG && first.getAndSet(false)) {
+                android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()}")
+            }
+        }
     }
 }
 
@@ -182,8 +322,9 @@ class PreparedStill internal constructor(val time: CrystalTimeline, internal val
 internal fun SelectedImage.scanOwner(session: String, attempt: String) =
     ScanOwner(session,attempt,imageId,photoSha256,photoIdentity?.photoContentVersion ?: 0)
 
-internal fun SelectedImage.preparePlate(key: ScanOwner, view: ScanViewport): ScanPlate =
-    ScanPlate.prepare(ScanProjection.create(key,view,bitmap.width,bitmap.height),bitmap)
+internal fun SelectedImage.preparePlate(
+    key: ScanOwner, view: ScanViewport, border: GalleryBorder? = null,
+): ScanPlate = ScanPlate.prepare(ScanProjection.create(key,view,bitmap.width,bitmap.height),bitmap,border)
 
 @Composable
 fun scanViewport(width: Float, height: Float): ScanViewport {
@@ -205,6 +346,7 @@ fun scanViewport(width: Float, height: Float): ScanViewport {
 @Composable
 fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measured: Rect?,
                  initialPhoto: Rect?, progress: Float) {
+    val host = androidx.compose.ui.platform.LocalView.current
     Canvas(Modifier.fillMaxSize()) {
         val stage = still.plate.stage
         val start = initialPhoto ?: stage.photo
@@ -221,6 +363,9 @@ fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measure
                 nc.drawBitmap(preview,null,RectF(mapped.left,mapped.top,mapped.right,mapped.bottom),paint)
             }
         }
-        if (progress >= 1f) still.time.mark("firstPhotoDraw",SystemClock.uptimeMillis())
+        if (progress >= 1f) {
+            still.time.mark("firstPhotoDraw", SystemClock.uptimeMillis())
+            still.time.submitted(host, photo = true)
+        }
     }
 }

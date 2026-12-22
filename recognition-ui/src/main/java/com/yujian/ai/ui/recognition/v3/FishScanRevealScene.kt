@@ -113,6 +113,7 @@ fun FishScanRevealScene(
         selected?.scanOwner(recognitionSessionId.orEmpty(),recognitionAttemptId.orEmpty())
     }
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
+    val renderHost = androidx.compose.ui.platform.LocalView.current
     var original by remember(scanKey) { mutableStateOf(timeline.staged?.takeIf { it.stage.owner == scanKey }) }
     val captureTime = remember(selected?.imageId) {
         selected?.takeIf { it.source.contains("camera",true) }?.captureTimestampEpochMs ?: System.currentTimeMillis()
@@ -228,6 +229,7 @@ fun FishScanRevealScene(
 
         // T0: the next frame is the first frame where the selected photo is actually submitted.
         val t0 = photoDraw.await()
+        timeline.reportTiming("photo")
         controller.start(t0)
         val waitJob = launch {
             while (waiting) {
@@ -481,6 +483,7 @@ fun FishScanRevealScene(
             waitJob.cancel()
             val start = SystemClock.uptimeMillis()
             timeline.mark("showStart", start)
+            timeline.reportTiming("reveal")
             visibleClock.start(start)
             controller.onMaskReady(start)
             controller.onResultPrepared(start)
@@ -748,6 +751,7 @@ fun FishScanRevealScene(
                     if (!photoDraw.isCompleted) {
                         val at = SystemClock.uptimeMillis()
                         timeline.mark("firstPhotoDraw", at)
+                        timeline.submitted(renderHost, photo = true)
                         photoDraw.complete(timeline.snapshot()["firstPhotoDraw"] ?: at)
                     }
                 },

@@ -30,6 +30,17 @@ data class PhotoMatrix(val scale: Float, val offset: Offset) {
     fun inverse() = PhotoMatrix(1f / scale, -offset / scale)
 }
 
+/** No image identity or inference state. A pending preview can only preserve all pixels. */
+internal data class PhotoPlane(
+    val viewport: ScanViewport, val photo: Rect, val fadeStart: Float, val fadeEnd: Float,
+) {
+    val unit = viewport.unit
+    fun opacity(y: Float): Float {
+        val t = ((y - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
+        return 1 - t * t * (3 - 2*t)
+    }
+}
+
 /** Immutable T0 geometry. A late segmentation result cannot choose another projection. */
 class ScanProjection private constructor(
     val owner: ScanOwner,
@@ -41,6 +52,7 @@ class ScanProjection private constructor(
     val fadeEnd: Float,
     val protection: ScanProtection?,
 ) {
+    internal val plane = PhotoPlane(viewport, photo, fadeStart, fadeEnd)
     val unit get() = viewport.unit
     val sourceToWindow = PhotoMatrix(photo.width / sourceWidth, photo.topLeft)
     val windowToSource = sourceToWindow.inverse()
@@ -53,10 +65,7 @@ class ScanProjection private constructor(
     fun map(bounds: Rect) = Rect(map(bounds.topLeft), map(bounds.bottomRight))
     fun mapRoi(roi: Rect, point: Offset) = map(roi.topLeft + Offset(point.x*roi.width, point.y*roi.height))
     fun accepts(key: ScanOwner, view: ScanViewport) = key == owner && view == viewport
-    fun opacity(y: Float): Float {
-        val t = ((y - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
-        return 1 - t * t * (3 - 2*t)
-    }
+    fun opacity(y: Float) = plane.opacity(y)
     fun bounce(bounds: Rect, centroid: Offset): BounceLimit {
         val area = viewport.protection
         val box = map(bounds).translate(-area.topLeft)
@@ -64,6 +73,25 @@ class ScanProjection private constructor(
     }
 
     companion object {
+        internal fun preserve(viewport: ScanViewport, width: Int, height: Int): PhotoPlane {
+            require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
+            val area = viewport.protection
+            val sy = viewport.height / 935f
+            val end = minOf(724 * sy, area.bottom)
+            val base = (end - 36 * sy).coerceAtLeast(sy)
+            val start = (end - 84 * sy).coerceAtLeast(0f)
+            val top = area.top.coerceIn(0f, base * .9f)
+            val usableWidth = area.width.coerceIn(1f, viewport.width)
+            val scale = minOf(usableWidth / width, (base-top) / height)
+            val w = width * scale
+            val h = height * scale
+            val x = area.center.x - w/2
+            val y = top + (base-top-h)/2
+            val photo = Rect(x,y,x+w,y+h)
+            val from = maxOf(start,ceil(photo.bottom - .0001f)).coerceAtMost(end - sy)
+            return PhotoPlane(viewport, photo, from, end)
+        }
+
         fun create(owner: ScanOwner, viewport: ScanViewport, width: Int, height: Int,
                    proof: ScanProtection? = null): ScanProjection {
             require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
@@ -85,15 +113,8 @@ class ScanProjection private constructor(
                 if (important.top >= top && important.bottom <= start - 2*sy &&
                     important.left >= area.left && important.right <= area.right) return candidate
             }
-            val usableWidth = area.width.coerceIn(1f, viewport.width)
-            val scale = minOf(usableWidth / width, (base-top) / height)
-            val w = width * scale
-            val h = height * scale
-            val x = area.center.x - w/2
-            val y = top + (base-top-h)/2
-            val photo = Rect(x,y,x+w,y+h)
-            val from = maxOf(start,ceil(photo.bottom - .0001f)).coerceAtMost(end - sy)
-            return ScanProjection(owner,viewport,width,height,photo,from,end,null)
+            val plane = preserve(viewport, width, height)
+            return ScanProjection(owner, viewport, width, height, plane.photo, plane.fadeStart, plane.fadeEnd, null)
         }
     }
 }

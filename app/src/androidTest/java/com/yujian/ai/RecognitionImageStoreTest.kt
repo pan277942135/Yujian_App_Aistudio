@@ -8,6 +8,7 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yujian.ai.media.RecognitionImageStore
+import com.yujian.ai.recognition.domain.CanonicalPhotoPixelsV1
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -69,21 +70,36 @@ class RecognitionImageStoreTest {
         }
         val lowQuality = File(context.cacheDir, "camera/identity-low-quality.jpg")
         val highQuality = File(context.cacheDir, "camera/identity-high-quality.jpg")
+        val tagged = File(context.cacheDir, "camera/identity-tagged.jpg")
         val normalized = mutableListOf<File>()
         try {
             lowQuality.parentFile?.mkdirs()
             lowQuality.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 40, it)) }
             highQuality.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 96, it)) }
 
+            // A metadata change keeps the compressed pixels identical. Two lossy
+            // quality settings can round even a flat colour to different values.
+            lowQuality.copyTo(tagged, overwrite = true)
+            ExifInterface(tagged).apply {
+                setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, "same picture")
+                saveAttributes()
+            }
             val first = RecognitionImageStore.normalizeCameraFile(context, lowQuality)
             val second = RecognitionImageStore.normalizeCameraFile(context, highQuality)
             normalized += File(first.filePath)
             normalized += File(second.filePath)
+            val taggedPhoto = RecognitionImageStore.normalizeCameraFile(context, tagged)
+            normalized += File(taggedPhoto.filePath)
+            val taggedIdentity = requireNotNull(taggedPhoto.photoIdentity)
             val firstIdentity = requireNotNull(first.photoIdentity)
             val secondIdentity = requireNotNull(second.photoIdentity)
 
             assertNotEquals(firstIdentity.sourceBytesSha256, secondIdentity.sourceBytesSha256)
-            assertEquals(firstIdentity.canonicalPixelSha256, secondIdentity.canonicalPixelSha256)
+            assertNotEquals(firstIdentity.sourceBytesSha256, taggedIdentity.sourceBytesSha256)
+            assertEquals(firstIdentity.canonicalPixelSha256, taggedIdentity.canonicalPixelSha256)
+            assertEquals(decodedDigest(lowQuality), firstIdentity.canonicalPixelSha256)
+            assertEquals(decodedDigest(highQuality), secondIdentity.canonicalPixelSha256)
+            assertEquals(decodedDigest(tagged), taggedIdentity.canonicalPixelSha256)
             assertEquals(firstIdentity.canonicalPixelSha256, first.photoSha256)
             assertNotEquals(firstIdentity.sourceBytesSha256, firstIdentity.canonicalPixelSha256)
             assertEquals(ExifInterface.ORIENTATION_NORMAL, firstIdentity.sourceOrientation)
@@ -92,7 +108,19 @@ class RecognitionImageStoreTest {
             bitmap.recycle()
             lowQuality.delete()
             highQuality.delete()
+            tagged.delete()
             normalized.forEach { it.delete() }
+        }
+    }
+
+    private fun decodedDigest(file: File): String {
+        val decoded = requireNotNull(BitmapFactory.decodeFile(file.absolutePath))
+        return try {
+            CanonicalPhotoPixelsV1.sha256(decoded.width, decoded.height) { y, row ->
+                decoded.getPixels(row, 0, decoded.width, 0, y, decoded.width, 1)
+            }
+        } finally {
+            decoded.recycle()
         }
     }
 

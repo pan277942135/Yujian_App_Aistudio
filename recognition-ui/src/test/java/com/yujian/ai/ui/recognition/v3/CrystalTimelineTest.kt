@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CrystalTimelineTest {
+    @Test fun retryMayPreserveThePhotoAndWaterButNeverReusesACancelledAttempt() {
+        val clock = CrystalTimeline(100)
+        val first = ScanOwner("session", "original", "photo", "pixels", 4L)
+        clock.owner = first
+        assertNull(clock.preparedOwnerFor("other", "pixels", 4L))
+        assertNull(clock.preparedOwnerFor("photo", "different", 4L))
+        assertNull(clock.preparedOwnerFor("photo", "pixels", 5L))
+        assertSame(first, clock.preparedOwnerFor("photo", "pixels", 4L))
+        clock.claimed = true
+        assertNull(clock.preparedOwnerFor("photo", "pixels", 4L))
+        assertSame(first, clock.owner)
+        assertEquals(200L, clock.age(300))
+    }
+
     @Test fun allGalleryDelaysKeepWaterAliveAcrossPhotoAndShow() {
         for (prep in listOf(1000L, 3000L)) for (model in listOf(1000L, 3000L, 6000L, 12000L)) {
             val clock = CrystalTimeline(100)

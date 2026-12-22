@@ -3,6 +3,7 @@ package com.yujian.ai.ui.home.aquaglass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -30,17 +31,17 @@ internal fun AquaGlassCaptureCta(
     onIdentify: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Artwork slot: the frozen CTA box (228 x 220 px reference). The capture button draws a square, so
-    // the box is the square that contains the frozen artwork and `opticalRatio` carries the frozen
-    // 201 px optical sphere inside it. ART / optical / touch stay three different sizes.
-    val artVisualDp = maxOf(layout.ctaArt.width, layout.ctaArt.height)
-    val opticalRatio = (layout.ctaOpticalDp / artVisualDp).coerceIn(0.5f, 1f)
-    val touchDp = maxOf(layout.ctaTouchDp, 48f)
+    // Keep the artwork and handoff in the same coordinate system. The adaptive
+    // layout can specify a smaller touch box; it cannot constrain the painted disc.
+    val slot = maxOf(layout.ctaArt.width, layout.ctaArt.height)
+    val artVisualDp = minOf(slot, layout.ctaOpticalDp)
+    val touchDp = maxOf(layout.ctaTouchDp, artVisualDp, 48f)
 
     Box(
         modifier = modifier
             .testTag("aqua-home-cta")
-            .size(artVisualDp.dp),
+            .size(slot.dp),
+        contentAlignment = Alignment.Center,
     ) {
         HomeCameraButton(
             onClick = onIdentify,

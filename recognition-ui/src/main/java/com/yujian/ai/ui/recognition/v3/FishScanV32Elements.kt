@@ -1,5 +1,8 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
+import kotlin.math.roundToInt
+
 import androidx.compose.ui.graphics.drawscope.scale
 import android.graphics.Paint
 import android.graphics.RectF
@@ -127,7 +130,7 @@ internal fun DrawScope.drawCrystalShutter(
         val scaleFactor = com.yujian.ai.ui.home.CaptureNavigationTransition.run {
             pressedAt?.let { pressScale(android.os.SystemClock.uptimeMillis() - it) } ?: 1f
         }
-        val diam = radius * 2f * scaleFactor
+        val diam = radius * 2f * scaleFactor * YuJianCaptureButtonAssets.GlassTextureScale
         val drawShell: DrawScope.() -> Unit = {
             if (shutterImage != null) {
                 drawImage(
@@ -135,10 +138,10 @@ internal fun DrawScope.drawCrystalShutter(
                     srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
                     srcSize = androidx.compose.ui.unit.IntSize(shutterImage.width, shutterImage.height),
                     dstOffset = androidx.compose.ui.unit.IntOffset(
-                        (center.x - diam * 0.5f).toInt(),
-                        (center.y - diam * 0.5f).toInt(),
+                        (center.x - diam * 0.5f).roundToInt(),
+                        (center.y - diam * 0.5f).roundToInt(),
                     ),
-                    dstSize = androidx.compose.ui.unit.IntSize(diam.toInt().coerceAtLeast(1), diam.toInt().coerceAtLeast(1)),
+                    dstSize = androidx.compose.ui.unit.IntSize(diam.roundToInt().coerceAtLeast(1), diam.roundToInt().coerceAtLeast(1)),
                     alpha = idle,
                 )
             } else {
