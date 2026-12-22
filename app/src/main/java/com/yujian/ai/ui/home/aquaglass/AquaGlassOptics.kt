@@ -395,7 +395,15 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         }
     }.getOrNull()
 
-    fun configure(maps: AquaGlassFrozenMaps, viewportPx: Size, density: Float, timeSeconds: Float): Boolean {
+    private var refreshSnapshotOnDraw = true
+
+    fun configure(
+        maps: AquaGlassFrozenMaps,
+        viewportPx: Size,
+        density: Float,
+        timeSeconds: Float,
+        refreshSnapshot: Boolean = true,
+    ): Boolean {
         if (!runCatching { bindMapsTo(shader, maps, reportToHub = true) }.getOrDefault(false)) return false
         paint.shader = shader
         runCatching {
@@ -406,6 +414,7 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         val w = viewportPx.width.toInt().coerceAtLeast(1)
         val h = viewportPx.height.toInt().coerceAtLeast(1)
         lastMaps = maps
+        refreshSnapshotOnDraw = refreshSnapshot
         lastW = w
         lastH = h
         lastDensity = density
@@ -540,7 +549,9 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
                 AquaBackgroundDiagnosticHub.onDrawFailure(failureReason ?: "hardware drawRect failed")
                 return null
             }
-            lastMaps?.let { maps ->
+            // Readback also occupies RenderThread. Keep the live background and use the
+            // existing snapshot/clean plate for bubble refraction during a photo handoff.
+            if (refreshSnapshotOnDraw) lastMaps?.let { maps ->
                 scheduleGpuB0Materialisation(w, h, maps, lastDensity, b0TimeSeconds)
             }
         } else {

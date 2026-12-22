@@ -91,7 +91,7 @@ internal fun AquaGlassHeroCard(
     physicalPage: Int = -1,
     onReturnDraw: ((Int,String) -> Unit)? = null,
     centered: Boolean = false,
-    owner: String = "",
+    owner: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -182,17 +182,27 @@ internal fun AquaGlassHeroCard(
     val panelRect = cardLayout.panelRectDp()
 
     val stamp = CardStamp(physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
-    val flash = LocalLanding.current?.takeIf { centered && it.matches(owner,catch.id,catch.imageUrl,true,stamp) }
-    val trip = LocalSaveFlight.current?.takeIf { it.key.home && it.key.owner == owner &&
+    val landing = LocalLanding.current
+    val flash = landing?.takeIf { centered && it.matches(owner,catch.id,catch.imageUrl,true,stamp) }
+    val incoming = LocalSaveFlight.current
+    val trip = incoming?.takeIf { it.key.home && it.key.owner == owner &&
         it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
-    val inFlight = centered && trip != null && trip.progress.value < 1f
-    val local = remember(item.recordId, catch.imageUrl, owner) { trip?.bitmap }
-    var photoReady by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
-    var firstDrawnNotified by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
-    var sourceSize by remember(item.recordId, catch.imageUrl) { mutableStateOf(local?.let { it.width to it.height }) }
-    var planBitmap by remember(item.recordId, catch.imageUrl, owner) { mutableStateOf(local) }
-    var c0Bitmap by remember(item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
-    var c0BitmapKey by remember(item.recordId, catch.imageUrl) { mutableStateOf<String?>(null) }
+    val inFlight by remember(centered, trip) {
+        androidx.compose.runtime.derivedStateOf { centered && trip != null && trip.progress.value < 1f }
+    }
+    // A pager page may exist before the matching flight. Adopt the actual pixels on
+    // that composition and retain them through handoff, only within this owner/version.
+    var retained by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    val local = trip?.bitmap ?: retained?.takeUnless { it.isRecycled }
+    if (trip != null && retained !== trip.bitmap) SideEffect { retained = trip.bitmap }
+    var photoReady by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
+    var firstDrawnNotified by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
+    var intrinsic by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val sourceSize = remember(local, intrinsic) { local?.let { it.width to it.height } ?: intrinsic }
+    var decodedSource by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    val planBitmap = local ?: decodedSource
+    var c0Bitmap by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var c0BitmapKey by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<String?>(null) }
     val underLayer: GraphicsLayer = rememberGraphicsLayer()
 
     val compositionHint = catch.compositionHint
@@ -223,12 +233,12 @@ internal fun AquaGlassHeroCard(
 
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
     // the immutable plan. The planner is never invoked a second time in production.
-    LaunchedEffect(renderPlan?.planHash, item.recordId, accessToken, catch.imageUrl, density.density, layout.heroWidthDp, layout.heroHeightDp) {
+    LaunchedEffect(local, owner, renderPlan?.planHash, item.recordId, accessToken, catch.imageUrl, density.density, layout.heroWidthDp, layout.heroHeightDp) {
         if (local != null) return@LaunchedEffect
         val plan = renderPlan
         val url = resolveImageUrl(catch.imageUrl)
         if (plan == null) {
-            planBitmap = null
+            decodedSource = null
             return@LaunchedEffect
         }
         val tw = with(density) { layout.heroWidthDp.dp.toPx() }.toInt().coerceAtLeast(1)
@@ -254,7 +264,7 @@ internal fun AquaGlassHeroCard(
             )
             return@LaunchedEffect
         }
-        planBitmap = decoded
+        decodedSource = decoded
         if (decoded != null) {
             val mapping = aquaGlassSourceMapping(
                 plan.sourceWidthPx, plan.sourceHeightPx, decoded.width, decoded.height,
@@ -279,7 +289,7 @@ internal fun AquaGlassHeroCard(
             geometry, catch.weightKg, catch.lengthCm, item.title, item.dateText,
             AquaGlassResourceGeneration.current()).joinToString("|")
     }
-    val finalPhotoReceipt = remember(item.recordId, catch.imageUrl) {
+    val finalPhotoReceipt = remember(owner, item.recordId, catch.imageUrl) {
         java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null)
     }
     val cardDescription = buildString {
@@ -288,12 +298,20 @@ internal fun AquaGlassHeroCard(
         weightText?.let { append("，重量 ").append(it).append(" 公斤") }
         lengthText?.let { append("，长度 ").append(it).append(" 厘米") }
     }
-    LaunchedEffect(photoReady, underLayer, planBitmap, materialKey) {
+    // A GPU readback can stall the RenderThread even for a hidden pager neighbour.
+    // Keep a matching material, but leave fresh captures off the shared-photo path.
+    val deferReadback = incoming?.departing == true || landing != null || suppressPhoto
+    LaunchedEffect(photoReady, underLayer, planBitmap, materialKey, deferReadback) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
         if (!photoReady || source == null || planHash == null) {
             c0Bitmap = null
             c0BitmapKey = null
+            return@LaunchedEffect
+        }
+        if (c0BitmapKey == materialKey && c0Bitmap?.isRecycled == false) return@LaunchedEffect
+        if (deferReadback) {
+            incoming?.observe("materialDeferred-$physicalPage", "centered=$centered")
             return@LaunchedEffect
         }
         val token = newAquaGlassRenderToken()
@@ -407,15 +425,25 @@ internal fun AquaGlassHeroCard(
                 .fillMaxSize()
                 .clip(RoundedCornerShape((geometry.radius / density.density).dp)),
         ) {
-            var lastSlotRect by remember(item.recordId) { mutableStateOf<Rect?>(null) }
-            LaunchedEffect(trip,centered,physicalPage,renderPlan?.planHash,lastSlotRect) {
+            var lastSlotRect by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Rect?>(null) }
+            LaunchedEffect(incoming, centered, physicalPage, renderPlan, lastSlotRect, planBitmap) {
+                if (incoming != null && incoming.key.record == catch.id) {
+                    val placed = lastSlotRect != null && renderPlan != null
+                    incoming.observe("card-$physicalPage-$centered-$placed",
+                        "owner=${incoming.key.owner == owner} scoped=${':' in owner} record=true " +
+                        "version=${incoming.key.version == catch.imageUrl} centered=$centered " +
+                        "plan=${renderPlan != null} local=${local != null} bound=${trip != null} " +
+                        "live=${!incoming.bitmap.isRecycled} drawnSource=${planBitmap === incoming.bitmap}")
+                }
+            }
+            LaunchedEffect(trip, centered, stamp, renderPlan?.planHash, lastSlotRect, cornerPx) {
                 val box = lastSlotRect ?: return@LaunchedEffect
                 if (trip != null && renderPlan != null && centered) {
                     trip.measured(trip.key.copy(owner=owner,record=catch.id,version=catch.imageUrl,home=true),
                         PhotoEndpoint.home(box,cornerPx,renderPlan),true,physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
                 }
             }
-            LaunchedEffect(planBitmap, renderPlan?.planHash, lastSlotRect) {
+            LaunchedEffect(owner, item.recordId, catch.imageUrl, physicalPage, planBitmap, renderPlan?.planHash, lastSlotRect, cornerPx) {
                 val rect = lastSlotRect ?: return@LaunchedEffect
                 onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
             }
@@ -459,14 +487,27 @@ internal fun AquaGlassHeroCard(
                                     geometryVersion = geometryNow,
                                 ),
                             )
-                            if (centered && !suppressPhoto) onReturnDraw?.invoke(physicalPage,geometryNow)
-                            if (centered && trip != null && !suppressPhoto && !inFlight) lastSlotRect?.let { box ->
-                                trip.drawn(trip.key.copy(owner=owner,record=catch.id,version=catch.imageUrl,home=true),
-                                    PhotoEndpoint.home(box,cornerPx,planNow),true,physicalPage,geometryNow)
-                            }
-                            if (centered && !suppressPhoto && !firstDrawnNotified) {
-                                firstDrawnNotified = true
-                                onFirstPhotoDrawn?.invoke(item.recordId)
+                            if (centered && !suppressPhoto && !inFlight) {
+                                // Completing the handoff can resume navigation inline. Publish
+                                // the visible paint before either continuation is released.
+                                if (!firstDrawnNotified) {
+                                    firstDrawnNotified = true
+                                    if (com.yujian.ai.BuildConfig.DEBUG) {
+                                        android.util.Log.i(
+                                            "YujianR4Event", "PHOTO_HOME_DRAW page=$physicalPage " +
+                                                "up=${android.os.SystemClock.uptimeMillis()} flight=${trip != null}",
+                                        )
+                                    }
+                                    onFirstPhotoDrawn?.invoke(item.recordId)
+                                }
+                                onReturnDraw?.invoke(physicalPage, geometryNow)
+                                if (trip != null) lastSlotRect?.let { box ->
+                                    trip.drawn(
+                                        trip.key.copy(owner = owner, record = catch.id, version = catch.imageUrl, home = true),
+                                        PhotoEndpoint.home(box, cornerPx, planNow), true, planBitmapNow,
+                                        physicalPage, geometryNow,
+                                    )
+                                }
                             }
                         } else {
                             android.util.Log.i(
@@ -493,7 +534,7 @@ internal fun AquaGlassHeroCard(
                         onLoadResult = { loaded ->
                             photoReady = loaded
                         },
-                        onIntrinsicSize = { w, h -> sourceSize = w to h },
+                        onIntrinsicSize = { w, h -> intrinsic = w to h },
                     )
                 }
             }

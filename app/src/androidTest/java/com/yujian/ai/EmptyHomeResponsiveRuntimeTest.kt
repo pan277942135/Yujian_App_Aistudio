@@ -76,6 +76,7 @@ class EmptyHomeResponsiveRuntimeTest {
             }
             YujianTheme {
                 HomeScreen(
+                    ownerScope = "guest:isolated-test",
                     nickname = "渔友",
                     statistics = CatchStatistics(),
                     recentCatches = emptyList(),

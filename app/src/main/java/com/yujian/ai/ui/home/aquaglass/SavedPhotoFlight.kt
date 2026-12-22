@@ -46,18 +46,26 @@ data class PhotoEndpoint(val box: Rect, val image: Rect, val top: Float, val bot
     }
 }
 
-internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint) {
-    if (bitmap.isRecycled || pose.image.isEmpty || pose.box.isEmpty) return
+internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Boolean {
+    val box = pose.box
+    val image = pose.image
+    if (bitmap.isRecycled || image.isEmpty || box.isEmpty || !box.isFinite || !image.isFinite ||
+        !box.overlaps(image)) return false
     val top = CornerRadius(pose.top)
     val bottom = CornerRadius(pose.bottom)
-    val p = Path().apply { addRoundRect(RoundRect(pose.box,top,top,bottom,bottom)) }
+    val p = Path().apply { addRoundRect(RoundRect(box, top, top, bottom, bottom)) }
+    val gaps = image.left > box.left + .5f || image.top > box.top + .5f ||
+        image.right < box.right - .5f || image.bottom < box.bottom - .5f
+    var painted = false
     clipPath(p) {
-        drawRect(Color(0xFFE4F8F7),pose.box.topLeft,pose.box.size)
-        val dst = pose.image
-        drawImage(bitmap.asImageBitmap(),dstOffset=IntOffset(dst.left.roundToInt(),dst.top.roundToInt()),
-            dstSize=IntSize(dst.width.roundToInt().coerceAtLeast(1),dst.height.roundToInt().coerceAtLeast(1)),
-            filterQuality=FilterQuality.Medium)
+        drawIntoCanvas { canvas ->
+            painted = drawPlannedPhoto(
+                canvas.nativeCanvas, bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height),
+                box, image.left, image.top, image.width, image.height, density, gaps,
+            ) is AquaGlassPlanDrawResult.Success
+        }
     }
+    return painted
 }
 
 data class SaveDestinationKey(val token:String,val owner:String,val record:String,val version:String,val home:Boolean,
@@ -74,24 +82,42 @@ internal object SaveMotion {
 internal class ArrivalReceipt(private val key: SaveDestinationKey) {
     var stamp: CardStamp? = null
         private set
-    private var box: PhotoEndpoint? = null
-    var valid = true
+    var box: PhotoEndpoint? = null
         private set
+    private val retired = mutableSetOf<Pair<CardStamp, PhotoEndpoint>>()
     var drawn = false
         private set
-    fun receive(candidate: SaveDestinationKey, endpoint:PhotoEndpoint, centered:Boolean, actual: CardStamp,
-                painted:Boolean): Boolean {
-        if (!valid || !key.accepts(candidate,centered) || endpoint.box.isEmpty || endpoint.image.isEmpty) return false
-        if (box != null && (stamp != actual || endpoint != box)) {
-            valid = false
-            return false
+
+    fun receive(
+        candidate: SaveDestinationKey,
+        endpoint: PhotoEndpoint,
+        centered: Boolean,
+        actual: CardStamp,
+        painted: Boolean,
+    ): Boolean {
+        if (!key.accepts(candidate, centered) || !endpoint.box.isFinite || !endpoint.image.isFinite ||
+            endpoint.box.isEmpty || endpoint.image.isEmpty || !endpoint.box.overlaps(endpoint.image)
+        ) return false
+        if (painted) {
+            // A draw can confirm a current layout, never select a new layout. A queued draw
+            // from a retired layout must not revoke an already painted replacement.
+            if (box == null || (actual to endpoint) in retired) return false
+            if (stamp != actual || box != endpoint) {
+                drawn = false
+                return false
+            }
+            drawn = true
+        } else if (box != endpoint || stamp != actual) {
+            val old = box
+            if (old != null) retired.add(requireNotNull(stamp) to old)
+            retired.remove(actual to endpoint)
+            stamp = actual
+            box = endpoint
+            drawn = false
         }
-        stamp = actual
-        box = endpoint
-        drawn = drawn || painted
         return true
     }
-    fun ready(progress: Float) = valid && drawn && progress >= 1f
+    fun ready(progress: Float) = drawn && progress >= 1f
 }
 
 class SavedPhotoFlight(
@@ -104,31 +130,73 @@ class SavedPhotoFlight(
     private val receipt = ArrivalReceipt(key)
     internal val stamp get() = receipt.stamp
     private val marks = linkedMapOf<String,Long>()
+    private val observations = mutableSetOf<String>()
+    internal fun observe(slot: String, facts: String) {
+        if (com.yujian.ai.BuildConfig.DEBUG && observations.add(slot)) android.util.Log.i(
+            "YujianR4Event", "PHOTO_OBSERVE slot=$slot up=${android.os.SystemClock.uptimeMillis()} $facts",
+        )
+    }
     fun mark(name: String, at: Long = android.os.SystemClock.uptimeMillis()) {
         if (marks.putIfAbsent(name,at)==null)
             android.util.Log.i("YujianR4Event",name+" token="+key.token+" uptimeMs="+at)
     }
     fun measured(candidate:SaveDestinationKey, endpoint:PhotoEndpoint, centered:Boolean, page:Int, layout:String) {
         if (bitmap.isRecycled || !receipt.receive(candidate,endpoint,centered,CardStamp(page,layout),false)) return
+        if (target != null && target != endpoint) target = endpoint
+        if (!receipt.drawn && targetDrawn.isCompleted) targetDrawn = CompletableDeferred()
+        observe("measured", "page=$page layout=$layout box=${endpoint.box} image=${endpoint.image}")
         mark("PHOTO_GEOMETRY_READY")
         targetReady.complete(endpoint)
     }
-    val targetDrawn = CompletableDeferred<Unit>()
+    var targetDrawn = CompletableDeferred<Unit>()
+        private set
+    private val firstFlightDraw = CompletableDeferred<Unit>()
+    internal var paintedFromFlight = false
+        private set
+
+    internal fun paintedOverlay(q: Float) {
+        if (!firstFlightDraw.isCompleted) {
+            mark("PHOTO_FIRST_FLIGHT_DRAW")
+            firstFlightDraw.complete(Unit)
+        }
+        if (q > 0f && q < 1f) mark("PHOTO_INTERMEDIATE_DRAW")
+    }
     val sourceReady = CompletableDeferred<Unit>()
     val targetReady = CompletableDeferred<PhotoEndpoint>()
     val progress = Animatable(0f)
     var target by mutableStateOf<PhotoEndpoint?>(null)
         private set
     var departing by mutableStateOf(false)
-    fun drawn(candidate: SaveDestinationKey, endpoint: PhotoEndpoint, centered:Boolean, page:Int=-1, layout:String="detail") {
-        measured(candidate,endpoint,centered,page,layout)
-        if (bitmap.isRecycled || !receipt.receive(candidate,endpoint,centered,CardStamp(page,layout),true)) return
-        if (targetDrawn.complete(Unit)) mark("PHOTO_FIRST_TARGET_DRAW")
+    fun drawn(
+        candidate: SaveDestinationKey,
+        endpoint: PhotoEndpoint,
+        centered: Boolean,
+        pixels: Bitmap,
+        page: Int = -1,
+        layout: String = "detail",
+    ) {
+        if (bitmap.isRecycled || pixels !== bitmap ||
+            !receipt.receive(candidate, endpoint, centered, CardStamp(page, layout), true)
+        ) return
+        paintedFromFlight = true
+        // Completing a deferred may resume the waiting main-thread coroutine inline.
+        if (!targetDrawn.isCompleted) {
+            mark("PHOTO_FIRST_TARGET_DRAW")
+            targetDrawn.complete(Unit)
+        }
     }
     suspend fun land(reduceMotion:Boolean): Boolean {
-        target = targetReady.await()
+        targetReady.await()
+        target = receipt.box ?: return false
         android.util.Log.i("YujianR4Event","PHOTO_MOVE_START token=${key.token} home=${key.home}")
-        if(reduceMotion) progress.snapTo(1f) else progress.animateTo(1f,tween(320,easing=LinearEasing))
+        if (reduceMotion) {
+            progress.snapTo(1f)
+        } else {
+            // Destination composition / texture setup must not spend the photo's clock.
+            if (departing) firstFlightDraw.await()
+            mark("PHOTO_CLOCK_START")
+            progress.animateTo(1f, tween(320, easing = LinearEasing))
+        }
         mark("PHOTO_TRAJECTORY_END")
         targetDrawn.await()
         if (!receipt.ready(progress.value) || bitmap.isRecycled) return false
@@ -153,7 +221,6 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer) = 
 fun SavedPhotoOverlay(flight:SavedPhotoFlight, layer:GraphicsLayer) {
     Canvas(Modifier.fillMaxSize()) {
         if (!flight.departing) return@Canvas
-        if (flight.target != null) flight.mark("PHOTO_FIRST_FLIGHT_DRAW")
         val p = flight.progress.value
         val box = flight.source.box
         val alpha = SaveMotion.opacity(p)
@@ -162,6 +229,10 @@ fun SavedPhotoOverlay(flight:SavedPhotoFlight, layer:GraphicsLayer) {
             layer.alpha = alpha
             clipRect(box.left,box.top,box.right,box.bottom,ClipOp.Difference) { drawLayer(layer) }
         }
-        drawSharedSource(flight.bitmap, flight.source.toward(flight.target ?: flight.source, SaveMotion.position(p)))
+        val q = SaveMotion.position(p)
+        val pose = flight.source.toward(flight.target ?: flight.source, q)
+        if (drawSharedSource(flight.bitmap, pose) && flight.target != null) {
+            flight.paintedOverlay(q)
+        }
     }
 }

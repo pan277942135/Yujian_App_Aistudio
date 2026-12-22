@@ -132,7 +132,7 @@ fun FishRecordDetailScreen(
     onDirectBox: (PhotoEndpoint) -> Unit = {},
     transitionController: CatchDetailTransitionController? = null,
     onRequestBack: (() -> Unit)? = null,
-    ownerScope: String = "guest",
+    ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
@@ -275,12 +275,25 @@ fun FishRecordDetailScreen(
                 val sourceSession = transitionController?.session?.takeIf {
                     it.recordId == record.id && it.ownerScope == ownerScope && it.sourceVersion == record.imageUrl
                 }
-                val original = (sourceSession?.bitmap ?: directSave?.bitmap)?.takeUnless { it.isRecycled }
-                val seedAspect = remember(record.id,record.imageUrl) { original?.let { it.width.toFloat()/it.height } }
+                val directPhoto = directSave?.takeIf {
+                    !it.key.home && it.key.record == record.id && it.key.owner == ownerScope && it.key.version == record.imageUrl
+                }
+                val original = (sourceSession?.bitmap ?: directPhoto?.bitmap)?.takeUnless { it.isRecycled }
+                val request = transitionController?.session
+                LaunchedEffect(request?.token, ownerScope, record.id, record.imageUrl, original) {
+                    if (com.yujian.ai.BuildConfig.DEBUG && request != null) android.util.Log.i("CatchDetailTransition", "DETAIL_OBSERVE " +
+                        "owner=${request.ownerScope == ownerScope} record=${request.recordId == record.id} " +
+                        "version=${request.sourceVersion == record.imageUrl} source=${sourceSession != null} " +
+                        "bitmap=${original != null} up=${android.os.SystemClock.uptimeMillis()}")
+                }
+                var intrinsicAspect by remember(ownerScope, record.id, record.imageUrl) {
+                    mutableStateOf<Float?>(null)
+                }
+                val seedAspect = original?.let { it.width.toFloat() / it.height } ?: intrinsicAspect
                 val heroHeightDp = remember(geometry.heroWidthDp, seedAspect) {
                     FishRecordDetailGeometryResolver.resolveHeroHeightDp(geometry.heroWidthDp, seedAspect)
                 }
-                var measured by remember(record.id) { mutableStateOf<PhotoEndpoint?>(null) }
+                var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.
                 val activeTransition = transitionController?.hasActiveSessionFor(record.id) == true &&
@@ -433,6 +446,9 @@ fun FishRecordDetailScreen(
                                     !bsideUnavailable,
                                 bsideReloadToken = bsideReloadToken,
                                 accessToken = accessToken,
+                                onIntrinsicSize = { width, height ->
+                                    if (width > 0 && height > 0) intrinsicAspect = width.toFloat() / height
+                                },
                                 heroHeight = heroHeightDp.dp,
                                 heroWidthDp = geometry.heroWidthDp,
                                 fontScale = adaptiveProfile.fontScale,
@@ -482,16 +498,21 @@ fun FishRecordDetailScreen(
                                         targetRectPx = rectPx,
                                         targetCornerPx = cornerPx,
                                         scope = scope,
+                                        token = sourceSession?.token,
+                                        version = record.imageUrl,
                                     )
                                 },
                                 onFirstPhotoDrawnWithVersion = { version ->
                                     if (version == record.imageUrl) {
-                                        transitionController?.onDetailFirstPhotoDrawn(record.id,version,sourceSession?.token)
-                                        val box = measured
-                                        if (directSave != null && box != null && original != null) {
-                                            directSave.drawn(directSave.key.copy(owner=ownerScope,record=record.id,version=version,home=false),box,true)
-                                        }
                                         onFirstPhotoDrawn?.invoke(record.id)
+                                        transitionController?.onDetailFirstPhotoDrawn(record.id, version, sourceSession?.token)
+                                        val box = measured
+                                        if (directPhoto != null && box != null && original != null) {
+                                            directPhoto.drawn(
+                                                directPhoto.key.copy(owner = ownerScope, record = record.id, version = version, home = false),
+                                                box, true, original,
+                                            )
+                                        }
                                     }
                                 },
                             )

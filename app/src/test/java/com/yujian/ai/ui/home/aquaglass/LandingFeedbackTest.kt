@@ -58,6 +58,42 @@ class LandingFeedbackTest {
         assertFalse(r.ready(1f))
     }
 
+    @Test fun aFreshCenteredMeasurementRetiresTheOldSlotAndRequiresNewPaint() {
+        val key = SaveDestinationKey("trip", "guest:1", "id", "v1", true)
+        val receipt = ArrivalReceipt(key)
+        val first = PhotoEndpoint.fit(Rect(0f, 0f, 300f, 260f), 1.3f, 19f)
+        val shifted = PhotoEndpoint.fit(Rect(0f, 12f, 300f, 272f), 1.3f, 19f)
+        val old = CardStamp(7, "a")
+        val updated = CardStamp(7, "b")
+        assertTrue(receipt.receive(key, first, true, old, false))
+        assertTrue(receipt.receive(key, first, true, old, true))
+        for (stale in listOf(key.copy(owner = "guest:2"), key.copy(owner = "user:1"),
+            key.copy(token = "other"), key.copy(version = "v2"), key.copy(record = "another"))) {
+            assertFalse(receipt.receive(stale, shifted, true, updated, false))
+        }
+        assertFalse(receipt.receive(key, shifted, false, updated, false))
+        assertTrue(receipt.ready(1f))
+        assertTrue(receipt.receive(key, shifted, true, updated, false))
+        assertFalse(receipt.ready(1f))
+        assertFalse(receipt.receive(key, first, true, old, true))
+        assertFalse(receipt.ready(1f))
+        assertTrue(receipt.receive(key, shifted, true, updated, true))
+        assertTrue(receipt.ready(1f))
+        assertFalse(receipt.receive(key, first, true, old, true))
+        assertTrue(receipt.ready(1f))
+    }
+
+    @Test fun paintWithoutLayoutAndInvalidSlotDoNotAcquireGeometry() {
+        val key = SaveDestinationKey("trip", "guest:1", "id", "v1", true)
+        val receipt = ArrivalReceipt(key)
+        val endpoint = PhotoEndpoint.fit(Rect(0f, 0f, 300f, 260f), 1.3f, 19f)
+        val stamp = CardStamp(0, "a")
+        assertFalse(receipt.receive(key, endpoint, true, stamp, true))
+        assertFalse(receipt.receive(key, endpoint.copy(image = Rect(301f, 0f, 302f, 30f)), true, stamp, false))
+        assertFalse(receipt.receive(key, endpoint.copy(box = Rect(0f, 0f, Float.NaN, 260f)), true, stamp, false))
+        assertFalse(receipt.ready(1f))
+    }
+
     @Test fun edgeHasOneRevolutionAndOneEnvelope() {
         for((d,alpha) in listOf(-1L to 0f,0L to 0f,70L to .5f,140L to 1f,320L to 1f,450L to .5f,
             580L to 0f,1200L to 0f)) close(alpha,ArrivalMotion.light(d))

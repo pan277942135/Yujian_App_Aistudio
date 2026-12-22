@@ -13,6 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -103,7 +106,7 @@ data class CatchTransitionSource(
     val sourceAspectRatio: Float? = null,
     val sourcePose: PhotoEndpoint? = null,
     val sourceFitsCover: Boolean = true,
-    val ownerScope: String = "",
+    val ownerScope: String,
 )
 
 /** Active single-photo transition session (zero PII in logs). */
@@ -172,6 +175,28 @@ class CatchDetailTransitionController {
     private var timeoutJob: Job? = null
     private var fadeJob: Job? = null
     private var detailFirstDrawn = false
+    private var sourcePaint = CompletableDeferred<Unit>()
+    private var lastOverlayPhase: CatchDetailTransitionPhase? = null
+    private var sampledMotion = false
+
+    /** Acknowledge a successful draw only. Measuring the target does not grant this lease. */
+    internal fun overlayDrawn(token: String, drawnPhase: CatchDetailTransitionPhase) {
+        val active = session ?: return
+        if (active.token != token || phase != drawnPhase || !isOverlayVisible) return
+        if (lastOverlayPhase != drawnPhase) {
+            lastOverlayPhase = drawnPhase
+            sampledMotion = false
+            logEvent(active, "OVERLAY_FIRST_DRAW", "overlay")
+        }
+        val q = CatchDetailTransitionTimings.photoMove(progress)
+        if (!sampledMotion && q > 0f && q < 1f) {
+            sampledMotion = true
+            logEvent(active, "OVERLAY_INTERMEDIATE_DRAW", "overlay")
+        }
+        if (drawnPhase == CatchDetailTransitionPhase.PREPARE && !sourcePaint.isCompleted) {
+            sourcePaint.complete(Unit)
+        }
+    }
     internal var landing by mutableStateOf<Landing?>(null)
     private var returnDraw = kotlinx.coroutines.CompletableDeferred<CardStamp>()
 
@@ -181,7 +206,10 @@ class CatchDetailTransitionController {
         val active=session ?: return
         if (active.token == token && active.ownerScope == owner && active.recordId == id &&
             active.sourceVersion == version && phase == CatchDetailTransitionPhase.RETURN && progress <= 0f)
-            returnDraw.complete(stamp)
+            if (!returnDraw.isCompleted) {
+                logEvent(active, "HOME_PHOTO_FIRST_DRAW", "home")
+                returnDraw.complete(stamp)
+            }
     }
 
     private fun receivedDetail(s:CatchTransitionSession) {
@@ -197,7 +225,8 @@ class CatchDetailTransitionController {
     /** True when the root overlay currently owns the visible photo pixels. */
     val isOverlayVisible: Boolean
         get() = session != null &&
-            (phase == CatchDetailTransitionPhase.SHARED ||
+            (phase == CatchDetailTransitionPhase.PREPARE ||
+                phase == CatchDetailTransitionPhase.SHARED ||
                 phase == CatchDetailTransitionPhase.RETURN_PREVIEW ||
                 phase == CatchDetailTransitionPhase.RETURN) &&
             session?.fallbackFade == false
@@ -235,6 +264,8 @@ class CatchDetailTransitionController {
             !source.bitmap.isRecycled
 
         detailFirstDrawn = false
+        lastOverlayPhase = null
+        sourcePaint = CompletableDeferred()
         lastOpenedRecordId = source.recordId
         homeOriginRecordId = source.recordId
         returningFromDetail = false
@@ -264,23 +295,36 @@ class CatchDetailTransitionController {
         phase = if (canAnimate) CatchDetailTransitionPhase.PREPARE else CatchDetailTransitionPhase.DETAIL_A
         logEvent(created, "OPEN_START", if (canAnimate) "home" else "detail_fallback")
 
-        onNavigate()
-
         if (!canAnimate) {
+            onNavigate()
             if (!reduceMotion) startFallbackFadeIn(scope)
             logEvent(created, if (reduceMotion) "REDUCE_MOTION_DIRECT" else "FALLBACK_FADE_160", "detail")
             return
         }
 
-        // Bounded prepare ceiling from click: if target hasn't measured yet, execute real 160ms fade-in.
+        // NavHost can remove Home in the pass where Detail first measures. Keep the card
+        // mounted until the root has painted the same source. Both waits share one budget.
+        val paint = sourcePaint
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
-            delay(CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
+            val opened = android.os.SystemClock.uptimeMillis()
+            val budget = CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS
+            val ready = withTimeoutOrNull(budget) {
+                paint.await()
+                withFrameNanos { true }
+            } == true
+            if (session?.token != token || phase != CatchDetailTransitionPhase.PREPARE) return@launch
+            if (ready) {
+                logEvent(created, "SOURCE_PAINT_CONFIRMED", "overlay")
+                onNavigate()
+                delay((budget - (android.os.SystemClock.uptimeMillis() - opened)).coerceAtLeast(0))
+            }
             val current = session
             if (current?.token == token && phase == CatchDetailTransitionPhase.PREPARE) {
                 session = current.copy(fallbackFade = true)
                 progress = 1f
                 phase = CatchDetailTransitionPhase.DETAIL_A
+                if (!ready) onNavigate()
                 startFallbackFadeIn(scope)
                 logEvent(current, "PREPARE_TIMEOUT_FADE_160", "detail")
             }
@@ -293,9 +337,11 @@ class CatchDetailTransitionController {
         targetRectPx: Rect,
         targetCornerPx: Float,
         scope: CoroutineScope,
+        token: String?,
+        version: String,
     ) {
         val current = session ?: return
-        if (current.recordId != recordId) return
+        if (current.recordId != recordId || token != current.token || version != current.sourceVersion) return
         if (targetRectPx.width <= 1f || targetRectPx.height <= 1f) return
         val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx)
         session = updated
@@ -346,6 +392,8 @@ class CatchDetailTransitionController {
         val current = session ?: return
         if (current.recordId != recordId) return
         if (token != current.token || contentVersion != current.sourceVersion) return
+        if (detailFirstDrawn) return
+        logEvent(current, "DETAIL_PHOTO_FIRST_DRAW", "detail")
         detailFirstDrawn = true
         if (phase == CatchDetailTransitionPhase.SHARED && progress >= 1f) {
             receivedDetail(current)
@@ -511,7 +559,7 @@ class CatchDetailTransitionController {
 }
 
 /**
- * Single root-level shared photo layer rendered strictly during `SHARED`, `RETURN_PREVIEW`, and `RETURN`.
+ * Root photo from source preparation through handoff, and during predictive or committed return.
  *
  * V2.2 P0 fix: interpolates uniform image scale + exact aspect-preserving anchor between source
  * (`FIT` or `COVER`) and target window instead of blind center-cover snap. Uses live return coords
@@ -526,7 +574,9 @@ fun CatchSharedPhotoOverlay(
     if (!controller.isOverlayVisible) return
     val bitmap = session.bitmap ?: return
     if (bitmap.isRecycled) return
-    val target = session.targetRectPx ?: return
+    val phase = controller.phase
+    val target = session.targetRectPx
+    if (phase != CatchDetailTransitionPhase.PREPARE && target == null) return
 
     val homeRect = if (controller.phase == CatchDetailTransitionPhase.RETURN ||
         controller.phase == CatchDetailTransitionPhase.RETURN_PREVIEW
@@ -543,13 +593,16 @@ fun CatchSharedPhotoOverlay(
         session.sourceCornerPx
     }
 
-    val q = CatchDetailTransitionTimings.photoMove(controller.progress)
     val aspect = bitmap.width.toFloat()/bitmap.height
     val src = session.sourcePose?.let { it.copy(box=homeRect,
         image=it.image.translate(homeRect.topLeft-it.box.topLeft)) }
         ?: PhotoEndpoint.fit(homeRect,aspect,homeCorner).copy(bottom=0f)
-    val dst = PhotoEndpoint.fit(target,aspect,session.targetCornerPx)
-    Canvas(modifier.fillMaxSize()) { drawSharedSource(bitmap,src.toward(dst,q)) }
+    val dst = target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
+    Canvas(modifier.fillMaxSize()) {
+        val q = CatchDetailTransitionTimings.photoMove(controller.progress)
+        val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else src.toward(dst, q)
+        if (drawSharedSource(bitmap, pose)) controller.overlayDrawn(session.token, phase)
+    }
 }
 
 private fun lerpF(a: Float, b: Float, t: Float): Float = a + (b - a) * t

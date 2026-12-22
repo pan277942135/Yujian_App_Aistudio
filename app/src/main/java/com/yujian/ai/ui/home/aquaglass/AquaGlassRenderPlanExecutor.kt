@@ -145,41 +145,54 @@ internal fun drawAquaGlassPlan(
         dstH = plan.cropHeightPx * sourceScale
         dstLeft = d.dstLeftPx + (d.dstWidthPx - dstW) / 2f + plan.offsetXDp * density
         dstTop = d.dstTopPx + (d.dstHeightPx - dstH) / 2f + plan.offsetYDp * density
+    }
+    val viewport = androidx.compose.ui.geometry.Rect(
+        d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx,
+    )
+    return drawPlannedPhoto(canvas, bitmap, src, viewport, dstLeft, dstTop, dstW, dstH,
+        density, plan.fillMode != AquaGlassPhotoMode.FULL_BLEED.name)
+}
 
+/** Use the same band material at an interpolated pose and on the receiving card. */
+internal fun drawPlannedPhoto(
+    canvas: Canvas, bitmap: Bitmap, src: Rect, viewport: androidx.compose.ui.geometry.Rect,
+    dstLeft: Float, dstTop: Float, dstW: Float, dstH: Float, density: Float, extend: Boolean,
+): AquaGlassPlanDrawResult {
+    if (extend) {
         // Replace cover-scaled blurred photo duplication (which created blurry ghost fins in side
         // bands) with a clean, luminous frosted-aqua glass wash subtly harmonized to the photo edges.
         val (topFrost, bottomFrost) = samplePerimeterFrostColors(bitmap, src)
         val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             isDither = true
             shader = android.graphics.LinearGradient(
-                d.dstLeftPx,
-                d.dstTopPx,
-                d.dstLeftPx,
-                d.dstTopPx + d.dstHeightPx,
+                viewport.left,
+                viewport.top,
+                viewport.left,
+                viewport.top + viewport.height,
                 intArrayOf(topFrost, 0xFFE4F8F7.toInt(), bottomFrost),
                 floatArrayOf(0f, 0.52f, 1f),
                 android.graphics.Shader.TileMode.CLAMP,
             )
         }
         canvas.save()
-        canvas.clipRect(d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx)
+        canvas.clipRect(viewport.left, viewport.top, viewport.left + viewport.width, viewport.top + viewport.height)
         canvas.drawRect(
-            d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx, bandPaint,
+            viewport.left, viewport.top, viewport.left + viewport.width, viewport.top + viewport.height, bandPaint,
         )
         canvas.restore()
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     var layer = -1
     return try {
-        val seam = if (plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) 0f else 10f * density
+        val seam = if (extend) 10f * density else 0f
         val left = dstLeft
         val top = dstTop
         val right = dstLeft + dstW
         val bottom = dstTop + dstH
-        val featherLeft = seam > 0f && left > d.dstLeftPx + 1.5f
-        val featherRight = seam > 0f && right < d.dstLeftPx + d.dstWidthPx - 1.5f
-        val featherTop = seam > 0f && top > d.dstTopPx + 1.5f
-        val featherBottom = seam > 0f && bottom < d.dstTopPx + d.dstHeightPx - 1.5f
+        val featherLeft = seam > 0f && left > viewport.left + 1.5f
+        val featherRight = seam > 0f && right < viewport.left + viewport.width - 1.5f
+        val featherTop = seam > 0f && top > viewport.top + 1.5f
+        val featherBottom = seam > 0f && bottom < viewport.top + viewport.height - 1.5f
         val needsFeather = featherLeft || featherRight || featherTop || featherBottom
         layer = if (needsFeather) canvas.saveLayer(
             dstLeft, dstTop, dstLeft + dstW, dstTop + dstH, null,

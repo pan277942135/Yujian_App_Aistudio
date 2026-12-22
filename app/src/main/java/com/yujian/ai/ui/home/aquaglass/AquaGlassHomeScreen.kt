@@ -113,9 +113,13 @@ internal fun AquaGlassHomeContent(
     modifier: Modifier = Modifier,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
-    ownerScope: String = "guest",
+    ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
+    val saving = LocalSaveFlight.current
+    androidx.compose.runtime.LaunchedEffect(saving, ownerScope) {
+        saving?.observe("home", "owner=${saving.key.owner == ownerScope} scoped=${':' in ownerScope}")
+    }
     // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
     // instead of leaving the home on the loading tint forever.
     var mapsRetryNonce by remember { mutableStateOf(0) }
@@ -252,6 +256,7 @@ internal fun AquaGlassHomeContent(
         AquaGlassBackdrop(
             maps = maps,
             capability = capability,
+            transition = transitionController,
             motionState = motionState,
             modifier = Modifier.fillMaxSize().testTag("aqua-home-backdrop"),
         )
@@ -335,7 +340,7 @@ private fun AquaGlassAnchoredContent(
     capabilityTag: String,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
-    ownerScope: String = "guest",
+    ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val chromeExit = if (transitionController != null &&
@@ -388,6 +393,10 @@ private fun AquaGlassAnchoredContent(
 
     // ---- statistics ---------------------------------------------------------
     val statValues = remember(statistics, recentCatches) { resolveHomeStatValues(statistics, recentCatches) }
+    val anchoring = LocalSaveFlight.current
+    LaunchedEffect(anchoring, ownerScope) {
+        anchoring?.observe("anchor", "owner=${anchoring.key.owner == ownerScope} scoped=${':' in ownerScope}")
+    }
     val feedback = LocalLanding.current?.takeIf { it.key.home && it.key.owner == ownerScope && !it.cancelled }
     val hold = LocalSaveFlight.current?.takeIf { it.key.home && it.key.owner == ownerScope }
     val delta = (hold?.changes ?: feedback?.stats)?.takeIf {
@@ -548,6 +557,7 @@ private fun AquaGlassAnchoredContent(
             transitionController = transitionController,
             onCatchOpen = onCatchOpen,
             chromeAlpha = chromeAlpha,
+            ownerScope = ownerScope,
             onFirstPhotoDrawn = onFirstPhotoDrawn,
         )
     }
@@ -593,11 +603,16 @@ private fun AquaGlassAlbumPager(
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     chromeAlpha: Float = 1f,
-    ownerScope: String = "guest",
+    ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val items = selection.items
     val ids = items.map { it.recordId }
+    val incoming = LocalSaveFlight.current
+    LaunchedEffect(incoming, ids, ownerScope) {
+        incoming?.observe("pager", "owner=${incoming.key.owner == ownerScope} scoped=${':' in ownerScope} " +
+            "index=${ids.indexOf(incoming.key.record)} size=${ids.size}")
+    }
     val looping = items.size >= 3
     val centerCycle = if (looping) items.size * 100 else 0
     val physicalPageCount = if (looping) items.size * 201 else items.size
@@ -625,10 +640,11 @@ private fun AquaGlassAlbumPager(
     }
 
     // Bounded photoSlots cache: pruned to {current - 1, current, current + 1} + active transition lease.
-    val photoSlots = remember(ids) {
+    val photoVersions = items.map { it.catch.imageUrl }
+    val photoSlots = remember(ownerScope, ids, photoVersions) {
         mutableMapOf<Int, Quad<Rect, Float, AquaGlassRenderPlan?, Bitmap?>>()
     }
-    androidx.compose.runtime.DisposableEffect(ids) {
+    androidx.compose.runtime.DisposableEffect(ownerScope, ids, photoVersions) {
         onDispose { photoSlots.clear() }
     }
     LaunchedEffect(pagerState.currentPage, transitionController?.phase) {
@@ -1103,7 +1119,10 @@ internal fun AquaGlassBackdrop(
     capability: AquaGlassCapability,
     motionState: HomeMotionState,
     modifier: Modifier = Modifier,
+    transition: CatchDetailTransitionController? = null,
 ) {
+    val flight = LocalSaveFlight.current
+    val landing = LocalLanding.current
     val density = LocalDensity.current
     val backgroundProgram = remember(capability.mode, maps.backgroundSource) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1134,7 +1153,8 @@ internal fun AquaGlassBackdrop(
         var backgroundBound = false
         val backgroundShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backgroundProgram?.let { program ->
-                val drawn = if (program.configure(maps, viewport, density.density, time)) {
+                val traveling = flight != null || landing != null || transition?.isOverlayVisible == true
+                val drawn = if (program.configure(maps, viewport, density.density, time, refreshSnapshot = !traveling)) {
                     program.draw(this, viewport)
                 } else {
                     null

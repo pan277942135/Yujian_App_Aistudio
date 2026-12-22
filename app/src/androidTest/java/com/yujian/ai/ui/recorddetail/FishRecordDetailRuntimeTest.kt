@@ -39,6 +39,7 @@ class FishRecordDetailRuntimeTest {
             YujianTheme {
                 Box(Modifier.size(360.dp, 640.dp)) {
                     FishRecordDetailScreen(
+                        ownerScope = "guest:isolated-test",
                         uiState = FishRecordDetailUiState.Success(record("no-memory")),
                         initialSection = "memory",
                         imageUrlFor = { null },
@@ -82,6 +83,7 @@ class FishRecordDetailRuntimeTest {
             YujianTheme {
                 Box(Modifier.size(360.dp, 640.dp)) {
                     FishRecordDetailScreen(
+                        ownerScope = "guest:isolated-test",
                         uiState = FishRecordDetailUiState.Success(record("with-story").copy(story = "第一条黑鱼。")),
                         imageUrlFor = { null },
                         bsideUrlFor = { null },
@@ -120,6 +122,7 @@ class FishRecordDetailRuntimeTest {
                 key(laterEntry.value) {
                     Box(Modifier.size(360.dp, 640.dp)) {
                         FishRecordDetailScreen(
+                            ownerScope = "guest:isolated-test",
                             uiState = FishRecordDetailUiState.Success(record),
                             imageUrlFor = { Uri.fromFile(original).toString() },
                             bsideUrlFor = { Uri.fromFile(memory).toString() },

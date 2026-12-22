@@ -799,6 +799,7 @@ class NormalHomeDataParityTest {
             val safeInsets = rememberSafeDrawingInsets()
             SideEffect { observedInsets = safeInsets }
             HomeScreen(
+                ownerScope = "guest:isolated-test",
                 nickname = "访客",
                 statistics = CatchStatistics(totalCatches = 0, speciesCount = 0),
                 recentCatches = emptyList(),

@@ -99,7 +99,7 @@ internal fun HomeScreen(
     motionStateOverride: HomeMotionState? = null,
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
-    ownerScope: String = "guest",
+    ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val view = LocalView.current

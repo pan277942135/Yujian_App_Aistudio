@@ -344,8 +344,8 @@ fun FishRecordHeroCard(
                     ) {
                         if (original != null) {
                             Canvas(Modifier.fillMaxSize()) {
-                                drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
-                                if (!suppressPhoto && !original.isRecycled) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
+                                val painted = drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                                if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         } else RemoteImage(
                             url = imageUrl,
@@ -487,8 +487,8 @@ fun FishRecordHeroCard(
                 ) {
                     if (!renderSimpleBside && original != null) {
                         Canvas(Modifier.fillMaxSize()) {
-                            drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
-                            if (!suppressPhoto && !original.isRecycled) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
+                            val painted = drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                            if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
                     } else RemoteImage(
                         url = displayedUrl,

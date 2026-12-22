@@ -1654,7 +1654,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         return null
     }
 
-    val catchDetailTransition = remember { CatchDetailTransitionController() }
+    val catchDetailTransition = remember(flightOwner) { CatchDetailTransitionController() }
+    androidx.compose.runtime.DisposableEffect(catchDetailTransition) {
+        onDispose { catchDetailTransition.releaseToHome() }
+    }
     val isReduceMotion = remember(activityContext) {
         runCatching {
             Settings.Global.getFloat(
@@ -1694,12 +1697,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         if (key.owner == flightOwner && !trip.departing) return@LaunchedEffect
         val destinationMatches = if (key.home) currentRoute == "home"
             else backStackEntry?.arguments?.getString("catchId") == key.record
+        val waitStart = SystemClock.uptimeMillis()
+        trip.observe("route", "owner=${key.owner == flightOwner} destination=$destinationMatches home=${key.home}")
         val received = if (key.owner == flightOwner && destinationMatches) {
+            trip.observe("awaitTarget", "already=${trip.targetReady.isCompleted}")
             withTimeoutOrNull(5000) { trip.targetReady.await() }
         } else null
+        trip.observe("afterTarget", "got=${received != null} ms=${SystemClock.uptimeMillis() - waitStart}")
         if (flight !== trip) return@LaunchedEffect
         if (received != null) {
+            val landingStart = SystemClock.uptimeMillis()
             val handedOff = withTimeoutOrNull(5000) { trip.land(isReduceMotion) } == true
+            trip.observe("afterLand", "ok=$handedOff ms=${SystemClock.uptimeMillis() - landingStart}")
             if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
             if (handedOff && key.home && flight === trip) {
                 catchDetailTransition.focusSaved(key.record)
@@ -1868,8 +1877,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 reduceMotion = isReduceMotion,
                                 scope = scope,
                                 onNavigate = {
-                                    nav.navigate("catch/" + Uri.encode(source.recordId)) {
-                                        launchSingleTop = true
+                                    if (nav.currentDestination?.route == "home" &&
+                                        source.ownerScope == flightOwner && catchDetailTransition.session?.recordId == source.recordId
+                                    ) {
+                                        nav.navigate("catch/" + Uri.encode(source.recordId)) { launchSingleTop = true }
+                                    } else {
+                                        catchDetailTransition.releaseToHome()
                                     }
                                 },
                             )
@@ -2698,12 +2711,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     saveAttemptId, selected.imageId, selected.photoSha256, selected.photoIdentity?.photoContentVersion ?: 0L)
                                 val visualSnapshot = frameForAttempt?.visualSnapshot
                                 val saveOwnerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId"
+                                fun markSave(stage: String) {
+                                    if (BuildConfig.DEBUG) Log.i("YujianR4Event", "SAVE_OBSERVE stage=$stage up=${SystemClock.uptimeMillis()} to=${destination.name}")
+                                }
                                 val sourceFile = File(selected.filePath)
                                 fun stillCurrent() = session?.userId == active?.userId &&
                                     activeRecognitionAttemptId == saveAttemptId && recognitionSessionId == resultSnapshot.key.recognitionSessionId &&
                                     sessionImage?.photoSha256 == selected.photoSha256
                                 if (!stillCurrent()) return@save
                                 catchSaving = true
+                                markSave("accepted")
                                 scope.launch {
                                         catchSaveError = null
                                         catchSaveRequiresLogin = false
@@ -2723,8 +2740,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity,sourceFile)
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }
+                                        markSave("stageStart")
                                         val staged = prepareB()
                                         if (!stillCurrent()) return@launch
+                                        markSave("repositoryStart")
                                         val saveResult = runCatching {
                                             if (active == null) {
                                                 guestCatchRepository.saveCatch(sourceFile, draft)
@@ -2733,6 +2752,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }
                                         }
                                         if (!stillCurrent()) return@launch
+                                        markSave(if (saveResult.isSuccess) "repositoryOK" else "repositoryError")
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
                                             val committedAt = SystemClock.uptimeMillis()
@@ -2870,7 +2890,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }
                                             flight = trip
                                             if (trip != null) {
+                                                trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
                                                 withTimeoutOrNull(600) { trip.sourceReady.await() }
+                                                trip.observe("afterSource", "got=${trip.sourceReady.isCompleted}")
                                                 if (!stillCurrent() || flight !== trip) return@launch
                                                 trip.departing = true
                                             }
