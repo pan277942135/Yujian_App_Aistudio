@@ -25,6 +25,9 @@ on:
       - "design/registry/experience_registry_v1.json"
       - "harness/FEATURE_MATRIX.yaml"
       - "harness/UNIFIED_CONTRACT_REGISTRY.yaml"
+      - "scripts/design/w1/**"
+      - "scripts/design/page_contract_adapters/**"
+      - "scripts/design/requirements_nh01_cloud.txt"
       - "scripts/design/validate_page_responsive_contract.py"
       - "scripts/design/validate_page_resource_binding.py"
       - "scripts/design/tests/test_page_responsive_contract.py"
@@ -68,7 +71,7 @@ jobs:
 
       - name: Validate exact-SHA page contract matrix and NH01 adapter
         run: |
-          python scripts/design/validate_page_responsive_contract.py \
+          python scripts/design/w1/validate_page_responsive_contract.py \
             --expected-source-sha "$EXPECTED_SOURCE_SHA" \
             --report "$RUNNER_TEMP/page-responsive-contract-report.json"
 

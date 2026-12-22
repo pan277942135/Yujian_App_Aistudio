@@ -11,6 +11,8 @@ import org.junit.rules.TemporaryFolder
 import java.awt.image.BufferedImage
 import java.io.File
 import java.security.MessageDigest
+import java.util.Calendar
+import java.util.TimeZone
 import javax.imageio.ImageIO
 
 class AquaGlassV6FidelityAndDiagnosticsTest {
@@ -333,9 +335,23 @@ class AquaGlassV6FidelityAndDiagnosticsTest {
 
     @Test
     fun `v3_2 timestamp, metric formatting, 4-state panel modes, and no-calendar contract hold`() {
-        val prefix = if (java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) == 2025) "" else "2025年"
-        assertEquals(prefix + "12月12日  16:28", formatHomeCardTimestamp("2025-12-12T16:28:00+08:00", null))
-        assertEquals(prefix + "12月12日", formatHomeCardTimestamp("2025-12-12", null))
+        val previousZone = TimeZone.getDefault()
+        fun yearPrefix(year: Int) = if (Calendar.getInstance().get(Calendar.YEAR) == year) "" else "${year}年"
+        try {
+            val timestamp = "2025-12-12T16:28:00+08:00"
+            val midnight = "2025-12-31T16:00:00Z"
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
+            assertEquals(yearPrefix(2025) + "12月12日  16:28", formatHomeCardTimestamp(timestamp, null))
+            assertEquals(yearPrefix(2025) + "12月12日", formatHomeCardTimestamp("2025-12-12", null))
+            assertEquals(yearPrefix(2026) + "1月1日  00:00", formatHomeCardTimestamp(midnight, null))
+
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            assertEquals(yearPrefix(2025) + "12月12日  08:28", formatHomeCardTimestamp(timestamp, null))
+            assertEquals(yearPrefix(2025) + "12月12日", formatHomeCardTimestamp("2025-12-12", null))
+            assertEquals(yearPrefix(2025) + "12月31日  16:00", formatHomeCardTimestamp(midnight, null))
+        } finally {
+            TimeZone.setDefault(previousZone)
+        }
         assertEquals("时间未知", formatHomeCardTimestamp(null, null))
         assertEquals("时间未知", formatHomeCardTimestamp("invalid", " "))
 

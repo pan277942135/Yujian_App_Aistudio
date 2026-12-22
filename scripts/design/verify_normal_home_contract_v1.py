@@ -144,7 +144,13 @@ def main() -> int:
     require(avmap.get("logged_in_without_avatar")=="normal_home_default_avatar_v2"
             and avmap.get("guest")=="normal_home_runtime_v1/avatar/guest_avatar.png",
             "Home approved V2 signed-in avatar and distinct Guest resource identity")
-    bg=read_json(ROOT / "app/src/main/assets/normal_home_runtime_v1/config/runtime_manifest.json")
+    # The V1 scene was retired from the APK. Pin its original manifest outside
+    # the APK and continue checking the bitmap and both provenance hashes.
+    manifest = ROOT / "scripts/design/fixtures/normal_home_runtime_manifest_v1.json"
+    bg = read_json(manifest)
+    require(manifest.is_file() and sha256(manifest) ==
+            "2a118088b45a48f4d43d73adb973aea14163b13387b1f67210a56a29157ef017",
+            "archived Normal Home V1 manifest matches 9d8ce133a7263a5990f241d42f406dd16019070d")
     bgsrc=bg.get("background_provenance") or {}
     require(bgsrc.get("source_sha256")==bgsrc.get("runtime_sha256")==status.get("background_source_sha256"),
             "background runtime bitmap remains byte-equivalent with no extra processing")
@@ -159,8 +165,15 @@ def main() -> int:
         path=item.get("source_path")
         if path:
             f=ROOT/path
+            # Aistudio retains the same original JPEG only in the test source set.
+            if (item.get("id") == "F03" and not f.exists() and
+                    path == "app/src/main/assets/home_normal/fish_record/sample_recent_catch.jpg"):
+                f = ROOT / "app/src/androidTest/assets/recognition_real_catch_fixture.jpg"
+                require(item.get("source_sha256") ==
+                        "6e955087108f7463eca2dbac489699a4942028ebe1b3d456ddfca523286385ef",
+                        "F03 source remains byte-identical after moving to androidTest")
             require(f.is_file() and sha256(f)==item.get("source_sha256"),
-                    f"photo candidate hash {item.get('id')}: {path}")
+                    f"photo candidate hash {item.get('id')}: {f.relative_to(ROOT)}")
     require(matrix.get("baseline_source_sha256") == status.get("source_sha256"),
             "machine matrix and status Frozen source SHA agree")
 
