@@ -172,6 +172,7 @@ phases:
     - YUJIAN_26KF_PRODUCTION_ORCHESTRATION_RESULT_TRANSACTION_P0_V1_2_R1
     - YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3
     - YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
+    - YUJIAN_V24_R8
     - YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1
     - YUJIAN_UNIFIED_WATERLIGHT_A02_CORE_COMPONENT_V1
     - YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1
@@ -483,6 +484,19 @@ feature_closure_rollup:
     depends_on:
     - N001
 tasks:
+  YUJIAN_V24_R8:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs: [home_normal_v1, recognition_flow_v1_2, recognition_result_v1, fish_record_detail_v2]
+    journey_refs: [J01-J19]
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-YUJIAN-V24-R8
+    evidence_required: [source_lock, motion_and_persistence_tests, all_module_jvm, lint, debug_apk, android_test_compile, resources, admission, exact_head_ci, device_pending_ledger]
+    completion: Verify R8 rounds 01–04 on Main. Track physical acceptance separately and retain existing recovery limits.
+    human_required: false
   P0-01:
     phase: P0
     priority: P0

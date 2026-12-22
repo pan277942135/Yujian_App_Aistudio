@@ -120,6 +120,7 @@ design_task_sync:
 canonical_static_control_plane:
   branch: main
   files:
+  - harness/task_contracts/YUJIAN_V24_R8.md
   - harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json
   - harness/task_contracts/YUJIAN_DB_V32_NO_ORB_SLIM.md
   - AGENTS.md
