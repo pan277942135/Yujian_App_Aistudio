@@ -16,3 +16,7 @@ Main fe175bfc34b9361c5d64b3b50a386b5175a4f520 adds docs/design/Yujian_R8_Framing
 ## R9–R14 incremental contract
 
 Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Codex_DELTA.zip. Apply the 48 Acceptance_Delta cases to this same work. R13 supersedes only the specified save feedback, destination water, petal and optical parameters. R14 is the independently switchable Debug underwater candidate. Keep P0, all nonconflicting R8 gates and the release default. Preserve source identity and record ownership across all three surfaces. Device and visual evidence remain DEVICE_PENDING.
+
+## Codex 自测入口
+
+后续自测按 [鱼获 R1–R16 合同](../../docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md) §00 执行。用 `python scripts/yujian_v24_selftest.py init ../qa-run/cases.csv` 生成本轮清单，填写后将 init 改为 check 核对证据。复跑使用新目录。P0 构图与 R13 冻结项优先，R14–R16 候选单列。台账检查不授予运行、视觉或发布通过。

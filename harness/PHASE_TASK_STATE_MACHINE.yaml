@@ -495,7 +495,7 @@ tasks:
     target_blockers: []
     gate_id: G-YUJIAN-V24-R8
     evidence_required: [source_lock, motion_and_persistence_tests, all_module_jvm, lint, debug_apk, android_test_compile, resources, admission, exact_head_ci, device_pending_ledger]
-    completion: Verify R8 rounds 01–04 on Main. Track physical acceptance separately and retain existing recovery limits.
+    completion: Verify R8 rounds 01–04 on Main with the linked R1–R16 self-test checklist. Preserve recovery limits and separate host, emulator, device and candidate results.
     human_required: false
   P0-01:
     phase: P0

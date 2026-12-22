@@ -112,6 +112,8 @@ shared_contracts:
     status: ACTIVE_CLOSURE
     refs:
     - harness/task_contracts/YUJIAN_V24_R8.md
+    - docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
+    - scripts/yujian_v24_selftest.py
   YUJIAN-26KF-SYSTEM-LEVEL-RECOVERY-V2-4-R1:
     domain: EXECUTION
     status: ACTIVE_CLOSURE
@@ -2559,7 +2561,7 @@ page_contract_sets:
     authority_rule: Only the named source owns the declared contract dimension; absence is not inherited silently.
 gate_contracts:
   G-YUJIAN-V24-R8:
-    purpose: Main host verification of R8 with device evidence tracked independently.
+    purpose: Verify R8, P0 and R13 using the Codex self-test ledger. Separate host, emulator and physical evidence. Report R14–R16 candidates independently.
     contract_refs: [YUJIAN-V24-R8, FC-home_normal_v1, FC-recognition_flow_v1_2, FC-recognition_result_v1, FC-fish_record_detail_v2, MODEL-RECOGNITION, STATE-EVIDENCE-PROVENANCE]
     acceptance_domains: [source_lock, motion_and_persistence_tests, all_module_jvm, lint, debug_apk, android_test_compile, resources, admission, exact_head_ci, device_pending_ledger]
     exact_sha_required: true

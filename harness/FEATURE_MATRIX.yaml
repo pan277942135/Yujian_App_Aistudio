@@ -178,6 +178,7 @@ features:
       registered_runtime_status: NOT_VERIFIED_IN_AISTUDIO
       runtime_authority: app/src/main/java/com/yujian/ai/ui/home/GeminiNormalHomeContent.kt
       layout_policy: app/src/main/java/com/yujian/ai/ui/home/GeminiHomeAdaptiveLayoutPolicy.kt
+      self_test_reference: docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
       execution_task_refs:
       - YUJIAN_V24_R8
       - YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1
@@ -354,6 +355,7 @@ features:
     implementation:
       registered_runtime_status: NOT_VERIFIED_IN_AISTUDIO
       runtime_authority: design/pages/recognition/spec/Recognition_Visual_Fidelity_V1_2.md
+      self_test_reference: docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
       execution_task_refs:
       - YUJIAN_V24_R8
       - YUJIAN_ANDROID_HOME_CAPTURE_ACTIVATION_CAMERA_RUNTIME_FULL_CLOSURE_V2
@@ -475,6 +477,7 @@ features:
     implementation:
       registered_runtime_status: NOT_VERIFIED_IN_AISTUDIO
       runtime_authority: recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt
+      self_test_reference: docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
       execution_task_refs:
       - YUJIAN_V24_R8
       - YUJIAN_ANDROID_AISTUDIO_FULL_PAGE_RESTORE_AND_MAIN_INTEGRATION_V1
@@ -552,6 +555,7 @@ features:
     implementation:
       registered_runtime_status: NOT_VERIFIED_IN_AISTUDIO
       runtime_authority: app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt
+      self_test_reference: docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
       execution_task_refs:
       - YUJIAN_V24_R8
       - YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1

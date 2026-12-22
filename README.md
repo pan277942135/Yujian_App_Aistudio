@@ -2,6 +2,8 @@
 
 > ## 新任务先读
 >
+> 渔见 V2.4 自测请从[鱼获全流程验收合同与台账命令](docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md)开始，按仓库准入流程执行。
+>
 > 先读取本仓库 [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md)，再读取项目级主指导文档：
 > https://github.com/pan277942135/Yujian/blob/main/docs/PROJECT_GUIDE.md
 >
