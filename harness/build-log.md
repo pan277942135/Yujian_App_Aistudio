@@ -1099,3 +1099,7 @@ Source `45b28850ff0389f729a2401f5b1d5eef5e661bc7`, control plane `45b28850ff0389
 ## 2026-12-22T10:42:08+00:00 · YUJIAN_V24_R8
 
 Source `8e860b901f14f2ae53e83437222240e0c29d1608`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. R8 + P0 and P1–P5 integrated. Delta input checksums and Node samples passed, including R13 and R14. JVM storage and math checks passed. Full clean-head build, app regression, lint, packaging and independent CI checks pending. No runtime or device evidence claimed.
+
+## 2026-12-22T10:46:13+00:00 · YUJIAN_V24_R8
+
+Source `c845ad7366e4906a0d0933d623ce81e84878eb77`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. Delta3 JVM subsets passed. V3.2 source gate caught missing ink rim during review. Restored glyph edge fade under R13 and checked V3.2 gate with no verifier changes. Added guest normalized media integrity and fast-commit press protection. R14 default and disabled BuildConfig confirmed. Final SHA full host suite and GitHub checks pending. Huawei DEVICE_PENDING.

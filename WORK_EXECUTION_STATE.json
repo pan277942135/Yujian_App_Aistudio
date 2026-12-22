@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "8e860b901f14f2ae53e83437222240e0c29d1608",
-  "checkpoint_updated_at": "2026-12-22T10:42:08+00:00",
+  "source_sha": "c845ad7366e4906a0d0933d623ce81e84878eb77",
+  "checkpoint_updated_at": "2026-12-22T10:46:13+00:00",
   "next_action": "Check final Main Android CI and admission. Verify Huawei CMS-AL20 separately before visual acceptance.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8e860b901f14f2ae53e83437222240e0c29d1608",
+    "exact_head": "c845ad7366e4906a0d0933d623ce81e84878eb77",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3619,8 +3619,8 @@
       "baseline": "6625a226119078d8b0cca0f5106808aeb6171bdd",
       "device": "DEVICE_PENDING",
       "api36": "NOT_RUN_INFRA_UNAVAILABLE",
-      "source": "8e860b901f14f2ae53e83437222240e0c29d1608",
-      "host": "R8 + P0 and P1–P5 integrated. Delta input checksums and Node samples passed, including R13 and R14. JVM storage and math checks passed. Full clean-head build, app regression, lint, packaging and independent CI checks pending. No runtime or device evidence claimed.",
+      "source": "c845ad7366e4906a0d0933d623ce81e84878eb77",
+      "host": "Delta3 JVM subsets passed. V3.2 source gate caught missing ink rim during review. Restored glyph edge fade under R13 and checked V3.2 gate with no verifier changes. Added guest normalized media integrity and fast-commit press protection. R14 default and disabled BuildConfig confirmed. Final SHA full host suite and GitHub checks pending. Huawei DEVICE_PENDING.",
       "framing_main": "fe175bfc34b9361c5d64b3b50a386b5175a4f520",
       "delta_main": "f7625e70c1de40fb014009407bf6d7c6407fa4e7"
     }
