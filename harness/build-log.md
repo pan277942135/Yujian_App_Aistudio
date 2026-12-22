@@ -1079,3 +1079,7 @@ Source `22f683e2eab3c2af2c4fbed6cf60f7c8abccb465`, control plane `22f683e2eab3c2
 ## 2026-12-22T09:31:42+00:00 · YUJIAN_V24_R8
 
 Source `de872d0fb41a1cff629578100567dd8ad46ca2c9`, control plane `22f683e2eab3c2af2c4fbed6cf60f7c8abccb465`. R8 rounds 01–04 source checks passed before checkpoint. 890 JVM tests, 0 failures/errors/skips. Lint debug 0 errors, 69 warnings. Debug APK, four AndroidTest assemblies and release Kotlin compiled. Resource, packaged model, tensor, icon, 15 APK contract and 34 control regression tests passed. API 36 NOT_RUN_INFRA_UNAVAILABLE. Huawei and visual acceptance DEVICE_PENDING. Final Main workflows pending.
+
+## 2026-12-22T09:35:41+00:00 · YUJIAN_V24_R8
+
+Source `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`, control plane `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`. Revalidated the Main documentation-only increment, framing reference SHA256 and task contract. No change to validated R8 sources since de872d0. P0-F01–06 development and validation pending on the existing R8 Work.
