@@ -12,3 +12,7 @@ Keep model, identity, privacy and evidence protections. Require static checks, J
 ## R8 framing addendum
 
 Main fe175bfc34b9361c5d64b3b50a386b5175a4f520 adds docs/design/Yujian_R8_Framing_P0.md and the framing reference (SHA256 b40b2e2bedbc7b18a452bde88b50d7184203eccf5a709ea28422528818e37903). Apply P0-F01–06 in the same task. Update R8-25 to distinguish safe and conservative projection, retaining the previous album projection only in isolated tests. Keep the original, locked transform, shared water clock and real 6200 ms reveal. Retain device-pending status for actual measurements.
+
+## R9–R14 incremental contract
+
+Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Codex_DELTA.zip. Apply the 48 Acceptance_Delta cases to this same work. R13 supersedes only the specified save feedback, destination water, petal and optical parameters. R14 is the independently switchable Debug underwater candidate. Keep P0, all nonconflicting R8 gates and the release default. Preserve source identity and record ownership across all three surfaces. Device and visual evidence remain DEVICE_PENDING.
