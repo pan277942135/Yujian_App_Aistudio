@@ -401,15 +401,36 @@ half4 main(float2 xy) {
         dstH: Float,
         photoPhase: Float,
         alphaMask: Bitmap? = null,
+        alphaMaskSrcRect: Rect? = null,
+        clipTop: Float = dstTop,
+        clipH: Float = dstH,
     ): Boolean {
-        if (broken || Build.VERSION.SDK_INT < 33 || alphaMask == null) return false
+        if (broken || Build.VERSION.SDK_INT < 33 || alphaMask == null || alphaMask.isRecycled) return false
         val rs = shader ?: runCatching { RuntimeShader(AGSL).also { shader = it } }.getOrElse {
             broken = true
             null
         } ?: return false
         val ok = runCatching {
             val photoShader = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val maskShader = BitmapShader(alphaMask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val maskShader = BitmapShader(alphaMask, Shader.TileMode.DECAL, Shader.TileMode.DECAL)
+            if (alphaMaskSrcRect != null && alphaMaskSrcRect.width > 1f && alphaMaskSrcRect.height > 1f) {
+                val maskMatrix = Matrix().apply {
+                    setScale(
+                        alphaMaskSrcRect.width / alphaMask.width.coerceAtLeast(1).toFloat(),
+                        alphaMaskSrcRect.height / alphaMask.height.coerceAtLeast(1).toFloat(),
+                    )
+                    postTranslate(alphaMaskSrcRect.left, alphaMaskSrcRect.top)
+                }
+                maskShader.setLocalMatrix(maskMatrix)
+            } else if (alphaMask.width != photo.width || alphaMask.height != photo.height) {
+                val maskMatrix = Matrix().apply {
+                    setScale(
+                        photo.width.toFloat() / alphaMask.width.coerceAtLeast(1).toFloat(),
+                        photo.height.toFloat() / alphaMask.height.coerceAtLeast(1).toFloat(),
+                    )
+                }
+                maskShader.setLocalMatrix(maskMatrix)
+            }
             val sx = dstW / photo.width.coerceAtLeast(1).toFloat()
             val sy = dstH / photo.height.coerceAtLeast(1).toFloat()
             val pxPerSource = min(sx, sy).coerceAtLeast(0.0001f)
@@ -418,7 +439,7 @@ half4 main(float2 xy) {
             rs.setFloatUniform("screenPivot", dstLeft + dstW * 0.5f, dstTop + dstH * 0.5f)
             rs.setFloatUniform("sourcePivot", photo.width * 0.5f, photo.height * 0.5f)
             rs.setFloatUniform("pxPerSource", pxPerSource)
-            rs.setFloatUniform("clipTopHeight", dstTop, dstH)
+            rs.setFloatUniform("clipTopHeight", clipTop, clipH.coerceAtLeast(1f))
             rs.setFloatUniform("photoPhase", photoPhase.coerceIn(0f, 1f))
             paint.shader = rs
             paint.alpha = 255

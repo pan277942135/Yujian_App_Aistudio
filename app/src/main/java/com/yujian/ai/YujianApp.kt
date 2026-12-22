@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
@@ -171,6 +172,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -919,6 +921,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var pendingRecognitionLoginReturn by remember { mutableStateOf(false) }
     var navigatingFromResult by remember { mutableStateOf(false) }
     var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
+    var pendingSavedRecordId by remember { mutableStateOf<String?>(null) }
+    var savedDestinationPhotoDrawn by remember { mutableStateOf(false) }
     var guestRegistrationPromptVisible by remember { mutableStateOf(false) }
     var guestMigrationPending by remember { mutableStateOf(false) }
     var guideSpecies by remember { mutableStateOf(emptyList<FishGuideItem>()) }
@@ -999,15 +1003,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
 
-    // B11: Keep the committed Result session alive until the destination has composed AND submitted
-    // its first photo frame (bounded wait so release can never hang).
+    // B11 + V24-07: Keep the committed Result session alive until the destination Home/Detail
+    // reports its first real photo frame drawn (bounded by a 5s watchdog so release never hangs).
     LaunchedEffect(currentRoute, pendingSavedAttemptId) {
         val savedAttempt = pendingSavedAttemptId ?: return@LaunchedEffect
         if (currentRoute == null || currentRoute == "result") return@LaunchedEffect
-        // Wait for two vsync frames so the destination hero card measures & draws real photo pixels.
-        withFrameNanos { }
-        withFrameNanos { }
+        withTimeoutOrNull(5_000L) {
+            snapshotFlow { savedDestinationPhotoDrawn }.first { it }
+        }
         pendingSavedAttemptId = null
+        pendingSavedRecordId = null
+        savedDestinationPhotoDrawn = false
         if (activeRecognitionAttemptId == savedAttempt) {
             val drawEvent = if (currentRoute?.startsWith("catch/") == true) {
                 "DETAIL_FIRST_PHOTO_DRAWN"
@@ -1775,7 +1781,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onProfileClick = { if (active == null) nav.navigate("auth/login") else nav.navigate("my") },
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
                         transitionController = catchDetailTransition,
+                        initialSelectedCatchId = pendingSavedRecordId,
                         ownerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId",
+                        onFirstPhotoDrawn = { drawnRecordId ->
+                            if (drawnRecordId == pendingSavedRecordId) {
+                                savedDestinationPhotoDrawn = true
+                            }
+                        },
                         onCatchOpen = { source ->
                             catchDetailTransition.beginOpen(
                                 source = source,
@@ -1901,6 +1913,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         transitionController = catchDetailTransition,
                         onRequestBack = requestDetailBack,
                         ownerScope = session?.userId?.let { "auth:$it" } ?: "guest:$guestId",
+                        onFirstPhotoDrawn = { drawnRecordId ->
+                            if (drawnRecordId == pendingSavedRecordId) {
+                                savedDestinationPhotoDrawn = true
+                            }
+                        },
                         onOpenFishGuide = { record ->
                             if (record.speciesId.isNotBlank()) {
                                 nav.navigate("species/${Uri.encode(record.speciesId)}")
@@ -2673,6 +2690,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 """R4_EVENT {"attemptId":"$saveAttemptId","sourceId":"${selected.imageId}","layoutVersion":1,"event":"HOME_DATA_READY","timeMs":${SystemClock.uptimeMillis()},"owner":"${destination.name}","recordId":"${createdRecord.id}"}""",
                                             )
                                             navigatingFromResult = true
+                                            savedDestinationPhotoDrawn = false
+                                            pendingSavedRecordId = createdRecord.id
                                             pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
                                                 nav.navigate("catch/${Uri.encode(createdRecord.id)}") {

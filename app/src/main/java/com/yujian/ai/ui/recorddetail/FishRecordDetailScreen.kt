@@ -126,6 +126,7 @@ fun FishRecordDetailScreen(
     transitionController: CatchDetailTransitionController? = null,
     onRequestBack: (() -> Unit)? = null,
     ownerScope: String = "guest",
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -450,6 +451,7 @@ fun FishRecordDetailScreen(
                                 },
                                 onFirstPhotoDrawn = {
                                     transitionController?.onDetailFirstPhotoDrawn(record.id)
+                                    onFirstPhotoDrawn?.invoke(record.id)
                                 },
                                 onFirstPhotoDrawnWithVersion = { version ->
                                     transitionController?.onDetailFirstPhotoDrawn(record.id, version)

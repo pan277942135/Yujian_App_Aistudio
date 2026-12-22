@@ -3,12 +3,15 @@ package com.yujian.ai.ui.recognition.v3
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
@@ -16,6 +19,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.yujian.ai.ai.FishDetection
 import com.yujian.ai.ai.NormalizedFishBox
 import com.yujian.ai.ai.ProductionRecognitionResult
@@ -32,11 +37,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 private const val V3_TAG = "YujianV3Reveal"
 
@@ -88,8 +93,37 @@ fun FishScanRevealScene(
     var drawReceiptCollector by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<FishDrawReceiptCollector?>(null) }
     var drawReceiptKey by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<String?>(null) }
     var drawFrameSeq by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(-1L) }
+    var targetCropRect by remember(selected?.imageId) { mutableStateOf<Rect?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val safeInsets = WindowInsets.safeDrawing
+        val vpW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val vpH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val heroPlacement = remember(
+            vpW,
+            vpH,
+            density.density,
+            safeInsets.getTop(density),
+            safeInsets.getLeft(density, layoutDirection),
+            safeInsets.getRight(density, layoutDirection),
+            safeInsets.getBottom(density),
+        ) {
+            FishResultFramingPlanner.resolvePlacementPx(
+                viewportWidthPx = vpW,
+                viewportHeightPx = vpH,
+                density = density.density,
+                safeTopPx = safeInsets.getTop(density).toFloat(),
+                safeStartPx = safeInsets.getLeft(density, layoutDirection).toFloat(),
+                safeEndPx = safeInsets.getRight(density, layoutDirection).toFloat(),
+                safeBottomPx = safeInsets.getBottom(density).toFloat(),
+            )
+        }
+        val latestPlacement by rememberUpdatedState(heroPlacement)
+        val latestViewport by rememberUpdatedState(vpW to vpH)
+
+        androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
         if (selected == null) return@LaunchedEffect
         val controller = FishScanRevealController(
             renderTimeScale = FishScanDebugClock.renderScale(appContext),
@@ -136,77 +170,21 @@ fun FishScanRevealScene(
 
         var maskStartedAt = -1L
         var maskCompletedAt = -1L
-        var primaryRef: FishDetection? = null
 
         try {
-            val (result, subject) = coroutineScope {
-                val maskResult = CompletableDeferred<FishSubjectResult?>()
-                val maskProducer: kotlinx.coroutines.Job = launch(start = CoroutineStart.LAZY) {
-                    val producerStarted = SystemClock.uptimeMillis()
-                    maskStartedAt = producerStarted
-                    val primary = primaryRef
-                    val resolved = try {
-                        when {
-                            primary != null && generateSubjectWithConfidence != null ->
-                                generateSubjectWithConfidence(selected, primary.box, primary.confidence)
-                            primary != null && generateSubject != null ->
-                                generateSubject(selected, primary.box)
-                            else -> null
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Throwable) {
-                        Log.e(V3_TAG, "V3_MASK_FAILED", error)
-                        null
-                    }
-                    maskCompletedAt = SystemClock.uptimeMillis()
-                    maskResult.complete(resolved)
-                }
-
-                if (prepareSubject != null) {
-                    launch { runCatching { prepareSubject(selected) } }
-                }
-
-                val recognition = async {
-                    recognize { progress ->
-                        val assessment = progress.assessment
-                        val primary = assessment?.primary
-                        if (primary != null && primaryRef == null && assessment.isClassifierEligible) {
-                            primaryRef = primary
-                            if (!maskProducer.isCompleted && maskProducer.isActive.not()) {
-                                Log.i(
-                                    V3_TAG,
-                                    "V3_PRIMARY_READY confidence=${primary.confidence} " +
-                                        "box=${primary.box} maskStart=${SystemClock.uptimeMillis() - t0}ms",
-                                )
-                                maskProducer.start()
-                            }
-                        }
-                    }
-                }
-
-                val finished = recognition.await()
-                controller.onClassifierReady(SystemClock.uptimeMillis())
-
-                // If the pipeline never exposed a usable primary, segmentation falls back to the
-                // final Detector result — still the same target the Classifier scored.
-                val mask = if (maskProducer.isCompleted || maskStartedAt >= 0L) {
-                    maskResult.await()
-                } else {
-                    val primary = finished.assessment.primary
-                        ?: finished.detectorRun.detections.maxByOrNull { it.confidence }
-                    if (primary == null) null else {
-                        maskStartedAt = SystemClock.uptimeMillis()
-                        when {
-                            generateSubjectWithConfidence != null ->
-                                generateSubjectWithConfidence(selected, primary.box, primary.confidence)
-                            generateSubject != null -> generateSubject(selected, primary.box)
-                            else -> null
-                        }.also { maskCompletedAt = SystemClock.uptimeMillis() }
-                    }
-                }
-                finished to mask
-            }
+            val outcome = resolveRevealRecognitionAndMask(
+                selected = selected,
+                recognize = recognize,
+                generateSubject = generateSubject,
+                generateSubjectWithConfidence = generateSubjectWithConfidence,
+                prepareSubject = prepareSubject,
+                t0 = t0,
+                onClassifierReady = controller::onClassifierReady,
+            )
+            val result = outcome.result
+            val subject = outcome.subject
+            maskStartedAt = outcome.maskStartedAtMs
+            maskCompletedAt = outcome.maskCompletedAtMs
 
             val prediction = result.prediction
             if (prediction != null) speciesName = prediction.top1.speciesName
@@ -297,22 +275,35 @@ fun FishScanRevealScene(
                 R4WaveMath.bakeFlecks(selected.bitmap, prepared.fishBounds, pivotNorm, count = 220)
             }
             waveFlecks = flecks
+            val primaryDet = result.assessment.primary
+                ?: result.detectorRun.detections.maxByOrNull { it.confidence }
+            val framingDecision = FishResultFramingPlanner.planSubjectSafeCrop(
+                photoWidthPx = selected.bitmap.width,
+                photoHeightPx = selected.bitmap.height,
+                targetAspect = latestPlacement.heroAspect,
+                primaryDetection = primaryDet,
+            )
+            targetCropRect = framingDecision.sharedCropRect
+            val (curVpW, curVpH) = latestViewport
             val fieldBuilt = withContext(Dispatchers.Default) {
                 val aspect = prepared.aspect.coerceAtLeast(0.2f)
-                // Mirror FishScanRevealOverlay's FIT stage inside a standard portrait reference viewport.
-                val stageFullW = 0.96f
-                val stageFullH = 0.675f
-                val vpAspect = 9f / 19.5f
-                val fitScale = kotlin.math.min(stageFullW / (aspect / vpAspect), stageFullH)
-                val fitW = (aspect / vpAspect) * fitScale
+                val stageFullW = 0.96f * curVpW
+                val stageFullH = 0.675f * curVpH
+                val fitScale = kotlin.math.min(stageFullW / aspect, stageFullH)
+                val fitW = aspect * fitScale
                 val fitH = fitScale
-                val fitL = 0.02f + (stageFullW - fitW) * 0.5f
-                val fitT = 0.045f + (stageFullH - fitH) * 0.46f
+                val fitL = curVpW * 0.02f + (stageFullW - fitW) * 0.5f
+                val fitT = curVpH * 0.045f + (stageFullH - fitH) * 0.46f
                 FishContourDistanceField.build(
                     contour = trusted,
-                    viewportWidth = 9f,
-                    viewportHeight = 19.5f,
-                    stageNormRect = Rect(fitL, fitT, fitL + fitW, fitT + fitH),
+                    viewportWidth = curVpW,
+                    viewportHeight = curVpH,
+                    stageNormRect = Rect(
+                        left = (fitL / curVpW).coerceIn(0f, 1f),
+                        top = (fitT / curVpH).coerceIn(0f, 1f),
+                        right = ((fitL + fitW) / curVpW).coerceIn(0f, 1f),
+                        bottom = ((fitT + fitH) / curVpH).coerceIn(0f, 1f),
+                    ),
                     maxDim = 160,
                 )
             }
@@ -527,19 +518,7 @@ fun FishScanRevealScene(
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
             if (handoffAssets != null) {
-                val heroAspect = 0.874f / 0.26f // Result hero card default aspect window
-                val photoW = selected.bitmap.width.toFloat().coerceAtLeast(1f)
-                val photoH = selected.bitmap.height.toFloat().coerceAtLeast(1f)
-                val photoAspect = photoW / photoH
-                val sharedCrop = if (photoAspect > heroAspect) {
-                    val cropW = photoH * heroAspect
-                    val cropL = ((photoW - cropW) * 0.5f).coerceAtLeast(0f)
-                    Rect(cropL, 0f, (cropL + cropW).coerceAtMost(photoW), photoH)
-                } else {
-                    val cropH = photoW / heroAspect
-                    val cropT = ((photoH - cropH) * 0.5f).coerceAtLeast(0f)
-                    Rect(0f, cropT, photoW, (cropT + cropH).coerceAtMost(photoH))
-                }
+                val sharedCrop = framingDecision.sharedCropRect
                 FishScanResultHandoff.publish(
                     FishScanResultHandoff.Frame(
                         imageId = selected.imageId,
@@ -568,6 +547,7 @@ fun FishScanRevealScene(
                     "V3_RESULT_HANDOFF_PUBLISHED image=${selected.imageId} " +
                         "species=${prediction.top1.speciesName} sceneId=${sceneLocked?.scene?.key ?: "NONE"} " +
                         "cutout=${handoffAssets.fishCutout.width}x${handoffAssets.fishCutout.height} " +
+                        "framing=${framingDecision.mode.name} crop=$sharedCrop " +
                         "safePeak=${round3(controller.safeScalePeak)} ts=$doneAt",
                 )
             }
@@ -599,7 +579,6 @@ fun FishScanRevealScene(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
         if (selected != null) {
             FishScanRevealOverlay(
                 photo = remember(selected.bitmap) { selected.bitmap.asImageBitmap() },
@@ -615,13 +594,124 @@ fun FishScanRevealScene(
                 inkAsset = inkAsset,
                 waveFlecks = waveFlecks,
                 celebrationTier = celebrationTier,
+                resultHeroRect = heroPlacement.heroRectPx,
+                resultTitleCenter = heroPlacement.titleCenterPx,
+                resultTitleWidthPx = heroPlacement.titleWidthPx,
                 distanceField = distanceField,
+                targetCropRect = targetCropRect,
                 drawReceiptCollector = drawReceiptCollector,
                 drawReceiptKey = drawReceiptKey,
                 drawFrameSeq = drawFrameSeq,
             )
         }
     }
+}
+
+internal data class RevealPipelineOutcome(
+    val result: ProductionRecognitionResult,
+    val subject: FishSubjectResult?,
+    val maskStartedAtMs: Long,
+    val maskCompletedAtMs: Long,
+)
+
+internal suspend fun resolveRevealRecognitionAndMask(
+    selected: SelectedImage,
+    recognize: suspend ((RecognitionProgress) -> Unit) -> ProductionRecognitionResult,
+    generateSubject: (suspend (SelectedImage, NormalizedFishBox) -> FishSubjectResult)?,
+    generateSubjectWithConfidence:
+        (suspend (SelectedImage, NormalizedFishBox, Float) -> FishSubjectResult)?,
+    prepareSubject: (suspend (SelectedImage) -> Unit)?,
+    t0: Long,
+    onClassifierReady: (Long) -> Unit = {},
+    uptimeMs: () -> Long = { SystemClock.uptimeMillis() },
+    logInfo: (String) -> Unit = { msg -> Log.i(V3_TAG, msg) },
+    logError: (String, Throwable) -> Unit = { msg, err -> Log.e(V3_TAG, msg, err) },
+): RevealPipelineOutcome {
+    var maskStartedAt = -1L
+    var maskCompletedAt = -1L
+    var primaryRef: FishDetection? = null
+    val (result, subject) = coroutineScope {
+        val maskResult = CompletableDeferred<FishSubjectResult?>()
+        val maskProducer: Job = launch(start = CoroutineStart.LAZY) {
+            maskStartedAt = uptimeMs()
+            val primary = primaryRef
+            val resolved = try {
+                when {
+                    primary != null && generateSubjectWithConfidence != null ->
+                        generateSubjectWithConfidence(selected, primary.box, primary.confidence)
+                    primary != null && generateSubject != null ->
+                        generateSubject(selected, primary.box)
+                    else -> null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                logError("V3_MASK_FAILED", error)
+                null
+            }
+            maskCompletedAt = uptimeMs()
+            maskResult.complete(resolved)
+        }
+        try {
+            if (prepareSubject != null) {
+                launch { runCatching { prepareSubject(selected) } }
+            }
+
+            val recognition = async {
+                recognize { progress ->
+                    val assessment = progress.assessment
+                    val primary = assessment?.primary
+                    if (primary != null && primaryRef == null && assessment.isClassifierEligible) {
+                        primaryRef = primary
+                        if (!maskProducer.isCompleted && maskProducer.isActive.not()) {
+                            logInfo(
+                                "V3_PRIMARY_READY confidence=${primary.confidence} " +
+                                    "box=${primary.box} maskStart=${uptimeMs() - t0}ms",
+                            )
+                            maskProducer.start()
+                        }
+                    }
+                }
+            }
+
+            val finished = recognition.await()
+            onClassifierReady(uptimeMs())
+
+            // Cancel any unstarted LAZY maskProducer before returning or falling back so coroutineScope
+            // never stalls on an orphaned lazy child Job when detections are empty (V24-09).
+            val mask = if (maskProducer.isCompleted || maskStartedAt >= 0L) {
+                maskResult.await()
+            } else {
+                maskProducer.cancel()
+                val primary = finished.assessment.primary
+                    ?: finished.detectorRun.detections.maxByOrNull { it.confidence }
+                if (primary == null) {
+                    maskResult.cancel()
+                    null
+                } else {
+                    maskStartedAt = uptimeMs()
+                    when {
+                        generateSubjectWithConfidence != null ->
+                            generateSubjectWithConfidence(selected, primary.box, primary.confidence)
+                        generateSubject != null -> generateSubject(selected, primary.box)
+                        else -> null
+                    }.also { maskCompletedAt = uptimeMs() }
+                }
+            }
+            finished to mask
+        } finally {
+            if (maskStartedAt < 0L && !maskProducer.isCompleted) {
+                maskProducer.cancel()
+                maskResult.cancel()
+            }
+        }
+    }
+    return RevealPipelineOutcome(
+        result = result,
+        subject = subject,
+        maskStartedAtMs = maskStartedAt,
+        maskCompletedAtMs = maskCompletedAt,
+    )
 }
 
 /** Diagnostic rounding: keeps receipts readable without locale-dependent formatting. */

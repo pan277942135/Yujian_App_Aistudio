@@ -100,6 +100,7 @@ internal fun HomeScreen(
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String = "guest",
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val view = LocalView.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -184,6 +185,7 @@ internal fun HomeScreen(
                 transitionController = transitionController,
                 onCatchOpen = onCatchOpen,
                 ownerScope = ownerScope,
+                onFirstPhotoDrawn = onFirstPhotoDrawn,
             )
         }
     }

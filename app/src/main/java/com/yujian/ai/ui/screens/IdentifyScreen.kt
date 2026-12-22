@@ -745,7 +745,7 @@ fun IdentifyScreen(
     }) {
         CaptureFrostedBackground(Modifier.fillMaxSize())
         val homeCenter = CaptureNavigationTransition.homeCenter
-        val hasHomeCenter = !autoOpenGallery && homeCenter.x.isFinite() && homeCenter.y.isFinite()
+        val hasHomeCenter = homeCenter.x.isFinite() && homeCenter.y.isFinite()
         val shutterDiameter = if (hasHomeCenter) CaptureNavigationTransition.homeDiameterDp.dp
             else CaptureVisualTokens.buttonDiameter(maxWidth.value).dp
         val cameraDensity = LocalDensity.current
@@ -962,7 +962,7 @@ fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
+        if (handoffImage == null && captureState != RecognitionCameraCaptureState.CAPTURING) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .height(panelHeight)
@@ -970,6 +970,73 @@ fun IdentifyScreen(
                     .background(Brush.verticalGradient(listOf(Color(0xE0D7EFEB), Color(0xD1A1D6D2))))
                     .border(1.dp, Color.White.copy(alpha = .32f), RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)),
             )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(
+                        start = 23.dp,
+                        bottom = panelControlBottom + captureSideActionBottomOffset(shutterDiameter.value, 80f, 18f * fontScale).dp,
+                    )
+                    .size(80.dp)
+                    .clickable(enabled = !galleryBusy, role = Role.Button, onClick = ::openGallery)
+                    .testTag("recognition-camera-gallery")
+                    .semantics { contentDescription = "从相册选择" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = .28f)), contentAlignment = Alignment.Center) {
+                        albumThumbnail?.let { thumbnail ->
+                            Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } ?: Icon(Icons.Default.Collections, null, tint = cameraInk, modifier = Modifier.size(24.dp))
+                    }
+                    Text(
+                        text = "相册",
+                        color = cameraInk,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 23.dp,
+                        bottom = panelControlBottom + captureSideActionBottomOffset(shutterDiameter.value, 80f, 18f * fontScale).dp,
+                    )
+                    .size(80.dp)
+                    .clickable(
+                        enabled = !galleryBusy && cameraBound && cameraController.cameraInfo?.hasFlashUnit() == true,
+                        role = Role.Button,
+                    ) {
+                        cameraController.enableTorch(!torchEnabled).addListener({
+                            torchEnabled = cameraController.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
+                            CaptureNavigationTransition.log("FLASH", "flash_state=$torchEnabled")
+                        }, ContextCompat.getMainExecutor(context))
+                    }
+                    .testTag("recognition-camera-flash")
+                    .semantics { contentDescription = "闪光灯" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(46.dp).clip(CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = .48f), CircleShape)
+                        .background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.FlashOn,
+                            contentDescription = null, tint = if (cameraController.cameraInfo?.hasFlashUnit() == true) { if (torchEnabled) Color(0xFFB68A3D) else cameraInk } else secondaryInk.copy(alpha = .4f), modifier = Modifier.size(22.dp))
+                    }
+                    Text("闪光灯", color = cameraInk, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+
+        // V24-01 §3: Keep the shared crystal shutter mounted at the exact optical center & diameter
+        // across gallery selection and photo handoff (never hides, shrinks, or swaps buttons).
+        if (captureState != RecognitionCameraCaptureState.CAPTURING) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1014,8 +1081,8 @@ fun IdentifyScreen(
                             }
                         }
                     },
-                    enabled = !captureHandoffActive && cameraCanCapture() &&
-                        RecognitionCameraCaptureContract.canStartCapture(captureState),
+                    enabled = handoffImage == null && !galleryBusy && !captureHandoffActive &&
+                        cameraCanCapture() && RecognitionCameraCaptureContract.canStartCapture(captureState),
                     contentDescription = "拍摄",
                     motionEnabled = true,
                     visualSize = shutterDiameter,
@@ -1026,65 +1093,6 @@ fun IdentifyScreen(
                     frozenVisual = true,
                     frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(
-                        start = 23.dp,
-                        bottom = panelControlBottom + captureSideActionBottomOffset(shutterDiameter.value, 80f, 18f * fontScale).dp,
-                    )
-                    .size(80.dp)
-                    .clickable(role = Role.Button, onClick = ::openGallery)
-                    .testTag("recognition-camera-gallery")
-                    .semantics { contentDescription = "从相册选择" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = .28f)), contentAlignment = Alignment.Center) {
-                        albumThumbnail?.let { thumbnail ->
-                            Image(thumbnail.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } ?: Icon(Icons.Default.Collections, null, tint = cameraInk, modifier = Modifier.size(24.dp))
-                    }
-                    Text(
-                        text = "相册",
-                        color = cameraInk,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = 23.dp,
-                        bottom = panelControlBottom + captureSideActionBottomOffset(shutterDiameter.value, 80f, 18f * fontScale).dp,
-                    )
-                    .size(80.dp)
-                    .clickable(enabled = cameraBound && cameraController.cameraInfo?.hasFlashUnit() == true, role = Role.Button) {
-                        cameraController.enableTorch(!torchEnabled).addListener({
-                            torchEnabled = cameraController.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
-                            CaptureNavigationTransition.log("FLASH", "flash_state=$torchEnabled")
-                        }, ContextCompat.getMainExecutor(context))
-                    }
-                    .testTag("recognition-camera-flash")
-                    .semantics { contentDescription = "闪光灯" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(46.dp).clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = .48f), CircleShape)
-                        .background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.FlashOn,
-                            contentDescription = null, tint = if (cameraController.cameraInfo?.hasFlashUnit() == true) { if (torchEnabled) Color(0xFFB68A3D) else cameraInk } else secondaryInk.copy(alpha = .4f), modifier = Modifier.size(22.dp))
-                    }
-                    Text("闪光灯", color = cameraInk, fontSize = 13.sp, lineHeight = 18.sp)
-                }
             }
         }
 

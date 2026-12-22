@@ -117,8 +117,6 @@ object FishScanBFaceComposer {
             locked.crop.bottom.toInt().coerceAtMost(plateBitmap.height),
         )
         canvas.drawBitmap(plateBitmap, crop, RectF(0f, 0f, TARGET_W.toFloat(), TARGET_H.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-        val light = Paint().apply { color = 0x14FFFFFF }
-        canvas.drawRect(0f, 0f, TARGET_W.toFloat(), TARGET_H * 0.22f, light)
 
         val cutBitmap = frame.cutout.asAndroidBitmap()
         val cutW = frame.cutoutWidthPx.toFloat().coerceAtLeast(0f)
@@ -134,13 +132,58 @@ object FishScanBFaceComposer {
                 (TARGET_W + dw) / 2f,
                 (TARGET_H + dh) / 2f - TARGET_H * 0.02f,
             )
+            val cx = dstRect.centerX()
+            val cy = dstRect.centerY()
+            val sunRadius = maxOf(dw, dh) * 0.90f
+            val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    cx,
+                    cy,
+                    sunRadius.coerceAtLeast(1f),
+                    intArrayOf(0x68FFF7D1, 0x289DF0EE, 0x00000000),
+                    floatArrayOf(0f, 0.54f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(cx, cy, sunRadius, sunPaint)
+
+            val shadowW = dw * 0.70f
+            val shadowH = (dh * 0.14f).coerceAtLeast(18f)
+            val shadowCenterY = dstRect.bottom - dh * 0.04f
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    cx,
+                    shadowCenterY,
+                    (shadowW * 0.5f).coerceAtLeast(1f),
+                    intArrayOf(0x3E06232D, 0x1606232D, 0x00000000),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.save()
+            canvas.scale(1f, shadowH / shadowW.coerceAtLeast(1f), cx, shadowCenterY)
+            canvas.drawCircle(cx, shadowCenterY, shadowW * 0.5f, shadowPaint)
+            canvas.restore()
+
             canvas.drawBitmap(
                 cutBitmap,
                 Rect(0, 0, cutW.toInt(), cutH.toInt()),
                 dstRect,
-                Paint(Paint.FILTER_BITMAP_FLAG),
+                Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG),
             )
         }
+        val surfaceVeil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                0f,
+                0f,
+                0f,
+                TARGET_H * 0.30f,
+                intArrayOf(0x1CFFFFFF, 0x06DFFBF8, 0x00000000),
+                floatArrayOf(0f, 0.55f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, TARGET_W.toFloat(), TARGET_H * 0.30f, surfaceVeil)
 
         val targetFile = FishRealmPersistence.bFaceFile(context, catchId)
         val bBytes = writeBitmapAtomically(out, targetFile)

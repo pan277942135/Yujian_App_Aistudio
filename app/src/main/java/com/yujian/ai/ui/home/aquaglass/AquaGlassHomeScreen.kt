@@ -107,6 +107,7 @@ internal fun AquaGlassHomeContent(
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String = "guest",
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
     // instead of leaving the home on the loading tint forever.
@@ -269,6 +270,7 @@ internal fun AquaGlassHomeContent(
                 transitionController = transitionController,
                 onCatchOpen = onCatchOpen,
                 ownerScope = ownerScope,
+                onFirstPhotoDrawn = onFirstPhotoDrawn,
             )
         }
         if (layout.policy == AquaGlassScrollPolicy.SCROLL) {
@@ -323,6 +325,7 @@ private fun AquaGlassAnchoredContent(
     transitionController: CatchDetailTransitionController? = null,
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String = "guest",
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val chromeExit = if (transitionController != null &&
         (transitionController.phase == CatchDetailTransitionPhase.SHARED ||
@@ -523,10 +526,11 @@ private fun AquaGlassAnchoredContent(
             resolveImageUrl = resolveImageUrl,
             accessToken = accessToken,
             onCatchClick = onCatchClick,
-            initialSelectedCatchId = transitionController?.lastOpenedRecordId ?: initialSelectedCatchId,
+            initialSelectedCatchId = initialSelectedCatchId ?: transitionController?.lastOpenedRecordId,
             transitionController = transitionController,
             onCatchOpen = onCatchOpen,
             chromeAlpha = chromeAlpha,
+            onFirstPhotoDrawn = onFirstPhotoDrawn,
         )
     }
 
@@ -572,6 +576,7 @@ private fun AquaGlassAlbumPager(
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     chromeAlpha: Float = 1f,
     ownerScope: String = "guest",
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val items = selection.items
     val ids = items.map { it.recordId }
@@ -916,6 +921,7 @@ private fun AquaGlassAlbumPager(
                     fishFilmState = cardFilmState,
                     verifiedGeometry = verifications[item.recordId],
                     glassEdgeReflect = edgeReflect,
+                    onFirstPhotoDrawn = onFirstPhotoDrawn,
                     onPhotoSlotUpdated = { rect, cornerPx, plan, bitmap ->
                         photoSlots[index] = Quad(rect, cornerPx, plan, bitmap)
                         if (transitionController?.phase == CatchDetailTransitionPhase.RETURN ||

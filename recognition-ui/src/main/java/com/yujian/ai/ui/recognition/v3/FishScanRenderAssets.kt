@@ -119,6 +119,10 @@ object FishScanRenderAssetFactory {
                     xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
                 }
                 canvas.drawBitmap(mask, maskRect, android.graphics.Rect(0, 0, cutW, cutH), dstIn)
+                val cutPixels = IntArray(cutW * cutH)
+                cutout.getPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
+                despillMaskBorderPixels(cutPixels, cutW, cutH)
+                cutout.setPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
             }
             if (mask != null) {
                 val m = measureMask(mask, bounds, photoW, photoH)
@@ -480,5 +484,67 @@ object FishScanRenderAssetFactory {
         val g = ((color shr 8 and 0xFF) * (1f - amount)).toInt()
         val b = ((color and 0xFF) * (1f - amount)).toInt()
         return (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+}
+
+/**
+ * Cleans background/sky color bleed from semi-transparent cutout boundary pixels (`alpha in 1..235`)
+ * without altering any opaque interior pixel (`alpha >= 236`) or overall fish pigmentation.
+ */
+internal fun despillMaskBorderPixels(pixels: IntArray, width: Int, height: Int) {
+    if (width <= 0 || height <= 0 || pixels.size < width * height) return
+    val source = pixels.copyOf()
+    val opaqueAlphaThreshold = 236
+    for (y in 0 until height) {
+        val rowOffset = y * width
+        for (x in 0 until width) {
+            val idx = rowOffset + x
+            val px = source[idx]
+            val a = (px ushr 24) and 0xFF
+            if (a == 0) continue
+            if (a < 8) {
+                pixels[idx] = 0
+                continue
+            }
+            if (a >= opaqueAlphaThreshold) continue
+
+            var sumR = 0L
+            var sumG = 0L
+            var sumB = 0L
+            var weightSum = 0L
+            val yMin = (y - 2).coerceAtLeast(0)
+            val yMax = (y + 2).coerceAtMost(height - 1)
+            val xMin = (x - 2).coerceAtLeast(0)
+            val xMax = (x + 2).coerceAtMost(width - 1)
+            for (ny in yMin..yMax) {
+                val nRow = ny * width
+                val dy = ny - y
+                for (nx in xMin..xMax) {
+                    val np = source[nRow + nx]
+                    val na = (np ushr 24) and 0xFF
+                    if (na >= opaqueAlphaThreshold) {
+                        val dx = nx - x
+                        val w = (9 - (dx * dx + dy * dy)).coerceAtLeast(1).toLong()
+                        sumR += ((np ushr 16) and 0xFF) * w
+                        sumG += ((np ushr 8) and 0xFF) * w
+                        sumB += (np and 0xFF) * w
+                        weightSum += w
+                    }
+                }
+            }
+            if (weightSum > 0L) {
+                val cleanR = (sumR / weightSum).toInt().coerceIn(0, 255)
+                val cleanG = (sumG / weightSum).toInt().coerceIn(0, 255)
+                val cleanB = (sumB / weightSum).toInt().coerceIn(0, 255)
+                val origR = (px ushr 16) and 0xFF
+                val origG = (px ushr 8) and 0xFF
+                val origB = px and 0xFF
+                val blend = ((opaqueAlphaThreshold - a).toFloat() / 140f).coerceIn(0f, 1f)
+                val outR = (origR + (cleanR - origR) * blend).toInt().coerceIn(0, 255)
+                val outG = (origG + (cleanG - origG) * blend).toInt().coerceIn(0, 255)
+                val outB = (origB + (cleanB - origB) * blend).toInt().coerceIn(0, 255)
+                pixels[idx] = (a shl 24) or (outR shl 16) or (outG shl 8) or outB
+            }
+        }
     }
 }

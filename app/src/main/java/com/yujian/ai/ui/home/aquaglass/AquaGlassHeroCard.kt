@@ -88,6 +88,7 @@ internal fun AquaGlassHeroCard(
     fishFilmState: FishFilmMotion.FishLightState? = null,
     verifiedGeometry: FishFilmVerification? = null,
     glassEdgeReflect: Float = 0f,
+    onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val cardW = layout.heroWidthDp
@@ -170,6 +171,7 @@ internal fun AquaGlassHeroCard(
     val panelRect = cardLayout.panelRectDp()
 
     var photoReady by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
+    var firstDrawnNotified by remember(item.recordId, catch.imageUrl) { mutableStateOf(false) }
     var sourceSize by remember(item.recordId, catch.imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
     var planBitmap by remember(item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
     var c0Bitmap by remember(item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
@@ -428,6 +430,10 @@ internal fun AquaGlassHeroCard(
                                     geometryVersion = geometryNow,
                                 ),
                             )
+                            if (!suppressPhoto && !firstDrawnNotified) {
+                                firstDrawnNotified = true
+                                onFirstPhotoDrawn?.invoke(item.recordId)
+                            }
                         } else {
                             android.util.Log.i(
                                 "KF00AquaGlass",
@@ -450,7 +456,13 @@ internal fun AquaGlassHeroCard(
                         fishBoundingBox = if (fills) bbox else null,
                         fishSubjectAmbiguous = ambiguous,
                         fishPhotoSourceVersion = catch.imageUrl,
-                        onLoadResult = { photoReady = it },
+                        onLoadResult = { loaded ->
+                            photoReady = loaded
+                            if (loaded && !suppressPhoto && !firstDrawnNotified) {
+                                firstDrawnNotified = true
+                                onFirstPhotoDrawn?.invoke(item.recordId)
+                            }
+                        },
                         onIntrinsicSize = { w, h -> sourceSize = w to h },
                     )
                 }

@@ -65,10 +65,12 @@ fun ResultHeroABFace(
     val context = LocalContext.current
     val density = LocalDensity.current
     // B 面必须来自本次识别锁定的同一水境（V3.2 R2 §05/§09），不是又随机一张、也不是固定一张。
-    val lockedScene = FishRealmRuntime.lastLocked
-    var plate by remember(handoff.handedOffAtMs) { mutableStateOf<ImageBitmap?>(lockedScene?.image) }
-    var showBack by remember(handoff.handedOffAtMs) { mutableStateOf(false) }
-    LaunchedEffect(handoff.handedOffAtMs) {
+    val lockedScene = handoff.attemptId?.let { FishRealmRuntime.lockedFor(it) } ?: FishRealmRuntime.lastLocked
+    var plate by remember(handoff.attemptId, handoff.handedOffAtMs) {
+        mutableStateOf<ImageBitmap?>(lockedScene?.image)
+    }
+    var showBack by remember(handoff.attemptId, handoff.handedOffAtMs) { mutableStateOf(false) }
+    LaunchedEffect(handoff.attemptId, handoff.handedOffAtMs) {
         if (plate == null) plate = FishScanEnvironmentPlate.load(context)
     }
 
@@ -88,7 +90,8 @@ fun ResultHeroABFace(
                 },
         ) {
             if (rotation <= 90f) {
-                // A face: reuse shared EXIF-upright crop rect when available; fallback to aspect cover.
+                // A face: reuse shared EXIF-upright crop rect when available; when SUBJECT_SAFE_KEEP
+                // omits crop, match K11's soft ambient cover backdrop + centered whole-photo FIT.
                 Canvas(Modifier.fillMaxSize()) {
                     val srcW = photo.width.toFloat()
                     val srcH = photo.height.toFloat()
@@ -108,9 +111,22 @@ fun ResultHeroABFace(
                             filterQuality = FilterQuality.Medium,
                         )
                     } else {
-                        val scale = max(size.width / srcW, size.height / srcH)
-                        val dw = (srcW * scale).roundToInt()
-                        val dh = (srcH * scale).roundToInt()
+                        val coverScale = max(size.width / srcW, size.height / srcH)
+                        val bgW = (srcW * coverScale).roundToInt().coerceAtLeast(1)
+                        val bgH = (srcH * coverScale).roundToInt().coerceAtLeast(1)
+                        drawRect(Color(0xFF0E2C36))
+                        drawImage(
+                            image = photo,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(photo.width, photo.height),
+                            dstOffset = IntOffset(((size.width - bgW) / 2f).roundToInt(), ((size.height - bgH) / 2f).roundToInt()),
+                            dstSize = IntSize(bgW, bgH),
+                            alpha = 0.24f,
+                            filterQuality = FilterQuality.Medium,
+                        )
+                        val fitScale = min(size.width / srcW, size.height / srcH)
+                        val dw = (srcW * fitScale).roundToInt().coerceAtLeast(1)
+                        val dh = (srcH * fitScale).roundToInt().coerceAtLeast(1)
                         drawImage(
                             image = photo,
                             srcOffset = IntOffset.Zero,
@@ -134,7 +150,7 @@ fun ResultHeroABFace(
                                 srcSize = crop?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
                                     ?: IntSize(bg.width, bg.height),
                                 dstOffset = IntOffset.Zero,
-                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
                             )
                         } else {
                             drawRect(Color(0xFF0F3330))
@@ -145,21 +161,50 @@ fun ResultHeroABFace(
                             val scale = min(size.width / cutW, size.height / cutH) * 0.80f
                             val dw = (cutW * scale).roundToInt().coerceAtLeast(1)
                             val dh = (cutH * scale).roundToInt().coerceAtLeast(1)
+                            val dl = ((size.width - dw) * 0.5f)
+                            val dt = ((size.height - dh) * 0.5f) - (size.height * 0.03f)
+                            val centerX = dl + dw * 0.5f
+                            val centerY = dt + dh * 0.5f
+                            // Warm sunlight fan behind cutout + subtle contact shadow beneath (V24-04).
+                            drawOval(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x52FFF2C8),
+                                        Color(0x1EE7FFE8),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(centerX, dt + dh * 0.18f),
+                                    radius = max(dw, dh) * 0.68f,
+                                ),
+                                topLeft = androidx.compose.ui.geometry.Offset(centerX - dw * 0.72f, dt - dh * 0.22f),
+                                size = androidx.compose.ui.geometry.Size(dw * 1.44f, dh * 1.32f),
+                            )
+                            drawOval(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(Color(0x3D041E22), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(centerX, dt + dh * 0.92f),
+                                    radius = (dw * 0.36f).coerceAtLeast(1f),
+                                ),
+                                topLeft = androidx.compose.ui.geometry.Offset(centerX - dw * 0.36f, dt + dh * 0.84f),
+                                size = androidx.compose.ui.geometry.Size(dw * 0.72f, (dh * 0.16f).coerceAtLeast(6f)),
+                            )
                             drawImage(
                                 image = handoff.cutout,
                                 srcOffset = IntOffset.Zero,
                                 srcSize = IntSize(handoff.cutoutWidthPx, handoff.cutoutHeightPx),
-                                dstOffset = IntOffset(
-                                    ((size.width - dw) / 2f).roundToInt(),
-                                    ((size.height - dh) / 2f).roundToInt() - (size.height * 0.03f).roundToInt(),
-                                ),
+                                dstOffset = IntOffset(dl.roundToInt(), dt.roundToInt()),
                                 dstSize = IntSize(dw, dh),
                                 filterQuality = FilterQuality.Medium,
                             )
                         }
+                        // Upper aquatic caustics veil.
                         drawRect(
                             brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.06f), Color.Transparent),
+                                0.0f to Color(0x28E6FFFF),
+                                0.30f to Color(0x0EE6FFFF),
+                                0.60f to Color.Transparent,
+                                startY = 0f,
+                                endY = size.height,
                             ),
                         )
                     }

@@ -85,6 +85,8 @@ fun FishScanRevealOverlay(
     opticalDiameterPx: Float = 0f,
     /** Precomputed real outer-contour Euclidean distance field for B05 K06 wave reveal. */
     distanceField: FishContourDistanceField? = null,
+    /** Subject-safe crop in photo pixels for K11 -> Result Face A (null keeps whole-frame FIT). */
+    targetCropRect: Rect? = null,
     /** V2.2 side-channel draw receipt collector (never alters visuals or timing). */
     drawReceiptCollector: FishDrawReceiptCollector? = null,
     drawReceiptKey: String? = null,
@@ -130,11 +132,24 @@ fun FishScanRevealOverlay(
         val fitLeft = stageFull.left + (stageFull.width - fitW) * 0.5f
         val fitTop = stageFull.top + (stageFull.height - fitH) * 0.46f
 
-        val cardScale = max(stageCard.width / aspect, stageCard.height)
-        val cardW = aspect * cardScale
-        val cardH = cardScale
-        val cardLeft = stageCard.left + (stageCard.width - cardW) * 0.5f
-        val cardTop = stageCard.top + (stageCard.height - cardH) * 0.5f
+        val cardW: Float
+        val cardH: Float
+        val cardLeft: Float
+        val cardTop: Float
+        if (targetCropRect != null && targetCropRect.width > 1f && targetCropRect.height > 1f) {
+            val sx = stageCard.width / targetCropRect.width
+            val sy = stageCard.height / targetCropRect.height
+            cardW = photo.width * sx
+            cardH = photo.height * sy
+            cardLeft = stageCard.left - targetCropRect.left * sx
+            cardTop = stageCard.top - targetCropRect.top * sy
+        } else {
+            val cardFitScale = min(stageCard.width / aspect, stageCard.height)
+            cardW = aspect * cardFitScale
+            cardH = cardFitScale
+            cardLeft = stageCard.left + (stageCard.width - cardW) * 0.5f
+            cardTop = stageCard.top + (stageCard.height - cardH) * 0.5f
+        }
 
         val hMs = frame.h440Ms
         val cardEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, hMs)
@@ -142,6 +157,12 @@ fun FishScanRevealOverlay(
         val waterEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
         val waterExit = FishScanHandoffTrack.ease(0f to 36f, hMs)
         val realmOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.glass, hMs)
+
+        val clipLeft = lerp(fitLeft, stageCard.left, cardEase)
+        val clipTop = lerp(fitTop, stageCard.top, cardEase)
+        val clipRight = lerp(fitLeft + fitW, stageCard.right, cardEase)
+        val clipBottom = lerp(fitTop + fitH, stageCard.bottom, cardEase)
+        val clipH = (clipBottom - clipTop).coerceAtLeast(1f)
 
         val dstW = lerp(fitW, cardW, cardEase)
         val dstH = lerp(fitH, cardH, cardEase)
@@ -154,9 +175,9 @@ fun FishScanRevealOverlay(
         // 1. Base Aqua Glass frosted backdrop (ALWAYS underneath before K06 and after K11).
         drawAquaGlassBackdrop(w, h)
 
-        val stageRadius = CornerRadius(lerp(24f * dp, 18f * dp, cornerEase))
+        val stageRadius = CornerRadius(lerp(24f * dp, 22f * dp, cornerEase))
         val stagePath = Path().apply {
-            addRoundRect(RoundRect(dstLeft, dstTop, dstLeft + dstW, dstTop + dstH, stageRadius))
+            addRoundRect(RoundRect(clipLeft, clipTop, clipRight, clipBottom, stageRadius))
         }
 
         // Contour path shared across scan, 2-loop orbit, glint, wave mask, and fish cutout.
@@ -189,6 +210,7 @@ fun FishScanRevealOverlay(
         val plateOffsetX = -(sceneCrop?.left ?: 0f) * plateScaleX
         val plateOffsetY = -(sceneCrop?.top ?: 0f) * plateScaleY
 
+        var photoReturnShaderDrawn = false
         // 2. P0-03 STRICT GATE: Zero pixels of the new fish realm may draw before S+2300ms!
         if (!frame.sceneVisible) {
             clipPath(stagePath) {
@@ -258,8 +280,24 @@ fun FishScanRevealOverlay(
             // K11 single-pass PhotoReturn (`alpha = M + (1 - M) * E`, fish stays 1.0).
             if (cardEase > 0.001f) {
                 clipPath(stagePath) {
+                    if (targetCropRect == null) {
+                        val bgCover = max(stageCard.width / aspect, stageCard.height)
+                        val bgW = lerp(fitW, aspect * bgCover, cardEase)
+                        val bgH = lerp(fitH, bgCover, cardEase)
+                        val bgL = lerp(fitLeft, stageCard.left + (stageCard.width - bgW) * 0.5f, cardEase)
+                        val bgT = lerp(fitTop, stageCard.top + (stageCard.height - bgH) * 0.5f, cardEase)
+                        drawImage(
+                            image = photo,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(photo.width, photo.height),
+                            dstOffset = IntOffset(bgL.roundToInt(), bgT.roundToInt()),
+                            dstSize = IntSize(bgW.roundToInt().coerceAtLeast(1), bgH.roundToInt().coerceAtLeast(1)),
+                            alpha = cardEase * 0.24f,
+                        )
+                    }
                     val photoBmp = photo.asAndroidBitmap()
-                    val shaderDrawn = PhotoReturnShader.let { s ->
+                    val cutoutMaskBmp = assets?.fishCutout?.asAndroidBitmap()
+                    photoReturnShaderDrawn = PhotoReturnShader.let { s ->
                         var ok = false
                         drawIntoCanvas { canvas ->
                             ok = s.draw(
@@ -270,12 +308,15 @@ fun FishScanRevealOverlay(
                                 dstW = dstW,
                                 dstH = dstH,
                                 photoPhase = cardEase,
-                                alphaMask = null,
+                                alphaMask = cutoutMaskBmp,
+                                alphaMaskSrcRect = assets?.cutoutSrcPx,
+                                clipTop = clipTop,
+                                clipH = clipH,
                             )
                         }
                         ok
                     }
-                    if (!shaderDrawn) {
+                    if (!photoReturnShaderDrawn) {
                         drawImage(
                             image = photo,
                             srcOffset = IntOffset.Zero,
@@ -299,8 +340,12 @@ fun FishScanRevealOverlay(
             val s = frame.fishScale
             val dl = fishPivot.x + (cx - fishPivot.x) * s
             val dt = fishPivot.y + (cy - fishPivot.y) * s
-            val cutoutAlpha = if (hMs >= FishScanHandoffTrack.photo.second) 0f else 1f
-            if (cutoutAlpha > 0f) {
+            val cutoutAlpha = when {
+                hMs <= 0f -> 1f
+                photoReturnShaderDrawn -> (1f - (cardEase * 6f).coerceIn(0f, 1f))
+                else -> 1f - FishScanHandoffTrack.ease(260f to 360f, hMs)
+            }
+            if (cutoutAlpha > 0.01f) {
                 clipPath(stagePath) {
                     drawImage(
                         image = cutout,
@@ -410,7 +455,7 @@ fun FishScanRevealOverlay(
             SharedShutterAnchor.clampInkCenterY(
                 rawCenterY = rawPose.centerY,
                 inkDrawHeight = inkDrawH,
-                photoClipBottom = dstTop + dstH,
+                photoClipBottom = clipBottom,
                 minGapPx = 6f * dp,
             )
         } else rawPose.centerY
@@ -421,7 +466,35 @@ fun FishScanRevealOverlay(
         val shutterGain = (shutterAge / 140f).coerceIn(0f, 1f) *
             (1f - smoothRange(3600f, 3860f, sEl)) *
             (1f - waterExit)
-        val waterPlate = if (frame.sceneVisible) plateBitmap else null
+        // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
+        // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
+        val useRealmForShutter = frame.sceneVisible && frame.wave >= 0.45f && plateBitmap != null
+        val backdropPlate = SharedAquaGlassPlate.current()
+        val waterPlate: android.graphics.Bitmap?
+        val waterScaleX: Float
+        val waterScaleY: Float
+        val waterOffsetX: Float
+        val waterOffsetY: Float
+        if (useRealmForShutter) {
+            waterPlate = plateBitmap
+            waterScaleX = plateScaleX
+            waterScaleY = plateScaleY
+            waterOffsetX = plateOffsetX
+            waterOffsetY = plateOffsetY
+        } else if (backdropPlate != null && backdropPlate.width > 0 && backdropPlate.height > 0) {
+            val coverScale = max(w / backdropPlate.width, h / backdropPlate.height)
+            waterPlate = backdropPlate.asAndroidBitmap()
+            waterScaleX = coverScale
+            waterScaleY = coverScale
+            waterOffsetX = (w - backdropPlate.width * coverScale) * 0.5f
+            waterOffsetY = (h - backdropPlate.height * coverScale) * 0.5f
+        } else {
+            waterPlate = null
+            waterScaleX = 1f
+            waterScaleY = 1f
+            waterOffsetX = 0f
+            waterOffsetY = 0f
+        }
         drawCrystalShutter(
             center = opticalCenter,
             radius = shutterRadius,
@@ -440,10 +513,10 @@ fun FishScanRevealOverlay(
                 ink = false,
             ),
             scene = waterPlate,
-            sceneScaleX = plateScaleX,
-            sceneScaleY = plateScaleY,
-            sceneOffsetX = plateOffsetX,
-            sceneOffsetY = plateOffsetY,
+            sceneScaleX = waterScaleX,
+            sceneScaleY = waterScaleY,
+            sceneOffsetX = waterOffsetX,
+            sceneOffsetY = waterOffsetY,
             hideGlass = FishScanDebugClock.waterIconHidden(appContext),
         )
 
