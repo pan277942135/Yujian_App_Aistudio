@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890",
-  "checkpoint_updated_at": "2026-12-22T18:23:30+00:00",
-  "next_action": "Measure saved-catch delivery and detail photo ownership. Keep the R13 regression path, R14 control and Release defaults separate from the R16.1 Debug target. Check exact Main Android CI and admission. Huawei CMS-AL20 DEVICE_PENDING.",
+  "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
+  "checkpoint_updated_at": "2026-12-22T20:27:04+00:00",
+  "next_action": "Measure gallery callback, image import, initial photo, water and camera entry. Recheck sparse orbit frames, landing and reverse motion separately before the first full acceptance run. Check exact Main Android CI and admission. Huawei CMS-AL20 DEVICE_PENDING.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "175b440c5f9bb18c2c21096320588de654f8f890",
+    "exact_head": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3642,6 +3642,14 @@
         "tests": 929,
         "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
         "huawei": "DEVICE_PENDING"
+      },
+      "M2": {
+        "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
+        "previous_source_sha": "175b440c5f9bb18c2c21096320588de654f8f890",
+        "development_check": "A gallery save exposed a missing account scope at the physical pager. Passing it through fixed measurement and detail claim, while a separate early blank remained until the root painted before navigation. Both production save destinations were exercised with a unique persisted entry per attempt. No empty frames or five-second target or draw timeouts were observed in the reviewed clips. Motion still exhibits large frame gaps. An independent run rejected a sparse second lap and retained its static result.",
+        "tests": 931,
+        "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
+        "huawei": "DEVICE_PENDING"
       }
     }
   },
@@ -3803,6 +3811,23 @@
   },
   "execution_v2": {
     "issues": {
+      "00425f964aaa9be4931a": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Both runs dropped the scoped owner at the pager. The real centered card matched record and version but not owner. Target wait timed out before travel.",
+            "hypothesis": "Test strict owner propagation at the home pager in isolation and through the real save route.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "A fresh guest and subsequent saves reached the correct physical card with the same account, record, version, geometry and original bitmap. Controlled historical, late arrival and invalid owner cases were also exercised.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "no_home_target",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "1f6a62977ea9f695752f": {
         "closed": true,
         "failures": [
@@ -3818,6 +3843,40 @@
         },
         "gate_id": "M1",
         "symptom_key": "first_scan_render_interrupted",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "2c302112362c55520967": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "A blank frame between leaving Home and visible overlay survived an otherwise successful first-paint handoff on the same record.",
+            "hypothesis": "Paint the exact source from the root before allowing Home to leave composition. Verify against actual frames and a delayed destination.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The root painted a matching original before leaving the card. All recorded opening and return frames retained a matching image in the reviewed normal and static paths. Sparse frames limit the visual conclusion.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "detail_source_blank",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "45302a2a9925c9414bd6": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "API 36 Compose firstCard assertion saw null just after PHOTO_LANDED. PHOTO_HOME_DRAW followed 5 ms later on the same UI thread. Late-source scenario now uses the exact supplied bitmap.",
+            "hypothesis": "A synchronous continuation can publish handoff before visible-card observers receive the paint.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The production callback now reports a visible first card before a resumed handoff can inspect it. Verified by six on-device component cases including a late physical page and by guest saves.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "arrival_callback",
         "task_id": "YUJIAN_V24_R8"
       },
       "6edfac4715c3c2f24b33": {
@@ -3854,6 +3913,57 @@
         "symptom_key": "direct_result_identity",
         "task_id": "YUJIAN_V24_R8"
       },
+      "89d198b2fa3f87b5ba1b": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Compose existing-page exercise on API36. Same centered page reports scoped owner, identity, live and binding all true with local and drawnSource false. A changed slot also needs an explicit fresh measure before a new receipt.",
+            "hypothesis": "Remembered initial null ignores a matching later flight on an already composed profile and image.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "An already composed pager consumed the actual late flight bitmap. A replacement layout required a fresh matching visible paint. Retired slots and wrong account claims were rejected.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "late_photo",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "ab4e61b1eba9bf664efe": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "On two API 36 gallery saves the first flight paint to the motion clock took 2182 and 1317 ms. Both logged card material completion immediately before the clock. The first trace also shows a longer separate Vulkan submission and main-thread postAndWait.",
+            "hypothesis": "Photo-layer readback competes with the overlay clock on the same render thread. Avoid materializing the card snapshot while covered by a photo transfer.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "Material readback no longer overlaps the photo flight in both the static and bound guest recordings. The shader resumed after landing. A residual Vulkan cost and uneven cadence remain under visual review.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "flight_readback",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "b324318438e73156a3e0": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "The host run executed 389 app tests. AquaGlassLayerAndFallbackContractTest line 57 was the only failure: explicit third argument at the sole production draw site. The unmodified single-pass contract must pass.",
+            "hypothesis": "The source-level single-pass check requires the existing two-argument background draw. Configure readback eligibility with the other frame parameters and preserve the existing draw and bubble binding contract.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The unmodified single pass contract and the full app suite now pass. Eligibility is set with the per-frame configuration. Both live gallery save paths completed on this artifact.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "background_pass_contract",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "e9ed9c3ba2175d907644": {
         "closed": true,
         "failures": [
@@ -3869,6 +3979,23 @@
         },
         "gate_id": "M1",
         "symptom_key": "orbit_receipt_sparse",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "eff4d85876a259b35f35": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "The real opening had a matching record and image version but no matching owner or source bitmap. The wait ended in an unconfirmed draw timeout.",
+            "hypothesis": "A dropped pager scope also prevents a detail session from lending its photo and accepting a token. Verify the source, actual target draw and transfer independently.",
+            "source_sha": "175b440c5f9bb18c2c21096320588de654f8f890"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "Actual detail photo draw was accepted with the current scoped session before overlay release. None of the normal opens in the candidate runs exhausted the draw timeout.",
+          "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+        },
+        "gate_id": "M2",
+        "symptom_key": "no_detail_draw",
         "task_id": "YUJIAN_V24_R8"
       }
     },

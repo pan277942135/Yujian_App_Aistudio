@@ -1111,3 +1111,11 @@ The local debug candidate used the reviewed edits on 2fb3310c673d14abee0c7d7af92
 Host checks ran 929 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
 Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
 Next action is to measure saved-catch delivery and detail photo ownership. Keep the R13 regression path, R14 control and Release defaults separate from the R16.1 Debug target.
+
+## 2026-12-22T20:27:04+00:00 · YUJIAN_V24_R8 / R16.1 M2
+
+Product commit 284e650374f6dd0cca8016c88887a4fc83ac1c7a. A gallery save exposed a missing account scope at the physical pager. Passing it through fixed measurement and detail claim, while a separate early blank remained until the root painted before navigation. Both production save destinations were exercised with a unique persisted entry per attempt. No empty frames or five-second target or draw timeouts were observed in the reviewed clips. Motion still exhibits large frame gaps. An independent run rejected a sparse second lap and retained its static result.
+The local debug candidate used the reviewed edits on 9d8fdf4d11f4b2d1920d54eb72835f60f6b474a9 before commit.
+Host checks ran 931 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
+Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
+Next action is to measure gallery callback, image import, initial photo, water and camera entry. Recheck sparse orbit frames, landing and reverse motion separately before the first full acceptance run.
