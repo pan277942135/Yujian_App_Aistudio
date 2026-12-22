@@ -9,20 +9,20 @@
   "base_sha": "6625a226119078d8b0cca0f5106808aeb6171bdd",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "R8_ROUND_01",
-  "status": "RUNNING",
-  "source_sha": "22f683e2eab3c2af2c4fbed6cf60f7c8abccb465",
-  "checkpoint_updated_at": "2026-12-22T08:42:46+00:00",
-  "next_action": "Implement R8 rounds 01–04 on Main, verify host gates, track exact-head CI. Device acceptance pending.",
+  "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
+  "status": "VALIDATING",
+  "source_sha": "de872d0fb41a1cff629578100567dd8ad46ca2c9",
+  "checkpoint_updated_at": "2026-12-22T09:31:42+00:00",
+  "next_action": "Check final Main Android CI and admission. Verify Huawei CMS-AL20 separately before visual acceptance.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "22f683e2eab3c2af2c4fbed6cf60f7c8abccb465",
-    "status": "RUNNING",
-    "stage": "R8_ROUND_01"
+    "exact_head": "de872d0fb41a1cff629578100567dd8ad46ca2c9",
+    "status": "VALIDATING",
+    "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3618,7 +3618,9 @@
     "r8": {
       "baseline": "6625a226119078d8b0cca0f5106808aeb6171bdd",
       "device": "DEVICE_PENDING",
-      "api36": "NOT_RUN_INFRA_UNAVAILABLE"
+      "api36": "NOT_RUN_INFRA_UNAVAILABLE",
+      "source": "de872d0fb41a1cff629578100567dd8ad46ca2c9",
+      "host": "R8 rounds 01–04 source checks passed before checkpoint. 890 JVM tests, 0 failures/errors/skips. Lint debug 0 errors, 69 warnings. Debug APK, four AndroidTest assemblies and release Kotlin compiled. Resource, packaged model, tensor, icon, 15 APK contract and 34 control regression tests passed. API 36 NOT_RUN_INFRA_UNAVAILABLE. Huawei and visual acceptance DEVICE_PENDING. Final Main workflows pending."
     }
   },
   "round_01_compile_fix_02": {
@@ -3655,7 +3657,7 @@
     "rerun_android_ci_run_id": 49214571115,
     "rerun_status": "SUPERSEDED_BY_LATER_EXACT_SOURCE_REPAIRS"
   },
-  "active_round": "R8_ROUND_01",
+  "active_round": "R8_ROUND_04",
   "round_02_review": {
     "product_source_sha": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",
     "main_checkpoint_sha": "d2dca2561138b291e7183d60d39252a79cada93e",
