@@ -4,23 +4,23 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "45b28850ff0389f729a2401f5b1d5eef5e661bc7",
+  "control_plane_revision": "375519617b71f12b57a5264862f65ee350240e84",
   "base_branch": "main",
   "base_sha": "f7625e70c1de40fb014009407bf6d7c6407fa4e7",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "c845ad7366e4906a0d0933d623ce81e84878eb77",
-  "checkpoint_updated_at": "2026-12-22T10:46:13+00:00",
-  "next_action": "Check final Main Android CI and admission. Verify Huawei CMS-AL20 separately before visual acceptance.",
+  "source_sha": "375519617b71f12b57a5264862f65ee350240e84",
+  "checkpoint_updated_at": "2026-12-22T14:22:48+00:00",
+  "next_action": "Check exact Main CI and admission. For V2.4 self-tests follow docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md section 00. Keep emulator, Huawei and candidate evidence separate.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "c845ad7366e4906a0d0933d623ce81e84878eb77",
+    "exact_head": "375519617b71f12b57a5264862f65ee350240e84",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3623,6 +3623,16 @@
       "host": "Delta3 JVM subsets passed. V3.2 source gate caught missing ink rim during review. Restored glyph edge fade under R13 and checked V3.2 gate with no verifier changes. Added guest normalized media integrity and fast-commit press protection. R14 default and disabled BuildConfig confirmed. Final SHA full host suite and GitHub checks pending. Huawei DEVICE_PENDING.",
       "framing_main": "fe175bfc34b9361c5d64b3b50a386b5175a4f520",
       "delta_main": "f7625e70c1de40fb014009407bf6d7c6407fa4e7"
+    },
+    "v24_selftest_contract": {
+      "source_sha": "375519617b71f12b57a5264862f65ee350240e84",
+      "previous_source_sha": "c845ad7366e4906a0d0933d623ce81e84878eb77",
+      "previous_control_plane_revision": "45b28850ff0389f729a2401f5b1d5eef5e661bc7",
+      "checklist": "docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md",
+      "verification": "Ledger generation and integrity tests only. No Android source changes. Historical R8 evidence retains its original source.",
+      "runtime": "NOT_RUN",
+      "huawei": "DEVICE_PENDING",
+      "r14_r16": "CANDIDATE_VISUAL_PENDING"
     }
   },
   "round_01_compile_fix_02": {
