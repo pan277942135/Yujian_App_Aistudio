@@ -1095,3 +1095,7 @@ Source `8aa09fd2c72c04b02432bca9bf7106dfd5a43908`, control plane `9bc0648fe294b2
 ## 2026-12-22T10:27:25+00:00 · YUJIAN_V24_R8
 
 Source `45b28850ff0389f729a2401f5b1d5eef5e661bc7`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. Fast-forward from 6200c45 to the single design ZIP on Main. All eight digests and reference Node samples match. No product changes in that increment. Apply P1 through P5 under R8. No runtime acceptance.
+
+## 2026-12-22T10:42:08+00:00 · YUJIAN_V24_R8
+
+Source `8e860b901f14f2ae53e83437222240e0c29d1608`, control plane `45b28850ff0389f729a2401f5b1d5eef5e661bc7`. R8 + P0 and P1–P5 integrated. Delta input checksums and Node samples passed, including R13 and R14. JVM storage and math checks passed. Full clean-head build, app regression, lint, packaging and independent CI checks pending. No runtime or device evidence claimed.
