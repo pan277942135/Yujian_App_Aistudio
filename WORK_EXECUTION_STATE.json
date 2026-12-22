@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
-  "checkpoint_updated_at": "2026-12-22T20:27:04+00:00",
-  "next_action": "Measure gallery callback, image import, initial photo, water and camera entry. Recheck sparse orbit frames, landing and reverse motion separately before the first full acceptance run. Check exact Main Android CI and admission. Huawei CMS-AL20 DEVICE_PENDING.",
+  "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041",
+  "checkpoint_updated_at": "2026-12-22T22:43:27+00:00",
+  "next_action": "Exercise the measured reveal, two bursts and realm combinations. Continue reviewing the open camera entry timing and first visible motion on the development candidate. Check exact Main Android CI and admission. Huawei CMS-AL20 DEVICE_PENDING.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
+    "exact_head": "249c60b97cb401c0bed61568eacc1c5246c3e041",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3650,6 +3650,14 @@
         "tests": 931,
         "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
         "huawei": "DEVICE_PENDING"
+      },
+      "M3": {
+        "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041",
+        "previous_source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a",
+        "development_check": "Device recordings cover gallery entry, cancellation, reselect, same-image retry and a CameraX shutter with a virtual sensor. The preview used the upright source pixels without advancing recognition. On the same emulator, first visible photo after picker callback improved from 4.90 to 1.99 seconds with tracing and from 4.30 to 1.91 without it in paired builds before the final permission adjustment. Model preparation still takes longer than the reveal. Visible water within 100 ms is unproven. The shared shutter stayed centered but missed the entrance timing target.",
+        "tests": 939,
+        "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
+        "huawei": "DEVICE_PENDING"
       }
     }
   },
@@ -3828,6 +3836,23 @@
         "symptom_key": "no_home_target",
         "task_id": "YUJIAN_V24_R8"
       },
+      "07876d4b3a9ac0d5e0f7": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "A real gallery selection preceded final photo draw by about five seconds. A second traced run had substantial RenderThread activity and little main-thread CPU time. The first recognizable water response needs an independent clock.",
+            "hypothesis": "Separate gallery return, renderer scheduling and import costs before changing image work. Avoid redundant file reads while preserving the source and final pixel identities.",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "A single pass now copies and hashes the source. Two paired recordings exposed the same upright pixels before final plate readiness. Source and model digests stayed stable. First visible photo still takes about two seconds on this emulator.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "gallery_delay",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "1f6a62977ea9f695752f": {
         "closed": true,
         "failures": [
@@ -3879,6 +3904,40 @@
         "symptom_key": "arrival_callback",
         "task_id": "YUJIAN_V24_R8"
       },
+      "51bc4b0d5bff04fb7cfc": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Recorded controls on the light camera plate in the permission-granted state have low foreground contrast next to the shutter. A reference crop uses dark foreground and a darker zoom plate.",
+            "hypothesis": "亮色水光区白色相册与闪光标识对比度低、倍率前景反色。按同一画面的实际参考调整明暗并保留可达热区、原有缩放和权限逻辑。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "Compared both controls and zoom against the same camera and album states. Foreground and dial contrast changed with retained controls and hit targets.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "camera_contrast",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "5f3079b4ebe91c4ffff4": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "The same opaque reference template fits an existing home record near x=348.5 px with width 175 px. After acquisition the center is x=360.5 and the width about 196 px. The size and position changes exceed the design tolerances.",
+            "hypothesis": "Home and Capture measure different boxes and optical centers. Derive both anchors from a single outer visual and use the same plate pivot during the transfer.",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "In both paired gallery runs the stable optical center and diameter now agree across handoff. Measured displacement is one physical pixel. Entrance cadence remains under a separate open issue.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "shutter_jump",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "6edfac4715c3c2f24b33": {
         "closed": true,
         "failures": [
@@ -3894,6 +3953,23 @@
         },
         "gate_id": "M1",
         "symptom_key": "trusted_mask_no_scan",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "7294331c1dc7e03d0e01": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "A retry reused the cancelled attempt at T0. The matching segmentation run was cancelled after 449 ms and the new screen eventually reported the recognition attempt deadline.",
+            "hypothesis": "取消后的重新识别存在旧 attempt 执行新界面或取消信号污染，需区分导航重用、模型会话与时限。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "Real retry acquired a new attempt and model session for the original source. It sealed both strokes and reached the result. The cancelled request could not take over the new attempt.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "cancel_retry_timeout",
         "task_id": "YUJIAN_V24_R8"
       },
       "812480f27b8cb6abe300": {
@@ -3930,6 +4006,23 @@
         "symptom_key": "late_photo",
         "task_id": "YUJIAN_V24_R8"
       },
+      "a3b7ad0e91a04e7d9206": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "M3 and unchanged M2 on the same API36 emulator both fail RecognitionImageStoreTest line 86 with identical two digests. Both inputs use distinct JPEG qualities.",
+            "hypothesis": "不同压缩质量的原始有损解码不保证像素相同，需将编码差异和元数据差异分开测试。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The previous and current app exhibited the same test failure across two lossy JPEG qualities. Same compressed pixels with distinct metadata now test canonical equality. Each quality is checked against its own decoded pixels. All six device tests passed.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "jpeg_contract",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "ab4e61b1eba9bf664efe": {
         "closed": true,
         "failures": [
@@ -3964,6 +4057,74 @@
         "symptom_key": "background_pass_contract",
         "task_id": "YUJIAN_V24_R8"
       },
+      "b88d250de0a642068e1f": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "The 384 pixel camera asset has a 320 by 316 opaque core at alpha 128 compared with a 238 by 238 core for a 240 pixel reference. Recorded stable circles undershoot the reference at equal box size.",
+            "hypothesis": "相同外图框对应不同透明内边距，按实际可见边界统一光学口径并保留冻结图和控制触点。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The original texture now compensates for its transparent border across home, capture, waiting and disassembly. The stable diameter changed by less than two percent in the measured transfer.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "orb_visible_size",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "be8f40e1563143f4f307": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "One launch on API 36 had two permission activity starts from a single home click. The second appeared about 860 ms after denial, before any further user input.",
+            "hypothesis": "一次快门操作触发两次相机授权，HomeCameraButton 收到拒绝后进入拍摄，新页面又自动启动权限请求。应改为明确动作后再次询问。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "On a fresh emulator only one permission start followed the first Home action. After denial the second request waited for the explicit enable camera button. Preview, CameraX output and model execution were verified after approval.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "permission_reprompt",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "cf4f8a1477907a17f150": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Real denied screen after suppressing the automatic prompt. The message extends to y=1285 while the disabled shutter starts at 1259. The measured intersection is 26 pixels. The zoom indicator is still presented before permission.",
+            "hypothesis": "首拒后浅色水纹上权限说明仍用白字且下缘压住主按钮。应将说明和开启动作放在同一安全区并避免对无权限相机发缩放指令。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "Checked the permission explanation and button bounds against the actual controls after denial. Zoom was absent until permission and the real shutter was usable afterwards.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "permission_layout",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "d05e7cbc71c54df6e3c3": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "Returning from a real result bound one camera from CREATED and one from STARTED. A disposal then detached both use cases. CameraService reported zero active clients, with no live preview even a minute later. The library unbind delegates to unbindAll.",
+            "hypothesis": "A transient destination that has not become interactive binds a second controller. Its teardown unbinds the active camera through the provider. Gate acquisition by lifecycle and release by current owner.",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "An outgoing entry no longer detaches a newer controller. Re-entry after gallery cancellation reached streaming again. CameraX also wrote a real upright JPEG on the independent virtual camera.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "camera_reentry",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "e9ed9c3ba2175d907644": {
         "closed": true,
         "failures": [
@@ -3979,6 +4140,36 @@
         },
         "gate_id": "M1",
         "symptom_key": "orbit_receipt_sparse",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "eb0f5e7f1f05aa6f8e3c": {
+        "closed": true,
+        "failures": [
+          {
+            "evidence": "On reselect the outgoing recognition screen reported missing attempt and initiated recovery. The camera was ready again but the requested picker was absent across ten checks.",
+            "hypothesis": "等待识别重选后新页面已发到 nav，但旧 recognizing entry 仍读到了空 attempt，随后补发默认相机路由，覆盖带参数的相册入口。核对实时栈顶和条目身份。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "fix_evidence": {
+          "evidence": "The previous entry could no longer redirect reselect. A single action opened the system picker and the second image followed its own low-confidence outcome.",
+          "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+        },
+        "gate_id": "M3",
+        "symptom_key": "reselect_redirect",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "eb5a60a53af5f18ede2b": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "Paired activation samples and a system trace show that the peak is still visible after the end of the 540 ms transition. The original entry included a serial 120 ms wait.",
+            "hypothesis": "第一次曝光到进入已超过目标。首页在按下后继续串行等 120 ms 才开始目的地工作，尚未准备好拍照层。复核首帧后并行准备，同时保持同一视觉时钟和分段不变。",
+            "source_sha": "284e650374f6dd0cca8016c88887a4fc83ac1c7a"
+          }
+        ],
+        "gate_id": "M3",
+        "symptom_key": "capture_entry_late",
         "task_id": "YUJIAN_V24_R8"
       },
       "eff4d85876a259b35f35": {

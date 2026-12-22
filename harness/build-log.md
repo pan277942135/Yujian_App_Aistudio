@@ -1119,3 +1119,11 @@ The local debug candidate used the reviewed edits on 9d8fdf4d11f4b2d1920d54eb728
 Host checks ran 931 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
 Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
 Next action is to measure gallery callback, image import, initial photo, water and camera entry. Recheck sparse orbit frames, landing and reverse motion separately before the first full acceptance run.
+
+## 2026-12-22T22:43:27+00:00 · YUJIAN_V24_R8 / R16.1 M3
+
+Product commit 249c60b97cb401c0bed61568eacc1c5246c3e041. Device recordings cover gallery entry, cancellation, reselect, same-image retry and a CameraX shutter with a virtual sensor. The preview used the upright source pixels without advancing recognition. On the same emulator, first visible photo after picker callback improved from 4.90 to 1.99 seconds with tracing and from 4.30 to 1.91 without it in paired builds before the final permission adjustment. Model preparation still takes longer than the reveal. Visible water within 100 ms is unproven. The shared shutter stayed centered but missed the entrance timing target.
+The local debug candidate used the reviewed edits on 9832f9c3bf0ada8827bc35648dfdb7a5bbebd210 before commit.
+Host checks ran 939 tests with zero failures, errors or skips. AndroidTest packaging and emulator execution are separate checks.
+Exact Main CI and full visual acceptance remain open. Huawei CMS-AL20 is DEVICE_PENDING.
+Next action is to exercise the measured reveal, two bursts and realm combinations. Continue reviewing the open camera entry timing and first visible motion on the development candidate.
