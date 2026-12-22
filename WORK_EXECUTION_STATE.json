@@ -1,38 +1,127 @@
 {
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "schema_version": "1.0",
-  "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+  "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+  "control_plane_revision": "22f683e2eab3c2af2c4fbed6cf60f7c8abccb465",
   "base_branch": "main",
-  "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
+  "base_sha": "6625a226119078d8b0cca0f5106808aeb6171bdd",
   "phase": "P6",
-  "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "stage": "R1_FIX3_MERGED_VALIDATING",
-  "status": "VALIDATING",
-  "source_sha": "6625a226119078d8b0cca0f5106808aeb6171bdd",
-  "checkpoint_updated_at": "2026-12-22T08:41:54+00:00",
-  "next_action": "V3.2 Fish Scan is the Main production recognition baseline. Validate the exact Main CI APK and Huawei ARM64 visual continuity and T0→O timing. Preserve existing deferred work.",
+  "task_id": "YUJIAN_V24_R8",
+  "stage": "R8_ROUND_01",
+  "status": "RUNNING",
+  "source_sha": "22f683e2eab3c2af2c4fbed6cf60f7c8abccb465",
+  "checkpoint_updated_at": "2026-12-22T08:42:46+00:00",
+  "next_action": "Implement R8 rounds 01–04 on Main, verify host gates, track exact-head CI. Device acceptance pending.",
   "dependencies": [],
-  "blockers": [
-    "B010",
-    "B011",
-    "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
-    "HUAWEI_DEVICE_VALIDATION_DEFERRED_TO_SINGLE_FINAL_ACCEPTANCE_AFTER_MAGICTOUCH",
-    "YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
-  ],
+  "blockers": [],
   "current_work": {
-    "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+    "id": "YUJIAN_V24_R8",
     "phase": "P6",
-    "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-    "exact_head": "6625a226119078d8b0cca0f5106808aeb6171bdd",
-    "status": "VALIDATING",
-    "stage": "R1_FIX3_MERGED_VALIDATING"
+    "task_id": "YUJIAN_V24_R8",
+    "exact_head": "22f683e2eab3c2af2c4fbed6cf60f7c8abccb465",
+    "status": "RUNNING",
+    "stage": "R8_ROUND_01"
   },
-  "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
-  "requested_task_title": "Work｜四轮连续开发 V1.3｜复用当前绿证据 × 当轮快速修测 × ChatGPT 逐轮审核 × 最终一次华为验收",
+  "requested_task_id": "YUJIAN_V24_R8",
+  "requested_task_title": "渔见 AI V2.4 R8",
   "deferred_work": [
+    {
+      "work_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+      "control_plane_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+      "base_sha": "be5b8a3d27dc48a02a60ea53a84d4e514d075033",
+      "phase": "P6",
+      "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+      "stage": "R1_FIX3_MERGED_VALIDATING",
+      "status": "VALIDATING",
+      "source_sha": "6625a226119078d8b0cca0f5106808aeb6171bdd",
+      "checkpoint_updated_at": "2026-12-22T08:41:54+00:00",
+      "next_action": "V3.2 Fish Scan is the Main production recognition baseline. Validate the exact Main CI APK and Huawei ARM64 visual continuity and T0→O timing. Preserve existing deferred work.",
+      "dependencies": [],
+      "blockers": [
+        "B010",
+        "B011",
+        "API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE",
+        "HUAWEI_DEVICE_VALIDATION_DEFERRED_TO_SINGLE_FINAL_ACCEPTANCE_AFTER_MAGICTOUCH",
+        "YUJIAN_ORB_V21_CONTROL_PLANE_WINDOW"
+      ],
+      "current_work": {
+        "id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+        "phase": "P6",
+        "task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+        "exact_head": "6625a226119078d8b0cca0f5106808aeb6171bdd",
+        "status": "VALIDATING",
+        "stage": "R1_FIX3_MERGED_VALIDATING"
+      },
+      "requested_task_id": "YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4",
+      "requested_task_title": "Work｜四轮连续开发 V1.3｜复用当前绿证据 × 当轮快速修测 × ChatGPT 逐轮审核 × 最终一次华为验收",
+      "active_round": {
+        "round": "ROUND_04",
+        "code_commit_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
+        "base_sha": "83512af969439987409144ff342887604e6547dc",
+        "state_checkpoint_sha": "45266388753b30346c4d0578ffb74e4289c91fb7",
+        "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
+        "scope": "KF21-KF25, Glyph close, Result handoff/form/save/readback, same-Attempt Evidence export",
+        "android_ci_run_id": 49311114216,
+        "android_ci_status": "PASS",
+        "chatgpt_review": "PASS_STATIC_SOURCE_REVIEW",
+        "user_device_validation": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE_AFTER_MAGICTOUCH",
+        "round_04_state": {
+          "source_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
+          "parent_sha": "652971004fa725a5ea55e0093c2a745268e9a580",
+          "scope": "R04 Result handoff, full production path, Result evidence export, save/readback, and same-Attempt KF25 PixelCopy",
+          "chatgpt_review": "PASS",
+          "android_ci_run_id": 49311114216,
+          "android_ci_status": "PASS",
+          "android_ci_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49311114216",
+          "ci_checks": {
+            "source_module_unit_tests": "PASS",
+            "camera_runtime_harness_contract_tests": "PASS",
+            "debug_apk_assemble": "PASS",
+            "android_test_apk": "COMPILED_NOT_EXECUTED",
+            "asset_model_raster_and_classifier_contracts": "PASS",
+            "android_lint": "PASS",
+            "release_kotlin_compile": "PASS",
+            "api36_runtime": "SKIPPED_INFRASTRUCTURE"
+          },
+          "intermediate_candidate_not_for_user_install": {
+            "artifact_id": 16768750323,
+            "artifact_zip_sha256": "f6b4bf94d8060f1273280ccfcdf79c28438c4a9521c9f4b37d7132f3b07a7f9e",
+            "apk_sha256": "de7af55622635dae41e399f75731047637f711f167f8b2ce9aab8ceddccc143a",
+            "apk_bytes": 212348385,
+            "source_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
+            "disposition": "INTERNAL_R04_EVIDENCE_ONLY; FINAL_USER_APK_AFTER_MAGICTOUCH"
+          },
+          "admission_before_state_sync": {
+            "run_id": 49311114210,
+            "status": "FAIL_STALE_SOURCE_POINTER",
+            "reason": "WORK_EXECUTION_STATE.source_sha still pointed to 83512af while the R04 AndroidTest source changed at f1083f3",
+            "disposition": "STATE_SYNC_REQUIRED; NOT_A_PRODUCT_CI_FAILURE"
+          },
+          "device_acceptance": "NOT_RUN; one combined Huawei acceptance is deferred until MagicTouch software closure.",
+          "review_findings": [
+            "The Huawei-only early return was removed so Huawei and hosted paths use the same full production pipeline and result checks.",
+            "Result Evidence ZIP is exported while Result is visible because a successful Save navigates away; save/readback and the actual KF25 PixelCopy are then asserted against the same Attempt and recorded separately.",
+            "No production behavior or model path changed in this R04 test-only commit."
+          ]
+        }
+      },
+      "control_plane_revalidation": {
+        "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
+        "source_main_sha": "6625a226119078d8b0cca0f5106808aeb6171bdd",
+        "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+        "reason": "Revalidated 66 changed paths since 67cb9f127b9b27b1847a073840e638ef44e86dc6 (15 commits by pan277942135, mumu and db-agent). Main admission failed on stale Work provenance only. Registry, feature, task, contract, project, module boundaries, model bootstrap and verification, capture resources, V32 assets, 15 APK contract tests and 34 control regressions passed. No historical runtime acceptance inferred.",
+        "device_validation": "NOT_RUN"
+      },
+      "prior_revalidation": {
+        "previous_source_sha": "82f192e5162e77265de405f42c6a065ed77299cb",
+        "source_main_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
+        "static_revision": "106f4c3bb03363f225f4090ef8dc9243dff48d0f",
+        "reason": "Synchronize provenance after the reviewed PR #11 merge. Preserve prior Work status and blockers.",
+        "device_validation": "NOT_RUN"
+      }
+    },
     {
       "work_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
       "task_id": "YUJIAN_KF00_KF01_PRODUCTION_VISUAL_ALIGNMENT_V1",
@@ -3525,6 +3614,11 @@
       "software_status": "INTEGRATION_SOFTWARE_PASS_MAIN_BUILD_PENDING",
       "device_status": "SIX_SECOND_DEVICE_VALIDATION_PENDING",
       "main_exact_head_ci": "PENDING_CHECKPOINT_BUILD"
+    },
+    "r8": {
+      "baseline": "6625a226119078d8b0cca0f5106808aeb6171bdd",
+      "device": "DEVICE_PENDING",
+      "api36": "NOT_RUN_INFRA_UNAVAILABLE"
     }
   },
   "round_01_compile_fix_02": {
@@ -3561,57 +3655,7 @@
     "rerun_android_ci_run_id": 49214571115,
     "rerun_status": "SUPERSEDED_BY_LATER_EXACT_SOURCE_REPAIRS"
   },
-  "active_round": {
-    "round": "ROUND_04",
-    "code_commit_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-    "base_sha": "83512af969439987409144ff342887604e6547dc",
-    "state_checkpoint_sha": "45266388753b30346c4d0578ffb74e4289c91fb7",
-    "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING",
-    "scope": "KF21-KF25, Glyph close, Result handoff/form/save/readback, same-Attempt Evidence export",
-    "android_ci_run_id": 49311114216,
-    "android_ci_status": "PASS",
-    "chatgpt_review": "PASS_STATIC_SOURCE_REVIEW",
-    "user_device_validation": "DEFERRED_TO_SINGLE_FINAL_COMBINED_ACCEPTANCE_AFTER_MAGICTOUCH",
-    "round_04_state": {
-      "source_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-      "parent_sha": "652971004fa725a5ea55e0093c2a745268e9a580",
-      "scope": "R04 Result handoff, full production path, Result evidence export, save/readback, and same-Attempt KF25 PixelCopy",
-      "chatgpt_review": "PASS",
-      "android_ci_run_id": 49311114216,
-      "android_ci_status": "PASS",
-      "android_ci_url": "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/49311114216",
-      "ci_checks": {
-        "source_module_unit_tests": "PASS",
-        "camera_runtime_harness_contract_tests": "PASS",
-        "debug_apk_assemble": "PASS",
-        "android_test_apk": "COMPILED_NOT_EXECUTED",
-        "asset_model_raster_and_classifier_contracts": "PASS",
-        "android_lint": "PASS",
-        "release_kotlin_compile": "PASS",
-        "api36_runtime": "SKIPPED_INFRASTRUCTURE"
-      },
-      "intermediate_candidate_not_for_user_install": {
-        "artifact_id": 16768750323,
-        "artifact_zip_sha256": "f6b4bf94d8060f1273280ccfcdf79c28438c4a9521c9f4b37d7132f3b07a7f9e",
-        "apk_sha256": "de7af55622635dae41e399f75731047637f711f167f8b2ce9aab8ceddccc143a",
-        "apk_bytes": 212348385,
-        "source_sha": "f1083f379516f5895aef92327263f4acaa01da7d",
-        "disposition": "INTERNAL_R04_EVIDENCE_ONLY; FINAL_USER_APK_AFTER_MAGICTOUCH"
-      },
-      "admission_before_state_sync": {
-        "run_id": 49311114210,
-        "status": "FAIL_STALE_SOURCE_POINTER",
-        "reason": "WORK_EXECUTION_STATE.source_sha still pointed to 83512af while the R04 AndroidTest source changed at f1083f3",
-        "disposition": "STATE_SYNC_REQUIRED; NOT_A_PRODUCT_CI_FAILURE"
-      },
-      "device_acceptance": "NOT_RUN; one combined Huawei acceptance is deferred until MagicTouch software closure.",
-      "review_findings": [
-        "The Huawei-only early return was removed so Huawei and hosted paths use the same full production pipeline and result checks.",
-        "Result Evidence ZIP is exported while Result is visible because a successful Save navigates away; save/readback and the actual KF25 PixelCopy are then asserted against the same Attempt and recorded separately.",
-        "No production behavior or model path changed in this R04 test-only commit."
-      ]
-    }
-  },
+  "active_round": "R8_ROUND_01",
   "round_02_review": {
     "product_source_sha": "ba51d5a2e01cf17d5d013bbf4872df8ae37e82aa",
     "main_checkpoint_sha": "d2dca2561138b291e7183d60d39252a79cada93e",

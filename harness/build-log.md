@@ -1071,3 +1071,7 @@ Round 01 remains active pending exact-Main CI and ChatGPT code review. No APK ha
 ## 2026-12-22T08:41:54+00:00 · YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
 
 Source `6625a226119078d8b0cca0f5106808aeb6171bdd`, control plane `106f4c3bb03363f225f4090ef8dc9243dff48d0f`. Revalidated 66 changed paths since 67cb9f127b9b27b1847a073840e638ef44e86dc6 (15 commits by pan277942135, mumu and db-agent). Main admission failed on stale Work provenance only. Registry, feature, task, contract, project, module boundaries, model bootstrap and verification, capture resources, V32 assets, 15 APK contract tests and 34 control regressions passed. No historical runtime acceptance inferred.
+
+## 2026-12-22T08:42:46+00:00 · YUJIAN_V24_R8
+
+Source `22f683e2eab3c2af2c4fbed6cf60f7c8abccb465`, control plane `22f683e2eab3c2af2c4fbed6cf60f7c8abccb465`. Registered R8 for four continuous rounds on Main. Keep prior Work, evidence and open blockers deferred, including B010/B011. Device and visual acceptance excluded from host results.
