@@ -19,11 +19,6 @@ class ScanProjectionTest {
         check(Rect(5f,320f,415f,490f),Offset(210f,405f),209f/205)
         assertEquals(1f,R4WaveMath.safeBouncePeak(Rect.Zero,Offset.Zero,420f,935f,1f),0f)
         assertEquals(1f,R4WaveMath.safeBouncePeak(Rect(1f,320f,415f,490f),Offset(210f,405f),420f,935f,1f),0f)
-        val camera = ScanProjection.create(420f,935f,941f/1672,true)
-        val album = ScanProjection.create(420f,935f,941f/1672,false)
-        assertEquals(-14f,camera.photo.top,0f)
-        assertEquals(396f,album.photo.width,0f)
-        assertEquals(12f,album.photo.left,0f)
     }
 
     @Test fun maskMustBeBinaryNonRectangularAndMatchItsBounds() {

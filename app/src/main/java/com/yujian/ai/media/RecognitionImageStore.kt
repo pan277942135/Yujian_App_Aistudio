@@ -31,6 +31,8 @@ object RecognitionImageStore {
         val rotationDegrees: Int,
         val decodedWidth: Int,
         val decodedHeight: Int,
+        val uprightFileWidth: Int,
+        val uprightFileHeight: Int,
     )
 
     fun createCameraTarget(context: Context): CameraTarget {
@@ -102,7 +104,6 @@ object RecognitionImageStore {
     suspend fun normalizeCameraFileWithDetails(
         context: Context,
         file: File,
-        previewAspectRatio: Float? = null,
         captureTimestampEpochMs: Long? = null,
     ): CameraNormalizationResult = withContext(Dispatchers.IO) {
         require(file.exists() && file.length() > 0L) { "没有读取到拍照内容，请重新拍摄" }
@@ -127,7 +128,7 @@ object RecognitionImageStore {
         val importedAt = System.currentTimeMillis()
         val exifCaptureTime = captureTimeFromExif(exif, importedAt)
         val selected = persistNormalized(
-            context, decoded, orientation, rotation, "camera", previewAspectRatio,
+            context, decoded, orientation, rotation, "camera",
             sourceBytesSha256 = sourceBytesSha256,
             captureTimestampEpochMs = captureTimestampEpochMs ?: exifCaptureTime.first,
             captureTimestampSource = if (captureTimestampEpochMs != null) "CAMERA_CAPTURE_CALLBACK" else exifCaptureTime.second,
@@ -138,6 +139,8 @@ object RecognitionImageStore {
             rotationDegrees = rotation,
             decodedWidth = selected.bitmap.width,
             decodedHeight = selected.bitmap.height,
+            uprightFileWidth = if (orientation in 5..8) bounds.outHeight else bounds.outWidth,
+            uprightFileHeight = if (orientation in 5..8) bounds.outWidth else bounds.outHeight,
         )
     }
 
@@ -183,7 +186,6 @@ object RecognitionImageStore {
         orientation: Int,
         rotation: Int,
         source: String,
-        previewAspectRatio: Float? = null,
         sourceBytesSha256: String,
         captureTimestampEpochMs: Long,
         captureTimestampSource: String,
@@ -193,24 +195,9 @@ object RecognitionImageStore {
         // detector, segmenter, crop or UI consumes this canonical bitmap.
         val oriented = applyExifOrientation(decoded, orientation)
 
-        // CameraX's controller aligns Preview and ImageCapture using the attached
-        // PreviewView ViewPort. The file output may still contain the full sensor
-        // buffer: apply the visible FILL_CENTER rectangle after EXIF orientation.
-        // Gallery input deliberately never receives this camera-only crop.
-        var visible = if (previewAspectRatio != null && previewAspectRatio.isFinite() && previewAspectRatio > 0f) {
-            val sourceRatio = oriented.width.toFloat() / oriented.height
-            if (sourceRatio > previewAspectRatio) {
-                val cropWidth = (oriented.height * previewAspectRatio).toInt().coerceIn(1, oriented.width)
-                Bitmap.createBitmap(oriented, (oriented.width - cropWidth) / 2, 0, cropWidth, oriented.height)
-            } else {
-                val cropHeight = (oriented.width / previewAspectRatio).toInt().coerceIn(1, oriented.height)
-                Bitmap.createBitmap(oriented, 0, (oriented.height - cropHeight) / 2, oriented.width, cropHeight)
-            }
-        } else oriented
-        if (visible !== oriented) oriented.recycle()
-
-        // Freeze model-input pixels as ARGB_8888 in sRGB before hashing or JPEG persistence.
-        // The digest below is over these in-memory pixels, never the JPEG encoding.
+        // CameraX already encodes its ViewPort crop in the saved JPEG. Preserve all
+        // upright pixels for inference and the archive. Preview alignment is display-only.
+        var visible = oriented
         val canonicalBitmap = toCanonicalSrgbArgb8888(visible)
         if (canonicalBitmap !== visible && !visible.isRecycled) visible.recycle()
         visible = canonicalBitmap

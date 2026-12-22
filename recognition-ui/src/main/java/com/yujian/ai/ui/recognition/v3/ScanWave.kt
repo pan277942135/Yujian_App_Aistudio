@@ -2,12 +2,8 @@ package com.yujian.ai.ui.recognition.v3
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
@@ -16,22 +12,11 @@ import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
 import kotlin.math.*
 import kotlin.random.Random
 
-internal fun Canvas.frozenPhoto(bitmap: Bitmap, dst: Rect, from: Float, to: Float) {
-    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    val layer = saveLayer(dst.left, dst.top, dst.right, dst.bottom, null)
-    drawBitmap(bitmap, null, RectF(dst.left, dst.top, dst.right, dst.bottom), paint)
-    paint.shader = LinearGradient(0f, from, 0f, to, -1, 0, Shader.TileMode.CLAMP)
-    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    drawRect(dst.left, dst.top, dst.right, dst.bottom, paint)
-    restoreToCount(layer)
-}
-
 /** Prepared once per selected image on Default. No decoding or full-frame allocation in draw. */
 class ScanWave internal constructor(
     edges: FishContourDistanceField,
     stage: ScanProjection,
-    photo: Bitmap,
-    background: Bitmap?,
+    frozen: Bitmap,
     realm: Bitmap,
     crop: FishRealmCropRect,
     viewportW: Float,
@@ -65,16 +50,7 @@ class ScanWave internal constructor(
     init {
         val canvas = Canvas(surface)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        if (background != null) {
-            val scale = max(w.toFloat() / background.width, h.toFloat() / background.height)
-            val x = (w - background.width * scale) / 2
-            val y = (h - background.height * scale) / 2
-            canvas.drawBitmap(background, null, RectF(x, y, w - x, h - y), paint)
-        } else canvas.drawColor(0xffe3fff8.toInt())
-        canvas.save()
-        canvas.scale(w / viewportW, h / viewportH)
-        canvas.frozenPhoto(photo, stage.photo, stage.fadeStart, stage.fadeEnd)
-        canvas.restore()
+        canvas.drawBitmap(frozen,null,RectF(0f,0f,w.toFloat(),h.toFloat()),paint)
         surface.getPixels(old, 0, w, 0, 0, w, h)
         canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
             (crop.left + crop.width).roundToInt(), (crop.top + crop.height).roundToInt()), RectF(0f,0f,w.toFloat(),h.toFloat()), paint)

@@ -1088,8 +1088,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     fun handleIdentifyImageReady(selected: SelectedImage) {
         subjectAttemptRunner.cancel()
-        val sid = UUID.randomUUID().toString()
-        val aid = UUID.randomUUID().toString()
+        val prepared = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.owner?.takeIf {
+            it.image == selected.imageId && it.sha == selected.photoSha256 &&
+                it.version == (selected.photoIdentity?.photoContentVersion ?: 0L)
+        }
+        val sid = prepared?.session ?: UUID.randomUUID().toString()
+        val aid = prepared?.attempt ?: UUID.randomUUID().toString()
         if (!preparing.compareAndSet(null,aid)) return
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {

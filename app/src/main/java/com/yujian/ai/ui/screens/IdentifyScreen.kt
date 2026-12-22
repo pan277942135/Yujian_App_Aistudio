@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.recognition.v3.PreparedStill
+import com.yujian.ai.ui.recognition.v3.scanViewport
+import androidx.camera.view.transform.CoordinateTransform
+import androidx.camera.view.transform.FileTransformFactory
 import com.yujian.ai.ui.recognition.v3.GalleryLight
 import com.yujian.ai.ui.recognition.v3.GalleryCrystal
 import com.yujian.ai.ui.recognition.v3.PreloadCrystal
@@ -166,6 +170,7 @@ private fun logCapture(requestId: String, event: String, fields: String = "") {
  * normalization path and enters recognition automatically.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
 @Composable
 fun IdentifyScreen(
     image: SelectedImage?,
@@ -224,6 +229,12 @@ fun IdentifyScreen(
     var captureTarget by remember { mutableStateOf(Offset.Unspecified) }
     var shutterDiameterPx by remember { mutableStateOf(0f) }
     var captureRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+    val currentView by androidx.compose.runtime.rememberUpdatedState(
+        scanViewport(rootSize.width.coerceAtLeast(1).toFloat(),rootSize.height.coerceAtLeast(1).toFloat()))
+    var still by remember(captureResetToken) { mutableStateOf<PreparedStill?>(null) }
+    var initialPhoto by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var capturedPreview by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var captureRootPositionReady by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         CaptureNavigationTransition.log("CAMERA_PREPARING", "camera_entry_ms=${android.os.SystemClock.uptimeMillis()}")
@@ -451,12 +462,14 @@ fun IdentifyScreen(
         scope.launch {
             error = null
             runCatching {
-                RecognitionImageStore.normalize(context, uri, "gallery")
+                val result = RecognitionImageStore.normalize(context, uri, "gallery")
+                still = GalleryLight.prepare(result,currentView)
+                result
             }.onSuccess { selected ->
                 // Commit the new normalized bitmap before navigation. The
                 // camera/previous selection must never leak into the first
                 // Recognition frame.
-                GalleryLight.bind(selected.imageId)
+                stillBlend = 1f
                 handoffImage = selected
                 onImageReady(selected)
             }.onFailure {
@@ -517,6 +530,9 @@ fun IdentifyScreen(
             return
         }
         val measuredPreview = previewWindowBounds
+        val transform = previewView?.outputTransform
+        val shutterZoom = zoomRatio
+        capturedPreview = measuredPreview.translate(-captureRootOrigin)
         val presentation = CapturePresentation(
             measuredPreview.left, measuredPreview.top, measuredPreview.right, measuredPreview.bottom,
             captureTarget.x, captureTarget.y, shutterDiameterPx,
@@ -601,7 +617,6 @@ fun IdentifyScreen(
                                     }
                                     RecognitionImageStore.normalizeCameraFileWithDetails(
                                         context, target.file,
-                                        measured.width.toFloat() / measured.height,
                                         captureTimestampEpochMs,
                                     )
                                 }
@@ -628,6 +643,30 @@ fun IdentifyScreen(
                                             "selected_image_created=true",
                                     )
                                     val presentedImage = details.selectedImage.copy(capturePresentation = presentation)
+                                    // FileTransformFactory maps the actual saved crop (including CameraX
+                                    // ViewPort, sensor rotation and zoom) into the preview's local pixels.
+                                    val mapped = withContext(Dispatchers.IO) {
+                                        transform?.let { preview ->
+                                            runCatching {
+                                                val file = FileTransformFactory().apply { isUsingExifOrientation = true }
+                                                    .getOutputTransform(target.file)
+                                                val crop = android.graphics.RectF(0f,0f,
+                                                    details.uprightFileWidth.toFloat(),details.uprightFileHeight.toFloat())
+                                                CoordinateTransform(file,preview).mapRect(crop)
+                                                androidx.compose.ui.geometry.Rect(crop.left,crop.top,crop.right,crop.bottom)
+                                                    .takeIf { it.isFinite && !it.isEmpty }
+                                            }.getOrNull()
+                                        }
+                                    }
+                                    val previewBox = requireNotNull(capturedPreview)
+                                    val aligned = mapped?.translate(previewBox.topLeft) ?: previewBox
+                                    val aspect = presentedImage.bitmap.width.toFloat()/presentedImage.bitmap.height
+                                    val width = if (mapped != null) aligned.width else minOf(aligned.width,aligned.height*aspect)
+                                    initialPhoto = androidx.compose.ui.geometry.Rect(
+                                        aligned.center - Offset(width/2,width/aspect/2),
+                                        aligned.center + Offset(width/2,width/aspect/2))
+                                    logCapture(requestId, "viewport", "fileCrop=$mapped rotation=${details.rotationDegrees} zoom=$shutterZoom")
+                                    still = GalleryLight.prepare(presentedImage,currentView)
                                     handoffImage = presentedImage
                                     if (frozenPreview != null) {
                                         val start = android.os.SystemClock.uptimeMillis()
@@ -636,6 +675,7 @@ fun IdentifyScreen(
                                             stillBlend = CaptureNavigationTransition.ease(android.os.SystemClock.uptimeMillis()-start,0,190)
                                         }
                                     }
+                                    stillBlend = 1f
                                     logCapture(requestId, "capture_presentation", "preview=$measuredPreview shutter=$captureTarget image=${presentedImage.imageId} sha256=${presentedImage.photoSha256}")
                                     runCatching { onImageReady(presentedImage) }
                                         .onSuccess {
@@ -767,6 +807,7 @@ fun IdentifyScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (exiting && !CaptureNavigationTransition.active.value) 0f else CaptureNavigationTransition.cameraAlpha() }.onGloballyPositioned {
+        rootSize = it.size
         captureRootOrigin = it.boundsInWindow().topLeft
         captureRootPositionReady = true
     }) {
@@ -813,10 +854,10 @@ fun IdentifyScreen(
         val displayedPhoto = handoffImage
         if (displayedPhoto != null) {
             val isCameraPhoto = displayedPhoto.source.contains("camera", ignoreCase = true)
-            com.yujian.ai.ui.recognition.v3.UprightStill(displayedPhoto.bitmap,isCameraPhoto,displayedPhoto.imageId)
-            if (isCameraPhoto && stillBlend < 1f) frozenPreview?.let {
-                Image(it.asImageBitmap(),null,Modifier.fillMaxWidth().height(cameraAreaHeight).alpha(1f-stillBlend),
-                    contentScale=ContentScale.Crop)
+            still?.let { prepared ->
+                com.yujian.ai.ui.recognition.v3.UprightStill(displayedPhoto.bitmap,prepared,
+                    if (isCameraPhoto) frozenPreview else null,capturedPreview,
+                    if (isCameraPhoto) initialPhoto else null,stillBlend)
             }
         } else if (galleryBusy) {
             // Keep the shared frosted base visible while the new gallery image is normalized.

@@ -615,6 +615,8 @@ data class WaveFleck(
     val colorArgb: Int,
 )
 
+data class BounceLimit(val peak: Float, val edge: String)
+
 internal object R4WaveMath {
     /** R4 safe bounce peak (matches engine.js:21): clamped <= 1.06 so fish never clips viewport. */
     fun safeBouncePeak(
@@ -624,24 +626,31 @@ internal object R4WaveMath {
         viewportHeight: Float,
         marginPx: Float = 8f,
     ): Float {
+        return bounceLimit(fishBoundsInCanvas, centroidInCanvas, viewportWidth, viewportHeight, marginPx).peak
+    }
+
+    fun bounceLimit(fishBoundsInCanvas: Rect, centroidInCanvas: Offset,
+                    viewportWidth: Float, viewportHeight: Float, marginPx: Float): BounceLimit {
         val cx = centroidInCanvas.x
         val cy = centroidInCanvas.y
         if (!cx.isFinite() || !cy.isFinite() || !fishBoundsInCanvas.isFinite ||
             fishBoundsInCanvas.isEmpty || !fishBoundsInCanvas.contains(centroidInCanvas) ||
             !viewportWidth.isFinite() || !viewportHeight.isFinite() ||
-            viewportWidth <= 2 * marginPx || viewportHeight <= 2 * marginPx) return 1f
+            viewportWidth <= 2 * marginPx || viewportHeight <= 2 * marginPx) return BounceLimit(1f, "INVALID")
         val dxL = (cx - fishBoundsInCanvas.left).coerceAtLeast(1e-6f)
         val dxR = (fishBoundsInCanvas.right - cx).coerceAtLeast(1e-6f)
         val dyT = (cy - fishBoundsInCanvas.top).coerceAtLeast(1e-6f)
         val dyB = (fishBoundsInCanvas.bottom - cy).coerceAtLeast(1e-6f)
-        val peak = minOf(
+        val ratios = floatArrayOf(
             1.06f,
             (cx - marginPx) / dxL,
             (viewportWidth - marginPx - cx) / dxR,
             (cy - marginPx) / dyT,
             (viewportHeight - marginPx - cy) / dyB,
         )
-        return peak.coerceIn(1.0f, 1.06f)
+        val limiting = ratios.indices.minBy { ratios[it] }
+        return BounceLimit(ratios[limiting].coerceIn(1.0f, 1.06f),
+            listOf("CAP", "LEFT", "RIGHT", "TOP", "BOTTOM")[limiting])
     }
 
     /** Bake deterministic real-color flecks outside the fish bounds (seed 172923). */

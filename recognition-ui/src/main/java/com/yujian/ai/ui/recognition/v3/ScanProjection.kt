@@ -3,32 +3,101 @@ package com.yujian.ai.ui.recognition.v3
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
+import kotlin.math.ceil
 
-/** All display geometry starts at the EXIF-upright image. */
-data class ScanProjection(val photo: Rect, val unit: Float, val fadeStart: Float, val fadeEnd: Float) {
-    fun map(p: Offset) = Offset(photo.left + p.x * photo.width, photo.top + p.y * photo.height)
+data class ScanOwner(val session: String, val attempt: String, val image: String, val sha: String, val version: Long)
+
+data class ScanViewport(
+    val width: Float,
+    val height: Float,
+    val shutter: Offset = Offset(width / 2, height * 816.1f / 935),
+    val diameter: Float = 99.27f * minOf(width / 420, height / 935),
+    val safeTop: Float = 0f,
+    val safeLeft: Float = 0f,
+    val safeRight: Float = 0f,
+    val promptHalfHeight: Float = 20f * height / 935,
+) {
+    val unit = minOf(width / 420, height / 935)
+    val promptY = shutter.y - diameter / 2 - 19 * unit
+    val window = Rect(0f, 0f, width, height)
+    val protection = Rect(safeLeft, safeTop, width - safeRight, (promptY - promptHalfHeight).coerceIn(height * .1f, height))
+}
+
+/** Only an already verified same-frame union of all important regions can opt into cropping. */
+data class ScanProtection(val owner: ScanOwner, val viewport: ScanViewport, val union: Rect, val fullWidthTop: Float)
+
+data class PhotoMatrix(val scale: Float, val offset: Offset) {
+    fun map(px: Offset) = px * scale + offset
+    fun inverse() = PhotoMatrix(1f / scale, -offset / scale)
+}
+
+/** Immutable T0 geometry. A late segmentation result cannot choose another projection. */
+class ScanProjection private constructor(
+    val owner: ScanOwner,
+    val viewport: ScanViewport,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val photo: Rect,
+    val fadeStart: Float,
+    val fadeEnd: Float,
+    val protection: ScanProtection?,
+) {
+    val unit get() = viewport.unit
+    val sourceToWindow = PhotoMatrix(photo.width / sourceWidth, photo.topLeft)
+    val windowToSource = sourceToWindow.inverse()
+    val visible = photo.intersect(viewport.window)
+    val reason = if (protection != null) "VERIFIED_VIEW" else "PRESERVE_SOURCE"
+    val normalizedPhoto = Rect(photo.left/viewport.width,photo.top/viewport.height,
+        photo.right/viewport.width,photo.bottom/viewport.height)
+
+    fun map(p: Offset) = sourceToWindow.map(Offset(p.x*sourceWidth,p.y*sourceHeight))
     fun map(bounds: Rect) = Rect(map(bounds.topLeft), map(bounds.bottomRight))
+    fun mapRoi(roi: Rect, point: Offset) = map(roi.topLeft + Offset(point.x*roi.width, point.y*roi.height))
+    fun accepts(key: ScanOwner, view: ScanViewport) = key == owner && view == viewport
+    fun opacity(y: Float): Float {
+        val t = ((y - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
+        return 1 - t * t * (3 - 2*t)
+    }
+    fun bounce(bounds: Rect, centroid: Offset): BounceLimit {
+        val area = viewport.protection
+        val box = map(bounds).translate(-area.topLeft)
+        return R4WaveMath.bounceLimit(box, map(centroid) - area.topLeft, area.width, area.height, unit)
+    }
 
     companion object {
-        fun create(w: Float, h: Float, aspect: Float, camera: Boolean, subject: Rect? = null): ScanProjection {
-            require(w > 0 && h > 0 && aspect > 0 && aspect.isFinite())
-            val u = minOf(w / 420, h / 935)
-            val desiredWidth = (if (camera) 420 else 396) * u
-            val width = minOf(desiredWidth, 760 * u * aspect)
-            val height = width / aspect
-            val left = (w - width) / 2
-            val y = (h - 935 * u) / 2
-            val top = y + when {
-                height < 590 * u -> (708 * u - height) / 2
-                camera && (subject == null || subject.top * height > 15 * u) -> -14 * u
-                else -> 0f
+        fun create(owner: ScanOwner, viewport: ScanViewport, width: Int, height: Int,
+                   proof: ScanProtection? = null): ScanProjection {
+            require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
+            val area = viewport.protection
+            val sy = viewport.height / 935f
+            val end = minOf(724 * sy, area.bottom)
+            val base = (end - 36 * sy).coerceAtLeast(sy)
+            val start = (end - 84 * sy).coerceAtLeast(0f)
+            val top = area.top.coerceIn(0f, base * .9f)
+            val fullHeight = viewport.width * height / width
+            if (proof != null && proof.owner == owner && proof.viewport == viewport &&
+                proof.union.isFinite && !proof.union.isEmpty && proof.fullWidthTop.isFinite() &&
+                proof.union.left >= 0 && proof.union.top >= 0 && proof.union.right <= 1 && proof.union.bottom <= 1 &&
+                proof.fullWidthTop <= 0 && fullHeight + proof.fullWidthTop >= start &&
+                fullHeight <= end + 48*sy && proof.fullWidthTop >= -24*sy) {
+                val full = Rect(0f,proof.fullWidthTop,viewport.width,proof.fullWidthTop + fullHeight)
+                val candidate = ScanProjection(owner,viewport,width,height,full,start,end,proof)
+                val important = candidate.map(proof.union)
+                if (important.top >= top && important.bottom <= start - 2*sy &&
+                    important.left >= area.left && important.right <= area.right) return candidate
             }
-            val start = maxOf(y + 640 * u, top + height * (subject?.bottom ?: 0f) + 2 * u)
-            return ScanProjection(Rect(left, top, left + width, top + height), u, start, start + 84 * u)
+            val usableWidth = area.width.coerceIn(1f, viewport.width)
+            val scale = minOf(usableWidth / width, (base-top) / height)
+            val w = width * scale
+            val h = height * scale
+            val x = area.center.x - w/2
+            val y = top + (base-top-h)/2
+            val photo = Rect(x,y,x+w,y+h)
+            val from = maxOf(start,ceil(photo.bottom - .0001f)).coerceAtMost(end - sy)
+            return ScanProjection(owner,viewport,width,height,photo,from,end,null)
         }
     }
 }
-
 internal object MaskGuard {
     /** A tangent fin can touch a border. Reject an extended, flat cross-section at a source edge. */
     fun cutAcrossEdge(px: IntArray,w: Int,h: Int,bounds: Rect): Boolean {

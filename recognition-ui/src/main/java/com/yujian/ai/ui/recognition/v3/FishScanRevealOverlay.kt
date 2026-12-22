@@ -54,13 +54,13 @@ import kotlin.math.sqrt
  *           around centroid; NO `heroGrow` multiplied in.
  *  - P0-05: K09 parallel real-shutter disassembly (264 samples, short arcs <= 0.18D) and
  *           rank-driven wet ink (`InkRevealR32.agsl` + fallback) locked to `C`.
- *  - B08: One tiered celebration (`28 / 36 / 44` pieces, 650ms) + 180ms quiet reading tail.
+ *  - B08: One tiered celebration (`14 / 26 / 34` pieces, 650ms) + 310ms quiet reading tail.
  *  - P0-08/09: Single-pass `PhotoReturn` (`alpha = M + (1-M)*E`), NO `drawFormSkeleton`.
  *  - P0-10: `LongScanR33` directional scan (0..720ms) + strict 2-loop arc-length perimeter
  *           (720..1720ms slow + 1720..2220ms fast @ 2x) + scale glint (2220..2420ms).
  */
 @Composable
-fun FishScanRevealOverlay(
+internal fun FishScanRevealOverlay(
     photo: ImageBitmap,
     environment: ImageBitmap?,
     assets: FishScanRenderAssets?,
@@ -80,10 +80,6 @@ fun FishScanRevealOverlay(
     resultTitleCenter: Offset? = null,
     /** Measured Result title width in px (optional). */
     resultTitleWidthPx: Float? = null,
-    /** Single shared optical center override in normalized viewport coords (x, y). */
-    opticalCenterNorm: Offset = Offset(0.5f, 0.845f),
-    /** Real optical shutter diameter in px handed off from Home/Camera (0 = responsive fallback). */
-    opticalDiameterPx: Float = 0f,
     /** Subject-safe crop in photo pixels for K11 -> Result Face A (null keeps whole-frame FIT). */
     targetCropRect: Rect? = null,
     /** V2.2 side-channel draw receipt collector (never alters visuals or timing). */
@@ -93,7 +89,7 @@ fun FishScanRevealOverlay(
     onPhotoDrawn: () -> Unit = {},
     onInkDrawn: (Offset) -> Unit = {},
     timeline: CrystalTimeline? = null,
-    camera: Boolean = false,
+    original: ScanPlate,
     onFinalDrawn: () -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -116,18 +112,11 @@ fun FishScanRevealOverlay(
 
         // Single shared optical center C (shutter, shatter, ink tight-bounds, celebration).
         // B02: prefer the actual measured Home/Camera optical anchor and visible diameter.
-        val anchorX = if (SharedShutterAnchor.active) SharedShutterAnchor.centerNormX else opticalCenterNorm.x
-        val anchorY = if (SharedShutterAnchor.active) SharedShutterAnchor.centerNormY else opticalCenterNorm.y
-        val opticalCenter = Offset(w * anchorX, h * anchorY)
-        val measuredDiam = when {
-            opticalDiameterPx > 1f -> opticalDiameterPx
-            SharedShutterAnchor.active && SharedShutterAnchor.opticalDiameterPx > 1f -> SharedShutterAnchor.opticalDiameterPx
-            else -> min(w, h * 0.42f) * 0.17f
-        }
-        val shutterRadius = measuredDiam * 0.5f
+        val stage = original.stage
+        val opticalCenter = stage.viewport.shutter
+        val measuredDiam = stage.viewport.diameter
+        val shutterRadius = measuredDiam * .5f
         val shutterTopY = opticalCenter.y - shutterRadius
-
-        val stage = ScanProjection.create(w, h, aspect, camera, assets?.fishBounds)
         val unit = stage.unit
         val stageCard = resultHeroRect ?: Rect(w * .064f, h * .1f, w * .936f, h * .395f)
         val fitW = stage.photo.width
@@ -216,7 +205,7 @@ fun FishScanRevealOverlay(
         var photoReturnShaderDrawn = false
         // 2. P0-03 STRICT GATE: Zero pixels of the new fish realm may draw before S+2300ms!
         if (!frame.sceneVisible) {
-            drawIntoCanvas { it.nativeCanvas.frozenPhoto(photo.asAndroidBitmap(), stage.photo, stage.fadeStart, stage.fadeEnd) }
+            drawIntoCanvas { original.draw(it.nativeCanvas,photo.asAndroidBitmap()) }
             onPhotoDrawn()
         } else if (frame.wave < 1f && wave != null) {
             wave.draw(this, sEl)
@@ -321,7 +310,7 @@ fun FishScanRevealOverlay(
         }
 
         // 4. P0-10 K03: LongScanR33 directional soft band (0..720ms, strictly inside fish mask).
-        if (canvasContour != null && sEl >= 0f && sEl < 720f) {
+        if (canvasContour != null && frame.sElapsedMs != null && sEl >= 0f && sEl < 720f) {
             drawR4LongScan(
                 fishPath = canvasContour,
                 bounds = fishCanvasBounds,
@@ -417,7 +406,6 @@ fun FishScanRevealOverlay(
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
         val useRealmForShutter = frame.sceneVisible && frame.wave >= 1f && plateBitmap != null
-        val backdropPlate = SharedAquaGlassPlate.current()
         val waterPlate: android.graphics.Bitmap?
         val waterScaleX: Float
         val waterScaleY: Float
@@ -435,17 +423,10 @@ fun FishScanRevealOverlay(
             waterScaleY = plateScaleY
             waterOffsetX = plateOffsetX
             waterOffsetY = plateOffsetY
-        } else if (backdropPlate != null && backdropPlate.width > 0 && backdropPlate.height > 0) {
-            val coverScale = max(w / backdropPlate.width, h / backdropPlate.height)
-            waterPlate = backdropPlate.asAndroidBitmap()
-            waterScaleX = coverScale
-            waterScaleY = coverScale
-            waterOffsetX = (w - backdropPlate.width * coverScale) * 0.5f
-            waterOffsetY = (h - backdropPlate.height * coverScale) * 0.5f
         } else {
-            waterPlate = null
-            waterScaleX = 1f
-            waterScaleY = 1f
+            waterPlate = original.frozen
+            waterScaleX = w / original.frozen.width
+            waterScaleY = h / original.frozen.height
             waterOffsetX = 0f
             waterOffsetY = 0f
         }
@@ -583,24 +564,8 @@ fun FishScanRevealOverlay(
 
 private fun DrawScope.drawAquaGlassBackdrop(w: Float, h: Float) {
     val plate = SharedAquaGlassPlate.current()
-    if (plate != null) {
-        SharedAquaGlassPlate.drawCover(this, plate)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color(0x16FFFFFF),
-                0.42f to Color(0x00000000),
-                1.0f to Color(0x1C11454F),
-            ),
-            size = Size(w, h),
-        )
-    } else {
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFFEAFDF7), Color(0xFFB5E9E0), Color(0xFF8FD9CF)),
-            ),
-            size = Size(w, h),
-        )
-    }
+    if (plate != null) SharedAquaGlassPlate.drawCover(this,plate)
+    else drawRect(Color(0xffe3fff8),size=Size(w,h))
 }
 
 /** LongScanR33 directional soft band (horizontal L->R or vertical B->T) clipped to real fish mask. */
