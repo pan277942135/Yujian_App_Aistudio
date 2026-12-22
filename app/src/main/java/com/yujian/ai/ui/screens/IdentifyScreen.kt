@@ -980,6 +980,13 @@ fun IdentifyScreen(
                     .onGloballyPositioned {
                         captureTarget = it.boundsInWindow().center
                         shutterDiameterPx = it.size.width.toFloat()
+                        val rootW = with(cameraDensity) { maxWidth.toPx() }.coerceAtLeast(1f)
+                        val rootH = with(cameraDensity) { maxHeight.toPx() }.coerceAtLeast(1f)
+                        com.yujian.ai.ui.recognition.v3.SharedShutterAnchor.publish(
+                            normX = (captureTarget.x - captureRootOrigin.x) / rootW,
+                            normY = (captureTarget.y - captureRootOrigin.y) / rootH,
+                            diameterPx = shutterDiameterPx,
+                        )
                         if (captureHandoffActive) {
                             CaptureNavigationTransition.cameraDiameterDp.value = shutterDiameter.value
                             CaptureNavigationTransition.cameraCenter.value = captureTarget

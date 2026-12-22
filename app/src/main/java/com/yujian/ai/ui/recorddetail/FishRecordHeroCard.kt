@@ -42,12 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import com.yujian.ai.ui.recognition.v3.InkSpeciesTitle
+import com.yujian.ai.ui.recognition.v3.SharedShutterAnchor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -153,20 +157,20 @@ fun FishRecordHeroCard(
         )
     }
 
-    // Legacy static/simple flip fallback when layered B assets are not verified.
-    val simpleFlipAngle = remember(record.id) {
-        Animatable(if (showBside && canFlip && !layeredFlipReady) 180f else 0f)
+    // Static A/B fallback fade (B14: no fake 3D full-card flip when layered assets are unavailable).
+    val simpleFade = remember(record.id) {
+        Animatable(if (showBside && canFlip && !layeredFlipReady) 1f else 0f)
     }
     LaunchedEffect(showBside, canFlip, layeredFlipReady, reduceMotion) {
         if (layeredFlipReady) return@LaunchedEffect
-        val target = if (showBside && canFlip) 180f else 0f
+        val target = if (showBside && canFlip) 1f else 0f
         if (reduceMotion) {
-            simpleFlipAngle.snapTo(target)
+            simpleFade.snapTo(target)
         } else {
-            simpleFlipAngle.animateTo(
+            simpleFade.animateTo(
                 targetValue = target,
                 animationSpec = tween(
-                    durationMillis = CatchDetailTransitionTimings.FLIP_MS,
+                    durationMillis = CatchDetailTransitionTimings.FALLBACK_FADE_MS,
                     easing = FastOutSlowInEasing,
                 ),
             )
@@ -177,7 +181,7 @@ fun FishRecordHeroCard(
     val caustics = remember(context, layeredFlipReady) {
         if (layeredFlipReady) FishFilmCausticsTexture.get(context) else null
     }
-    val renderSimpleBside = !layeredFlipReady && canFlip && simpleFlipAngle.value >= 90f
+    val renderSimpleBside = !layeredFlipReady && canFlip && simpleFade.value >= 0.5f
     val showBLabel = pose?.showBLabel ?: (showBside && canFlip)
     val effectiveMetaAlpha = metaAlpha * (pose?.metaAlpha ?: 1f)
     val effectiveBtnAlpha = metaAlpha * (pose?.faceButtonAlpha ?: 1f)
@@ -195,12 +199,6 @@ fun FishRecordHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
-                .graphicsLayer {
-                    if (!layeredFlipReady) {
-                        rotationY = simpleFlipAngle.value
-                        cameraDistance = 12f * density.density
-                    }
-                }
                 .onGloballyPositioned { coords ->
                     onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
                 }
@@ -220,10 +218,18 @@ fun FishRecordHeroCard(
                         val (srcOffset, srcSize) = if (cleanRealmCrop != null &&
                             cleanRealmCrop.width > 0.01f && cleanRealmCrop.height > 0.01f
                         ) {
-                            val sx = (cleanRealmCrop.left * cw).roundToInt().coerceIn(0, cleanRealmBitmap.width - 1)
-                            val sy = (cleanRealmCrop.top * ch).roundToInt().coerceIn(0, cleanRealmBitmap.height - 1)
-                            val sw = (cleanRealmCrop.width * cw).roundToInt().coerceIn(1, cleanRealmBitmap.width - sx)
-                            val sh = (cleanRealmCrop.height * ch).roundToInt().coerceIn(1, cleanRealmBitmap.height - sy)
+                            val resolved = SharedShutterAnchor.resolveCropPixels(
+                                left = cleanRealmCrop.left,
+                                top = cleanRealmCrop.top,
+                                right = cleanRealmCrop.right,
+                                bottom = cleanRealmCrop.bottom,
+                                bitmapWidth = cleanRealmBitmap.width,
+                                bitmapHeight = cleanRealmBitmap.height,
+                            )
+                            val sx = resolved.left.roundToInt().coerceIn(0, (cleanRealmBitmap.width - 1).coerceAtLeast(0))
+                            val sy = resolved.top.roundToInt().coerceIn(0, (cleanRealmBitmap.height - 1).coerceAtLeast(0))
+                            val sw = resolved.width.roundToInt().coerceIn(1, (cleanRealmBitmap.width - sx).coerceAtLeast(1))
+                            val sh = resolved.height.roundToInt().coerceIn(1, (cleanRealmBitmap.height - sy).coerceAtLeast(1))
                             IntOffset(sx, sy) to IntSize(sw, sh)
                         } else {
                             // Aspect-preserving cover crop centered slightly high to preserve upper light.
@@ -249,7 +255,9 @@ fun FishRecordHeroCard(
                 }
 
                 // Layer 1 (Middle): rotating A-room photo wing fading smoothly over [108, 247].
+                // Punches out the exact fish cutout silhouette while Layer 2/3 lifts so zero double fish appear.
                 if (pose.oldRoomAlpha > 0.005f) {
+                    val punchOutFish = pose.localT > 2f
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -261,9 +269,35 @@ fun FishRecordHeroCard(
                                 scaleY = pose.wingScale
                                 translationX = pose.wingShiftUnit * density.density
                                 cameraDistance = 12f * density.density
+                                compositingStrategy = if (punchOutFish) {
+                                    CompositingStrategy.Offscreen
+                                } else {
+                                    CompositingStrategy.Auto
+                                }
                             }
                             .drawWithContent {
                                 drawContent()
+                                if (punchOutFish) {
+                                    val tw = verifiedRec.targetW.coerceAtLeast(1).toFloat()
+                                    val th = verifiedRec.targetH.coerceAtLeast(1).toFloat()
+                                    val dstL = (verifiedRec.cutoutDstLeft / tw).coerceIn(0f, 1f)
+                                    val dstT = (verifiedRec.cutoutDstTop / th).coerceIn(0f, 1f)
+                                    val dstR = (verifiedRec.cutoutDstRight / tw).coerceIn(dstL, 1f)
+                                    val dstB = (verifiedRec.cutoutDstBottom / th).coerceIn(dstT, 1f)
+                                    val hasBounds = dstR - dstL > 0.02f && dstB - dstT > 0.02f
+                                    val cutL = if (hasBounds) size.width * dstL else size.width * 0.1f
+                                    val cutT = if (hasBounds) size.height * dstT else size.height * 0.18f
+                                    val cutW = (if (hasBounds) size.width * (dstR - dstL) else size.width * 0.8f).coerceAtLeast(1f)
+                                    val cutH = (if (hasBounds) size.height * (dstB - dstT) else size.height * 0.64f).coerceAtLeast(1f)
+                                    drawImage(
+                                        image = cutoutBitmap,
+                                        srcOffset = IntOffset.Zero,
+                                        srcSize = IntSize(cutoutBitmap.width, cutoutBitmap.height),
+                                        dstOffset = IntOffset(cutL.roundToInt(), cutT.roundToInt()),
+                                        dstSize = IntSize(cutW.roundToInt(), cutH.roundToInt()),
+                                        blendMode = BlendMode.DstOut,
+                                    )
+                                }
                                 if (!suppressPhoto && aPhotoLoaded && !reportedFirstFrameFor) {
                                     reportedFirstFrameFor = true
                                     onFirstPhotoDrawn?.invoke()
@@ -385,15 +419,19 @@ fun FishRecordHeroCard(
                     }
                 }
             } else {
-                // Static A/B fallback (no fake 3D float/lift/synthetic realm).
+                // Static A/B fallback (clean fade swap; no fake 3D flip/lift/synthetic realm).
                 val displayedUrl = if (renderSimpleBside) bsideUrl else imageUrl
                 val mediaMode = FishRecordHeroMediaPolicy.mode(renderSimpleBside)
+                val simpleMediaAlpha = if (renderSimpleBside) {
+                    ((simpleFade.value - 0.5f) * 2f).coerceIn(0f, 1f)
+                } else {
+                    (1f - simpleFade.value * 2f).coerceIn(0f, 1f)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            rotationY = if (renderSimpleBside) 180f else 0f
-                            alpha = if (suppressPhoto) 0f else 1f
+                            alpha = (if (suppressPhoto) 0f else 1f) * simpleMediaAlpha
                         }
                         .drawWithContent {
                             drawContent()
@@ -442,13 +480,7 @@ fun FishRecordHeroCard(
             }
 
             // Bottom scrim + species metadata + edit pill stay upright and respect `effectiveMetaAlpha`.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        rotationY = if (!layeredFlipReady && renderSimpleBside) 180f else 0f
-                    },
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 if (!placeMetaBelow) {
                     Box(
                         modifier = Modifier
@@ -489,17 +521,14 @@ fun FishRecordHeroCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(bottom = 2.dp)) {
-                            Text(
+                            InkSpeciesTitle(
                                 text = metadata.speciesName,
-                                style = YuJianTypography.heroTitle.copy(
-                                    fontSize = 22.sp,
-                                    lineHeight = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    color = Color.White,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                height = 28.dp,
+                                topColor = Color.White,
+                                bottomColor = Color(0xFFE6F9F8),
+                                rimColor = Color(0xFF082E3B),
+                                rimAlpha = 0.25f,
+                                maxWidthDp = (heroWidthDp - 116).coerceAtLeast(100).toFloat(),
                             )
                             metaLine?.let { meta ->
                                 Text(
@@ -544,16 +573,10 @@ fun FishRecordHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        InkSpeciesTitle(
                             text = metadata.speciesName,
-                            style = YuJianTypography.sectionTitle.copy(
-                                fontSize = 22.sp,
-                                lineHeight = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = YuJianColors.DeepInk,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            height = 28.dp,
+                            maxWidthDp = (heroWidthDp - 120).coerceAtLeast(100).toFloat(),
                         )
                         metaLine?.let { meta ->
                             Text(

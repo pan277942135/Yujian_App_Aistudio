@@ -725,12 +725,31 @@ private fun AquaGlassAlbumPager(
         snapAnimationSpec = tween(durationMillis = FishFilmMotion.SETTLE_SHORT_MS),
     )
 
-    // Continuous drag lighting state computed once per frame (AT MOST ONE fish lit at any instant!).
-    val signedDragPages = if (single) 0f else pagerState.currentPageOffsetFraction
+    // Continuous drag lighting state computed once per frame anchored at drag start (no half-page sign flip!).
+    val dragAnchor = remember(ids) {
+        object {
+            var startPage: Int = initialIndex
+            var active: Boolean = false
+        }
+    }
+    val isPagerDragging = pagerState.isScrollInProgress
+    if (isPagerDragging && !dragAnchor.active) {
+        dragAnchor.startPage = pagerState.currentPage
+        dragAnchor.active = true
+    } else if (!isPagerDragging && dragAnchor.active) {
+        dragAnchor.startPage = pagerState.currentPage
+        dragAnchor.active = false
+    }
+    val signedDragPages = if (single || !isPagerDragging) {
+        0f
+    } else {
+        ((pagerState.currentPage - dragAnchor.startPage) + pagerState.currentPageOffsetFraction)
+            .coerceIn(-1f, 1f)
+    }
     val dragLight = if (!reduceMotion && abs(signedDragPages) > 0.002f) {
         FishFilmMotion.drag(signedDragPages)
     } else null
-    val activeDragPhysicalPage = dragLight?.let { pagerState.currentPage + it.relativePage }
+    val activeDragPhysicalPage = dragLight?.let { dragAnchor.startPage + it.relativePage }
 
     Box(
         modifier = Modifier

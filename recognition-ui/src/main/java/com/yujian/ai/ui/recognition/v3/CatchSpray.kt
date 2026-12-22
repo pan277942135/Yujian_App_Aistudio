@@ -136,6 +136,8 @@ internal object CatchSpray {
         availHeight: Float,
         maxPieces: Int = 28,
         timeScale: Float = 1f,
+        inkHalfWidthPx: Float = 0f,
+        inkHalfHeightPx: Float = 0f,
     ) {
         val list = particles ?: return
         val cells = sheet?.cells ?: return
@@ -147,41 +149,48 @@ internal object CatchSpray {
         val sizeScale = (sx + sy) / 2f
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         val dst = RectF()
+        val hasInkBounds = inkHalfWidthPx > 1f && inkHalfHeightPx > 1f
+        val inkCenterY = rippleY - inkHalfHeightPx * 0.5f
         scope.drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             for (k in 0 until limit) {
                 val p = list[(k * stride).toInt().coerceIn(0, list.lastIndex)]
                 if (layerFront != (p.depth == 2)) continue
-                val p0 = (fromG - (p.start * 0.65f)) / (p.life * 0.80f).coerceAtLeast(120f)
+                // Two-burst rhythm inside 780ms: early burst G+0..120ms, secondary wave G+135..260ms.
+                val burstStart = if (k % 5 < 3) (p.start * 0.36f).coerceAtMost(120f)
+                else 135f + (p.start * 0.38f).coerceAtMost(125f)
+                val lifeMs = (p.life * 0.72f).coerceIn(220f, (DURATION_MS - burstStart).coerceAtLeast(220f))
+                val p0 = (fromG - burstStart) / lifeMs
                 if (p0 <= 0f || p0 >= 1f) continue
                 val angle = p.spin + p0 * p.speed
                 val x = p.x + p.dx * (1f - (1f - p0).pow(2.5f)) + 16f * p0 * sin(angle)
                 val y = p.y - 4f * p.h * p0 * (1f - p0) + 112f * p0 * p0
-                // Readability floor: the authored sizes are demo pixels, and edge-on pieces at a
-                // 0.23 horizontal squeeze turn into one-pixel slivers once the stage is wider than
-                // the 420-wide demo sheet. Lift the base by 15% so every piece keeps a readable
-                // silhouette at normal speed.
-                val s = p.size * 1.15f * (0.8f + 0.22f * sin(p0 * Math.PI.toFloat()))
-                // Front pieces are protected around the ink centre and around the glyph band.
-                val guard = if (p.depth != 2) 1f else {
+                val s = p.size * 1.18f * (0.82f + 0.20f * sin(p0 * Math.PI.toFloat()))
+                val px = inkCenterX + (x - DEMO_CX) * sx
+                val py = rippleY + (y - DEMO_WATER_Y) * sy
+                // B08: Guard band computed strictly from actual rendered ink bounds (no demo pixels).
+                val guard = if (p.depth != 2) 1f else if (hasInkBounds) {
+                    val padX = inkHalfWidthPx + 14f * sx
+                    val padY = inkHalfHeightPx + 8f * sy
+                    maxOf(
+                        smooth(padX - 10f * sx, padX + 8f * sx, abs(px - inkCenterX)),
+                        smooth(padY - 8f * sy, padY + 8f * sy, abs(py - inkCenterY)),
+                    )
+                } else {
                     maxOf(
                         smooth(146f, 164f, abs(x - DEMO_CX)),
                         maxOf(smooth(694f, 717f, y), 1f - smooth(504f, 521f, y)),
                     )
                 }
-                val alpha = smooth(0f, 0.07f, p0) * (1f - smooth(0.73f, 1f, p0)) *
-                    (if (p.depth == 0) 0.76f else 1f) * guard * smooth(488f, 513f, y)
+                val alpha = smooth(0f, 0.08f, p0) * (1f - smooth(0.70f, 1f, p0)) *
+                    (if (p.depth == 0) 0.78f else 1f) * guard
                 if (alpha <= 0.01f) continue
                 dst.set(-s * 0.5f, -s * 0.65f, s * 0.5f, s * 0.65f)
                 paint.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
                 val cell = cells.getOrNull(p.kind) ?: cells[0]
-                val px = inkCenterX + (x - DEMO_CX) * sx
-                val py = rippleY + (y - DEMO_WATER_Y) * sy
                 nc.save()
                 nc.translate(px, py)
                 nc.rotate(Math.toDegrees((0.62f * angle).toDouble()).toFloat())
-                // Flip: the visible width compresses between 45% and 100% of the piece, so a
-                // tumbling flake keeps a body instead of collapsing to a hairline.
                 nc.scale(0.45f + 0.55f * abs(cos(angle)), 1f)
                 nc.scale(sizeScale, sizeScale)
                 nc.drawBitmap(cell, null, dst, paint)

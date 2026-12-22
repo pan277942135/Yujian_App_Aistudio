@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.yujian.ai.R
 
@@ -183,9 +184,17 @@ internal object AquaGlassFrozenStore {
         val decodeStartNs = System.nanoTime()
         val app = context.applicationContext
         val depths = BubbleDepth.values()
+        val loadedCleanPlate = decodeFrozenBitmap(app, AquaGlassAssets.cleanPlateV6)
+            ?: decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate)
+        if (loadedCleanPlate != null) {
+            runCatching {
+                com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate.register(
+                    loadedCleanPlate.asImageBitmap(),
+                )
+            }
+        }
         val built = AquaGlassFrozenMaps(
-            cleanPlate = decodeFrozenBitmap(app, AquaGlassAssets.cleanPlateV6)
-                ?: decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate),
+            cleanPlate = loadedCleanPlate,
             brandWordmark = decodeFrozenBitmap(app, AquaGlassAssets.brandWordmark),
             brandStroke = decodeFrozenBitmap(app, AquaGlassAssets.brandStroke),
             cardShadow = decodeFrozenBitmap(app, AquaGlassAssets.cardShadow),

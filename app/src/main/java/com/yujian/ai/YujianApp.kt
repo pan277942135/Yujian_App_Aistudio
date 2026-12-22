@@ -999,12 +999,25 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
 
-    // Keep the committed Result alive until the destination has been composed.
+    // B11: Keep the committed Result session alive until the destination has composed AND submitted
+    // its first photo frame (bounded wait so release can never hang).
     LaunchedEffect(currentRoute, pendingSavedAttemptId) {
         val savedAttempt = pendingSavedAttemptId ?: return@LaunchedEffect
         if (currentRoute == null || currentRoute == "result") return@LaunchedEffect
+        // Wait for two vsync frames so the destination hero card measures & draws real photo pixels.
+        withFrameNanos { }
+        withFrameNanos { }
         pendingSavedAttemptId = null
         if (activeRecognitionAttemptId == savedAttempt) {
+            val drawEvent = if (currentRoute?.startsWith("catch/") == true) {
+                "DETAIL_FIRST_PHOTO_DRAWN"
+            } else {
+                "HOME_FIRST_CARD_DRAWN"
+            }
+            android.util.Log.i(
+                "YujianR4Event",
+                """R4_EVENT {"attemptId":"$savedAttempt","sourceId":"save","layoutVersion":1,"event":"$drawEvent","timeMs":${SystemClock.uptimeMillis()},"owner":"$currentRoute"}""",
+            )
             android.util.Log.i(
                 "YujianR4Event",
                 """R4_EVENT {"attemptId":"$savedAttempt","sourceId":"save","layoutVersion":1,"event":"RESULT_RELEASED","timeMs":${SystemClock.uptimeMillis()},"owner":"$currentRoute"}""",
@@ -1153,13 +1166,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             runCatching {
                 guestCatchRepository.migrateToRemote(loggedIn.accessToken, catchRepository, localCatchOverlays)
             }
-                .onSuccess {
+                .onSuccess { migratedIds ->
                     runCatching {
                         withContext(Dispatchers.IO) {
                             CatchVisualGeometryStore.migrateOwnerScope(
                                 context = activityContext,
                                 fromOwnerScope = "guest:$guestId",
                                 toOwnerScope = "auth:${loggedIn.userId}",
+                                recordIdMap = migratedIds,
                             )
                         }
                     }

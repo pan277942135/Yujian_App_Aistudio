@@ -190,13 +190,13 @@ internal object InkRankBuilder {
         var cursorX = pad.toFloat()
         val rawFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0xFF0B1F1C.toInt()
+            color = 0xFF082E3B.toInt()
         }
         // Paint deep water-ink vertical gradient into inkBitmap, build exact per-glyph rank bytes.
         val shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0xFF0B1F1C.toInt(), 0xFF163832.toInt(), 0xFF24564D.toInt()),
-            floatArrayOf(0f, 0.55f, 1f),
+            intArrayOf(0xFF082E3B.toInt(), 0xFF07495B.toInt(), 0xFF146778.toInt()),
+            floatArrayOf(0f, 0.58f, 1f),
             Shader.TileMode.CLAMP,
         )
         rawFill.shader = shader

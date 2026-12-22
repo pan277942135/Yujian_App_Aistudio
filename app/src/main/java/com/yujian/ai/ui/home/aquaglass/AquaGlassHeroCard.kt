@@ -469,15 +469,52 @@ internal fun AquaGlassHeroCard(
             ) {
                 val contextForTex = androidx.compose.ui.platform.LocalContext.current
                 val caustics = remember(contextForTex) { FishFilmCausticsTexture.get(contextForTex) }
+                val planNow = renderPlan
+                val planBitmapNow = planBitmap
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val coverScale = maxOf(
-                        size.width / filmRec.uprightWidthPx.coerceAtLeast(1).toFloat(),
-                        size.height / filmRec.uprightHeightPx.coerceAtLeast(1).toFloat(),
-                    )
-                    val drawW = filmRec.uprightWidthPx * coverScale
-                    val drawH = filmRec.uprightHeightPx * coverScale
-                    val offX = (size.width - drawW) * 0.5f
-                    val offY = (size.height - drawH) * 0.49f
+                    val drawW: Float
+                    val drawH: Float
+                    val offX: Float
+                    val offY: Float
+                    val planDraw = if (planNow != null) aquaGlassPlanDraw(planNow, density.density) else null
+                    val mappedCrop = if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
+                        aquaGlassMapCrop(planNow, planBitmapNow.width, planBitmapNow.height)
+                    } else null
+                    if (planNow != null && planBitmapNow != null && planDraw != null && mappedCrop != null &&
+                        mappedCrop.width > 0f && mappedCrop.height > 0f
+                    ) {
+                        val dstLeft: Float
+                        val dstTop: Float
+                        val dstW: Float
+                        val dstH: Float
+                        if (planNow.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) {
+                            dstLeft = planDraw.dstLeftPx
+                            dstTop = planDraw.dstTopPx
+                            dstW = planDraw.dstWidthPx
+                            dstH = planDraw.dstHeightPx
+                        } else {
+                            val sourceScale = planNow.scale * density.density
+                            dstW = planNow.cropWidthPx * sourceScale
+                            dstH = planNow.cropHeightPx * sourceScale
+                            dstLeft = planDraw.dstLeftPx + (planDraw.dstWidthPx - dstW) / 2f + planNow.offsetXDp * density.density
+                            dstTop = planDraw.dstTopPx + (planDraw.dstHeightPx - dstH) / 2f + planNow.offsetYDp * density.density
+                        }
+                        val sx = dstW / mappedCrop.width
+                        val sy = dstH / mappedCrop.height
+                        drawW = planBitmapNow.width * sx
+                        drawH = planBitmapNow.height * sy
+                        offX = dstLeft - mappedCrop.left * sx
+                        offY = dstTop - mappedCrop.top * sy
+                    } else {
+                        val coverScale = maxOf(
+                            size.width / filmRec.uprightWidthPx.coerceAtLeast(1).toFloat(),
+                            size.height / filmRec.uprightHeightPx.coerceAtLeast(1).toFloat(),
+                        )
+                        drawW = filmRec.uprightWidthPx * coverScale
+                        drawH = filmRec.uprightHeightPx * coverScale
+                        offX = (size.width - drawW) * 0.5f
+                        offY = (size.height - drawH) * 0.5f
+                    }
                     val path = FishContourMaskBuilder.buildPath(filmPathBytes, drawW, drawH, offX, offY)
                     if (path != null) {
                         val cx = offX + drawW * filmRec.centroidX

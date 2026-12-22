@@ -83,6 +83,7 @@ fun FishScanRevealScene(
     var inkAsset by remember(selected?.imageId) { mutableStateOf<InkRankAsset?>(null) }
     var shardSamples by remember(selected?.imageId) { mutableStateOf<List<ShutterParticleSample>>(emptyList()) }
     var waveFlecks by remember(selected?.imageId) { mutableStateOf<List<WaveFleck>>(emptyList()) }
+    var distanceField by remember(selected?.imageId) { mutableStateOf<FishContourDistanceField?>(null) }
     var celebrationTier by remember(selected?.imageId) { mutableStateOf(FishScanCelebrationTier.NORMAL) }
     var drawReceiptCollector by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<FishDrawReceiptCollector?>(null) }
     var drawReceiptKey by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<String?>(null) }
@@ -296,6 +297,26 @@ fun FishScanRevealScene(
                 R4WaveMath.bakeFlecks(selected.bitmap, prepared.fishBounds, pivotNorm, count = 220)
             }
             waveFlecks = flecks
+            val fieldBuilt = withContext(Dispatchers.Default) {
+                val aspect = prepared.aspect.coerceAtLeast(0.2f)
+                // Mirror FishScanRevealOverlay's FIT stage inside a standard portrait reference viewport.
+                val stageFullW = 0.96f
+                val stageFullH = 0.675f
+                val vpAspect = 9f / 19.5f
+                val fitScale = kotlin.math.min(stageFullW / (aspect / vpAspect), stageFullH)
+                val fitW = (aspect / vpAspect) * fitScale
+                val fitH = fitScale
+                val fitL = 0.02f + (stageFullW - fitW) * 0.5f
+                val fitT = 0.045f + (stageFullH - fitH) * 0.46f
+                FishContourDistanceField.build(
+                    contour = trusted,
+                    viewportWidth = 9f,
+                    viewportHeight = 19.5f,
+                    stageNormRect = Rect(fitL, fitT, fitL + fitW, fitT + fitH),
+                    maxDim = 160,
+                )
+            }
+            distanceField = fieldBuilt
             val safePeak = R4WaveMath.safeBouncePeak(
                 fishBoundsInCanvas = prepared.fishBounds,
                 centroidInCanvas = prepared.centroid,
@@ -506,6 +527,19 @@ fun FishScanRevealScene(
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
             if (handoffAssets != null) {
+                val heroAspect = 0.874f / 0.26f // Result hero card default aspect window
+                val photoW = selected.bitmap.width.toFloat().coerceAtLeast(1f)
+                val photoH = selected.bitmap.height.toFloat().coerceAtLeast(1f)
+                val photoAspect = photoW / photoH
+                val sharedCrop = if (photoAspect > heroAspect) {
+                    val cropW = photoH * heroAspect
+                    val cropL = ((photoW - cropW) * 0.5f).coerceAtLeast(0f)
+                    Rect(cropL, 0f, (cropL + cropW).coerceAtMost(photoW), photoH)
+                } else {
+                    val cropH = photoW / heroAspect
+                    val cropT = ((photoH - cropH) * 0.5f).coerceAtLeast(0f)
+                    Rect(0f, cropT, photoW, (cropT + cropH).coerceAtMost(photoH))
+                }
                 FishScanResultHandoff.publish(
                     FishScanResultHandoff.Frame(
                         imageId = selected.imageId,
@@ -514,14 +548,14 @@ fun FishScanRevealScene(
                         cutoutWidthPx = handoffAssets.fishCutout.width,
                         cutoutHeightPx = handoffAssets.fishCutout.height,
                         tintArgb = 0xFFC6DED8.toInt(),
-                        nameInkArgb = 0xFF0E4F4C.toInt(),
+                        nameInkArgb = 0xFF082E3B.toInt(),
                         photoAspect = handoffAssets.aspect,
                         handedOffAtMs = doneAt,
                         sceneId = sceneLocked?.scene?.key,
-                        sharedCropRect = null,
+                        sharedCropRect = sharedCrop,
                         layoutVersion = 1,
-                        inkCenterNormX = 0.5f,
-                        inkCenterNormY = 0.845f,
+                        inkCenterNormX = if (SharedShutterAnchor.active) SharedShutterAnchor.centerNormX else 0.5f,
+                        inkCenterNormY = if (SharedShutterAnchor.active) SharedShutterAnchor.centerNormY else 0.845f,
                         celebrationTier = celebrationTier.name,
                         safeBouncePeak = controller.safeScalePeak,
                         attemptId = attemptKey,
@@ -581,6 +615,7 @@ fun FishScanRevealScene(
                 inkAsset = inkAsset,
                 waveFlecks = waveFlecks,
                 celebrationTier = celebrationTier,
+                distanceField = distanceField,
                 drawReceiptCollector = drawReceiptCollector,
                 drawReceiptKey = drawReceiptKey,
                 drawFrameSeq = drawFrameSeq,

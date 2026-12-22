@@ -176,12 +176,12 @@ fun ResultHeroABFace(
             }
         }
 
-        // Accessible 48dp touch target around the 34dp glass flip pill.
+        // Accessible 48dp touch target around the 32dp crisp white circular flip button (refs/03_Result.webp).
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 4.dp, bottom = 4.dp)
+                .padding(end = 6.dp, bottom = 6.dp)
                 .size(48.dp)
                 .clip(CircleShape)
                 .semantics {
@@ -199,32 +199,38 @@ fun ResultHeroABFace(
         ) {
             Box(
                 Modifier
-                    .size(34.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color(0x33FFFFFF))
-                    .border(1.dp, Color(0x88E4C39B), CircleShape),
+                    .background(Color.White.copy(alpha = 0.90f))
+                    .border(1.dp, Color(0xFFD6ECEB), CircleShape),
             ) {
-                Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                Canvas(Modifier.fillMaxSize().padding(7.dp)) {
                     val r = size.minDimension * 0.5f
                     val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                    drawCircle(
-                        color = Color(0xFFFFE6BE),
-                        radius = r * 0.92f,
-                        center = c,
-                        style = Stroke(width = r * 0.16f, cap = StrokeCap.Round),
+                    val iconTint = Color(0xFF0F4F4C)
+                    drawArc(
+                        color = iconTint,
+                        startAngle = 210f,
+                        sweepAngle = 140f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 0.85f, c.y - r * 0.85f),
+                        size = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f),
+                        style = Stroke(width = r * 0.22f, cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        color = iconTint,
+                        startAngle = 30f,
+                        sweepAngle = 140f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(c.x - r * 0.85f, c.y - r * 0.85f),
+                        size = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f),
+                        style = Stroke(width = r * 0.22f, cap = StrokeCap.Round),
                     )
                     drawLine(
-                        color = Color(0xFFFFE6BE),
-                        start = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.30f),
-                        end = androidx.compose.ui.geometry.Offset(c.x + r * 0.5f, c.y - r * 0.30f),
-                        strokeWidth = r * 0.14f,
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        color = Color(0xFFFFE6BE),
-                        start = androidx.compose.ui.geometry.Offset(c.x - r * 0.42f, c.y - r * 0.52f),
-                        end = androidx.compose.ui.geometry.Offset(c.x - r * 0.5f, c.y - r * 0.28f),
-                        strokeWidth = r * 0.14f,
+                        color = iconTint,
+                        start = androidx.compose.ui.geometry.Offset(c.x + r * 0.65f, c.y - r * 0.35f),
+                        end = androidx.compose.ui.geometry.Offset(c.x + r * 0.85f, c.y - r * 0.05f),
+                        strokeWidth = r * 0.20f,
                         cap = StrokeCap.Round,
                     )
                 }

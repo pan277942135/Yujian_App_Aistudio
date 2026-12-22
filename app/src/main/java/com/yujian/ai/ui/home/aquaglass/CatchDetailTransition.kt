@@ -530,7 +530,7 @@ fun CatchSharedPhotoOverlay(
     } else {
         min(homeRect.width / imgW, homeRect.height / imgH)
     }
-    val dstScale = min(target.width / imgW, target.height / imgH)
+    val dstScale = max(target.width / imgW, target.height / imgH)
     val scale = lerpF(srcScale, dstScale, q).coerceAtLeast(0.001f)
     val drawW = imgW * scale
     val drawH = imgH * scale

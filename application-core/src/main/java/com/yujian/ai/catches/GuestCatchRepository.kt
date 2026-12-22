@@ -156,9 +156,10 @@ class GuestCatchRepository(context: Context) {
         token: String,
         remote: CatchRepository,
         overlays: CatchLocalOverlayStore,
-    ) = withContext(Dispatchers.IO) {
+    ): Map<String, String> = withContext(Dispatchers.IO) {
         remote.requireMetadataMigrationSupport(token)
         val records = readCatches()
+        val migratedIds = linkedMapOf<String, String>()
         records.forEach { record ->
             val effective = overlays.apply(record)
             val previousCatchId = readMigrationMappings().optString(record.id).takeIf(String::isNotBlank)
@@ -189,8 +190,10 @@ class GuestCatchRepository(context: Context) {
             check(preferences.edit().putString(KEY_MIGRATIONS, mappings.toString()).commit()) {
                 "游客鱼获迁移映射保存失败"
             }
+            migratedIds[record.id] = reread.id
             removeMigratedRecord(record)
         }
+        migratedIds
     }
 
     fun hasRecords(): Boolean = readCatches().isNotEmpty()

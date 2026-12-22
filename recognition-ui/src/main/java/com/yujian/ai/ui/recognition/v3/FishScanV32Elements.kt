@@ -58,9 +58,9 @@ internal object V32Palette {
     val goldBright = Color(0xFFFFE6BE)
     val waterLight = Color(0xFFF0FFF9)
     val waterCyan = Color(0xFF9FE3D6)
-    val inkCore = Color(0xFF0B1F1C)
-    val inkMid = Color(0xFF163832)
-    val inkSoft = Color(0xFF24564D)
+    val inkCore = Color(0xFF082E3B)
+    val inkMid = Color(0xFF07495B)
+    val inkSoft = Color(0xFF146778)
     val confettiMint = Color(0xFFBFEAD9)
     val confettiWater = Color(0xFF9AD8D0)
     val confettiGold = Color(0xFFE9CB97)
@@ -120,9 +120,11 @@ internal fun DrawScope.drawCrystalShutter(
     V32WaterReceipt.mode = reliefMode
     if (phase < 0f) return
 
-    // Real crystal shutter shell (shared HOME_IDLE artwork). Jagged radial cut-away at r=30..300.
+    // Real crystal shutter shell (shared HOME_IDLE artwork). Exact B02 scale: 1.00*D0 -> 1.06*D0
+    // cubic ease-out over first 160ms, holding steady until R (zero breathing wobble).
     if (!hideGlass && rScaledMs < 300f && idle > 0.01f) {
-        val diam = radius * 2f * (1f + 0.025f * sin(phase * 6.2831853f))
+        val scaleFactor = SharedShutterAnchor.opticalScaleAt(water?.ageMs ?: 160f)
+        val diam = radius * 2f * scaleFactor
         val drawShell: DrawScope.() -> Unit = {
             if (shutterImage != null) {
                 drawImage(
@@ -515,3 +517,103 @@ internal fun easeOutCubic(p: Float): Float {
 internal fun DrawScope.strokeSoft(color: Color, path: Path, width: Float) {
     drawPath(path, SolidColor(color), style = Stroke(width = width, cap = StrokeCap.Round))
 }
+
+/**
+ * KF00 V2.3 B07 — Dedicated layered perspective water ripple arcs right beneath the calligraphic
+ * species name (`refs/02_Ink_Water.webp`).
+ *
+ * Independent of `shutterGain` so the arcs stay crisp throughout K10 ink hold and only fade over
+ * the first ~43ms of handoff (`hMs` 0..36 of 440):
+ *  - Width: 1.30–1.55× ink width (clamped <= 0.88 * viewportWidth)
+ *  - Height: 0.13–0.19× ripple width
+ *  - Warm vertical specular reflection + broken concentric teal/white arcs.
+ */
+internal fun DrawScope.drawInkWaterRippleArcs(
+    centerX: Float,
+    inkBottomY: Float,
+    inkWidth: Float,
+    viewportWidth: Float,
+    dp: Float,
+    rScaledMs: Float,
+    ageMs: Float,
+    hMs: Float,
+) {
+    // Rises smoothly ~150ms before the last stroke finishes (rScaledMs ~280..360),
+    // fades cleanly over H+0..36 of 440 (~43ms real).
+    val rise = v32Smooth(210f, 345f, rScaledMs)
+    val exitFade = 1f - v32Smooth(0f, 36f, hMs)
+    val gain = (rise * exitFade).coerceIn(0f, 1f)
+    if (gain <= 0.01f || inkWidth <= 1f) return
+
+    val baseW = (inkWidth * 1.44f).coerceIn(inkWidth * 1.30f, viewportWidth * 0.88f)
+    val baseH = baseW * 0.16f
+    val rippleY = inkBottomY + baseH * 0.24f
+
+    // Warm vertical specular reflection pool right underneath the ink characters.
+    drawOval(
+        brush = Brush.radialGradient(
+            listOf(
+                Color(0xFFFFF6DC).copy(alpha = 0.28f * gain),
+                Color(0xFFA8F1EE).copy(alpha = 0.16f * gain),
+                Color.Transparent,
+            ),
+            center = Offset(centerX, rippleY),
+            radius = baseW * 0.44f,
+        ),
+        topLeft = Offset(centerX - baseW * 0.44f, rippleY - baseH * 0.72f),
+        size = Size(baseW * 0.88f, baseH * 1.44f),
+    )
+
+    // Three gentle concentric perspective arcs expanding subtly over monotonic time.
+    val phase = ((ageMs / 2400f) % 1f)
+    for (ring in 0 until 3) {
+        val localScale = 0.56f + ring * 0.24f + 0.05f * sin((phase + ring * 0.33f) * 6.2831853f)
+        val rw = baseW * localScale
+        val rh = baseH * localScale
+        val ringAlpha = gain * (0.72f - ring * 0.18f)
+        val rectTopLeft = Offset(centerX - rw * 0.5f, rippleY - rh * 0.5f)
+        val rectSize = Size(rw, rh)
+
+        // Subtle dark teal trough underneath crest for water depth.
+        drawArc(
+            color = Color(0xFF07495B).copy(alpha = 0.24f * ringAlpha),
+            startAngle = 12f,
+            sweepAngle = 156f,
+            useCenter = false,
+            topLeft = Offset(rectTopLeft.x, rectTopLeft.y + 1.4f * dp),
+            size = rectSize,
+            style = Stroke(width = (1.9f - ring * 0.35f) * dp, cap = StrokeCap.Round),
+        )
+        // Broken sunlit front crest arcs.
+        val sweepA = 62f + ring * 8f
+        drawArc(
+            color = Color(0xFFE9FFFF).copy(alpha = 0.82f * ringAlpha),
+            startAngle = 18f + ring * 10f,
+            sweepAngle = sweepA,
+            useCenter = false,
+            topLeft = rectTopLeft,
+            size = rectSize,
+            style = Stroke(width = (1.5f - ring * 0.25f) * dp, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = Color(0xFFFFF1CE).copy(alpha = 0.62f * ringAlpha),
+            startAngle = 104f - ring * 6f,
+            sweepAngle = 56f + ring * 6f,
+            useCenter = false,
+            topLeft = rectTopLeft,
+            size = rectSize,
+            style = Stroke(width = (1.2f - ring * 0.2f) * dp, cap = StrokeCap.Round),
+        )
+        // Faint rear back-arc completing the perspective ellipse.
+        drawArc(
+            color = Color(0xFFC8FAFA).copy(alpha = 0.36f * ringAlpha),
+            startAngle = 202f,
+            sweepAngle = 136f,
+            useCenter = false,
+            topLeft = rectTopLeft,
+            size = rectSize,
+            style = Stroke(width = 0.9f * dp, cap = StrokeCap.Round),
+        )
+    }
+}
+

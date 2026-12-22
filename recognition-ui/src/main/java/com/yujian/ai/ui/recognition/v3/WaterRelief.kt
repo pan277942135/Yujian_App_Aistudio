@@ -64,13 +64,17 @@ half4 main(float2 xy) {
     float2 n=q/max(len,0.001);
     float d=len/max(0.5,1.0+0.00094*q.y);
     float limit=mix(202.0,199.0,inkMode);
-    if (d>limit+10.0 || len<0.01 || gain<=0.0) return scene.eval(xy);
+    if (d>limit+10.0 || len<0.01 || gain<=0.0) return half4(0.0);
     float a=atan(q.y,q.x);
     float jitter=sin(5.0*a+0.022*d)+0.48*cos(11.0*a-0.036*d)+0.19*sin(23.0*a+0.09*d);
     d+=jitter*(0.4+d*0.011);
     float p=fract(ageMs/mix(1340.0,1000.0,inkMode));
     float r0=mix(43.0,29.0,inkMode);
-    float3 w=(swell(d,p,limit,r0)+swell(d,fract(p+0.5),limit,r0))*gain*clamp((limit-d)/25.0,0.0,1.0);
+    float falloff=clamp((limit-d)/25.0,0.0,1.0);
+    float3 w=(swell(d,p,limit,r0)+swell(d,fract(p+0.5),limit,r0))*gain*falloff;
+    float waveEnergy=clamp(abs(w.x)*1.35+w.y*0.95+w.z*0.95,0.0,1.0);
+    float maskAlpha=smoothstep(0.0,0.08,waveEnergy)*falloff;
+    if (maskAlpha<=0.003) return half4(0.0);
     float fleck=clamp(0.52+0.24*cos(3.0*a+1.0)+0.16*sin(7.0*a)+0.08*jitter+0.19*sin(0.19*d-ageMs*0.004+7.0*n.y),0.07,1.0);
     float h=dot(n,float2(0.72,-0.69))*w.x;
     float micro=sin((q.x+210.0)*0.57+sin(d*0.21)+ageMs*0.004)*sin(d*0.79+3.0*n.x-ageMs*0.003);
@@ -79,7 +83,8 @@ half4 main(float2 xy) {
     half4 src=scene.eval(xy+n*float2(1.0,sy)*unit*6.0*w.x);
     float3 rgb=mix(float3(src.rgb),float3(4.0,103.0,124.0)/255.0,shade*0.62);
     rgb=mix(rgb,float3(1.0),clamp(bright,0.0,1.0))+float3(max(h-0.36,0.0)*0.216*fleck);
-    return half4(half3(clamp(rgb,0.0,1.0)),1.0);
+    float outAlpha=clamp(maskAlpha*0.92,0.0,1.0);
+    return half4(half3(clamp(rgb,0.0,1.0)*outAlpha),half(outAlpha));
 }
 """
 

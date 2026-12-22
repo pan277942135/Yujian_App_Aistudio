@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1234,14 +1236,25 @@ private fun SpeciesIdentityRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
+            if (isDirectStatic) {
+                // B07 / B10: keep the exact same MaShanZheng brush glyph face from reveal onto Result.
+                com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(
+                    text = speciesDisplayName,
+                    height = if (compactTitle) 32.dp else 36.dp,
+                    maxWidthDp = (widthDp * 0.58f).coerceAtLeast(120f),
+                    topColor = Color(0xFF082E3B),
+                    bottomColor = Color(0xFF07495B),
+                    rimAlpha = 0.20f,
+                    modifier = Modifier.testTag("recognition-result-species-name"),
+                )
+            }
+            if (!isDirectStatic) Text(
                 speciesDisplayName,
                 modifier = Modifier
                     .fillMaxWidth()
                     .drawWithContent {
                         if (effectiveHoldNameUntilHandoff) return@drawWithContent
-                        val settled = isDirectStatic ||
-                            revealTitleMode == RecognitionRevealTitleMode.STATIC ||
+                        val settled = revealTitleMode == RecognitionRevealTitleMode.STATIC ||
                             revealTitleMode == RecognitionRevealTitleMode.VISIBLE
                         if (settled) drawContent() else speciesGlyphPath?.let { glyph ->
                             val drawResult = glyphReveal.draw(
@@ -1445,8 +1458,9 @@ private fun SpeciesIdentityRow(
         }
         Row(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onChange)
-                .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
+                .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
                 .testTag("recognition-result-species-edit"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1515,7 +1529,10 @@ private fun ResultMetadataStrip(
                     )
                 }
             } else {
-                Row(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(Modifier.weight(1f)) {
                         CatchMeasureCell(
                             icon = Icons.Rounded.Straighten,
@@ -1528,10 +1545,10 @@ private fun ResultMetadataStrip(
                     }
                     Box(
                         Modifier
-                            .padding(top = 14.dp, bottom = 14.dp)
                             .width(1.dp)
+                            .height(38.dp)
                             .background(Color(0x220F4F4C)),
-                    ) {}
+                    )
                     Box(Modifier.weight(1f)) {
                         CatchMeasureCell(
                             icon = Icons.Rounded.Scale,
@@ -1544,6 +1561,13 @@ private fun ResultMetadataStrip(
                     }
                 }
             }
+            Box(
+                Modifier
+                    .padding(horizontal = 14.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x1C0F4F4C)),
+            )
             CatchFactRow(Icons.Rounded.LocationOn, "钓获地点", if (resolvingLocation) "正在获取位置…" else location.ifBlank { "待补充" }, enabled, accessibilityFontScale) { onField(ResultEditableField.LOCATION) }
         }
     }
@@ -2038,21 +2062,26 @@ fun ResultSurfaceActionButton(
     testTag: String,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    val surface = if (emphasized) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.74f)
-    val edge = if (emphasized) YuJianColors.MorningGold else YuJianColors.DeepLakeBlue.copy(alpha = 0.24f)
+    // B10: Symmetrical pill actions matching refs/03_Result.webp (soft aqua / soft champagne).
+    val shape = RoundedCornerShape(999.dp)
+    val surface = if (emphasized) {
+        Color(0xFFF6EEDB).copy(alpha = 0.94f)
+    } else {
+        Color(0xFFD9EEED).copy(alpha = 0.90f)
+    }
+    val edge = if (emphasized) Color(0xFFE4C39B) else Color.White.copy(alpha = 0.85f)
     Row(
         modifier = modifier
             .heightIn(min = 52.dp)
             .clip(shape)
             .background(surface, shape)
-            .border(if (emphasized) 1.4.dp else 1.dp, edge, shape)
+            .border(if (emphasized) 1.2.dp else 1.dp, edge, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(testTag)
             .semantics {
                 if (loading) stateDescription = "正在加载"
             }
-            .padding(horizontal = if (compactLayout) 8.dp else 12.dp),
+            .padding(horizontal = if (compactLayout) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -2131,7 +2160,15 @@ fun ResultFieldEditorSheet(
         keyboard?.show()
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = DeepInk, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = text, onValueChange = { next ->
@@ -2146,7 +2183,7 @@ fun ResultFieldEditorSheet(
                 supportingText = error?.let { { Text(it) } },
                 textStyle = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, color = DeepInk),
                 trailingIcon = if (text.text.isNotEmpty()) {
-                    { IconButton(onClick = { text = TextFieldValue(""); error = null }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, contentDescription = "清除输入", tint = MutedInk) } }
+                    { IconButton(onClick = { text = TextFieldValue(""); error = null }) { Icon(Icons.Rounded.Close, contentDescription = "清除输入", tint = MutedInk, modifier = Modifier.size(20.dp)) } }
                 } else null,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { finishEditing() }),
