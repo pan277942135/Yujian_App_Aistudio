@@ -332,25 +332,56 @@ fun FishScanRevealScene(
             drawFrameSeq = 0L
 
             val maskBytes = subject.maskPngBytes?.copyToByteArray()
+            val owner = selected.scanOwner(recognitionSessionId.orEmpty(), attemptKey)
+            val started = SystemClock.uptimeMillis()
+            val labels = "run=${android.os.Process.myPid()} session=${owner.session.hashCode().toUInt().toString(16)} " +
+                "attempt=${owner.attempt.hashCode().toUInt().toString(16)} version=${owner.version} " +
+                "image=${owner.image.hashCode().toUInt().toString(16)} gen=${subject.runtimeGeneration} " +
+                "foreground=${lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)} frame=$drawFrameSeq"
+            fun audit(message: String) {
+                val now = SystemClock.uptimeMillis()
+                Log.i(V3_TAG, "V3_ASSET $message uptime=$now ms=${now-started} thread=${Thread.currentThread().name} $labels")
+            }
+            audit("A0 trusted=true status=${subject.status} raw=${trusted.rawPointCount} " +
+                "snapshot=${capturedSnapshot != null} collector=${activeCollector != null} " +
+                "metadata=${subject.geometry != null} png=${maskBytes?.size} binary=${subject.immutableBinaryMask?.size}")
             val prepared = try { withContext(Dispatchers.Default) {
                 val metadata = subject.geometry
-                if (metadata == null || maskBytes == null || metadata.sessionId != recognitionSessionId ||
-                    metadata.attemptId != attemptKey || metadata.imageId != selected.imageId ||
-                    metadata.photoSha256 != selected.photoSha256 || metadata.canonicalWidth != selected.bitmap.width ||
-                    metadata.canonicalHeight != selected.bitmap.height || metadata.maskGridWidth != trusted.maskGridWidth ||
-                    metadata.maskGridHeight != trusted.maskGridHeight || metadata.contourContentSha256 != trusted.contourContentSha256 ||
-                    metadata.canonicalMaskContentSha256 != trusted.canonicalMaskContentSha256 ||
-                    java.security.MessageDigest.getInstance("SHA-256").digest(maskBytes)
-                        .joinToString("") { "%02x".format(it) } != metadata.maskSha256) return@withContext null
-                FishScanRenderAssetFactory.prepare(
+                val binary = subject.immutableBinaryMask
+                val issue = ScanAssetLink.firstFailure(
+                    metadata, maskBytes, owner, selected.bitmap.width, selected.bitmap.height, trusted,
+                ) ?: when {
+                    recognitionSessionId.isNullOrBlank() || recognitionAttemptId.isNullOrBlank() -> "MISSING_OWNER"
+                    metadata?.photoIdentity != selected.photoIdentity -> "PHOTO_VERSION"
+                    metadata?.runtimeGeneration != subject.runtimeGeneration -> "GENERATION"
+                    metadata?.maskSha256 != subject.maskSha256 -> "PNG_VERSION"
+                    binary == null -> "BINARY_BYTES"
+                    else -> null
+                }
+                if (issue != null || binary == null) {
+                    audit("A1 first=$issue expected=matching actual=mismatch factoryEntered=false")
+                    return@withContext null
+                }
+                audit("A1 first=NONE factoryEntered=true size=${selected.bitmap.width}x${selected.bitmap.height} " +
+                    "grid=${trusted.maskGridWidth}x${trusted.maskGridHeight}")
+                val candidate = FishScanRenderAssetFactory.prepare(
                     photo = selected.bitmap,
                     maskPng = maskBytes,
                     contour = trusted,
                     roi = roiRect,
+                    canonicalMask = binary,
                     samplerPath = selected.filePath,
                     samplerRotationDegrees = selected.sourceOrientationDegrees,
+                    diagnostic = ::audit,
                 )
-            } } finally { maskBytes?.fill(0) }
+                audit("A4 factoryReady=${candidate != null}")
+                candidate
+            } } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                audit("prepare exception=${error.javaClass.simpleName}")
+                throw error
+            } finally { maskBytes?.fill(0) }
             if (prepared == null) {
                 activeCollector?.cancel("RENDER_ASSETS_UNAVAILABLE")
                 Log.i(V3_TAG, "V3_NO_REVEAL reason=RENDER_ASSETS_UNAVAILABLE")
@@ -401,6 +432,8 @@ fun FishScanRevealScene(
             onSubjectGeometry(subject)
             sceneJob.join()
             shutterJob.join()
+            audit("A4 standalone=${integrity.allowsStandaloneBFace} scene=${sceneLocked!=null} ink=${r4Ink!=null} " +
+                "shutter=${shutterImage!=null} samples=${pairedSamples.size}")
             if (!integrity.allowsStandaloneBFace || sceneLocked == null || r4Ink == null || shutterImage == null) {
                 activeCollector?.cancel("UNSAFE_OR_INCOMPLETE_ASSETS")
                 waiting = false
@@ -431,6 +464,7 @@ fun FishScanRevealScene(
                 wave = candidate
                 break
             }
+            audit("A4 wave=${wave!=null} r14Enabled=${RealmMaster.enabled} master=${wave?.master!=null}")
             if (wave == null || (RealmMaster.enabled && wave?.master == null)) {
                 activeCollector?.cancel(if (wave == null) "MISSING_CONTOUR_FIELD" else "R14_PREPARATION_FAILED")
                 waiting = false
@@ -740,21 +774,27 @@ fun FishScanRevealScene(
     }
 }
 
-private fun FishRealmRuntime.LockedScene.forViewport(view: ScanViewport) = copy(
+internal fun FishRealmRuntime.LockedScene.forViewport(view: ScanViewport) = copy(
     crop = FishRealmCrop.keepSurfaceBand(FishRealmCrop.cover(
         sourceWidth = sourceWidth, sourceHeight = sourceHeight, targetWidth = view.width, targetHeight = view.height,
         anchorX = scene.anchorX, anchorY = scene.anchorY), sourceHeight = sourceHeight))
 
-private fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: FishRealmRuntime.LockedScene, maskSha: String): ScanWave? {
+internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: FishRealmRuntime.LockedScene, maskSha: String): ScanWave? {
     val stage = plate.stage
     val view = stage.viewport
     val fish = stage.map(prepared.fishBounds)
     val pivot = stage.map(prepared.centroid)
     val waveY = FishScanWaveProfile.r4SafePivot(pivot.y,fish.bottom,view.shutter.y - view.diameter/2,12*stage.unit)
-    val edges = FishContourDistanceField.build(prepared.contour,view.width,view.height,stage.normalizedPhoto,640)
+    val edges = FishContourDistanceField.build(prepared, view.width, view.height, stage.normalizedPhoto, 640)
         ?: return null
-    val master = runCatching { RealmMaster.build(stage,prepared,realm,maskSha) }
-        .onFailure { Log.w(V3_TAG,"R14 master unavailable, keep original result",it) }.getOrNull()
+    val master = try {
+        RealmMaster.build(stage, prepared, realm, maskSha)
+    } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
+    } catch (error: Exception) {
+        Log.w(V3_TAG, "R14 master unavailable, keep original result type=${error.javaClass.simpleName}")
+        null
+    }
     return ScanWave(edges,stage,plate.frozen,realm.image.asAndroidBitmap(),realm.crop,
         view.width,view.height,Offset(pivot.x,waveY), master)
 }

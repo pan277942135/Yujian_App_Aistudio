@@ -271,6 +271,43 @@ data class RecognitionRevealPhotoGeometryResolution(
 )
 
 object RecognitionRevealGeometryResolver {
+    /** The direct form has a measured photo and title, even when it has no legacy return path. */
+    fun resolveDirectHero(
+        width: Int,
+        height: Int,
+        hero: RecognitionRevealHeroSnapshot?,
+        title: RecognitionRevealWindowRect?,
+        root: RecognitionRevealWindowRect?,
+    ): RecognitionImageTransform? {
+        if (width <= 0 || height <= 0 || root == null || !root.isValid() ||
+            hero == null || !hero.renderReady || title == null) return null
+        fun visible(rect: RecognitionRevealWindowRect) = rect.isValid() &&
+            minOf(root.right, rect.right) > maxOf(root.left, rect.left) &&
+            minOf(root.bottom, rect.bottom) > maxOf(root.top, rect.top)
+        if (!visible(title) || !visible(hero.boundsInWindow)) return null
+        if (hero.cropRect != null && !isValidSourceBox(hero.cropRect)) return null
+        return heroTransform(hero, width, height).takeIf {
+            it.scale.isFinite() && it.scale > 0f && it.translationX.isFinite() && it.translationY.isFinite()
+        }
+    }
+
+    private fun heroTransform(hero: RecognitionRevealHeroSnapshot, width: Int, height: Int) =
+        hero.cropRect?.let { crop ->
+            calculateRecognitionImageTransformForSourceRect(
+                containerWidth = hero.boundsInWindow.width,
+                containerHeight = hero.boundsInWindow.height,
+                imageWidth = width,
+                imageHeight = height,
+                sourceRect = crop,
+            )
+        } ?: calculateRecognitionImageTransform(
+            containerWidth = hero.boundsInWindow.width,
+            containerHeight = hero.boundsInWindow.height,
+            imageWidth = width,
+            imageHeight = height,
+            contentScaleMode = RecognitionContentScaleMode.FIT,
+        )
+
     /**
      * Processing-host fallback used while Result Hero/title geometry is still measuring. It pins
      * both endpoints to the real Processing viewport, allowing Stage10 RETURN to finish without
@@ -338,21 +375,7 @@ object RecognitionRevealGeometryResolver {
             return photoRejected("CROP_OUT_OF_RANGE", "Normalized crop is ${hero.cropRect}")
         }
         val heroTransform = try {
-            hero.cropRect?.let { crop ->
-                calculateRecognitionImageTransformForSourceRect(
-                    containerWidth = hero.boundsInWindow.width,
-                    containerHeight = hero.boundsInWindow.height,
-                    imageWidth = handoff.normalizedSourceWidth,
-                    imageHeight = handoff.normalizedSourceHeight,
-                    sourceRect = crop,
-                )
-            } ?: calculateRecognitionImageTransform(
-                containerWidth = hero.boundsInWindow.width,
-                containerHeight = hero.boundsInWindow.height,
-                imageWidth = handoff.normalizedSourceWidth,
-                imageHeight = handoff.normalizedSourceHeight,
-                contentScaleMode = RecognitionContentScaleMode.FIT,
-            )
+            heroTransform(hero, handoff.normalizedSourceWidth, handoff.normalizedSourceHeight)
         } catch (error: Throwable) {
             return photoRejected(
                 "IMAGE_TRANSFORM_FAILED",

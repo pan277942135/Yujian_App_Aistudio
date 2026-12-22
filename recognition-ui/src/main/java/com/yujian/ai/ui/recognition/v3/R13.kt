@@ -21,11 +21,13 @@ internal object R13 {
         first -> FishScanCelebrationTier.FIRST_CATCH
         else -> FishScanCelebrationTier.NORMAL
     }
-    class Trace(s: Float) {
+    class Trace(
+        s: Float,
+        val head: Float = (if (s >= 1720) (s-1720)/500 else (s-720)/1000).coerceIn(0f,1f),
+    ) {
         private val second = s >= 1720
         val fade = if (s < 720) 0f else 1-ease(2175f,2220f,s)
         private val warmth = ease(1720f,1800f,s)
-        val head = (if (second) (s-1720)/500 else (s-720)/1000).coerceIn(0f,1f)
         val coverage = if (second) 1f else head
         val base = mix(.48f,.25f)*fade
         val core = mix(.94f,.42f)*fade

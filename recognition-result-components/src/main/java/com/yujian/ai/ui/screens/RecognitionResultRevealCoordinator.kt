@@ -335,7 +335,33 @@ fun RecognitionResultRevealCoordinator(
         revealGeometryReady = revealGeometry != null,
         reduceMotion = revealMotionPolicy.reduceMotion,
     )
-    val resultGeometryReady = RecognitionResultGeometryReadiness.isReady(
+    val validatedSnapshotReady = image != null && resultSnapshot != null &&
+        revealHandoff?.key == resultSnapshot.key && resultSnapshot.handoff.key == resultSnapshot.key &&
+        RecognitionDirectResultDeliveryContract.isSnapshotReady(
+            committed = resultSnapshot.committedPayload,
+            dataReady = resultSnapshot.resultDataReady,
+            sessionId = resultSnapshot.key.recognitionSessionId,
+            attemptId = resultSnapshot.key.recognitionAttemptId,
+            imageId = image.imageId,
+            photoSha256 = image.photoSha256,
+            photoIdentity = image.photoIdentity,
+            speciesKey = prediction.top1.speciesKey,
+            speciesName = prediction.top1.speciesName,
+            navigationStatus = resultSnapshot.handoffState.transactionStatus,
+        )
+    val directResultReady = directResultMode && validatedSnapshotReady
+    // V3 has already finished before the interactive form is attached. The optional
+    // legacy animation decision must never erase the validated owner of that form.
+    val directHost = directResultMode && uiState == RecognitionUiState.RESULT_HIGH
+    val directTransform = remember(directHost, directResultReady, revealPhotoIdentityMatches,
+        resultSnapshot?.key, image?.imageId, heroSnapshot, revealTitleBounds, rootBounds) {
+        if (directHost && directResultReady && revealPhotoIdentityMatches && image != null) {
+            RecognitionRevealGeometryResolver.resolveDirectHero(
+                image.bitmap.width, image.bitmap.height, heroSnapshot, revealTitleBounds, rootBounds,
+            )
+        } else null
+    }
+    val resultGeometryReady = if (directHost) directTransform != null else RecognitionResultGeometryReadiness.isReady(
         photoIdentityMatches = revealPhotoIdentityMatches,
         transitionGeometryReady = photoTransitionGeometry != null,
         heroBoundsReady = heroSnapshot?.boundsInWindow?.isValid() == true,
@@ -345,10 +371,11 @@ fun RecognitionResultRevealCoordinator(
     val diagnosticUiAvailable = false
     val diagnosticManualActive = diagnosticUiAvailable &&
         diagnosticPlaybackController?.mode == ScenePlaybackMode.MANUAL
-    val resultSceneIdentity = remember(visualHandoff?.key, image?.imageId, image?.photoIdentity) {
+    val sceneOwner = if (directResultReady) resultSnapshot?.key else visualHandoff?.key
+    val resultSceneIdentity = remember(sceneOwner, image?.imageId, image?.photoSha256, image?.photoIdentity) {
         RecognitionSceneIdentity(
-            sessionId = visualHandoff?.key?.recognitionSessionId.orEmpty(),
-            attemptId = visualHandoff?.key?.recognitionAttemptId.orEmpty(),
+            sessionId = sceneOwner?.recognitionSessionId.orEmpty(),
+            attemptId = sceneOwner?.recognitionAttemptId.orEmpty(),
             imageId = image?.imageId.orEmpty(),
             photoSha256 = image?.photoSha256,
             photoContentVersion = image?.photoIdentity?.photoContentVersion ?: 0L,
@@ -358,14 +385,18 @@ fun RecognitionResultRevealCoordinator(
     val resultSceneStage = sceneFrameOverrideForTest?.stage
         ?: diagnosticPlaybackController?.currentStage
         ?: RecognitionSceneStage.PHOTO_STABLE
-    val resultHostBounds = if (resultSceneStage == RecognitionSceneStage.RESIDUE_SETTLE) {
+    val resultHostBounds = if (directHost) {
+        heroSnapshot?.boundsInWindow
+    } else if (resultSceneStage == RecognitionSceneStage.RESIDUE_SETTLE) {
         photoTransitionGeometry?.heroPhotoClip
     } else photoTransitionGeometry?.processingPhotoClip
-    val resultGeometryVersion = photoTransitionGeometry?.heroSourceTransform?.let { transform ->
+    val resultGeometryTransform = if (directHost) directTransform else photoTransitionGeometry?.heroSourceTransform
+    val resultGeometryVersion = resultGeometryTransform?.let { transform ->
         val base = WaterLightGeometryVersion.of(transform)
         resultHostBounds?.let { WaterLightGeometryVersion.withHostBounds(base, it.left, it.top, it.right, it.bottom) } ?: base
     } ?: 0L
-    val resultGeometryVersions = remember(photoTransitionGeometry) {
+    val resultGeometryVersions = remember(directHost, resultGeometryVersion, photoTransitionGeometry) {
+        if (directHost) return@remember if (resultGeometryVersion > 0) setOf(resultGeometryVersion) else emptySet()
         val photoGeometry = photoTransitionGeometry
         val base = photoGeometry?.heroSourceTransform?.let(WaterLightGeometryVersion::of)
         if (photoGeometry == null || base == null) emptySet() else buildSet {
@@ -381,7 +412,6 @@ fun RecognitionResultRevealCoordinator(
         mutableLongStateOf(initialResultHandoffEventSequence)
     }
     val latestResultGeometryNamespace = rememberUpdatedState(input.onResultGeometryNamespace)
-    val resultGeometryTransform = photoTransitionGeometry?.heroSourceTransform
     LaunchedEffect(revealHandoff?.key, resultGeometryVersion, resultGeometryTransform, recognitionEvidenceRecorder) {
         val transform = resultGeometryTransform
         val recorder = recognitionEvidenceRecorder
@@ -563,7 +593,17 @@ fun RecognitionResultRevealCoordinator(
             geometryWaitExpired = true
         }
     }
-    val geometryResolutionReason = revealGeometryResolution?.failureReason ?: when {
+    val geometryResolutionReason = if (directHost) {
+        when {
+            !directResultReady -> "DIRECT_SNAPSHOT_PENDING"
+            !revealPhotoIdentityMatches -> "PHOTO_IDENTITY_MISMATCH"
+            rootBounds == null -> "LAYOUT_ROOT_PENDING"
+            heroSnapshot?.renderReady != true -> "LAYOUT_HERO_PENDING"
+            revealTitleBounds == null -> "LAYOUT_TITLE_PENDING"
+            directTransform == null -> "DIRECT_LAYOUT_INVALID"
+            else -> null
+        }
+    } else revealGeometryResolution?.failureReason ?: when {
         !revealPhotoIdentityMatches && revealHandoff != null && image != null -> "PHOTO_IDENTITY_MISMATCH"
         !revealPhotoIdentityMatches -> "PHOTO_IDENTITY_PENDING"
         photoTransitionGeometry == null -> "PHOTO_TRANSITION_GEOMETRY_PENDING"
@@ -572,7 +612,7 @@ fun RecognitionResultRevealCoordinator(
         else -> null
     }
     val geometryStillMeasuring = geometryResolutionReason in setOf(
-        "LAYOUT_ROOT_PENDING", "LAYOUT_HERO_PENDING", "LAYOUT_TITLE_PENDING",
+        "DIRECT_SNAPSHOT_PENDING", "LAYOUT_ROOT_PENDING", "LAYOUT_HERO_PENDING", "LAYOUT_TITLE_PENDING",
         "PHOTO_IDENTITY_PENDING", "PHOTO_TRANSITION_GEOMETRY_PENDING",
         "RESULT_TITLE_BOUNDS_PENDING", "REVEAL_GEOMETRY_PENDING",
     )
@@ -588,7 +628,7 @@ fun RecognitionResultRevealCoordinator(
                     "image=${resultSceneIdentity.imageId} photoSha=${resultSceneIdentity.photoSha256} " +
                     "maskSha=${visualHandoff?.maskSha256} maskVersion=${visualHandoff?.maskVersion} " +
                     "path=${visualHandoff?.fishPathSnapshot?.returnPathId} geometry=$resultGeometryVersion " +
-                    "result=${prediction.top1.speciesKey} ready=$resultGeometryReady " +
+                    "result=${prediction.top1.speciesKey} ready=$resultGeometryReady direct=$directHost " +
                     "photoIdentity=$revealPhotoIdentityMatches transition=${photoTransitionGeometry != null} " +
                     "hero=${heroSnapshot?.renderReady == true} title=${revealTitleBounds?.isValid() == true} " +
                     "reveal=${revealGeometry != null}",
@@ -599,6 +639,7 @@ fun RecognitionResultRevealCoordinator(
                 visualHandoff?.maskSha256, visualHandoff?.maskVersion ?: -1L,
                 prediction.top1.speciesKey,
                 mapOf(
+                    "directHost" to directHost,
                     "photoIdentityMatches" to revealPhotoIdentityMatches,
                     "transitionGeometryReady" to (photoTransitionGeometry != null),
                     "heroRenderReady" to (heroSnapshot?.renderReady == true),
@@ -609,21 +650,6 @@ fun RecognitionResultRevealCoordinator(
             )
         }
     }
-    val validatedSnapshotReady = image != null && resultSnapshot != null &&
-        revealHandoff?.key == resultSnapshot.key && resultSnapshot.handoff.key == resultSnapshot.key &&
-        RecognitionDirectResultDeliveryContract.isSnapshotReady(
-            committed = resultSnapshot.committedPayload,
-            dataReady = resultSnapshot.resultDataReady,
-            sessionId = resultSnapshot.key.recognitionSessionId,
-            attemptId = resultSnapshot.key.recognitionAttemptId,
-            imageId = image.imageId,
-            photoSha256 = image.photoSha256,
-            photoIdentity = image.photoIdentity,
-            speciesKey = prediction.top1.speciesKey,
-            speciesName = prediction.top1.speciesName,
-            navigationStatus = resultSnapshot.handoffState.transactionStatus,
-        )
-    val directResultReady = directResultMode && validatedSnapshotReady
     val recoveryFormReady = RecognitionResultHandoffContract.mayExposeRecoveryForm(
         snapshotReady = validatedSnapshotReady && revealPhotoIdentityMatches,
         nativeNameTimedOut = diagnosticPlaybackController?.nativeNamePresentationTimedOut() == true,
@@ -677,7 +703,7 @@ fun RecognitionResultRevealCoordinator(
     }
     val resultInfoAlpha = if (resultHandoffMotionActive) resultInfoEntranceProgress else 1f
     val resultInfoTranslationY = if (resultHandoffMotionActive) 8.dp * (1f - resultInfoEntranceProgress) else 0.dp
-    LaunchedEffect(revealHandoff?.key, resultGeometryReady, geometryInvalid, resultGeometryVersions) {
+    LaunchedEffect(diagnosticPlaybackController, resultSceneIdentity, resultGeometryReady, geometryInvalid, resultGeometryVersions) {
         val playback = diagnosticPlaybackController ?: return@LaunchedEffect
         if (revealHandoff == null) return@LaunchedEffect
         val state = when {

@@ -2437,9 +2437,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else null
                     val resultSnapshot = resultKey?.let(revealSessionStore::resultSnapshot)
                     val revealHandoff = resultSnapshot?.handoff
-                    LaunchedEffect(resultSnapshot?.key, gateDeadlineTracker) {
+                    // Both a completed scan and the high-confidence recovery form measure the
+                    // direct host. Arm its receipt before either route can publish that geometry.
+                    val directHost = productionAutoPlayback && resultSnapshot?.prediction?.let {
+                        resolveRecognitionResultState(it) == RecognitionUiState.RESULT_HIGH
+                    } == true
+                    LaunchedEffect(resultSnapshot?.key, gateDeadlineTracker, directHost) {
                         if (resultSnapshot != null &&
-                            resultSnapshot.revealEligibility != RecognitionRevealEligibility.STATIC_RESULT
+                            (directHost || resultSnapshot.revealEligibility != RecognitionRevealEligibility.STATIC_RESULT)
                         ) {
                             if (armRecognitionGate(RecognitionGateId.RESULT_HOST_GEOMETRY, blocksAutoPlayback = false)) {
                                 diagnosticPlaybackController.resubmitResultHostGeometryIfReady(

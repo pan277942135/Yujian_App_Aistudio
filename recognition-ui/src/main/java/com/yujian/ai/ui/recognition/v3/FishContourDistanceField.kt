@@ -3,9 +3,9 @@ package com.yujian.ai.ui.recognition.v3
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.RectF
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.geometry.Rect
-import com.yujian.ai.ai.subject.FishSubjectContourGeometry
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -25,7 +25,7 @@ import kotlin.math.sqrt
  *  - smooth feathered front (`b = 8..14dp`) along `u = radius - d + eta`, `reveal = smoothstep(-b, b, u)`
  *
  * Uses a fast 2-pass exact squared Euclidean distance transform (Felzenszwalb-Huttenlocher) at
- * bounded resolution (max dimension 192px), computed once per attempt off the main thread.
+ * bounded resolution, computed once per attempt off the main thread.
  */
 class FishContourDistanceField(
     val width: Int,
@@ -124,17 +124,17 @@ class FishContourDistanceField(
         }
 
         /**
-         * Builds the field for [contour] placed inside [stageNormRect] on a unit viewport.
+         * Builds the field for [assets] placed inside [stageNormRect] on a unit viewport.
          * Call from `Dispatchers.Default` (takes ~3-8ms at 160px max dim).
          */
         fun build(
-            contour: FishSubjectContourGeometry,
+            assets: FishScanRenderAssets,
             viewportWidth: Float,
             viewportHeight: Float,
             stageNormRect: Rect,
             maxDim: Int = 160,
         ): FishContourDistanceField? {
-            if (contour.segments.isEmpty() || viewportWidth <= 1f || viewportHeight <= 1f) return null
+            if (!assets.contour.isComplete() || viewportWidth <= 1f || viewportHeight <= 1f) return null
             val aspect = viewportWidth / viewportHeight
             val fw: Int
             val fh: Int
@@ -146,33 +146,25 @@ class FishContourDistanceField(
                 fw = (maxDim * aspect).roundToInt().coerceIn(32, maxDim)
             }
 
-            // Rasterize real fish silhouette into a small bitmap.
-            val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            val path = Path()
-            val sx = stageNormRect.width * fw
-            val sy = stageNormRect.height * fh
+            // The cubic path can lie inside a fin or outside a notch. Use the very same
+            // measured alpha that the renderer draws, projected with the locked photo matrix.
+            val crop = assets.cutoutSrcPx
+            val sx = stageNormRect.width * fw / assets.photoWidth
+            val sy = stageNormRect.height * fh / assets.photoHeight
             val ox = stageNormRect.left * fw
             val oy = stageNormRect.top * fh
-            contour.segments.forEachIndexed { i, seg ->
-                val ax = ox + seg.startX * sx
-                val ay = oy + seg.startY * sy
-                if (i == 0) path.moveTo(ax, ay)
-                path.cubicTo(
-                    ox + seg.control1X * sx,
-                    oy + seg.control1Y * sy,
-                    ox + seg.control2X * sx,
-                    oy + seg.control2Y * sy,
-                    ox + seg.endX * sx,
-                    oy + seg.endY * sy,
-                )
-            }
-            path.close()
-            canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() })
-
+            val target = RectF(
+                ox + crop.left * sx, oy + crop.top * sy,
+                ox + crop.right * sx, oy + crop.bottom * sy,
+            )
             val px = IntArray(fw * fh)
-            bmp.getPixels(px, 0, fw, 0, 0, fw, fh)
-            bmp.recycle()
+            val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(bmp).drawBitmap(assets.fishCutout.asAndroidBitmap(), null, target, Paint(Paint.FILTER_BITMAP_FLAG))
+                bmp.getPixels(px, 0, fw, 0, 0, fw, fh)
+            } finally {
+                bmp.recycle()
+            }
 
             val n = fw * fh
             val inside = BooleanArray(n)

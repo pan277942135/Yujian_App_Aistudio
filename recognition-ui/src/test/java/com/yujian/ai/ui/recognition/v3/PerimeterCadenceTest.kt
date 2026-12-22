@@ -1,0 +1,66 @@
+package com.yujian.ai.ui.recognition.v3
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Geometry/cadence only. No receipt is issued or substituted here. */
+class PerimeterCadenceTest {
+    private fun heads(times: List<Int>): List<Float> {
+        val cadence = PerimeterCadence()
+        return times.map {
+            val ms = it.toFloat()
+            val head = cadence.sample(ms)
+            val trace = R13.Trace(ms, head)
+            if (trace.coverage > 0 && trace.fade > .01f) cadence.drawn(ms, trace.head)
+            trace.head
+        }
+    }
+
+    @Test fun coarseFramesShowTheEndOfEachLapBeforeItDisappears() {
+        val times = listOf(774, 870, 1150, 1262, 1388, 1605, 1784, 1880, 1986, 2084, 2186)
+        val head = heads(times)
+        for (lap in listOf(head.take(6), head.drop(6))) {
+            assertTrue(lap.zipWithNext().all { (a,b) -> a <= b })
+            assertTrue(lap.first() in .01f.. .35f)
+            assertTrue(lap.any { it in .36f.. .79f })
+            assertTrue("The last stroke only reached "+lap.last(), lap.last() >= .95f)
+        }
+        assertEquals(0f, R13.Trace(2220f).fade, 0f)
+    }
+
+    @Test fun irregularIntervalsStillRenderBothClosingStrokes() {
+        // A 348 ms gap followed by only three distinct presentations of the warm lap.
+        val rows = heads(listOf(751, 894, 1225, 1389, 1737, 2044, 2190))
+        assertTrue(rows[3] >= .95f)
+        assertTrue(rows[4] in .01f.. .35f)
+        assertTrue(rows[5] in .36f.. .79f)
+        assertTrue(rows[6] >= .95f)
+    }
+
+    @Test fun smoothPlaybackStillUsesTheAuthoredLinearHeadAndFade() {
+        for (hz in listOf(60, 90, 120)) {
+            val ms = (0..(hz * 2)).map { 720 + it * 1000 / hz }.takeWhile { it < 2220 }
+            val motion = heads(ms)
+            ms.forEachIndexed { i, t -> assertEquals(R13.Trace(t.toFloat()).head, motion[i], .00001f) }
+        }
+    }
+
+    @Test fun redrawsAreIdempotentAndUndrawnSamplesDoNotChangeThePath() {
+        val cadence = PerimeterCadence()
+        cadence.sample(900f)
+        cadence.sample(1100f)
+        val head = cadence.sample(1520f)
+        assertTrue(head <= 1f / 3f)
+        cadence.drawn(1520f, head)
+        assertEquals(head, cadence.sample(1520f), 0f)
+        assertTrue(cadence.sample(1740f) < head)
+    }
+
+    @Test fun oneVeryLateDrawCannotStandInForAnEntireLap() {
+        val few = heads(listOf(950, 1830))
+        assertEquals(2, few.size)
+        assertFalse(few.any { it >= .95f })
+    }
+}

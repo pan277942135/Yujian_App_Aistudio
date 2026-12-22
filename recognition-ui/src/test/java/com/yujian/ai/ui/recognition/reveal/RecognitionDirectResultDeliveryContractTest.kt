@@ -19,6 +19,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecognitionDirectResultDeliveryContractTest {
+    @Test fun directHostRequiresActualTitleAndPhotoInsideTheSameWindow() {
+        val root = RecognitionRevealWindowRect(0f, 0f, 720f, 1592f)
+        val title = RecognitionRevealWindowRect(60f, 663f, 214f, 722f)
+        val hero = RecognitionRevealHeroSnapshot(RecognitionRevealWindowRect(50f, 162f, 670f, 627f),
+            com.yujian.ai.ui.identify.NormalizedSourceRect(0f, .35f, 1f, .775f), true)
+        fun host(h: RecognitionRevealHeroSnapshot?, t: RecognitionRevealWindowRect? = title) =
+            RecognitionRevealGeometryResolver.resolveDirectHero(941, 1672, h, t, root)
+        assertTrue(host(hero)?.sourceWidthPx == 941)
+        assertTrue(host(hero.copy(cropRect = null)) != null)
+        assertTrue(host(null) == null)
+        assertTrue(host(hero, null) == null)
+        assertTrue(host(hero.copy(renderReady = false)) == null)
+        assertTrue(host(hero.copy(boundsInWindow = root.copy(left = Float.NaN))) == null)
+        assertTrue(host(hero.copy(cropRect = hero.cropRect!!.copy(bottom = 1.2f))) == null)
+        assertTrue(host(hero, title.copy(top = 1600f, bottom = 1700f)) == null)
+    }
+
     @Test
     fun directFormOpensForTheAttachedValidAttemptWithoutLegacyHandoffOrPresentFence() {
         val payload = committedSnapshot()
@@ -62,6 +79,13 @@ class RecognitionDirectResultDeliveryContractTest {
             formInteractive = true,
             drawPassSequence = 1L,
             completedAtUptimeMs = 10L,
+        )
+        assertFalse(
+            RecognitionDirectResultDeliveryContract.isFormDrawComplete(
+                receipt.copy(identity = receipt.identity.copy(sessionId = "", attemptId = "")),
+                payload, sceneIdentity(), "session-1", "attempt-1", "photo-1",
+                "b".repeat(64), "grass_carp",
+            ),
         )
         assertTrue(
             RecognitionDirectResultDeliveryContract.isFormDrawComplete(

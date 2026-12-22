@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -101,6 +102,19 @@ internal fun FishScanRevealOverlay(
     val tick = crystalTime(light)
     val batch = light.bloom
     val painter = remember { CatchSpray.Renderer() }
+    val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
+    // The projection is stationary through the last glint. A resize or different
+    // attempt rebuilds it. Later stages draw their own moving cutout.
+    val arc = remember(drawReceiptKey, assets, original) {
+        assets?.contour?.takeIf { it.segments.isNotEmpty() }?.let { contour ->
+            val stage = original.stage
+            val box = stage.photo
+            ProjectedArc(
+                FishScanGeometryPaths.contourPathMapped(contour, box.width, box.height, box.left, box.top),
+                stage.viewport.window, stage.unit,
+            )
+        }
+    }
     val hidden = androidx.compose.runtime.produceState(false,appContext) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FishScanDebugClock.waterIconHidden(appContext) }
     }
@@ -175,16 +189,8 @@ internal fun FishScanRevealOverlay(
             addRoundRect(RoundRect(clipLeft, clipTop, clipRight, clipBottom, stageRadius))
         }
 
-        // Contour path shared across scan, 2-loop orbit, glint, wave mask, and fish cutout.
-        val contour = assets?.contour
-        val canvasContour = if (contour != null && contour.segments.isNotEmpty()) {
-            FishScanGeometryPaths.contourPathMapped(contour, dstW, dstH, dstLeft, dstTop)
-        } else null
-        val canvasMeasure = PathMeasure()
-        val canvasLength = if (canvasContour != null) {
-            canvasMeasure.setPath(canvasContour, true)
-            canvasMeasure.length.takeIf { it.isFinite() && it > 0f } ?: 0f
-        } else 0f
+        val canvasContour = arc?.path
+        val canvasLength = arc?.length ?: 0f
 
         val fishBounds = assets?.fishBounds ?: Rect(0.2f, 0.25f, 0.8f, 0.72f)
         val fishCanvasBounds = Rect(
@@ -341,29 +347,21 @@ internal fun FishScanRevealOverlay(
         }
 
         // 5. P0-10 K04/K05: Strict 2-loop arc-length perimeter (720..1720 slow, 1720..2220 fast @ 2x).
-        if (canvasContour != null && canvasLength > 0f && frame.orbitPass > 0 && frame.orbitFade > 0.01f) {
-            val outsidePath = Path().apply {
-                addRect(Rect(0f, 0f, w, h))
-                op(this, canvasContour, PathOperation.Difference)
-            }
+        if (arc != null && canvasLength > 0f && frame.orbitPass > 0 && frame.orbitFade > 0.01f) {
             val effAlpha = frame.orbitFade * (1f - waterEase)
-            val trace = R13.Trace(sEl)
-            var didDraw = false
-            clipPath(outsidePath) {
-                didDraw = drawR4TwoLoopPerimeter(
-                    measure = canvasMeasure,
-                    length = canvasLength,
-                    trace = trace,
-                    dp = unit,
-                )
-            }
+            val trace = R13.Trace(sEl, perimeter.sample(sEl))
+            val didDraw = arc.issue(this, trace)
+            if (didDraw) perimeter.drawn(sEl, trace.head)
             if (didDraw && drawReceiptCollector != null && drawReceiptKey != null && drawFrameSeq >= 0L &&
                 canvasLength.isFinite() && canvasLength > 0f
             ) {
                 light.trace(frame.orbitPass,trace.coverage,trace.head)
-                val loopP = if (frame.orbitPass >= 2) (frame.orbitProgress - 1f).coerceIn(0f, 1f)
-                else frame.orbitProgress.coerceIn(0f, 1f)
+                val loopP = trace.head
                 val visible = w > 1f && h > 1f && effAlpha > FishDrawReceiptCollector.MIN_EFFECTIVE_ALPHA
+                if (visible && kotlin.math.abs(loopP - (frame.orbitProgress - frame.orbitPass + 1f)) > .001f) {
+                    android.util.Log.i("FishScan", "V3_ARC_DRAW seq=$drawFrameSeq ms=$sEl " +
+                        "pass=${frame.orbitPass} head=$loopP fade=$effAlpha")
+                }
                 drawReceiptCollector.issued(
                     key = drawReceiptKey,
                     frameSeq = drawFrameSeq,
@@ -594,6 +592,53 @@ private fun DrawScope.drawR4LongScan(fishPath: Path, bounds: Rect, sMs: Float) {
     }
 }
 
+/**
+ * Keep Skia from tessellating a separate GPU path for every sample in the four
+ * translucent bands. Paint the original strokes in a tightly bounded, device-pixel
+ * buffer and issue the composite once. No resizing, replay, or guessed mask.
+ */
+private class ProjectedArc(val path: Path, viewport: Rect, private val unit: Float) {
+    private val measure = PathMeasure().apply { setPath(path, true) }
+    val length = measure.length.takeIf { it.isFinite() && it > 0f } ?: 0f
+    private val outside = Path().apply {
+        addRect(viewport)
+        if (!op(this, path, PathOperation.Difference)) reset()
+    }
+    private val bounds = path.getBounds().inflate(10f * unit + 2f).intersect(viewport)
+    private val offset = IntOffset(kotlin.math.floor(bounds.left).toInt(), kotlin.math.floor(bounds.top).toInt())
+    private val width = kotlin.math.ceil(bounds.right).toInt() - offset.x
+    private val height = kotlin.math.ceil(bounds.bottom).toInt() - offset.y
+    private class Plane(w: Int, h: Int) {
+        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val image = bitmap.asImageBitmap()
+        val canvas = androidx.compose.ui.graphics.Canvas(image)
+    }
+    private val planes = arrayOfNulls<Plane>(3)
+    private var next = 0
+    private val ink = CanvasDrawScope()
+
+    fun issue(dst: DrawScope, trace: R13.Trace): Boolean = with(dst) {
+        if (bounds.isEmpty || outside.isEmpty || width <= 0 || height <= 0) return false
+        var painted = false
+        // Keep total scratch storage bounded on tablets. Large projections take
+        // the identical direct vector path without a second raster surface.
+        if (width.toLong() * height > 1_048_576L) {
+            clipPath(outside) { painted = drawR4TwoLoopPerimeter(measure, length, trace, unit) }
+        } else {
+            val plane = planes[next] ?: Plane(width, height).also { planes[next] = it }
+            next = (next + 1) % planes.size
+            plane.bitmap.eraseColor(0)
+            ink.draw(dst, layoutDirection, plane.canvas, size) {
+                withTransform({ translate(-offset.x.toFloat(), -offset.y.toFloat()) }) {
+                    painted = drawR4TwoLoopPerimeter(measure, length, trace, unit)
+                }
+            }
+            if (painted) clipPath(outside) { drawImage(plane.image, Offset(offset.x.toFloat(), offset.y.toFloat())) }
+        }
+        painted
+    }
+}
+
 private val cyan = intArrayOf(0xf2ffff,0x91faff,0x52d5fd,0x4ae9d9)
 private val gold = intArrayOf(0xfffeed,0xffdf97,0x89f6f4,0x72caff)
 
@@ -605,8 +650,10 @@ private fun DrawScope.drawR4TwoLoopPerimeter(
         drawPath(path,color.copy(alpha = opacity), style = Stroke(width=width*dp,cap=StrokeCap.Round,join=StrokeJoin.Round))
     }
     val line = FishScanGeometryPaths.partialOf(measure,length,0f,trace.coverage)
+    if (line.isEmpty) return false
     stroke(line,4.2f,Color(0xff07536d),trace.base)
     stroke(line,2.4f,Color(0xffeaffff),trace.core)
+    var tip = false
     trace.forTail { from,to,z,band ->
         val path = FishScanGeometryPaths.partialOf(measure,length,from,to)
         val t = .3f+.7f*z
@@ -618,8 +665,9 @@ private fun DrawScope.drawR4TwoLoopPerimeter(
         stroke(path,t*trace.mix(8f,11f),col,a*trace.mix(.24f,.34f))
         stroke(path,t*trace.mix(4f,6f),col,a*trace.mix(.62f,.86f))
         stroke(path,t*2.4f,Color.White,a)
+        if (z == 1f && !path.isEmpty) tip = true
     }
-    return true
+    return tip
 }
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t

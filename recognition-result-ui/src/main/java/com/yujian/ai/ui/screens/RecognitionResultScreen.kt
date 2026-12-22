@@ -326,6 +326,10 @@ fun RecognitionResultScreen(
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
             attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L) else null
     }
+    LaunchedEffect(attempt, owned) {
+        if (owned != null) Log.i("FishScan", "V3_RESULT_HANDOFF_CLAIMED sourceEnd=${owned.handedOffAtMs} " +
+            "master=${owned.master != null} scene=${owned.sceneId}")
+    }
     val draftKey = attempt?.recognitionAttemptId ?: image?.imageId
     var selectedKey by rememberSaveable(draftKey, prediction, uiState) {
         mutableStateOf(if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesKey else "")
@@ -889,7 +893,7 @@ fun RecognitionResultScreen(
             val committed = resultSnapshot.committedPayload
             Box(Modifier.fillMaxSize().drawWithContent {
                 drawContent()
-                if (active && committed != null && heroSnapshot?.renderReady == true &&
+                if (active && committed != null && resultGeometryReady && heroSnapshot?.renderReady == true &&
                     resultSnapshot.directResultFormDrawReceipt == null && submitted.compareAndSet(false,true)) {
                     val receipt = com.yujian.ai.ui.recognition.reveal.RecognitionDirectResultFormDrawReceipt(
                         identity=resultSceneIdentity, snapshotId=committed.snapshotId, snapshotContentHash=committed.contentHash,

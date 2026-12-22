@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.yujian.ai.ai.subject.FishSubjectContourGeometry
 import com.yujian.ai.ai.subject.FishSubjectContourSegment
+import com.yujian.ai.ai.subject.ImmutableMaskBytes
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -68,79 +69,78 @@ object FishScanRenderAssetFactory {
         maskPng: ByteArray?,
         contour: FishSubjectContourGeometry,
         roi: Rect,
+        canonicalMask: ImmutableMaskBytes,
         maxCacheDim: Int = 720,
         samplerPath: String? = null,
         samplerRotationDegrees: Int = 0,
+        diagnostic: (String) -> Unit = {},
     ): FishScanRenderAssets? {
-        if (photo.width < 2 || photo.height < 2) return null
+        fun reject(reason: String): FishScanRenderAssets? {
+            diagnostic("A2 first=$reason")
+            return null
+        }
+        if (photo.isRecycled || photo.width < 2 || photo.height < 2) return reject("PHOTO_SIZE")
         val startedNs = System.nanoTime()
         val photoW = photo.width
         val photoH = photo.height
-        val bounds = contourBounds(contour)
-        if (bounds.width <= 0f || bounds.height <= 0f) return null
+        if (roi != Rect(0f, 0f, 1f, 1f)) return reject("ROI")
+        if (!contour.isComplete()) return reject("CONTOUR_INCOMPLETE")
+        val hull = contourBounds(contour)
+        if (hull.width <= 0f || hull.height <= 0f) return reject("CONTOUR_AREA")
+        val bytes = maskPng ?: return reject("PNG_BYTES")
+        if (bytes.size < 24 || !bytes.copyOfRange(0, 8).contentEquals(
+                byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))) return reject("PNG_SIGNATURE")
+        val header = java.nio.ByteBuffer.wrap(bytes)
+        val w = contour.maskGridWidth
+        val h = contour.maskGridHeight
+        if (header.getInt(16) != w || header.getInt(20) != h) return reject("PNG_DIMENSIONS")
+        if (w.toLong() * h > 16_777_216L || canonicalMask.size != w * h) return reject("GRID_BUDGET")
+        val mask = try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            })
+        } catch (failure: IllegalArgumentException) {
+            return reject("PNG_INVALID")
+        } ?: return reject("PNG_DECODE")
 
-        val padPx = 4
-        val left = ((bounds.left - 0.004f) * photoW).toInt().coerceIn(0, photoW - 1)
-        val top = ((bounds.top - 0.004f) * photoH).toInt().coerceIn(0, photoH - 1)
-        val right = ((bounds.right + 0.004f) * photoW).toInt().coerceIn(left + 1, photoW)
-        val bottom = ((bounds.bottom + 0.004f) * photoH).toInt().coerceIn(top + 1, photoH)
-
-        if (roi != Rect(0f, 0f, 1f, 1f) || !contour.isComplete()) return null
-        val mask = maskPng?.let { bytes ->
-            if (bytes.size < 24 || !bytes.copyOfRange(0, 8).contentEquals(
-                    byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10))) return null
-            val header = java.nio.ByteBuffer.wrap(bytes)
-            if (header.getInt(16) != contour.maskGridWidth || header.getInt(20) != contour.maskGridHeight ||
-                contour.maskGridWidth.toLong() * contour.maskGridHeight > 16_777_216L) return null
-            runCatching {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inScaled = false
-                })
-            }.getOrNull()
-        } ?: return null
-        val pixels = IntArray(mask.width * mask.height)
-        mask.getPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
-        if (!mask.hasAlpha() || !MaskGuard.accepts(pixels, mask.width, mask.height, bounds)) {
-            mask.recycle()
-            return null
-        }
-
-        val cutW = right - left
-        val cutH = bottom - top
-        val cutout = Bitmap.createBitmap(cutW, cutH, Bitmap.Config.ARGB_8888)
-        var centroid = Offset(bounds.center.x, bounds.center.y)
-        var coverage = 0f
+        val shape: MaskForeground
+        val cutout: Bitmap
+        val crop: android.graphics.Rect
+        val grains: List<FishGrain>
         try {
-            val canvas = Canvas(cutout)
-            canvas.drawBitmap(
-                photo,
-                android.graphics.Rect(left, top, right, bottom),
-                android.graphics.Rect(0, 0, cutW, cutH),
-                Paint(Paint.FILTER_BITMAP_FLAG),
-            )
-            run {
-                val sx = mask.width.toFloat() / photoW
-                val sy = mask.height.toFloat() / photoH
-                val maskRect = android.graphics.Rect(
-                    (left * sx).toInt().coerceIn(0, mask.width - 1),
-                    (top * sy).toInt().coerceIn(0, mask.height - 1),
-                    (right * sx).toInt().coerceIn(1, mask.width),
-                    (bottom * sy).toInt().coerceIn(1, mask.height),
-                )
-                val dstIn = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                }
-                canvas.drawBitmap(mask, maskRect, android.graphics.Rect(0, 0, cutW, cutH), dstIn)
-                val cutPixels = IntArray(cutW * cutH)
-                cutout.getPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
-                if (!RealmMaster.enabled) despillMaskBorderPixels(cutPixels, cutW, cutH)
-                cutout.setPixels(cutPixels, 0, cutW, 0, 0, cutW, cutH)
+            if (mask.width != w || mask.height != h || !mask.hasAlpha()) return reject("DECODED_FORMAT")
+            diagnostic("A2 decoded=${w}x$h config=${mask.config} hasAlpha=true")
+            val pixels = IntArray(w * h)
+            shape = try {
+                mask.getPixels(pixels, 0, w, 0, 0, w, h)
+                MaskGuard.verify(pixels, w, h, canonicalMask, contour, diagnostic) ?: return null
+            } finally {
+                pixels.fill(0)
             }
-            run {
-                val m = measureMask(mask, bounds, photoW, photoH)
-                centroid = m.first
-                coverage = m.second
+            val box = shape.crop(photoW, photoH)
+            crop = android.graphics.Rect(box.x1, box.y1, box.x2, box.y2)
+            cutout = Bitmap.createBitmap(box.width, box.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(cutout)
+            val filter = Paint(Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(photo, crop, android.graphics.Rect(0, 0, box.width, box.height), filter)
+            // Keep the full-grid -> upright transform. Rounding a cropped source mask a second
+            // time stretches it and can shift the silhouette relative to the original photo.
+            filter.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            canvas.drawBitmap(mask, null, android.graphics.RectF(
+                -box.x1.toFloat(), -box.y1.toFloat(), (photoW - box.x1).toFloat(), (photoH - box.y1).toFloat(),
+            ), filter)
+            if (!RealmMaster.enabled) {
+                val cutPixels = IntArray(box.width * box.height)
+                cutout.getPixels(cutPixels, 0, box.width, 0, 0, box.width, box.height)
+                despillMaskBorderPixels(cutPixels, box.width, box.height)
+                cutout.setPixels(cutPixels, 0, box.width, 0, 0, box.width, box.height)
+            }
+            val sampler = resolveSampler(photo, samplerPath, samplerRotationDegrees)
+            grains = try {
+                safeGrains(sampler, mask, contour)
+            } finally {
+                sampler.close()
             }
         } finally {
             mask.recycle()
@@ -148,25 +148,22 @@ object FishScanRenderAssetFactory {
 
         val soft = downscale(photo, maxCacheDim)
         val flat = downscale(photo, maxCacheDim / 6)
-        val sampler = resolveSampler(photo, samplerPath, samplerRotationDegrees)
-        val grains = safeGrains(sampler, maskPng, contour)
-        sampler.close()
         val elapsed = (System.nanoTime() - startedNs) / 1_000_000L
         return FishScanRenderAssets(
             photoWidth = photoW,
             photoHeight = photoH,
             fishCutout = cutout.asImageBitmap(),
-            cutoutSrcPx = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()),
+            cutoutSrcPx = Rect(crop.left.toFloat(), crop.top.toFloat(), crop.right.toFloat(), crop.bottom.toFloat()),
             softBackground = soft.asImageBitmap(),
             flatBackground = flat.asImageBitmap(),
             contour = contour,
             roi = roi,
-            fishBounds = bounds,
-            centroid = centroid,
+            fishBounds = shape.bounds,
+            centroid = shape.centroid,
             grains = grains,
-            maskCoverage = coverage,
+            maskCoverage = shape.coverage,
             prepareMs = elapsed,
-            edgeCut = MaskGuard.cutAcrossEdge(pixels,contour.maskGridWidth,contour.maskGridHeight,bounds),
+            edgeCut = shape.edgeCut,
         )
     }
 
@@ -198,47 +195,6 @@ object FishScanRenderAssetFactory {
         return Rect(l, t, r, b)
     }
 
-    /** Alpha-weighted centroid of the real mask, plus foreground coverage. */
-    private fun measureMask(
-        mask: Bitmap,
-        bounds: Rect,
-        photoW: Int,
-        photoH: Int,
-    ): Pair<Offset, Float> {
-        val x0 = (bounds.left * mask.width).toInt().coerceIn(0, mask.width - 1)
-        val x1 = (bounds.right * mask.width).toInt().coerceIn(x0 + 1, mask.width)
-        val y0 = (bounds.top * mask.height).toInt().coerceIn(0, mask.height - 1)
-        val y1 = (bounds.bottom * mask.height).toInt().coerceIn(y0 + 1, mask.height)
-        val step = max(2, min((x1 - x0), (y1 - y0)) / 160)
-        var sumW = 0L
-        var sumX = 0L
-        var sumY = 0L
-        var foreground = 0L
-        var sampled = 0L
-        var y = y0
-        while (y < y1) {
-            var x = x0
-            while (x < x1) {
-                val pixel = runCatching { mask.getPixel(x, y) }.getOrDefault(0)
-                val alpha = (pixel ushr 24) and 0xFF
-                if (alpha > 8) {
-                    sumW += alpha.toLong()
-                    sumX += alpha.toLong() * x
-                    sumY += alpha.toLong() * y
-                    foreground += 1
-                }
-                sampled += 1
-                x += step
-            }
-            y += step
-        }
-        if (sumW == 0L) return Offset(bounds.center.x, bounds.center.y) to 0f
-        val cx = (sumX.toDouble() / sumW / mask.width).toFloat()
-        val cy = (sumY.toDouble() / sumW / mask.height).toFloat()
-        val coverage = if (sampled == 0L) 0f else foreground.toFloat() / sampled.toFloat()
-        return Offset(cx, cy) to coverage
-    }
-
     /**
      * Grains live outside the real mask (0–12dp), coloured by the neighbouring photo pixel and
      * distributed by local contrast. Directions are verified against the real mask alpha so dents
@@ -250,18 +206,9 @@ object FishScanRenderAssetFactory {
      */
     private fun safeGrains(
         sampler: PhotoSampler,
-        maskPng: ByteArray?,
+        mask: Bitmap,
         contour: FishSubjectContourGeometry,
     ): List<FishGrain> {
-        val mask = maskPng?.let { bytes ->
-            runCatching {
-                val options = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inScaled = false
-                }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            }.getOrNull()
-        }
         val random = java.util.Random(contour.contourContentSha256.hashCode().toLong())
         val totalLength = approximateLength(contour)
         val count = (totalLength * 900f).toInt().coerceIn(240, 520)
@@ -273,101 +220,95 @@ object FishScanRenderAssetFactory {
         val strict = ArrayList<FishGrain>(count)
         val relaxed = ArrayList<FishGrain>(count)
         val unverified = ArrayList<FishGrain>(96)
-        try {
-            for (segment in contour.segments) {
-                for (i in 0 until samplesPerSegment) {
-                    val p = (i + 0.5f) / samplesPerSegment.toFloat()
-                    val pos = cubic(segment, p)
-                    val tangent = cubicTangent(segment, p)
-                    val len = sqrt(tangent.first * tangent.first + tangent.second * tangent.second)
-                    if (len < 1e-5f) continue
-                    var nx = -tangent.second / len
-                    var ny = tangent.first / len
-                    samples += 1
+        for (segment in contour.segments) {
+            for (i in 0 until samplesPerSegment) {
+                val p = (i + 0.5f) / samplesPerSegment.toFloat()
+                val pos = cubic(segment, p)
+                val tangent = cubicTangent(segment, p)
+                val len = sqrt(tangent.first * tangent.first + tangent.second * tangent.second)
+                if (len < 1e-5f) continue
+                var nx = -tangent.second / len
+                var ny = tangent.first / len
+                samples += 1
 
-                    // Verify the outward direction against the real mask alpha, then snap the
-                    // sample onto the real alpha edge: the geometry contour can sit a few pixels
-                    // inside or outside the mask, so a fixed ±3px probe alone rejects everything.
-                    var ex = pos.first
-                    var ey = pos.second
-                    if (mask != null) {
-                        val inside = maskAlpha(mask, pos.first - nx * 0.004f, pos.second - ny * 0.004f)
-                        val outside = maskAlpha(mask, pos.first + nx * 0.004f, pos.second + ny * 0.004f)
-                        if (outside > inside + 24) {
-                            nx = -nx
-                            ny = -ny
-                        }
-                        var distance = 0f
-                        var edgeFound = false
-                        while (distance <= 0.024f) {
-                            val ax = pos.first + nx * distance
-                            val ay = pos.second + ny * distance
-                            if (maskAlpha(mask, ax, ay) <= 32) {
-                                ex = ax
-                                ey = ay
-                                edgeFound = true
-                                break
-                            }
-                            distance += 0.004f
-                        }
-                        val innerAlpha = if (edgeFound) {
-                            maskAlpha(mask, ex - nx * 0.006f, ey - ny * 0.006f)
-                        } else {
-                            maskAlpha(mask, pos.first - nx * 0.008f, pos.second - ny * 0.008f)
-                        }
-                        if (innerAlpha < 48) {
-                            alphaRejected += 1
-                            if (unverified.size < 96) {
-                                unverified += FishGrain(
-                                    x = pos.first,
-                                    y = pos.second,
-                                    nx = nx,
-                                    ny = ny,
-        distanceDp = 4f + random.nextFloat() * 8f,
-                                    diameterDp = 1.0f + random.nextFloat() * 1.2f,
-                                    colorArgb = 0xFFE3E3E3.toInt(),
-                                    weight = 0.20f,
-                                    phase = random.nextFloat(),
-                                )
-                            }
-                            continue
-                        }
-                    }
-
-                    val near = sampler.luma(ex + nx * 0.004f, ey + ny * 0.004f)
-                    val far = sampler.luma(ex + nx * 0.014f, ey + ny * 0.014f)
-                    if (near == null || far == null) {
-                        readFailed += 1
-                        continue
-                    }
-                    val contrast = abs(far - near)
-                    val baseColor = sampler.argb(ex + nx * 0.003f, ey + ny * 0.003f)
-                    val tinted = when {
-                        baseColor == null -> 0xFFE3E3E3.toInt()
-                        near > 140f -> lighten(baseColor, 0.14f)
-                        else -> darken(baseColor, 0.10f)
-                    }
-                    val grain = FishGrain(
-                        x = ex,
-                        y = ey,
-                        nx = nx,
-                        ny = ny,
-                        distanceDp = 4f + random.nextFloat() * 10f,
-                        diameterDp = 1.4f + random.nextFloat() * 1.4f,
-                        colorArgb = tinted,
-                        weight = (contrast / 90f).coerceIn(0.15f, 1f),
-                        phase = random.nextFloat(),
-                    )
-                    relaxed += grain
-                    if (contrast < 14f) {
-                        flatRejected += 1
-                        continue
-                    }
-                    strict += grain
+                // Verify the outward direction against the real mask alpha, then snap the
+                // sample onto the real alpha edge: the geometry contour can sit a few pixels
+                // inside or outside the mask, so a fixed ±3px probe alone rejects everything.
+                var ex = pos.first
+                var ey = pos.second
+                val inside = maskAlpha(mask, pos.first - nx * 0.004f, pos.second - ny * 0.004f)
+                val outside = maskAlpha(mask, pos.first + nx * 0.004f, pos.second + ny * 0.004f)
+                if (outside > inside + 24) {
+                    nx = -nx
+                    ny = -ny
                 }
+                var distance = 0f
+                var edgeFound = false
+                while (distance <= 0.024f) {
+                    val ax = pos.first + nx * distance
+                    val ay = pos.second + ny * distance
+                    if (maskAlpha(mask, ax, ay) <= 32) {
+                        ex = ax
+                        ey = ay
+                        edgeFound = true
+                        break
+                    }
+                    distance += 0.004f
+                }
+                val innerAlpha = if (edgeFound) {
+                    maskAlpha(mask, ex - nx * 0.006f, ey - ny * 0.006f)
+                } else {
+                    maskAlpha(mask, pos.first - nx * 0.008f, pos.second - ny * 0.008f)
+                }
+                if (innerAlpha < 48) {
+                    alphaRejected += 1
+                    if (unverified.size < 96) {
+                        unverified += FishGrain(
+                            x = pos.first,
+                            y = pos.second,
+                            nx = nx,
+                            ny = ny,
+                            distanceDp = 4f + random.nextFloat() * 8f,
+                            diameterDp = 1.0f + random.nextFloat() * 1.2f,
+                            colorArgb = 0xFFE3E3E3.toInt(),
+                            weight = 0.20f,
+                            phase = random.nextFloat(),
+                        )
+                    }
+                    continue
+                }
+
+                val near = sampler.luma(ex + nx * 0.004f, ey + ny * 0.004f)
+                val far = sampler.luma(ex + nx * 0.014f, ey + ny * 0.014f)
+                if (near == null || far == null) {
+                    readFailed += 1
+                    continue
+                }
+                val contrast = abs(far - near)
+                val baseColor = sampler.argb(ex + nx * 0.003f, ey + ny * 0.003f)
+                val tinted = when {
+                    baseColor == null -> 0xFFE3E3E3.toInt()
+                    near > 140f -> lighten(baseColor, 0.14f)
+                    else -> darken(baseColor, 0.10f)
+                }
+                val grain = FishGrain(
+                    x = ex,
+                    y = ey,
+                    nx = nx,
+                    ny = ny,
+                    distanceDp = 4f + random.nextFloat() * 10f,
+                    diameterDp = 1.4f + random.nextFloat() * 1.4f,
+                    colorArgb = tinted,
+                    weight = (contrast / 90f).coerceIn(0.15f, 1f),
+                    phase = random.nextFloat(),
+                )
+                relaxed += grain
+                if (contrast < 14f) {
+                    flatRejected += 1
+                    continue
+                }
+                strict += grain
             }
-        } finally {
-            mask?.recycle()
         }
         // Strict grains carry real edge contrast; relaxed ones are still real photo colors next to
         // the mask edge, so they are merged in to keep the dissolve cloud dense enough to read.
@@ -390,7 +331,7 @@ object FishScanRenderAssetFactory {
             "V3_GRAIN_PROBE sampler=${sampler.source} samples=$samples alphaRejected=$alphaRejected " +
                 "flatRejected=$flatRejected readFailed=$readFailed strict=${strict.size} " +
                 "relaxed=${relaxed.size} unverified=${unverified.size} chosen=${chosen.size} " +
-                "mask=${mask != null}",
+                "mask=true",
         )
         return chosen
     }

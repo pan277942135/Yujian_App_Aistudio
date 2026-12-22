@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
@@ -37,7 +38,7 @@ fun ResultHeroABFace(
     Canvas(modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)
         .onGloballyPositioned {
             state.bounds = it.boundsInRoot()
-            onBounds(it.boundsInRoot())
+            onBounds(it.boundsInWindow())
         }.graphicsLayer { scaleX = max(.002f, abs(cos(PI*state.turn.value)).toFloat()) }
         .border(1.dp, Color.White.copy(.7f), RoundedCornerShape(8.5f))
         .clickable(enabled=enabled && handoff?.realm != null, onClickLabel="翻转鱼获照片",onClick=flip)

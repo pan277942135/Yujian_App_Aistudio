@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the isolated library instrumentation reads the installed APK's public assets. -->
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+    <queries>
+        <package android:name="com.yujian.ai.uiv2" />
+    </queries>
+</manifest>
