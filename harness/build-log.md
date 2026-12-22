@@ -1087,3 +1087,7 @@ Source `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`, control plane `9bc0648fe294b2
 ## 2026-12-22T09:57:59+00:00 · YUJIAN_V24_R8
 
 Source `49ccd7ab9a913286cdec04135d6fa7e33606fbd1`, control plane `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`. R8 with P0-F01–06 and updated R8-25. JVM 897 passed, zero failures, errors or skipped. Debug lint 0 errors, 69 warnings. Debug and four AndroidTest APK assemblies, release Kotlin, packaged assets, model, tensor binding and launcher checks passed. Main admission, 34 control regressions, 15 APK contract checks and static gates passed on the verified input. API 36 NOT_RUN_INFRA_UNAVAILABLE. Huawei, GPU and actual timing DEVICE_PENDING. Track final Main workflows independently.
+
+## 2026-12-22T10:13:00+00:00 · YUJIAN_V24_R8
+
+Source `8aa09fd2c72c04b02432bca9bf7106dfd5a43908`, control plane `9bc0648fe294b23a5ffb11a7452d9ba3c17b4d70`. R8 rounds 01-04 and P0-F01-06. Production unchanged since 49ccd7ab9a913286cdec04135d6fa7e33606fbd1. Main 0b4a3bd CI exposed a timezone-dependent test and missing historical design fixtures and scripts. Verified Shanghai and UTC day and year boundaries, 1069 local JVM tests, lint 0 errors / 69 warnings, Debug, AndroidTest x4, Release Kotlin, model and resource packaging. Normal Home 62 checks, W1 16 tests and three page contracts passed. Remote rerun pending. Huawei and all visual acceptance DEVICE_PENDING.
