@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
-  "checkpoint_updated_at": "2026-12-23T15:24:44+00:00",
-  "next_action": "R20.5 V7. Continue FULL_01_CONT_R205, resolve remaining photo-edge, motion, contrast and performance gaps. Independently verify before delivery.",
+  "source_sha": "ca10660c994de7922f8f6aeff66a3f7955abd330",
+  "checkpoint_updated_at": "2026-12-23T15:56:52+00:00",
+  "next_action": "V7 home 80 percent retention. Verify real portrait photos, saved landing, return stability, mask readiness and Huawei. Continue open FULL_01_CONT_R205 and M6.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
+    "exact_head": "ca10660c994de7922f8f6aeff66a3f7955abd330",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3900,6 +3900,19 @@
           0
         ],
         "visual": "In progress. D3 rejection preserved on PID 1905. Recheck same process sequences. Independent visual review, sparse frames and photo seams remain open.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "home_retention_80": {
+        "source_sha": "ca10660c994de7922f8f6aeff66a3f7955abd330",
+        "previous_source_sha": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
+        "scope": "V7 home only. Prefer full coverage using the verified rasterized silhouette or trusted box. Retain at least 80 percent on the clipping axis. The legacy overlay, original image and recognition pipeline keep their existing behavior. Reference pan277942135/Yujian_Visual_QA 4bf06fe0ddc322e48b2fd237d6ac360eebd868ac plus user amendment.",
+        "tests": [
+          1120,
+          0,
+          0,
+          0
+        ],
+        "visual": "Pending. Controlled mapping and slot tests are not real-photo visual sign-off. Preserve prior failures and unfinished cases.",
         "huawei": "DEVICE_PENDING"
       }
     }
