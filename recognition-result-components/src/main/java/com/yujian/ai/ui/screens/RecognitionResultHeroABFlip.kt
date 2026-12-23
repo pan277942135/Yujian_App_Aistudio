@@ -39,10 +39,11 @@ fun ResultHeroABFace(
         .onGloballyPositioned {
             state.bounds = it.boundsInRoot()
             onBounds(it.boundsInWindow())
-        }.graphicsLayer { scaleX = max(.002f, abs(cos(PI*state.turn.value)).toFloat()) }
+        }
         .border(1.dp, Color.White.copy(.7f), RoundedCornerShape(8.5f))
         .clickable(enabled=enabled && handoff?.realm != null, onClickLabel="翻转鱼获照片",onClick=flip)
-        .testTag("recognition-result-hero")) {
+        .testTag("recognition-result-hero")
+        .graphicsLayer { scaleX = max(.002f, abs(cos(PI*state.turn.value)).toFloat()) }) {
         fun centered(bitmap: ImageBitmap, scale: Float, cy: Float = .5f, opacity: Float = 1f) {
             val w = (bitmap.width*scale).roundToInt().coerceAtLeast(1)
             val h = (bitmap.height*scale).roundToInt().coerceAtLeast(1)

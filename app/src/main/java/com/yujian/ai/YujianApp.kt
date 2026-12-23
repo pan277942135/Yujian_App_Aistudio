@@ -59,6 +59,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
@@ -1737,6 +1738,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             // Empty vs Normal from the active local/remote fish archive.
             val frozenLayer = rememberGraphicsLayer()
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
+            // Keep the water plate below both destinations during a camera or save handoff.
+            if (CaptureNavigationTransition.active.value || activeFlight != null) {
+                com.yujian.ai.ui.screens.CaptureFrostedBackground()
+            }
             androidx.compose.runtime.CompositionLocalProvider(LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             NavHost(nav, startDestination = "home", modifier = Modifier.freezeDeparture(activeFlight, frozenLayer)) {
                 composable("login") {
@@ -3154,7 +3159,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             if (activeFlight != null) SavedPhotoOverlay(activeFlight, frozenLayer)
             if (collectionNotice != null && currentRoute == "home") {
                 androidx.compose.material3.Text("已收藏这条鱼获",color=Color.White,
-                    modifier=Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom=65.dp)
+                    modifier=Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            val anchor = CaptureNavigationTransition.homeCenter
+                            if (anchor.isSpecified && anchor.y.isFinite()) {
+                                val screen = androidx.compose.ui.platform.LocalView.current.height.toDp()
+                                (screen - anchor.y.toDp() + (CaptureNavigationTransition.homeDiameterDp/2 + 8).dp)
+                                    .coerceAtLeast(126.dp)
+                            } else 156.dp
+                        })
                         .background(Color(0xDA064950),androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                         .padding(horizontal=21.dp,vertical=11.dp))
             }

@@ -172,6 +172,8 @@ fun FishRecordHeroCard(
         Animatable(if (showBside && layeredFlipReady) FishFilmMotion.FLIP_LOCAL_MS else 0f)
     }
     LaunchedEffect(showBside, layeredFlipReady, reduceMotion,restoring) {
+        if (canFlip) android.util.Log.d("FishFilm", "layered=$layeredFlipReady master=${master != null} " +
+            "back=$showBside restoring=$restoring reduce=$reduceMotion")
         if (!layeredFlipReady) return@LaunchedEffect
         val target = if (showBside) FishFilmMotion.FLIP_LOCAL_MS else 0f
         val delta = abs(target - localT.value)
@@ -243,80 +245,88 @@ fun FishRecordHeroCard(
                 .clickable(enabled=canFlip,onClick=onFlip),
         ) {
             if (layeredFlipReady && pose != null && (master != null || verifiedRec != null) && cleanRealmBitmap != null && cutoutBitmap != null) {
-                // Layer 0 (Bottom): calm locked clean water realm (never rotates or mirrors).
-                if (pose.localT > 0.5f) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
-                            .testTag("detail_realm_backdrop"),
-                    ) {
-                        if (master != null) {
-                            val plan = master.spec.card(size.width,size.height,cornerPx)
-                            master.backdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
-                            return@Canvas
-                        }
-                        val cw = cleanRealmBitmap.width.toFloat()
-                        val ch = cleanRealmBitmap.height.toFloat()
-                        val (srcOffset, srcSize) = if (cleanRealmCrop != null &&
-                            cleanRealmCrop.width > 0.01f && cleanRealmCrop.height > 0.01f
-                        ) {
-                            val resolved = SharedShutterAnchor.resolveCropPixels(
-                                left = cleanRealmCrop.left,
-                                top = cleanRealmCrop.top,
-                                right = cleanRealmCrop.right,
-                                bottom = cleanRealmCrop.bottom,
-                                bitmapWidth = cleanRealmBitmap.width,
-                                bitmapHeight = cleanRealmBitmap.height,
-                            )
-                            val sx = resolved.left.roundToInt().coerceIn(0, (cleanRealmBitmap.width - 1).coerceAtLeast(0))
-                            val sy = resolved.top.roundToInt().coerceIn(0, (cleanRealmBitmap.height - 1).coerceAtLeast(0))
-                            val sw = resolved.width.roundToInt().coerceIn(1, (cleanRealmBitmap.width - sx).coerceAtLeast(1))
-                            val sh = resolved.height.roundToInt().coerceIn(1, (cleanRealmBitmap.height - sy).coerceAtLeast(1))
-                            IntOffset(sx, sy) to IntSize(sw, sh)
-                        } else {
-                            // Aspect-preserving cover crop centered slightly high to preserve upper light.
-                            val targetAspect = size.width / size.height.coerceAtLeast(1f)
-                            val srcAspect = cw / ch.coerceAtLeast(1f)
-                            val (sw, sh) = if (srcAspect > targetAspect) {
-                                (ch * targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.width) to cleanRealmBitmap.height
-                            } else {
-                                cleanRealmBitmap.width to (cw / targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.height)
-                            }
-                            val sx = ((cleanRealmBitmap.width - sw) * 0.5f).roundToInt().coerceAtLeast(0)
-                            val sy = ((cleanRealmBitmap.height - sh) * 0.35f).roundToInt().coerceAtLeast(0)
-                            IntOffset(sx, sy) to IntSize(sw, sh)
-                        }
-                        drawImage(
-                            image = cleanRealmBitmap,
-                            srcOffset = srcOffset,
-                            srcSize = srcSize,
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-                        )
+                fun androidx.compose.ui.graphics.drawscope.DrawScope.paintWater() {
+                    if (master != null) {
+                        val plan = master.spec.card(size.width,size.height,cornerPx)
+                        master.backdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
+                        return
                     }
+                    val cw = cleanRealmBitmap.width.toFloat()
+                    val ch = cleanRealmBitmap.height.toFloat()
+                    val (srcOffset, srcSize) = if (cleanRealmCrop != null &&
+                        cleanRealmCrop.width > 0.01f && cleanRealmCrop.height > 0.01f
+                    ) {
+                        val resolved = SharedShutterAnchor.resolveCropPixels(
+                            left = cleanRealmCrop.left,
+                            top = cleanRealmCrop.top,
+                            right = cleanRealmCrop.right,
+                            bottom = cleanRealmCrop.bottom,
+                            bitmapWidth = cleanRealmBitmap.width,
+                            bitmapHeight = cleanRealmBitmap.height,
+                        )
+                        val sx = resolved.left.roundToInt().coerceIn(0, (cleanRealmBitmap.width - 1).coerceAtLeast(0))
+                        val sy = resolved.top.roundToInt().coerceIn(0, (cleanRealmBitmap.height - 1).coerceAtLeast(0))
+                        val sw = resolved.width.roundToInt().coerceIn(1, (cleanRealmBitmap.width - sx).coerceAtLeast(1))
+                        val sh = resolved.height.roundToInt().coerceIn(1, (cleanRealmBitmap.height - sy).coerceAtLeast(1))
+                        IntOffset(sx, sy) to IntSize(sw, sh)
+                    } else {
+                        // Aspect-preserving cover crop centered slightly high to preserve upper light.
+                        val targetAspect = size.width / size.height.coerceAtLeast(1f)
+                        val srcAspect = cw / ch.coerceAtLeast(1f)
+                        val (sw, sh) = if (srcAspect > targetAspect) {
+                            (ch * targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.width) to cleanRealmBitmap.height
+                        } else {
+                            cleanRealmBitmap.width to (cw / targetAspect).roundToInt().coerceIn(1, cleanRealmBitmap.height)
+                        }
+                        val sx = ((cleanRealmBitmap.width - sw) * 0.5f).roundToInt().coerceAtLeast(0)
+                        val sy = ((cleanRealmBitmap.height - sh) * 0.35f).roundToInt().coerceAtLeast(0)
+                        IntOffset(sx, sy) to IntSize(sw, sh)
+                    }
+                    drawImage(
+                        image = cleanRealmBitmap,
+                        srcOffset = srcOffset,
+                        srcSize = srcSize,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                    )
+                }
+                if (pose.localT > 0.5f) {
+                    Canvas(Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = if (suppressPhoto) 0f else 1f }
+                        .testTag("detail_realm_backdrop")) { paintWater() }
                 }
 
-                // Layer 1 (Middle): rotating A-room photo wing fading smoothly over [108, 247].
-                // Punches out the exact fish cutout silhouette while Layer 2/3 lifts so zero double fish appear.
-                if (pose.oldRoomAlpha > 0.005f) {
+                // The photograph dissolves inside the turning wing. Keep its water face
+                // visible beyond the side-on instant while the real fish stays upright.
+                if (pose.localT < FishFilmMotion.FLIP_LOCAL_MS) {
                     val punchOutFish = pose.localT > 2f
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = (if (suppressPhoto) 0f else 1f) * pose.oldRoomAlpha
+                                alpha = if (suppressPhoto) 0f else 1f
+                                shape = RoundedCornerShape(heroCornerDp * (1f + .409f * pose.seam))
+                                clip = true
                                 rotationY = pose.wingAngleYDeg
                                 rotationZ = pose.wingAngleZDeg
                                 scaleX = pose.wingScale
                                 scaleY = pose.wingScale
                                 translationX = pose.wingShiftUnit * density.density
                                 cameraDistance = 720f * density.density
-                                compositingStrategy = if (punchOutFish) {
-                                    CompositingStrategy.Offscreen
-                                } else {
-                                    CompositingStrategy.Auto
+                            }
+                            .drawWithContent {
+                                if (pose.localT > 0.5f) paintWater()
+                                drawContent()
+                                if (pose.seam > 0f) {
+                                    drawRect(Color.White, alpha = .16f * pose.seam)
+                                    drawRoundRect(Color.White, alpha = .90f * pose.seam,
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx*(1f+.409f*pose.seam)),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                                 }
+                            }
+                            .graphicsLayer {
+                                alpha = pose.oldRoomAlpha
+                                compositingStrategy = CompositingStrategy.Offscreen
                             }
                             .drawWithContent {
                                 drawContent()

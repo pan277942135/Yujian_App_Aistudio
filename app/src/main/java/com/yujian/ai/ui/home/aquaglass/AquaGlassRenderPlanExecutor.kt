@@ -159,27 +159,44 @@ internal fun drawPlannedPhoto(
     dstLeft: Float, dstTop: Float, dstW: Float, dstH: Float, density: Float, extend: Boolean,
 ): AquaGlassPlanDrawResult {
     if (extend) {
-        // Replace cover-scaled blurred photo duplication (which created blurry ghost fins in side
-        // bands) with a clean, luminous frosted-aqua glass wash subtly harmonized to the photo edges.
-        val (topFrost, bottomFrost) = samplePerimeterFrostColors(bitmap, src)
-        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            isDither = true
-            shader = android.graphics.LinearGradient(
-                viewport.left,
-                viewport.top,
-                viewport.left,
-                viewport.top + viewport.height,
-                intArrayOf(topFrost, 0xFFE4F8F7.toInt(), bottomFrost),
-                floatArrayOf(0f, 0.52f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
+        // Each gap follows its own adjacent source edge. Never reflect the subject into a band.
+        val band = Paint(Paint.DITHER_FLAG)
+        val right = dstLeft + dstW
+        val bottom = dstTop + dstH
+        fun fill(vertical: Boolean, far: Boolean, l: Float, t: Float, r: Float, b: Float) {
+            val colors = samplePerimeterFrostColors(bitmap, src, vertical, far)
+            val clamp = android.graphics.Shader.TileMode.CLAMP
+            fun along(samples: IntArray) = android.graphics.LinearGradient(
+                dstLeft, dstTop, if (vertical) dstLeft else right, if (vertical) bottom else dstTop,
+                samples, null, clamp,
             )
+            // Retain detail near the join, then diffuse along the edge toward the outer glass.
+            val near = if (vertical) (if (far) l else r) else (if (far) t else b)
+            val outer = if (vertical) (if (far) r else l) else (if (far) b else t)
+            val fade = android.graphics.LinearGradient(
+                if (vertical) near else 0f, if (vertical) 0f else near,
+                if (vertical) outer else 0f, if (vertical) 0f else outer,
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK, clamp,
+            )
+            val diffuse = android.graphics.ComposeShader(
+                along(colors.diffuse), fade, android.graphics.PorterDuff.Mode.DST_IN,
+            )
+            band.shader = android.graphics.ComposeShader(
+                along(colors.near), diffuse, android.graphics.PorterDuff.Mode.SRC_OVER,
+            )
+            canvas.drawRect(l, t, r, b, band)
         }
-        canvas.save()
-        canvas.clipRect(viewport.left, viewport.top, viewport.left + viewport.width, viewport.top + viewport.height)
-        canvas.drawRect(
-            viewport.left, viewport.top, viewport.left + viewport.width, viewport.top + viewport.height, bandPaint,
-        )
-        canvas.restore()
+        val margin = 10f*density
+        val saved = canvas.save()
+        try {
+            canvas.clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom)
+            if (dstLeft > viewport.left) fill(true,false,viewport.left,viewport.top,dstLeft+margin,viewport.bottom)
+            if (right < viewport.right) fill(true,true,right-margin,viewport.top,viewport.right,viewport.bottom)
+            if (dstTop > viewport.top) fill(false,false,viewport.left,viewport.top,viewport.right,dstTop+margin)
+            if (bottom < viewport.bottom) fill(false,true,viewport.left,bottom-margin,viewport.right,viewport.bottom)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
     }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     var layer = -1
@@ -236,48 +253,55 @@ internal fun drawPlannedPhoto(
     }
 }
 
-private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect): Pair<Int, Int> {
-    val defaultTop = 0xFFF0FCFB.toInt()
-    val defaultBottom = 0xFFD4F1EF.toInt()
-    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return defaultTop to defaultBottom
+private class FrostRamp(val near: IntArray, val diffuse: IntArray = near)
+
+private class EdgeColors(val generation: Int, val crop: Rect) {
+    val bands = arrayOfNulls<FrostRamp>(4)
+}
+
+// Draw-thread cache. The values retain neither the photo nor an account/record key.
+private val edgeCache = java.util.WeakHashMap<Bitmap, EdgeColors>()
+
+@Synchronized
+private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Boolean, far: Boolean): FrostRamp {
     if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
-        return defaultTop to defaultBottom
+        return FrostRamp(intArrayOf(0xffdcf2f1.toInt(),0xffbadedc.toInt()))
     }
-    return runCatching {
-        val x0 = src.left.coerceIn(0, bitmap.width - 1)
-        val x1 = (src.right - 1).coerceIn(x0, bitmap.width - 1)
-        val y0 = src.top.coerceIn(0, bitmap.height - 1)
-        val y1 = (src.bottom - 1).coerceIn(y0, bitmap.height - 1)
-        var rSum = 0
-        var gSum = 0
-        var bSum = 0
-        var count = 0
-        val xs = intArrayOf(x0, x0 + (x1 - x0) / 3, x0 + (x1 - x0) * 2 / 3, x1)
-        val ys = intArrayOf(y0, y0 + (y1 - y0) / 2, y1)
-        for (px in xs) {
-            for (py in ys) {
-                val c = bitmap.getPixel(px, py)
-                rSum += (c shr 16) and 0xFF
-                gSum += (c shr 8) and 0xFF
-                bSum += c and 0xFF
-                count++
+    val cache = edgeCache[bitmap]?.takeIf { it.generation == bitmap.generationId && it.crop == src }
+        ?: EdgeColors(bitmap.generationId, Rect(src)).also { edgeCache[bitmap] = it }
+    val index = (if (vertical) 2 else 0) + (if (far) 1 else 0)
+    cache.bands[index]?.let { return it }
+    val length = if (vertical) src.height() else src.width()
+    val width = if (vertical) src.width() else src.height()
+    // Low-pass the perimeter only. No full bitmap readback or second scaled photograph.
+    val samples = IntArray(49) { i ->
+        var red = 0
+        var green = 0
+        var blue = 0
+        for (j in -4..4) {
+            val along = ((i*4+j)*length/192).coerceIn(0,length-1)
+            val inset = (kotlin.math.abs(j)*width/128).coerceAtMost(width-1)
+            val across = if (far) width-1-inset else inset
+            val color = if (vertical) bitmap.getPixel(src.left+across,src.top+along)
+                        else bitmap.getPixel(src.left+along,src.top+across)
+            red += android.graphics.Color.red(color)
+            green += android.graphics.Color.green(color)
+            blue += android.graphics.Color.blue(color)
+        }
+        android.graphics.Color.rgb(red/9, green/9, blue/9)
+    }
+    val diffuse = IntArray(samples.size) { i ->
+        fun channel(shift: Int): Int {
+            var sum = 0
+            for (j in -10..10) {
+                val color = samples[(i+j).coerceIn(samples.indices)]
+                sum += (color ushr shift and 255) * (11 - kotlin.math.abs(j))
             }
+            return sum / 121
         }
-        if (count == 0) return@runCatching defaultTop to defaultBottom
-        val avgR = rSum / count
-        val avgG = gSum / count
-        val avgB = bSum / count
-        fun blendWithFrost(base: Int, tintWeight: Float): Int {
-            val br = (base shr 16) and 0xFF
-            val bg = (base shr 8) and 0xFF
-            val bb = base and 0xFF
-            val r = (br * (1f - tintWeight) + avgR * tintWeight).roundToInt().coerceIn(205, 250)
-            val g = (bg * (1f - tintWeight) + avgG * tintWeight).roundToInt().coerceIn(230, 254)
-            val b = (bb * (1f - tintWeight) + avgB * tintWeight).roundToInt().coerceIn(230, 254)
-            return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-        }
-        blendWithFrost(defaultTop, 0.14f) to blendWithFrost(defaultBottom, 0.18f)
-    }.getOrDefault(defaultTop to defaultBottom)
+        android.graphics.Color.rgb(channel(16), channel(8), channel(0))
+    }
+    return FrostRamp(samples, diffuse).also { cache.bands[index] = it }
 }
 
 /**

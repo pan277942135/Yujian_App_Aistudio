@@ -70,8 +70,11 @@ class RealmMaster private constructor(
 
     fun subject(c:Canvas,p:RealmPlan,weight:Float) {
         val dst=p.map(spec.fish).android()
-        if(weight<=0f || weight>=1f) {
-            c.drawBitmap(if(weight>=1f) wet else raw,null,dst,pen())
+        // Once Paint quantizes either contribution to full opacity, avoid re-sampling
+        // through a saveLayer with a fractional origin. Use the exact endpoint transform.
+        val wetAlpha = (255 * weight).roundToInt().coerceIn(0, 255)
+        if (wetAlpha == 0 || wetAlpha == 255) {
+            c.drawBitmap(if (wetAlpha == 255) wet else raw,null,dst,pen())
             return
         }
         // ADD in an isolated transparent layer interpolates premultiplied RGB and alpha together.

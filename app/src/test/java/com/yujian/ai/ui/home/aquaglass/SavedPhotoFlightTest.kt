@@ -15,6 +15,15 @@ class SavedPhotoFlightTest {
         assertTrue(detail.accepts(detail,false))
     }
 
+    @Test fun departingAndArrivingLabelsNeverOverlap() {
+        for (ms in 0..320) {
+            val p = ms/320f
+            assertEquals(0f, SaveMotion.opacity(p)*SaveMotion.destinationOpacity(p), 0f)
+        }
+        assertEquals(0f, SaveMotion.destinationOpacity(0f), 0f)
+        assertEquals(1f, SaveMotion.destinationOpacity(1f), 0f)
+    }
+
     @Test fun flightInterpolatesInnerAndOuterGeometry() {
         val a = PhotoEndpoint.fit(Rect(28f,94f,392f,369f),.6f,24f)
         val b = PhotoEndpoint.fit(Rect(48f,218f,318f,546f),.6f,22f).copy(bottom=0f)

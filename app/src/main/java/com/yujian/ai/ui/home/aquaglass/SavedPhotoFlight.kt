@@ -75,7 +75,8 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 
 internal object SaveMotion {
     fun position(p:Float) = ((1-((420*(1-p)-40)/290).coerceIn(0f,1f))).pow(3)
-    fun opacity(p:Float) = FishFilmMotion.smoothstep(40f,150f,420*(1-p))
+    fun opacity(p:Float) = FishFilmMotion.smoothstep(205f,380f,420*(1-p))
+    fun destinationOpacity(p:Float) = 1f - FishFilmMotion.smoothstep(40f,205f,420*(1-p))
 }
 
 /** Geometry alone grants travel. Only a draw of the same photo in that exact slot grants arrival. */
@@ -208,13 +209,17 @@ class SavedPhotoFlight(
 
 val LocalSaveFlight = staticCompositionLocalOf<SavedPhotoFlight?> { null }
 
-fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer) = drawWithContent {
-    if (flight != null && !flight.departing) {
+fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): Modifier {
+    if (flight == null) return this
+    if (flight.departing) return graphicsLayer {
+        alpha = SaveMotion.destinationOpacity(flight.progress.value)
+    }
+    return drawWithContent {
         layer.alpha = 1f
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
         flight.sourceReady.complete(Unit)
-    } else drawContent()
+    }
 }
 
 @Composable
@@ -225,7 +230,7 @@ fun SavedPhotoOverlay(flight:SavedPhotoFlight, layer:GraphicsLayer) {
         val box = flight.source.box
         val alpha = SaveMotion.opacity(p)
         if (alpha > 0f) {
-            drawRect(Color(0xffe4f8f7),box.topLeft,box.size,alpha=alpha)
+            // Expose the shared water backdrop around the moving rounded photo.
             layer.alpha = alpha
             clipRect(box.left,box.top,box.right,box.bottom,ClipOp.Difference) { drawLayer(layer) }
         }

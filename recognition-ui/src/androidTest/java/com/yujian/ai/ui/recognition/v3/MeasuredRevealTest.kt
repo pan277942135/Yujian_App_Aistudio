@@ -226,6 +226,12 @@ class MeasuredRevealTest {
                         if (live || args.getString("times") == null) {
                             check(final.get() > 0 && pen.get() > 0 && receipt != null)
                         }
+                        if (!live && args.getString("blend") == "true") {
+                            val folder = requireNotNull(args.getString("capture"))
+                            checkSubjectBlend(requireNotNull(wave.master), File(test.noBackupFilesDir,"scan-frames/$folder")) { ms ->
+                                clock.frame(clock.sAtMs + ms).fishScale
+                            }
+                        }
                     } finally {
                         // Stop the continuous shutter clock before ActivityScenario waits for idle.
                         instrumentation.runOnMainSync { screenHost.finish() }
