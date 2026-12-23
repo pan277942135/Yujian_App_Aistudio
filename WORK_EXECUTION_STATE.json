@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041",
-  "checkpoint_updated_at": "2026-12-22T23:41:30+00:00",
-  "next_action": "Paused by user after the M4 blend regression. On explicit resumption read harness/reports/AISTUDIO_R2_4_PRODUCTION_CLOSURE_V2_0/rounds/R16_1_M4_Pause_Handoff.md before changing anything. Recover the privately backed up 22-file delta on the verified M3 source. Locate the 3320 ms max-channel difference of 7 against 6, then run the missing blend, clock, blind, configuration and real-entry checks. M5, FULL_01, RETEST and delivery are pending. Huawei CMS-AL20 DEVICE_PENDING.",
+  "source_sha": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
+  "checkpoint_updated_at": "2026-12-23T06:34:54+00:00",
+  "next_action": "Continue R16.1 V5 from M4 reveal development. Check Main CI, deep water, timing, independent blend and S65, then M5, FULL_01 and M6. Keep the historical M4 pause as evidence.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "249c60b97cb401c0bed61568eacc1c5246c3e041",
+    "exact_head": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3657,6 +3657,14 @@
         "development_check": "Device recordings cover gallery entry, cancellation, reselect, same-image retry and a CameraX shutter with a virtual sensor. The preview used the upright source pixels without advancing recognition. On the same emulator, first visible photo after picker callback improved from 4.90 to 1.99 seconds with tracing and from 4.30 to 1.91 without it in paired builds before the final permission adjustment. Model preparation still takes longer than the reveal. Visible water within 100 ms is unproven. The shared shutter stayed centered but missed the entrance timing target.",
         "tests": 939,
         "scope": "Targeted debug run on the same source changes before commit. Full acceptance and exact Main checks pending.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "M4_reveal_dev": {
+        "source_sha": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
+        "previous_source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041",
+        "tests": 1112,
+        "scope": "Local precommit Debug development build on matching changes. Independent R16.1 switch, sweep, ink edge and two bursts. Exact CI and visual acceptance pending.",
+        "development_check": "API36 A01 shallow first catch sealed 15/7 frames and reached Result. Video shows drops, gap and gold. Sparse frames do not verify timing. Historical blend_equivalence still open.",
         "huawei": "DEVICE_PENDING"
       }
     },
