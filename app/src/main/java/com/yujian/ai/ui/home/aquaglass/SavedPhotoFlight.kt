@@ -2,8 +2,6 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -80,6 +78,7 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
+    fun elapsedProgress(elapsed:Long) = (elapsed / 320f).coerceIn(0f,1f)
     fun position(p:Float) = ((1-((420*(1-p)-40)/290).coerceIn(0f,1f))).pow(3)
     fun opacity(p:Float) = FishFilmMotion.smoothstep(40f,150f,420*(1-p))
     fun destinationOpacity(p:Float) = 1f - opacity(p)
@@ -201,8 +200,15 @@ class SavedPhotoFlight(
         } else {
             // Destination composition / texture setup must not spend the photo's clock.
             if (departing) firstFlightDraw.await()
+            // A delayed first callback must not restart the flight. Sample the same
+            // monotonic clock as the draw receipts and retain the target handshake.
+            val started = android.os.SystemClock.uptimeMillis()
             mark("PHOTO_CLOCK_START")
-            progress.animateTo(1f, tween(320, easing = LinearEasing))
+            while (progress.value < 1f) {
+                androidx.compose.runtime.withFrameMillis { }
+                val elapsed = android.os.SystemClock.uptimeMillis() - started
+                progress.snapTo(SaveMotion.elapsedProgress(elapsed))
+            }
         }
         mark("PHOTO_TRAJECTORY_END")
         targetDrawn.await()

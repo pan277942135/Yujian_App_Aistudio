@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun delayedFirstDrawDoesNotResetTheFlightClock() {
+        assertEquals(.5f, SaveMotion.elapsedProgress(160), 0f)
+        assertEquals(1f, SaveMotion.position(SaveMotion.elapsedProgress(306)), 0f)
+        assertTrue(SaveMotion.elapsedProgress(319)<1f)
+        assertEquals(1f, SaveMotion.elapsedProgress(320), 0f)
+        assertEquals(1f, SaveMotion.elapsedProgress(539), 0f)
+    }
+
     @Test fun onlyCurrentCenteredRecordCanTakeOwnership() {
         val key = SaveDestinationKey("token","guest","one","v1",true)
         for (wrong in listOf(key.copy(token="old"),key.copy(owner="other"),key.copy(record="two"),
