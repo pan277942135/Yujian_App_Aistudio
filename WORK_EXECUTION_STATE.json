@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
-  "checkpoint_updated_at": "2026-12-23T06:34:54+00:00",
-  "next_action": "Continue R16.1 V5 from M4 reveal development. Check Main CI, deep water, timing, independent blend and S65, then M5, FULL_01 and M6. Keep the historical M4 pause as evidence.",
+  "source_sha": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
+  "checkpoint_updated_at": "2026-12-23T06:59:00+00:00",
+  "next_action": "Continue R16.1 M4/M5 validation and transition fixes, freeze FULL_01, archive first results before M6 independent retests.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
+    "exact_head": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3665,6 +3665,21 @@
         "tests": 1112,
         "scope": "Local precommit Debug development build on matching changes. Independent R16.1 switch, sweep, ink edge and two bursts. Exact CI and visual acceptance pending.",
         "development_check": "API36 A01 shallow first catch sealed 15/7 frames and reached Result. Video shows drops, gap and gold. Sparse frames do not verify timing. Historical blend_equivalence still open.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "M5_dev": {
+        "source_sha": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
+        "previous_source_sha": "1991decbb488260ba4ae0591e321ea8f2d06ca6a",
+        "scope": "Photo extension, layered flip, result clipping, flight text and root backdrop, optional subject blend readback instrumentation",
+        "tests": [
+          1113,
+          0,
+          0,
+          0
+        ],
+        "local_build_base": "873062cbdbb7513b55234525fd150e0cef6d0a3f",
+        "local_dev_apk_sha256": "4a7006afd7f219e2a08599411a4c766f750ae237537d9d8ff1f7dbbdd6f90019",
+        "visual": "DEV_BASE only. Flight and edge continuity unresolved. FULL_01 not started.",
         "huawei": "DEVICE_PENDING"
       }
     },
