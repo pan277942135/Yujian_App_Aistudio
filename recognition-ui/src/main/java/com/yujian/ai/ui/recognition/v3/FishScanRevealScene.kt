@@ -140,7 +140,9 @@ fun FishScanRevealScene(
         val safeInsets = WindowInsets.safeDrawing
         val vpW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val vpH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val heightOverWidth = selected?.bitmap?.let { it.height.toFloat() / it.width } ?: 1f
         val heroPlacement = remember(
+            heightOverWidth,
             vpW,
             vpH,
             density.density,
@@ -151,6 +153,7 @@ fun FishScanRevealScene(
         ) {
             FishResultFramingPlanner.resolvePlacementPx(
                 viewportWidthPx = vpW,
+                heightOverWidth = heightOverWidth,
                 viewportHeightPx = vpH,
                 density = density.density,
                 safeTopPx = safeInsets.getTop(density).toFloat(),
@@ -759,7 +762,7 @@ fun FishScanRevealScene(
                 onFinalDrawn = { if (!finalDraw.isCompleted) finalDraw.complete(SystemClock.uptimeMillis()) },
             )
             if (frame.h440Ms > 0f) {
-                val fields = remember(captureTime) { ResultFields(captureDisplayTime(captureTime),selected.source == "gallery",alias=alias) }
+                val fields = remember(captureTime,heightOverWidth,alias,selected.source) { ResultFields(captureDisplayTime(captureTime),selected.source == "gallery",alias=alias,heightOverWidth=heightOverWidth) }
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     if (frame.transition >= 1f && !formDraw.isCompleted) formDraw.complete(SystemClock.uptimeMillis())

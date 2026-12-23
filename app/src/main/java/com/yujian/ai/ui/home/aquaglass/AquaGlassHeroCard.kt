@@ -188,7 +188,7 @@ internal fun AquaGlassHeroCard(
     val trip = incoming?.takeIf { it.key.home && it.key.owner == owner &&
         it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
     val inFlight by remember(centered, trip) {
-        androidx.compose.runtime.derivedStateOf { centered && trip != null && trip.progress.value < 1f }
+        androidx.compose.runtime.derivedStateOf { centered && trip != null && SaveMotion.position(trip.progress.value) < 1f }
     }
     // A pager page may exist before the matching flight. Adopt the actual pixels on
     // that composition and retain them through handoff, only within this owner/version.
@@ -358,7 +358,11 @@ internal fun AquaGlassHeroCard(
     Box(
         modifier = modifier
             .size(cardW.dp, cardH.dp)
-            .waterEdge(flash,270f)
+            // Keep the glass surround and its photograph together. Layout remains
+            // measurable while the overlay travels. At the endpoint draw the entire
+            // destination under the shared bitmap before acknowledging the lease.
+            .graphicsLayer { alpha = if (suppressPhoto || inFlight) 0f else 1f }
+
             .graphicsLayer {
                 clip = false
                 scaleX = pressScale
@@ -457,7 +461,6 @@ internal fun AquaGlassHeroCard(
                         lastSlotRect = rect
                         onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
                     }
-                    .graphicsLayer { alpha = if (suppressPhoto || inFlight) 0f else 1f }
                     .drawWithContent {
                         underLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(underLayer)

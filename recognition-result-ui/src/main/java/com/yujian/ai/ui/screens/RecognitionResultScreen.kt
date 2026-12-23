@@ -886,7 +886,9 @@ fun RecognitionResultScreen(
                 if (active && owned?.realm != null) scope.launch { face.show(face.turn.value < .5f) }
                 Unit
             }
+            val arrival = com.yujian.ai.ui.recognition.v3.AquaWater.arrival(owned?.handedOffAtMs?.toString())
             Canvas(Modifier.fillMaxSize()) {
+                if (com.yujian.ai.ui.recognition.v3.AquaWater.draw(this,1f,arrival.value)) return@Canvas
                 SharedAquaGlassPlate.current()?.let { SharedAquaGlassPlate.drawCover(this,it) }
                     ?: drawRect(androidx.compose.ui.graphics.Color(0xFFE3FFF8))
             }
@@ -909,7 +911,8 @@ fun RecognitionResultScreen(
                 ResultSurface(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
                         locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
-                        activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME }),
+                        activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
+                        fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
@@ -917,7 +920,7 @@ fun RecognitionResultScreen(
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
                     h=440f,canFlip=owned?.realm != null,flip=flip,
                     hero={ modifier ->
-                        ResultHeroABFace(heroImageBitmap,owned,face,active,flip,modifier) { rect ->
+                        ResultHeroABFace(heroImageBitmap,owned,face,active,flip,modifier,{ arrival.value }) { rect ->
                             val crop=owned?.sharedCropRect?.let {
                                 com.yujian.ai.ui.identify.NormalizedSourceRect(it.left/heroImageBitmap.width,it.top/heroImageBitmap.height,
                                     it.right/heroImageBitmap.width,it.bottom/heroImageBitmap.height)

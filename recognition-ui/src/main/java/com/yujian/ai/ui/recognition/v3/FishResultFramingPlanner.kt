@@ -36,10 +36,9 @@ data class FishResultFramingDecision(
 
 object FishResultFramingPlanner {
 
-    /**
-     * Exact Result screen placement matching `RecognitionResultScreenContent`:
-     * TopBar (`safeTop + 56dp`) -> `Spacer(8dp)` -> `ResultHeroViewport` -> `Spacer(12dp)` -> `SpeciesIdentityRow`.
-     */
+    fun photoHeight(heightOverWidth: Float): Int =
+        (397f + 34f * (heightOverWidth - 1f)).coerceIn(390f, 420f).roundToInt()
+
     fun resolvePlacementPx(
         viewportWidthPx: Float,
         viewportHeightPx: Float,
@@ -49,15 +48,14 @@ object FishResultFramingPlanner {
         safeEndPx: Float = 0f,
         safeBottomPx: Float = 0f,
         state: RecognitionResultVisualState = RecognitionResultVisualState.HIGH,
+        heightOverWidth: Float = 1f,
     ): FishResultHeroPlacement {
-        val d = minOf(viewportWidthPx / 420f, viewportHeightPx / 935f)
-        val x = (viewportWidthPx - 420 * d) / 2
-        val y = (viewportHeightPx - 935 * d) / 2
-        val heroWidth = 364 * d
-        val heroHeight = 275 * d
-        val heroRect = Rect(x + 28*d, y + 94*d, x + 392*d, y + 369*d)
-        val titleWidth = 112*d
-        val titleCenter = Offset(x + 90*d, y + 404*d)
+        val d = viewportWidthPx / 420f
+        val heroWidth = viewportWidthPx
+        val heroHeight = photoHeight(heightOverWidth) * d
+        val heroRect = Rect(0f, 0f, heroWidth, heroHeight)
+        val titleWidth = 152*d
+        val titleCenter = Offset(106*d, heroHeight + 30*d)
         return FishResultHeroPlacement(
             heroRectPx = heroRect,
             titleCenterPx = titleCenter,

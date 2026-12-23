@@ -75,8 +75,8 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 
 internal object SaveMotion {
     fun position(p:Float) = ((1-((420*(1-p)-40)/290).coerceIn(0f,1f))).pow(3)
-    fun opacity(p:Float) = FishFilmMotion.smoothstep(205f,380f,420*(1-p))
-    fun destinationOpacity(p:Float) = 1f - FishFilmMotion.smoothstep(40f,205f,420*(1-p))
+    fun opacity(p:Float) = FishFilmMotion.smoothstep(40f,150f,420*(1-p))
+    fun destinationOpacity(p:Float) = 1f - opacity(p)
 }
 
 /** Geometry alone grants travel. Only a draw of the same photo in that exact slot grants arrival. */

@@ -48,9 +48,8 @@ data class RealmSpec(
         return RealmPlan(lo,center-bounds.center*lo,lo<k)
     }
 
-    fun flip(w:Float,h:Float,t:Float,radius:Float):RealmPlan {
+    fun flip(w:Float,h:Float,t:Float,radius:Float,from:RealmPlan=source(w,h)):RealmPlan {
         val to=card(w,h,radius)
-        val from=source(w,h)
         val b=R13.ease(77f,497f,t)
         if (b<=0) return from
         if (b>=1) return to
@@ -70,8 +69,8 @@ data class RealmSpec(
         // Fixed coefficients and projection convention. A change requires a new reader version.
         const val VERSION = "R14.1/P0.1/sRGB/edge.78.12/env.05/wave.06/side7y9r11a08/light04fall027/fit1.18"
         fun wet(s:Float) = if (s<5680) R13.ease(2500f,3600f,s) else
-            1-R13.ease(85f,330f,(s-5680)*440/520)
-        fun worldAlpha(h:Float) = 1-R13.ease(30f,330f,h)
+            1-R13.ease(220f,315f,(s-5680)*440/520)
+        fun worldAlpha(h:Float) = 1-R13.ease(215f,335f,h)
         fun band(position:Float,limit:Float,extent:Float,unit:Float):Float =
             if (position<0) min(8*unit,limit)*(-position/extent).coerceIn(0f,1f)
             else if (position>limit) limit-min(8*unit,limit)*((position-limit)/extent).coerceIn(0f,1f)

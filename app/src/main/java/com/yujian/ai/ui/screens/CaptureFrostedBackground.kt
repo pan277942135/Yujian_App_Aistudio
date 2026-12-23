@@ -28,6 +28,9 @@ internal fun CaptureFrostedBackground(modifier: Modifier = Modifier) {
         }
     }
     Canvas(modifier.fillMaxSize()) {
+        val camera = com.yujian.ai.ui.home.CaptureNavigationTransition
+        val phase = if (camera.active.value) camera.position.value/540f else 0f
+        if (com.yujian.ai.ui.recognition.v3.AquaWater.camera(this,phase)) return@Canvas
         val plate = current ?: SharedAquaGlassPlate.current()
         if (plate != null) SharedAquaGlassPlate.drawCover(this,plate)
         else drawRect(Color(0xffe3fff8))

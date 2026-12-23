@@ -15,11 +15,12 @@ class SavedPhotoFlightTest {
         assertTrue(detail.accepts(detail,false))
     }
 
-    @Test fun departingAndArrivingLabelsNeverOverlap() {
+    @Test fun departureAndDestinationHaveComplementaryOpacity() {
         for (ms in 0..320) {
             val p = ms/320f
-            assertEquals(0f, SaveMotion.opacity(p)*SaveMotion.destinationOpacity(p), 0f)
+            assertEquals(1f, SaveMotion.opacity(p)+SaveMotion.destinationOpacity(p), 1e-6f)
         }
+        assertEquals(.5f, SaveMotion.opacity(1f - 95f/420f), 1e-5f)
         assertEquals(0f, SaveMotion.destinationOpacity(0f), 0f)
         assertEquals(1f, SaveMotion.destinationOpacity(1f), 0f)
     }

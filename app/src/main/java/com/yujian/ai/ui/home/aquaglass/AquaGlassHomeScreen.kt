@@ -349,7 +349,7 @@ private fun AquaGlassAnchoredContent(
             transitionController.phase == CatchDetailTransitionPhase.RETURN) &&
         transitionController.session?.fallbackFade == false
     ) {
-        CatchDetailTransitionTimings.chromeExit(transitionController.progress)
+        CatchDetailTransitionTimings.chromeExit(transitionController.progress, transitionController.returningFromDetail)
     } else 0f
     val chromeAlpha = (1f - chromeExit).coerceIn(0f, 1f)
     // ---- brand + avatar ------------------------------------------------------
@@ -1122,6 +1122,7 @@ internal fun AquaGlassBackdrop(
     motionState: HomeMotionState,
     modifier: Modifier = Modifier,
     transition: CatchDetailTransitionController? = null,
+    detail: Boolean = false,
 ) {
     val flight = LocalSaveFlight.current
     val landing = LocalLanding.current
@@ -1206,6 +1207,17 @@ internal fun AquaGlassBackdrop(
                     1f to Color(0x2211454F),
                 ),
             )
+        }
+        val lift = when {
+            flight != null && flight.departing -> if (flight.key.home) 1f-SaveMotion.position(flight.progress.value) else 1f
+            transition?.isOverlayVisible == true -> CatchDetailTransitionTimings.photoMove(transition.progress)
+            detail -> 1f
+            else -> 0f
+        }
+        val phase = if (landing != null && !landing.cancelled && !motionState.reduceMotion)
+            (1f-landing.elapsed/540f).coerceIn(0f,1f) else 0f
+        if (lift > 0f || (phase > 0f && phase < 1f)) {
+            com.yujian.ai.ui.recognition.v3.AquaWater.draw(this,lift,phase)
         }
         val sceneScale = aquaGlassSceneScale(viewport.width)
         // R2-03: bubbles sample the materialised B0 shader returned by [backgroundProgram.draw];

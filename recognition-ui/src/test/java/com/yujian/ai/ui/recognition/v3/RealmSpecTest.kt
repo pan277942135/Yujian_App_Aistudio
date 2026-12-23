@@ -49,8 +49,8 @@ class RealmSpecTest {
         close(.928433f,RealmSpec.wet(3420f))
         for(t in listOf(3600,3860,4720,5680,5780)) close(1f,RealmSpec.wet(t.toFloat()))
         close(1f,RealmSpec.worldAlpha(30f))
-        close(.5f,RealmSpec.worldAlpha(180f))
-        close(0f,RealmSpec.worldAlpha(330f))
+        close(.5f,RealmSpec.worldAlpha(275f))
+        close(0f,RealmSpec.worldAlpha(335f))
         close(0f,RealmSpec.worldAlpha(440f))
     }
 

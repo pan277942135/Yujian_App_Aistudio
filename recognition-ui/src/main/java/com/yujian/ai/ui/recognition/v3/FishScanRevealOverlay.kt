@@ -162,7 +162,6 @@ internal fun FishScanRevealOverlay(
 
         val hMs = frame.h440Ms
         val cardEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, hMs)
-        val cornerEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.corner, hMs)
         val waterEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
         val waterExit = FishScanHandoffTrack.ease(0f to 36f, hMs)
         val realmOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.glass, hMs)
@@ -182,9 +181,9 @@ internal fun FishScanRevealOverlay(
         fun mapY(ny: Float) = dstTop + ny * dstH
 
         // 1. Base Aqua Glass frosted backdrop (ALWAYS underneath before K06 and after K11).
-        drawAquaGlassBackdrop(w, h)
+        if (!AquaWater.draw(this,cardEase)) drawAquaGlassBackdrop(w, h)
 
-        val stageRadius = CornerRadius(24f * unit * cornerEase)
+        val stageRadius = CornerRadius(0f)
         val stagePath = Path().apply {
             addRoundRect(RoundRect(clipLeft, clipTop, clipRight, clipBottom, stageRadius))
         }
@@ -231,7 +230,7 @@ internal fun FishScanRevealOverlay(
                 val alpha = RealmSpec.worldAlpha(hMs)
                 val canvas = drawContext.canvas.nativeCanvas
                 master.backdrop(canvas,master.world(w),w,h,alpha)
-                master.shadow(canvas,plan,alpha*RealmSpec.wet(sEl))
+                master.shadow(canvas,plan,1f-R13.ease(85f,330f,hMs))
             } else if (realmAlpha > 0.005f) {
                 if (plate != null) {
                     val srcOff = sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
@@ -269,9 +268,9 @@ internal fun FishScanRevealOverlay(
                     }
                     val photoBmp = photo.asAndroidBitmap()
                     val cutoutMaskBmp = assets?.fishCutout?.asAndroidBitmap()
-                    photoReturnShaderDrawn = if (master != null && plan != null && hMs < 330f) {
+                    photoReturnShaderDrawn = if (master != null && plan != null && hMs < 315f) {
                         master.cleanReturn(drawContext.canvas.nativeCanvas,photoBmp,
-                            Rect(dstLeft,dstTop,dstLeft+dstW,dstTop+dstH),hMs,plan)
+                            Rect(dstLeft,dstTop,dstLeft+dstW,dstTop+dstH),hMs,plan,clipH,w/420f)
                         true
                     } else PhotoReturnShader.let { s ->
                         var ok = false
@@ -286,8 +285,9 @@ internal fun FishScanRevealOverlay(
                                 photoPhase = hMs / 440f,
                                 alphaMask = cutoutMaskBmp,
                                 alphaMaskSrcRect = assets?.cutoutSrcPx,
-                                clipTop = dstTop,
-                                clipH = dstH,
+                                clipTop = clipTop,
+                                clipH = clipH,
+                                unit = w / 420f,
                             )
                         }
                         ok
@@ -309,7 +309,7 @@ internal fun FishScanRevealOverlay(
         // 3. P0-04: Real fish cutout, pixel-locked to photo mapping. Bounce strictly by frame.fishScale.
         val cutout = assets?.fishCutout
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
-            if (hMs < 330f) clipPath(stagePath) {
+            if (hMs < 315f) clipPath(stagePath) {
                 master.subject(drawContext.canvas.nativeCanvas,plan,RealmSpec.wet(sEl))
             }
         } else if (cutout != null && frame.sceneVisible && sEl > 2300f) {
@@ -320,7 +320,7 @@ internal fun FishScanRevealOverlay(
             val s = frame.fishScale
             val dl = fishPivot.x + (cx - fishPivot.x) * s
             val dt = fishPivot.y + (cy - fishPivot.y) * s
-            val cutoutAlpha = if (photoReturnShaderDrawn || hMs >= 330f) 0f else 1f
+            val cutoutAlpha = if (photoReturnShaderDrawn || hMs >= 315f) 0f else 1f
             if (cutoutAlpha > 0.01f) {
                 clipPath(stagePath) {
                     drawImage(
@@ -344,6 +344,10 @@ internal fun FishScanRevealOverlay(
                 bounds = fishCanvasBounds,
                 sMs = sEl,
             )
+        }
+
+        if (master != null && plan != null && hMs > 0f) {
+            AquaWater.foreground(this,cardEase,master,plan,clipBottom,R13.ease(0f,85f,hMs))
         }
 
         // 5. P0-10 K04/K05: Strict 2-loop arc-length perimeter (720..1720 slow, 1720..2220 fast @ 2x).
@@ -489,12 +493,8 @@ internal fun FishScanRevealOverlay(
         if (shutterGain > 0f) light.drawn(android.os.SystemClock.uptimeMillis())
 
         if (frame.rScaledMs >= 65f) {
-            // Keep the local light behind dark ink through the reading hold. The same
-            // optical centre follows the handoff, with no change to the realm or glyph.
-            val readingLight = if (batch.twoBeats && master?.spec?.scene == "deep") {
-                .76f * R13.ease(4480f, 4720f, sEl) * R13.glow(sEl)
-            } else 0f
-            val glowAlpha = max(R13.glow(sEl), readingLight)
+            // The broad light fades independently of the glyph's narrow contrast rim.
+            val glowAlpha = R13.glow(sEl)
             if (glowAlpha > 0.01f) {
                 val center = Offset(pose.centerX, pose.centerY)
                 scale(1.1f, .54f, center) {
@@ -518,7 +518,12 @@ internal fun FishScanRevealOverlay(
                     drawHeight = inkDrawH,
                     rScaledMs = frame.rScaledMs,
                     alpha = 1f,
-                    haloAlpha = if (batch.twoBeats && frame.rScaledMs >= 360f) .95f * R13.glow(sEl) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
+                    haloAlpha = when {
+                        batch.twoBeats && frame.rScaledMs >= 360f && master?.spec?.scene == "deep" ->
+                            1f - R13.ease(0f, 155f, hMs)
+                        batch.twoBeats && frame.rScaledMs >= 360f -> .95f * R13.glow(sEl)
+                        else -> 4f * cardEase * (1f - cardEase) * R13.glow(sEl)
+                    },
                 )
                 if (issued && frame.rScaledMs >= 360f) {
                     completeInk = true

@@ -40,18 +40,18 @@ internal object FishScanHandoffTrack {
      */
     val fishUnwind = 0f to 120f
     val waterOut = 0f to 120f
-    val glass = 30f to 330f
+    val glass = 215f to 335f
     val inkGlowOut = 0f to 155f
-    val inkScale = 12f to 344f
+    val inkScale = 0f to 390f
     val inkCenter = 0f to 390f
     val corner = 0f to 340f
     val photo = 0f to 340f
     val header = 148f to 250f
-    val edit = 294f to 365f
-    val metrics = 308f to 390f
-    val location = 308f to 390f
-    val note = 325f to 408f
-    val buttons = 348f to 428f
+    val edit = 254f to 360f
+    val metrics = 224f to 354f
+    val location = 224f to 354f
+    val note = 267f to 390f
+    val buttons = 310f to 426f
     val flip = 340f to 428f
 
     /**

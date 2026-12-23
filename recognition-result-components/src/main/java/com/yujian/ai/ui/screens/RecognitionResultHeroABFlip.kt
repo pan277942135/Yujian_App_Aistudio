@@ -1,6 +1,10 @@
 package com.yujian.ai.ui.screens
 
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.inset
+import com.yujian.ai.ui.recognition.v3.AquaWater
+import com.yujian.ai.ui.recognition.v3.RealmPlan
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +16,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,6 +38,7 @@ fun ResultHeroABFace(
     enabled: Boolean,
     flip: () -> Unit,
     modifier: Modifier,
+    waterPhase: () -> Float = { 0f },
     onBounds: (Rect) -> Unit,
 ) {
     Canvas(modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)
@@ -40,10 +46,10 @@ fun ResultHeroABFace(
             state.bounds = it.boundsInRoot()
             onBounds(it.boundsInWindow())
         }
-        .border(1.dp, Color.White.copy(.7f), RoundedCornerShape(8.5f))
+        .clipToBounds()
         .clickable(enabled=enabled && handoff?.realm != null, onClickLabel="翻转鱼获照片",onClick=flip)
         .testTag("recognition-result-hero")
-        .graphicsLayer { scaleX = max(.002f, abs(cos(PI*state.turn.value)).toFloat()) }) {
+        ) {
         fun centered(bitmap: ImageBitmap, scale: Float, cy: Float = .5f, opacity: Float = 1f) {
             val w = (bitmap.width*scale).roundToInt().coerceAtLeast(1)
             val h = (bitmap.height*scale).roundToInt().coerceAtLeast(1)
@@ -51,10 +57,17 @@ fun ResultHeroABFace(
                 dstSize=IntSize(w,h),alpha=opacity,filterQuality=FilterQuality.Medium)
         }
         val scene = handoff?.realm
+        if (scene != null && state.turn.value > 0f && state.turn.value < 1f) {
+            handoff.master?.let {
+                it.resultTurn(drawContext.canvas.nativeCanvas,photo.asAndroidBitmap(),handoff.sharedCropRect,
+                    size.width,size.height,state.turn.value)
+                return@Canvas
+            }
+        }
         if (state.turn.value >= .5f && scene != null) {
             val master = handoff.master
             if (master != null) {
-                master.card(drawContext.canvas.nativeCanvas,size.width,size.height,size.width*24/364)
+                master.card(drawContext.canvas.nativeCanvas,size.width,size.height,0f)
                 return@Canvas
             }
             centered(scene,max(size.width/scene.width,size.height/scene.height))
@@ -70,6 +83,18 @@ fun ResultHeroABFace(
                 val soft = handoff?.soft ?: photo
                 centered(soft,max(size.width/soft.width,size.height/soft.height),opacity=.24f)
                 centered(photo,min(size.width/photo.width,size.height/photo.height))
+            }
+            handoff?.master?.let { master ->
+                val w=size.width
+                val h=size.height
+                val plan=if (crop==null) master.spec.source(w,h) else {
+                    val scale=w/crop.width
+                    val k=scale/master.spec.rawScale
+                    RealmPlan(k,Offset(-crop.left*scale,-crop.top*scale)-master.spec.photo.topLeft*k)
+                }
+                inset(0f,0f,0f,h-w*935/420) {
+                    AquaWater.foreground(this,1f,master,plan,h,1f,waterPhase())
+                }
             }
         }
     }

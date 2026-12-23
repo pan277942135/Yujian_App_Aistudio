@@ -86,9 +86,9 @@ class RealmMaster private constructor(
         c.restore()
     }
 
-    fun flip(c:Canvas,w:Float,h:Float,radius:Float,t:Float) {
-        val plan=spec.flip(w,h,t,radius)
-        val wet=R13.ease(77f,497f,t)
+    fun flip(c:Canvas,w:Float,h:Float,radius:Float,t:Float,from:RealmPlan=spec.source(w,h)) {
+        val plan=spec.flip(w,h,t,radius,from)
+        val wet=R13.ease(108f,247f,t)
         shadow(c,plan,R13.ease(45f,160f,t))
         // Preserve the original flip glint only while lifting. Its coverage is the actual alpha.
         val light=R13.ease(10f,168f,t)*(1-R13.ease(448f,619f,t))
@@ -108,6 +108,52 @@ class RealmMaster private constructor(
         c.restore()
     }
 
+    /** The background turns independently. The fish remains in viewport coordinates. */
+    fun resultTurn(c:Canvas,photo:Bitmap,crop:Rect?,w:Float,h:Float,progress:Float) {
+        val t = 620f * progress.coerceIn(0f,1f)
+        val r = R13.ease(72f,490f,t)
+        val seam = sin(PI.toFloat()*r)
+        val from = if (crop == null) spec.source(w,h) else {
+            val scale = w / crop.width
+            val k = scale / spec.rawScale
+            RealmPlan(k, Offset(-crop.left*scale,-crop.top*scale) - spec.photo.topLeft*k)
+        }
+        val target = spec.card(w,h)
+        val saved = c.save()
+        try {
+            c.clipRect(0f,0f,w,h)
+            backdrop(c,target,w,h)
+            if (r < 1f && abs(r-.5f) > .001f) {
+                val wing = c.save()
+                val matrix = Matrix()
+                val camera = Camera()
+                camera.setLocation(0f,0f,-720f*(w/420f)/72f)
+                camera.rotateY(if (r <= .5f) -180f*r else 180f*(1f-r))
+                camera.getMatrix(matrix)
+                matrix.preTranslate(-w/2,-h/2)
+                matrix.postScale(1-.12f*seam,1-.12f*seam)
+                matrix.postRotate(-2.3f*seam)
+                matrix.postTranslate(w/2-13f*(w/420f)*sin(2f*PI.toFloat()*r),h/2)
+                c.concat(matrix)
+                c.clipRect(0f,0f,w,h)
+                if (r < .5f) {
+                    val box = from.map(spec.photo).android()
+                    c.saveLayer(0f,0f,w,h,null)
+                    c.drawBitmap(photo,null,box,pen())
+                    val erase = pen().apply { xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+                    c.drawBitmap(raw,null,from.map(spec.fish).android(),erase)
+                    c.restore()
+                } else {
+                    backdrop(c,target,w,h)
+                }
+                c.restoreToCount(wing)
+            }
+            flip(c,w,h,0f,t,from)
+        } finally {
+            c.restoreToCount(saved)
+        }
+    }
+
     fun card(c:Canvas,w:Float,h:Float,radius:Float) {
         val p=spec.card(w,h,radius)
         if (p.roundedSafety && !reportedInset) {
@@ -120,16 +166,17 @@ class RealmMaster private constructor(
     }
 
     /** K11 staged photo return, excluding the still-moving subject until the exact A endpoint. */
-    fun cleanReturn(c:Canvas,photo:Bitmap,frame:Rect,h:Float,p:RealmPlan) {
-        if(h<=85) return
+    fun cleanReturn(c:Canvas,photo:Bitmap,frame:Rect,h:Float,p:RealmPlan,windowHeight:Float,unit:Float) {
+        if(h<=25) return
         val paint=pen()
         val box=frame.android()
-        if(h>=330) { c.drawBitmap(photo,null,box,paint); return }
+        if(h>=315) { c.drawBitmap(photo,null,box,paint); return }
         c.saveLayer(box,null)
         c.drawBitmap(photo,null,box,paint)
-        val positions=floatArrayOf(0f,.18f,.36f,.46f,.58f,.7f,1f)
-        val colors=IntArray(positions.size) { (255*R13.ease(85+abs(positions[it]-.55f)*170,330f,h)).roundToInt() shl 24 }
-        paint.shader=LinearGradient(0f,frame.top,0f,frame.bottom,colors,positions,Shader.TileMode.CLAMP)
+        val front = -52*unit + (windowHeight + 107*unit)*R13.ease(25f,315f,h)
+        val positions = FloatArray(17) { it/16f }
+        val colors = IntArray(positions.size) { (255*(1-R13.ease(0f,1f,positions[it]))).roundToInt() shl 24 }
+        paint.shader=LinearGradient(0f,front-48*unit,0f,front+48*unit,colors,positions,Shader.TileMode.CLAMP)
         paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         c.drawRect(box,paint)
         paint.shader=null

@@ -237,7 +237,7 @@ fun FishRecordHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
-                .waterEdge(landing,334f)
+
                 .onGloballyPositioned { coords ->
                     onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
                 }

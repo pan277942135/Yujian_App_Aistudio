@@ -160,6 +160,8 @@ fun FishRecordDetailScreen(
                 capability = capability,
                 motionState = motionState,
                 modifier = Modifier.fillMaxSize().testTag("detail-aqua-backdrop"),
+                transition = transitionController,
+                detail = true,
             )
         } else {
             BgContentSurface()

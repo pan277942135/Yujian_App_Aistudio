@@ -269,8 +269,8 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     }
     // The seam follows the source scanline. Further out, vary the neighbourhood
     // continuously in both dimensions instead of stretching a single colour column.
-    val n = minOf(512, length)
-    val steps = 80
+    val n = minOf(580, length)
+    val steps = 88
     // A narrow portrait and a wide landscape require a broader low-pass than
     // small gaps. Derive it from source proportions so the pattern stays locked
     // while the shared photo changes size.
@@ -384,6 +384,16 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val grainPixel = at(grainRow, grainInset)
             val lo = (grainRow - 4 * stride).coerceIn(0, length - 1)
             val hi = (grainRow + 4 * stride + 1).coerceIn(lo + 1, length)
+            // Isotropic, jittered small patches preserve local changes in light
+            // without stretching individual scanlines across the entire gap.
+            val textureWeight = influence * (1f-panoramic) * (.62f-.28f*t)
+            val along = row + length * influence * (
+                (.009f+.028f*t)*field(u+13,v,7) + .012f*field(u,v+11,3) + .003f*grain)
+            val inset = ((readDepth-1)*(.5f+.5f*field(u+4,v,4))*influence).roundToInt()
+            val row0 = along.toInt()
+            val adjacent = at(row0,inset)
+            val above = at(row0-stride,inset)
+            val below = at(row0+stride,inset)
             val gain = influence * .72f * (1f - .94f * panoramic) / (1f + t * (1.8f + spread * 7f))
             val detail = .91f / (1f + 3.7f * t + wide / length * 70f) * (1f - minOf(.96f, spread * t * 2))
             fun channel(i: Int, bits: Int): Int {
@@ -397,7 +407,10 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
                     (c2 ushr bits and 255)) * .25f
                 val local = (sums[i][hi] - sums[i][lo]).toFloat() / ((hi - lo) * depth)
                 val residual = (grainPixel ushr bits and 255) - local
-                return (base + (near - base) * detail + residual * gain).roundToInt().coerceIn(0, 255)
+                val patchColor = ((above ushr bits and 255) + 2*(adjacent ushr bits and 255) +
+                    (below ushr bits and 255)) * .25f
+                val diffuse = base + (near - base) * detail + residual * gain
+                return (diffuse + textureWeight * (patchColor-diffuse)).roundToInt().coerceIn(0,255)
             }
             val col = if (far) u + INNER_STEPS else steps - 1 - u
             out[if (vertical) v * total + col else col * n + v] =

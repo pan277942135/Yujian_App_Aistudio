@@ -59,7 +59,7 @@ object CatchDetailTransitionTimings {
 
     const val PRESS_RELEASE_END_MS = 70f
     const val CHROME_EXIT_START_MS = 40f
-    const val CHROME_EXIT_END_MS = 150f
+    const val CHROME_EXIT_END_MS = 168f
     const val PHOTO_START_MS = 40f
     const val PHOTO_END_MS = 330f
     const val PANEL_BLEND_START_MS = 0f
@@ -81,7 +81,9 @@ object CatchDetailTransitionTimings {
         return ((ms - startMs) / (endMs - startMs)).coerceIn(0f, 1f)
     }
 
-    fun chromeExit(p: Float): Float = window(p * OPEN_TOTAL_MS, CHROME_EXIT_START_MS, CHROME_EXIT_END_MS)
+    fun chromeExit(p: Float, returning: Boolean = false): Float =
+        if (returning) FishFilmMotion.smoothstep(24f,225f,p * OPEN_TOTAL_MS)
+        else FishFilmMotion.smoothstep(CHROME_EXIT_START_MS,CHROME_EXIT_END_MS,p * OPEN_TOTAL_MS)
     fun photoMove(p: Float): Float = easeOutCubic(window(p * OPEN_TOTAL_MS, PHOTO_START_MS, PHOTO_END_MS))
     fun panelBlend(p: Float): Float = window(p * OPEN_TOTAL_MS, PANEL_BLEND_START_MS, PANEL_BLEND_END_MS)
     fun metaReveal(p: Float): Float = easeOutCubic(window(p * OPEN_TOTAL_MS, META_START_MS, META_END_MS))

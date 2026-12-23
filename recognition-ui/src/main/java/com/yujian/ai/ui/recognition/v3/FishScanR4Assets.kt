@@ -374,17 +374,14 @@ uniform shader alphaMask;
 uniform float2 screenPivot;
 uniform float2 sourcePivot;
 uniform float pxPerSource;
-uniform float2 clipTopHeight;
+uniform float3 clipTopHeight;
 uniform float photoPhase;
 half4 main(float2 xy) {
     float2 p = sourcePivot + (xy - screenPivot) / max(pxPerSource, 0.0001);
-    float v = clamp((xy.y - clipTopHeight.x) / max(clipTopHeight.y, 1.0), 0.0, 1.0);
-    float lo = v < .18 ? 0.0 : v < .36 ? .18 : v < .46 ? .36 : v < .58 ? .46 : v < .70 ? .58 : .70;
-    float hi = v < .18 ? .18 : v < .36 ? .36 : v < .46 ? .46 : v < .58 ? .58 : v < .70 ? .70 : 1.0;
-    float h = photoPhase * 440.0;
+    float unit = clipTopHeight.z;
+    float front = mix(-52.0*unit, clipTopHeight.y + 55.0*unit, smoothstep(25.0,315.0,photoPhase*440.0));
     float m = float(alphaMask.eval(p).a);
-    float a = m + (1.0 - m) * mix(smoothstep(85.0+170.0*abs(lo-.55),330.0,h),
-        smoothstep(85.0+170.0*abs(hi-.55),330.0,h),(v-lo)/(hi-lo));
+    float a = m + (1.0 - m) * (1.0 - smoothstep(front-48.0*unit,front+48.0*unit,xy.y-clipTopHeight.x));
     return photo.eval(p) * half(a);
 }
 """
@@ -409,6 +406,7 @@ half4 main(float2 xy) {
         alphaMaskSrcRect: Rect? = null,
         clipTop: Float = dstTop,
         clipH: Float = dstH,
+        unit: Float = 1f,
     ): Boolean {
         if (broken || Build.VERSION.SDK_INT < 33 || alphaMask == null || alphaMask.isRecycled) return false
         val rs = shader ?: runCatching { RuntimeShader(AGSL).also { shader = it } }.getOrElse {
@@ -444,7 +442,7 @@ half4 main(float2 xy) {
             rs.setFloatUniform("screenPivot", dstLeft + dstW * 0.5f, dstTop + dstH * 0.5f)
             rs.setFloatUniform("sourcePivot", photo.width * 0.5f, photo.height * 0.5f)
             rs.setFloatUniform("pxPerSource", pxPerSource)
-            rs.setFloatUniform("clipTopHeight", clipTop, clipH.coerceAtLeast(1f))
+            rs.setFloatUniform("clipTopHeight", clipTop, clipH.coerceAtLeast(1f), unit)
             rs.setFloatUniform("photoPhase", photoPhase.coerceIn(0f, 1f))
             paint.shader = rs
             paint.alpha = 255
