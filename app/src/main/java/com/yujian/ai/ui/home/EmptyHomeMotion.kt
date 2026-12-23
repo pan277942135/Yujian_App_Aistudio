@@ -10,7 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
@@ -128,7 +128,9 @@ internal fun rememberHomeMotionState(): HomeMotionState {
 
         var originNanos = 0L
         while (isActive) {
-            withFrameNanos { frameNanos ->
+            // This is the perpetual backdrop clock, not a finite navigation
+            // transition. Respect the host's infinite-animation policy.
+            withInfiniteAnimationFrameNanos { frameNanos ->
                 if (originNanos == 0L) {
                     originNanos = frameNanos - motionState.sceneTimeNanos
                 }

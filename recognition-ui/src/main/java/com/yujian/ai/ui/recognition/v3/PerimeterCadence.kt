@@ -7,7 +7,10 @@ package com.yujian.ai.ui.recognition.v3
  */
 internal class PerimeterCadence {
     private var lastMs = -1f
-    private var interval = 0f
+    // A burst of short draws does not imply that the next presentation is
+    // equally fast. Retain the last four observed intervals within this lap.
+    private val gaps = FloatArray(4)
+    private var cursor = 0
     private var position = 0f
 
     fun sample(ms: Float): Float {
@@ -17,7 +20,7 @@ internal class PerimeterCadence {
         if (ms == lastMs) return position
         val previous = if (lastMs >= start) position else 0f
         val gap = if (lastMs < 0f) 0f else ms - lastMs
-        val cadence = maxOf(gap, interval)
+        val cadence = if (lastMs < start) gap else maxOf(gap, gaps.maxOrNull() ?: 0f)
         // At normal refresh rates keep the original R13 motion exactly. On slower displays
         // anticipate at most one interval as we approach the seam, retaining forward motion.
         val ahead = if (cadence <= 24f) 0f else (cadence / duration).coerceAtMost(1f / 3f)
@@ -28,7 +31,9 @@ internal class PerimeterCadence {
         val advanced = minOf(linear + lead, .96f + .04f * linear)
         val limit = when {
             previous == 0f -> 1f / 3f
-            previous <= 1f / 3f -> 2f / 3f
+            // A head at .342 is still in the early arc. On a coarse display,
+            // keep the following draw in the middle before advancing to the tip.
+            previous <= .35f -> 2f / 3f
             else -> 1f
         }
         return advanced.coerceIn(previous, limit)
@@ -36,7 +41,11 @@ internal class PerimeterCadence {
 
     fun drawn(ms: Float, head: Float) {
         if (ms <= lastMs || head <= 0f) return
-        interval = if (lastMs < 0f) 0f else ms - lastMs
+        if (lastMs < 1720f && ms >= 1720f) gaps.fill(0f)
+        if (lastMs >= 0f) {
+            gaps[cursor] = ms - lastMs
+            cursor = (cursor + 1) % gaps.size
+        }
         lastMs = ms
         position = head
     }

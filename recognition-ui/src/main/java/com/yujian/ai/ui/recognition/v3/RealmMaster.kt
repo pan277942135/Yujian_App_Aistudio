@@ -175,6 +175,22 @@ class RealmMaster private constructor(
         paint.shader=LinearGradient(0f,front-48*unit,0f,front+48*unit,colors,positions,Shader.TileMode.CLAMP)
         paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         c.drawRect(box,paint)
+        // Before the photo expands to the window, its moving perimeter can
+        // intersect the soft recovery front. Feather only the edges inside
+        // the viewport. The protected subject is still drawn separately.
+        val feather = 48f * unit * (1f - R13.ease(220f,315f,h))
+        fun soften(x:Float, y:Float, dx:Float, dy:Float, inset:Float) {
+            if (inset <= 0f || feather <= 0f) return
+            val band = minOf(feather, inset, box.width() / 2f, box.height() / 2f)
+            if (band < .5f) return
+            paint.shader = LinearGradient(x,y,x+dx*band,y+dy*band,
+                0, android.graphics.Color.BLACK, Shader.TileMode.CLAMP)
+            c.drawRect(box,paint)
+        }
+        soften(box.left,box.top,1f,0f,box.left)
+        soften(box.right,box.top,-1f,0f,420f*unit-box.right)
+        soften(box.left,box.top,0f,1f,box.top)
+        soften(box.left,box.bottom,0f,-1f,windowHeight-box.bottom)
         paint.shader=null
         paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
         c.drawBitmap(raw,null,p.map(spec.fish).android(),paint)

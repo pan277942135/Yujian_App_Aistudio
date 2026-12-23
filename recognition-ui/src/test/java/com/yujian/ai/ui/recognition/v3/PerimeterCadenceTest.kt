@@ -48,6 +48,23 @@ class PerimeterCadenceTest {
         assertTrue("last visible head was ${visible.last()}", visible.last() >= .95f)
     }
 
+    @Test fun slowDisplayDoesNotJumpFromEarlyArcDirectlyToPeak() {
+        val lap = heads(listOf(1633, 1809, 1891, 2050, 2104)).drop(1)
+        assertTrue(lap[1] <= .35f)
+        assertTrue(lap[2] > .35f && lap[2] < .8f)
+        assertTrue(lap[3] >= .95f)
+    }
+
+    @Test fun shortBurstBeforeLastVisibleDrawDoesNotEraseSlowCadence() {
+        // R205 FULL_01_CONT_R205_R2 D3. At 2100 the tip stopped at .877.
+        val lap = heads(listOf(1665, 1752, 1873, 1991, 2051, 2100)).drop(1)
+        assertTrue(lap.first() in .002f.. .35f)
+        assertTrue(lap.any { it > .35f && it < .8f })
+        assertTrue(lap.zipWithNext().all { (a,b) -> a <= b })
+        assertTrue(lap.last() >= .95f)
+        assertEquals(0f, R13.Trace(2220f).fade, 0f)
+    }
+
     @Test fun smoothPlaybackStillUsesTheAuthoredLinearHeadAndFade() {
         for (hz in listOf(60, 90, 120)) {
             val ms = (0..(hz * 2)).map { 720 + it * 1000 / hz }.takeWhile { it < 2220 }

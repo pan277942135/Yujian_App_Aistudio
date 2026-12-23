@@ -401,7 +401,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val textureWeight = texture * influence * (1f - panoramic) * (.62f - .28f * t)
             val along = row + length * influence * (
                 (.009f+.028f*t)*field(u+13,v,7) + .012f*field(u,v+11,3) + .003f*grain)
-            val inset = ((readDepth-1)*(.5f+.5f*field(u+4,v,4))*influence).roundToInt()
+            val inset = ((depth - 1) * (.5f + .5f * field(u + 4, v, 4)) * influence).roundToInt()
             val row0 = along.toInt()
             val adjacent = at(row0,inset)
             val above = at(row0-stride,inset)

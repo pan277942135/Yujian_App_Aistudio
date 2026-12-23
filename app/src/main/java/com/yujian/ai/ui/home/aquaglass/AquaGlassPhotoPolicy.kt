@@ -295,7 +295,14 @@ internal fun decideAquaGlassPhoto(
     // EXIF-oriented source, then the maximum-safe solver translates and scales the full image.
     val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
     val allowSafeZoom = !separatePhotoSlot || coverageCard >= coverageThreshold
-    val candidate = if (allowSafeZoom && !fillAccepted && hasTrustedSubject) {
+    // A contour within one percent of the original boundary may already
+    // be clipped. Do not trim its remaining context for a marginal zoom.
+    val touchesSource = plan.orientedBoundingBox?.let {
+        it.left <= sourceWidthPx * .01f || it.right >= sourceWidthPx * .99f ||
+            it.top <= sourceHeightPx * .01f || it.bottom >= sourceHeightPx * .99f
+    } == true
+    val protectEdge = separatePhotoSlot && touchesSource && occlusionOk
+    val candidate = if (allowSafeZoom && !protectEdge && !fillAccepted && hasTrustedSubject) {
         aquaGlassMaximumSafePlacement(
             sourceWidthPx, sourceHeightPx, photoInsetDp, photoInsetDp,
             mediaW, mediaH, plan.orientedBoundingBox, panelRectCardDp,
