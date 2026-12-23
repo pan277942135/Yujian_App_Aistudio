@@ -158,52 +158,8 @@ internal fun drawPlannedPhoto(
     canvas: Canvas, bitmap: Bitmap, src: Rect, viewport: androidx.compose.ui.geometry.Rect,
     dstLeft: Float, dstTop: Float, dstW: Float, dstH: Float, density: Float, extend: Boolean,
 ): AquaGlassPlanDrawResult {
-    if (extend) {
-        // Each gap follows its own adjacent source edge. Never reflect the subject into a band.
-        val band = Paint(Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val right = dstLeft + dstW
-        val bottom = dstTop + dstH
-        val margin = 4f * density
-        fun fill(vertical: Boolean, far: Boolean, l: Float, t: Float, r: Float, b: Float) {
-            val texture = samplePerimeterFrostColors(bitmap, src, vertical, far)
-            val matrix = android.graphics.Matrix()
-            val bounds = if (vertical) android.graphics.RectF(l, dstTop, r, bottom)
-                         else android.graphics.RectF(dstLeft, t, right, b)
-            matrix.setRectToRect(
-                android.graphics.RectF(0f, 0f, texture.width.toFloat(), texture.height.toFloat()),
-                bounds, android.graphics.Matrix.ScaleToFit.FILL,
-            )
-            val clamp = android.graphics.Shader.TileMode.CLAMP
-            band.shader = android.graphics.BitmapShader(texture, clamp, clamp).apply { setLocalMatrix(matrix) }
-            canvas.drawRect(l, t, r, b, band)
-        }
-        val saved = canvas.save()
-        try {
-            canvas.clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom)
-            if (dstLeft > viewport.left) fill(true,false,viewport.left,viewport.top,dstLeft+margin,viewport.bottom)
-            if (right < viewport.right) fill(true,true,right-margin,viewport.top,viewport.right,viewport.bottom)
-            if (dstTop > viewport.top) fill(false,false,viewport.left,viewport.top,viewport.right,dstTop+margin)
-            if (bottom < viewport.bottom) fill(false,true,viewport.left,bottom-margin,viewport.right,viewport.bottom)
-        } finally {
-            canvas.restoreToCount(saved)
-        }
-    }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
-    var layer = -1
     return try {
-        val seam = if (extend) 4f * density else 0f
-        val left = dstLeft
-        val top = dstTop
-        val right = dstLeft + dstW
-        val bottom = dstTop + dstH
-        val featherLeft = seam > 0f && left > viewport.left + 1.5f
-        val featherRight = seam > 0f && right < viewport.left + viewport.width - 1.5f
-        val featherTop = seam > 0f && top > viewport.top + 1.5f
-        val featherBottom = seam > 0f && bottom < viewport.top + viewport.height - 1.5f
-        val needsFeather = featherLeft || featherRight || featherTop || featherBottom
-        layer = if (needsFeather) canvas.saveLayer(
-            dstLeft, dstTop, dstLeft + dstW, dstTop + dstH, null,
-        ) else -1
         canvas.drawBitmap(
             bitmap,
             src,
@@ -215,33 +171,69 @@ internal fun drawPlannedPhoto(
             ),
             paint,
         )
-        if (layer >= 0) {
-            // Feather only genuine interior edges where the photo stops short of the viewport.
-            val fade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        if (extend) {
+            // Each gap follows its own adjacent source edge. Never reflect the subject into a band.
+            val band = Paint(Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val right = dstLeft + dstW
+            val bottom = dstTop + dstH
+            // The outer texels continue the edge. The inner texels sit on
+            // the same source coordinates and taper to transparent.
+            val marginX = dstW * EDGE_OVERLAP
+            val marginY = dstH * EDGE_OVERLAP
+            fun fill(vertical: Boolean, far: Boolean, l: Float, t: Float, r: Float, b: Float) {
+                val texture = samplePerimeterFrostColors(bitmap, src, vertical, far)
+                val matrix = android.graphics.Matrix()
+                val bounds = if (vertical) android.graphics.RectF(l, dstTop, r, bottom)
+                             else android.graphics.RectF(dstLeft, t, right, b)
+                val span = if (vertical) bounds.width() else bounds.height()
+                val overlap = if (vertical) marginX else marginY
+                val portion = (overlap / span).coerceIn(.01f, .99f)
+                val axis = if (vertical) texture.width else texture.height
+                // Map the two regions separately: changing gap width in flight must
+                // never stretch the inner overlap across the actual photograph.
+                val split = if (far) INNER_STEPS.toFloat() else (axis - INNER_STEPS).toFloat()
+                val cut = if (far) portion else 1f - portion
+                fun drawPart(from: Float, to: Float, start: Float, end: Float) {
+                    val dest = android.graphics.RectF(bounds)
+                    if (vertical) {
+                        dest.left = l + span * start
+                        dest.right = l + span * end
+                    } else {
+                        dest.top = t + span * start
+                        dest.bottom = t + span * end
+                    }
+                    matrix.setRectToRect(
+                        if (vertical) android.graphics.RectF(from, 0f, to, texture.height.toFloat())
+                        else android.graphics.RectF(0f, from, texture.width.toFloat(), to),
+                        dest, android.graphics.Matrix.ScaleToFit.FILL,
+                    )
+                    val clamp = android.graphics.Shader.TileMode.CLAMP
+                    band.shader = android.graphics.BitmapShader(texture, clamp, clamp).apply { setLocalMatrix(matrix) }
+                    if (vertical) canvas.drawRect(dest.left, t, dest.right, b, band)
+                    else canvas.drawRect(l, dest.top, r, dest.bottom, band)
+                }
+                drawPart(0f, split, 0f, cut)
+                drawPart(split, axis.toFloat(), cut, 1f)
             }
-            fun strip(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, horizontal: Boolean) {
-                fade.shader = android.graphics.LinearGradient(
-                    x0, y0, if (horizontal) x1 else x0, if (horizontal) y0 else y1,
-                    colors, null, android.graphics.Shader.TileMode.CLAMP,
-                )
-                canvas.drawRect(x0, y0, x1, y1, fade)
+            val saved = canvas.save()
+            try {
+                canvas.clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom)
+                if (dstLeft > viewport.left) fill(true,false,viewport.left,viewport.top,dstLeft+marginX,viewport.bottom)
+                if (right < viewport.right) fill(true,true,right-marginX,viewport.top,viewport.right,viewport.bottom)
+                if (dstTop > viewport.top) fill(false,false,viewport.left,viewport.top,viewport.right,dstTop+marginY)
+                if (bottom < viewport.bottom) fill(false,true,viewport.left,bottom-marginY,viewport.right,viewport.bottom)
+            } finally {
+                canvas.restoreToCount(saved)
             }
-            val sx = minOf(seam, dstW / 4f)
-            val sy = minOf(seam, dstH / 4f)
-            if (featherLeft) strip(left, top, left + sx, bottom, intArrayOf(0x00FFFFFF, -1), true)
-            if (featherRight) strip(right - sx, top, right, bottom, intArrayOf(-1, 0x00FFFFFF), true)
-            if (featherTop) strip(left, top, right, top + sy, intArrayOf(0x00FFFFFF, -1), false)
-            if (featherBottom) strip(left, bottom - sy, right, bottom, intArrayOf(-1, 0x00FFFFFF), false)
-            canvas.restoreToCount(layer)
-            layer = -1
         }
         AquaGlassPlanDrawResult.Success
     } catch (failure: Throwable) {
-        if (layer >= 0) runCatching { canvas.restoreToCount(layer) }
         AquaGlassPlanDrawResult.Rejected("CANVAS_DRAW_FAILED:${failure.javaClass.simpleName}")
     }
 }
+
+private const val EDGE_OVERLAP = .057f
+private const val INNER_STEPS = 24
 
 private class EdgeColors(val generation: Int, val crop: Rect) {
     val bands = arrayOfNulls<Bitmap>(4)
@@ -260,11 +252,11 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     cache.bands[index]?.let { return it }
     val length = if (vertical) src.height() else src.width()
     val width = if (vertical) src.width() else src.height()
-    val depth = (width / 60).coerceIn(1, 32)
-    val x = if (!vertical || !far) src.left else src.right - depth
-    val y = if (vertical || !far) src.top else src.bottom - depth
-    val w = if (vertical) depth else length
-    val h = if (vertical) length else depth
+    val readDepth = (width * EDGE_OVERLAP).roundToInt().coerceAtLeast(1)
+    val x = if (!vertical || !far) src.left else src.right - readDepth
+    val y = if (vertical || !far) src.top else src.bottom - readDepth
+    val w = if (vertical) readDepth else length
+    val h = if (vertical) length else readDepth
     val pixels = IntArray(w * h)
     if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
         val strip = Bitmap.createBitmap(bitmap, x, y, w, h)
@@ -284,12 +276,16 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     // while the shared photo changes size.
     val spread = ((if (vertical) .82f else 1.22f) - width.toFloat() / length)
         .coerceIn(0f, .8f)
-    val out = IntArray(n * steps)
+    val total = steps + INNER_STEPS
+    val out = IntArray(n * total)
     fun at(row: Int, inset: Int): Int {
         val i = row.coerceIn(0, length - 1)
-        val j = if (far) depth - 1 - inset else inset
-        return pixels[if (vertical) i * depth + j else j * length + i]
+        val j = if (far) readDepth - 1 - inset else inset
+        return pixels[if (vertical) i * readDepth + j else j * length + i]
     }
+    // Only the inner transition may see the wider region. Exporting
+    // those pixels outside the frame can duplicate a fin or the tip of a tail.
+    val depth = (width / 60).coerceIn(1, minOf(readDepth, 32))
     // Interpolate neighbouring patches in source order. Use the same deterministic
     // offsets on every frame and on both endpoints, including after a cold decode.
     fun noise(i: Int, j: Int): Float {
@@ -325,6 +321,22 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     }
     for (v in 0 until n) {
         val row = (v + .5f) * length / n
+        for (k in 0 until INNER_STEPS) {
+            val f = k.toFloat() / (INNER_STEPS - 1)
+            val inset = (f * (readDepth - 1)).roundToInt()
+            val stride = maxOf(1, length / n)
+            val c = at(row.toInt(), inset)
+            val a = at(row.toInt() - stride, inset)
+            val b = at(row.toInt() + stride, inset)
+            fun average(bits: Int) = ((a ushr bits and 255) + 2 * (c ushr bits and 255) +
+                (b ushr bits and 255)) / 4
+            val col = if (far) INNER_STEPS - 1 - k else steps + k
+            out[if (vertical) v * total + col else col * n + v] = android.graphics.Color.argb(
+                // The filtering footprint straddles the split when the
+                // effective photo boundary falls between two device pixels.
+                if (k <= 1) 255 else (255 * (1f - f) * (1f - f)).roundToInt(),
+                average(16), average(8), average(0))
+        }
         for (u in 0 until steps) {
             val t = u.toFloat() / (steps - 1)
             val influence = minOf(1f, u / 7f)
@@ -369,12 +381,12 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
                 val residual = (grainPixel ushr bits and 255) - local
                 return (base + (near - base) * detail + residual * gain).roundToInt().coerceIn(0, 255)
             }
-            val col = if (far) u else steps - 1 - u
-            out[if (vertical) v * steps + col else col * n + v] =
+            val col = if (far) u + INNER_STEPS else steps - 1 - u
+            out[if (vertical) v * total + col else col * n + v] =
                 android.graphics.Color.rgb(channel(0, 16), channel(1, 8), channel(2, 0))
         }
     }
-    return Bitmap.createBitmap(out, if (vertical) steps else n, if (vertical) n else steps,
+    return Bitmap.createBitmap(out, if (vertical) total else n, if (vertical) n else total,
         Bitmap.Config.ARGB_8888).also { cache.bands[index] = it }
 }
 

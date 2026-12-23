@@ -11,6 +11,83 @@ import kotlin.math.roundToInt
 
 /** Render real source pixels through the home planner, without a synthetic detection box. */
 class PhotoSlotRenderTest {
+    @Test fun coverageBoundaryOnAndroidCanvas() {
+        // Exact 799/1000, 800/1000 and 801/1000 fitted areas in a 4:5 slot.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = File(context.noBackupFilesDir, "slot-boundary")
+        check(dir.isDirectory || dir.mkdirs())
+        for (width in 799..801) for (touching in listOf(false, true)) {
+            val inset = if (touching) .01f else .25f
+            val box = com.yujian.ai.ai.NormalizedFishBox(.25f, inset, .75f, 1f - inset)
+            val decision = decideAquaGlassPhoto(
+                264f, 330f, 0f, AquaGlassBox(0f, 330f, 264f, 400f), width, 1250,
+                com.yujian.ai.ui.imagery.FishPhotoBoundingBox(box, .99f),
+                subjectRetentionThreshold = .999f, separatePhotoSlot = true,
+            )
+            val image = Bitmap.createBitmap(width, 1250, Bitmap.Config.ARGB_8888)
+            val slot = Bitmap.createBitmap(528, 660, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(image)
+                canvas.drawColor(Color.DKGRAY)
+                val paint = android.graphics.Paint()
+                paint.color = Color.CYAN
+                canvas.drawRect(width * .25f, inset * 1250, width * .75f, (1f - inset) * 1250, paint)
+                paint.color = Color.YELLOW
+                canvas.drawRect(0f, 0f, width.toFloat(), 10f, paint)
+                val plan = checkNotNull(decision.renderPlan)
+                check(drawAquaGlassPlan(Canvas(slot), image, plan, 2f) is AquaGlassPlanDrawResult.Success)
+                val key = "${width}_${if (touching) "edge" else "safe"}"
+                File(dir, "$key.txt").writeText("${decision.coverageCard} ${decision.mode}\n$plan")
+                File(dir, "$key.png").outputStream().use {
+                    check(slot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                val fill = width >= 800 && !touching
+                check(kotlin.math.abs(decision.coverageCard - width / 1000f) < .000001f)
+                check((decision.mode == AquaGlassPhotoMode.FULL_BLEED) == fill) { key }
+                check((slot.getPixel(264, 2) == Color.YELLOW) == !fill) { key }
+                check(slot.getPixel(264, 330) == Color.CYAN)
+            } finally {
+                image.recycle()
+                slot.recycle()
+            }
+        }
+    }
+
+    @Test fun innerEdgeDetailNeverLeaksIntoOuterExtension() {
+        // A coloured feature 3–5% inside the source must stay at its own
+        // coordinates even when it falls inside the seam transition.
+        for (vertical in listOf(true, false)) {
+            val w = if (vertical) 200 else 400
+            val h = if (vertical) 400 else 200
+            val source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val output = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+            try {
+                source.eraseColor(Color.GRAY)
+                for (y in 0 until h) for (x in 0 until w) {
+                    val i = if (vertical) x else y
+                    if (i in 6..10 || i in 189..193) source.setPixel(x, y, Color.RED)
+                }
+                val result = drawPlannedPhoto(
+                    Canvas(output), source, android.graphics.Rect(0, 0, w, h),
+                    androidx.compose.ui.geometry.Rect(0f, 0f, 400f, 400f),
+                    (400 - w) / 2f, (400 - h) / 2f, w.toFloat(), h.toFloat(), 1f, true,
+                )
+                check(result is AquaGlassPlanDrawResult.Success)
+                for (row in 0 until 400 step 7) for (i in 0 until 400) {
+                    val pixel = if (vertical) output.getPixel(i, row) else output.getPixel(row, i)
+                    check(Color.alpha(pixel) == 255)
+                    if (i !in 100..299) check(Color.red(pixel) == Color.green(pixel)) {
+                        "Interior colour leaked at axis=$i, row=$row, vertical=$vertical"
+                    }
+                    if (i == 108 || i == 291) check(Color.red(pixel) > 240 && Color.green(pixel) < 15)
+                }
+            } finally {
+                source.recycle()
+                output.recycle()
+            }
+        }
+    }
+
     @Test fun renderConservativePhotos() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val output = File(instrumentation.targetContext.noBackupFilesDir, "slot-readback")

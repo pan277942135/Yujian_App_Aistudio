@@ -215,7 +215,14 @@ internal fun decideAquaGlassPhoto(
     val mediaW = (cardWidthDp - 2f * photoInsetDp).coerceAtLeast(1f)
     val mediaH = (cardHeightDp - 2f * photoInsetDp).coerceAtLeast(1f)
     val mediaAspect = mediaW / mediaH
-    val mediaFit = FishPhotoCropPlanner.fitCoverage(sourceWidthPx, sourceHeightPx, mediaAspect)
+    // Dividing two rounded Float aspects can turn an exact 80% into
+    // 0.79999995 (800×1250 in 264×330). Compare fitted areas with one
+    // rounding at the end, without relaxing the gate for smaller photos.
+    val mediaFit = if (separatePhotoSlot) {
+        val horizontal = sourceWidthPx * mediaH.toDouble()
+        val vertical = sourceHeightPx * mediaW.toDouble()
+        (minOf(horizontal, vertical) / maxOf(horizontal, vertical)).toFloat()
+    } else FishPhotoCropPlanner.fitCoverage(sourceWidthPx, sourceHeightPx, mediaAspect)
     val sourceAspect = sourceWidthPx.toFloat() / sourceHeightPx.toFloat()
     val (fitPhotoWidth, fitPhotoHeight) = if (sourceAspect >= mediaAspect) {
         mediaW to (mediaW / sourceAspect)
