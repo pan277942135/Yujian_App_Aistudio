@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "03a6046a8674597a46657460ec2de3ecdb7db739",
-  "checkpoint_updated_at": "2026-12-23T15:07:42+00:00",
+  "source_sha": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
+  "checkpoint_updated_at": "2026-12-23T15:24:44+00:00",
   "next_action": "R20.5 V7. Continue FULL_01_CONT_R205, resolve remaining photo-edge, motion, contrast and performance gaps. Independently verify before delivery.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "03a6046a8674597a46657460ec2de3ecdb7db739",
+    "exact_head": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3887,6 +3887,19 @@
           0
         ],
         "visual": "In progress. Three real attempts reached Result in PID 24189. Independent visual review, sparse frames and photo seams remain open.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "m6_lap": {
+        "source_sha": "b4a390f38e5a468665fe7950bac7a362e2e2fad4",
+        "previous_source_sha": "03a6046a8674597a46657460ec2de3ecdb7db739",
+        "scope": "G1_MIX D3 skipped the middle after .342, FULL_01_CONT_R205_R2 D3 stopped at .877. Retain recent draw intervals without changing receipt gates or the time line. Protect near-edge subjects and confine extension patches to the outer strip. Feather the intrawindow photo edge, use the Compose infinite animation policy for the ambient clock. Visual QA main 4bf06fe0ddc322e48b2fd237d6ac360eebd868ac.",
+        "tests": [
+          1118,
+          0,
+          0,
+          0
+        ],
+        "visual": "In progress. D3 rejection preserved on PID 1905. Recheck same process sequences. Independent visual review, sparse frames and photo seams remain open.",
         "huawei": "DEVICE_PENDING"
       }
     }
