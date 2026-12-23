@@ -274,9 +274,17 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     // A narrow portrait and a wide landscape require a broader low-pass than
     // small gaps. Derive it from source proportions so the pattern stays locked
     // while the shared photo changes size.
-    val spread = ((if (vertical) .82f else 1.22f) - width.toFloat() / length)
+    val nominalAspect = if (vertical) .82f else 1.22f
+    val spread = (nominalAspect - width.toFloat() / length)
         .coerceIn(0f, .8f)
     val total = steps + INNER_STEPS
+    // A panoramic gap needs broad colour diffusion. Reusing fine details
+    // at that scale would drag the edge of a face or fin across the gap.
+    // Use the same dimensionless gap share on both axes. Absolute
+    // aspect differences exaggerate top/bottom gaps in landscape shots.
+    // This only controls texture diffusion, never source crop or placement.
+    val gapShare = spread / nominalAspect
+    val panoramic = ((gapShare - .5f) / .055f).coerceIn(0f, 1f)
     val out = IntArray(n * total)
     fun at(row: Int, inset: Int): Int {
         val i = row.coerceIn(0, length - 1)
@@ -343,13 +351,18 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val coarse = field(u, v, 18)
             val fine = field(u, v, 3)
             val grain = noise(u, v)
-            val shift = (coarse * 3f + fine * 1.45f) * influence
+            // A single expanding box carries both ends of a bright patch
+            // out into two distinct rays. Approximate a triangular kernel
+            // with nested windows and let small features diffuse early.
+            val shift = (coarse * 3f + fine * 1.45f) * influence * (1f - .7f * panoramic)
             val centre = row + shift * (.35f + t) * length / n
-            val widthFactor = .014f + spread * spread * .59f
-            val radius = length * widthFactor * t * (.65f + .35f * t)
-            val start = (centre - radius).toInt().coerceIn(0, length - 1)
-            val end = (centre + radius + 1).toInt().coerceIn(start + 1, length)
-            val count = (end - start) * depth
+            val radius = length * (.014f + spread * spread * .59f) * t * (.65f + .35f * t)
+            val wide = length * panoramic * .076f * (1f - 1f / (1f + 36f * t))
+            fun light(i: Int, r: Float): Float {
+                val start = (centre - r).toInt().coerceIn(0, length - 1)
+                val end = (centre + r + 1).toInt().coerceIn(start + 1, length)
+                return (sums[i][end] - sums[i][start]).toFloat() / ((end - start) * depth)
+            }
             // Return local contrast with small unmirrored fragments from the
             // same narrow strip. No full-photo backdrop or fixed tint.
             val patch = field(u + 31, v + 53, 5)
@@ -371,10 +384,15 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val grainPixel = at(grainRow, grainInset)
             val lo = (grainRow - 4 * stride).coerceIn(0, length - 1)
             val hi = (grainRow + 4 * stride + 1).coerceIn(lo + 1, length)
-            val gain = influence * .72f / (1f + t * (1.8f + spread * 7f))
-            val detail = .91f / (1f + 3.7f * t) * (1f - minOf(.96f, spread * t * 2))
+            val gain = influence * .72f * (1f - .94f * panoramic) / (1f + t * (1.8f + spread * 7f))
+            val detail = .91f / (1f + 3.7f * t + wide / length * 70f) * (1f - minOf(.96f, spread * t * 2))
             fun channel(i: Int, bits: Int): Int {
-                val base = (sums[i][end] - sums[i][start]).toFloat() / count
+                val base = if (panoramic == 0f) light(i, radius) else {
+                    val outer = radius * (1f + .6f * panoramic)
+                    .22f * light(i, wide + .34f * outer) +
+                        .46f * light(i, wide + .75f * outer) +
+                        .32f * light(i, wide + 1.35f * outer)
+                }
                 val near = (2 * (c0 ushr bits and 255) + (c1 ushr bits and 255) +
                     (c2 ushr bits and 255)) * .25f
                 val local = (sums[i][hi] - sums[i][lo]).toFloat() / ((hi - lo) * depth)
