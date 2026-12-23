@@ -31,10 +31,15 @@ android {
 
     buildTypes {
         getByName("debug") {
+            val reveal = providers.gradleProperty("yujian.r161").orNull?.toBooleanStrict() ?: true
+            buildConfigField("boolean", "R161_REVEAL", reveal.toString())
             val enabled = providers.gradleProperty("yujian.r14").orNull?.toBooleanStrict() ?: true
             buildConfigField("boolean", "R14_REALM", enabled.toString())
         }
-        getByName("release") { buildConfigField("boolean", "R14_REALM", "false") }
+        getByName("release") {
+            buildConfigField("boolean", "R14_REALM", "false")
+            buildConfigField("boolean", "R161_REVEAL", "false")
+        }
     }
 
     compileOptions {

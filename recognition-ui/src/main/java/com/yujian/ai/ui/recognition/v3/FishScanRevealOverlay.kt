@@ -474,6 +474,18 @@ internal fun FishScanRevealOverlay(
             shine = R13.shine(sEl),
         )
 
+        if (batch.twoBeats && !hidden.value && sEl in 3590f..3910f) {
+            val strength = R13.ease(3590f,3660f,sEl) * (1-R13.ease(3820f,3910f,sEl))
+            val x = opticalCenter.x + unit * (-40f + 75f*((sEl-3590f)/280f).coerceIn(0f,1f))
+            val band = Brush.horizontalGradient(
+                0f to Color.Transparent, .32f to Color(0xE6FFD27B), .60f to Color.White,
+                .77f to Color(0xBBFFF3CC), 1f to Color.Transparent,
+                startX = x-20*unit, endX = x+20*unit,
+            )
+            rotate(-45f, opticalCenter) {
+                drawCircle(band, shutterRadius, opticalCenter, strength)
+            }
+        }
         if (shutterGain > 0f) light.drawn(android.os.SystemClock.uptimeMillis())
 
         if (frame.rScaledMs >= 65f) {
@@ -501,7 +513,7 @@ internal fun FishScanRevealOverlay(
                     drawHeight = inkDrawH,
                     rScaledMs = frame.rScaledMs,
                     alpha = 1f,
-                    haloAlpha = 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
+                    haloAlpha = if (batch.twoBeats && frame.rScaledMs >= 360f) .95f * (1f-cardEase) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
                 )
                 if (issued && frame.rScaledMs >= 360f) {
                     completeInk = true
@@ -527,7 +539,7 @@ internal fun FishScanRevealOverlay(
                 view.safeLeft,w-view.safeRight,view.safeTop)
             if (batch.visible > 0) painter.draw(this,batch)
             V32WaterReceipt.confettiPieces = batch.peak
-            if (burstMs >= CatchSpray.DURATION_MS) {
+            if (burstMs >= batch.duration) {
                 batch.complete = true
                 V32WaterReceipt.confettiIssued = true
                 light.mark("bloomParents",batch.launched.toLong())
@@ -537,7 +549,7 @@ internal fun FishScanRevealOverlay(
                 light.mark("bloomPeakVisible",V32WaterReceipt.confettiPieces.toLong())
                 android.util.Log.i("YujianV3Reveal", "V32_CATCH_SPRAY tier="+celebrationTier.name+
                     " parents="+batch.launched+" children="+batch.split+" lastG="+batch.lastVisible+
-                    " peakDrawn="+V32WaterReceipt.confettiPieces+" window=950ms")
+                    " peakDrawn="+V32WaterReceipt.confettiPieces+" window=${batch.duration}ms twoBeats=${batch.twoBeats}")
             }
         }
     }

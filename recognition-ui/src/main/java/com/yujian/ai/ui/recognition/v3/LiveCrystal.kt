@@ -66,7 +66,7 @@ class CrystalTimeline(val origin: Long) {
     }
 
     @Synchronized private fun waterStarted() = "firstWaterDraw" in events
-    internal val bloom by lazy { BloomBatch(owner?.hashCode() ?: origin.hashCode()) }
+    internal val bloom by lazy { BloomBatch(owner?.hashCode() ?: origin.hashCode(), com.yujian.ai.recognition.ui.BuildConfig.R161_REVEAL) }
     var imageId: String? = null
     var claimed = false
     var owner: ScanOwner? = null
