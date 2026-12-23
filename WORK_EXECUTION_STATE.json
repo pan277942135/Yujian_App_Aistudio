@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
-  "checkpoint_updated_at": "2026-12-23T07:50:14+00:00",
+  "source_sha": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
+  "checkpoint_updated_at": "2026-12-23T08:19:30+00:00",
   "next_action": "R16.1 M6 development. Independently retest sparse lap, deep ink, D08/D10 edges and persistent photo transitions before acceptance.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
+    "exact_head": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3707,6 +3707,19 @@
           0
         ],
         "visual": "Independent retest pending. No closure.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "M6_photo_dev": {
+        "source_sha": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
+        "previous_source_sha": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
+        "scope": "Source photo texture. RETEST_01 three handoffs observed. Restart interrupted flight attempt excluded.",
+        "tests": [
+          1114,
+          0,
+          0,
+          0
+        ],
+        "visual": "D08 D10 P0 open. Save animation timing open. No closure.",
         "huawei": "DEVICE_PENDING"
       }
     },
