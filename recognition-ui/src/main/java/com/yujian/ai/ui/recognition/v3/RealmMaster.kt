@@ -109,15 +109,11 @@ class RealmMaster private constructor(
     }
 
     /** The background turns independently. The fish remains in viewport coordinates. */
-    fun resultTurn(c:Canvas,photo:Bitmap,crop:Rect?,w:Float,h:Float,progress:Float) {
+    fun resultTurn(c:Canvas,photo:Bitmap,w:Float,h:Float,progress:Float) {
         val t = 620f * progress.coerceIn(0f,1f)
         val r = R13.ease(72f,490f,t)
         val seam = sin(PI.toFloat()*r)
-        val from = if (crop == null) spec.source(w,h) else {
-            val scale = w / crop.width
-            val k = scale / spec.rawScale
-            RealmPlan(k, Offset(-crop.left*scale,-crop.top*scale) - spec.photo.topLeft*k)
-        }
+        val from = spec.immersed(w,h)
         val target = spec.card(w,h)
         val saved = c.save()
         try {

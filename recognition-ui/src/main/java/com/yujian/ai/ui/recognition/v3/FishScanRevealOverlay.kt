@@ -145,7 +145,15 @@ internal fun FishScanRevealOverlay(
         val cardH: Float
         val cardLeft: Float
         val cardTop: Float
-        if (targetCropRect != null && targetCropRect.width > 1f && targetCropRect.height > 1f) {
+        val endPlan = wave?.master?.spec?.let { spec ->
+            spec.immersed(stageCard.width,stageCard.height).map(spec.photo)
+        }
+        if (endPlan != null) {
+            cardW=endPlan.width
+            cardH=endPlan.height
+            cardLeft=stageCard.left+endPlan.left
+            cardTop=stageCard.top+endPlan.top
+        } else if (targetCropRect != null && targetCropRect.width > 1f && targetCropRect.height > 1f) {
             val sx = stageCard.width / targetCropRect.width
             val sy = stageCard.height / targetCropRect.height
             cardW = photo.width * sx
@@ -347,7 +355,9 @@ internal fun FishScanRevealOverlay(
         }
 
         if (master != null && plan != null && hMs > 0f) {
-            AquaWater.foreground(this,cardEase,master,plan,clipBottom,R13.ease(0f,85f,hMs))
+            // The foreground owns the entire page. Clipping it to the moving
+            // photo exposes the old riverbed below the photograph during H.
+            AquaWater.foreground(this,cardEase,master,plan,h,R13.ease(0f,85f,hMs))
         }
 
         // 5. P0-10 K04/K05: Strict 2-loop arc-length perimeter (720..1720 slow, 1720..2220 fast @ 2x).

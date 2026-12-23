@@ -125,6 +125,7 @@ data class CatchTransitionSession(
     val sourceCornerPx: Float,
     val targetRectPx: Rect? = null,
     val targetCornerPx: Float = 0f,
+    val targetPose: PhotoEndpoint? = null,
     val liveHomeReturnRectPx: Rect? = null,
     val liveHomeReturnCornerPx: Float? = null,
     val renderPlanHash: String? = null,
@@ -341,11 +342,12 @@ class CatchDetailTransitionController {
         scope: CoroutineScope,
         token: String?,
         version: String,
+        targetPose: PhotoEndpoint? = null,
     ) {
         val current = session ?: return
         if (current.recordId != recordId || token != current.token || version != current.sourceVersion) return
         if (targetRectPx.width <= 1f || targetRectPx.height <= 1f) return
-        val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx)
+        val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx, targetPose = targetPose)
         session = updated
         if (phase != CatchDetailTransitionPhase.PREPARE || current.fallbackFade) return
 
@@ -599,7 +601,7 @@ fun CatchSharedPhotoOverlay(
     val src = session.sourcePose?.let { it.copy(box=homeRect,
         image=it.image.translate(homeRect.topLeft-it.box.topLeft)) }
         ?: PhotoEndpoint.fit(homeRect,aspect,homeCorner).copy(bottom=0f)
-    val dst = target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
+    val dst = session.targetPose?.takeIf { it.box == target } ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
     Canvas(modifier.fillMaxSize()) {
         val q = CatchDetailTransitionTimings.photoMove(controller.progress)
         val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else src.toward(dst, q)

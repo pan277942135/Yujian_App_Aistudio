@@ -64,6 +64,7 @@ data class ResultFields(
     val savingHome: Boolean? = null,
     val fromGallery: Boolean = galleryDefault,
     val heightOverWidth: Float = 1f,
+    val backFace: Boolean = false,
 )
 
 data class ResultEdits(
@@ -123,9 +124,9 @@ fun ResultSurface(
             if (window != FishScanHandoffTrack.header && window != FishScanHandoffTrack.flip) translationY = (26*u).dp.toPx() * (1f-R13.ease(230f,428f,h))
         }
         val t = FishScanHandoffTrack
-        @Composable fun label(text: String,m: Modifier,size: Int,bold: Boolean=false,align: Alignment=Alignment.Center) {
+        @Composable fun label(text: String,m: Modifier,size: Int,bold: Boolean=false,align: Alignment=Alignment.Center, color:Color=ink) {
             Box(m,contentAlignment=align) {
-                Text(text,color=ink,fontSize=(size*u).sp,fontWeight=if(bold) FontWeight.Bold else FontWeight.Medium,
+                Text(text,color=color,fontSize=(size*u).sp,fontWeight=if(bold) FontWeight.Bold else FontWeight.Medium,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         }
@@ -133,11 +134,18 @@ fun ResultSurface(
             Box(Modifier.fillMaxWidth().height(baseHeight)) {
                 hero?.invoke(Modifier.at(0,0,420,j))
                 val circle = RoundedCornerShape(50)
-                label("‹",Modifier.at(16,43,48,48).track(t.header).clip(circle)
-                    .background(Color(0xDCF3FFFD)).tap { actions?.back?.invoke() },34)
+                Box(Modifier.at(0,0,420,152).track(t.header).background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color(0x99052938),Color.Transparent))))
+                label("识别结果",Modifier.at(104,45,212,46).track(t.header),21,true,color=Color.White)
+                label("‹",Modifier.at(8,43,48,48).track(t.header).tap { actions?.back?.invoke() },
+                    34,true,color=Color.White)
                 if (canFlip) {
-                    label("⇄",Modifier.at(353,j-76,48,48).track(t.flip).clip(circle)
-                        .background(Color(0xDCF3FFFD)).tap(flip).testTag("result-flip"),23,true)
+                    label(if(fields.backFace) "看原图 ↻" else "看鱼境 ↻",
+                        Modifier.at(305,94,96,48).track(t.flip).tap(flip)
+                            .testTag("result-flip").padding(vertical=(6*u).dp).clip(circle)
+                            .background(Color(0x99072F38)).border(1.dp,Color(0x80FFFFFF),circle),
+                        14,true,color=Color.White)
                 }
                 name?.invoke(Modifier.at(30,j,152,60))
                 label("修改鱼种 ›",Modifier.at(249,j+6,131,48).track(t.edit).tap { actions?.species?.invoke() },
@@ -154,7 +162,7 @@ fun ResultSurface(
                     val style = TextStyle(color=if(failed) Color(0xFF9B3124) else ink,
                         fontWeight=FontWeight.Bold,fontSize=((if(value.length>6) 19 else if(value.length>4) 27 else 38)*u).sp)
                     Box(Modifier.at(x-10,f,164,86).track(t.metrics).tap { request.requestFocus() })
-                    label(title,Modifier.at(x,f+53,98,30).track(t.metrics),14,false,Alignment.CenterStart)
+                    label("鱼体$title",Modifier.at(x,f+53,98,30).track(t.metrics),14,false,Alignment.CenterStart)
                     Box(Modifier.at(x,f,116,52).track(t.metrics),contentAlignment=Alignment.CenterStart) {
                         BasicTextField(value, {
                             if(first) actions?.length?.invoke(it) else actions?.weight?.invoke(it)
@@ -174,12 +182,13 @@ fun ResultSurface(
                 metric(true)
                 metric(false)
                 val placeWidth = if (fields.fromGallery) 160 else 348
-                label("地点",Modifier.at(36,f+103,44,48).track(t.location),15,false,Alignment.CenterStart)
-                label(fields.place.ifBlank { "待补充 ›" },Modifier.at(80,f+103,placeWidth-44,48).track(t.location),14,false,Alignment.CenterEnd)
+                label("钓获地点",Modifier.at(36,f+103,69,48).track(t.location),13,false,Alignment.CenterStart)
+                label(fields.place.ifBlank { "待补充 ›" },Modifier.at(105,f+103,placeWidth-69,48).track(t.location),14,false,Alignment.CenterEnd)
                 Box(Modifier.at(36,f+103,placeWidth,48).tap { actions?.place?.invoke() })
                 if (fields.fromGallery) {
-                    label(fields.time,Modifier.at(224,f+102,163,36).track(t.location),14,false,Alignment.CenterEnd)
-                    if(fields.galleryDefault) label("可改",Modifier.at(224,f+135,163,18).track(t.location),11,false,Alignment.CenterEnd)
+                    label(if (fields.galleryDefault) "钓获时间 · 可改" else "钓获时间",
+                        Modifier.at(224,f+99,163,26).track(t.location),12,false,Alignment.CenterStart)
+                    label(fields.time,Modifier.at(224,f+125,163,30).track(t.location),14,false,Alignment.CenterEnd)
                     Box(Modifier.at(224,f+102,163,54).tap { actions?.date?.invoke() })
                 }
                 label("鱼获手记",Modifier.at(36,f+167,141,35).track(t.note),15,true,Alignment.CenterStart)

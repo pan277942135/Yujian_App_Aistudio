@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -292,9 +293,10 @@ fun FishRecordDetailScreen(
                     mutableStateOf<Float?>(null)
                 }
                 val seedAspect = original?.let { it.width.toFloat() / it.height } ?: intrinsicAspect
-                val heroHeightDp = remember(geometry.heroWidthDp, seedAspect) {
-                    FishRecordDetailGeometryResolver.resolveHeroHeightDp(geometry.heroWidthDp, seedAspect)
-                }
+                val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
+                val aspect = seedAspect?.takeIf { it.isFinite() && it>0f } ?: 1f
+                val photoRows = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.photoHeight(1f/aspect)
+                val heroHeightDp = fullWidth * photoRows / 420f
                 var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.
@@ -413,26 +415,17 @@ fun FishRecordDetailScreen(
                     }
                 }
 
-                Column(Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.alpha(metaAlpha)) {
-                        FishRecordDetailTopBar(
-                            onBack = handleBack,
-                            onOpenFishGuide = { onOpenFishGuide(record) },
-                            onShare = { onShare(record) },
-                        )
-                    }
+                Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxHeight()
                             .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
                             .fillMaxWidth()
-                            .align(Alignment.CenterHorizontally)
+                            .align(Alignment.TopCenter)
                             .padding(start = safeInsets.start, end = safeInsets.end),
                         state = listState,
                         contentPadding = PaddingValues(
-                            start = geometry.horizontalMarginDp.dp,
-                            end = geometry.horizontalMarginDp.dp,
-                            top = YuJianSpacing.xs,
+                            top = 0.dp,
                             bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
                         ),
                         verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
@@ -452,7 +445,7 @@ fun FishRecordDetailScreen(
                                     if (width > 0 && height > 0) intrinsicAspect = width.toFloat() / height
                                 },
                                 heroHeight = heroHeightDp.dp,
-                                heroWidthDp = geometry.heroWidthDp,
+                                heroWidthDp = fullWidth,
                                 fontScale = adaptiveProfile.fontScale,
                                 suppressPhoto = suppressHeroPhoto,
                                 metaAlpha = metaAlpha,
@@ -488,7 +481,7 @@ fun FishRecordDetailScreen(
                                 },
                                 onTargetPhotoRectChanged = { rectPx, cornerPx ->
                                     if (seedAspect != null) {
-                                        val pose = PhotoEndpoint.fit(rectPx,seedAspect,cornerPx)
+                                        val pose = PhotoEndpoint.detail(rectPx,seedAspect,cornerPx,master?.spec)
                                         measured = pose
                                         if (directSave != null) directSave.measured(
                                             directSave.key.copy(owner=ownerScope,record=record.id,version=record.imageUrl,home=false),
@@ -499,6 +492,7 @@ fun FishRecordDetailScreen(
                                         recordId = record.id,
                                         targetRectPx = rectPx,
                                         targetCornerPx = cornerPx,
+                                        targetPose = measured,
                                         scope = scope,
                                         token = sourceSession?.token,
                                         version = record.imageUrl,
@@ -521,7 +515,7 @@ fun FishRecordDetailScreen(
                         }
                         item {
                             Box(
-                                modifier = Modifier.graphicsLayer {
+                                modifier = Modifier.padding(horizontal=geometry.horizontalMarginDp.dp).graphicsLayer {
                                     alpha = noteAlpha
                                     translationY = (1f - noteAlpha) * noteRisePx
                                 },
@@ -535,7 +529,7 @@ fun FishRecordDetailScreen(
                         }
                         item {
                             Box(
-                                modifier = Modifier.graphicsLayer {
+                                modifier = Modifier.padding(horizontal=geometry.horizontalMarginDp.dp).graphicsLayer {
                                     alpha = galleryAlpha
                                     translationY = (1f - galleryAlpha) * galleryRisePx
                                 },
@@ -549,6 +543,13 @@ fun FishRecordDetailScreen(
                                 )
                             }
                         }
+                    }
+                    Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f,351f,tProgress*420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xA6E8FFFD),androidx.compose.ui.graphics.Color.Transparent)))) {
+                        FishRecordDetailTopBar(
+                            onBack = handleBack,
+                            onOpenFishGuide = { onOpenFishGuide(record) },
+                            onShare = { onShare(record) },
+                        )
                     }
                 }
             }

@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.inset
+import com.yujian.ai.ui.recognition.v3.AquaWater
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import com.yujian.ai.ui.recognition.v3.InkSpeciesTitle
@@ -136,13 +138,11 @@ fun FishRecordHeroCard(
     onIntrinsicSize: ((Int, Int) -> Unit)? = null,
 ) {
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
-    val metaLine = FishRecordDetailPresentation.heroMetaLine(record)
-    val heroCornerDp = 22.dp
+    val heroCornerDp = 0.dp
     val heroShape = RoundedCornerShape(heroCornerDp)
     val density = LocalDensity.current
     val context = LocalContext.current
     val cornerPx = with(density) { heroCornerDp.toPx() }
-    val placeMetaBelow = fontScale >= 1.3f || heroWidthDp < 300
 
     val verifiedRec = verification?.record
     val layeredFlipReady = canFlip &&
@@ -159,7 +159,7 @@ fun FishRecordHeroCard(
         silhouette?.let { path -> android.graphics.RectF().also { path.computeBounds(it,true) } }
     }
     fun origin(w:Float,h:Float): Rect? {
-        if (master != null) return master.spec.source(w,h).map(master.spec.fish)
+        if (master != null) return master.spec.immersed(w,h).map(master.spec.fish)
         val rec = verifiedRec ?: return null
         val bounds = sourceBounds ?: return null
         val fit = PhotoEndpoint.fit(Rect(0f,0f,w,h),rec.uprightWidthPx.toFloat()/rec.uprightHeightPx,0f).image
@@ -354,7 +354,7 @@ fun FishRecordHeroCard(
                     ) {
                         if (original != null) {
                             Canvas(Modifier.fillMaxSize()) {
-                                val painted = drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                                val painted = drawSharedSource(original,PhotoEndpoint.detail(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx,master?.spec))
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         } else RemoteImage(
@@ -385,7 +385,7 @@ fun FishRecordHeroCard(
                     ) {
                         val start = origin(size.width,size.height) ?: return@Canvas
                         if (master != null) {
-                            master.flip(drawContext.canvas.nativeCanvas,size.width,size.height,cornerPx,pose.localT)
+                            master.flip(drawContext.canvas.nativeCanvas,size.width,size.height,cornerPx,pose.localT,master.spec.immersed(size.width,size.height))
                             return@Canvas
                         }
                         val vertically = requireNotNull(verifiedRec).isVerticalFish
@@ -497,7 +497,7 @@ fun FishRecordHeroCard(
                 ) {
                     if (!renderSimpleBside && original != null) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val painted = drawSharedSource(original,PhotoEndpoint.fit(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx))
+                            val painted = drawSharedSource(original,PhotoEndpoint.detail(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx,master?.spec))
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
                     } else RemoteImage(
@@ -532,25 +532,21 @@ fun FishRecordHeroCard(
                 }
             }
 
-            // Bottom scrim + species metadata + edit pill stay upright and respect `effectiveMetaAlpha`.
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (!placeMetaBelow) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(effectiveMetaAlpha)
-                            .background(
-                                Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.Transparent,
-                                        0.56f to Color.Transparent,
-                                        1.0f to Color(0xA6081926),
-                                    ),
-                                ),
-                            ),
-                    )
+            if (master != null && !suppressPhoto) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val w=size.width
+                    val h=size.height
+                    val front=1f-FishFilmMotion.smoothstep(10f,140f,localT.value)
+                    val phase=if (landing!=null && !landing.cancelled && !reduceMotion)
+                        (1f-landing.elapsed/540f).coerceIn(0f,1f) else 0f
+                    val plan=master.spec.immersed(w,h)
+                    inset(0f,0f,0f,h-w*810/366) {
+                        AquaWater.foreground(this,1f,master,plan,h,front,phase)
+                    }
                 }
+            }
 
+            Box(modifier = Modifier.fillMaxSize()) {
                 if (canFlip) {
                     HeroFlipPill(
                         label = if (showBLabel) "看原图" else "看鱼境",
@@ -558,98 +554,45 @@ fun FishRecordHeroCard(
                         onClick = onFlip,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(end = 10.dp, top = 8.dp)
+                            .padding(end = 10.dp, top = 90.dp)
                             .alpha(effectiveBtnAlpha),
                     )
                 }
 
-                if (!placeMetaBelow) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .alpha(effectiveMetaAlpha)
-                            .padding(start = 16.dp, end = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(bottom = 2.dp)) {
-                            InkSpeciesTitle(
-                                text = metadata.speciesName,
-                                height = 28.dp,
-                                topColor = Color.White,
-                                bottomColor = Color(0xFFE6F9F8),
-                                rimColor = Color(0xFF082E3B),
-                                rimAlpha = 0.25f,
-                                maxWidthDp = (heroWidthDp - 116).coerceAtLeast(100).toFloat(),
-                            )
-                            metaLine?.let { meta ->
-                                Text(
-                                    text = meta,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                    style = YuJianTypography.caption.copy(
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        color = Color.White.copy(alpha = 0.90f),
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        HeroEditPill(
-                            onClick = onEdit,
-                            onMedia = true,
-                        )
-                    }
-                }
             }
-
-            // Crisp 1 dp Aqua Glass outer highlight rim.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(1.dp, Color.White.copy(alpha = 0.88f), heroShape),
-            )
         }
 
-        if (placeMetaBelow) {
-            Spacer(Modifier.height(10.dp))
-            YuJianGlassCard(
-                modifier = Modifier.fillMaxWidth().alpha(effectiveMetaAlpha),
-                level = YuJianGlassLevel.Medium,
-                shape = RoundedCornerShape(18.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        InkSpeciesTitle(
-                            text = metadata.speciesName,
-                            height = 28.dp,
-                            maxWidthDp = (heroWidthDp - 120).coerceAtLeast(100).toFloat(),
-                        )
-                        metaLine?.let { meta ->
-                            Text(
-                                text = meta,
-                                modifier = Modifier.padding(top = 2.dp),
-                                style = YuJianTypography.caption.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    color = YuJianColors.MistBlueGray,
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    HeroEditPill(
-                        onClick = onEdit,
-                        onMedia = false,
+        Column(Modifier.fillMaxWidth().alpha(effectiveMetaAlpha).padding(horizontal=24.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    InkSpeciesTitle(
+                        text=metadata.speciesName,
+                        height=42.dp,
+                        maxWidthDp=(heroWidthDp-140).coerceAtLeast(100).toFloat(),
                     )
                 }
+                HeroEditPill(onClick=onEdit,onMedia=false)
+            }
+            @Composable fun valueCell(value:String?, title:String, m:Modifier, large:Boolean) {
+                Column(m.clickable(onClickLabel="编辑$title",onClick=onEdit).padding(vertical=9.dp)) {
+                    Text(value ?: "待补充",color=if(value==null) Color(0xFF54787C) else Color(0xFF064950),
+                        fontSize=if(large && value!=null) 24.sp else 13.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines=if(large) 1 else 2,overflow=TextOverflow.Ellipsis)
+                    Text(title,color=Color(0xFF375D61),fontSize=12.sp)
+                }
+            }
+            fun number(x:Float?,unit:String):String? = x?.takeIf { it.isFinite() && it>0f }?.let {
+                "%.3f".format(java.util.Locale.US,it).trimEnd('0').trimEnd('.')+" "+unit
+            }
+            Row(Modifier.fillMaxWidth()) {
+                valueCell(number(record.lengthCm,"cm"),"鱼体长度",Modifier.weight(1f),true)
+                valueCell(number(record.weightKg,"kg"),"鱼体重量",Modifier.weight(1f),true)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
+            Row(Modifier.fillMaxWidth()) {
+                valueCell(metadata.location,"钓获地点",Modifier.weight(1f),false)
+                valueCell(FishRecordDetailPresentation.capturedAt(record),"钓获时间",Modifier.weight(1f),false)
             }
         }
     }

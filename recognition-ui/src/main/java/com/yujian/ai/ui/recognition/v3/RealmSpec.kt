@@ -30,6 +30,29 @@ data class RealmSpec(
         return RealmPlan(s,Offset((w-uprightWidth*scale)*.5f,(h-uprightHeight*scale)*.5f)-photo.topLeft*s)
     }
 
+    /** Result, detail and shared travel resolve in the same upright photo coordinates.
+     * The persisted bounds already use exclusive right and bottom coordinates. */
+    fun immersed(w:Float,h:Float):RealmPlan {
+        if (w<=0f || h<=0f) return source(w,h)
+        val left=(bounds.left-photo.left).coerceIn(0f,photo.width)
+        val right=(bounds.right-photo.left).coerceIn(0f,photo.width)
+        val top=(bounds.top-photo.top).coerceIn(0f,photo.height)
+        val bottom=(bounds.bottom-photo.top).coerceIn(0f,photo.height)
+        if (right<=left || bottom<=top) return source(w,h)
+        val cover=max(w/photo.width,h/photo.height)
+        val k=minOf(cover,.964f*w/(right-left),.83f*h/(bottom-top))
+        fun axis(size:Float,dim:Float,start:Float,end:Float,lo:Float,hi:Float,focus:Float):Float {
+            if (dim<=size) return (size-dim)/2
+            val low=max(size-dim,lo-start*k)
+            val high=min(0f,size-hi-end*k)
+            val preferred=focus-(start+end)*k/2
+            return if (low<=high) preferred.coerceIn(low,high) else preferred.coerceIn(size-dim,0f)
+        }
+        val x=axis(w,photo.width*k,left,right,.018f*w,.018f*w,.5f*w)
+        val y=axis(h,photo.height*k,top,bottom,.07f*h,.10f*h,.64f*h)
+        return RealmPlan(k,Offset(x,y)-photo.topLeft*k)
+    }
+
     fun card(w:Float,h:Float,radius:Float=0f): RealmPlan {
         val k = min(w/(1.18f*bounds.width),h/(1.18f*bounds.height))
         val center = Offset(w/2,h/2)

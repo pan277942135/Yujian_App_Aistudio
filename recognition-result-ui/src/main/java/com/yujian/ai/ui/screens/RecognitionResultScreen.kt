@@ -58,6 +58,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.boundsInWindow
@@ -912,7 +914,8 @@ fun RecognitionResultScreen(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
                         locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
                         activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
-                        fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width),
+                        fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
+                        backFace=face.turn.value*620f>=281f),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
@@ -934,7 +937,11 @@ fun RecognitionResultScreen(
                             revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
                         }
                         val ink=owned?.ink?.takeIf { selectedName==owned.speciesName }
-                        if(ink!=null) Image(ink,selectedName,slot,contentScale=ContentScale.Fit)
+                        if(ink!=null) Image(
+                            ink,selectedName,
+                            slot.wrapContentHeight(unbounded=true).aspectRatio(ink.width.toFloat()/ink.height),
+                            contentScale=ContentScale.FillWidth,
+                        )
                         else Box(slot,contentAlignment=androidx.compose.ui.Alignment.Center) {
                             androidx.compose.material3.Text(selectedName,fontSize=if(selectedName.length>4) 16.sp else 23.sp,
                                 fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))

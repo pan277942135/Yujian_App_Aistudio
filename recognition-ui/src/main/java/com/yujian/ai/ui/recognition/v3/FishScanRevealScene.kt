@@ -653,7 +653,17 @@ fun FishScanRevealScene(
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
             if (handoffAssets != null) {
-                val sharedCrop = framingDecision.sharedCropRect
+                val sharedCrop = wave?.master?.spec?.let { spec ->
+                    val slot=latestPlacement.heroRectPx
+                    val frame=spec.immersed(slot.width,slot.height).map(spec.photo)
+                    val scale=selected.bitmap.width/frame.width
+                    if (frame.width+.01f>=slot.width && frame.height+.01f>=slot.height)
+                        androidx.compose.ui.geometry.Rect(
+                            (-frame.left*scale).coerceAtLeast(0f),(-frame.top*scale).coerceAtLeast(0f),
+                            ((slot.width-frame.left)*scale).coerceAtMost(selected.bitmap.width.toFloat()),
+                            ((slot.height-frame.top)*scale).coerceAtMost(selected.bitmap.height.toFloat()))
+                    else null
+                } ?: framingDecision.sharedCropRect.takeIf { wave?.master == null }
                 FishScanResultHandoff.publish(
                     FishScanResultHandoff.Frame(
                         session = recognitionSessionId,

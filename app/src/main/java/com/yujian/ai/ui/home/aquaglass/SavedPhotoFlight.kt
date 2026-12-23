@@ -29,6 +29,12 @@ data class PhotoEndpoint(val box: Rect, val image: Rect, val top: Float, val bot
             return PhotoEndpoint(box,Rect(x,y,x+width,y+height),radius,radius)
         }
 
+        internal fun detail(box:Rect,aspect:Float,radius:Float,spec:com.yujian.ai.ui.recognition.v3.RealmSpec?):PhotoEndpoint {
+            if (spec==null || box.width<=0 || box.height<=0) return fit(box,aspect,radius)
+            val frame=spec.immersed(box.width,box.height).map(spec.photo).translate(box.topLeft)
+            return PhotoEndpoint(box,frame,radius,radius)
+        }
+
         internal fun home(box: Rect, radius: Float, plan: AquaGlassRenderPlan): PhotoEndpoint {
             val density = box.width/plan.mediaWidthDp.coerceAtLeast(1f)
             val fill = plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name
