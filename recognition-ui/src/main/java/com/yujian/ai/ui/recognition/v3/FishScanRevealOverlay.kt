@@ -489,7 +489,12 @@ internal fun FishScanRevealOverlay(
         if (shutterGain > 0f) light.drawn(android.os.SystemClock.uptimeMillis())
 
         if (frame.rScaledMs >= 65f) {
-            val glowAlpha = R13.glow(sEl)
+            // Keep the local light behind dark ink through the reading hold. The same
+            // optical centre follows the handoff, with no change to the realm or glyph.
+            val readingLight = if (batch.twoBeats && master?.spec?.scene == "deep") {
+                .76f * R13.ease(4480f, 4720f, sEl) * (1f - cardEase)
+            } else 0f
+            val glowAlpha = max(R13.glow(sEl), readingLight)
             if (glowAlpha > 0.01f) {
                 val center = Offset(pose.centerX, pose.centerY)
                 scale(1.1f, .54f, center) {

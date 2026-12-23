@@ -39,6 +39,15 @@ class PerimeterCadenceTest {
         assertTrue(rows[6] >= .95f)
     }
 
+    @Test fun secondLapSurvivesTheFinalGapObservedOnTheThirdCatch() {
+        // FULL_01 D3. The next frame was already outside the visible lap.
+        val visible = heads(listOf(1743, 1873, 1961, 2006, 2084, 2118))
+        assertTrue(visible.first() in .002f.. .35f)
+        assertTrue(visible.any { it > .35f && it < .8f })
+        assertTrue(visible.zipWithNext().all { (a,b) -> a <= b })
+        assertTrue("last visible head was ${visible.last()}", visible.last() >= .95f)
+    }
+
     @Test fun smoothPlaybackStillUsesTheAuthoredLinearHeadAndFade() {
         for (hz in listOf(60, 90, 120)) {
             val ms = (0..(hz * 2)).map { 720 + it * 1000 / hz }.takeWhile { it < 2220 }

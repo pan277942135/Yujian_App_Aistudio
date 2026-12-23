@@ -160,33 +160,23 @@ internal fun drawPlannedPhoto(
 ): AquaGlassPlanDrawResult {
     if (extend) {
         // Each gap follows its own adjacent source edge. Never reflect the subject into a band.
-        val band = Paint(Paint.DITHER_FLAG)
+        val band = Paint(Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
         val right = dstLeft + dstW
         val bottom = dstTop + dstH
+        val margin = 4f * density
         fun fill(vertical: Boolean, far: Boolean, l: Float, t: Float, r: Float, b: Float) {
-            val colors = samplePerimeterFrostColors(bitmap, src, vertical, far)
+            val texture = samplePerimeterFrostColors(bitmap, src, vertical, far)
+            val matrix = android.graphics.Matrix()
+            val bounds = if (vertical) android.graphics.RectF(l, dstTop, r, bottom)
+                         else android.graphics.RectF(dstLeft, t, right, b)
+            matrix.setRectToRect(
+                android.graphics.RectF(0f, 0f, texture.width.toFloat(), texture.height.toFloat()),
+                bounds, android.graphics.Matrix.ScaleToFit.FILL,
+            )
             val clamp = android.graphics.Shader.TileMode.CLAMP
-            fun along(samples: IntArray) = android.graphics.LinearGradient(
-                dstLeft, dstTop, if (vertical) dstLeft else right, if (vertical) bottom else dstTop,
-                samples, null, clamp,
-            )
-            // Retain detail near the join, then diffuse along the edge toward the outer glass.
-            val near = if (vertical) (if (far) l else r) else (if (far) t else b)
-            val outer = if (vertical) (if (far) r else l) else (if (far) b else t)
-            val fade = android.graphics.LinearGradient(
-                if (vertical) near else 0f, if (vertical) 0f else near,
-                if (vertical) outer else 0f, if (vertical) 0f else outer,
-                android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK, clamp,
-            )
-            val diffuse = android.graphics.ComposeShader(
-                along(colors.diffuse), fade, android.graphics.PorterDuff.Mode.DST_IN,
-            )
-            band.shader = android.graphics.ComposeShader(
-                along(colors.near), diffuse, android.graphics.PorterDuff.Mode.SRC_OVER,
-            )
+            band.shader = android.graphics.BitmapShader(texture, clamp, clamp).apply { setLocalMatrix(matrix) }
             canvas.drawRect(l, t, r, b, band)
         }
-        val margin = 10f*density
         val saved = canvas.save()
         try {
             canvas.clipRect(viewport.left, viewport.top, viewport.right, viewport.bottom)
@@ -201,7 +191,7 @@ internal fun drawPlannedPhoto(
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
     var layer = -1
     return try {
-        val seam = if (extend) 10f * density else 0f
+        val seam = if (extend) 4f * density else 0f
         val left = dstLeft
         val top = dstTop
         val right = dstLeft + dstW
@@ -253,55 +243,117 @@ internal fun drawPlannedPhoto(
     }
 }
 
-private class FrostRamp(val near: IntArray, val diffuse: IntArray = near)
-
 private class EdgeColors(val generation: Int, val crop: Rect) {
-    val bands = arrayOfNulls<FrostRamp>(4)
+    val bands = arrayOfNulls<Bitmap>(4)
 }
 
-// Draw-thread cache. The values retain neither the photo nor an account/record key.
+// Values only hold small derived strips, never the source or an account identifier.
 private val edgeCache = java.util.WeakHashMap<Bitmap, EdgeColors>()
 
+/** Continue the light field at a photo edge. Sample a narrow perimeter only, so no
+ * scaled or reflected copy of a person, tail or fin can appear across the gap. */
 @Synchronized
-private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Boolean, far: Boolean): FrostRamp {
-    if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
-        return FrostRamp(intArrayOf(0xffdcf2f1.toInt(),0xffbadedc.toInt()))
-    }
+private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Boolean, far: Boolean): Bitmap {
     val cache = edgeCache[bitmap]?.takeIf { it.generation == bitmap.generationId && it.crop == src }
         ?: EdgeColors(bitmap.generationId, Rect(src)).also { edgeCache[bitmap] = it }
     val index = (if (vertical) 2 else 0) + (if (far) 1 else 0)
     cache.bands[index]?.let { return it }
     val length = if (vertical) src.height() else src.width()
     val width = if (vertical) src.width() else src.height()
-    // Low-pass the perimeter only. No full bitmap readback or second scaled photograph.
-    val samples = IntArray(49) { i ->
-        var red = 0
-        var green = 0
-        var blue = 0
-        for (j in -4..4) {
-            val along = ((i*4+j)*length/192).coerceIn(0,length-1)
-            val inset = (kotlin.math.abs(j)*width/128).coerceAtMost(width-1)
-            val across = if (far) width-1-inset else inset
-            val color = if (vertical) bitmap.getPixel(src.left+across,src.top+along)
-                        else bitmap.getPixel(src.left+along,src.top+across)
-            red += android.graphics.Color.red(color)
-            green += android.graphics.Color.green(color)
-            blue += android.graphics.Color.blue(color)
-        }
-        android.graphics.Color.rgb(red/9, green/9, blue/9)
+    val depth = (width / 42).coerceIn(1, 32)
+    val x = if (!vertical || !far) src.left else src.right - depth
+    val y = if (vertical || !far) src.top else src.bottom - depth
+    val w = if (vertical) depth else length
+    val h = if (vertical) length else depth
+    val pixels = IntArray(w * h)
+    if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
+        val strip = Bitmap.createBitmap(bitmap, x, y, w, h)
+        val readable = checkNotNull(strip.copy(Bitmap.Config.ARGB_8888, false))
+        readable.getPixels(pixels, 0, w, 0, 0, w, h)
+        readable.recycle()
+        if (strip !== bitmap) strip.recycle()
+    } else {
+        bitmap.getPixels(pixels, 0, w, x, y, w, h)
     }
-    val diffuse = IntArray(samples.size) { i ->
-        fun channel(shift: Int): Int {
-            var sum = 0
-            for (j in -10..10) {
-                val color = samples[(i+j).coerceIn(samples.indices)]
-                sum += (color ushr shift and 255) * (11 - kotlin.math.abs(j))
+    // The seam follows the source scanline. Further out, vary the neighbourhood
+    // continuously in both dimensions instead of stretching a single colour column.
+    val n = minOf(384, length)
+    val steps = 80
+    // A narrow portrait and a wide landscape require a broader low-pass than
+    // small gaps. Derive it from source proportions so the pattern stays locked
+    // while the shared photo changes size.
+    val spread = ((if (vertical) .82f else 1.22f) - width.toFloat() / length)
+        .coerceIn(0f, .8f)
+    val out = IntArray(n * steps)
+    fun at(row: Int, inset: Int): Int {
+        val i = row.coerceIn(0, length - 1)
+        val j = if (far) depth - 1 - inset else inset
+        return pixels[if (vertical) i * depth + j else j * length + i]
+    }
+    // Interpolate neighbouring patches in source order. Use the same deterministic
+    // offsets on every frame and on both endpoints, including after a cold decode.
+    fun noise(i: Int, j: Int): Float {
+        var h = i * 374761393 + j * 668265263
+        h = (h xor (h ushr 13)) * 1274126177
+        return ((h xor (h ushr 16)) and 65535) / 32767.5f - 1f
+    }
+    fun field(i: Int, j: Int, size: Int): Float {
+        val u = i / size
+        val v = j / size
+        val a = i % size / size.toFloat()
+        val b = j % size / size.toFloat()
+        val upper = noise(u, v) * (1f - a) + noise(u + 1, v) * a
+        val lower = noise(u, v + 1) * (1f - a) + noise(u + 1, v + 1) * a
+        return upper + (lower - upper) * b
+    }
+    for (v in 0 until n) {
+        val row = (v + .5f) * length / n
+        for (u in 0 until steps) {
+            val t = u.toFloat() / (steps - 1)
+            val influence = minOf(1f, u / 9f)
+            val coarse = field(u, v, 14)
+            val fine = field(u, v, 3)
+            val grain = noise(u, v)
+            // Keep the horizon stable. Mix a wider range of original rows as
+            // distance increases, rather than displacing the horizon itself.
+            val shift = (coarse * 2.8f + fine * 1.35f + grain * .34f) * (.45f + t)
+            val centre = row + shift * influence * length / n
+            val radius = length / n.toFloat() * (.45f + 3.4f * t + .8f * influence)
+            val offset = (.5f + .25f * field(v, u, 5) + .09f * grain) * influence
+            var r = 0
+            var g = 0
+            var b = 0
+            for (k in -4..4) {
+                val along = (centre + k * radius * .31f).toInt()
+                val across = ((depth - 1) * (offset + .06f * k * influence).coerceIn(0f, 1f)).roundToInt()
+                val c = at(along, across)
+                r += c ushr 16 and 255
+                g += c ushr 8 and 255
+                b += c and 255
             }
-            return sum / 121
+            val soft = (t * (spread - .27f) * 5f).coerceIn(0f, 1f)
+            if (soft > 0f) {
+                val extent = length * (.035f + .26f * t) * spread
+                var sr = 0
+                var sg = 0
+                var sb = 0
+                for (j in -10..10) {
+                    val c = at((centre + j * extent / 10f).toInt(), depth / 2)
+                    sr += c ushr 16 and 255
+                    sg += c ushr 8 and 255
+                    sb += c and 255
+                }
+                r += ((sr * (9f / 21f) - r) * soft).roundToInt()
+                g += ((sg * (9f / 21f) - g) * soft).roundToInt()
+                b += ((sb * (9f / 21f) - b) * soft).roundToInt()
+            }
+            val col = if (far) u else steps - 1 - u
+            out[if (vertical) v * steps + col else col * n + v] =
+                android.graphics.Color.rgb(r / 9, g / 9, b / 9)
         }
-        android.graphics.Color.rgb(channel(16), channel(8), channel(0))
     }
-    return FrostRamp(samples, diffuse).also { cache.bands[index] = it }
+    return Bitmap.createBitmap(out, if (vertical) steps else n, if (vertical) n else steps,
+        Bitmap.Config.ARGB_8888).also { cache.bands[index] = it }
 }
 
 /**

@@ -21,7 +21,10 @@ internal class PerimeterCadence {
         // At normal refresh rates keep the original R13 motion exactly. On slower displays
         // anticipate at most one interval as we approach the seam, retaining forward motion.
         val ahead = if (cadence <= 24f) 0f else (cadence / duration).coerceAtMost(1f / 3f)
-        val lead = ahead * R13.ease(.46f, 1f - ahead, linear)
+        // A slow display can skip the entire 45 ms fade. Reach the full one-frame
+        // lookahead by the last fully lit interval, without shifting either lap boundary.
+        val fullyLit = if (start == 1720f) 1f - 45f / duration else 1f
+        val lead = ahead * R13.ease(.46f, fullyLit - ahead, linear)
         val advanced = minOf(linear + lead, .96f + .04f * linear)
         val limit = when {
             previous == 0f -> 1f / 3f
