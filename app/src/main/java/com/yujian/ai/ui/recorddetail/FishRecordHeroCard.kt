@@ -177,6 +177,12 @@ fun FishRecordHeroCard(
         if (!layeredFlipReady) return@LaunchedEffect
         val target = if (showBside) FishFilmMotion.FLIP_LOCAL_MS else 0f
         val delta = abs(target - localT.value)
+        // A decode can switch renderers while the front is already visible.
+        // A zero-distance flip must not claim the detail back gesture.
+        if (delta == 0f) {
+            onMotion(false, target == 0f)
+            return@LaunchedEffect
+        }
         onMotion(true,false)
         val durationMs = ((delta / FishFilmMotion.FLIP_LOCAL_MS) *
             (if(restoring) FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS else FishFilmMotion.FLIP_WALL_MS))
@@ -196,8 +202,12 @@ fun FishRecordHeroCard(
     }
     LaunchedEffect(showBside, canFlip, layeredFlipReady, reduceMotion,restoring) {
         if (layeredFlipReady) return@LaunchedEffect
-        onMotion(true,false)
         val target = if (showBside && canFlip) 1f else 0f
+        if (target == simpleFade.value) {
+            onMotion(false, target == 0f)
+            return@LaunchedEffect
+        }
+        onMotion(true,false)
         if (reduceMotion) {
             simpleFade.snapTo(target)
         } else {

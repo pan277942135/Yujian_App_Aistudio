@@ -158,13 +158,18 @@ class AquaGlassF02MappingDeviceTest {
     }
 
     @Test fun fullBleedCropIsMappedNotClampedOnARealPhoto() {
-        // A portrait photo whose fish fills the frame -> FULL_BLEED: the planner cuts a window out of
+        // A protected central region clear of the panel permits the planner to crop
         // the source, and the decoded bitmap is a sampled copy. This is the case where the old clamp
         // is numerically wrong (it kept the source-pixel crop and drew it over the sampled bitmap,
         // stretching the fish).
         val asset = "performance/fishmask-demo/preset_snakehead.jpg"
         val full = fullDecode(asset)
-        val bbox = FishPhotoBoundingBox(NormalizedFishBox(0.04f, 0.04f, 0.96f, 0.96f), 0.96f)
+        // The old full-frame box intersects the wave panel. Verify the veto
+        // separately before exercising FULL_BLEED with a safe source region.
+        val touching = FishPhotoBoundingBox(NormalizedFishBox(.04f, .04f, .96f, .96f), .96f)
+        val rejected = decideAquaGlassPhoto(cardW, cardH, inset, panel, full.width, full.height, touching)
+        assertEquals(AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS, rejected.mode)
+        val bbox = FishPhotoBoundingBox(NormalizedFishBox(.2f, .2f, .8f, .56f), .96f)
         val decision = decideAquaGlassPhoto(cardW, cardH, inset, panel, full.width, full.height, bbox, false)
         val plan = decision.renderPlan!!
 
@@ -242,5 +247,50 @@ class AquaGlassF02MappingDeviceTest {
                 "coverageCard=${decision.coverageCard} retention=${decision.subjectRetention}",
         )
     }
-}
 
+    /** Controlled square crop and synthetic bounds isolate the production coverage switch.
+     * This measures the executor, not detection quality or end-to-end visual acceptance. */
+    @Test fun separateSlotBoundaryKeepsProtectedSides() {
+        val photo = Bitmap.createBitmap(fullDecode("kf00/f02_landscape.jpg"), 495, 125, 1000, 1000)
+        val report = File(outDir(), "boundary.csv")
+        report.writeText("width,edge,coverage,mode,retention,panel,left,top,right,bottom\n")
+        for (width in 799..801) for (edge in listOf(false, true)) {
+            val x = if (edge) 0f else .28f
+            val bounds = FishPhotoBoundingBox(NormalizedFishBox(x, .32f, 1f - x, .62f), .99f)
+            val w = width.toFloat()
+            val decision = decideAquaGlassPhoto(
+                w, 1000f, 0f, AquaGlassBox(0f, 1000f, w, 1200f),
+                photo.width, photo.height, bounds, separatePhotoSlot = true,
+            )
+            val plan = requireNotNull(decision.renderPlan)
+            val draw = requireNotNull(aquaGlassPlanDraw(plan, 1f))
+            val output = Bitmap.createBitmap(width, 1000, Bitmap.Config.ARGB_8888)
+            val result = drawAquaGlassPlan(android.graphics.Canvas(output), photo, plan, 1f)
+            assertTrue(result !is AquaGlassPlanDrawResult.Rejected)
+            File(outDir(), "boundary_${width}_$edge.png").outputStream().use {
+                output.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            val filled = decision.fillsCard
+            val dx = if (filled) 0f else (draw.dstWidthPx - plan.cropWidthPx * plan.scale) / 2f
+            val dy = if (filled) 0f else (draw.dstHeightPx - plan.cropHeightPx * plan.scale) / 2f
+            if (edge) assertEquals(0f, dx, .001f)
+            val left = dx + plan.offsetXDp - plan.cropLeftPx * plan.scale
+            val top = dy + plan.offsetYDp - plan.cropTopPx * plan.scale
+            val extent = photo.width * plan.scale
+            val body = android.graphics.RectF(left + x * extent, top + .32f * extent,
+                left + (1f - x) * extent, top + .62f * extent)
+            val area = body.width() * body.height()
+            assertTrue(body.intersect(0f, 0f, w, 1000f))
+            val visible = body.width() * body.height() / area
+            assertTrue(visible >= .999f)
+            report.appendText(listOf(
+                width, edge, decision.coverageCard, decision.mode, visible,
+                decision.panelOcclusionAfterAvoidance,
+                (dx + plan.offsetXDp).coerceAtLeast(0f), (dy + plan.offsetYDp).coerceAtLeast(0f),
+                (dx - plan.offsetXDp).coerceAtLeast(0f), (dy - plan.offsetYDp).coerceAtLeast(0f),
+            ).joinToString(",") + "\n")
+            assertEquals(w / 1000f, decision.coverageCard, 0f)
+            assertEquals(!edge && width >= 800, decision.mode == AquaGlassPhotoMode.FULL_BLEED)
+        }
+    }
+}

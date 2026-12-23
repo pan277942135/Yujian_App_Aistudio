@@ -240,6 +240,10 @@ internal fun decideAquaGlassPhoto(
     )
 
     // Same planner, same inputs as the inherited renderer — never a second crop solver.
+    // All separated slots use the same protection as the home hero, including
+    // callers that omit the optional legacy retention threshold.
+    val requiredRetention = if (separatePhotoSlot) maxOf(.999f, subjectRetentionThreshold)
+        else subjectRetentionThreshold
     val plan = FishPhotoCropPlanner.plan(
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
@@ -247,7 +251,7 @@ internal fun decideAquaGlassPhoto(
         boundingBox = boundingBox,
         primaryAmbiguous = subjectAmbiguous,
         coverageFillThreshold = coverageThreshold,
-        subjectRetentionThreshold = subjectRetentionThreshold,
+        subjectRetentionThreshold = requiredRetention,
     )
     val retention = plan.subjectRetention.takeIf { plan.orientedBoundingBox != null }
     // R3 FINAL FIX2 P0-02: the gate uses the COMPLETE trusted subject box. The previous
@@ -266,7 +270,7 @@ internal fun decideAquaGlassPhoto(
 
     val hasTrustedSubject = boundingBox != null && !subjectAmbiguous
     val occlusionOk = occlusion == null || occlusion <= panelOcclusionLimit
-    val retentionOk = retention != null && retention >= subjectRetentionThreshold
+    val retentionOk = retention != null && retention >= requiredRetention
 
     val mode = aquaGlassFillGate(
         coverageCard = coverageCard,
@@ -281,7 +285,7 @@ internal fun decideAquaGlassPhoto(
         !hasTrustedSubject && subjectAmbiguous -> "SUBJECT_AMBIGUOUS_FIT"
         !hasTrustedSubject -> "NO_TRUSTED_SUBJECT_FIT"
         !occlusionOk -> "PANEL_SUBJECT_OCCLUSION_${"%.3f".format(occlusion ?: 0f)}"
-        retention != null && !retentionOk -> "SUBJECT_RETENTION_BELOW_${"%.2f".format(subjectRetentionThreshold)}"
+        retention != null && !retentionOk -> "SUBJECT_RETENTION_BELOW_${"%.2f".format(requiredRetention)}"
         coverageCard < coverageThreshold -> "COVERAGE_BELOW_${"%.2f".format(coverageThreshold)}"
         else -> plan.fallbackReason.name
     }
@@ -290,11 +294,16 @@ internal fun decideAquaGlassPhoto(
     // truncated after the veto). On every non-fill path the crop resets to the complete
     // EXIF-oriented source, then the maximum-safe solver translates and scales the full image.
     val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
-    val candidate = if (!separatePhotoSlot && !fillAccepted && hasTrustedSubject) {
+    val allowSafeZoom = !separatePhotoSlot || coverageCard >= coverageThreshold
+    val candidate = if (allowSafeZoom && !fillAccepted && hasTrustedSubject) {
         aquaGlassMaximumSafePlacement(
             sourceWidthPx, sourceHeightPx, photoInsetDp, photoInsetDp,
             mediaW, mediaH, plan.orientedBoundingBox, panelRectCardDp,
-        )
+        )?.takeIf {
+            // A separated panel cannot justify shrinking an already safe fit
+            // solely to create the legacy two-dp margin around a border subject.
+            !separatePhotoSlot || !occlusionOk || it.scale > minOf(mediaW / sourceWidthPx, mediaH / sourceHeightPx)
+        }
     } else null
 
     val fillCrop = if (fillAccepted) plan.cropRect else null

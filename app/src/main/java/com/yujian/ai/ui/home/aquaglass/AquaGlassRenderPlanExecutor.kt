@@ -327,6 +327,10 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
         sums[1][i + 1] = sums[1][i] + g
         sums[2][i + 1] = sums[2][i] + b
     }
+    // Measure local texture along the actual boundary. A patch from several
+    // rows away can contain a fin or a shoreline even when this row is water.
+    // Use one attenuation factor for RGB to avoid coloured speckles.
+    fun luma(c: Int) = ((c ushr 16 and 255) + 2 * (c ushr 8 and 255) + (c and 255)) / 4
     for (v in 0 until n) {
         val row = (v + .5f) * length / n
         for (k in 0 until INNER_STEPS) {
@@ -345,6 +349,14 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
                 if (k <= 1) 255 else (255 * (1f - f) * (1f - f)).roundToInt(),
                 average(16), average(8), average(0))
         }
+        val centreRow = row.toInt()
+        val pitch = maxOf(1, length / n)
+        var variation = 0
+        for (j in -4..3) {
+            val start = centreRow + j * pitch
+            variation += kotlin.math.abs(luma(at(start, 0)) - luma(at(start + pitch, 0)))
+        }
+        val texture = .12f + .88f * (variation / 128f).coerceAtMost(1f)
         for (u in 0 until steps) {
             val t = u.toFloat() / (steps - 1)
             val influence = minOf(1f, u / 7f)
@@ -386,7 +398,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val hi = (grainRow + 4 * stride + 1).coerceIn(lo + 1, length)
             // Isotropic, jittered small patches preserve local changes in light
             // without stretching individual scanlines across the entire gap.
-            val textureWeight = influence * (1f-panoramic) * (.62f-.28f*t)
+            val textureWeight = texture * influence * (1f - panoramic) * (.62f - .28f * t)
             val along = row + length * influence * (
                 (.009f+.028f*t)*field(u+13,v,7) + .012f*field(u,v+11,3) + .003f*grain)
             val inset = ((readDepth-1)*(.5f+.5f*field(u+4,v,4))*influence).roundToInt()
@@ -394,7 +406,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
             val adjacent = at(row0,inset)
             val above = at(row0-stride,inset)
             val below = at(row0+stride,inset)
-            val gain = influence * .72f * (1f - .94f * panoramic) / (1f + t * (1.8f + spread * 7f))
+            val gain = texture * influence * .48f * (1f - .94f * panoramic) / (1f + t * (1.8f + spread * 7f))
             val detail = .91f / (1f + 3.7f * t + wide / length * 70f) * (1f - minOf(.96f, spread * t * 2))
             fun channel(i: Int, bits: Int): Int {
                 val base = if (panoramic == 0f) light(i, radius) else {
@@ -406,7 +418,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
                 val near = (2 * (c0 ushr bits and 255) + (c1 ushr bits and 255) +
                     (c2 ushr bits and 255)) * .25f
                 val local = (sums[i][hi] - sums[i][lo]).toFloat() / ((hi - lo) * depth)
-                val residual = (grainPixel ushr bits and 255) - local
+                val residual = ((grainPixel ushr bits and 255) - local).coerceIn(-32f, 32f)
                 val patchColor = ((above ushr bits and 255) + 2*(adjacent ushr bits and 255) +
                     (below ushr bits and 255)) * .25f
                 val diffuse = base + (near - base) * detail + residual * gain
