@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "8579ccc2ddfdf7a7cbe5f45dce928b04b1f2d4d9",
-  "checkpoint_updated_at": "2026-12-23T14:44:30+00:00",
+  "source_sha": "03a6046a8674597a46657460ec2de3ecdb7db739",
+  "checkpoint_updated_at": "2026-12-23T15:07:42+00:00",
   "next_action": "R20.5 V7. Continue FULL_01_CONT_R205, resolve remaining photo-edge, motion, contrast and performance gaps. Independently verify before delivery.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8579ccc2ddfdf7a7cbe5f45dce928b04b1f2d4d9",
+    "exact_head": "03a6046a8674597a46657460ec2de3ecdb7db739",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3867,6 +3867,19 @@
         "source_sha": "8579ccc2ddfdf7a7cbe5f45dce928b04b1f2d4d9",
         "previous_source_sha": "c6ad005447f4197934bcb76b4038701c213638ab",
         "scope": "FULL_01_CONT_R205 save flights took 548, 539, 539 ms. Anchor elapsed progress at launch, preserve target draw gate. Visual QA main 4bf06fe0ddc322e48b2fd237d6ac360eebd868ac.",
+        "tests": [
+          1116,
+          0,
+          0,
+          0
+        ],
+        "visual": "In progress. Three real attempts reached Result in PID 24189. Independent visual review, sparse frames and photo seams remain open.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "m6_back": {
+        "source_sha": "03a6046a8674597a46657460ec2de3ecdb7db739",
+        "previous_source_sha": "8579ccc2ddfdf7a7cbe5f45dce928b04b1f2d4d9",
+        "scope": "Protect separated slots at the threshold and damp isolated colour patches. G2_R2 N3 and N4 lost the second back press until recovery. Skip zero-distance flip activation on first composition and renderer switches. Retain the predictive dispatcher. G2_R4 recorded four original and ten rapid releases without recovery presses. Four mapping instrumentation tests passed. Visual timing open. Visual QA main 4bf06fe0ddc322e48b2fd237d6ac360eebd868ac.",
         "tests": [
           1116,
           0,
