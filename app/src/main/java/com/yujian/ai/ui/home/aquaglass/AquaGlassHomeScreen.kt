@@ -840,19 +840,21 @@ private fun AquaGlassAlbumPager(
                                 if (change.isConsumed) break
                                 val age = change.uptimeMillis - previous.uptimeMillis
                                 val dx = down.position.x - change.position.x
-                                if (change.changedToUpIgnoreConsumed()) {
-                                    if (moved) {
-                                        change.consume()
-                                        target += AquaGlassCarouselMotion.targetPageDelta(dx / step, if (age < 90) velocity else 0f)
-                                    }
-                                    break
-                                }
+                                // The first event beyond drag slop can be UP when MOVE
+                                // samples are coalesced. Consume it before card tap handling.
                                 if (!moved && abs(dx) > step * 7f / 288f) {
                                     moved = true
                                     fingerDown = true
                                     tailRecordId = null
                                     dragAnchor.startPage = origin
                                     dragAnchor.active = true
+                                }
+                                if (change.changedToUpIgnoreConsumed()) {
+                                    if (moved) {
+                                        change.consume()
+                                        target += AquaGlassCarouselMotion.targetPageDelta(dx / step, if (age < 90) velocity else 0f)
+                                    }
+                                    break
                                 }
                                 if (moved) {
                                     change.consume()

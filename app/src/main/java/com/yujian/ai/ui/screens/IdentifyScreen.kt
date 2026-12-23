@@ -255,7 +255,7 @@ internal fun IdentifyScreen(
     LaunchedEffect(previewAlpha) {
         if (previewAlpha >= .999f && previewStreaming) CaptureNavigationTransition.log("CAMERA_READY", "first_frame_visible_ms=${android.os.SystemClock.uptimeMillis()} zoom_ratio=$zoomRatio")
     }
-    var galleryAutoOpenPending by remember(autoOpenGallery, captureResetToken) {
+    var galleryAutoOpenPending by rememberSaveable(autoOpenGallery, captureResetToken) {
         mutableStateOf(autoOpenGallery)
     }
     var captureState by remember { mutableStateOf(RecognitionCameraCaptureState.INITIALIZING) }
@@ -570,6 +570,15 @@ internal fun IdentifyScreen(
         val measuredPreview = previewWindowBounds
         val transform = previewView?.outputTransform
         val shutterZoom = zoomRatio
+        if (com.yujian.ai.BuildConfig.DEBUG) {
+            val displayRotation = previewView?.display?.rotation
+            val cameraInfo = cameraController.cameraInfo
+            val relativeRotation = displayRotation?.let { cameraInfo?.getSensorRotationDegrees(it) }
+            logCapture(requestId, "shutter_geometry",
+                "displaySurfaceRotation=$displayRotation sensorDegrees=${cameraInfo?.sensorRotationDegrees} " +
+                    "relativeDegrees=$relativeRotation viewport=$measuredPreview zoom=$shutterZoom " +
+                    "previewTransform=${transform != null}")
+        }
         capturedPreview = measuredPreview.translate(-captureRootOrigin)
         val presentation = CapturePresentation(
             measuredPreview.left, measuredPreview.top, measuredPreview.right, measuredPreview.bottom,
@@ -690,7 +699,15 @@ internal fun IdentifyScreen(
                                                     .getOutputTransform(target.file)
                                                 val crop = android.graphics.RectF(0f,0f,
                                                     details.uprightFileWidth.toFloat(),details.uprightFileHeight.toFloat())
-                                                CoordinateTransform(file,preview).mapRect(crop)
+                                                val mapping = CoordinateTransform(file, preview)
+                                                if (com.yujian.ai.BuildConfig.DEBUG) {
+                                                    // Three corners retain rotation and reflection lost by mapRect.
+                                                    val corners = floatArrayOf(0f, 0f, crop.right, 0f, 0f, crop.bottom)
+                                                    mapping.mapPoints(corners)
+                                                    logCapture(requestId, "file_transform",
+                                                        "uprightToPreviewTL_TR_BL=${corners.contentToString()}")
+                                                }
+                                                mapping.mapRect(crop)
                                                 androidx.compose.ui.geometry.Rect(crop.left,crop.top,crop.right,crop.bottom)
                                                     .takeIf { it.isFinite && !it.isEmpty }
                                             }.getOrNull()
@@ -703,6 +720,16 @@ internal fun IdentifyScreen(
                                     initialPhoto = androidx.compose.ui.geometry.Rect(
                                         aligned.center - Offset(width/2,width/aspect/2),
                                         aligned.center + Offset(width/2,width/aspect/2))
+                                    if (com.yujian.ai.BuildConfig.DEBUG) {
+                                        val exif = presentedImage.sourceExifOrientation
+                                        val w = details.uprightFileWidth
+                                        val h = details.uprightFileHeight
+                                        val jpeg = if (exif in 5..8) "${h}x$w" else "${w}x$h"
+                                        logCapture(requestId, "file_geometry",
+                                            "jpeg=$jpeg exif=$exif mirrored=${exif in setOf(2, 4, 5, 7)} " +
+                                                "upright=${w}x$h initialPhoto=$initialPhoto " +
+                                                "source=${if (mapped == null) "preview_fallback" else "file_transform"}")
+                                    }
                                     logCapture(requestId, "viewport", "fileCrop=$mapped rotation=${details.rotationDegrees} zoom=$shutterZoom")
                                     still = GalleryLight.prepare(presentedImage,currentView)
                                     handoffImage = presentedImage
@@ -829,12 +856,15 @@ internal fun IdentifyScreen(
         earlyPhoto = null
         galleryBusy = false
         error = null
-        galleryAutoOpenPending = autoOpenGallery
     }
 
     LaunchedEffect(autoOpenGallery, captureResetToken, currentEntry) {
         if (!currentEntry) return@LaunchedEffect
         if (autoOpenGallery) {
+            // A restored entry may still have the system picker on top. Consume
+            // this request before launch, even if the user cancels or rotates.
+            if (!galleryAutoOpenPending) return@LaunchedEffect
+            galleryAutoOpenPending = false
             openGallery()
         } else if (!hasCameraPermission && !permissionRequested) {
             // Home already asked on the shutter press. After a denial leave
