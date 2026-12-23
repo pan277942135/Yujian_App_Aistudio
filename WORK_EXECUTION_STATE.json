@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "633e63a903b53241ee124d09e87186d684b8138d",
-  "checkpoint_updated_at": "2026-12-23T14:20:07+00:00",
+  "source_sha": "c6ad005447f4197934bcb76b4038701c213638ab",
+  "checkpoint_updated_at": "2026-12-23T14:39:55+00:00",
   "next_action": "R20.5 V7. Continue FULL_01_CONT_R205, resolve remaining photo-edge, motion, contrast and performance gaps. Independently verify before delivery.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "633e63a903b53241ee124d09e87186d684b8138d",
+    "exact_head": "c6ad005447f4197934bcb76b4038701c213638ab",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3848,6 +3848,19 @@
           0
         ],
         "visual": "In progress. Sparse second pass, photo seams, deep ink and transition review remain open.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "m6_handback": {
+        "source_sha": "c6ad005447f4197934bcb76b4038701c213638ab",
+        "previous_source_sha": "633e63a903b53241ee124d09e87186d684b8138d",
+        "scope": "FULL_01_CONT_R205 D1 frames 445 and 446 exposed the riverbed. Full-height foreground and same-size ink transfer. Align saved detail and result with upright mask bounds. Visual QA main 4bf06fe0ddc322e48b2fd237d6ac360eebd868ac.",
+        "tests": [
+          1115,
+          0,
+          0,
+          0
+        ],
+        "visual": "In progress. Three real attempts reached Result in PID 24189. Independent visual review, sparse frames and photo seams remain open.",
         "huawei": "DEVICE_PENDING"
       }
     }
