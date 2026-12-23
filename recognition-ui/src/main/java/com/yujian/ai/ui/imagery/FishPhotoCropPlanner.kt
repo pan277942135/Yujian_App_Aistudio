@@ -162,6 +162,52 @@ data class FishPhotoCropPlan(
  * The 0.65 threshold belongs only to presentation safety, not to recognition quality gates.
  */
 object FishPhotoCropPlanner {
+    /** Home only. A cover transform clips exactly one axis. Find the shortest
+     * interval containing four fifths of the projected silhouette, then choose
+     * the most complete framing at the maximum usable zoom. */
+    fun homeWindow(width: Int, height: Int, aspect: Float, box: PhotoCropRect,
+                   projection: IntArray? = null): Pair<PhotoCropRect, Float> {
+        val horizontal = width > height * aspect
+        val n = if (horizontal) width else height
+        val cover = (if (horizontal) height * aspect else width / aspect).coerceAtMost(n.toFloat())
+        val lo = if (horizontal) box.left else box.top
+        val hi = if (horizontal) box.right else box.bottom
+        val anchor = ((lo + hi) / 2f + if (horizontal) 0f else -.12f * cover)
+        val weights = projection?.takeIf { it.size == n && it.all { v -> v >= 0 } && it.any { v -> v > 0 } }
+        val start: Float
+        val span: Float
+        val retention: Float
+        if (weights == null) {
+            span = maxOf(cover, (hi - lo) * .8f)
+            start = (anchor - span / 2).coerceIn(minOf(lo, hi - span), maxOf(lo, hi - span))
+                .coerceIn(0f, n - span)
+            retention = minOf(1f, span / (hi - lo))
+        } else {
+            val sum = LongArray(n + 1)
+            for (i in weights.indices) sum[i + 1] = sum[i] + weights[i]
+            var left = 0
+            var shortest = n
+            for (right in 1..n) {
+                while ((sum[right] - sum[left]) * 5 >= sum[n] * 4) {
+                    shortest = minOf(shortest, right - left++)
+                }
+            }
+            span = maxOf(cover, shortest.toFloat())
+            val size = span.toInt()
+            var best = 0
+            for (i in 1..n - size) {
+                val gain = sum[i + size] - sum[i] - (sum[best + size] - sum[best])
+                if (gain > 0 || (gain == 0L &&
+                    kotlin.math.abs(i + span / 2 - anchor) < kotlin.math.abs(best + span / 2 - anchor))) best = i
+            }
+            start = best.toFloat().coerceAtMost(n - span)
+            retention = (sum[best + size] - sum[best]).toFloat() / sum[n]
+        }
+        val rect = if (horizontal) PhotoCropRect(start, 0f, start + span, height.toFloat())
+            else PhotoCropRect(0f, start, width.toFloat(), start + span)
+        return rect to retention
+    }
+
     const val DISPLAY_CROP_CONFIDENCE_THRESHOLD = 0.65f
 
     /**

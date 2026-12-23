@@ -11,6 +11,21 @@ import kotlin.math.roundToInt
 
 /** Render real source pixels through the home planner, without a synthetic detection box. */
 class PhotoSlotRenderTest {
+    @Test fun verifiedContourCanFrameWithoutBox() {
+        val buffer = java.nio.ByteBuffer.allocate(4 * 8 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val vertices = listOf(.1f to .4f, .9f to .4f, .9f to .6f, .1f to .6f, .1f to .4f)
+        for ((a, b) in vertices.zipWithNext()) {
+            for ((x, y) in listOf(a, a, b, b)) buffer.putFloat(x).putFloat(y)
+        }
+        fun decide(path: ByteArray) = decideAquaGlassPhoto(
+            264f, 330f, 0f, AquaGlassBox(0f, 330f, 264f, 400f), 900, 1600, null,
+            separatePhotoSlot = true, homePath = path,
+        )
+        val decision = decide(buffer.array())
+        check(decision.fillsCard && decision.subjectRetention == 1f)
+        check(!decide(byteArrayOf(0)).fillsCard)
+    }
+
     @Test fun coverageBoundaryOnAndroidCanvas() {
         // Exact 799/1000, 800/1000 and 801/1000 fitted areas in a 4:5 slot.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -22,7 +37,7 @@ class PhotoSlotRenderTest {
             val decision = decideAquaGlassPhoto(
                 264f, 330f, 0f, AquaGlassBox(0f, 330f, 264f, 400f), width, 1250,
                 com.yujian.ai.ui.imagery.FishPhotoBoundingBox(box, .99f),
-                subjectRetentionThreshold = .999f, separatePhotoSlot = true,
+                separatePhotoSlot = true,
             )
             val image = Bitmap.createBitmap(width, 1250, Bitmap.Config.ARGB_8888)
             val slot = Bitmap.createBitmap(528, 660, Bitmap.Config.ARGB_8888)
@@ -41,10 +56,20 @@ class PhotoSlotRenderTest {
                 File(dir, "$key.png").outputStream().use {
                     check(slot.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
-                val fill = width >= 800 && !touching
                 check(kotlin.math.abs(decision.coverageCard - width / 1000f) < .000001f)
-                check((decision.mode == AquaGlassPhotoMode.FULL_BLEED) == fill) { key }
-                check((slot.getPixel(264, 2) == Color.YELLOW) == !fill) { key }
+                check(decision.mode == AquaGlassPhotoMode.FULL_BLEED) { key }
+                // A top-biased crop may legitimately include the yellow source stripe.
+                // Check actual source pixels on either side of that boundary.
+                val firstRow = plan.cropTopPx.roundToInt()
+                val lastRow = (plan.cropTopPx + plan.cropHeightPx).roundToInt()
+                for (y in 0..12) {
+                    val sourceY = firstRow + (y + .5f) * (lastRow - firstRow) / slot.height
+                    if (kotlin.math.abs(sourceY - 10f) > 1f) {
+                        check(slot.getPixel(264, y) == image.getPixel(width / 2, sourceY.toInt())) {
+                            "$key output row $y source $sourceY"
+                        }
+                    }
+                }
                 check(slot.getPixel(264, 330) == Color.CYAN)
             } finally {
                 image.recycle()
@@ -104,7 +129,7 @@ class PhotoSlotRenderTest {
             val photo = instrumentation.context.assets.open(path).use { checkNotNull(BitmapFactory.decodeStream(it)) }
             val plan = checkNotNull(decideAquaGlassPhoto(
                 width, height, 0f, panel, photo.width, photo.height, null, false,
-                subjectRetentionThreshold = .999f, separatePhotoSlot = true,
+                separatePhotoSlot = true,
             ).renderPlan)
             val density = 2f
             val pose = checkNotNull(aquaGlassPlanDraw(plan, density))

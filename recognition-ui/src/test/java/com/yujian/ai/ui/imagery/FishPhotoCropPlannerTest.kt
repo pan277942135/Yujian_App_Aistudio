@@ -10,6 +10,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FishPhotoCropPlannerTest {
+    @Test fun homeRetentionBoundaryAndFallback() {
+        val box = PhotoCropRect(0f, 250f, 1000f, 600f)
+        for (w in 799..801) for (mask in listOf(null, IntArray(1000) { 1 })) {
+            val (crop, retention) = FishPhotoCropPlanner.homeWindow(1000, 1000, w / 1000f, box, mask)
+            assertEquals(maxOf(800, w).toFloat(), crop.width, .001f)
+            assertTrue(retention >= .8f)
+            assertEquals(w >= 800, crop.width <= w)
+        }
+    }
+
+    @Test fun portraitCoverAndLongFish() {
+        val box = PhotoCropRect(0f, 0f, 900f, 1600f)
+        val middle = IntArray(1600) { if (it in 500..900) 100 else 0 }
+        val cover = FishPhotoCropPlanner.homeWindow(900, 1600, .8f, box, middle)
+        assertEquals(1125f, cover.first.height, .01f)
+        assertEquals(1f, cover.second, 0f)
+        val long = FishPhotoCropPlanner.homeWindow(900, 1600, .8f, box)
+        assertEquals(1280f, long.first.height, .01f)
+        assertEquals(.8f, long.second, .00001f)
+    }
+
     private val sample = NormalizedFishBox(0.1f, 0.2f, 0.4f, 0.7f)
 
     @Test

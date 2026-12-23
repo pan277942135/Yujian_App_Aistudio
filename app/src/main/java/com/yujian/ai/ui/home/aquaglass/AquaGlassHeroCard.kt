@@ -209,7 +209,8 @@ internal fun AquaGlassHeroCard(
     val bbox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
     val ambiguous = compositionHint?.ambiguous == true
 
-    val decision = remember(sourceSize, layout.heroWidthDp, layout.heroHeightDp, layout.heroPhotoInsetDp, bbox, ambiguous, panelRect) {
+    val homePath = verifiedGeometry?.takeIf { it.decision != FishFilmDecision.OFF }?.pathBytes
+    val decision = remember(homePath, sourceSize, layout.heroWidthDp, layout.heroHeightDp, layout.heroPhotoInsetDp, bbox, ambiguous, panelRect) {
         val size = sourceSize
         if (size == null) {
             null
@@ -218,7 +219,7 @@ internal fun AquaGlassHeroCard(
                 cardWidthDp = layout.heroWidthDp,
                 cardHeightDp = cardLayout.panelOffsetYDp,
                 separatePhotoSlot = true,
-                subjectRetentionThreshold = .999f,
+                homePath = homePath,
                 photoInsetDp = 0f,
                 panelRectCardDp = panelRect,
                 sourceWidthPx = size.first,
@@ -228,7 +229,7 @@ internal fun AquaGlassHeroCard(
             )
         }
     }
-    val fills = decision?.fillsCard == true && bbox != null
+    val fills = decision?.fillsCard == true
     val renderPlan = decision?.renderPlan
 
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through

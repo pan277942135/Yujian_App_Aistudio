@@ -135,11 +135,8 @@ internal fun drawAquaGlassPlan(
         dstW = d.dstWidthPx
         dstH = d.dstHeightPx
     } else {
-        // The crop here is the FULL source (a rejected fill never inherits the fill crop), so the
-        // whole fish is present. The plan carries the largest scale and translation that keep its
-        // complete trusted box inside the media window and above the actual wave boundary.
-        // The policy has already chosen a safe intermediate scale. Use its source-space matrix
-        // directly; the sampled bitmap size must not trigger a second FIT decision.
+        // The full source moves behind the clipped viewport. Preserve the
+        // selected offset and uniform scale even for a partially filled slot.
         val sourceScale = plan.scale * density
         dstW = plan.cropWidthPx * sourceScale
         dstH = plan.cropHeightPx * sourceScale

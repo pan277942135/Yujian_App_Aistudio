@@ -248,7 +248,7 @@ class AquaGlassF02MappingDeviceTest {
         )
     }
 
-    /** Controlled square crop and synthetic bounds isolate the production coverage switch.
+    /** Controlled square crop and synthetic bounds isolate the home retention threshold.
      * This measures the executor, not detection quality or end-to-end visual acceptance. */
     @Test fun separateSlotBoundaryKeepsProtectedSides() {
         val photo = Bitmap.createBitmap(fullDecode("kf00/f02_landscape.jpg"), 495, 125, 1000, 1000)
@@ -273,7 +273,11 @@ class AquaGlassF02MappingDeviceTest {
             val filled = decision.fillsCard
             val dx = if (filled) 0f else (draw.dstWidthPx - plan.cropWidthPx * plan.scale) / 2f
             val dy = if (filled) 0f else (draw.dstHeightPx - plan.cropHeightPx * plan.scale) / 2f
-            if (edge) assertEquals(0f, dx, .001f)
+            if (edge) {
+                val expectedScale = minOf(1f, w / 800f)
+                assertEquals(expectedScale, plan.scale, .00001f)
+                assertEquals(0f, plan.offsetXDp, .001f)
+            }
             val left = dx + plan.offsetXDp - plan.cropLeftPx * plan.scale
             val top = dy + plan.offsetYDp - plan.cropTopPx * plan.scale
             val extent = photo.width * plan.scale
@@ -282,7 +286,7 @@ class AquaGlassF02MappingDeviceTest {
             val area = body.width() * body.height()
             assertTrue(body.intersect(0f, 0f, w, 1000f))
             val visible = body.width() * body.height() / area
-            assertTrue(visible >= .999f)
+            assertTrue(visible >= .8f - 1e-6f)
             report.appendText(listOf(
                 width, edge, decision.coverageCard, decision.mode, visible,
                 decision.panelOcclusionAfterAvoidance,
@@ -290,7 +294,7 @@ class AquaGlassF02MappingDeviceTest {
                 (dx - plan.offsetXDp).coerceAtLeast(0f), (dy - plan.offsetYDp).coerceAtLeast(0f),
             ).joinToString(",") + "\n")
             assertEquals(w / 1000f, decision.coverageCard, 0f)
-            assertEquals(!edge && width >= 800, decision.mode == AquaGlassPhotoMode.FULL_BLEED)
+            assertEquals(!edge || width >= 800, decision.mode == AquaGlassPhotoMode.FULL_BLEED)
         }
     }
 }

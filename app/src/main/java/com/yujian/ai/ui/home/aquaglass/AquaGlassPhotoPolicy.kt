@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.home.aquaglass
 
+import com.yujian.ai.ui.imagery.PhotoCropRect
 import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
 import com.yujian.ai.ui.imagery.FishPhotoCropPlan
 import com.yujian.ai.ui.imagery.FishPhotoCropPlanner
@@ -10,27 +11,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/**
- * KF00 Aqua Glass V2.2 photo gate for the hero card — restored to the frozen Data.md contract by
- * R1-06.
- *
- * What the previous round got wrong (and is reverted here):
- *  - the 80% number was reinterpreted as *subject retention*; contract says it is the coverage of
- *    the EXIF-corrected, centre-fitted source photo over the **complete rounded card**, with the
- *    wave panel (an authored overlay) still counted in the denominator;
- *  - `PANEL_OCCLUSION_LIMIT` was raised 0.12 → 0.60 without authorisation, which silently legalised
- *    hiding the fish behind the panel;
- *  - a photo with *no trusted subject* could still be forced full-bleed from coverage alone.
- *
- * Contract semantics kept here:
- *  - `coverage = area(Rfit ∩ F) / area(F)`, F = the complete rounded card silhouette, panel not
- *    removed;
- *  - `>= 0.80` → *attempt* a 100% safe fill, gated by subject safety and wave-panel occlusion;
- *  - `< 0.80` → keep the subject-first maximum safe scale, never force a fill;
- *  - no trusted subject / ambiguous multi-fish / version mismatch → conservative fit + band fusion;
- *  - coverage, subject retention and panel occlusion are three **independent** numbers: none of them
- *    may stand in for another.
- */
+/** Home photo slots maximize coverage while retaining at least 80% of the
+ * verified subject. Legacy overlay cards still use the rounded coverage gate. */
 internal enum class AquaGlassPhotoMode { FULL_BLEED, FIT_WITH_FROSTED_BANDS, NO_PHOTO }
 
 internal data class AquaGlassSafePlacement(val scale: Float, val offsetX: Float, val offsetY: Float)
@@ -198,6 +180,7 @@ internal fun decideAquaGlassPhoto(
     subjectRetentionThreshold: Float = AquaGlassReference.SUBJECT_RETENTION_THRESHOLD,
     panelOcclusionLimit: Float = AquaGlassReference.PANEL_OCCLUSION_LIMIT,
     separatePhotoSlot: Boolean = false,
+    homePath: ByteArray? = null,
 ): AquaGlassPhotoDecision {
     if (cardWidthDp <= 0f || cardHeightDp <= 0f || sourceWidthPx <= 0 || sourceHeightPx <= 0) {
         return AquaGlassPhotoDecision(
@@ -240,11 +223,8 @@ internal fun decideAquaGlassPhoto(
     )
 
     // Same planner, same inputs as the inherited renderer — never a second crop solver.
-    // All separated slots use the same protection as the home hero, including
-    // callers that omit the optional legacy retention threshold.
-    val requiredRetention = if (separatePhotoSlot) maxOf(.999f, subjectRetentionThreshold)
-        else subjectRetentionThreshold
-    val plan = FishPhotoCropPlanner.plan(
+    val requiredRetention = if (separatePhotoSlot) .8f else subjectRetentionThreshold
+    val initial = FishPhotoCropPlanner.plan(
         sourceWidthPx = sourceWidthPx,
         sourceHeightPx = sourceHeightPx,
         targetAspectRatio = mediaAspect,
@@ -252,6 +232,26 @@ internal fun decideAquaGlassPhoto(
         primaryAmbiguous = subjectAmbiguous,
         coverageFillThreshold = coverageThreshold,
         subjectRetentionThreshold = requiredRetention,
+    )
+    val projected = if (separatePhotoSlot && !subjectAmbiguous && homePath != null)
+        homeProjection(homePath, sourceWidthPx, sourceHeightPx, mediaAspect) else null
+    val trusted = projected?.first ?: initial.orientedBoundingBox?.takeUnless {
+        initial.fallbackReason == com.yujian.ai.ui.imagery.FishPhotoFallbackReason.UNREASONABLE_BBOX
+    }
+    val home = if (separatePhotoSlot && trusted != null && !subjectAmbiguous) {
+        FishPhotoCropPlanner.homeWindow(sourceWidthPx, sourceHeightPx, mediaAspect, trusted, projected?.second)
+    } else null
+    val rect = home?.first
+    val homeScale = rect?.let { minOf(mediaW / it.width, mediaH / it.height) }
+    val full = rect != null && kotlin.math.abs(rect.aspectRatio - mediaAspect) < .000001f
+    val plan = if (home == null) initial else initial.copy(
+        mode = if (full) FishPhotoDisplayMode.SUBJECT_SAFE_FILL else FishPhotoDisplayMode.SUBJECT_SAFE_KEEP,
+        orientedBoundingBox = trusted,
+        cropRect = rect.takeIf { full }, subjectRetention = home.second,
+        marginLevelPercent = null,
+        coverageSafe = if (full) 1f else mediaFit * (homeScale!! / minOf(mediaW/sourceWidthPx,mediaH/sourceHeightPx)),
+        fallbackReason = if (full) com.yujian.ai.ui.imagery.FishPhotoFallbackReason.NONE
+            else com.yujian.ai.ui.imagery.FishPhotoFallbackReason.SUBJECT_RETENTION_BELOW_FILL_THRESHOLD,
     )
     val retention = plan.subjectRetention.takeIf { plan.orientedBoundingBox != null }
     // R3 FINAL FIX2 P0-02: the gate uses the COMPLETE trusted subject box. The previous
@@ -272,7 +272,9 @@ internal fun decideAquaGlassPhoto(
     val occlusionOk = occlusion == null || occlusion <= panelOcclusionLimit
     val retentionOk = retention != null && retention >= requiredRetention
 
-    val mode = aquaGlassFillGate(
+    val mode = if (separatePhotoSlot) {
+        if (full && retentionOk) AquaGlassPhotoMode.FULL_BLEED else AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
+    } else aquaGlassFillGate(
         coverageCard = coverageCard,
         coverageThreshold = coverageThreshold,
         hasTrustedSubject = hasTrustedSubject,
@@ -281,6 +283,7 @@ internal fun decideAquaGlassPhoto(
         safeFillPlanned = plan.mode == FishPhotoDisplayMode.SUBJECT_SAFE_FILL,
     )
     val reason = when {
+        home != null -> if (full) "HOME_COVER" else "HOME_MAX_SAFE"
         mode == AquaGlassPhotoMode.FULL_BLEED -> "COVERAGE_${"%.3f".format(coverageCard)}_SAFE_FILL"
         !hasTrustedSubject && subjectAmbiguous -> "SUBJECT_AMBIGUOUS_FIT"
         !hasTrustedSubject -> "NO_TRUSTED_SUBJECT_FIT"
@@ -294,25 +297,17 @@ internal fun decideAquaGlassPhoto(
     // truncated after the veto). On every non-fill path the crop resets to the complete
     // EXIF-oriented source, then the maximum-safe solver translates and scales the full image.
     val fillAccepted = mode == AquaGlassPhotoMode.FULL_BLEED
-    val allowSafeZoom = !separatePhotoSlot || coverageCard >= coverageThreshold
-    // A contour within one percent of the original boundary may already
-    // be clipped. Do not trim its remaining context for a marginal zoom.
-    val touchesSource = plan.orientedBoundingBox?.let {
-        it.left <= sourceWidthPx * .01f || it.right >= sourceWidthPx * .99f ||
-            it.top <= sourceHeightPx * .01f || it.bottom >= sourceHeightPx * .99f
-    } == true
-    val protectEdge = separatePhotoSlot && touchesSource && occlusionOk
-    val candidate = if (allowSafeZoom && !protectEdge && !fillAccepted && hasTrustedSubject) {
+    val candidate = if (separatePhotoSlot) {
+        if (rect != null && homeScale != null && !fillAccepted) AquaGlassSafePlacement(
+            homeScale, (sourceWidthPx / 2f - rect.centerX) * homeScale,
+            (sourceHeightPx / 2f - rect.centerY) * homeScale,
+        ) else null
+    } else if (!fillAccepted && hasTrustedSubject) {
         aquaGlassMaximumSafePlacement(
             sourceWidthPx, sourceHeightPx, photoInsetDp, photoInsetDp,
             mediaW, mediaH, plan.orientedBoundingBox, panelRectCardDp,
-        )?.takeIf {
-            // A separated panel cannot justify shrinking an already safe fit
-            // solely to create the legacy two-dp margin around a border subject.
-            !separatePhotoSlot || !occlusionOk || it.scale > minOf(mediaW / sourceWidthPx, mediaH / sourceHeightPx)
-        }
+        )
     } else null
-
     val fillCrop = if (fillAccepted) plan.cropRect else null
     val cropW = fillCrop?.width?.takeIf { it > 0f } ?: sourceWidthPx.toFloat()
     val cropH = fillCrop?.height?.takeIf { it > 0f } ?: sourceHeightPx.toFloat()
@@ -523,3 +518,24 @@ internal fun aquaGlassFillGate(
     else -> AquaGlassPhotoMode.FIT_WITH_FROSTED_BANDS
 }
 
+
+private fun homeProjection(bytes: ByteArray, w: Int, h: Int, aspect: Float): Pair<PhotoCropRect, IntArray>? {
+    val path = FishContourMaskBuilder.buildPath(bytes, w.toFloat(), h.toFloat(), 0f, 0f) ?: return null
+    val region = android.graphics.Region()
+    if (!region.setPath(path, android.graphics.Region(0, 0, w, h))) return null
+    val horizontal = w > h * aspect
+    val counts = IntArray(if (horizontal) w else h)
+    val iter = android.graphics.RegionIterator(region)
+    val r = android.graphics.Rect()
+    while (iter.next(r)) {
+        val from = if (horizontal) r.left else r.top
+        val to = if (horizontal) r.right else r.bottom
+        val weight = if (horizontal) r.height() else r.width()
+        counts[from] += weight
+        if (to < counts.size) counts[to] -= weight
+    }
+    for (i in 1 until counts.size) counts[i] += counts[i - 1]
+    val bounds = region.bounds
+    return PhotoCropRect(bounds.left.toFloat(), bounds.top.toFloat(),
+        bounds.right.toFloat(), bounds.bottom.toFloat()) to counts
+}
