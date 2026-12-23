@@ -11,16 +11,16 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
-  "checkpoint_updated_at": "2026-12-23T06:59:00+00:00",
-  "next_action": "Continue R16.1 M4/M5 validation and transition fixes, freeze FULL_01, archive first results before M6 independent retests.",
+  "source_sha": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
+  "checkpoint_updated_at": "2026-12-23T07:50:14+00:00",
+  "next_action": "R16.1 M6 development. Independently retest sparse lap, deep ink, D08/D10 edges and persistent photo transitions before acceptance.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
+    "exact_head": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3680,6 +3680,33 @@
         "local_build_base": "873062cbdbb7513b55234525fd150e0cef6d0a3f",
         "local_dev_apk_sha256": "4a7006afd7f219e2a08599411a4c766f750ae237537d9d8ff1f7dbbdd6f90019",
         "visual": "DEV_BASE only. Flight and edge continuity unresolved. FULL_01 not started.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "FULL_01_initial": {
+        "source_sha": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
+        "checkout": "294c980743ca90c03978f181c2504bb3d84e3636",
+        "run": "20261223T065924Z_EMU_ON_ON",
+        "archive_sha256": "a62ae9b7735e5fd52e9ac6e9ebd3d35349c298d436736d38221e0f0873d68dc0",
+        "scope": "Local API36. Incomplete coverage. Third consecutive handoff rejected PASS2_MISSING, visible image extension and contrast failures.",
+        "ledger": {
+          "PASS": 15,
+          "FAIL": 4,
+          "VISUAL_FAIL": 7,
+          "BLOCKED": 1,
+          "NOT_RUN": 253
+        }
+      },
+      "M6_dev": {
+        "source_sha": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
+        "previous_source_sha": "d4d212bd54babb2ce4241c293e36de9d552aa8b2",
+        "scope": "Perimeter cadence, deep ink hold, source edge texture, real bitmap slot readbacks",
+        "tests": [
+          1114,
+          0,
+          0,
+          0
+        ],
+        "visual": "Independent retest pending. No closure.",
         "huawei": "DEVICE_PENDING"
       }
     },
