@@ -14,12 +14,16 @@ class R161RevealTest {
             for (ms in 0..960) {
                 draw(ms)
                 if (ms == 200) assertEquals(drops, batch.launched)
-                if (ms in 300..350 || ms >= 700 || count == 0) assertEquals(0, batch.visible)
-                if (count > 0 && ms in listOf(100, 450)) assertTrue(batch.visible > 0)
+                if (ms >= 822 || count == 0) assertEquals(0, batch.visible)
+                if (count > 0 && ms in listOf(100, 350, 450, 700, 760)) assertTrue(batch.visible > 0)
                 batch.quads.forEachIndexed { slot, pose ->
-                    if (pose.alpha > 0) assertEquals(ms >= 350, slot / 4 % 3 == 2)
+                    if (pose.alpha > 0) {
+                        if (slot / 4 % 3 == 2) assertTrue(ms in 350..821)
+                        else assertTrue(ms in 0..442)
+                    }
                 }
             }
+            assertEquals(830f, batch.duration, 0f)
             assertEquals(count, batch.launched)
             assertEquals(count * 3, batch.split)
             assertEquals(0, batch.duplicates)

@@ -13,7 +13,7 @@ import kotlin.random.Random
 
 /** One deterministic batch per attempt. Slots 4*i .. 4*i+3 belong to a single bloom. */
 internal class BloomBatch(seed: Int, val twoBeats: Boolean = false) {
-    val duration = if (twoBeats) 700f else CatchSpray.DURATION_MS
+    val duration = if (twoBeats) 830f else CatchSpray.DURATION_MS
     var tier = 0
         private set
     class Bloom(i: Int, val a: Float, val b: Float, val v: Float) {
@@ -114,7 +114,7 @@ internal class BloomBatch(seed: Int, val twoBeats: Boolean = false) {
             val gold = i % 3 == 2
             val birth = if (!twoBeats) p.birth else if (gold) 350+25*p.v else 35*p.v
             val apex = if (!twoBeats) p.apex else if (gold) 490+40*p.b else 124+35*p.b
-            val end = if (!twoBeats) p.end else if (gold) 675+25*p.a else 280+20*p.a
+            val end = if (!twoBeats) p.end else if (gold) 762+60*p.a else 365+78*p.a
             if (g < birth) continue
             val id = 1L shl i
             if (issued and id == 0L) { issued = issued or id; launched++ }

@@ -55,7 +55,11 @@ data class ShutterParticleSample(
     val targetNy: Float,
     /** Arrival rank (0..1) of the paired ink point. */
     val targetRank: Float,
-)
+    val bend: Float = 0f,
+) {
+    val landing = FishScanWaveProfile.r4InkLandingMs(targetRank)
+    val birth = min(landing - 86f, phase * 108f + sqrt(ux * ux + uy * uy) * 59f * 1.4f)
+}
 
 /**
  * Precomputed species-name raster + exact A8 connected-component rank map (verbatim port of
@@ -484,6 +488,28 @@ internal object SharedShutterAsset {
     fun samples(inkAsset: InkRankAsset?, targetCount: Int = 264): List<ShutterParticleSample> {
         val existing = cachedSamples
         if (existing != null && existing.size == targetCount && inkAsset == null) return existing
+        if (com.yujian.ai.recognition.ui.BuildConfig.R161_REVEAL && inkAsset != null) {
+            // Equal area samples on the optical disc. One seed owns both
+            // the aperture in the shell and the trajectory to real glyph ink.
+            val rng = java.util.Random(172923L)
+            return List(targetCount) {
+                val angle = rng.nextFloat() * 2f * PI.toFloat()
+                val radius = sqrt(rng.nextFloat())
+                val x = cos(angle) * radius
+                val y = sin(angle) * radius
+                val pool = if (x > 0f) inkAsset.rightTargets else inkAsset.leftTargets
+                val target = pool[rng.nextInt(pool.size)]
+                val phase = rng.nextFloat()
+                val bend = rng.nextFloat() - .5f
+                val color = when {
+                    bend > .36f -> 0xffffdc8a.toInt()
+                    bend < 0f -> 0xff28b5bf.toInt()
+                    else -> 0xffedffff.toInt()
+                }
+                ShutterParticleSample(x, y, color, 0, 1.5f + rng.nextFloat() * 4f,
+                    1f, phase, target.first, target.second, target.third, bend)
+            }
+        }
         val bmp = cachedBitmap ?: return fallbackSamples(inkAsset, targetCount)
         val w = bmp.width
         val h = bmp.height

@@ -492,7 +492,7 @@ internal fun FishScanRevealOverlay(
             // Keep the local light behind dark ink through the reading hold. The same
             // optical centre follows the handoff, with no change to the realm or glyph.
             val readingLight = if (batch.twoBeats && master?.spec?.scene == "deep") {
-                .76f * R13.ease(4480f, 4720f, sEl) * (1f - cardEase)
+                .76f * R13.ease(4480f, 4720f, sEl) * R13.glow(sEl)
             } else 0f
             val glowAlpha = max(R13.glow(sEl), readingLight)
             if (glowAlpha > 0.01f) {
@@ -518,7 +518,7 @@ internal fun FishScanRevealOverlay(
                     drawHeight = inkDrawH,
                     rScaledMs = frame.rScaledMs,
                     alpha = 1f,
-                    haloAlpha = if (batch.twoBeats && frame.rScaledMs >= 360f) .95f * (1f-cardEase) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
+                    haloAlpha = if (batch.twoBeats && frame.rScaledMs >= 360f) .95f * R13.glow(sEl) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
                 )
                 if (issued && frame.rScaledMs >= 360f) {
                     completeInk = true

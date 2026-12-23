@@ -178,7 +178,25 @@ internal fun DrawScope.drawCrystalShutter(
                 )
             }
         }
-        if (rScaledMs > 30f) {
+        if (com.yujian.ai.recognition.ui.BuildConfig.R161_REVEAL && rScaledMs > 0f) {
+            // Isolate Clear from the water and the camera image. Convert the
+            // 256-unit mask directly into the measured optical disc.
+            val canvas = drawContext.canvas.nativeCanvas
+            val layer = canvas.saveLayer(center.x - diam, center.y - diam,
+                center.x + diam, center.y + diam, null)
+            try {
+                drawShell()
+                for (sample in shardSamples) {
+                    val z = v32Smooth(sample.birth - 12f, sample.birth + 70f, rScaledMs)
+                    if (z <= 0f) continue
+                    drawCircle(Color.Black, z * (12f + 2f * sample.sizeScale) * radius / 128f,
+                        center + Offset(sample.ux, sample.uy) * radius,
+                        blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                }
+            } finally {
+                canvas.restoreToCount(layer)
+            }
+        } else if (!com.yujian.ai.recognition.ui.BuildConfig.R161_REVEAL && rScaledMs > 30f) {
             val sectors = 56
             val cutFraction = v32Smooth(30f, 300f, rScaledMs)
             val keepPath = Path().apply {
@@ -234,6 +252,19 @@ private fun DrawScope.drawShutterShardsR4(
     val diameter = radius * 2f
     val maxArc = diameter * 0.18f
     for (p in samples) {
+        if (com.yujian.ai.recognition.ui.BuildConfig.R161_REVEAL) {
+            if (rScaledMs <= p.birth || rScaledMs >= p.landing) continue
+            val u = (rScaledMs - p.birth) / (p.landing - p.birth)
+            val a = v32Smooth(0f, 1f, u)
+            val light = sin(u * Math.PI.toFloat())
+            val start = center + Offset(p.ux, p.uy) * radius
+            val end = inkCenter + Offset(p.targetNx * inkWidth, p.targetNy * inkHeight)
+            val at = start + (end - start) * a + Offset(0f, light * p.bend * 36f * radius / 59f)
+            val k = p.sizeScale * (1.16f - .6f * u) * .59f * radius / 59f
+            drawCircle(Color.White, k + .3f * radius / 59f, at, alpha = light * .6f)
+            drawCircle(Color(p.colorArgb), k, at, alpha = light)
+            continue
+        }
         val endR = FishScanWaveProfile.r4InkLandingMs(p.targetRank)
         val startOffset = when (p.zone) {
             0 -> p.phase * 42f // icon separates earliest (around R+143ms)
