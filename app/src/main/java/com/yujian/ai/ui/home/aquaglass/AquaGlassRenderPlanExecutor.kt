@@ -260,7 +260,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     cache.bands[index]?.let { return it }
     val length = if (vertical) src.height() else src.width()
     val width = if (vertical) src.width() else src.height()
-    val depth = (width / 42).coerceIn(1, 32)
+    val depth = (width / 60).coerceIn(1, 32)
     val x = if (!vertical || !far) src.left else src.right - depth
     val y = if (vertical || !far) src.top else src.bottom - depth
     val w = if (vertical) depth else length
@@ -277,7 +277,7 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     }
     // The seam follows the source scanline. Further out, vary the neighbourhood
     // continuously in both dimensions instead of stretching a single colour column.
-    val n = minOf(384, length)
+    val n = minOf(512, length)
     val steps = 80
     // A narrow portrait and a wide landscape require a broader low-pass than
     // small gaps. Derive it from source proportions so the pattern stays locked
@@ -306,50 +306,72 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
         val lower = noise(u, v + 1) * (1f - a) + noise(u + 1, v + 1) * a
         return upper + (lower - upper) * b
     }
+    // Prefix sums allow the light field to diffuse outwards without pinning
+    // isolated objects at the border to an entire row or column.
+    val sums = Array(3) { LongArray(length + 1) }
+    for (i in 0 until length) {
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        for (j in 0 until depth) {
+            val c = at(i, j)
+            r += c ushr 16 and 255
+            g += c ushr 8 and 255
+            b += c and 255
+        }
+        sums[0][i + 1] = sums[0][i] + r
+        sums[1][i + 1] = sums[1][i] + g
+        sums[2][i + 1] = sums[2][i] + b
+    }
     for (v in 0 until n) {
         val row = (v + .5f) * length / n
         for (u in 0 until steps) {
             val t = u.toFloat() / (steps - 1)
-            val influence = minOf(1f, u / 9f)
-            val coarse = field(u, v, 14)
+            val influence = minOf(1f, u / 7f)
+            val coarse = field(u, v, 18)
             val fine = field(u, v, 3)
             val grain = noise(u, v)
-            // Keep the horizon stable. Mix a wider range of original rows as
-            // distance increases, rather than displacing the horizon itself.
-            val shift = (coarse * 2.8f + fine * 1.35f + grain * .34f) * (.45f + t)
-            val centre = row + shift * influence * length / n
-            val radius = length / n.toFloat() * (.45f + 3.4f * t + .8f * influence)
-            val offset = (.5f + .25f * field(v, u, 5) + .09f * grain) * influence
-            var r = 0
-            var g = 0
-            var b = 0
-            for (k in -4..4) {
-                val along = (centre + k * radius * .31f).toInt()
-                val across = ((depth - 1) * (offset + .06f * k * influence).coerceIn(0f, 1f)).roundToInt()
-                val c = at(along, across)
-                r += c ushr 16 and 255
-                g += c ushr 8 and 255
-                b += c and 255
-            }
-            val soft = (t * (spread - .27f) * 5f).coerceIn(0f, 1f)
-            if (soft > 0f) {
-                val extent = length * (.035f + .26f * t) * spread
-                var sr = 0
-                var sg = 0
-                var sb = 0
-                for (j in -10..10) {
-                    val c = at((centre + j * extent / 10f).toInt(), depth / 2)
-                    sr += c ushr 16 and 255
-                    sg += c ushr 8 and 255
-                    sb += c and 255
-                }
-                r += ((sr * (9f / 21f) - r) * soft).roundToInt()
-                g += ((sg * (9f / 21f) - g) * soft).roundToInt()
-                b += ((sb * (9f / 21f) - b) * soft).roundToInt()
+            val shift = (coarse * 3f + fine * 1.45f) * influence
+            val centre = row + shift * (.35f + t) * length / n
+            val widthFactor = .014f + spread * spread * .59f
+            val radius = length * widthFactor * t * (.65f + .35f * t)
+            val start = (centre - radius).toInt().coerceIn(0, length - 1)
+            val end = (centre + radius + 1).toInt().coerceIn(start + 1, length)
+            val count = (end - start) * depth
+            // Return local contrast with small unmirrored fragments from the
+            // same narrow strip. No full-photo backdrop or fixed tint.
+            val patch = field(u + 31, v + 53, 5)
+            val speckle = field(u + 73, v, 2)
+            val offset = (.5f + .36f * field(v, u, 6) + .13f * speckle) * influence
+            val across = (offset * (depth - 1)).roundToInt()
+            val jitter = patch + .32f * speckle + .1f * grain
+            val sample = (centre + jitter * influence * length * (.006f + .012f * t)).toInt()
+            val stride = maxOf(1, length / n)
+            val c0 = at(sample, across)
+            val c1 = at(sample + stride, across)
+            val c2 = at(sample - stride, across)
+            // Carry high-frequency colour differences across the seam without
+            // copying whole silhouettes. Decouple the texture from the slow
+            // light field so leaves and water do not turn into horizontal strokes.
+            val grainRow = (row + (field(u, v, 4) + .28f * grain) *
+                length * (.003f + .024f * t) * influence).toInt()
+            val grainInset = ((depth - 1) * (.5f + .5f * field(u, v, 2))).roundToInt()
+            val grainPixel = at(grainRow, grainInset)
+            val lo = (grainRow - 4 * stride).coerceIn(0, length - 1)
+            val hi = (grainRow + 4 * stride + 1).coerceIn(lo + 1, length)
+            val gain = influence * .72f / (1f + t * (1.8f + spread * 7f))
+            val detail = .91f / (1f + 3.7f * t) * (1f - minOf(.96f, spread * t * 2))
+            fun channel(i: Int, bits: Int): Int {
+                val base = (sums[i][end] - sums[i][start]).toFloat() / count
+                val near = (2 * (c0 ushr bits and 255) + (c1 ushr bits and 255) +
+                    (c2 ushr bits and 255)) * .25f
+                val local = (sums[i][hi] - sums[i][lo]).toFloat() / ((hi - lo) * depth)
+                val residual = (grainPixel ushr bits and 255) - local
+                return (base + (near - base) * detail + residual * gain).roundToInt().coerceIn(0, 255)
             }
             val col = if (far) u else steps - 1 - u
             out[if (vertical) v * steps + col else col * n + v] =
-                android.graphics.Color.rgb(r / 9, g / 9, b / 9)
+                android.graphics.Color.rgb(channel(0, 16), channel(1, 8), channel(2, 0))
         }
     }
     return Bitmap.createBitmap(out, if (vertical) steps else n, if (vertical) n else steps,
