@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
-  "checkpoint_updated_at": "2026-12-23T08:19:30+00:00",
+  "source_sha": "a8bb80e8e4034c39abd17133a259fb8044f9074c",
+  "checkpoint_updated_at": "2026-12-23T08:29:03+00:00",
   "next_action": "R16.1 M6 development. Independently retest sparse lap, deep ink, D08/D10 edges and persistent photo transitions before acceptance.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
+    "exact_head": "a8bb80e8e4034c39abd17133a259fb8044f9074c",
     "status": "VALIDATING",
     "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
   },
@@ -3713,6 +3713,19 @@
         "source_sha": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
         "previous_source_sha": "c6e74e39bd47a1d6554f555b554d26adec52be6c",
         "scope": "Source photo texture. RETEST_01 three handoffs observed. Restart interrupted flight attempt excluded.",
+        "tests": [
+          1114,
+          0,
+          0,
+          0
+        ],
+        "visual": "D08 D10 P0 open. Save animation timing open. No closure.",
+        "huawei": "DEVICE_PENDING"
+      },
+      "M6_photo_transition": {
+        "source_sha": "a8bb80e8e4034c39abd17133a259fb8044f9074c",
+        "previous_source_sha": "4301c99514e5de9206c4c70fd4b7a983a674aa3b",
+        "scope": "Exact 80 percent fit coverage, Android photo edge sampling and subpixel seam regression. See texture08 failures and texture09 renders, texture10 coverage cases.",
         "tests": [
           1114,
           0,
