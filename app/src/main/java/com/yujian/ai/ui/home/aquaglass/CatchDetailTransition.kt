@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -219,6 +220,9 @@ class CatchDetailTransitionController {
         if (session?.token != s.token || phase != CatchDetailTransitionPhase.SHARED) return
         phase = CatchDetailTransitionPhase.DETAIL_A
         landing = Landing(SaveDestinationKey(s.token,s.ownerScope,s.recordId,s.sourceVersion,false),null)
+        com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
+            s.token, s.sourceVersion, paintReady = true, phase = "DETAIL_A_OWNER_READY",
+        )
         logEvent(s,"OWNER_SWITCH_DRAW_READY","detail")
     }
 
@@ -347,12 +351,21 @@ class CatchDetailTransitionController {
         val current = session ?: return
         if (current.recordId != recordId || token != current.token || version != current.sourceVersion) return
         if (targetRectPx.width <= 1f || targetRectPx.height <= 1f) return
-        val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx, targetPose = targetPose)
+        // Lock the active SHARED flight endpoint plan so async master restoration cannot snap FIT -> immersed mid-flight.
+        val lockedPose = if (phase == CatchDetailTransitionPhase.SHARED && current.targetPose != null) {
+            current.targetPose
+        } else {
+            targetPose
+        }
+        val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx, targetPose = lockedPose)
         session = updated
         if (phase != CatchDetailTransitionPhase.PREPARE || current.fallbackFade) return
 
         timeoutJob?.cancel()
         phase = CatchDetailTransitionPhase.SHARED
+        com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
+            updated.token, updated.sourceVersion, paintReady = detailFirstDrawn, phase = "SHARED_START",
+        )
         logEvent(updated, "SHARED_START", "overlay")
 
         activeJob?.cancel()
@@ -375,9 +388,15 @@ class CatchDetailTransitionController {
                 progress = 1f
                 logEvent(updated, "WAIT_DETAIL_DRAW_READY", "overlay")
                 delay(5000)
-                if (session?.token == updated.token && phase == CatchDetailTransitionPhase.SHARED) {
+                val stalled = session
+                if (stalled?.token == updated.token && phase == CatchDetailTransitionPhase.SHARED) {
+                    session = stalled.copy(fallbackFade = true)
                     phase = CatchDetailTransitionPhase.DETAIL_A
-                    logEvent(updated,"DETAIL_DRAW_TIMEOUT","unconfirmed")
+                    startFallbackFadeIn(scope)
+                    com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
+                        stalled.token, stalled.sourceVersion, paintReady = false, phase = "DETAIL_DRAW_TIMEOUT_FADE_160",
+                    )
+                    logEvent(stalled, "DETAIL_DRAW_TIMEOUT", "unconfirmed")
                 }
             }
         }
@@ -597,15 +616,27 @@ fun CatchSharedPhotoOverlay(
         session.sourceCornerPx
     }
 
-    val aspect = bitmap.width.toFloat()/bitmap.height
-    val src = session.sourcePose?.let { it.copy(box=homeRect,
-        image=it.image.translate(homeRect.topLeft-it.box.topLeft)) }
-        ?: PhotoEndpoint.fit(homeRect,aspect,homeCorner).copy(bottom=0f)
-    val dst = session.targetPose?.takeIf { it.box == target } ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
+    val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
+    val aspect = bitmap.width.toFloat() / bitmap.height
+    val src = session.sourcePose?.let {
+        it.copy(
+            box = homeRect,
+            image = it.image.translate(homeRect.topLeft - it.box.topLeft),
+            membraneAlpha = 0f,
+        )
+    } ?: PhotoEndpoint.fit(homeRect, aspect, homeCorner).copy(bottom = 0f, membraneAlpha = 0f)
+    val dst = session.targetPose?.takeIf { it.box == target }
+        ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
     Canvas(modifier.fillMaxSize()) {
+        val _waterPlatesToken = platesVersion
         val q = CatchDetailTransitionTimings.photoMove(controller.progress)
         val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else src.toward(dst, q)
-        if (drawSharedSource(bitmap, pose)) controller.overlayDrawn(session.token, phase)
+        if (drawSharedSource(bitmap, pose)) {
+            if (_waterPlatesToken >= 0 && pose.membraneAlpha > 0.004f) {
+                drawFlightWaterMembrane(pose, liftProgress = q, ownerKey = "flight_${session.token.take(8)}")
+            }
+            controller.overlayDrawn(session.token, phase)
+        }
     }
 }
 

@@ -17,20 +17,26 @@ import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.*
 
-data class PhotoEndpoint(val box: Rect, val image: Rect, val top: Float, val bottom: Float) {
+data class PhotoEndpoint(
+    val box: Rect,
+    val image: Rect,
+    val top: Float,
+    val bottom: Float,
+    val membraneAlpha: Float = 1f,
+) {
     companion object {
         fun fit(box: Rect, aspect: Float, radius: Float, crop: Rect? = null): PhotoEndpoint {
             val width = if (crop == null) min(box.width,box.height*aspect) else box.width/crop.width
             val height = width/aspect
             val x = if(crop == null) box.center.x-width/2 else box.left-crop.left*width
             val y = if(crop == null) box.center.y-height/2 else box.top-crop.top*height
-            return PhotoEndpoint(box,Rect(x,y,x+width,y+height),radius,radius)
+            return PhotoEndpoint(box,Rect(x,y,x+width,y+height),radius,radius, membraneAlpha = 1f)
         }
 
         internal fun detail(box:Rect,aspect:Float,radius:Float,spec:com.yujian.ai.ui.recognition.v3.RealmSpec?):PhotoEndpoint {
             if (spec==null || box.width<=0 || box.height<=0) return fit(box,aspect,radius)
             val frame=spec.immersed(box.width,box.height).map(spec.photo).translate(box.topLeft)
-            return PhotoEndpoint(box,frame,radius,radius)
+            return PhotoEndpoint(box,frame,radius,radius, membraneAlpha = 1f)
         }
 
         internal fun home(box: Rect, radius: Float, plan: AquaGlassRenderPlan): PhotoEndpoint {
@@ -41,13 +47,57 @@ data class PhotoEndpoint(val box: Rect, val image: Rect, val top: Float, val bot
             val h = plan.sourceHeightPx*scale
             val x = if(fill) box.left-plan.cropLeftPx*scale else box.center.x-w/2+plan.offsetXDp*density
             val y = if(fill) box.top-plan.cropTopPx*scale else box.center.y-h/2+plan.offsetYDp*density
-            return PhotoEndpoint(box,Rect(x,y,x+w,y+h),radius,0f)
+            return PhotoEndpoint(box,Rect(x,y,x+w,y+h),radius,0f, membraneAlpha = 0f)
         }
     }
     fun toward(to: PhotoEndpoint, progress: Float): PhotoEndpoint {
         fun mix(a: Float,b: Float) = a+(b-a)*progress
-        return PhotoEndpoint(lerp(box,to.box,progress),lerp(image,to.image,progress),mix(top,to.top),mix(bottom,to.bottom))
+        return PhotoEndpoint(
+            lerp(box,to.box,progress),
+            lerp(image,to.image,progress),
+            mix(top,to.top),
+            mix(bottom,to.bottom),
+            mix(membraneAlpha, to.membraneAlpha),
+        )
     }
+}
+
+internal fun DrawScope.drawFlightWaterMembrane(
+    pose: PhotoEndpoint,
+    liftProgress: Float,
+    ownerKey: String,
+): Boolean {
+    val alpha = pose.membraneAlpha.coerceIn(0f, 1f)
+    if (alpha <= 0.004f || !pose.box.isFinite || pose.box.isEmpty || size.width <= 0f || size.height <= 0f) {
+        return false
+    }
+    val topR = CornerRadius(pose.top.coerceAtLeast(0f))
+    val botR = CornerRadius(pose.bottom.coerceAtLeast(0f))
+    val cardPath = Path().apply {
+        addRoundRect(RoundRect(pose.box, topR, topR, botR, botR))
+    }
+    val flightFrame = com.yujian.ai.ui.recognition.v3.WaterFrame.flightSeamFrame(
+        viewportWidthPx = size.width,
+        viewportHeightPx = size.height,
+        movingBoxPx = pose.box,
+        liftProgress = liftProgress.coerceIn(0.01f, 1f),
+        wavePhase = 0f,
+        opacity = alpha,
+        masterReady = false,
+        ownerKey = ownerKey,
+    )
+    var drawn = false
+    clipPath(cardPath) {
+        drawn = com.yujian.ai.ui.recognition.v3.AquaWater.foregroundAnchored(
+            scope = this,
+            frame = flightFrame,
+            localMinTopPx = pose.box.top.coerceAtLeast(0f),
+            localClipLeftPx = pose.box.left.coerceAtLeast(0f),
+            localClipRightPx = pose.box.right.coerceAtMost(size.width),
+            protectSubject = null,
+        )
+    }
+    return drawn
 }
 
 internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Boolean {
@@ -164,6 +214,9 @@ class SavedPhotoFlight(
     internal fun paintedOverlay(q: Float) {
         if (!firstFlightDraw.isCompleted) {
             mark("PHOTO_FIRST_FLIGHT_DRAW")
+            com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
+                key.token, key.version, paintReady = true, phase = "SAVE_FLIGHT_OVERLAY",
+            )
             firstFlightDraw.complete(Unit)
         }
         if (q > 0f && q < 1f) mark("PHOTO_INTERMEDIATE_DRAW")
@@ -189,6 +242,9 @@ class SavedPhotoFlight(
         // Completing a deferred may resume the waiting main-thread coroutine inline.
         if (!targetDrawn.isCompleted) {
             mark("PHOTO_FIRST_TARGET_DRAW")
+            com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
+                key.token, key.version, paintReady = true, phase = if (key.home) "SAVE_HOME_TARGET" else "SAVE_DETAIL_TARGET",
+            )
             targetDrawn.complete(Unit)
         }
     }
@@ -236,8 +292,10 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 }
 
 @Composable
-fun SavedPhotoOverlay(flight:SavedPhotoFlight, layer:GraphicsLayer) {
+fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
+    val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
     Canvas(Modifier.fillMaxSize()) {
+        val _waterPlatesToken = platesVersion
         if (!flight.departing) return@Canvas
         val p = flight.progress.value
         val box = flight.source.box
@@ -245,12 +303,17 @@ fun SavedPhotoOverlay(flight:SavedPhotoFlight, layer:GraphicsLayer) {
         if (alpha > 0f) {
             // Expose the shared water backdrop around the moving rounded photo.
             layer.alpha = alpha
-            clipRect(box.left,box.top,box.right,box.bottom,ClipOp.Difference) { drawLayer(layer) }
+            clipRect(box.left, box.top, box.right, box.bottom, ClipOp.Difference) { drawLayer(layer) }
         }
         val q = SaveMotion.position(p)
         val pose = flight.source.toward(flight.target ?: flight.source, q)
-        if (drawSharedSource(flight.bitmap, pose) && flight.target != null) {
-            flight.paintedOverlay(q)
+        if (drawSharedSource(flight.bitmap, pose)) {
+            if (_waterPlatesToken >= 0) {
+                drawFlightWaterMembrane(pose, liftProgress = 1f, ownerKey = "save_${flight.key.token.take(8)}")
+            }
+            if (flight.target != null) {
+                flight.paintedOverlay(q)
+            }
         }
     }
 }

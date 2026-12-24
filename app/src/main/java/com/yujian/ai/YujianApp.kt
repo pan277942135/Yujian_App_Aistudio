@@ -8,6 +8,7 @@ import com.yujian.ai.ui.home.aquaglass.StatChange
 import com.yujian.ai.ui.home.aquaglass.LocalLanding
 import com.yujian.ai.catches.confirmedSpecies
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
+import com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader
 import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoOverlay
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
@@ -1048,6 +1049,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         navigatingFromResult = false
         if (!returnToHome) CaptureNavigationTransition.resetAnchor()
         if (openGallery) CaptureNavigationTransition.fromEmptyHome.value = false
+        scope.launch { WaterPlatesPreloader.preload(activityContext, source = if (openGallery) "gallery_entry" else "capture_entry") }
         clearRecognitionSession(preserveSession)
         if (recognitionSessionId == null) recognitionSessionId = UUID.randomUUID().toString()
         nav.navigate(if (openGallery) "identify?openGallery=true" else "identify") {
@@ -1105,6 +1107,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     fun handleIdentifyImageReady(selected: SelectedImage) {
         subjectAttemptRunner.cancel()
+        scope.launch { WaterPlatesPreloader.preload(activityContext, source = "identify_ready") }
         val prepared = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.preparedOwnerFor(
             selected.imageId, selected.photoSha256, selected.photoIdentity?.photoContentVersion ?: 0L,
         )

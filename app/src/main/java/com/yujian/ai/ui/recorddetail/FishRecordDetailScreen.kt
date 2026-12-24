@@ -40,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,10 +53,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -97,10 +101,16 @@ import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
 import com.yujian.ai.ui.home.aquaglass.FishFilmDecision
 import com.yujian.ai.ui.home.aquaglass.FishFilmMotion
 import com.yujian.ai.ui.home.aquaglass.FishFilmVerification
+import com.yujian.ai.ui.home.aquaglass.LocalLanding
+import com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader
 import com.yujian.ai.ui.home.aquaglass.rememberAquaGlassFrozenMapsLoadState
 import com.yujian.ai.ui.home.aquaglass.resolveAquaGlassCapability
 import com.yujian.ai.ui.home.rememberHomeMotionState
 import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
+import com.yujian.ai.ui.recognition.v3.AquaWater
+import com.yujian.ai.ui.recognition.v3.WaterFace
+import com.yujian.ai.ui.recognition.v3.WaterFrame
+import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.screens.BgContentSurface
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -153,8 +163,83 @@ fun FishRecordDetailScreen(
     val maps = (mapsLoadState.value as? AquaGlassMapsLoadState.Ready)?.maps
     val capability = remember(maps) { maps?.let(::resolveAquaGlassCapability) }
     val motionState = rememberHomeMotionState()
+    val platesVersion by AquaWater.platesVersionFlow.collectAsState()
+    LaunchedEffect(context, platesVersion) {
+        if (!AquaWater.isPlatesReady()) {
+            WaterPlatesPreloader.preload(context.applicationContext, source = "detail_screen")
+        }
+    }
+    var detailBackdropW by remember { mutableFloatStateOf(0f) }
+    var detailBackdropH by remember { mutableFloatStateOf(0f) }
+    var detailBackdropTopRoot by remember { mutableFloatStateOf(0f) }
+    var detailHeroBoundsRoot by remember { mutableStateOf<Rect?>(null) }
+    var detailHeroVisible by remember { mutableStateOf(true) }
+    var detailFirstVisibleIndex by remember { mutableStateOf(0) }
+    var detailActiveFace by remember { mutableStateOf(WaterFace.FRONT) }
+    var detailMasterReady by remember { mutableStateOf(false) }
+    val detailLanding = LocalLanding.current
+    val detailLandingPhase = if (detailLanding != null && !detailLanding.cancelled && !reduceMotion) {
+        (1f - detailLanding.elapsed / 540f).coerceIn(0f, 1f)
+    } else 0f
+    val detailWaterFrame = remember(
+        detailBackdropW,
+        detailBackdropH,
+        detailBackdropTopRoot,
+        detailHeroBoundsRoot,
+        detailHeroVisible,
+        detailFirstVisibleIndex,
+        detailActiveFace,
+        detailMasterReady,
+        detailLandingPhase,
+        platesVersion,
+    ) {
+        if (detailBackdropW <= 0f || detailBackdropH <= 0f) {
+            null
+        } else {
+            val heroRect = if (detailHeroVisible || detailFirstVisibleIndex == 0) {
+                detailHeroBoundsRoot?.let { r ->
+                    Rect(
+                        left = 0f,
+                        top = r.top - detailBackdropTopRoot,
+                        right = detailBackdropW.coerceAtLeast(r.width),
+                        bottom = r.bottom - detailBackdropTopRoot,
+                    )
+                }
+            } else {
+                val offscreenBottom = (detailHeroBoundsRoot?.let { it.bottom - detailBackdropTopRoot } ?: 0f)
+                    .coerceAtMost(0f)
+                val height = detailHeroBoundsRoot?.height?.coerceAtLeast(1f) ?: (detailBackdropH * 0.42f)
+                Rect(0f, offscreenBottom - height, detailBackdropW, offscreenBottom)
+            }
+            heroRect?.let { r ->
+                WaterFrame.heroSeamFrame(
+                    page = WaterPage.DETAIL,
+                    face = detailActiveFace,
+                    viewportWidthPx = detailBackdropW,
+                    viewportHeightPx = detailBackdropH,
+                    heroRectRootPx = r,
+                    scrollOffsetPx = (-r.top).coerceAtLeast(0f),
+                    liftProgress = 1f,
+                    wavePhase = detailLandingPhase,
+                    opacity = 1f,
+                    masterReady = detailMasterReady,
+                    foregroundEnabled = r.bottom > 0.5f,
+                    ownerKey = "detail",
+                )
+            }
+        }
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val bounds = coords.boundsInRoot()
+                detailBackdropW = bounds.width
+                detailBackdropH = bounds.height
+                detailBackdropTopRoot = bounds.top
+            },
+    ) {
         if (maps != null && capability != null) {
             AquaGlassBackdrop(
                 maps = maps,
@@ -163,7 +248,14 @@ fun FishRecordDetailScreen(
                 modifier = Modifier.fillMaxSize().testTag("detail-aqua-backdrop"),
                 transition = transitionController,
                 detail = true,
+                waterFrame = detailWaterFrame,
             )
+        } else if (AquaWater.isPlatesReady() && detailWaterFrame != null && platesVersion >= 0) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier.fillMaxSize().testTag("detail-aqua-backdrop"),
+            ) {
+                AquaWater.drawAnchored(this, detailWaterFrame)
+            }
         } else {
             BgContentSurface()
         }
@@ -201,6 +293,7 @@ fun FishRecordDetailScreen(
                         }.onFailure { android.util.Log.w("FishScan","R14_DETAIL_UNAVAILABLE",it) }.getOrNull()
                     }
                 }
+                LaunchedEffect(master) { detailMasterReady = master != null }
                 val bsideUrl = if (RealmMaster.enabled) null else bsideUrlFor(record)
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
                 val bsideReady = if (RealmMaster.enabled) master != null else record.bsideStatus == BsideStatus.READY || localBsideReady
@@ -358,9 +451,23 @@ fun FishRecordDetailScreen(
                 }
 
                 LaunchedEffect(listState, record.id) {
-                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.index == 0 } }
+                    snapshotFlow {
+                        (listState.layoutInfo.visibleItemsInfo.any { it.index == 0 }) to listState.firstVisibleItemIndex
+                    }
                         .distinctUntilChanged()
-                        .collect { heroVisible = it }
+                        .collect { (visible, firstIdx) ->
+                            heroVisible = visible
+                            detailHeroVisible = visible
+                            detailFirstVisibleIndex = firstIdx
+                        }
+                }
+                LaunchedEffect(showingBside, flipMoving, bsideReady) {
+                    detailActiveFace = when {
+                        !bsideReady -> WaterFace.FRONT
+                        flipMoving -> WaterFace.TURNING
+                        showingBside -> WaterFace.BACK
+                        else -> WaterFace.FRONT
+                    }
                 }
 
                 LaunchedEffect(record.id, record.bsideStatus, bsideUrl, master) {
@@ -491,6 +598,7 @@ fun FishRecordDetailScreen(
                                     }
                                 },
                                 onTargetPhotoRectChanged = { rectPx, cornerPx ->
+                                    detailHeroBoundsRoot = rectPx
                                     if (seedAspect != null) {
                                         val pose = PhotoEndpoint.detail(rectPx,seedAspect,cornerPx,master?.spec)
                                         measured = pose
@@ -522,6 +630,7 @@ fun FishRecordDetailScreen(
                                         }
                                     }
                                 },
+                                waterFrame = detailWaterFrame,
                             )
                         }
                         item {

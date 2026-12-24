@@ -67,6 +67,7 @@ data class WaterFrame(
     fun forLocalOverlay(localTopOffsetPx: Float): WaterFrame = copy(
         contentRectPx = contentRectPx.translate(0f, -localTopOffsetPx),
         seamYPx = seamYPx - localTopOffsetPx,
+        foregroundEnabled = foregroundEnabled && seamYPx > 0.5f,
     )
 
     /** Smoothly hides foreground membrane only once the seam leaves the viewport top. */

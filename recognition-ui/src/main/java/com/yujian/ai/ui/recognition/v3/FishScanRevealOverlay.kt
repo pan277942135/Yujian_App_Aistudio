@@ -6,6 +6,8 @@ import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -120,8 +122,10 @@ internal fun FishScanRevealOverlay(
     }
     val resolvedShutter = shutterImage ?: SharedShutterAsset.current()
     val resolvedShards = shardSamples
+    val platesVersion by AquaWater.platesVersionFlow.collectAsState()
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        val _waterPlatesToken = platesVersion
         val w = size.width
         val h = size.height
         val aspect = assets?.aspect ?: (photo.width.toFloat() / photo.height.coerceAtLeast(1).toFloat())
@@ -188,8 +192,27 @@ internal fun FishScanRevealOverlay(
         fun mapX(nx: Float) = dstLeft + nx * dstW
         fun mapY(ny: Float) = dstTop + ny * dstH
 
+        val revealSeamAnchorT = R13.ease(260f, 340f, hMs)
+        val revealDefaultSeamY = AquaWater.row(6, cardEase) * h
+        val revealSettledSeamY = lerp(revealDefaultSeamY, stageCard.bottom, revealSeamAnchorT)
+        val revealBackdropFrame = WaterFrame.heroSeamFrame(
+            page = WaterPage.REVEAL,
+            face = WaterFace.FRONT,
+            viewportWidthPx = w,
+            viewportHeightPx = h,
+            heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
+            liftProgress = cardEase,
+            opacity = 1f,
+            masterReady = wave?.master != null,
+            ownerKey = "reveal_bg",
+        )
         // 1. Base Aqua Glass frosted backdrop (ALWAYS underneath before K06 and after K11).
-        if (!AquaWater.draw(this,cardEase)) drawAquaGlassBackdrop(w, h)
+        val bgDrawn = if (hMs >= 260f && cardEase > 0.5f && _waterPlatesToken >= 0) {
+            AquaWater.drawAnchored(this, revealBackdropFrame)
+        } else {
+            AquaWater.draw(this, cardEase)
+        }
+        if (!bgDrawn) drawAquaGlassBackdrop(w, h)
 
         val stageRadius = CornerRadius(0f)
         val stagePath = Path().apply {
@@ -357,10 +380,34 @@ internal fun FishScanRevealOverlay(
             )
         }
 
-        if (master != null && plan != null && hMs > 0f) {
-            // The foreground owns the entire page. Clipping it to the moving
-            // photo exposes the old riverbed below the photograph during H.
-            AquaWater.foreground(this,cardEase,master,plan,h,R13.ease(0f,85f,hMs))
+        if (hMs > 0f) {
+            val fgOpacity = R13.ease(0f, 85f, hMs)
+            if (master != null && plan != null && hMs < 260f) {
+                // The foreground owns the entire page during initial K11 lift wave.
+                AquaWater.foreground(this, cardEase, master, plan, h, fgOpacity)
+            } else {
+                val fgFrame = WaterFrame.heroSeamFrame(
+                    page = WaterPage.REVEAL,
+                    face = WaterFace.FRONT,
+                    viewportWidthPx = w,
+                    viewportHeightPx = h,
+                    heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
+                    liftProgress = cardEase.coerceAtLeast(0.01f),
+                    opacity = fgOpacity,
+                    masterReady = master != null && plan != null,
+                    ownerKey = "reveal_fg",
+                )
+                AquaWater.foregroundAnchored(
+                    scope = this,
+                    frame = fgFrame,
+                    localMinTopPx = 0f,
+                    localClipLeftPx = clipLeft,
+                    localClipRightPx = clipRight,
+                    protectSubject = if (master != null && plan != null) {
+                        { canvas -> AquaWater.protectMasterSubject(canvas, master, plan, w) }
+                    } else null,
+                )
+            }
         }
 
         // 5. P0-10 K04/K05: Strict 2-loop arc-length perimeter (720..1720 slow, 1720..2220 fast @ 2x).

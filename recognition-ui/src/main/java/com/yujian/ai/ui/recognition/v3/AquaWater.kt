@@ -98,19 +98,6 @@ object AquaWater {
         val c = scope.drawContext.canvas.nativeCanvas
         val span = WaterTextureAnchor.raisedSpanForSeam(w, h, frame.seamYPx)
         val brush = paint()
-        val lowerStartY = WaterTextureAnchor.lowerCoverStartY(span)
-        // Always guarantee full bottom coverage with calm lower water when Hero scrolls offscreen.
-        if (span.bottomPx < h) {
-            val stretchTop = lowerStartY.coerceAtMost(h)
-            val srcLowerTop = (WaterTextureAnchor.RAISED_LOWER_BODY_ROW * tex.up.height).roundToInt()
-                .coerceIn(0, (tex.up.height - 1).coerceAtLeast(0))
-            c.drawBitmap(
-                tex.up,
-                Rect(0, srcLowerTop, tex.up.width, tex.up.height),
-                RectF(0f, stretchTop, w, h + 0.5f),
-                brush,
-            )
-        }
         // If span starts below top (e.g. tall portrait hero), fill behind hero with upper raised tone.
         if (span.topPx > 0f) {
             val srcTopEnd = (WaterTextureAnchor.RAISED_FEATHER_START * tex.up.height).roundToInt()
@@ -125,6 +112,29 @@ object AquaWater {
         // Draw the single registered `r205_raised` plate clipped to the viewport.
         if (span.bottomPx > 0f && span.topPx < h) {
             c.drawBitmap(tex.up, null, RectF(0f, span.topPx, w, span.bottomPx), brush)
+        }
+        // Always guarantee full bottom coverage with calm lower water when Hero scrolls offscreen:
+        // mirror-flip the bottom calm band about `span.bottomPx` so row 1.0 meets row 1.0 seamlessly.
+        if (span.bottomPx < h) {
+            val coverTop = span.bottomPx.coerceAtLeast(0f)
+            val mirrorSrcTop = (0.86f * tex.up.height).roundToInt()
+                .coerceIn(0, (tex.up.height - 1).coerceAtLeast(0))
+            val flipSave = c.save()
+            try {
+                c.clipRect(0f, coverTop, w, h + 0.5f)
+                if (span.bottomPx > 0f) {
+                    c.translate(0f, coverTop + (h + 0.5f))
+                    c.scale(1f, -1f)
+                }
+                c.drawBitmap(
+                    tex.up,
+                    Rect(0, mirrorSrcTop, tex.up.width, tex.up.height),
+                    RectF(0f, coverTop - 1f, w, h + 0.5f),
+                    brush,
+                )
+            } finally {
+                c.restoreToCount(flipSave)
+            }
         }
         if (frame.wavePhase > 0f && frame.wavePhase < 1f && frame.isSeamInViewport()) {
             wave(c, tex, w, h, frame.wavePhase, frame.liftProgress.coerceIn(0f, 1f))

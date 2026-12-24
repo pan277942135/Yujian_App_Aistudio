@@ -6,6 +6,9 @@ import com.yujian.ai.ui.recognition.v3.ResultFaceState
 import com.yujian.ai.ui.recognition.v3.ResultFields
 import com.yujian.ai.ui.recognition.v3.ResultSurface
 import com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate
+import com.yujian.ai.ui.recognition.v3.WaterFace
+import com.yujian.ai.ui.recognition.v3.WaterFrame
+import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.recognition.v3.captureDisplayTime
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -46,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -889,9 +893,46 @@ fun RecognitionResultScreen(
                 Unit
             }
             val arrival = com.yujian.ai.ui.recognition.v3.AquaWater.arrival(owned?.handedOffAtMs?.toString())
+            val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
+            var heroWindowRect by remember(draftKey) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            val resultWaterFrame = remember(rootBounds, heroWindowRect, arrival.value, owned?.master, face.turn.value, platesVersion) {
+                val rootRect = rootBounds
+                val heroWin = heroWindowRect
+                if (rootRect != null && heroWin != null && rootRect.width > 0f && rootRect.height > 0f) {
+                    val heroInBackdrop = heroWin.translate(0f, -rootRect.top)
+                    val activeFace = when {
+                        face.turn.value <= 0.001f -> WaterFace.FRONT
+                        face.turn.value >= 0.999f -> WaterFace.BACK
+                        else -> WaterFace.TURNING
+                    }
+                    WaterFrame.heroSeamFrame(
+                        page = WaterPage.RESULT,
+                        face = activeFace,
+                        viewportWidthPx = rootRect.width,
+                        viewportHeightPx = rootRect.height,
+                        heroRectRootPx = androidx.compose.ui.geometry.Rect(
+                            0f,
+                            heroInBackdrop.top,
+                            rootRect.width,
+                            heroInBackdrop.bottom,
+                        ),
+                        scrollOffsetPx = (-heroInBackdrop.top).coerceAtLeast(0f),
+                        liftProgress = 1f,
+                        wavePhase = arrival.value,
+                        opacity = 1f,
+                        masterReady = owned?.master != null,
+                        foregroundEnabled = heroInBackdrop.bottom > 0.5f,
+                        ownerKey = "result",
+                    )
+                } else null
+            }
             Canvas(Modifier.fillMaxSize()) {
-                if (com.yujian.ai.ui.recognition.v3.AquaWater.draw(this,1f,arrival.value)) return@Canvas
-                SharedAquaGlassPlate.current()?.let { SharedAquaGlassPlate.drawCover(this,it) }
+                val _waterPlatesToken = platesVersion
+                if (resultWaterFrame != null && _waterPlatesToken >= 0 &&
+                    com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(this, resultWaterFrame)
+                ) return@Canvas
+                if (com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, 1f, arrival.value)) return@Canvas
+                SharedAquaGlassPlate.current()?.let { SharedAquaGlassPlate.drawCover(this, it) }
                     ?: drawRect(androidx.compose.ui.graphics.Color(0xFFE3FFF8))
             }
             val committed = resultSnapshot.committedPayload
@@ -931,7 +972,17 @@ fun RecognitionResultScreen(
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
                     h=440f,canFlip=owned?.realm != null,flip=flip,
                     hero={ modifier ->
-                        ResultHeroABFace(heroImageBitmap,owned,face,active,flip,modifier,{ arrival.value }) { rect ->
+                        ResultHeroABFace(
+                            photo = heroImageBitmap,
+                            handoff = owned,
+                            state = face,
+                            enabled = active,
+                            flip = flip,
+                            modifier = modifier,
+                            waterPhase = { arrival.value },
+                            waterFrame = resultWaterFrame?.let { wf -> wf.forLocalOverlay(wf.contentRectPx.top) },
+                        ) { rect ->
+                            heroWindowRect = rect
                             val crop=owned?.sharedCropRect?.let {
                                 com.yujian.ai.ui.identify.NormalizedSourceRect(it.left/heroImageBitmap.width,it.top/heroImageBitmap.height,
                                     it.right/heroImageBitmap.width,it.bottom/heroImageBitmap.height)

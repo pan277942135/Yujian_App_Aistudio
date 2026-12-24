@@ -40,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import com.yujian.ai.ui.recognition.v3.InkSpeciesTitle
 import com.yujian.ai.ui.recognition.v3.SharedShutterAnchor
+import com.yujian.ai.ui.recognition.v3.WaterFace
+import com.yujian.ai.ui.recognition.v3.WaterFrame
+import com.yujian.ai.ui.recognition.v3.WaterPage
+import com.yujian.ai.ui.recognition.v3.WaterTextureAnchor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -137,7 +142,9 @@ fun FishRecordHeroCard(
     onFirstPhotoDrawn: (() -> Unit)? = null,
     onFirstPhotoDrawnWithVersion: ((String) -> Unit)? = null,
     onIntrinsicSize: ((Int, Int) -> Unit)? = null,
+    waterFrame: WaterFrame? = null,
 ) {
+    val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
     val heroCornerDp = 0.dp
     val heroShape = RoundedCornerShape(heroCornerDp)
@@ -543,17 +550,57 @@ fun FishRecordHeroCard(
                 }
             }
 
-            if (master != null && !suppressPhoto) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w=size.width
-                    val h=size.height
-                    val front=1f-FishFilmMotion.smoothstep(10f,140f,localT.value)
-                    val phase=if (landing!=null && !landing.cancelled && !reduceMotion)
-                        (1f-landing.elapsed/540f).coerceIn(0f,1f) else 0f
-                    val plan=master.spec.immersed(w,h)
-                    inset(0f,0f,0f,h-w*810/366) {
-                        AquaWater.foreground(this,1f,master,plan,h,front,phase)
+            if (!suppressPhoto) {
+                Canvas(Modifier.fillMaxSize().testTag("detail_water_foreground")) {
+                    val _waterPlatesToken = platesVersion
+                    val w = size.width
+                    val h = size.height
+                    val t = if (layeredFlipReady) localT.value else 0f
+                    val phase = if (landing != null && !landing.cancelled && !reduceMotion) {
+                        (1f - landing.elapsed / 540f).coerceIn(0f, 1f)
+                    } else 0f
+                    val activeFace = when {
+                        !layeredFlipReady -> if (renderSimpleBside) WaterFace.BACK else WaterFace.FRONT
+                        t <= 2f -> WaterFace.FRONT
+                        t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> WaterFace.BACK
+                        else -> WaterFace.TURNING
                     }
+                    val activePlan = master?.let { m ->
+                        when {
+                            !layeredFlipReady -> m.spec.immersed(w, h)
+                            t <= 2f -> m.spec.immersed(w, h)
+                            t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> m.spec.card(w, h, cornerPx)
+                            else -> m.spec.flip(w, h, t, cornerPx, m.spec.immersed(w, h))
+                        }
+                    }
+                    val localFrame = (waterFrame?.let { wf ->
+                        wf.forLocalOverlay(wf.contentRectPx.top)
+                    } ?: WaterFrame.heroSeamFrame(
+                        page = WaterPage.DETAIL,
+                        face = activeFace,
+                        viewportWidthPx = w,
+                        viewportHeightPx = maxOf(h, w * WaterTextureAnchor.DESIGN_ASPECT_H_OVER_W),
+                        heroRectRootPx = Rect(0f, 0f, w, h),
+                        liftProgress = 1f,
+                        wavePhase = phase,
+                        opacity = 1f,
+                        masterReady = master != null && activePlan != null,
+                        ownerKey = "detail_hero",
+                    )).copy(
+                        face = activeFace,
+                        wavePhase = phase,
+                        masterReady = master != null && activePlan != null && _waterPlatesToken >= 0,
+                    )
+                    AquaWater.foregroundAnchored(
+                        scope = this,
+                        frame = localFrame,
+                        localMinTopPx = 0f,
+                        localClipLeftPx = 0f,
+                        localClipRightPx = w,
+                        protectSubject = if (master != null && activePlan != null) {
+                            { canvas -> AquaWater.protectMasterSubject(canvas, master, activePlan, w) }
+                        } else null,
+                    )
                 }
             }
 

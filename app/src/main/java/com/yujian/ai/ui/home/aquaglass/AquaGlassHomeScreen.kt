@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1123,10 +1124,12 @@ internal fun AquaGlassBackdrop(
     modifier: Modifier = Modifier,
     transition: CatchDetailTransitionController? = null,
     detail: Boolean = false,
+    waterFrame: com.yujian.ai.ui.recognition.v3.WaterFrame? = null,
 ) {
     val flight = LocalSaveFlight.current
     val landing = LocalLanding.current
     val density = LocalDensity.current
+    val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
     val backgroundProgram = remember(capability.mode, maps.backgroundSource) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram
@@ -1208,16 +1211,45 @@ internal fun AquaGlassBackdrop(
                 ),
             )
         }
+        val _waterPlatesToken = platesVersion
         val lift = when {
-            flight != null && flight.departing -> if (flight.key.home) 1f-SaveMotion.position(flight.progress.value) else 1f
+            flight != null && flight.departing -> if (flight.key.home) 1f - SaveMotion.position(flight.progress.value) else 1f
             transition?.isOverlayVisible == true -> CatchDetailTransitionTimings.photoMove(transition.progress)
             detail -> 1f
             else -> 0f
         }
         val phase = if (landing != null && !landing.cancelled && !motionState.reduceMotion)
-            (1f-landing.elapsed/540f).coerceIn(0f,1f) else 0f
-        if (lift > 0f || (phase > 0f && phase < 1f)) {
-            com.yujian.ai.ui.recognition.v3.AquaWater.draw(this,lift,phase)
+            (1f - landing.elapsed / 540f).coerceIn(0f, 1f) else 0f
+        val anchoredDrawn = if (_waterPlatesToken >= 0 && detail && waterFrame != null && waterFrame.isValid) {
+            if (transition?.isOverlayVisible != true) {
+                com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(
+                    this,
+                    waterFrame.copy(wavePhase = if (phase > 0f && phase < 1f) phase else waterFrame.wavePhase),
+                )
+            } else if (lift > 0.45f) {
+                val blendT = ((lift - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                val refH = com.yujian.ai.ui.recognition.v3.WaterTextureAnchor.referenceHeightPx(
+                    viewport.width,
+                    viewport.height,
+                )
+                val baseSeam = com.yujian.ai.ui.recognition.v3.WaterTextureAnchor.RAISED_SEAM_ROW * refH
+                val blendedSeam = baseSeam + (waterFrame.seamYPx - baseSeam) * blendT
+                com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(
+                    this,
+                    waterFrame.copy(
+                        seamYPx = blendedSeam,
+                        liftProgress = lift,
+                        wavePhase = if (phase > 0f && phase < 1f) phase else waterFrame.wavePhase,
+                    ),
+                )
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+        if (!anchoredDrawn && (lift > 0f || (phase > 0f && phase < 1f))) {
+            com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, lift, phase)
         }
         val sceneScale = aquaGlassSceneScale(viewport.width)
         // R2-03: bubbles sample the materialised B0 shader returned by [backgroundProgram.draw];
