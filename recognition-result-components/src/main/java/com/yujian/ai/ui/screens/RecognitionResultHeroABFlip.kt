@@ -8,7 +8,6 @@ import com.yujian.ai.ui.recognition.v3.WaterFrame
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.recognition.v3.WaterTextureAnchor
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -19,9 +18,9 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -42,23 +41,37 @@ fun ResultHeroABFace(
     photo: ImageBitmap,
     handoff: FishScanResultHandoff.Frame?,
     state: ResultFaceState,
-    enabled: Boolean,
-    flip: () -> Unit,
     modifier: Modifier,
     waterPhase: () -> Float = { 0f },
     waterFrame: WaterFrame? = null,
     displayPlan: PhotoDisplayPlan? = null,
     onBounds: (Rect) -> Unit,
+    onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val inheritedPlan = displayPlan ?: LocalPhotoDisplayPlan.current
     Canvas(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .onGloballyPositioned {
-            state.bounds = it.boundsInRoot()
-            onBounds(it.boundsInWindow())
+            val rootPos = it.positionInRoot()
+            val fullRoot = Rect(
+                left = rootPos.x,
+                top = rootPos.y,
+                right = rootPos.x + it.size.width,
+                bottom = rootPos.y + it.size.height,
+            )
+            state.bounds = fullRoot
+            onRootLayoutBounds?.invoke(fullRoot)
+            val windowPos = it.positionInWindow()
+            onBounds(
+                Rect(
+                    left = windowPos.x,
+                    top = windowPos.y,
+                    right = windowPos.x + it.size.width,
+                    bottom = windowPos.y + it.size.height,
+                ),
+            )
         }
         .clipToBounds()
-        .clickable(enabled = enabled && handoff?.realm != null, onClickLabel = "翻转鱼获照片", onClick = flip)
         .testTag("recognition-result-hero")
     ) {
         val _waterPlatesToken = platesVersion
@@ -164,7 +177,7 @@ fun ResultHeroABFace(
         AquaWater.foregroundAnchored(
             scope = this,
             frame = localFrame,
-            localMinTopPx = localFrame.scrollOffsetPx.coerceIn(0f, h),
+            localMinTopPx = 0f,
             localClipLeftPx = 0f,
             localClipRightPx = w,
             protectSubject = if (master != null && activePlan != null) {

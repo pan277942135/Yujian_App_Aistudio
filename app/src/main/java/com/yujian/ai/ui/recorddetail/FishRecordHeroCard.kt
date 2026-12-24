@@ -68,7 +68,7 @@ import com.yujian.ai.ui.recognition.v3.WaterFrame
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.recognition.v3.WaterTextureAnchor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -271,7 +271,16 @@ fun FishRecordHeroCard(
                 .height(heroHeight)
 
                 .onGloballyPositioned { coords ->
-                    onTargetPhotoRectChanged?.invoke(coords.boundsInRoot(), cornerPx)
+                    val pos = coords.positionInRoot()
+                    onTargetPhotoRectChanged?.invoke(
+                        Rect(
+                            left = pos.x,
+                            top = pos.y,
+                            right = pos.x + coords.size.width,
+                            bottom = pos.y + coords.size.height,
+                        ),
+                        cornerPx,
+                    )
                 }
                 .clip(heroShape)
                 .clickable(enabled=canFlip,onClick=onFlip),
@@ -666,28 +675,27 @@ fun FishRecordHeroCard(
                             else -> m.spec.flip(w, h, t, cornerPx, front)
                         }
                     }
-                    val localFrame = (waterFrame?.let { wf ->
-                        wf.forLocalOverlay(wf.contentRectPx.top)
-                    } ?: WaterFrame.heroSeamFrame(
-                        page = WaterPage.DETAIL,
-                        face = activeFace,
-                        viewportWidthPx = w,
-                        viewportHeightPx = maxOf(h, w * WaterTextureAnchor.DESIGN_ASPECT_H_OVER_W),
-                        heroRectRootPx = Rect(0f, 0f, w, h),
-                        liftProgress = 1f,
-                        wavePhase = phase,
-                        opacity = 1f,
-                        masterReady = master != null && activePlan != null,
-                        ownerKey = "detail_hero",
-                    )).copy(
-                        face = activeFace,
-                        wavePhase = phase,
-                        masterReady = master != null && activePlan != null && _waterPlatesToken >= 0,
-                    )
+                    val localFrame = (waterFrame?.let { wf -> wf.forHeroLocalOverlay() }
+                        ?: WaterFrame.heroSeamFrame(
+                            page = WaterPage.DETAIL,
+                            face = activeFace,
+                            viewportWidthPx = w,
+                            viewportHeightPx = maxOf(h, w * WaterTextureAnchor.DESIGN_ASPECT_H_OVER_W),
+                            heroRectRootPx = Rect(0f, 0f, w, h),
+                            liftProgress = 1f,
+                            wavePhase = phase,
+                            opacity = 1f,
+                            masterReady = master != null && activePlan != null,
+                            ownerKey = "detail_hero",
+                        )).copy(
+                            face = activeFace,
+                            wavePhase = phase,
+                            masterReady = master != null && activePlan != null && _waterPlatesToken >= 0,
+                        )
                     AquaWater.foregroundAnchored(
                         scope = this,
                         frame = localFrame,
-                        localMinTopPx = localFrame.scrollOffsetPx.coerceIn(0f, h),
+                        localMinTopPx = 0f,
                         localClipLeftPx = 0f,
                         localClipRightPx = w,
                         protectSubject = if (master != null && activePlan != null) {

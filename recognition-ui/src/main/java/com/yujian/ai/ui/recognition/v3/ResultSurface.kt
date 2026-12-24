@@ -76,7 +76,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import kotlin.math.roundToInt
 
 class ResultFaceState {
@@ -106,7 +109,6 @@ data class ResultFields(
     val savingHome: Boolean? = null,
     val fromGallery: Boolean = galleryDefault,
     val heightOverWidth: Float = 1f,
-    val backFace: Boolean = false,
     val protectedBoundsNorm: Rect? = null,
     val protectedSource: ProtectedEnvelopeSource = ProtectedEnvelopeSource.NONE,
     val uprightWidthPx: Int = 1000,
@@ -166,8 +168,6 @@ fun ResultSurface(
     fields: ResultFields,
     actions: ResultEdits?,
     h: Float,
-    canFlip: Boolean,
-    flip: () -> Unit = {},
     hero: (@Composable (Modifier) -> Unit)? = null,
     name: (@Composable (Modifier) -> Unit)? = null,
     onHeroPlanResolved: ((PhotoDisplayPlan) -> Unit)? = null,
@@ -293,13 +293,25 @@ fun ResultSurface(
                             @Composable
                             fun metricCell(first: Boolean, modifier: Modifier) {
                                 val value = if (first) fields.length else fields.weight
+                                var textState by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+                                    mutableStateOf(TextFieldValue(value))
+                                }
+                                // External reset/restore only. When the parent echoes the text we just
+                                // emitted, keep selection and IME composition untouched.
+                                if (textState.text != value) {
+                                    textState = textState.copy(
+                                        text = value,
+                                        selection = TextRange(value.length),
+                                    )
+                                }
+                                val displayedValue = textState.text
                                 val request = if (first) lengthFocus else weightFocus
                                 val bringRequester = if (first) lengthBringIntoView else weightBringIntoView
                                 val title = if (first) "长度" else "重量"
                                 val failed = fields.error?.startsWith(title) == true
                                 val valueFontSize = when {
-                                    value.length > 6 -> 19.sp
-                                    value.length > 4 -> 25.sp
+                                    displayedValue.length > 6 -> 19.sp
+                                    displayedValue.length > 4 -> 25.sp
                                     else -> 32.sp
                                 }
                                 val style = TextStyle(
@@ -325,9 +337,13 @@ fun ResultSurface(
                                             contentAlignment = Alignment.CenterStart,
                                         ) {
                                             BasicTextField(
-                                                value = value,
-                                                onValueChange = {
-                                                    if (first) actions?.length?.invoke(it) else actions?.weight?.invoke(it)
+                                                value = textState,
+                                                onValueChange = { updated ->
+                                                    textState = updated
+                                                    if (updated.text != value) {
+                                                        if (first) actions?.length?.invoke(updated.text)
+                                                        else actions?.weight?.invoke(updated.text)
+                                                    }
                                                 },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -350,7 +366,7 @@ fun ResultSurface(
                                                     onDone = { focus.clearFocus() },
                                                 ),
                                                 decorationBox = { input ->
-                                                    if (value.isEmpty()) {
+                                                    if (displayedValue.isEmpty()) {
                                                         Text(
                                                             text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
                                                             style = style.copy(color = mutedInk, fontSize = 18.sp),
@@ -652,40 +668,6 @@ fun ResultSurface(
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
-                            }
-
-                            if (canFlip) {
-                                val circle = RoundedCornerShape(50)
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .statusBarsPadding()
-                                        .padding(top = 56.dp, end = 12.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 48.dp)
-                                        .track(t.flip)
-                                        .clip(circle)
-                                        .tap(if (fields.backFace) "看原图" else "看鱼境", flip)
-                                        .testTag("result-flip"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(circle)
-                                            .background(Color(0x99072F38))
-                                            .border(1.dp, Color(0x80FFFFFF), circle)
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (fields.backFace) "看原图 ↻" else "看鱼境 ↻",
-                                            color = Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

@@ -61,7 +61,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +125,7 @@ import com.yujian.ai.ui.recognition.v3.ResultFormBudgetSpec
 import com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy
 import com.yujian.ai.ui.recognition.v3.WaterFace
 import com.yujian.ai.ui.recognition.v3.WaterFrame
+import com.yujian.ai.ui.recognition.v3.WaterSeamGeometry
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.screens.BgContentSurface
 import java.io.File
@@ -185,12 +186,9 @@ fun FishRecordDetailScreen(
             WaterPlatesPreloader.preload(context.applicationContext, source = "detail_screen")
         }
     }
-    var detailBackdropW by remember { mutableFloatStateOf(0f) }
-    var detailBackdropH by remember { mutableFloatStateOf(0f) }
-    var detailBackdropTopRoot by remember { mutableFloatStateOf(0f) }
+    var detailRootRect by remember { mutableStateOf<Rect?>(null) }
     var detailHeroBoundsRoot by remember { mutableStateOf<Rect?>(null) }
     var detailHeroVisible by remember { mutableStateOf(true) }
-    var detailFirstVisibleIndex by remember { mutableStateOf(0) }
     var detailActiveFace by remember { mutableStateOf(WaterFace.FRONT) }
     var detailMasterReady by remember { mutableStateOf(false) }
     val detailLanding = LocalLanding.current
@@ -198,62 +196,48 @@ fun FishRecordDetailScreen(
         (1f - detailLanding.elapsed / 540f).coerceIn(0f, 1f)
     } else 0f
     val detailWaterFrame = remember(
-        detailBackdropW,
-        detailBackdropH,
-        detailBackdropTopRoot,
+        detailRootRect,
         detailHeroBoundsRoot,
         detailHeroVisible,
-        detailFirstVisibleIndex,
         detailActiveFace,
         detailMasterReady,
         detailLandingPhase,
         platesVersion,
     ) {
-        if (detailBackdropW <= 0f || detailBackdropH <= 0f) {
-            null
-        } else {
-            val heroRect = if (detailHeroVisible || detailFirstVisibleIndex == 0) {
-                detailHeroBoundsRoot?.let { r ->
-                    Rect(
-                        left = 0f,
-                        top = r.top - detailBackdropTopRoot,
-                        right = detailBackdropW.coerceAtLeast(r.width),
-                        bottom = r.bottom - detailBackdropTopRoot,
-                    )
-                }
+        val rootRect = detailRootRect
+        val heroRoot = detailHeroBoundsRoot
+        if (rootRect != null && heroRoot != null && rootRect.width > 0f && rootRect.height > 0f) {
+            // R25.3-05: geometry uses the full un-clipped Hero rect. When the Hero item has
+            // left composition, clamp its last known bottom above the viewport so only calm
+            // water is drawn instead of fabricating a second offscreen membrane.
+            val effectiveHero = if (!detailHeroVisible && heroRoot.bottom > rootRect.top) {
+                heroRoot.translate(0f, (rootRect.top - 1f) - heroRoot.bottom)
             } else {
-                val offscreenBottom = (detailHeroBoundsRoot?.let { it.bottom - detailBackdropTopRoot } ?: 0f)
-                    .coerceAtMost(0f)
-                val height = detailHeroBoundsRoot?.height?.coerceAtLeast(1f) ?: (detailBackdropH * 0.42f)
-                Rect(0f, offscreenBottom - height, detailBackdropW, offscreenBottom)
+                heroRoot
             }
-            heroRect?.let { r ->
-                WaterFrame.heroSeamFrame(
-                    page = WaterPage.DETAIL,
-                    face = detailActiveFace,
-                    viewportWidthPx = detailBackdropW,
-                    viewportHeightPx = detailBackdropH,
-                    heroRectRootPx = r,
-                    scrollOffsetPx = (-r.top).coerceAtLeast(0f),
-                    liftProgress = 1f,
-                    wavePhase = detailLandingPhase,
-                    opacity = 1f,
-                    masterReady = detailMasterReady,
-                    foregroundEnabled = r.bottom > 0.5f,
-                    ownerKey = "detail",
-                )
-            }
-        }
+            WaterSeamGeometry.fromRootRects(effectiveHero, rootRect).toWaterFrame(
+                page = WaterPage.DETAIL,
+                face = detailActiveFace,
+                liftProgress = 1f,
+                wavePhase = detailLandingPhase,
+                opacity = 1f,
+                masterReady = detailMasterReady,
+                ownerKey = "detail",
+            )
+        } else null
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
-                val bounds = coords.boundsInRoot()
-                detailBackdropW = bounds.width
-                detailBackdropH = bounds.height
-                detailBackdropTopRoot = bounds.top
+                val pos = coords.positionInRoot()
+                detailRootRect = Rect(
+                    left = pos.x,
+                    top = pos.y,
+                    right = pos.x + coords.size.width,
+                    bottom = pos.y + coords.size.height,
+                )
             },
     ) {
         if (maps != null && capability != null) {
@@ -514,13 +498,12 @@ fun FishRecordDetailScreen(
 
                 LaunchedEffect(listState, record.id) {
                     snapshotFlow {
-                        (listState.layoutInfo.visibleItemsInfo.any { it.index == 0 }) to listState.firstVisibleItemIndex
+                        listState.layoutInfo.visibleItemsInfo.any { it.index == 0 }
                     }
                         .distinctUntilChanged()
-                        .collect { (visible, firstIdx) ->
+                        .collect { visible ->
                             heroVisible = visible
                             detailHeroVisible = visible
-                            detailFirstVisibleIndex = firstIdx
                         }
                 }
                 LaunchedEffect(showingBside, flipMoving, bsideReady) {

@@ -1,0 +1,153 @@
+package com.yujian.ai
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yujian.ai.ui.recognition.v3.ResultEdits
+import com.yujian.ai.ui.recognition.v3.ResultFields
+import com.yujian.ai.ui.recognition.v3.ResultSurface
+import com.yujian.ai.ui.theme.YujianTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** R25.3-03/04 runtime contract on the production ResultSurface composable. */
+@RunWith(AndroidJUnit4::class)
+class ResultSurfaceR253RuntimeTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun decimalEditingPreservesIntermediateTextSelectionAndSurvivesParentRecomposition() {
+        var length by mutableStateOf("")
+        var weight by mutableStateOf("")
+        var tick by mutableStateOf(0)
+        composeRule.setContent {
+            YujianTheme {
+                Box(Modifier.size(360.dp, 720.dp)) {
+                    ResultSurface(
+                        fields = ResultFields(
+                            time = if (tick == 0) "20:47" else "20:48",
+                            galleryDefault = false,
+                            length = length,
+                            weight = weight,
+                            heightOverWidth = 1.2f,
+                        ),
+                        actions = ResultEdits(
+                            back = {},
+                            species = {},
+                            place = {},
+                            date = {},
+                            length = { length = it },
+                            weight = { weight = it },
+                            story = {},
+                            voice = {},
+                            save = { _: Boolean -> },
+                            error = null,
+                        ),
+                        h = 1f,
+                        hero = { modifier -> Box(modifier.background(Color.DarkGray)) },
+                    )
+                }
+            }
+        }
+
+        val lengthNode = composeRule.onNodeWithTag("result-length")
+        lengthNode.assertIsDisplayed()
+        lengthNode.performTextInput("12")
+        lengthNode.performTextInput(".")
+        lengthNode.performTextInput("5")
+        composeRule.waitForIdle()
+
+        assertEquals("12.5", length)
+        assertEquals(
+            "12.5",
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
+        )
+        assertEquals(
+            TextRange(4, 4),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+
+        // Parent echo / unrelated recomposition must not reset text or cursor.
+        composeRule.runOnIdle { tick = 1 }
+        composeRule.waitForIdle()
+        assertEquals("12.5", length)
+        assertEquals(
+            TextRange(4, 4),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+
+        // Insert in the middle: selection is owned by the field and survives recomposition.
+        lengthNode.performTextInputSelection(TextRange(2, 2))
+        composeRule.waitForIdle()
+        assertEquals(
+            TextRange(2, 2),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        composeRule.runOnIdle { tick = 2 }
+        composeRule.waitForIdle()
+        assertEquals(
+            TextRange(2, 2),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        lengthNode.performTextInput("9")
+        composeRule.waitForIdle()
+        assertEquals("129.5", length)
+        assertEquals("129.5", lengthNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+        // Select a range (and keep it across recomposition) then overwrite it.
+        lengthNode.performTextInputSelection(TextRange(1, 3))
+        composeRule.waitForIdle()
+        assertEquals(
+            TextRange(1, 3),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        composeRule.runOnIdle { tick = 3 }
+        composeRule.waitForIdle()
+        assertEquals(
+            TextRange(1, 3),
+            lengthNode.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        lengthNode.performTextInput("7")
+        composeRule.waitForIdle()
+        assertEquals("17.5", length)
+        assertEquals("17.5", lengthNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+
+        // Clear and re-enter, then switch to weight without corrupting length.
+        lengthNode.performTextClearance()
+        composeRule.waitForIdle()
+        assertEquals("", length)
+        lengthNode.performTextInput("12.5")
+        composeRule.waitForIdle()
+        assertEquals("12.5", length)
+
+        val weightNode = composeRule.onNodeWithTag("result-weight")
+        weightNode.performTextInput("1.28")
+        composeRule.waitForIdle()
+        assertEquals("1.28", weight)
+        assertEquals("12.5", length)
+        assertEquals("1.28", weightNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertFalse(lengthNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text.isEmpty())
+    }
+}

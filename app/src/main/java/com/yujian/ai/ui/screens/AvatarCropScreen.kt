@@ -111,7 +111,7 @@ suspend fun decodeAvatarCropSource(context: Context, uri: Uri): Bitmap = withCon
                 decoded.height,
                 normalizedMatrix,
                 true,
-            ).also { decoded.recycle() }
+            ).also { normalized -> if (normalized !== decoded) decoded.recycle() }
         }
     } finally {
         sourceFile.delete()
@@ -133,11 +133,16 @@ fun writeAvatarCrop(context: Context, source: Bitmap, crop: AvatarCropSourceRect
     require(crop.side > 0)
     require(crop.left >= 0 && crop.top >= 0)
     require(crop.left + crop.side <= source.width && crop.top + crop.side <= source.height)
+    // R25.3-01: createBitmap/createScaledBitmap may return the input object for full-size crops.
+    // Source and preview bitmaps are owned by Android/Compose and must never be recycled here.
     val cropped = Bitmap.createBitmap(source, crop.left, crop.top, crop.side, crop.side)
     val outputSide = minOf(1024, cropped.width)
     val output = if (outputSide == cropped.width) cropped else {
-        Bitmap.createScaledBitmap(cropped, outputSide, outputSide, true).also { cropped.recycle() }
+        Bitmap.createScaledBitmap(cropped, outputSide, outputSide, true)
     }
+    val ownedTemporaries = listOf(cropped, output)
+        .distinctBy { System.identityHashCode(it) }
+        .filter { it !== source }
     val target = File(context.cacheDir, "avatar_pending_${UUID.randomUUID()}.jpg")
     try {
         target.outputStream().buffered().use { stream ->
@@ -151,7 +156,9 @@ fun writeAvatarCrop(context: Context, source: Bitmap, crop: AvatarCropSourceRect
         if (error is AvatarImageException) throw error
         throw AvatarImageException("无法保存这张图片，请重新选择", error)
     } finally {
-        output.recycle()
+        ownedTemporaries.forEach { bitmap ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
     }
 }
 

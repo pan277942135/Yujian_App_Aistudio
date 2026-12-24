@@ -8,6 +8,7 @@ import com.yujian.ai.ui.recognition.v3.ResultSurface
 import com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate
 import com.yujian.ai.ui.recognition.v3.WaterFace
 import com.yujian.ai.ui.recognition.v3.WaterFrame
+import com.yujian.ai.ui.recognition.v3.WaterSeamGeometry
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.recognition.v3.captureDisplayTime
 import androidx.compose.foundation.Canvas
@@ -68,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -226,6 +229,7 @@ fun RecognitionResultScreen(
     onSave: (CatchSaveDraft, FeedbackDraft, RecognitionSaveDestination) -> Unit,
 ) {
     var rootBounds by remember { mutableStateOf<RecognitionRevealWindowRect?>(null) }
+    var rootViewportRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var heroSnapshot by remember(image?.imageId) { mutableStateOf<RecognitionRevealHeroSnapshot?>(null) }
     var revealTitleBounds by remember(image?.imageId) { mutableStateOf<RecognitionRevealWindowRect?>(null) }
     var resultInfoLayoutReady by remember(revealHandoff?.key) { mutableStateOf(false) }
@@ -332,6 +336,10 @@ fun RecognitionResultScreen(
     }
     val attempt = resultSnapshot?.key
     val face = faceState ?: remember(attempt) { ResultFaceState() }
+    // R25.3-04: Result is always the real photo A-side. Never resume a previous B state.
+    LaunchedEffect(attempt, face) {
+        if (face.turn.value != 0f) face.turn.snapTo(0f)
+    }
     val owned = remember(attempt, image?.photoSha256) {
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
             attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L) else null
@@ -885,50 +893,44 @@ fun RecognitionResultScreen(
                 }
             }
         }.onGloballyPositioned { coordinates ->
-            val bounds = coordinates.boundsInWindow()
-            rootBounds = RecognitionRevealWindowRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            val windowPos = coordinates.positionInWindow()
+            rootBounds = RecognitionRevealWindowRect(
+                windowPos.x,
+                windowPos.y,
+                windowPos.x + coordinates.size.width,
+                windowPos.y + coordinates.size.height,
+            )
+            val rootPos = coordinates.positionInRoot()
+            rootViewportRect = androidx.compose.ui.geometry.Rect(
+                rootPos.x,
+                rootPos.y,
+                rootPos.x + coordinates.size.width,
+                rootPos.y + coordinates.size.height,
+            )
         },
     ) {
         if (directStaticResult && uiState == RecognitionUiState.RESULT_HIGH && heroImageBitmap != null && resultSnapshot != null) {
             val active = directResultReady && resultInteractionsEnabled && !saveBusy && !face.busy
             val submitted = remember(draftKey) { AtomicBoolean(false) }
-            val flip = {
-                if (active && owned?.realm != null) scope.launch { face.show(face.turn.value < .5f) }
-                Unit
-            }
             val arrival = com.yujian.ai.ui.recognition.v3.AquaWater.arrival(owned?.handedOffAtMs?.toString())
             val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
-            var heroWindowRect by remember(draftKey) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-            val resultWaterFrame = remember(rootBounds, heroWindowRect, arrival.value, owned?.master, face.turn.value, platesVersion) {
-                val rootRect = rootBounds
-                val heroWin = heroWindowRect
-                if (rootRect != null && heroWin != null && rootRect.width > 0f && rootRect.height > 0f) {
-                    val heroInBackdrop = heroWin.translate(0f, -rootRect.top)
-                    val activeFace = when {
-                        face.turn.value <= 0.001f -> WaterFace.FRONT
-                        face.turn.value >= 0.999f -> WaterFace.BACK
-                        else -> WaterFace.TURNING
-                    }
-                    WaterFrame.heroSeamFrame(
-                        page = WaterPage.RESULT,
-                        face = activeFace,
-                        viewportWidthPx = rootRect.width,
-                        viewportHeightPx = rootRect.height,
-                        heroRectRootPx = androidx.compose.ui.geometry.Rect(
-                            0f,
-                            heroInBackdrop.top,
-                            rootRect.width,
-                            heroInBackdrop.bottom,
-                        ),
-                        scrollOffsetPx = (-heroInBackdrop.top).coerceAtLeast(0f),
-                        liftProgress = 1f,
-                        wavePhase = arrival.value,
-                        opacity = 1f,
-                        masterReady = owned?.master != null,
-                        foregroundEnabled = heroInBackdrop.bottom > 0.5f,
-                        ownerKey = "result",
-                    )
+            var heroRootRect by remember(draftKey) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            val waterGeometry = remember(rootViewportRect, heroRootRect) {
+                val rootRect = rootViewportRect
+                val heroRect = heroRootRect
+                if (rootRect != null && heroRect != null && rootRect.width > 0f && rootRect.height > 0f) {
+                    WaterSeamGeometry.fromRootRects(heroRect, rootRect)
                 } else null
+            }
+            val resultWaterFrame = remember(waterGeometry, arrival.value, owned?.master, platesVersion) {
+                waterGeometry?.toWaterFrame(
+                    page = WaterPage.RESULT,
+                    face = WaterFace.FRONT,
+                    wavePhase = arrival.value,
+                    opacity = 1f,
+                    masterReady = owned?.master != null,
+                    ownerKey = "result",
+                )
             }
             Canvas(Modifier.fillMaxSize()) {
                 val _waterPlatesToken = platesVersion
@@ -988,7 +990,6 @@ fun RecognitionResultScreen(
                         locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
                         activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
                         fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
-                        backFace=face.turn.value*620f>=281f,
                         protectedBoundsNorm=resultMaskBounds,
                         protectedSource=resultMaskSource,
                         uprightWidthPx=heroImageBitmap.width,
@@ -1002,32 +1003,31 @@ fun RecognitionResultScreen(
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
                         { storyText=it.takeUnicodeCodePoints(300) },::dictate,
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
-                    h=440f,canFlip=owned?.realm != null,flip=flip,
+                    h=440f,
                     hero={ modifier ->
                         ResultHeroABFace(
                             photo = heroImageBitmap,
                             handoff = owned,
                             state = face,
-                            enabled = active,
-                            flip = flip,
                             modifier = modifier,
                             waterPhase = { arrival.value },
-                            waterFrame = resultWaterFrame?.let { wf -> wf.forLocalOverlay(wf.contentRectPx.top) },
+                            waterFrame = resultWaterFrame?.forHeroLocalOverlay(),
                             displayPlan = resolvedHeroPlan,
-                        ) { rect ->
-                            heroWindowRect = rect
-                            val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
-                                com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)
-                            } ?: owned?.sharedCropRect?.let {
-                                com.yujian.ai.ui.identify.NormalizedSourceRect(
-                                    it.left / heroImageBitmap.width,
-                                    it.top / heroImageBitmap.height,
-                                    it.right / heroImageBitmap.width,
-                                    it.bottom / heroImageBitmap.height,
-                                )
-                            }
-                            heroSnapshot=RecognitionRevealHeroSnapshot(RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom),crop,true)
-                        }
+                            onBounds = { rect ->
+                                val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
+                                    com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)
+                                } ?: owned?.sharedCropRect?.let {
+                                    com.yujian.ai.ui.identify.NormalizedSourceRect(
+                                        it.left / heroImageBitmap.width,
+                                        it.top / heroImageBitmap.height,
+                                        it.right / heroImageBitmap.width,
+                                        it.bottom / heroImageBitmap.height,
+                                    )
+                                }
+                                heroSnapshot=RecognitionRevealHeroSnapshot(RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom),crop,true)
+                            },
+                            onRootLayoutBounds = { rect -> heroRootRect = rect },
+                        )
                     },
                     onHeroPlanResolved={ plan ->
                         resolvedHeroPlan = plan

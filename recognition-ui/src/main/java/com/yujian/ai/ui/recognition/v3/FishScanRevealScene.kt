@@ -918,7 +918,6 @@ fun FishScanRevealScene(
                         fields = fields,
                         actions = null,
                         h = frame.h440Ms,
-                        canFlip = true,
                         onHeroPlanResolved = { resultHeroPlan = it },
                     )
                 }

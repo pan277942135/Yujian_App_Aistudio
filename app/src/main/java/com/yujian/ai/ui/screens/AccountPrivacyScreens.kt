@@ -60,7 +60,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -441,7 +440,8 @@ fun EditProfileScreen(
     }
 
     fun releaseCropSource() {
-        cropBitmap?.recycle()
+        // R25.3-01: cropBitmap is captured by Compose Canvas/Painter until recomposition removes
+        // AvatarCropScreen. Never recycle it synchronously here; let Android/GC own its lifetime.
         cropBitmap = null
         cameraTarget?.file?.delete()
         cropSourceUri?.let { uri ->
@@ -455,7 +455,6 @@ fun EditProfileScreen(
     }
 
     fun beginCrop(uri: Uri) {
-        cropBitmap?.recycle()
         cropBitmap = null
         cropError = null
         cropSourceUri = uri
@@ -494,7 +493,6 @@ fun EditProfileScreen(
         cropError = null
         val result = runCatching { decodeAvatarCropSource(context, uri) }
         result.onSuccess { bitmap ->
-            cropBitmap?.recycle()
             cropBitmap = bitmap
         }.onFailure { failure ->
             cropError = (failure as? AvatarImageException)?.message ?: "无法读取这张图片，请重新选择"
@@ -661,7 +659,6 @@ fun EditProfileScreen(
                         val output = withContext(Dispatchers.IO) { writeAvatarCrop(context, source, crop) }
                         deletePendingAvatar(selectedAvatarUri)
                         selectedAvatarUri = output
-                        cropBitmap?.recycle()
                         cropBitmap = null
                         cropSourceUri?.let { uri -> if (uri.scheme == "file") runCatching { uri.path?.let { path -> File(path).delete() } } }
                         cropSourceUri = null
@@ -713,7 +710,6 @@ private fun AvatarPreview(uri: Uri?, modifier: Modifier) {
             }
         }
     }
-    DisposableEffect(bitmap) { onDispose { bitmap?.recycle() } }
     if (bitmap != null) Image(
         bitmap = bitmap!!.asImageBitmap(),
         contentDescription = "头像预览",

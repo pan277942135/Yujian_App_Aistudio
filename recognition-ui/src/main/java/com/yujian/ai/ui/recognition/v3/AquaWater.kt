@@ -96,8 +96,14 @@ object AquaWater {
         val h = scope.size.height
         if (w <= 0f || h <= 0f) return false
         val c = scope.drawContext.canvas.nativeCanvas
-        val span = WaterTextureAnchor.raisedSpanForSeam(w, h, frame.seamYPx)
         val brush = paint()
+        // R25.3: once the real photo seam has scrolled above the viewport, show calm water only.
+        // Never anchor a raised crest/wave at y<=0, which would paint a second membrane on screen.
+        if (frame.seamYPx <= 0.65f) {
+            c.drawBitmap(tex.calm, null, RectF(0f, 0f, w, h), brush)
+            return true
+        }
+        val span = WaterTextureAnchor.raisedSpanForSeam(w, h, frame.seamYPx)
         // If span starts below top (e.g. tall portrait hero), fill behind hero with upper raised tone.
         if (span.topPx > 0f) {
             val srcTopEnd = (WaterTextureAnchor.RAISED_FEATHER_START * tex.up.height).roundToInt()

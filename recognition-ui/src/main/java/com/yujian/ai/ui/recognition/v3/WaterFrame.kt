@@ -25,6 +25,69 @@ enum class WaterFace {
 }
 
 /**
+ * R25.3 single water-seam geometry authority. Layout bounds (full un-clipped Hero rect) are kept
+ * separate from visible/clipped bounds and the root viewport. [waterSeamY] is always derived from
+ * [heroFullRect.bottom], never from a clipped `boundsInRoot` result.
+ */
+data class WaterSeamGeometry(
+    val heroFullRect: Rect,
+    val heroVisibleRect: Rect,
+    val rootViewportRect: Rect,
+    val waterSeamY: Float,
+) {
+    val heroLocalHeightPx: Float get() = heroFullRect.height.coerceAtLeast(0f)
+    val isSeamInViewport: Boolean get() = waterSeamY > 0.5f && waterSeamY <= rootViewportRect.height + 1f
+    val isSeamAboveViewport: Boolean get() = waterSeamY <= 0.5f
+
+    fun toWaterFrame(
+        page: WaterPage,
+        face: WaterFace,
+        scrollOffsetPx: Float = (-heroFullRect.top).coerceAtLeast(0f),
+        liftProgress: Float = 1f,
+        wavePhase: Float = 0f,
+        opacity: Float = 1f,
+        masterReady: Boolean = false,
+        ownerKey: String = "",
+    ): WaterFrame = WaterFrame.heroSeamFrame(
+        page = page,
+        face = face,
+        viewportWidthPx = rootViewportRect.width,
+        viewportHeightPx = rootViewportRect.height,
+        heroRectRootPx = heroFullRect,
+        scrollOffsetPx = scrollOffsetPx,
+        liftProgress = liftProgress,
+        wavePhase = wavePhase,
+        opacity = opacity,
+        masterReady = masterReady,
+        foregroundEnabled = waterSeamY > 0.5f,
+        ownerKey = ownerKey,
+    )
+
+    companion object {
+        /** Converts a full LayoutCoordinates-derived Hero rect and root rect into viewport-local geometry. */
+        fun fromRootRects(heroRootRect: Rect, rootViewportRootRect: Rect): WaterSeamGeometry {
+            val full = heroRootRect.translate(
+                -rootViewportRootRect.left,
+                -rootViewportRootRect.top,
+            )
+            val vpW = rootViewportRootRect.width.coerceAtLeast(0f)
+            val vpH = rootViewportRootRect.height.coerceAtLeast(0f)
+            val left = full.left.coerceIn(0f, vpW)
+            val top = full.top.coerceIn(0f, vpH)
+            val right = full.right.coerceIn(0f, vpW)
+            val bottom = full.bottom.coerceIn(0f, vpH)
+            val visible = if (right > left && bottom > top) Rect(left, top, right, bottom) else Rect.Zero
+            return WaterSeamGeometry(
+                heroFullRect = full,
+                heroVisibleRect = visible,
+                rootViewportRect = Rect(0f, 0f, vpW, vpH),
+                waterSeamY = full.bottom,
+            )
+        }
+    }
+}
+
+/**
  * Single coordinate & texture contract shared by the water backdrop, the seam foreground membrane,
  * Camera preview, Detail scroll, A/B flip, and Home <-> Detail / Save photo flights (R24.1 §02).
  *
@@ -63,12 +126,18 @@ data class WaterFrame(
         )
     }
 
-    /** Returns a hero-local copy sharing the exact same root texture origin as [viewportHeightPx]. */
+    /**
+     * Returns a hero-local copy sharing the exact same root texture origin as [viewportHeightPx].
+     * Callers must pass the full, un-clipped hero top in root viewport coordinates.
+     */
     fun forLocalOverlay(localTopOffsetPx: Float): WaterFrame = copy(
         contentRectPx = contentRectPx.translate(0f, -localTopOffsetPx),
         seamYPx = seamYPx - localTopOffsetPx,
         foregroundEnabled = foregroundEnabled && seamYPx > 0.5f,
     )
+
+    /** R25.3: converts root coordinates to the Hero-local overlay exactly once. */
+    fun forHeroLocalOverlay(): WaterFrame = forLocalOverlay(contentRectPx.top)
 
     /** Smoothly hides foreground membrane only once the seam leaves the viewport top. */
     fun isSeamInViewport(): Boolean = isValid && seamYPx > 0.5f && seamYPx <= viewportHeightPx + 1f
