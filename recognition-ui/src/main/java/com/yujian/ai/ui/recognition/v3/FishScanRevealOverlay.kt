@@ -86,6 +86,8 @@ internal fun FishScanRevealOverlay(
     resultTitleWidthPx: Float? = null,
     /** Subject-safe crop in photo pixels for K11 -> Result Face A (null keeps whole-frame FIT). */
     targetCropRect: Rect? = null,
+    /** Unified display plan for K11 -> Result Face A target placement & crop (eliminates blur sidebars). */
+    targetPhotoPlan: PhotoDisplayPlan? = null,
     /** V2.2 side-channel draw receipt collector (never alters visuals or timing). */
     drawReceiptCollector: FishDrawReceiptCollector? = null,
     drawReceiptKey: String? = null,
@@ -139,7 +141,7 @@ internal fun FishScanRevealOverlay(
         val shutterRadius = measuredDiam * .5f
         val shutterTopY = opticalCenter.y - shutterRadius
         val unit = stage.unit
-        val stageCard = resultHeroRect ?: Rect(w * .064f, h * .1f, w * .936f, h * .395f)
+        val stageCard = targetPhotoPlan?.heroRect ?: resultHeroRect ?: Rect(w * .064f, h * .1f, w * .936f, h * .395f)
         val fitW = stage.photo.width
         val fitH = stage.photo.height
         val fitLeft = stage.photo.left
@@ -150,9 +152,15 @@ internal fun FishScanRevealOverlay(
         val cardLeft: Float
         val cardTop: Float
         val endPlan = wave?.master?.spec?.let { spec ->
-            spec.immersed(stageCard.width,stageCard.height).map(spec.photo)
+            targetPhotoPlan?.toRealmPlan(spec)?.map(spec.photo)
+                ?: spec.immersed(stageCard.width, stageCard.height).map(spec.photo)
         }
-        if (endPlan != null) {
+        if (targetPhotoPlan != null) {
+            cardW = targetPhotoPlan.imageDrawRect.width
+            cardH = targetPhotoPlan.imageDrawRect.height
+            cardLeft = stageCard.left + targetPhotoPlan.imageDrawRect.left
+            cardTop = stageCard.top + targetPhotoPlan.imageDrawRect.top
+        } else if (endPlan != null) {
             cardW=endPlan.width
             cardH=endPlan.height
             cardLeft=stageCard.left+endPlan.left
@@ -282,7 +290,7 @@ internal fun FishScanRevealOverlay(
             // K11 single-pass PhotoReturn (`alpha = M + (1 - M) * E`, fish stays 1.0).
             if (cardEase > 0.001f) {
                 clipPath(stagePath) {
-                    val needsFusion = targetCropRect == null && (
+                    val needsFusion = targetPhotoPlan == null && targetCropRect == null && (
                         endPlan == null || endPlan.width + .5f < stageCard.width || endPlan.height + .5f < stageCard.height
                     )
                     if (needsFusion) {

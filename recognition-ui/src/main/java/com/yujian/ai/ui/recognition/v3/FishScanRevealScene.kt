@@ -108,6 +108,8 @@ fun FishScanRevealScene(
     var drawReceiptKey by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<String?>(null) }
     var drawFrameSeq by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(-1L) }
     var targetCropRect by remember(selected?.imageId) { mutableStateOf<Rect?>(null) }
+    var resolvedProtectedSubject by remember(selected?.imageId) { mutableStateOf(ProtectedSubjectGeometry()) }
+    var resultHeroPlan by remember(selected?.imageId) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val scanKey = remember(selected,recognitionSessionId,recognitionAttemptId) {
         selected?.scanOwner(recognitionSessionId.orEmpty(),recognitionAttemptId.orEmpty())
@@ -176,6 +178,69 @@ fun FishScanRevealScene(
         }
         val latestPlacement by rememberUpdatedState(heroPlacement)
         val latestViewport by rememberUpdatedState(vpW to vpH)
+        val fallbackFormHeightPx = remember(
+            density.density,
+            density.fontScale,
+            alias,
+            selected?.source,
+            safeInsets.getBottom(density),
+        ) {
+            ResultFormBudgetSpec.estimateResultFormHeightPx(
+                density = density.density,
+                fontScale = density.fontScale,
+                hasAlias = alias.isNotBlank(),
+                fromGallery = selected?.source == "gallery",
+                navigationBarBottomPx = safeInsets.getBottom(density).toFloat(),
+            )
+        }
+        val minHeroPx = ResultFormBudgetSpec.MIN_HERO_HEIGHT_DP * density.density
+        val maxHeroPx = (vpH - fallbackFormHeightPx).coerceAtLeast(minHeroPx)
+        val activeProtectedSubject = remember(resolvedProtectedSubject, activeMaskBounds, activeMaskSource) {
+            if (resolvedProtectedSubject.isTrusted) {
+                resolvedProtectedSubject
+            } else {
+                ProtectedSubjectGeometry(
+                    normalizedEnvelope = activeMaskBounds,
+                    source = activeMaskSource,
+                )
+            }
+        }
+        val fallbackPlan = remember(
+            selected?.imageId,
+            selected?.photoSha256,
+            selected?.bitmap?.width,
+            selected?.bitmap?.height,
+            selected?.sourceExifOrientation,
+            vpW,
+            maxHeroPx,
+            minHeroPx,
+            activeProtectedSubject,
+        ) {
+            val bmp = selected?.bitmap
+            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                PhotoDisplayPlanner.solve(
+                    PhotoDisplayRequest(
+                        photoIdentity = selected.imageId,
+                        photoVersion = selected.photoIdentity?.photoContentVersion ?: 0L,
+                        uprightWidthPx = bmp.width,
+                        uprightHeightPx = bmp.height,
+                        exifOrientation = selected.sourceExifOrientation,
+                        stage = PhotoDisplayStage.REVEAL_K11,
+                        availableWidthPx = vpW,
+                        maxAvailableHeightPx = maxHeroPx,
+                        minHeroHeightPx = minHeroPx,
+                        protectedSubject = activeProtectedSubject,
+                    ),
+                )
+            } else {
+                null
+            }
+        }
+        val activeTargetPlan = resultHeroPlan ?: fallbackPlan
+        val latestTargetPlan by rememberUpdatedState(activeTargetPlan)
+        val latestMaxHeroPx by rememberUpdatedState(maxHeroPx)
+        val latestMinHeroPx by rememberUpdatedState(minHeroPx)
+        val latestProtectedSubject by rememberUpdatedState(activeProtectedSubject)
         val view = scanViewport(vpW,vpH)
         val currentView by rememberUpdatedState(view)
         val controller = remember(scanKey) { FishScanRevealController(renderTimeScale = 1f) }
@@ -479,6 +544,28 @@ fun FishScanRevealScene(
                     "centroid=${stage.map(prepared.centroid)} scale=$safePeak edge=${limit.edge}")
                 sceneLocked = realm
                 wave = candidate
+                resolvedProtectedSubject = withContext(Dispatchers.Default) {
+                    val masterSpec = candidate?.master?.spec
+                    if (masterSpec != null) {
+                        PhotoDisplayPlanner.protectedSubjectFromSpec(
+                            spec = masterSpec,
+                            maskBitmap = prepared.fishCutout.asAndroidBitmap(),
+                        )
+                    } else {
+                        val detSubject = PhotoDisplayPlanner.protectedSubjectFromDetections(
+                            detections = result.detectorRun.detections,
+                            primary = primaryDet,
+                        )
+                        if (detSubject.isTrusted) {
+                            detSubject
+                        } else {
+                            ProtectedSubjectGeometry(
+                                normalizedEnvelope = prepared.fishBounds,
+                                source = ProtectedEnvelopeSource.REAL_MASK,
+                            )
+                        }
+                    }
+                }
                 break
             }
             audit("A4 wave=${wave!=null} r14Enabled=${RealmMaster.enabled} master=${wave?.master!=null}")
@@ -665,17 +752,23 @@ fun FishScanRevealScene(
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
             if (handoffAssets != null) {
-                val sharedCrop = wave?.master?.spec?.let { spec ->
-                    val slot=latestPlacement.heroRectPx
-                    val frame=spec.immersed(slot.width,slot.height).map(spec.photo)
-                    val scale=selected.bitmap.width/frame.width
-                    if (frame.width+.01f>=slot.width && frame.height+.01f>=slot.height)
-                        androidx.compose.ui.geometry.Rect(
-                            (-frame.left*scale).coerceAtLeast(0f),(-frame.top*scale).coerceAtLeast(0f),
-                            ((slot.width-frame.left)*scale).coerceAtMost(selected.bitmap.width.toFloat()),
-                            ((slot.height-frame.top)*scale).coerceAtMost(selected.bitmap.height.toFloat()))
-                    else null
-                } ?: framingDecision.sharedCropRect.takeIf { wave?.master == null }
+                val finalPlan = latestTargetPlan ?: PhotoDisplayPlanner.solve(
+                    PhotoDisplayRequest(
+                        photoIdentity = selected.imageId,
+                        photoVersion = selected.photoIdentity?.photoContentVersion ?: 0L,
+                        uprightWidthPx = selected.bitmap.width,
+                        uprightHeightPx = selected.bitmap.height,
+                        exifOrientation = capturedExif,
+                        stage = PhotoDisplayStage.RESULT_A,
+                        availableWidthPx = latestViewport.first.coerceAtLeast(1f),
+                        maxAvailableHeightPx = latestMaxHeroPx,
+                        minHeroHeightPx = latestMinHeroPx,
+                        protectedSubject = latestProtectedSubject,
+                    ),
+                )
+                val sharedCrop = finalPlan.sourceCropRect.takeIf {
+                    it.width < selected.bitmap.width - 0.5f || it.height < selected.bitmap.height - 0.5f
+                }
                 FishScanResultHandoff.publish(
                     FishScanResultHandoff.Frame(
                         session = recognitionSessionId,
@@ -706,6 +799,8 @@ fun FishScanRevealScene(
                         attemptId = attemptKey,
                         visualSnapshot = finalizedSnapshot,
                         exifOrientation = capturedExif,
+                        displayPlan = finalPlan,
+                        protectedSubject = finalPlan.protectedSubjectGeometry,
                     ),
                 )
                 Log.i(
@@ -763,10 +858,13 @@ fun FishScanRevealScene(
                 inkAsset = inkAsset,
                 wave = wave,
                 celebrationTier = celebrationTier,
-                resultHeroRect = heroPlacement.heroRectPx,
-                resultTitleCenter = heroPlacement.titleCenterPx,
+                resultHeroRect = activeTargetPlan?.heroRect ?: heroPlacement.heroRectPx,
+                resultTitleCenter = activeTargetPlan?.let {
+                    Offset(heroPlacement.titleCenterPx.x, it.heroRect.bottom + 30f * (vpW / 420f))
+                } ?: heroPlacement.titleCenterPx,
                 resultTitleWidthPx = heroPlacement.titleWidthPx,
-                targetCropRect = targetCropRect,
+                targetCropRect = activeTargetPlan?.sourceCropRect ?: targetCropRect,
+                targetPhotoPlan = activeTargetPlan,
                 drawReceiptCollector = drawReceiptCollector,
                 drawReceiptKey = drawReceiptKey,
                 drawFrameSeq = drawFrameSeq,
@@ -784,7 +882,19 @@ fun FishScanRevealScene(
                 onFinalDrawn = { if (!finalDraw.isCompleted) finalDraw.complete(SystemClock.uptimeMillis()) },
             )
             if (frame.h440Ms > 0f) {
-                val fields = remember(captureTime,heightOverWidth,alias,selected.source,activeMaskBounds,activeMaskSource) {
+                val fields = remember(
+                    captureTime,
+                    heightOverWidth,
+                    alias,
+                    selected.source,
+                    selected.imageId,
+                    selected.bitmap.width,
+                    selected.bitmap.height,
+                    selected.sourceExifOrientation,
+                    activeMaskBounds,
+                    activeMaskSource,
+                    activeProtectedSubject,
+                ) {
                     ResultFields(
                         time = captureDisplayTime(captureTime),
                         galleryDefault = selected.source == "gallery",
@@ -792,13 +902,25 @@ fun FishScanRevealScene(
                         heightOverWidth = heightOverWidth,
                         protectedBoundsNorm = activeMaskBounds,
                         protectedSource = activeMaskSource,
+                        uprightWidthPx = selected.bitmap.width,
+                        uprightHeightPx = selected.bitmap.height,
+                        photoIdentity = selected.imageId,
+                        photoVersion = selected.photoIdentity?.photoContentVersion ?: 0L,
+                        exifOrientation = selected.sourceExifOrientation,
+                        protectedSubject = activeProtectedSubject,
                     )
                 }
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     if (frame.transition >= 1f && !formDraw.isCompleted) formDraw.complete(SystemClock.uptimeMillis())
                 }) {
-                    ResultSurface(fields,null,frame.h440Ms,true)
+                    ResultSurface(
+                        fields = fields,
+                        actions = null,
+                        h = frame.h440Ms,
+                        canFlip = true,
+                        onHeroPlanResolved = { resultHeroPlan = it },
+                    )
                 }
             }
             WaitControls(scanWait(waitMs, !waiting, cancelled), cancelled,visible?.stage?.viewport ?: view, onLeft = {

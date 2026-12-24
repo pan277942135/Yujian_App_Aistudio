@@ -951,11 +951,33 @@ fun RecognitionResultScreen(
                     }
                 }
             }) {
+                var resolvedHeroPlan by remember(
+                    draftKey,
+                    heroImageBitmap.width,
+                    heroImageBitmap.height,
+                ) { mutableStateOf<com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan?>(null) }
                 val resultMaskBounds = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.normalizedMaskBounds(owned?.master?.spec)
                 val resultMaskSource = if (resultMaskBounds != null) {
                     com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.REAL_MASK
                 } else {
                     com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.NONE
+                }
+                val resultProtectedSubject = remember(owned, bbox, resultMaskBounds, resultMaskSource) {
+                    val handoffSubject = owned?.protectedSubject
+                    val dets = productionResult?.detectorRun?.detections.orEmpty()
+                    val primaryDet = productionResult?.assessment?.primary
+                    when {
+                        handoffSubject?.isTrusted == true -> handoffSubject
+                        owned?.master?.spec != null ->
+                            com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(owned.master?.spec)
+                        dets.isNotEmpty() || primaryDet != null ->
+                            com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromDetections(dets, primaryDet)
+                        resultMaskBounds != null -> com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(
+                            normalizedEnvelope = resultMaskBounds,
+                            source = resultMaskSource,
+                        )
+                        else -> com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry()
+                    }
                 }
                 ResultSurface(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
@@ -964,7 +986,13 @@ fun RecognitionResultScreen(
                         fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
                         backFace=face.turn.value*620f>=281f,
                         protectedBoundsNorm=resultMaskBounds,
-                        protectedSource=resultMaskSource),
+                        protectedSource=resultMaskSource,
+                        uprightWidthPx=heroImageBitmap.width,
+                        uprightHeightPx=heroImageBitmap.height,
+                        photoIdentity=image?.imageId ?: "result",
+                        photoVersion=image?.photoIdentity?.photoContentVersion ?: 0L,
+                        exifOrientation=image?.sourceExifOrientation ?: android.media.ExifInterface.ORIENTATION_NORMAL,
+                        protectedSubject=resultProtectedSubject),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
@@ -981,14 +1009,25 @@ fun RecognitionResultScreen(
                             modifier = modifier,
                             waterPhase = { arrival.value },
                             waterFrame = resultWaterFrame?.let { wf -> wf.forLocalOverlay(wf.contentRectPx.top) },
+                            displayPlan = resolvedHeroPlan,
                         ) { rect ->
                             heroWindowRect = rect
-                            val crop=owned?.sharedCropRect?.let {
-                                com.yujian.ai.ui.identify.NormalizedSourceRect(it.left/heroImageBitmap.width,it.top/heroImageBitmap.height,
-                                    it.right/heroImageBitmap.width,it.bottom/heroImageBitmap.height)
+                            val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
+                                com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)
+                            } ?: owned?.sharedCropRect?.let {
+                                com.yujian.ai.ui.identify.NormalizedSourceRect(
+                                    it.left / heroImageBitmap.width,
+                                    it.top / heroImageBitmap.height,
+                                    it.right / heroImageBitmap.width,
+                                    it.bottom / heroImageBitmap.height,
+                                )
                             }
                             heroSnapshot=RecognitionRevealHeroSnapshot(RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom),crop,true)
                         }
+                    },
+                    onHeroPlanResolved={ plan ->
+                        resolvedHeroPlan = plan
+                        face.displayPlan = plan
                     },
                     name={ modifier ->
                         val slot=modifier.onGloballyPositioned {

@@ -2905,21 +2905,30 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             navigatingFromResult = true
                                             catchSaving = false
                                             val startRect = faceState.bounds
-                                            val crop = frameForAttempt?.sharedCropRect?.let {
+                                            val resolvedPlan = faceState.displayPlan
+                                            val crop = resolvedPlan?.normalizedCropRectOrNull() ?: frameForAttempt?.sharedCropRect?.let {
                                                 androidx.compose.ui.geometry.Rect(it.left/selected.bitmap.width,it.top/selected.bitmap.height,
                                                     it.right/selected.bitmap.width,it.bottom/selected.bitmap.height)
                                             }
                                             val home = destination == RecognitionSaveDestination.HOME
-                                            val trip = startRect?.let {
-                                                SavedPhotoFlight(SaveDestinationKey(UUID.randomUUID().toString(),saveOwnerScope,createdRecord.id,createdRecord.imageUrl,home,
-                                                    saveAttemptId,draft.clientRecordId),
-                                                    PhotoEndpoint.fit(it,selected.bitmap.width.toFloat()/selected.bitmap.height,it.width*24/364,crop),
+                                            val startPose = startRect?.let {
+                                                if (resolvedPlan != null) {
+                                                    PhotoEndpoint.fromPlan(it, it.width * 24 / 364, resolvedPlan)
+                                                } else {
+                                                    PhotoEndpoint.fit(it, selected.bitmap.width.toFloat() / selected.bitmap.height, it.width * 24 / 364, crop)
+                                                }
+                                            }
+                                            val trip = startPose?.let { pose ->
+                                                SavedPhotoFlight(
+                                                    SaveDestinationKey(UUID.randomUUID().toString(), saveOwnerScope, createdRecord.id, createdRecord.imageUrl, home, saveAttemptId, draft.clientRecordId),
+                                                    pose,
                                                     selected.bitmap,
                                                     announce = home,
-                                                    isFirstCatch = isFirstCatchSave).also {
-                                                        it.mark("PHOTO_COMMIT_CONFIRMED",committedAt)
-                                                        if (home) it.changes = changes
-                                                    }
+                                                    isFirstCatch = isFirstCatchSave,
+                                                ).also {
+                                                    it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
+                                                    if (home) it.changes = changes
+                                                }
                                             }
                                             flight = trip
                                             if (trip != null) {

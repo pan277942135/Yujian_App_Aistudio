@@ -39,6 +39,24 @@ data class PhotoEndpoint(
             return PhotoEndpoint(box,frame,radius,radius, membraneAlpha = 1f)
         }
 
+        fun fromPlan(
+            box: Rect,
+            radius: Float,
+            plan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan,
+            membraneAlpha: Float = 1f,
+        ): PhotoEndpoint {
+            val sx = box.width / plan.heroRect.width.coerceAtLeast(1f)
+            val sy = box.height / plan.heroRect.height.coerceAtLeast(1f)
+            val d = plan.imageDrawRect
+            val image = Rect(
+                left = box.left + d.left * sx,
+                top = box.top + d.top * sy,
+                right = box.left + d.right * sx,
+                bottom = box.top + d.bottom * sy,
+            )
+            return PhotoEndpoint(box, image, radius, radius, membraneAlpha = membraneAlpha)
+        }
+
         internal fun home(box: Rect, radius: Float, plan: AquaGlassRenderPlan): PhotoEndpoint {
             val density = box.width/plan.mediaWidthDp.coerceAtLeast(1f)
             val fill = plan.fillMode == AquaGlassPhotoMode.FULL_BLEED.name

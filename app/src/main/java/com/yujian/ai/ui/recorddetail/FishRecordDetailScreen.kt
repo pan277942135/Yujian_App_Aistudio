@@ -14,8 +14,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -67,11 +70,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -98,6 +104,7 @@ import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionTimings
 import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
+import com.yujian.ai.ui.home.aquaglass.FishContourMaskBuilder
 import com.yujian.ai.ui.home.aquaglass.FishFilmDecision
 import com.yujian.ai.ui.home.aquaglass.FishFilmMotion
 import com.yujian.ai.ui.home.aquaglass.FishFilmVerification
@@ -108,11 +115,20 @@ import com.yujian.ai.ui.home.aquaglass.resolveAquaGlassCapability
 import com.yujian.ai.ui.home.rememberHomeMotionState
 import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import com.yujian.ai.ui.recognition.v3.AquaWater
+import com.yujian.ai.ui.recognition.v3.LocalPhotoDimensionsReader
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayStage
+import com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource
+import com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry
+import com.yujian.ai.ui.recognition.v3.ResultFormBudgetSpec
+import com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy
 import com.yujian.ai.ui.recognition.v3.WaterFace
 import com.yujian.ai.ui.recognition.v3.WaterFrame
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.screens.BgContentSurface
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -382,25 +398,63 @@ fun FishRecordDetailScreen(
                         "version=${request.sourceVersion == record.imageUrl} source=${sourceSession != null} " +
                         "bitmap=${original != null} up=${android.os.SystemClock.uptimeMillis()}")
                 }
-                var intrinsicAspect by remember(ownerScope, record.id, record.imageUrl) {
-                    mutableStateOf<Float?>(null)
+                val localDims = remember(resolvedSourceUrl) {
+                    LocalPhotoDimensionsReader.readFromUriOrPath(resolvedSourceUrl)
                 }
-                val seedAspect = original?.let { it.width.toFloat() / it.height } ?: intrinsicAspect
+                var intrinsicSizePx by remember(ownerScope, record.id, record.imageUrl) {
+                    mutableStateOf<Pair<Int, Int>?>(null)
+                }
+                var detailProtectedSubject by remember(ownerScope, record.id, record.imageUrl) {
+                    mutableStateOf(ProtectedSubjectGeometry())
+                }
+                LaunchedEffect(master, filmVerification) {
+                    detailProtectedSubject = withContext(Dispatchers.Default) {
+                        val currentMaster = master
+                        if (currentMaster != null) {
+                            PhotoDisplayPlanner.protectedSubjectFromSpec(
+                                spec = currentMaster.spec,
+                                maskBitmap = currentMaster.raw,
+                            )
+                        } else {
+                            val bytes = filmVerification?.pathBytes
+                            val pathBounds = bytes?.let {
+                                FishContourMaskBuilder.buildPath(it, 1f, 1f, 0f, 0f)?.let { p ->
+                                    android.graphics.RectF().also { rf -> p.computeBounds(rf, true) }
+                                }
+                            }
+                            if (pathBounds != null && pathBounds.width() > 0.005f && pathBounds.height() > 0.005f) {
+                                ProtectedSubjectGeometry(
+                                    normalizedEnvelope = Rect(
+                                        pathBounds.left.coerceIn(0f, 1f),
+                                        pathBounds.top.coerceIn(0f, 1f),
+                                        pathBounds.right.coerceIn(0f, 1f),
+                                        pathBounds.bottom.coerceIn(0f, 1f),
+                                    ),
+                                    source = ProtectedEnvelopeSource.REAL_MASK,
+                                )
+                            } else {
+                                ProtectedSubjectGeometry()
+                            }
+                        }
+                    }
+                }
+                val uprightDims = remember(original, localDims, master?.spec, filmVerification?.record, intrinsicSizePx) {
+                    val masterSpec = master?.spec
+                    val verRecord = filmVerification?.record
+                    val cachedIntrinsic = intrinsicSizePx
+                    when {
+                        original != null && !original.isRecycled -> original.width to original.height
+                        masterSpec != null -> masterSpec.uprightWidth to masterSpec.uprightHeight
+                        verRecord != null &&
+                            verRecord.uprightWidthPx > 0 &&
+                            verRecord.uprightHeightPx > 0 ->
+                            verRecord.uprightWidthPx to verRecord.uprightHeightPx
+                        localDims != null -> localDims.widthPx to localDims.heightPx
+                        cachedIntrinsic != null -> cachedIntrinsic
+                        else -> null
+                    }
+                }
                 val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
-                val aspect = seedAspect?.takeIf { it.isFinite() && it > 0f } ?: 1f
-                val detailMaskBounds = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.normalizedMaskBounds(master?.spec)
-                val detailMaskSource = if (detailMaskBounds != null) {
-                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.REAL_MASK
-                } else {
-                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.NONE
-                }
-                val heroHeightDp = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.resolveHeroHeightDp(
-                    widthDp = fullWidth.toFloat(),
-                    maxViewportHeightDp = configuration.screenHeightDp.toFloat(),
-                    heightOverWidth = 1f / aspect,
-                    protectedBoundsNorm = detailMaskBounds,
-                    protectedSource = detailMaskSource,
-                )
                 var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.
@@ -533,143 +587,200 @@ fun FishRecordDetailScreen(
                     }
                 }
 
-                Box(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .padding(start = safeInsets.start, end = safeInsets.end),
-                        state = listState,
-                        contentPadding = PaddingValues(
-                            top = 0.dp,
-                            bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
-                    ) {
-                        item {
-                            FishRecordHeroCard(
-                                record = record,
-                                imageUrl = resolvedSourceUrl,
-                                bsideUrl = bsideUrl,
-                                showBside = showingBside && !bsideUnavailable,
-                                canFlip = bsideReady &&
-                                    (master != null || !bsideUrl.isNullOrBlank()) &&
-                                    !bsideUnavailable,
-                                bsideReloadToken = bsideReloadToken,
-                                accessToken = accessToken,
-                                onIntrinsicSize = { width, height ->
-                                    if (width > 0 && height > 0) intrinsicAspect = width.toFloat() / height
-                                },
-                                heroHeight = heroHeightDp.dp,
-                                heroWidthDp = fullWidth,
-                                fontScale = adaptiveProfile.fontScale,
-                                suppressPhoto = suppressHeroPhoto,
-                                metaAlpha = metaAlpha,
-                                reduceMotion = reduceMotion,
-                                verification = filmVerification,
-                                master = master,
-                                cleanRealmBitmap = master?.background?.asImageBitmap() ?: cleanRealmBitmap,
-                                cleanRealmCrop = filmVerification?.record?.sceneCrop,
-                                cutoutBitmap = master?.raw?.asImageBitmap() ?: cutoutBitmap,
-                                fallbackFadeAlpha = fallbackFadeAlpha,
-                                onEdit = { onEditRecord(record) },
-                                owner = ownerScope,
-                                original = original,
-                                restoring = returningFromBside,
-                                onMotion = { moving, atFront ->
-                                    flipMoving = moving
-                                    if (!moving && atFront && returningFromBside) {
-                                        returningFromBside = false
-                                        popTarget()
-                                    }
-                                },
-                                onFlip = { if (!flipMoving && !returningFromBside && !activeTransition) showingBside = !showingBside },
-                                onBsideLoadResult = { loaded ->
-                                    if (showingBside) {
-                                        if (loaded) {
-                                            bsideImageLoaded = true
-                                        } else {
-                                            bsideImageLoaded = false
-                                            bsideUnavailable = true
-                                            showingBside = false
-                                        }
-                                    }
-                                },
-                                onTargetPhotoRectChanged = { rectPx, cornerPx ->
-                                    detailHeroBoundsRoot = rectPx
-                                    if (seedAspect != null) {
-                                        val pose = PhotoEndpoint.detail(rectPx,seedAspect,cornerPx,master?.spec)
-                                        measured = pose
-                                        if (directSave != null) directSave.measured(
-                                            directSave.key.copy(owner=ownerScope,record=record.id,version=record.imageUrl,home=false),
-                                            pose,true,-1,"detail")
-                                        onDirectBox(pose)
-                                    }
-                                    transitionController?.onDetailTargetMeasured(
-                                        recordId = record.id,
-                                        targetRectPx = rectPx,
-                                        targetCornerPx = cornerPx,
-                                        targetPose = measured,
-                                        scope = scope,
-                                        token = sourceSession?.token,
-                                        version = record.imageUrl,
-                                    )
-                                },
-                                onFirstPhotoDrawnWithVersion = { version ->
-                                    if (version == record.imageUrl) {
-                                        onFirstPhotoDrawn?.invoke(record.id)
-                                        transitionController?.onDetailFirstPhotoDrawn(record.id, version, sourceSession?.token)
-                                        val box = measured
-                                        if (directPhoto != null && box != null && original != null) {
-                                            directPhoto.drawn(
-                                                directPhoto.key.copy(owner = ownerScope, record = record.id, version = version, home = false),
-                                                box, true, original,
-                                            )
-                                        }
-                                    }
-                                },
-                                waterFrame = detailWaterFrame,
-                            )
-                        }
-                        item {
-                            Box(
-                                modifier = Modifier.padding(horizontal=geometry.horizontalMarginDp.dp).graphicsLayer {
-                                    alpha = noteAlpha
-                                    translationY = (1f - noteAlpha) * noteRisePx
-                                },
-                            ) {
-                                AboutCatchSection(
-                                    capturedAt = FishRecordDetailPresentation.capturedAt(record),
-                                    story = FishRecordDetailPresentation.story(record),
-                                    onEdit = { onEditRecord(record) },
-                                )
-                            }
-                        }
-                        item {
-                            Box(
-                                modifier = Modifier.padding(horizontal=geometry.horizontalMarginDp.dp).graphicsLayer {
-                                    alpha = galleryAlpha
-                                    translationY = (1f - galleryAlpha) * galleryRisePx
-                                },
-                            ) {
-                                FishMediaPicker(
-                                    media = record.memoryMedia,
-                                    onAddPhotosOrVideos = { onAddMedia(record) },
-                                    onContinuePhoto = { onContinuePhoto(record) },
-                                    onRecordVideo = { onRecordVideo(record) },
-                                    fontScale = adaptiveProfile.fontScale,
-                                )
-                            }
-                        }
-                    }
-                    Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f,351f,tProgress*420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xA6E8FFFD),androidx.compose.ui.graphics.Color.Transparent)))) {
-                        FishRecordDetailTopBar(
-                            onBack = handleBack,
-                            onOpenFishGuide = { onOpenFishGuide(record) },
-                            onShare = { onShare(record) },
+                SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                    val rootW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                    val rootH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                    val safeStartPx = with(density) { safeInsets.start.toPx() }
+                    val safeEndPx = with(density) { safeInsets.end.toPx() }
+                    val safeBottomPx = with(density) { safeInsets.bottom.toPx() }
+                    val maxContentPx = with(density) { FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp.toPx() }
+                    val columnWidthPx = (rootW - safeStartPx - safeEndPx).coerceIn(1f, maxContentPx)
+                    val budgetConstraints = Constraints(
+                        minWidth = 0,
+                        maxWidth = columnWidthPx.roundToInt().coerceAtLeast(1),
+                        minHeight = 0,
+                        maxHeight = constraints.maxHeight,
+                    )
+                    val budgetPlaceables = subcompose("detail_budget") {
+                        DetailFirstScreenBudgetMeasurer(
+                            record = record,
+                            sectionGapDp = geometry.sectionGapDp,
+                            horizontalMarginDp = geometry.horizontalMarginDp,
+                            fontScale = adaptiveProfile.fontScale,
                         )
+                    }.map { it.measure(budgetConstraints) }
+                    val reservedBelowHeroPx = (budgetPlaceables.maxOfOrNull { it.height } ?: 0).toFloat() +
+                        safeBottomPx + with(density) { 8.dp.toPx() }
+                    val maxHeroPx = ResultFormBudgetSpec.resolveDetailMaxHeroHeightPx(
+                        viewportHeightPx = rootH,
+                        reservedBelowHeroPx = reservedBelowHeroPx,
+                        density = density.density,
+                    )
+                    val minHeroPx = ResultFormBudgetSpec.MIN_DETAIL_HERO_HEIGHT_DP * density.density
+                    val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
+                    val dims = uprightDims ?: (fallbackPx to fallbackPx)
+                    val detailDisplayPlan = PhotoDisplayPlanner.solve(
+                        PhotoDisplayRequest(
+                            photoIdentity = record.id,
+                            uprightWidthPx = dims.first,
+                            uprightHeightPx = dims.second,
+                            exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
+                            stage = PhotoDisplayStage.DETAIL_A,
+                            availableWidthPx = columnWidthPx,
+                            maxAvailableHeightPx = maxHeroPx,
+                            minHeroHeightPx = minHeroPx,
+                            protectedSubject = detailProtectedSubject,
+                        ),
+                    )
+                    val heroHeightDp = with(density) { detailDisplayPlan.heroRect.height.toDp() }
+                    val contentPlaceables = subcompose("detail_content") {
+                        Box(Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(start = safeInsets.start, end = safeInsets.end),
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    top = 0.dp,
+                                    bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
+                            ) {
+                                item {
+                                    FishRecordHeroCard(
+                                        record = record,
+                                        imageUrl = resolvedSourceUrl,
+                                        bsideUrl = bsideUrl,
+                                        showBside = showingBside && !bsideUnavailable,
+                                        canFlip = bsideReady &&
+                                            (master != null || !bsideUrl.isNullOrBlank()) &&
+                                            !bsideUnavailable,
+                                        bsideReloadToken = bsideReloadToken,
+                                        accessToken = accessToken,
+                                        onIntrinsicSize = { width, height ->
+                                            if (width > 0 && height > 0) intrinsicSizePx = width to height
+                                        },
+                                        heroHeight = heroHeightDp,
+                                        heroWidthDp = fullWidth,
+                                        fontScale = adaptiveProfile.fontScale,
+                                        suppressPhoto = suppressHeroPhoto,
+                                        metaAlpha = metaAlpha,
+                                        reduceMotion = reduceMotion,
+                                        verification = filmVerification,
+                                        master = master,
+                                        cleanRealmBitmap = master?.background?.asImageBitmap() ?: cleanRealmBitmap,
+                                        cleanRealmCrop = filmVerification?.record?.sceneCrop,
+                                        cutoutBitmap = master?.raw?.asImageBitmap() ?: cutoutBitmap,
+                                        fallbackFadeAlpha = fallbackFadeAlpha,
+                                        onEdit = { onEditRecord(record) },
+                                        owner = ownerScope,
+                                        original = original,
+                                        restoring = returningFromBside,
+                                        onMotion = { moving, atFront ->
+                                            flipMoving = moving
+                                            if (!moving && atFront && returningFromBside) {
+                                                returningFromBside = false
+                                                popTarget()
+                                            }
+                                        },
+                                        onFlip = { if (!flipMoving && !returningFromBside && !activeTransition) showingBside = !showingBside },
+                                        onBsideLoadResult = { loaded ->
+                                            if (showingBside) {
+                                                if (loaded) {
+                                                    bsideImageLoaded = true
+                                                } else {
+                                                    bsideImageLoaded = false
+                                                    bsideUnavailable = true
+                                                    showingBside = false
+                                                }
+                                            }
+                                        },
+                                        onTargetPhotoRectChanged = { rectPx, cornerPx ->
+                                            detailHeroBoundsRoot = rectPx
+                                            val pose = PhotoEndpoint.fromPlan(
+                                                box = rectPx,
+                                                radius = cornerPx,
+                                                plan = detailDisplayPlan,
+                                            )
+                                            measured = pose
+                                            if (directSave != null) directSave.measured(
+                                                directSave.key.copy(owner = ownerScope, record = record.id, version = record.imageUrl, home = false),
+                                                pose, true, -1, "detail",
+                                            )
+                                            onDirectBox(pose)
+                                            transitionController?.onDetailTargetMeasured(
+                                                recordId = record.id,
+                                                targetRectPx = rectPx,
+                                                targetCornerPx = cornerPx,
+                                                targetPose = pose,
+                                                scope = scope,
+                                                token = sourceSession?.token,
+                                                version = record.imageUrl,
+                                            )
+                                        },
+                                        onFirstPhotoDrawnWithVersion = { version ->
+                                            if (version == record.imageUrl) {
+                                                onFirstPhotoDrawn?.invoke(record.id)
+                                                transitionController?.onDetailFirstPhotoDrawn(record.id, version, sourceSession?.token)
+                                                val box = measured
+                                                if (directPhoto != null && box != null && original != null) {
+                                                    directPhoto.drawn(
+                                                        directPhoto.key.copy(owner = ownerScope, record = record.id, version = version, home = false),
+                                                        box, true, original,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        waterFrame = detailWaterFrame,
+                                        displayPlan = detailDisplayPlan,
+                                        protectedSubject = detailProtectedSubject,
+                                    )
+                                }
+                                item {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
+                                            alpha = noteAlpha
+                                            translationY = (1f - noteAlpha) * noteRisePx
+                                        },
+                                    ) {
+                                        AboutCatchSection(
+                                            capturedAt = FishRecordDetailPresentation.capturedAt(record),
+                                            story = FishRecordDetailPresentation.story(record),
+                                            onEdit = { onEditRecord(record) },
+                                        )
+                                    }
+                                }
+                                item {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
+                                            alpha = galleryAlpha
+                                            translationY = (1f - galleryAlpha) * galleryRisePx
+                                        },
+                                    ) {
+                                        FishMediaPicker(
+                                            media = record.memoryMedia,
+                                            onAddPhotosOrVideos = { onAddMedia(record) },
+                                            onContinuePhoto = { onContinuePhoto(record) },
+                                            onRecordVideo = { onRecordVideo(record) },
+                                            fontScale = adaptiveProfile.fontScale,
+                                        )
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * 420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
+                                FishRecordDetailTopBar(
+                                    onBack = handleBack,
+                                    onOpenFishGuide = { onOpenFishGuide(record) },
+                                    onShare = { onShare(record) },
+                                )
+                            }
+                        }
+                    }.map { it.measure(constraints) }
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        contentPlaceables.forEach { it.placeRelative(0, 0) }
                     }
                 }
             }
@@ -906,3 +1017,177 @@ private fun isSystemReduceMotionEnabled(context: Context): Boolean = runCatching
     )
     scale <= 0.01f
 }.getOrDefault(false)
+
+/**
+ * Non-interactive, testTag-free exact height mirror of the Detail screen content below Hero
+ * through the「鱼获记忆」header & action controls, ensuring `Hmax` keeps「鱼获记忆」above the fold.
+ */
+@Composable
+private fun DetailFirstScreenBudgetMeasurer(
+    record: RemoteCatch,
+    sectionGapDp: Int,
+    horizontalMarginDp: Int,
+    fontScale: Float,
+) {
+    val metadata = FishRecordDetailPresentation.heroMetadata(record)
+    val capturedAt = FishRecordDetailPresentation.capturedAt(record)
+    val story = FishRecordDetailPresentation.story(record)
+    val density = LocalDensity.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(sectionGapDp.dp),
+    ) {
+        // 1. Hero metadata column below Hero photo (matches FishRecordHeroCard lines 623-716).
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).height(42.dp))
+                Box(Modifier.height(48.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(1f).padding(end = 12.dp).heightIn(min = 56.dp).padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text("88 cm", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(ResultSurfaceInfoPolicy.LABEL_LENGTH, fontSize = 12.sp, maxLines = 1)
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight())
+                Column(
+                    Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 56.dp).padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text("2.5 kg", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(ResultSurfaceInfoPolicy.LABEL_WEIGHT, fontSize = 12.sp, maxLines = 1)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp))
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    Modifier.weight(1f).padding(end = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(ResultSurfaceInfoPolicy.LABEL_LOCATION, fontSize = 12.sp, maxLines = 1)
+                    Text(
+                        text = metadata.location?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight())
+                Column(
+                    Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(ResultSurfaceInfoPolicy.LABEL_TIME, fontSize = 12.sp, maxLines = 1)
+                    Text(
+                        text = capturedAt?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 2.「关于这次鱼获」card capped to initial 3-line view.
+        Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
+            YuJianGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                level = YuJianGlassLevel.Medium,
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("关于这次鱼获", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
+                    }
+                    capturedAt?.takeIf(String::isNotBlank)?.let { ts ->
+                        Text(
+                            text = ts,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            style = YuJianTypography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    story?.takeIf(String::isNotBlank)?.let { note ->
+                        Text(
+                            text = note,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            style = YuJianTypography.body.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3.「鱼获记忆」card header + empty or compact row + entry actions.
+        Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
+            YuJianGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                level = YuJianGlassLevel.Medium,
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(text = FishMemoryEmptyStateCopy.title, style = YuJianTypography.sectionTitle)
+                    if (record.memoryMedia.isEmpty()) {
+                        Text(
+                            FishMemoryEmptyStateCopy.hint,
+                            style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 6.dp)
+                                .heightIn(min = if (fontScale >= 1.3f) 116.dp else 100.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Spacer(Modifier.size(if (fontScale >= 1.3f) 60.dp else 52.dp))
+                                Text(
+                                    FishMemoryEmptyStateCopy.titleLine,
+                                    style = YuJianTypography.sectionTitle.copy(fontSize = 18.sp, lineHeight = 24.sp),
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    FishMemoryEmptyStateCopy.helper,
+                                    style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                    // Reserve action buttons row (one 48dp min-height button bar; stacked only when accessibility scale wraps).
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .height(with(density) { (48f * fontScale.coerceIn(1f, 1.4f)).dp }),
+                    )
+                }
+            }
+        }
+    }
+}

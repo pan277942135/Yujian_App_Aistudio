@@ -143,6 +143,9 @@ fun FishRecordHeroCard(
     onFirstPhotoDrawnWithVersion: ((String) -> Unit)? = null,
     onIntrinsicSize: ((Int, Int) -> Unit)? = null,
     waterFrame: WaterFrame? = null,
+    displayPlan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan? = null,
+    protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
+        com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -166,13 +169,24 @@ fun FishRecordHeroCard(
     val sourceBounds = remember(silhouette) {
         silhouette?.let { path -> android.graphics.RectF().also { path.computeBounds(it,true) } }
     }
-    fun origin(w:Float,h:Float): Rect? {
-        if (master != null) return master.spec.immersed(w,h).map(master.spec.fish)
+    fun origin(w: Float, h: Float): Rect? {
+        val activeDisplay = displayPlan?.takeIf {
+            abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
+        }
+        if (master != null) {
+            val frontPlan = activeDisplay?.toRealmPlan(master.spec) ?: master.spec.immersed(w, h)
+            return frontPlan.map(master.spec.fish)
+        }
         val rec = verifiedRec ?: return null
         val bounds = sourceBounds ?: return null
-        val fit = PhotoEndpoint.fit(Rect(0f,0f,w,h),rec.uprightWidthPx.toFloat()/rec.uprightHeightPx,0f).image
-        return Rect(fit.left+(bounds.left-.004f)*fit.width,fit.top+(bounds.top-.004f)*fit.height,
-            fit.left+(bounds.right+.004f)*fit.width,fit.top+(bounds.bottom+.004f)*fit.height)
+        val imgRect = activeDisplay?.imageDrawRect
+            ?: PhotoEndpoint.fit(Rect(0f, 0f, w, h), rec.uprightWidthPx.toFloat() / rec.uprightHeightPx, 0f).image
+        return Rect(
+            imgRect.left + (bounds.left - .004f) * imgRect.width,
+            imgRect.top + (bounds.top - .004f) * imgRect.height,
+            imgRect.left + (bounds.right + .004f) * imgRect.width,
+            imgRect.top + (bounds.bottom + .004f) * imgRect.height,
+        )
     }
 
     // Layered flip local timeline (0 = A photo, 620 = B fish realm). Reverses smoothly mid-flight.
@@ -372,7 +386,21 @@ fun FishRecordHeroCard(
                     ) {
                         if (original != null) {
                             Canvas(Modifier.fillMaxSize()) {
-                                val painted = drawSharedSource(original,PhotoEndpoint.detail(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx,master?.spec))
+                                val activeDisplay = displayPlan?.takeIf {
+                                    abs(it.heroRect.width - size.width) < 1.5f &&
+                                        abs(it.heroRect.height - size.height) < 1.5f
+                                }
+                                val targetPose = if (activeDisplay != null) {
+                                    PhotoEndpoint.fromPlan(Rect(Offset.Zero, size), cornerPx, activeDisplay)
+                                } else {
+                                    PhotoEndpoint.detail(
+                                        Rect(Offset.Zero, size),
+                                        original.width.toFloat() / original.height,
+                                        cornerPx,
+                                        master?.spec,
+                                    )
+                                }
+                                val painted = drawSharedSource(original, targetPose)
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         } else RemoteImage(
@@ -380,9 +408,25 @@ fun FishRecordHeroCard(
                             authToken = accessToken,
                             modifier = Modifier.fillMaxSize(),
                             contentDescription = "${metadata.speciesName} 鱼获照片",
-                            contentScale = if (RealmMaster.enabled) ContentScale.Fit else ContentScale.Crop,
-                            smartFishPhoto = !RealmMaster.enabled,
+                            contentScale = ContentScale.Crop,
+                            smartFishPhoto = false,
                             fishPhotoSourceVersion = record.id,
+                            customDisplayPlan = displayPlan,
+                            customHeroSolver = { w, h, imgW, imgH ->
+                                com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.solve(
+                                    com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest(
+                                        photoIdentity = record.id,
+                                        uprightWidthPx = imgW,
+                                        uprightHeightPx = imgH,
+                                        stage = com.yujian.ai.ui.recognition.v3.PhotoDisplayStage.DETAIL_A,
+                                        availableWidthPx = w,
+                                        maxAvailableHeightPx = h,
+                                        minHeroHeightPx = h,
+                                        protectedSubject = protectedSubject.takeIf { it.isTrusted }
+                                            ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
+                                    ),
+                                )
+                            },
                             onIntrinsicSize = onIntrinsicSize,
                             onLoadResult = { loaded ->
                                 aPhotoLoaded = loaded
@@ -403,7 +447,18 @@ fun FishRecordHeroCard(
                     ) {
                         val start = origin(size.width,size.height) ?: return@Canvas
                         if (master != null) {
-                            master.flip(drawContext.canvas.nativeCanvas,size.width,size.height,cornerPx,pose.localT,master.spec.immersed(size.width,size.height))
+                            val frontPlan = displayPlan?.takeIf {
+                                abs(it.heroRect.width - size.width) < 1.5f &&
+                                    abs(it.heroRect.height - size.height) < 1.5f
+                            }?.toRealmPlan(master.spec) ?: master.spec.immersed(size.width, size.height)
+                            master.flip(
+                                drawContext.canvas.nativeCanvas,
+                                size.width,
+                                size.height,
+                                cornerPx,
+                                pose.localT,
+                                frontPlan,
+                            )
                             return@Canvas
                         }
                         val vertically = requireNotNull(verifiedRec).isVerticalFish
@@ -515,7 +570,21 @@ fun FishRecordHeroCard(
                 ) {
                     if (!renderSimpleBside && original != null) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val painted = drawSharedSource(original,PhotoEndpoint.detail(Rect(Offset.Zero,size),original.width.toFloat()/original.height,cornerPx,master?.spec))
+                            val activeDisplay = displayPlan?.takeIf {
+                                abs(it.heroRect.width - size.width) < 1.5f &&
+                                    abs(it.heroRect.height - size.height) < 1.5f
+                            }
+                            val targetPose = if (activeDisplay != null) {
+                                PhotoEndpoint.fromPlan(Rect(Offset.Zero, size), cornerPx, activeDisplay)
+                            } else {
+                                PhotoEndpoint.detail(
+                                    Rect(Offset.Zero, size),
+                                    original.width.toFloat() / original.height,
+                                    cornerPx,
+                                    master?.spec,
+                                )
+                            }
+                            val painted = drawSharedSource(original, targetPose)
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
                     } else RemoteImage(
@@ -527,15 +596,33 @@ fun FishRecordHeroCard(
                         } else {
                             "${metadata.speciesName} 鱼获照片"
                         },
-                        contentScale = if (RealmMaster.enabled || mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT) {
+                        contentScale = if (renderSimpleBside && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT) {
                             ContentScale.Fit
                         } else {
                             ContentScale.Crop
                         },
-                        preserveEvidenceWithFitBackdrop = mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
-                        trimVerifiedLetterbox = !RealmMaster.enabled && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
-                        smartFishPhoto = !RealmMaster.enabled && !renderSimpleBside,
+                        preserveEvidenceWithFitBackdrop = renderSimpleBside && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
+                        trimVerifiedLetterbox = renderSimpleBside && !RealmMaster.enabled && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT,
+                        smartFishPhoto = false,
                         fishPhotoSourceVersion = record.id,
+                        customDisplayPlan = if (!renderSimpleBside) displayPlan else null,
+                        customHeroSolver = if (!renderSimpleBside) {
+                            { w, h, imgW, imgH ->
+                                com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.solve(
+                                    com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest(
+                                        photoIdentity = record.id,
+                                        uprightWidthPx = imgW,
+                                        uprightHeightPx = imgH,
+                                        stage = com.yujian.ai.ui.recognition.v3.PhotoDisplayStage.DETAIL_A,
+                                        availableWidthPx = w,
+                                        maxAvailableHeightPx = h,
+                                        minHeroHeightPx = h,
+                                        protectedSubject = protectedSubject.takeIf { it.isTrusted }
+                                            ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
+                                    ),
+                                )
+                            }
+                        } else null,
                         reloadToken = if (renderSimpleBside) bsideReloadToken else 0,
                         onIntrinsicSize = if (!renderSimpleBside) onIntrinsicSize else null,
                         onLoadResult = { loaded ->
@@ -565,12 +652,18 @@ fun FishRecordHeroCard(
                         t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> WaterFace.BACK
                         else -> WaterFace.TURNING
                     }
+                    val baseFrontPlan = master?.let { m ->
+                        displayPlan?.takeIf {
+                            abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
+                        }?.toRealmPlan(m.spec) ?: m.spec.immersed(w, h)
+                    }
                     val activePlan = master?.let { m ->
+                        val front = requireNotNull(baseFrontPlan)
                         when {
-                            !layeredFlipReady -> m.spec.immersed(w, h)
-                            t <= 2f -> m.spec.immersed(w, h)
+                            !layeredFlipReady -> front
+                            t <= 2f -> front
                             t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> m.spec.card(w, h, cornerPx)
-                            else -> m.spec.flip(w, h, t, cornerPx, m.spec.immersed(w, h))
+                            else -> m.spec.flip(w, h, t, cornerPx, front)
                         }
                     }
                     val localFrame = (waterFrame?.let { wf ->
@@ -594,7 +687,7 @@ fun FishRecordHeroCard(
                     AquaWater.foregroundAnchored(
                         scope = this,
                         frame = localFrame,
-                        localMinTopPx = 0f,
+                        localMinTopPx = localFrame.scrollOffsetPx.coerceIn(0f, h),
                         localClipLeftPx = 0f,
                         localClipRightPx = w,
                         protectSubject = if (master != null && activePlan != null) {

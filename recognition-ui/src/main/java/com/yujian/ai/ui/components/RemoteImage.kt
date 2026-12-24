@@ -34,8 +34,15 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
 import com.yujian.ai.ui.imagery.FishPhotoCropPlanner
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Small process-wide cache for repeated Home pages; auth secrets are never retained in keys. */
 private object RemoteBitmapMemoryCache {
@@ -119,6 +126,8 @@ fun RemoteImage(
     fishBoundingBox: FishPhotoBoundingBox? = null,
     fishSubjectAmbiguous: Boolean = false,
     fishPhotoSourceVersion: String? = null,
+    customDisplayPlan: PhotoDisplayPlan? = null,
+    customHeroSolver: ((widthPx: Float, heightPx: Float, imgW: Int, imgH: Int) -> PhotoDisplayPlan)? = null,
 ) {
     if (smartFishPhoto) {
         SmartRemoteFishPhoto(
@@ -136,23 +145,24 @@ fun RemoteImage(
         )
         return
     }
-    val cacheKey = remember(url, authToken, reloadToken, cacheIdentity, preserveEvidenceWithFitBackdrop) {
+    val orientUpright = preserveEvidenceWithFitBackdrop || customDisplayPlan != null || customHeroSolver != null
+    val cacheKey = remember(url, authToken, reloadToken, cacheIdentity, orientUpright) {
         url?.takeIf(String::isNotBlank)?.let {
             val tokenDigest = authToken?.takeIf(String::isNotBlank)?.let(::sha256Hex).orEmpty()
-            listOf(it, tokenDigest, reloadToken.toString(), cacheIdentity.orEmpty(), preserveEvidenceWithFitBackdrop.toString())
+            listOf(it, tokenDigest, reloadToken.toString(), cacheIdentity.orEmpty(), orientUpright.toString())
                 .joinToString("\u0000")
         }
     }
     val bitmapState = remember(cacheKey) { mutableStateOf<Bitmap?>(null) }
     val latestOnLoadResult = rememberUpdatedState(onLoadResult)
     val latestOnIntrinsicSize = rememberUpdatedState(onIntrinsicSize)
-    LaunchedEffect(cacheKey, url, authToken, preserveEvidenceWithFitBackdrop) {
+    LaunchedEffect(cacheKey, url, authToken, orientUpright) {
         if (cacheKey == null || url.isNullOrBlank()) {
             bitmapState.value = null
             return@LaunchedEffect
         }
         val loaded = RemoteBitmapMemoryCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
-            loadBitmap(url, authToken, orientEvidence = preserveEvidenceWithFitBackdrop)
+            loadBitmap(url, authToken, orientEvidence = orientUpright)
                 ?.also { RemoteBitmapMemoryCache.put(cacheKey, it) }
         }
         bitmapState.value = loaded
@@ -230,6 +240,38 @@ fun RemoteImage(
                     contentScale = ContentScale.Fit,
                     colorFilter = colorFilter,
                 )
+            }
+        } else if (customDisplayPlan != null || customHeroSolver != null) {
+            androidx.compose.foundation.Canvas(modifier = modifier.clipToBounds()) {
+                val w = size.width
+                val h = size.height
+                val plan = customDisplayPlan?.takeIf {
+                    abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
+                } ?: customHeroSolver?.invoke(w, h, imageBitmap.width, imageBitmap.height)
+                if (plan != null) {
+                    val drawRect = plan.imageDrawRect
+                    drawImage(
+                        image = imageBitmap,
+                        dstOffset = IntOffset(drawRect.left.roundToInt(), drawRect.top.roundToInt()),
+                        dstSize = IntSize(
+                            drawRect.width.roundToInt().coerceAtLeast(1),
+                            drawRect.height.roundToInt().coerceAtLeast(1),
+                        ),
+                        filterQuality = FilterQuality.Medium,
+                        colorFilter = colorFilter,
+                    )
+                } else {
+                    val coverScale = maxOf(w / imageBitmap.width, h / imageBitmap.height)
+                    val dw = (imageBitmap.width * coverScale).roundToInt().coerceAtLeast(1)
+                    val dh = (imageBitmap.height * coverScale).roundToInt().coerceAtLeast(1)
+                    drawImage(
+                        image = imageBitmap,
+                        dstOffset = IntOffset(((w - dw) * 0.5f).roundToInt(), ((h - dh) * 0.5f).roundToInt()),
+                        dstSize = IntSize(dw, dh),
+                        filterQuality = FilterQuality.Medium,
+                        colorFilter = colorFilter,
+                    )
+                }
             }
         } else {
             Image(

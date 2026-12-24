@@ -26,7 +26,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import android.media.ExifInterface
 import com.yujian.ai.ui.recognition.v3.FishScanResultHandoff
+import com.yujian.ai.ui.recognition.v3.LocalPhotoDisplayPlan
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayStage
 import com.yujian.ai.ui.recognition.v3.ResultFaceState
 import kotlin.math.*
 
@@ -41,9 +47,11 @@ fun ResultHeroABFace(
     modifier: Modifier,
     waterPhase: () -> Float = { 0f },
     waterFrame: WaterFrame? = null,
+    displayPlan: PhotoDisplayPlan? = null,
     onBounds: (Rect) -> Unit,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
+    val inheritedPlan = displayPlan ?: LocalPhotoDisplayPlan.current
     Canvas(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .onGloballyPositioned {
             state.bounds = it.boundsInRoot()
@@ -70,13 +78,42 @@ fun ResultHeroABFace(
         val scene = handoff?.realm
         val tNorm = state.turn.value.coerceIn(0f, 1f)
         val master = handoff?.master
+        val candidatePlan = inheritedPlan ?: handoff?.displayPlan
+        val fallbackSubject = handoff?.protectedSubject?.takeIf { it.isTrusted }
+            ?: PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec).takeIf { it.isTrusted }
+            ?: handoff?.sharedCropRect?.let { crop ->
+                com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(
+                    normalizedEnvelope = crop,
+                    source = com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.TRUSTED_BBOX,
+                )
+            }
+            ?: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry()
+        val resolvedPlan = candidatePlan?.takeIf {
+            abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
+        } ?: PhotoDisplayPlanner.solve(
+            PhotoDisplayRequest(
+                photoIdentity = handoff?.imageId ?: "result",
+                photoVersion = handoff?.version ?: 0L,
+                uprightWidthPx = photo.width,
+                uprightHeightPx = photo.height,
+                exifOrientation = handoff?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
+                stage = PhotoDisplayStage.RESULT_A,
+                availableWidthPx = w,
+                maxAvailableHeightPx = h,
+                minHeroHeightPx = h,
+                protectedSubject = fallbackSubject,
+            ),
+        )
+        state.displayPlan = resolvedPlan
+        val frontPlan = master?.spec?.let { resolvedPlan.toRealmPlan(it) }
         var activePlan: RealmPlan? = null
         val activeFace: WaterFace
 
         if (scene != null && tNorm > 0f && tNorm < 1f && master != null) {
             activeFace = WaterFace.TURNING
-            master.resultTurn(drawContext.canvas.nativeCanvas, photo.asAndroidBitmap(), w, h, tNorm)
-            activePlan = master.spec.flip(w, h, 620f * tNorm, 0f, master.spec.immersed(w, h))
+            val turnStart = frontPlan ?: master.spec.immersed(w, h)
+            master.resultTurn(drawContext.canvas.nativeCanvas, photo.asAndroidBitmap(), w, h, tNorm, from = turnStart)
+            activePlan = master.spec.flip(w, h, 620f * tNorm, 0f, turnStart)
         } else if (tNorm >= .5f && scene != null) {
             activeFace = WaterFace.BACK
             if (master != null) {
@@ -89,34 +126,18 @@ fun ResultHeroABFace(
             }
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
-            val crop = handoff?.sharedCropRect
-            val spec = master?.spec
-            if (spec != null) {
-                val plan = spec.immersed(w, h)
-                activePlan = plan
-                val frame = plan.map(spec.photo)
-                if (frame.width + .5f < w || frame.height + .5f < h) {
-                    val soft = handoff.soft ?: photo
-                    centered(soft, max(w / soft.width, h / soft.height), opacity = .22f)
-                }
-                drawImage(
-                    photo,
-                    dstOffset = IntOffset(frame.left.roundToInt(), frame.top.roundToInt()),
-                    dstSize = IntSize(frame.width.roundToInt(), frame.height.roundToInt()),
-                    filterQuality = FilterQuality.Medium,
-                )
-            } else if (crop != null) {
-                val s = w / crop.width
-                drawImage(
-                    photo,
-                    dstOffset = IntOffset((-crop.left * s).roundToInt(), (-crop.top * s).roundToInt()),
-                    dstSize = IntSize((photo.width * s).roundToInt(), (photo.height * s).roundToInt()),
-                    filterQuality = FilterQuality.Medium,
-                )
-            } else {
-                val soft = handoff?.soft ?: photo
-                centered(soft, max(w / soft.width, h / soft.height), opacity = .22f)
-                centered(photo, min(w / photo.width, h / photo.height))
+            val drawRect = resolvedPlan.imageDrawRect
+            drawImage(
+                image = photo,
+                dstOffset = IntOffset(drawRect.left.roundToInt(), drawRect.top.roundToInt()),
+                dstSize = IntSize(
+                    drawRect.width.roundToInt().coerceAtLeast(1),
+                    drawRect.height.roundToInt().coerceAtLeast(1),
+                ),
+                filterQuality = FilterQuality.Medium,
+            )
+            if (frontPlan != null) {
+                activePlan = frontPlan
             }
         }
 
@@ -143,7 +164,7 @@ fun ResultHeroABFace(
         AquaWater.foregroundAnchored(
             scope = this,
             frame = localFrame,
-            localMinTopPx = 0f,
+            localMinTopPx = localFrame.scrollOffsetPx.coerceIn(0f, h),
             localClipLeftPx = 0f,
             localClipRightPx = w,
             protectSubject = if (master != null && activePlan != null) {

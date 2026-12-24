@@ -44,6 +44,8 @@ object FishScanResultHandoff {
         val master: RealmMaster? = null,
         val verifiedMaskSha: String? = null,
         val captureTime: Long = 0L,
+        val displayPlan: PhotoDisplayPlan? = null,
+        val protectedSubject: ProtectedSubjectGeometry? = null,
     )
 
     private const val MAX_ATTEMPT_FRAMES = 2
