@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 
@@ -28,6 +30,75 @@ REQUIRED = {
     "config/w5_runtime_candidate_geometry.json",
 }
 FORBIDDEN = ("proof", "preview", "validation", ".mp4", ".gif", "frozen", "source")
+
+# Frozen R21.2 V8 Empty Home runtime assets from Yujian_R212_V8.zip (reference/assets.csv).
+R212_DAWN_DIR = Path("app/src/main/assets/r212_dawn")
+R212_FORBIDDEN_TOKENS = FORBIDDEN + (".html", ".zip", ".htm")
+R212_DAWN_ASSETS: dict[str, dict[str, object]] = {
+    "r212_lake.png": {
+        "width": 841,
+        "height": 1870,
+        "size": 1844126,
+        "color_type": 2,  # RGB
+        "sha256": "d0286b4899bf394091c68b628ac33025b2d1090cbff9ce9ed1acf8249c2d1f3e",
+    },
+    "r212_lake_caustic.png": {
+        "width": 841,
+        "height": 1870,
+        "size": 98151,
+        "color_type": 6,  # RGBA
+        "sha256": "591027507b5278aeb2eec2ceec3faca4c5c96e98ddb90c9b17fc3f6fce0a838f",
+    },
+    "r212_mist_0.png": {
+        "width": 432,
+        "height": 104,
+        "size": 23768,
+        "color_type": 6,
+        "sha256": "c2ab65096fa043dcf6ba3646142b513c9b35f9713e12bb56b777ce73eecbca2d",
+    },
+    "r212_mist_1.png": {
+        "width": 432,
+        "height": 104,
+        "size": 23398,
+        "color_type": 6,
+        "sha256": "c3487ff86e0ccd705e6ec404343322143c57bd5f7e8cb4c0689f70efe688badf",
+    },
+    "r212_mist_2.png": {
+        "width": 432,
+        "height": 104,
+        "size": 23772,
+        "color_type": 6,
+        "sha256": "0545e69ddd989064300173d904fef3b8c6c64761883774b61b62594158e7bcb7",
+    },
+    "r212_patch.png": {
+        "width": 47,
+        "height": 213,
+        "size": 12777,
+        "color_type": 6,
+        "sha256": "f2422b1b5b061de74336713463ebbfb57ab14086d1a69aa851a3d87260d8c244",
+    },
+    "r212_reflection.png": {
+        "width": 47,
+        "height": 102,
+        "size": 3226,
+        "color_type": 6,
+        "sha256": "65129540edc38248fc1117e2bec2be2843a8d19a02de8b4ac57779b4e62f2740",
+    },
+    "r212_stem.png": {
+        "width": 47,
+        "height": 112,
+        "size": 3279,
+        "color_type": 6,
+        "sha256": "c6b1ebcf978865218da4429e0eb020d9e39985da55c1414dacba34ebf107cdfe",
+    },
+    "r212_title.png": {
+        "width": 1774,
+        "height": 887,
+        "size": 421587,
+        "color_type": 6,
+        "sha256": "f4d40c269e4e3712388c815ffed91b19aca8ea31a0e37b80c95cda82a84034f7",
+    },
+}
 
 
 def load(path: Path) -> dict:
@@ -90,9 +161,214 @@ def fail(errors: list[str], message: str) -> None:
     errors.append(message)
 
 
-def main() -> int:
+def validate_png_stream(path: Path) -> tuple[int, int, int, int]:
+    """Validate full PNG chunk structure, CRC32s, and zlib IDAT scanline payload."""
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(f"not PNG: {path}")
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    saw_ihdr = False
+    saw_iend = False
+    idat = bytearray()
+    while pos < len(data):
+        if pos + 8 > len(data):
+            raise AssertionError(f"truncated PNG chunk header: {path}")
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        chunk_type = data[pos + 4:pos + 8]
+        chunk_start = pos + 8
+        chunk_end = chunk_start + length
+        crc_end = chunk_end + 4
+        if crc_end > len(data):
+            raise AssertionError(f"truncated PNG chunk {chunk_type!r}: {path}")
+        payload = data[chunk_start:chunk_end]
+        expected_crc = struct.unpack(">I", data[chunk_end:crc_end])[0]
+        actual_crc = zlib.crc32(chunk_type + payload) & 0xFFFFFFFF
+        if actual_crc != expected_crc:
+            raise AssertionError(f"PNG CRC mismatch in {chunk_type!r}: {path}")
+        if chunk_type == b"IHDR":
+            if saw_ihdr or length != 13:
+                raise AssertionError(f"invalid IHDR chunk: {path}")
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", payload[:10])
+            compression, filter_method, interlace = struct.unpack(">BBB", payload[10:13])
+            if compression != 0 or filter_method != 0 or interlace != 0:
+                raise AssertionError(f"unsupported PNG encoding parameters: {path}")
+            saw_ihdr = True
+        elif chunk_type == b"IDAT":
+            idat.extend(payload)
+        elif chunk_type == b"IEND":
+            if length != 0:
+                raise AssertionError(f"invalid IEND chunk: {path}")
+            saw_iend = True
+            pos = crc_end
+            break
+        pos = crc_end
+    if not saw_ihdr or not saw_iend or not idat:
+        raise AssertionError(f"incomplete PNG structure: {path}")
+    if pos != len(data):
+        raise AssertionError(f"trailing bytes after PNG IEND: {path}")
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color_type)
+    if channels is None or bit_depth != 8:
+        raise AssertionError(f"unsupported PNG bit_depth={bit_depth} color_type={color_type}: {path}")
+    raw = zlib.decompress(bytes(idat))
+    expected_len = height * (1 + width * channels)
+    if len(raw) != expected_len:
+        raise AssertionError(f"PNG decoded payload size mismatch ({len(raw)} != {expected_len}): {path}")
+    return width, height, bit_depth, color_type
+
+
+def verify_r212_v8_empty_home(root: Path, errors: list[str]) -> dict[str, object]:
+    """Validate V8 R21.2 dawn empty-home assets and live HomeScreen -> R212DawnEmptyHome -> R212DawnAssets binding."""
+    dawn_dir = root / R212_DAWN_DIR
+    if not dawn_dir.is_dir():
+        fail(errors, f"missing V8 dawn asset directory: {R212_DAWN_DIR.as_posix()}")
+        return {"verified_assets": 0, "status": "FAIL"}
+
+    present_files = sorted(p.relative_to(dawn_dir).as_posix() for p in dawn_dir.rglob("*") if p.is_file())
+    forbidden = [p for p in present_files if any(token in p.lower() for token in R212_FORBIDDEN_TOKENS)]
+    if forbidden:
+        fail(errors, "forbidden R21.2 dawn payloads: " + ", ".join(forbidden))
+    unexpected = sorted(set(present_files) - set(R212_DAWN_ASSETS))
+    if unexpected:
+        fail(errors, "unexpected R21.2 dawn files: " + ", ".join(unexpected))
+
+    verified_count = 0
+    for filename, spec in sorted(R212_DAWN_ASSETS.items()):
+        asset_path = dawn_dir / filename
+        if not asset_path.is_file():
+            fail(errors, f"missing R21.2 dawn asset: {filename}")
+            continue
+        raw_bytes = asset_path.read_bytes()
+        if len(raw_bytes) != spec["size"]:
+            fail(errors, f"R21.2 dawn asset byte size mismatch: {filename} ({len(raw_bytes)} != {spec['size']})")
+        actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+        if actual_sha != spec["sha256"]:
+            fail(errors, f"R21.2 dawn asset SHA256 mismatch: {filename} ({actual_sha} != {spec['sha256']})")
+        try:
+            width, height, bit_depth, color_type = validate_png_stream(asset_path)
+            if (width, height) != (spec["width"], spec["height"]):
+                fail(errors, f"R21.2 dawn asset dimensions mismatch: {filename} ({width}x{height} != {spec['width']}x{spec['height']})")
+            if color_type != spec["color_type"] or bit_depth != 8:
+                fail(errors, f"R21.2 dawn asset format mismatch: {filename} (bd={bit_depth} ct={color_type})")
+            else:
+                verified_count += 1
+        except (OSError, AssertionError, zlib.error, struct.error) as exc:
+            fail(errors, f"R21.2 dawn asset PNG integrity failed ({filename}): {exc}")
+
+    home_screen_path = root / "app/src/main/java/com/yujian/ai/ui/screens/HomeScreen.kt"
+    dawn_ui_path = root / "app/src/main/java/com/yujian/ai/ui/home/dawn/R212DawnEmptyHome.kt"
+    dawn_assets_path = root / "app/src/main/java/com/yujian/ai/ui/home/dawn/R212DawnAssets.kt"
+    app_entry_path = root / "app/src/main/java/com/yujian/ai/YujianApp.kt"
+    for req_path in (home_screen_path, dawn_ui_path, dawn_assets_path, app_entry_path):
+        if not req_path.is_file():
+            fail(errors, f"missing V8 empty-home production source: {req_path.relative_to(root).as_posix()}")
+            return {"verified_assets": verified_count, "status": "FAIL"}
+
+    home_screen = home_screen_path.read_text(encoding="utf-8")
+    dawn_ui = dawn_ui_path.read_text(encoding="utf-8")
+    dawn_assets = dawn_assets_path.read_text(encoding="utf-8")
+    app_entry = app_entry_path.read_text(encoding="utf-8")
+
+    # HomeScreen active routing and anti-regression checks
+    if re.search(r"\bscaleX\b|\bscaleY\b|\brefX\s*\(|\brefY\s*\(", home_screen):
+        fail(errors, "HomeScreen still contains independent X/Y reference scaling")
+    if "ContentScale.FillBounds" in home_screen:
+        fail(errors, "Empty Home Hero may not use ContentScale.FillBounds")
+    if "painterResource(R.drawable.empty_home_title_v2)" in home_screen:
+        fail(errors, "HomeScreen must not revert to legacy V2.2 empty_home_title_v2 Hero")
+    if "HomeEmptyScene(" in home_screen:
+        fail(errors, "HomeScreen must not revert to legacy V2.2 HomeEmptyScene")
+    if "WebView" in home_screen or "WebView" in dawn_ui:
+        fail(errors, "Empty Home must not embed WebView")
+    if not re.search(r"if\s*\(\s*showEmptyState\s*\)\s*\{[\s\S]*?R212DawnEmptyHome\(", home_screen):
+        fail(errors, "HomeScreen must route showEmptyState to R212DawnEmptyHome")
+    if not re.search(r"else\s+if\s*\(\s*isResolving\s*&&\s*recentCatches\.isEmpty\(\)\s*\)", home_screen):
+        fail(errors, "HomeScreen must keep unresolved loading/error guard separate from empty home")
+
+    # YujianApp real-empty-archive gating and camera/album entry wiring
+    if "resolveHomeState(catchesState.catches, catchesState.resolved)" not in app_entry:
+        fail(errors, "YujianApp must resolve Home state strictly from catches archive and resolved flag")
+    if "val showEmpty = resolvedHomeState == HomeState.EMPTY" not in app_entry:
+        fail(errors, "YujianApp must gate showEmpty solely on HomeState.EMPTY")
+    if "showEmptyState = showEmpty" not in app_entry or "isResolving = resolvedHomeState == null" not in app_entry:
+        fail(errors, "YujianApp must pass showEmptyState and isResolving explicitly to HomeScreen")
+    if "onIdentify = { enterCapture() }" not in app_entry or "onAlbumClick = { enterCapture(openGallery = true) }" not in app_entry:
+        fail(errors, "YujianApp must wire both camera and album entries from HomeScreen")
+
+    # R212DawnEmptyHome geometry, title ContentScale.Fit, dynamic float, and controls
+    for marker, reason in (
+        ("const val CANVAS_W = 841f", "R212DawnMath.CANVAS_W must equal frozen 841f"),
+        ("const val CANVAS_H = 1870f", "R212DawnMath.CANVAS_H must equal frozen 1870f"),
+        ("const val FLOAT_PIVOT_X = 629.5f", "R212DawnMath.FLOAT_PIVOT_X must equal frozen 629.5f"),
+        ("const val FLOAT_PIVOT_Y = 1087f", "R212DawnMath.FLOAT_PIVOT_Y must equal frozen 1087f"),
+        ("const val PATCH_ORIGIN_X = 606", "R212DawnMath.PATCH_ORIGIN_X must equal frozen 606"),
+        ("const val PATCH_ORIGIN_Y = 976", "R212DawnMath.PATCH_ORIGIN_Y must equal frozen 976"),
+        ("const val TITLE_W = 616f", "R212DawnMath.TITLE_W must equal frozen 616f"),
+        ("const val TITLE_H = 308f", "R212DawnMath.TITLE_H must equal frozen 308f"),
+        ("const val RIPPLE_PERIOD_SEC = 3.62f", "R212DawnMath.RIPPLE_PERIOD_SEC must equal frozen 3.62f"),
+        ("R212DawnMath.coverTransform(", "R212DawnEmptyHome must use shared coverTransform"),
+        ("R212DawnMath.floatPose(", "R212DawnEmptyHome must drive independent dynamic float pose"),
+        ("loaded.stem", "R212DawnEmptyHome must render dynamic bobber stem"),
+        ("loaded.reflection", "R212DawnEmptyHome must render separate non-rigid reflection"),
+        ("R212DawnMath.mistPosition(", "R212DawnEmptyHome must animate three mist layers"),
+        ("R212DawnMath.ripple(", "R212DawnEmptyHome must render local bobber ripples"),
+        ("R212DawnMath.SUN_FLECKS", "R212DawnEmptyHome must render 42 seeded sun flecks"),
+        ("loaded.caustic", "R212DawnEmptyHome must render caustic layer"),
+        ("motionState.reduceMotion", "R212DawnEmptyHome must honor reduceMotion"),
+        ("HomeCameraButton(", "R212DawnEmptyHome must use unified HomeCameraButton"),
+        ("fromEmptyHome = true", "R212DawnEmptyHome must mark shutter transition fromEmptyHome = true"),
+        ("shadowStyle = R212CrystalShadowStyle.DAWN_LAKE", "R212DawnEmptyHome must use DAWN_LAKE crystal shadow"),
+        ('testTag("r212-dawn-album-entry")', "R212DawnEmptyHome must expose independent album entry"),
+        ("sizeIn(minWidth = 48.dp, minHeight = 48.dp)", "R212DawnEmptyHome album entry must meet 48dp touch target"),
+    ):
+        if marker not in dawn_ui:
+            fail(errors, reason)
+    if "ContentScale.FillBounds" in dawn_ui:
+        fail(errors, "R212DawnEmptyHome must not use ContentScale.FillBounds")
+    if not re.search(
+        r"Image\([\s\S]*?loaded\.title\.asImageBitmap\(\)[\s\S]*?contentScale\s*=\s*ContentScale\.Fit[\s\S]*?testTag\(\"r212-dawn-title\"\)",
+        dawn_ui,
+    ):
+        fail(errors, "R212DawnEmptyHome must render canonical r212_title.png with ContentScale.Fit and testTag r212-dawn-title")
+
+    # R212DawnAssets loading and patch registration checks
+    if 'private const val R212_ASSET_DIR = "r212_dawn"' not in dawn_assets:
+        fail(errors, "R212DawnAssets must load from assets/r212_dawn")
+    if "inScaled = false" not in dawn_assets or "Bitmap.Config.ARGB_8888" not in dawn_assets:
+        fail(errors, "R212DawnAssets must decode unscaled ARGB_8888 bitmaps")
+    for filename in sorted(R212_DAWN_ASSETS):
+        if f'decode("{filename}")' not in dawn_assets:
+            fail(errors, f"R212DawnAssets must decode frozen asset {filename}")
+    if "R212DawnMath.PATCH_ORIGIN_X" not in dawn_assets or "R212DawnMath.PATCH_ORIGIN_Y" not in dawn_assets:
+        fail(errors, "R212DawnAssets must composite patch at frozen PATCH_ORIGIN_X/Y")
+    if "AquaWater.registerLake(lakePatched)" not in dawn_assets:
+        fail(errors, "R212DawnAssets must register patched dawn lake plate with AquaWater")
+
+    return {
+        "verified_assets": verified_count,
+        "expected_assets": len(R212_DAWN_ASSETS),
+        "asset_dir": R212_DAWN_DIR.as_posix(),
+        "status": "PASS" if not errors else "FAIL",
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--r212-only",
+        action="store_true",
+        help="Verify only active V8 R21.2 dawn empty-home assets and production bindings (for trimmed checkouts without design/).",
+    )
+    args = parser.parse_args(argv)
     errors: list[str] = []
     report: dict[str, object] = {"gate": "EMPTY_HOME_RUNTIME_V2", "errors": errors}
+    r212_report = verify_r212_v8_empty_home(ROOT, errors)
+    report["r212_v8"] = r212_report
+    if args.r212_only:
+        report["status"] = "PASS" if not errors else "FAIL"
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if not errors else 1
+
     missing = sorted(item for item in REQUIRED if not (RUNTIME / item).is_file())
     if missing:
         fail(errors, "missing runtime assets: " + ", ".join(missing))
@@ -100,7 +376,8 @@ def main() -> int:
     if forbidden:
         fail(errors, "forbidden runtime payloads: " + ", ".join(forbidden))
     if errors:
-        print(json.dumps(report, indent=2))
+        report["status"] = "FAIL"
+        print(json.dumps(report, indent=2, ensure_ascii=False))
         return 1
 
     runtime = load(RUNTIME / "config/runtime_manifest.json")
@@ -270,12 +547,12 @@ def main() -> int:
         match = re.search(rf"const val {name} = ([0-9.]+)f", layout_source)
         if match is None or float(match.group(1)) != float(expected):
             fail(errors, f"EmptyHomeLayoutMapping.{name} diverges from the canonical machine contract")
+    # Active Empty Home V8 binding is enforced by verify_r212_v8_empty_home() above.
+    # Historical V2.2 hero_asset_contract.json & empty_home_title_v2.png provenance remains verified above.
     if re.search(r"\bscaleX\b|\bscaleY\b|\brefX\s*\(|\brefY\s*\(", home_screen):
         fail(errors, "HomeScreen still contains independent X/Y reference scaling")
     if "ContentScale.FillBounds" in home_screen:
         fail(errors, "Empty Home Hero may not use ContentScale.FillBounds")
-    if "ContentScale.Fit" not in home_screen or "painterResource(R.drawable.empty_home_title_v2)" not in home_screen:
-        fail(errors, "HomeScreen must render the canonical Hero resource with ContentScale.Fit")
     gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
     if "generateEmptyHomeFrozenHero" in gradle or "emptyHomeGeneratedResDir" in gradle or "emptyHomeFrozenHeroSource" in gradle:
         fail(errors, "Gradle may not regenerate the frozen Empty Home Hero at build time")
