@@ -145,21 +145,8 @@ object GalleryLight {
     ): Pair<SelectedImage, PreparedStill> = coroutineScope {
         val clock = requireNotNull(current)
         val initial = viewport()
-        var job: Deferred<GalleryBorder>? = null
-        val image = normalize { bitmap ->
-            check(job == null)
-            job = async(Dispatchers.Default) {
-                val plane = ScanProjection.preserve(initial,bitmap.width,bitmap.height)
-                val early = measuredBorder(bitmap, plane, early = true)
-                withContext(Dispatchers.Main.immediate) {
-                    if (clock === current && viewport() == initial) display(GalleryPreview(clock,early))
-                }
-                measuredBorder(bitmap, plane, early = false)
-            }
-        }
-        val border = job?.await()
-        check(clock === current)
-        image to prepare(image,viewport(),border)
+        val image = normalize { _ -> }
+        image to prepare(image,viewport(),null)
     }
 
     private fun measuredBorder(bitmap: Bitmap, plane: PhotoPlane, early: Boolean): GalleryBorder {
@@ -306,9 +293,9 @@ class GalleryPreview internal constructor(
         val first = remember(border) { java.util.concurrent.atomic.AtomicBoolean(true) }
         Canvas(Modifier.fillMaxSize()) {
             if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
-            drawIntoCanvas {
-                it.nativeCanvas.drawBitmap(border.edges,null,window,paint)
-                it.nativeCanvas.drawBitmap(border.source,null,dst,paint)
+            drawIntoCanvas { canvas ->
+                // R25.2: draw only the clean upright source; no synthetic blurred border bitmap.
+                canvas.nativeCanvas.drawBitmap(border.source,null,dst,paint)
             }
             if (BuildConfig.DEBUG && first.getAndSet(false)) {
                 android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()}")

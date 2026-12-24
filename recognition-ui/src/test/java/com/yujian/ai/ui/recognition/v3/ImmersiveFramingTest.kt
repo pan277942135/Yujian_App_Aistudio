@@ -15,12 +15,12 @@ class ImmersiveFramingTest {
 
     @Test fun f01EveryEntryProtectsSixRatiosAndExtremeUprightSources() {
         val examples = listOf(
-            floatArrayOf(9f,16f,16.5f,0f,387f,688f,688f),
-            floatArrayOf(2f,3f,0f,29f,420f,630f,659f),
-            floatArrayOf(3f,4f,0f,64f,420f,560f,640f),
-            floatArrayOf(1f,1f,0f,134f,420f,420f,640f),
-            floatArrayOf(4f,3f,0f,186.5f,420f,315f,640f),
-            floatArrayOf(16f,9f,0f,225.875f,420f,236.25f,640f))
+            floatArrayOf(9f,16f,0f,0f,420f,746.6667f,640f),
+            floatArrayOf(2f,3f,0f,0f,420f,630f,640f),
+            floatArrayOf(3f,4f,0f,0f,420f,560f,640f),
+            floatArrayOf(1f,1f,0f,0f,420f,420f,640f),
+            floatArrayOf(4f,3f,0f,0f,420f,315f,640f),
+            floatArrayOf(16f,9f,0f,0f,420f,236.25f,640f))
         for (entry in listOf("homeGallery","cameraGallery","capture","retry")) {
             val owner = key.copy(attempt=entry)
             for (row in examples) for (multiple in listOf(1,10000)) {
@@ -33,7 +33,10 @@ class ImmersiveFramingTest {
                 close(724f,p.fadeEnd)
                 close(row[0]/row[1],p.photo.width/p.photo.height)
                 assertEquals(screen.shutter,p.viewport.shutter)
-                assertTrue(p.photo.bottom <= p.fadeStart+.001f)
+                assertEquals(0f,p.photo.left)
+                assertEquals(0f,p.photo.top)
+                assertTrue(p.fadeStart < p.fadeEnd)
+                assertTrue(p.photo.bottom > 0f)
                 val field = EdgeField(IntArray(12){0xff123456.toInt()},3,4)
                 for (x in listOf(0f,420f)) for (y in listOf(0f,320f,623f)) {
                     val color = field.sample(p,x,y)
@@ -47,7 +50,9 @@ class ImmersiveFramingTest {
             for (orientation in 1..8) {
                 val swapped = orientation >= 5
                 val p = ScanProjection.create(owner,screen,if(swapped) 4000 else 3000,if(swapped) 3000 else 4000)
-                close(if(swapped) 186.5f else 64f,p.photo.top)
+                close(0f,p.photo.left)
+                close(0f,p.photo.top)
+                close(420f,p.photo.width)
                 for (point in listOf(Offset.Zero,Offset(3000f,3000f),Offset(30f,70f))) {
                     val result = p.windowToSource.map(p.sourceToWindow.map(point))
                     close(point.x,result.x)
@@ -55,15 +60,16 @@ class ImmersiveFramingTest {
                 }
             }
             val tall = ScanProjection.create(owner,screen,1,20000)
-            close(688f,tall.photo.height)
-            assertTrue(tall.photo.width > 0)
+            close(420f,tall.photo.width)
+            close(420f*20000,tall.photo.height)
+            close(0f,tall.photo.top)
         }
     }
 
     @Test fun f02ProtectBottomAndBothEndsWithoutInventingMissingPixels() {
         val portrait = ScanProjection.create(key,screen,3,4)
         val bottom = portrait.map(Offset(.5f,1f))
-        close(624f,bottom.y)
+        close(560f,bottom.y)
         close(1f,portrait.opacity(bottom.y))
         val landscape = ScanProjection.create(key,screen,16,9)
         close(0f,landscape.map(Offset(0f,.5f)).x)
@@ -160,10 +166,13 @@ class ImmersiveFramingTest {
             shutter=Offset(160f,430f),diameter=79f,promptHalfHeight=38f),
             ScanViewport(740f,412f,safeTop=32f,safeLeft=22f,safeRight=17f))) {
             val p = ScanProjection.create(key,view,3,4)
-            assertTrue(p.photo.top >= view.safeTop-.001f)
-            assertTrue(p.photo.left >= view.safeLeft-.001f)
+            // R25.2: clean upright photo is top-aligned and horizontally full-bleed; safe
+            // insets no longer force a shrunken FIT frame that exposes blurred filler.
+            close(0f,p.photo.top)
+            close(0f,p.photo.left)
+            close(view.width,p.photo.width)
             assertTrue(p.fadeEnd <= view.promptY-view.promptHalfHeight+.001f)
-            assertTrue(p.fadeEnd > p.fadeStart && p.fadeStart >= p.photo.bottom-.001f)
+            assertTrue(p.fadeEnd > p.fadeStart && p.fadeStart >= 0f)
             assertEquals(p.viewport.shutter,view.shutter)
             close(view.diameter,p.viewport.diameter)
         }

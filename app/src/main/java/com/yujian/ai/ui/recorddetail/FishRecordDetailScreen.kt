@@ -298,6 +298,14 @@ fun FishRecordDetailScreen(
             }
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
+                val acceptedComposition = remember(ownerScope, record.id, record.imageUrl) {
+                    ResultPhotoCompositionStore.load(
+                        context = context,
+                        recordId = record.id,
+                        clientRecordId = record.clientRecordId,
+                        sourceVersion = record.imageUrl,
+                    )
+                }
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var master by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
                     mutableStateOf<RealmMaster?>(null)
@@ -619,19 +627,23 @@ fun FishRecordDetailScreen(
                     val minHeroPx = ResultFormBudgetSpec.MIN_DETAIL_HERO_HEIGHT_DP * density.density
                     val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
                     val dims = uprightDims ?: (fallbackPx to fallbackPx)
-                    val detailDisplayPlan = PhotoDisplayPlanner.solve(
-                        PhotoDisplayRequest(
-                            photoIdentity = record.id,
-                            uprightWidthPx = dims.first,
-                            uprightHeightPx = dims.second,
-                            exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
-                            stage = PhotoDisplayStage.DETAIL_A,
-                            availableWidthPx = columnWidthPx,
-                            maxAvailableHeightPx = maxHeroPx,
-                            minHeroHeightPx = minHeroPx,
-                            protectedSubject = detailProtectedSubject,
-                        ),
+                    val request = PhotoDisplayRequest(
+                        photoIdentity = record.id,
+                        uprightWidthPx = dims.first,
+                        uprightHeightPx = dims.second,
+                        exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
+                        stage = PhotoDisplayStage.DETAIL_A,
+                        availableWidthPx = columnWidthPx,
+                        maxAvailableHeightPx = maxHeroPx,
+                        minHeroHeightPx = minHeroPx,
+                        protectedSubject = detailProtectedSubject,
                     )
+                    // R25.2-01: the saved Result A composition is authoritative. Detail only
+                    // proportionally maps that normalized crop to its own width; it never
+                    // re-selects a crop window from the Detail hero budget.
+                    val detailDisplayPlan =
+                        acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request, it) }
+                            ?: PhotoDisplayPlanner.solve(request)
                     val heroHeightDp = with(density) { detailDisplayPlan.heroRect.height.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         Box(Modifier.fillMaxSize()) {
@@ -1075,7 +1087,6 @@ private fun DetailFirstScreenBudgetMeasurer(
                     Modifier.weight(1f).padding(end = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(ResultSurfaceInfoPolicy.LABEL_LOCATION, fontSize = 12.sp, maxLines = 1)
                     Text(
                         text = metadata.location?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
                         fontSize = 14.sp,
@@ -1083,13 +1094,13 @@ private fun DetailFirstScreenBudgetMeasurer(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(ResultSurfaceInfoPolicy.LABEL_LOCATION, fontSize = 12.sp, maxLines = 1)
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight())
                 Column(
                     Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(ResultSurfaceInfoPolicy.LABEL_TIME, fontSize = 12.sp, maxLines = 1)
                     Text(
                         text = capturedAt?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
                         fontSize = 14.sp,
@@ -1097,6 +1108,7 @@ private fun DetailFirstScreenBudgetMeasurer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(ResultSurfaceInfoPolicy.LABEL_TIME, fontSize = 12.sp, maxLines = 1)
                 }
             }
         }
@@ -1138,7 +1150,8 @@ private fun DetailFirstScreenBudgetMeasurer(
             }
         }
 
-        // 3.「鱼获记忆」card header + empty or compact row + entry actions.
+        // 3.「鱼获记忆」header only (R25.2-01): the first screen must reveal the title, not reserve
+// the empty media card, media list or action area. Those scroll naturally below the fold.
         Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
             YuJianGlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -1148,44 +1161,6 @@ private fun DetailFirstScreenBudgetMeasurer(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(text = FishMemoryEmptyStateCopy.title, style = YuJianTypography.sectionTitle)
-                    if (record.memoryMedia.isEmpty()) {
-                        Text(
-                            FishMemoryEmptyStateCopy.hint,
-                            style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp, bottom = 6.dp)
-                                .heightIn(min = if (fontScale >= 1.3f) 116.dp else 100.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Spacer(Modifier.size(if (fontScale >= 1.3f) 60.dp else 52.dp))
-                                Text(
-                                    FishMemoryEmptyStateCopy.titleLine,
-                                    style = YuJianTypography.sectionTitle.copy(fontSize = 18.sp, lineHeight = 24.sp),
-                                    textAlign = TextAlign.Center,
-                                )
-                                Text(
-                                    FishMemoryEmptyStateCopy.helper,
-                                    style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
-                    // Reserve action buttons row (one 48dp min-height button bar; stacked only when accessibility scale wraps).
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .height(with(density) { (48f * fontScale.coerceIn(1f, 1.4f)).dp }),
-                    )
                 }
             }
         }

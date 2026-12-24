@@ -75,20 +75,23 @@ class ScanProjection private constructor(
     companion object {
         internal fun preserve(viewport: ScanViewport, width: Int, height: Int): PhotoPlane {
             require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
-            val area = viewport.protection
+            // R25.2: recognition always shows the clean upright photo top-aligned and full-bleed
+            // horizontally. Never FIT-shrink or vertically center it (that exposed synthetic blur).
+            // Short landscapes simply end above the existing Aqua field; tall photos bleed down
+            // under the existing fade/water seam without stretching or distorting.
             val sy = viewport.height / 935f
+            val area = viewport.protection
             val end = minOf(724 * sy, area.bottom)
-            val base = (end - 36 * sy).coerceAtLeast(sy)
             val start = (end - 84 * sy).coerceAtLeast(0f)
-            val top = area.top.coerceIn(0f, base * .9f)
-            val usableWidth = area.width.coerceIn(1f, viewport.width)
-            val scale = minOf(usableWidth / width, (base-top) / height)
-            val w = width * scale
+            val scale = viewport.width / width
+            val w = viewport.width
             val h = height * scale
-            val x = area.center.x - w/2
-            val y = top + (base-top-h)/2
-            val photo = Rect(x,y,x+w,y+h)
-            val from = maxOf(start,ceil(photo.bottom - .0001f)).coerceAtMost(end - sy)
+            val photo = Rect(0f, 0f, w, h)
+            val from = when {
+                photo.bottom <= start -> start
+                photo.bottom >= end -> maxOf(start, end - 84 * sy)
+                else -> ceil(photo.bottom - .0001f).coerceIn(start, end)
+            }
             return PhotoPlane(viewport, photo, from, end)
         }
 

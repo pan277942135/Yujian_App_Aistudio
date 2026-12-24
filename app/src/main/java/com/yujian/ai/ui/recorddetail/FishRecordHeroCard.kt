@@ -754,7 +754,6 @@ fun FishRecordHeroCard(
                         .testTag(testTag),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
                     Text(
                         value?.takeIf(String::isNotBlank)
                             ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
@@ -764,6 +763,7 @@ fun FishRecordHeroCard(
                         maxLines = maxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
                 }
             }
             fun number(x: Float?, unit: String): String? = x?.takeIf { it.isFinite() && it > 0f }?.let {

@@ -125,9 +125,9 @@ data class ResultEdits(
 
 /** Shared copy & source-visibility rules for Result and Detail info sections (R24 §02). */
 object ResultSurfaceInfoPolicy {
-    const val LABEL_LENGTH = "鱼体长度"
-    const val LABEL_WEIGHT = "鱼体重量"
-    const val LABEL_LOCATION = "钓获地点"
+    const val LABEL_LENGTH = "长度"
+    const val LABEL_WEIGHT = "重量"
+    const val LABEL_LOCATION = "地点"
     const val LABEL_TIME = "钓获时间"
     const val PLACEHOLDER_EMPTY = "待补充"
 
@@ -384,7 +384,7 @@ fun ResultSurface(
 
                         Box(Modifier.fillMaxWidth().height(1.dp).track(t.metrics).background(line))
 
-                        // Unified location / time row (label-on-top / value-below), aligned to metrics edges & divider.
+                        // R25.2-02: unified info grammar — value on top, label below (matching length/weight).
                         val hasPlace = fields.place.isNotBlank()
                         val locationValue = ResultSurfaceInfoPolicy.locationDisplay(fields.place)
                         val showTime = ResultSurfaceInfoPolicy.showsResultTimeField(fields.fromGallery)
@@ -405,18 +405,18 @@ fun ResultSurface(
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Text(
-                                    text = ResultSurfaceInfoPolicy.LABEL_LOCATION,
-                                    color = labelInk,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                )
-                                Text(
                                     text = locationValue,
                                     color = if (hasPlace) ink else mutedInk,
                                     fontSize = 14.sp,
                                     fontWeight = if (hasPlace) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = ResultSurfaceInfoPolicy.LABEL_LOCATION,
+                                    color = labelInk,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
                                 )
                             }
 
@@ -435,18 +435,18 @@ fun ResultSurface(
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Text(
-                                        text = ResultSurfaceInfoPolicy.resultTimeLabel(),
-                                        color = labelInk,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                    )
-                                    Text(
                                         text = fields.time,
                                         color = ink,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = ResultSurfaceInfoPolicy.resultTimeLabel(),
+                                        color = labelInk,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
                                     )
                                 }
                             }

@@ -290,24 +290,6 @@ internal fun FishScanRevealOverlay(
             // K11 single-pass PhotoReturn (`alpha = M + (1 - M) * E`, fish stays 1.0).
             if (cardEase > 0.001f) {
                 clipPath(stagePath) {
-                    val needsFusion = targetPhotoPlan == null && targetCropRect == null && (
-                        endPlan == null || endPlan.width + .5f < stageCard.width || endPlan.height + .5f < stageCard.height
-                    )
-                    if (needsFusion) {
-                        val bgCover = max(stageCard.width / aspect, stageCard.height)
-                        val bgW = lerp(fitW, aspect * bgCover, cardEase)
-                        val bgH = lerp(fitH, bgCover, cardEase)
-                        val bgL = lerp(fitLeft, stageCard.left + (stageCard.width - bgW) * 0.5f, cardEase)
-                        val bgT = lerp(fitTop, stageCard.top + (stageCard.height - bgH) * 0.5f, cardEase)
-                        drawImage(
-                            image = assets?.flatBackground ?: photo,
-                            srcOffset = IntOffset.Zero,
-                            srcSize = assets?.flatBackground?.let { IntSize(it.width,it.height) } ?: IntSize(photo.width, photo.height),
-                            dstOffset = IntOffset(bgL.roundToInt(), bgT.roundToInt()),
-                            dstSize = IntSize(bgW.roundToInt().coerceAtLeast(1), bgH.roundToInt().coerceAtLeast(1)),
-                            alpha = cardEase * 0.24f,
-                        )
-                    }
                     val photoBmp = photo.asAndroidBitmap()
                     val cutoutMaskBmp = assets?.fishCutout?.asAndroidBitmap()
                     photoReturnShaderDrawn = if (master != null && plan != null && hMs < 315f) {

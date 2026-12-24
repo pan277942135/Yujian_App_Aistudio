@@ -181,6 +181,7 @@ import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
 import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
 import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
 import com.yujian.ai.ui.recorddetail.FishRecordDetailPresentation
+import com.yujian.ai.ui.recorddetail.ResultPhotoCompositionStore
 import com.yujian.ai.ui.recorddetail.FishRecordDetailScreen
 import com.yujian.ai.ui.recorddetail.FishRecordDetailRoute
 import com.yujian.ai.ui.recorddetail.FishRecordEditSheet
@@ -2906,6 +2907,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             catchSaving = false
                                             val startRect = faceState.bounds
                                             val resolvedPlan = faceState.displayPlan
+                                            // R25.2-01: persist the exact approved Result composition so Detail /
+                                            // reopened records can never pick a different crop window.
+                                            resolvedPlan?.let {
+                                                ResultPhotoCompositionStore.save(
+                                                    context = activityContext,
+                                                    recordId = createdRecord.id,
+                                                    clientRecordId = createdRecord.clientRecordId,
+                                                    sourceVersion = createdRecord.imageUrl,
+                                                    plan = it,
+                                                )
+                                            }
                                             val crop = resolvedPlan?.normalizedCropRectOrNull() ?: frameForAttempt?.sharedCropRect?.let {
                                                 androidx.compose.ui.geometry.Rect(it.left/selected.bitmap.width,it.top/selected.bitmap.height,
                                                     it.right/selected.bitmap.width,it.bottom/selected.bitmap.height)

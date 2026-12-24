@@ -195,9 +195,9 @@ internal class ScanPlate private constructor(
     val stage: ScanProjection, private val edges: Bitmap, val frozen: Bitmap,
 ) {
     fun draw(canvas: Canvas, bitmap: Bitmap, dst: Rect = stage.photo) {
-        val v = stage.viewport
+        // R25.2: no synthesized edge pixels / blurred photo copies around the clean original.
+        // The existing Aqua plate behind this layer owns every area outside the real photo.
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(edges,null,RectF(0f,0f,v.width,v.height),paint)
         val rect = RectF(dst.left,dst.top,dst.right,dst.bottom)
         if (stage.protection == null || dst.bottom <= stage.fadeStart) {
             canvas.drawBitmap(bitmap,null,rect,paint)
@@ -225,10 +225,11 @@ internal class ScanPlate private constructor(
     companion object {
         fun prepare(stage: ScanProjection, bitmap: Bitmap, ready: GalleryBorder? = null): ScanPlate {
             val v = stage.viewport
-            val edges = ready?.takeIf { it.matches(bitmap,stage.plane) }?.edges
-                ?: GalleryBorder.make(bitmap,stage.plane).edges
-            val w = edges.width
-            val h = edges.height
+            // R25.2: do not synthesize or retain a blurred edge fill bitmap; keep a 1x1 inert
+            // placeholder for binary/source compatibility while all real pixels stay in the photo.
+            val edges = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val w = (v.width * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
+            val h = (v.height * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val surface = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             val plate = ScanPlate(stage,edges,surface)
             val canvas = Canvas(surface)

@@ -14,8 +14,10 @@ class EdgeRasterTest {
             val pending = ScanProjection.preserve(viewport,width,1672)
             val final = ScanProjection.create(owner,viewport,width,1672)
             org.junit.Assert.assertEquals(pending, final.plane)
-            org.junit.Assert.assertTrue(pending.photo.top >= top - .001f)
-            org.junit.Assert.assertTrue(pending.photo.bottom <= pending.fadeStart + .001f)
+            org.junit.Assert.assertEquals(0f, pending.photo.left, .001f)
+            org.junit.Assert.assertEquals(0f, pending.photo.top, .001f)
+            org.junit.Assert.assertEquals(viewport.width, pending.photo.width, .001f)
+            org.junit.Assert.assertTrue(pending.fadeStart < pending.fadeEnd)
         }
         val view = ScanViewport(420f,935f)
         val proof = ScanProtection(owner,view,Rect(.05f,.2f,.95f,.8f),-14f)

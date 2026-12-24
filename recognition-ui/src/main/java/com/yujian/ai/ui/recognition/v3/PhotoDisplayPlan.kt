@@ -144,6 +144,12 @@ data class PhotoDisplayPlan(
         return RealmPlan(scale = scale, offset = offset)
     }
 
+    /** Stage-independent composition contract: exact normalized crop + hero aspect. */
+    fun canonicalComposition(): PhotoCompositionSpec = PhotoCompositionSpec(
+        heroAspect = heroAspect,
+        cropNorm = normalizedCropRectOrNull() ?: Rect(0f, 0f, 1f, 1f),
+    )
+
     /** Normalized `[0..1]` crop rect in EXIF-upright photo coordinates when cropped, else null. */
     fun normalizedCropRectOrNull(): Rect? {
         if (framingMode == PhotoFramingMode.FULL_WIDTH_NATURAL) return null
@@ -156,6 +162,18 @@ data class PhotoDisplayPlan(
             (sourceCropRect.bottom / h).coerceIn(0f, 1f),
         )
     }
+}
+
+/** Composition authority shared by Result A, K11 and Detail A (R25.2). */
+data class PhotoCompositionSpec(
+    val heroAspect: Float,
+    val cropNorm: Rect,
+) {
+    val isValid: Boolean
+        get() = heroAspect.isFinite() && heroAspect > 0.05f && heroAspect < 20f &&
+            listOf(cropNorm.left, cropNorm.top, cropNorm.right, cropNorm.bottom).all { it.isFinite() } &&
+            cropNorm.left >= 0f && cropNorm.top >= 0f && cropNorm.right <= 1f && cropNorm.bottom <= 1f &&
+            cropNorm.width > 0.01f && cropNorm.height > 0.01f
 }
 
 object PhotoDisplayPlanner {
@@ -319,7 +337,8 @@ object PhotoDisplayPlanner {
             append("pdp:")
             append(request.photoIdentity).append(':')
             append(request.photoVersion).append(':')
-            append(request.stage.name.lowercase()).append(':')
+            // R25.2: stage is presentation-only. The same normalized crop at the same viewport
+            // size must produce one stable id across K11 / Result A / Detail A.
             append("${pw.roundToInt()}x${ph.roundToInt()}").append(':')
             append("${w.roundToInt()}x${heroHeight.roundToInt()}").append(':')
             append("${sourceCrop.left.roundToInt()},${sourceCrop.top.roundToInt()},${sourceCrop.right.roundToInt()},${sourceCrop.bottom.roundToInt()}")
@@ -345,6 +364,82 @@ object PhotoDisplayPlanner {
             waterSeamY = heroRect.bottom,
             cornerRadiusPx = request.cornerRadiusPx,
             framingReason = reason,
+            planId = planId,
+        )
+    }
+
+    /**
+     * Rebuilds an accepted Result composition for another stage/viewport without ever choosing
+     * a new crop window. Width changes only scale the same normalized crop proportionally.
+     */
+    fun solveCanonical(
+        request: PhotoDisplayRequest,
+        canonical: PhotoCompositionSpec,
+    ): PhotoDisplayPlan? {
+        if (!canonical.isValid) return null
+        val exifEnum = exifToPlannerEnum(request.exifOrientation)
+        val rawW = request.uprightWidthPx.coerceAtLeast(1)
+        val rawH = request.uprightHeightPx.coerceAtLeast(1)
+        val swapsRawAxes = request.protectedSubject.boundsInRawExifSpace && (
+            exifEnum == PhotoExifOrientation.TRANSPOSE ||
+                exifEnum == PhotoExifOrientation.ROTATE_90 ||
+                exifEnum == PhotoExifOrientation.TRANSVERSE ||
+                exifEnum == PhotoExifOrientation.ROTATE_270
+            )
+        val pw = (if (swapsRawAxes) rawH else rawW).toFloat()
+        val ph = (if (swapsRawAxes) rawW else rawH).toFloat()
+        val w = request.availableWidthPx.coerceAtLeast(1f)
+        val heroHeight = (w / canonical.heroAspect).coerceAtLeast(1f)
+        val crop = Rect(
+            (canonical.cropNorm.left.coerceIn(0f, 1f) * pw).let { it.coerceIn(0f, pw - 1f) },
+            (canonical.cropNorm.top.coerceIn(0f, 1f) * ph).let { it.coerceIn(0f, ph - 1f) },
+            (canonical.cropNorm.right.coerceIn(0f, 1f) * pw).coerceAtLeast(1f),
+            (canonical.cropNorm.bottom.coerceIn(0f, 1f) * ph).coerceAtLeast(1f),
+        )
+        val scale = w / pw
+        val sourceCrop = Rect(crop.left, crop.top, crop.right, crop.bottom)
+        val drawRect = Rect(
+            left = -sourceCrop.left * scale,
+            top = -sourceCrop.top * scale,
+            right = (pw - sourceCrop.left) * scale,
+            bottom = (ph - sourceCrop.top) * scale,
+        )
+        val natural = sourceCrop.left <= EPS && sourceCrop.top <= EPS &&
+            sourceCrop.right >= pw - EPS && sourceCrop.bottom >= ph - EPS
+        val heroRect = Rect(0f, 0f, w, heroHeight)
+        val planId = buildString {
+            append("pdp:")
+            append(request.photoIdentity).append(':')
+            append(request.photoVersion).append(':')
+            append("${pw.roundToInt()}x${ph.roundToInt()}").append(':')
+            append("${w.roundToInt()}x${heroHeight.roundToInt()}").append(':')
+            append("${sourceCrop.left.roundToInt()},${sourceCrop.top.roundToInt()},${sourceCrop.right.roundToInt()},${sourceCrop.bottom.roundToInt()}")
+        }
+        val envelope = resolveSubjectEnvelopePx(pw, ph, request.protectedSubject, exifEnum)
+        val retention = if (natural) 1f else computeSubjectRetention(
+            sourceCrop, envelope, request.protectedSubject, pw, ph, exifEnum,
+        )
+        return PhotoDisplayPlan(
+            photoIdentity = request.photoIdentity,
+            photoVersion = request.photoVersion,
+            stage = request.stage,
+            uprightWidthPx = pw.roundToInt(),
+            uprightHeightPx = ph.roundToInt(),
+            exifOrientation = request.exifOrientation,
+            protectedSubjectGeometry = request.protectedSubject,
+            protectedSubjectEnvelopePx = envelope,
+            subjectRetention = retention,
+            viewportWidthPx = w,
+            viewportHeightPx = heroHeight,
+            heroRect = heroRect,
+            sourceCropRect = sourceCrop,
+            imageDrawRect = drawRect,
+            sourceToDisplayScale = scale,
+            sourceToDisplayOffset = drawRect.topLeft,
+            framingMode = if (natural) PhotoFramingMode.FULL_WIDTH_NATURAL else PhotoFramingMode.FULL_WIDTH_SUBJECT_CROP,
+            waterSeamY = heroRect.bottom,
+            cornerRadiusPx = request.cornerRadiusPx,
+            framingReason = if (natural) "canonical_result_natural" else "canonical_result_crop",
             planId = planId,
         )
     }

@@ -66,16 +66,20 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -1035,10 +1039,10 @@ fun RecognitionResultScreen(
                             revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
                         }
                         val ink=owned?.ink?.takeIf { selectedName==owned.speciesName }
-                        if(ink!=null) Image(
-                            ink,selectedName,
-                            slot.wrapContentHeight(unbounded=true).aspectRatio(ink.width.toFloat()/ink.height),
-                            contentScale=ContentScale.FillWidth,
+                        if(ink!=null) ResultInkSpeciesName(
+                            ink = ink,
+                            contentDescription = selectedName,
+                            modifier = slot,
                         )
                         else Box(slot,contentAlignment=androidx.compose.ui.Alignment.Center) {
                             androidx.compose.material3.Text(selectedName,fontSize=if(selectedName.length>4) 16.sp else 23.sp,
@@ -1324,4 +1328,83 @@ fun RecognitionResultScreen(
     }
 
 
+}
+
+/**
+ * R25.2-02: fits the real ink bitmap (using its real alpha bounds, not a nominal 48dp box)
+ * proportionally inside the available title area, constraining width, height and bottom edge.
+ */
+@Composable
+private fun ResultInkSpeciesName(
+    ink: androidx.compose.ui.graphics.ImageBitmap,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val bmp = remember(ink) {
+        runCatching { ink.asAndroidBitmap() }.getOrNull()
+    }
+    val contentBounds = remember(ink, bmp) {
+        val source = bmp ?: return@remember android.graphics.Rect(0, 0, ink.width, ink.height)
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) {
+            return@remember android.graphics.Rect(0, 0, ink.width, ink.height)
+        }
+        runCatching {
+            val pixels = IntArray(source.width * source.height)
+            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+            var left = source.width
+            var top = source.height
+            var right = -1
+            var bottom = -1
+            for (y in 0 until source.height) {
+                val row = y * source.width
+                for (x in 0 until source.width) {
+                    if ((pixels[row + x] ushr 24) and 0xFF > 8) {
+                        if (x < left) left = x
+                        if (x > right) right = x
+                        if (y < top) top = y
+                        if (y > bottom) bottom = y
+                    }
+                }
+            }
+            if (right >= left && bottom >= top) {
+                android.graphics.Rect(left, top, right + 1, bottom + 1)
+            } else {
+                android.graphics.Rect(0, 0, source.width, source.height)
+            }
+        }.getOrElse {
+            android.graphics.Rect(0, 0, ink.width, ink.height)
+        }
+    }
+    androidx.compose.ui.layout.Layout(
+        modifier = modifier.semantics { this.contentDescription = contentDescription },
+        content = {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val sw = contentBounds.width().coerceAtLeast(1).toFloat()
+                val sh = contentBounds.height().coerceAtLeast(1).toFloat()
+                val fit = minOf(size.width.coerceAtLeast(1f) / sw, size.height.coerceAtLeast(1f) / sh)
+                val dw = (sw * fit).roundToInt().coerceAtLeast(1)
+                val dh = (sh * fit).roundToInt().coerceAtLeast(1)
+                drawImage(
+                    image = ink,
+                    srcOffset = androidx.compose.ui.unit.IntOffset(contentBounds.left, contentBounds.top),
+                    srcSize = androidx.compose.ui.unit.IntSize(contentBounds.width(), contentBounds.height()),
+                    dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                    dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth.coerceAtLeast(1)
+        val maxH = constraints.maxHeight.coerceAtLeast(1)
+        val sw = contentBounds.width().coerceAtLeast(1).toFloat()
+        val sh = contentBounds.height().coerceAtLeast(1).toFloat()
+        val fit = minOf(maxW / sw, maxH / sh)
+        val dw = (sw * fit).roundToInt().coerceIn(1, maxW)
+        val dh = (sh * fit).roundToInt().coerceIn(1, maxH)
+        val placeable = measurables.first().measure(
+            androidx.compose.ui.unit.Constraints.fixed(dw, dh),
+        )
+        layout(dw, dh) { placeable.place(0, 0) }
+    }
 }
