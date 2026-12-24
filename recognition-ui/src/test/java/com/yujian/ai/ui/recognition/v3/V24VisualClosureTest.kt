@@ -110,11 +110,11 @@ class V24VisualClosureTest {
             safeEndPx = 0f,
             safeBottomPx = 72f,
         )
-        assertEquals(420f / 397f, placement.heroAspect, 0.01f)
+        assertEquals(420f / 420f, placement.heroAspect, 0.01f)
         assertEquals(1080f, placement.heroRectPx.width, .01f)
         assertEquals(0f, placement.heroRectPx.top, .01f)
-        assertEquals(390, FishResultFramingPlanner.photoHeight(.5f))
-        assertEquals(420, FishResultFramingPlanner.photoHeight(1.8f))
+        assertEquals(260, FishResultFramingPlanner.photoHeight(.5f))
+        assertEquals(580, FishResultFramingPlanner.photoHeight(1.8f))
         assertTrue(placement.titleCenterPx.y > placement.heroRectPx.bottom)
     }
 

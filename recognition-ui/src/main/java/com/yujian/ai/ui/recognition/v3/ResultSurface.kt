@@ -1,31 +1,61 @@
 package com.yujian.ai.ui.recognition.v3
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -65,6 +95,8 @@ data class ResultFields(
     val fromGallery: Boolean = galleryDefault,
     val heightOverWidth: Float = 1f,
     val backFace: Boolean = false,
+    val protectedBoundsNorm: Rect? = null,
+    val protectedSource: ProtectedEnvelopeSource = ProtectedEnvelopeSource.NONE,
 )
 
 data class ResultEdits(
@@ -73,7 +105,22 @@ data class ResultEdits(
     val voice: () -> Unit, val save: (Boolean) -> Unit, val error: (() -> Unit)?,
 )
 
-fun savePressScale(ms: Float): Float = 1f-.04f*kotlin.math.sin(Math.PI.toFloat()*(ms/100).coerceIn(0f,1f))
+/** Shared copy & source-visibility rules for Result and Detail info sections (R24 §02). */
+object ResultSurfaceInfoPolicy {
+    const val LABEL_LENGTH = "鱼体长度"
+    const val LABEL_WEIGHT = "鱼体重量"
+    const val LABEL_LOCATION = "钓获地点"
+    const val LABEL_TIME = "钓获时间"
+    const val PLACEHOLDER_EMPTY = "待补充"
+
+    fun locationDisplay(raw: String?): String = raw?.trim().orEmpty().ifEmpty { PLACEHOLDER_EMPTY }
+
+    fun showsResultTimeField(fromGallery: Boolean): Boolean = fromGallery
+
+    fun resultTimeLabel(): String = LABEL_TIME
+}
+
+fun savePressScale(ms: Float): Float = 1f - .04f * kotlin.math.sin(Math.PI.toFloat() * (ms / 100).coerceIn(0f, 1f))
 
 @Composable
 fun Modifier.savePress(accepted: Boolean): Modifier {
@@ -82,7 +129,7 @@ fun Modifier.savePress(accepted: Boolean): Modifier {
     LaunchedEffect(accepted) {
         if (accepted) pressScope.launch {
             pulse.snapTo(0f)
-            pulse.animateTo(100f,tween(100,easing=androidx.compose.animation.core.LinearEasing))
+            pulse.animateTo(100f, tween(100, easing = androidx.compose.animation.core.LinearEasing))
         }
     }
     return graphicsLayer { scaleX = savePressScale(pulse.value); scaleY = scaleX }
@@ -90,7 +137,12 @@ fun Modifier.savePress(accepted: Boolean): Modifier {
 
 fun captureDisplayTime(epoch: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(epoch))
 
-/** The same layout is measured before H and after O. No listeners or focus during the reveal. */
+/**
+ * Responsive Aqua Glass Result surface measured identically before H and after O.
+ * All rows flow dynamically beneath the variable-height Hero so keyboard, long text,
+ * narrow/short screens, and expanded portrait photos never overlap buttons or errors.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ResultSurface(
     fields: ResultFields,
@@ -102,114 +154,461 @@ fun ResultSurface(
     name: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val ink = Color(0xFF064950)
+    val labelInk = Color(0xFF375D61)
+    val mutedInk = Color(0xFF54787C)
     val line = Color(0x24227877)
     val focus = LocalFocusManager.current
     val lengthFocus = remember { FocusRequester() }
     val weightFocus = remember { FocusRequester() }
+    val lengthBringIntoView = remember { BringIntoViewRequester() }
+    val weightBringIntoView = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
     val enabled = actions != null
+    val t = FishScanHandoffTrack
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val u = maxWidth.value / 420f
-        val baseHeight = maxOf(maxHeight, (935*u).dp)
-        val originX = 0f
-        val originY = 0f
-        val j = FishResultFramingPlanner.photoHeight(fields.heightOverWidth)
-        val f = j + 75
-        fun Modifier.at(x: Int,y: Int,w: Int,height: Int) = offset((originX+x*u).dp,(originY+y*u).dp)
-            .size((w*u).dp,(height*u).dp)
-        fun Modifier.tap(action: () -> Unit) = if (enabled) clickable(onClick=action) else this
-        fun Modifier.track(window: Pair<Float,Float>) = graphicsLayer { alpha = FishScanHandoffTrack.ease(window,h)
-            if (window != FishScanHandoffTrack.header && window != FishScanHandoffTrack.flip) translationY = (26*u).dp.toPx() * (1f-R13.ease(230f,428f,h))
-        }
-        val t = FishScanHandoffTrack
-        @Composable fun label(text: String,m: Modifier,size: Int,bold: Boolean=false,align: Alignment=Alignment.Center, color:Color=ink) {
-            Box(m,contentAlignment=align) {
-                Text(text,color=color,fontSize=(size*u).sp,fontWeight=if(bold) FontWeight.Bold else FontWeight.Medium,
-                    maxLines=1,overflow=TextOverflow.Ellipsis)
+        val u = (maxWidth.value / 420f).coerceIn(0.75f, 1.4f)
+        val heroHeightDp = FishResultFramingPlanner.resolveHeroHeightDp(
+            widthDp = maxWidth.value,
+            maxViewportHeightDp = maxHeight.value,
+            heightOverWidth = fields.heightOverWidth,
+            protectedBoundsNorm = fields.protectedBoundsNorm,
+            protectedSource = fields.protectedSource,
+        )
+        fun Modifier.tap(onClickLabel: String? = null, action: () -> Unit) =
+            if (enabled) clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = action) else this
+
+        fun Modifier.track(window: Pair<Float, Float>) = graphicsLayer {
+            alpha = FishScanHandoffTrack.ease(window, h)
+            if (window != FishScanHandoffTrack.header && window != FishScanHandoffTrack.flip) {
+                translationY = (26 * u).dp.toPx() * (1f - R13.ease(230f, 428f, h))
             }
         }
-        Box(Modifier.fillMaxSize().imePadding().verticalScroll(scroll, enabled = enabled)) {
-            Box(Modifier.fillMaxWidth().height(baseHeight)) {
-                hero?.invoke(Modifier.at(0,0,420,j))
-                val circle = RoundedCornerShape(50)
-                Box(Modifier.at(0,0,420,152).track(t.header).background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color(0x99052938),Color.Transparent))))
-                label("识别结果",Modifier.at(104,45,212,46).track(t.header),21,true,color=Color.White)
-                label("‹",Modifier.at(8,43,48,48).track(t.header).tap { actions?.back?.invoke() },
-                    34,true,color=Color.White)
-                if (canFlip) {
-                    label(if(fields.backFace) "看原图 ↻" else "看鱼境 ↻",
-                        Modifier.at(305,94,96,48).track(t.flip).tap(flip)
-                            .testTag("result-flip").padding(vertical=(6*u).dp).clip(circle)
-                            .background(Color(0x99072F38)).border(1.dp,Color(0x80FFFFFF),circle),
-                        14,true,color=Color.White)
-                }
-                name?.invoke(Modifier.at(30,j,152,60))
-                label("修改鱼种 ›",Modifier.at(249,j+6,131,48).track(t.edit).tap { actions?.species?.invoke() },
-                    15,true,Alignment.CenterEnd)
-                if (fields.alias.isNotBlank()) label(fields.alias,Modifier.at(36,j+53,342,21).track(t.edit),11,false,Alignment.CenterStart)
-                for (y in listOf(f+95,f+161)) Box(Modifier.at(36,y,348,1).track(t.metrics).background(line))
-                Box(Modifier.at(210,f+10,1,65).track(t.metrics).background(line))
-                @Composable fun metric(first: Boolean) {
-                    val x = if(first) 36 else 224
-                    val value = if(first) fields.length else fields.weight
-                    val request = if(first) lengthFocus else weightFocus
-                    val title = if(first) "长度" else "重量"
-                    val failed = fields.error?.startsWith(title) == true
-                    val style = TextStyle(color=if(failed) Color(0xFF9B3124) else ink,
-                        fontWeight=FontWeight.Bold,fontSize=((if(value.length>6) 19 else if(value.length>4) 27 else 38)*u).sp)
-                    Box(Modifier.at(x-10,f,164,86).track(t.metrics).tap { request.requestFocus() })
-                    label("鱼体$title",Modifier.at(x,f+53,98,30).track(t.metrics),14,false,Alignment.CenterStart)
-                    Box(Modifier.at(x,f,116,52).track(t.metrics),contentAlignment=Alignment.CenterStart) {
-                        BasicTextField(value, {
-                            if(first) actions?.length?.invoke(it) else actions?.weight?.invoke(it)
-                        }, Modifier.fillMaxWidth().focusRequester(request).onFocusChanged {
-                            if (it.isFocused) scope.launch { scroll.animateScrollTo(with(density) { (270*u).dp.roundToPx() }) }
-                        }.testTag(if(first) "result-length" else "result-weight"),
-                            enabled=enabled, singleLine=true, textStyle=style,
-                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal,imeAction=if(first) ImeAction.Next else ImeAction.Done),
-                            keyboardActions=KeyboardActions(onNext={ weightFocus.requestFocus() },onDone={ focus.clearFocus() }),
-                            decorationBox={ input ->
-                                if(value.isEmpty()) Text("待补充",style=style.copy(color=Color(0xFF54787C),fontSize=(20*u).sp),maxLines=1)
-                                input()
-                            })
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(scroll, enabled = enabled),
+        ) {
+            // Dynamic Hero window + top bar & optional flip pill overlay.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(heroHeightDp.dp),
+            ) {
+                hero?.invoke(Modifier.fillMaxSize())
+
+                // Subtle top scrim for legible white back/title controls over photos.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((136 * u).dp)
+                        .track(t.header)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x99052938), Color.Transparent),
+                            ),
+                        ),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .track(t.header),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .tap("返回") { actions?.back?.invoke() }
+                            .semantics { contentDescription = "返回" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("‹", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
                     }
-                    label(if(first) "cm" else "kg",Modifier.at(x+118,f+10,42,38).track(t.metrics),15,false,Alignment.CenterStart)
+                    Text(
+                        text = "识别结果",
+                        modifier = Modifier.weight(1f).padding(end = 48.dp),
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
-                metric(true)
-                metric(false)
-                val placeWidth = if (fields.fromGallery) 160 else 348
-                label("钓获地点",Modifier.at(36,f+103,69,48).track(t.location),13,false,Alignment.CenterStart)
-                label(fields.place.ifBlank { "待补充 ›" },Modifier.at(105,f+103,placeWidth-69,48).track(t.location),14,false,Alignment.CenterEnd)
-                Box(Modifier.at(36,f+103,placeWidth,48).tap { actions?.place?.invoke() })
-                if (fields.fromGallery) {
-                    label(if (fields.galleryDefault) "钓获时间 · 可改" else "钓获时间",
-                        Modifier.at(224,f+99,163,26).track(t.location),12,false,Alignment.CenterStart)
-                    label(fields.time,Modifier.at(224,f+125,163,30).track(t.location),14,false,Alignment.CenterEnd)
-                    Box(Modifier.at(224,f+102,163,54).tap { actions?.date?.invoke() })
+
+                if (canFlip) {
+                    val circle = RoundedCornerShape(50)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 56.dp, end = 12.dp)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .track(t.flip)
+                            .clip(circle)
+                            .tap(if (fields.backFace) "看原图" else "看鱼境", flip)
+                            .testTag("result-flip"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(circle)
+                                .background(Color(0x99072F38))
+                                .border(1.dp, Color(0x80FFFFFF), circle)
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (fields.backFace) "看原图 ↻" else "看鱼境 ↻",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
-                label("鱼获手记",Modifier.at(36,f+167,141,35).track(t.note),15,true,Alignment.CenterStart)
-                label("语音录入",Modifier.at(270,f+164,114,42).track(t.note).tap { actions?.voice?.invoke() },14,false,Alignment.CenterEnd)
-                Box(Modifier.at(36,f+208,348,if(fields.fromGallery) 91 else 108).track(t.note).background(Color(0x76FFFFFF),RoundedCornerShape((14*u).dp))
-                    .padding(horizontal=10.dp),contentAlignment=Alignment.CenterStart) {
-                    BasicTextField(fields.story,{ actions?.story?.invoke(it) },Modifier.fillMaxWidth(),enabled=enabled,
-                        textStyle=TextStyle(color=ink,fontSize=(14*u).sp),maxLines=2,decorationBox={ input ->
-                            if(fields.story.isEmpty()) Text("记录这次鱼获的难忘时刻…",color=ink.copy(.53f),fontSize=(14*u).sp)
+            }
+
+            // Responsive content flow beneath the Hero. Aligned horizontally to 24.dp (matches Detail screen).
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Spacer(Modifier.height(6.dp))
+
+                // Species ink/text title + species selector trigger.
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        name?.invoke(Modifier.widthIn(max = 180.dp).height(48.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .track(t.edit)
+                            .clip(RoundedCornerShape(12.dp))
+                            .tap("修改鱼种") { actions?.species?.invoke() }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Text(
+                            text = "修改鱼种 ›",
+                            color = ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                if (fields.alias.isNotBlank()) {
+                    Text(
+                        text = fields.alias,
+                        modifier = Modifier.fillMaxWidth().track(t.edit).padding(bottom = 8.dp),
+                        color = labelInk,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                // Equal 2-column metrics row (length | weight) with hairline center divider.
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.metrics),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    @Composable
+                    fun metricCell(first: Boolean, modifier: Modifier) {
+                        val value = if (first) fields.length else fields.weight
+                        val request = if (first) lengthFocus else weightFocus
+                        val bringRequester = if (first) lengthBringIntoView else weightBringIntoView
+                        val title = if (first) "长度" else "重量"
+                        val failed = fields.error?.startsWith(title) == true
+                        val valueFontSize = when {
+                            value.length > 6 -> 19.sp
+                            value.length > 4 -> 25.sp
+                            else -> 32.sp
+                        }
+                        val style = TextStyle(
+                            color = if (failed) Color(0xFF9B3124) else ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = valueFontSize,
+                        )
+                        Column(
+                            modifier = modifier
+                                .bringIntoViewRequester(bringRequester)
+                                .heightIn(min = 72.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .tap("输入鱼体$title") { request.requestFocus() }
+                                .padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    BasicTextField(
+                                        value = value,
+                                        onValueChange = {
+                                            if (first) actions?.length?.invoke(it) else actions?.weight?.invoke(it)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(request)
+                                            .onFocusChanged { state ->
+                                                if (state.isFocused) {
+                                                    scope.launch { bringRequester.bringIntoView() }
+                                                }
+                                            }
+                                            .testTag(if (first) "result-length" else "result-weight"),
+                                        enabled = enabled,
+                                        singleLine = true,
+                                        textStyle = style,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal,
+                                            imeAction = if (first) ImeAction.Next else ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onNext = { weightFocus.requestFocus() },
+                                            onDone = { focus.clearFocus() },
+                                        ),
+                                        decorationBox = { input ->
+                                            if (value.isEmpty()) {
+                                                Text(
+                                                    text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                                                    style = style.copy(color = mutedInk, fontSize = 18.sp),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            input()
+                                        },
+                                    )
+                                }
+                                Text(
+                                    text = if (first) "cm" else "kg",
+                                    color = labelInk,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 3.dp),
+                                )
+                            }
+                            Text(
+                                text = if (first) ResultSurfaceInfoPolicy.LABEL_LENGTH else ResultSurfaceInfoPolicy.LABEL_WEIGHT,
+                                color = labelInk,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    metricCell(true, Modifier.weight(1f).padding(end = 12.dp))
+                    Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(line))
+                    metricCell(false, Modifier.weight(1f).padding(start = 12.dp))
+                }
+
+                Box(Modifier.fillMaxWidth().height(1.dp).track(t.metrics).background(line))
+
+                // Unified location / time row (label-on-top / value-below), aligned to metrics edges & divider.
+                val hasPlace = fields.place.isNotBlank()
+                val locationValue = ResultSurfaceInfoPolicy.locationDisplay(fields.place)
+                val showTime = ResultSurfaceInfoPolicy.showsResultTimeField(fields.fromGallery)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.location),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(if (showTime) Modifier.padding(end = 12.dp) else Modifier)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .tap("编辑钓获地点") { actions?.place?.invoke() }
+                            .padding(vertical = 10.dp)
+                            .testTag("result-location"),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = ResultSurfaceInfoPolicy.LABEL_LOCATION,
+                            color = labelInk,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = locationValue,
+                            color = if (hasPlace) ink else mutedInk,
+                            fontSize = 14.sp,
+                            fontWeight = if (hasPlace) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (showTime) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(line))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 56.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .tap("编辑钓获时间") { actions?.date?.invoke() }
+                                .padding(vertical = 10.dp)
+                                .testTag("result-time"),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = ResultSurfaceInfoPolicy.resultTimeLabel(),
+                                color = labelInk,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = fields.time,
+                                color = ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Box(Modifier.fillMaxWidth().height(1.dp).track(t.location).background(line))
+
+                // Story note section.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).track(t.note),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "鱼获手记",
+                        modifier = Modifier.weight(1f),
+                        color = ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .tap("语音录入") { actions?.voice?.invoke() }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Text("语音录入", color = labelInk, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 84.dp)
+                        .track(t.note)
+                        .background(Color(0x76FFFFFF), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    BasicTextField(
+                        value = fields.story,
+                        onValueChange = { actions?.story?.invoke(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        textStyle = TextStyle(color = ink, fontSize = 14.sp, lineHeight = 20.sp),
+                        maxLines = 4,
+                        decorationBox = { input ->
+                            if (fields.story.isEmpty()) {
+                                Text(
+                                    text = "记录这次鱼获的难忘时刻…",
+                                    color = ink.copy(alpha = 0.53f),
+                                    fontSize = 14.sp,
+                                )
+                            }
                             input()
-                        })
+                        },
+                    )
                 }
+
+                // Inline error flows naturally above the save buttons (never overlaps story or buttons).
                 fields.error?.let { msg ->
-                    Text(msg,Modifier.at(37,798,346,30).tap { actions?.error?.invoke() },color=Color(0xFF912C20),fontSize=(13*u).sp)
+                    Text(
+                        text = msg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .tap { actions?.error?.invoke() },
+                        color = Color(0xFF912C20),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
                 }
-                for (home in listOf(false,true)) {
-                    val shape = RoundedCornerShape((29*u).dp)
-                    label(if(fields.savingHome==home) "保存中…" else if(home) "保存鱼获" else "保存并补充",
-                        Modifier.at(if(home) 215 else 24,830,181,58).track(t.buttons).tap { focus.clearFocus(); actions?.save?.invoke(home) }
-                            .savePress(fields.savingHome==home).clip(shape)
-                            .background(if(home) Color(0xFFFFECBD) else Color(0xCAE6FFFF)),17,true)
+
+                Spacer(Modifier.height(16.dp))
+
+                // Dual save actions flow dynamically at the bottom.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).track(t.buttons),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for (home in listOf(false, true)) {
+                        val shape = RoundedCornerShape(28.dp)
+                        val isSaving = fields.savingHome == home
+                        val label = when {
+                            isSaving -> "保存中…"
+                            home -> "保存鱼获"
+                            else -> "保存并补充"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 54.dp)
+                                .savePress(isSaving)
+                                .clip(shape)
+                                .background(if (home) Color(0xFFFFECBD) else Color(0xCAE6FFFF))
+                                .tap(label) {
+                                    focus.clearFocus()
+                                    actions?.save?.invoke(home)
+                                }
+                                .testTag(if (home) "result-save-home" else "result-save-more"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = ink,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

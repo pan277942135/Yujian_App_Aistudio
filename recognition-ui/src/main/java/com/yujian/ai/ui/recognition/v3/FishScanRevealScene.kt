@@ -141,8 +141,18 @@ fun FishScanRevealScene(
         val vpW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val vpH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val heightOverWidth = selected?.bitmap?.let { it.height.toFloat() / it.width } ?: 1f
+        val activeMaskBounds = remember(wave, assets) {
+            FishResultFramingPlanner.normalizedMaskBounds(wave?.master?.spec) ?: assets?.fishBounds
+        }
+        val activeMaskSource = if (activeMaskBounds != null) {
+            ProtectedEnvelopeSource.REAL_MASK
+        } else {
+            ProtectedEnvelopeSource.NONE
+        }
         val heroPlacement = remember(
             heightOverWidth,
+            activeMaskBounds,
+            activeMaskSource,
             vpW,
             vpH,
             density.density,
@@ -160,6 +170,8 @@ fun FishScanRevealScene(
                 safeStartPx = safeInsets.getLeft(density, layoutDirection).toFloat(),
                 safeEndPx = safeInsets.getRight(density, layoutDirection).toFloat(),
                 safeBottomPx = safeInsets.getBottom(density).toFloat(),
+                protectedBoundsNorm = activeMaskBounds,
+                protectedSource = activeMaskSource,
             )
         }
         val latestPlacement by rememberUpdatedState(heroPlacement)
@@ -772,7 +784,16 @@ fun FishScanRevealScene(
                 onFinalDrawn = { if (!finalDraw.isCompleted) finalDraw.complete(SystemClock.uptimeMillis()) },
             )
             if (frame.h440Ms > 0f) {
-                val fields = remember(captureTime,heightOverWidth,alias,selected.source) { ResultFields(captureDisplayTime(captureTime),selected.source == "gallery",alias=alias,heightOverWidth=heightOverWidth) }
+                val fields = remember(captureTime,heightOverWidth,alias,selected.source,activeMaskBounds,activeMaskSource) {
+                    ResultFields(
+                        time = captureDisplayTime(captureTime),
+                        galleryDefault = selected.source == "gallery",
+                        alias = alias,
+                        heightOverWidth = heightOverWidth,
+                        protectedBoundsNorm = activeMaskBounds,
+                        protectedSource = activeMaskSource,
+                    )
+                }
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithContent {
                     drawContent()
                     if (frame.transition >= 1f && !formDraw.isCompleted) formDraw.complete(SystemClock.uptimeMillis())

@@ -294,9 +294,20 @@ fun FishRecordDetailScreen(
                 }
                 val seedAspect = original?.let { it.width.toFloat() / it.height } ?: intrinsicAspect
                 val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
-                val aspect = seedAspect?.takeIf { it.isFinite() && it>0f } ?: 1f
-                val photoRows = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.photoHeight(1f/aspect)
-                val heroHeightDp = fullWidth * photoRows / 420f
+                val aspect = seedAspect?.takeIf { it.isFinite() && it > 0f } ?: 1f
+                val detailMaskBounds = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.normalizedMaskBounds(master?.spec)
+                val detailMaskSource = if (detailMaskBounds != null) {
+                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.REAL_MASK
+                } else {
+                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.NONE
+                }
+                val heroHeightDp = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.resolveHeroHeightDp(
+                    widthDp = fullWidth.toFloat(),
+                    maxViewportHeightDp = configuration.screenHeightDp.toFloat(),
+                    heightOverWidth = 1f / aspect,
+                    protectedBoundsNorm = detailMaskBounds,
+                    protectedSource = detailMaskSource,
+                )
                 var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.

@@ -3,20 +3,46 @@ package com.yujian.ai.ui.recognition.v3
 import android.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.*
 
 /** R20.5 water registration. Both source images share the same destination rows. */
 object AquaWater {
     private val home = floatArrayOf(0f,.24f,.51f,.58f,.63f,.69f,.76f,.81f,.91f,1f)
     private val raised = floatArrayOf(0f,.24f,.28f,.33f,.37f,.40f,.42f,.46f,.565f,.655f)
-    private data class Plates(val base: Bitmap, val up: Bitmap, val calm: Bitmap)
+    data class Plates(val base: Bitmap, val up: Bitmap, val calm: Bitmap)
     @Volatile private var plates: Plates? = null
     @Volatile private var lakePlate: Bitmap? = null
-    fun register(base: Bitmap, up: Bitmap, calm: Bitmap) {
-        plates = Plates(base,up,calm)
+    private val _platesVersionFlow = MutableStateFlow(0)
+    /** Emits monotonically whenever the atomic trio of frozen water plates is registered. */
+    val platesVersionFlow: StateFlow<Int> = _platesVersionFlow.asStateFlow()
+
+    fun isPlatesReady(): Boolean = plates != null
+    fun cachedPlates(): Plates? = plates
+
+    fun register(base: Bitmap, up: Bitmap, calm: Bitmap, source: String = "store") {
+        val changed = plates?.let { it.base !== base || it.up !== up || it.calm !== calm } ?: true
+        plates = Plates(base, up, calm)
+        if (changed) {
+            _platesVersionFlow.value = _platesVersionFlow.value + 1
+            WaterDiagnostics.logPlatesReady(
+                source = source,
+                ok = true,
+                aquaW = base.width,
+                raisedW = up.width,
+                calmW = calm.width,
+            )
+        }
     }
     fun registerLake(lake: Bitmap) {
         lakePlate = lake
+    }
+    fun clearForTest() {
+        plates = null
+        lakePlate = null
+        _platesVersionFlow.value = _platesVersionFlow.value + 1
     }
     internal fun row(i: Int,p: Float) = home[i] + (raised[i]-home[i])*p
     private fun base(x: Float) = .760f + .075f*sin(PI.toFloat()*x) - .055f*x
@@ -57,6 +83,55 @@ object AquaWater {
         return true
     }
 
+    /**
+     * Draws the single seam-anchored water backdrop for Detail / Result / Scrollable views (F03).
+     * Samples `r205_raised` anchored strictly at [frame.seamYPx] so backdrop and foreground share
+     * identical texture coordinates. Extends the lower calm body to cover the entire bottom edge
+     * when the Hero scrolls upward — never repeats a second crest.
+     */
+    fun drawAnchored(scope: DrawScope, frame: WaterFrame): Boolean {
+        val tex = plates ?: return false
+        if (!frame.isValid) return false
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0f || h <= 0f) return false
+        val c = scope.drawContext.canvas.nativeCanvas
+        val span = WaterTextureAnchor.raisedSpanForSeam(w, h, frame.seamYPx)
+        val brush = paint()
+        val lowerStartY = WaterTextureAnchor.lowerCoverStartY(span)
+        // Always guarantee full bottom coverage with calm lower water when Hero scrolls offscreen.
+        if (span.bottomPx < h) {
+            val stretchTop = lowerStartY.coerceAtMost(h)
+            val srcLowerTop = (WaterTextureAnchor.RAISED_LOWER_BODY_ROW * tex.up.height).roundToInt()
+                .coerceIn(0, (tex.up.height - 1).coerceAtLeast(0))
+            c.drawBitmap(
+                tex.up,
+                Rect(0, srcLowerTop, tex.up.width, tex.up.height),
+                RectF(0f, stretchTop, w, h + 0.5f),
+                brush,
+            )
+        }
+        // If span starts below top (e.g. tall portrait hero), fill behind hero with upper raised tone.
+        if (span.topPx > 0f) {
+            val srcTopEnd = (WaterTextureAnchor.RAISED_FEATHER_START * tex.up.height).roundToInt()
+                .coerceIn(1, tex.up.height)
+            c.drawBitmap(
+                tex.up,
+                Rect(0, 0, tex.up.width, srcTopEnd),
+                RectF(0f, 0f, w, span.topPx + 1f),
+                brush,
+            )
+        }
+        // Draw the single registered `r205_raised` plate clipped to the viewport.
+        if (span.bottomPx > 0f && span.topPx < h) {
+            c.drawBitmap(tex.up, null, RectF(0f, span.topPx, w, span.bottomPx), brush)
+        }
+        if (frame.wavePhase > 0f && frame.wavePhase < 1f && frame.isSeamInViewport()) {
+            wave(c, tex, w, h, frame.wavePhase, frame.liftProgress.coerceIn(0f, 1f))
+        }
+        return true
+    }
+
     /** Apply the foreground to its own layer only. Never erase the underlying water. */
     fun foreground(scope: DrawScope, p:Float, master:RealmMaster, plan:RealmPlan,
                    windowBottom:Float, opacity:Float,phase:Float=0f) {
@@ -90,21 +165,177 @@ object AquaWater {
         } finally { c.restoreToCount(save) }
     }
 
-    fun camera(scope:DrawScope,phase:Float):Boolean {
-        val tex=plates ?: return false
-        val w=scope.size.width
-        val h=scope.size.height
-        if (w<=0 || h<=0) return false
-        val c=scope.drawContext.canvas.nativeCanvas
-        val y=720f*h/935f
-        val pen=paint()
-        c.drawBitmap(tex.base,null,RectF(0f,0f,w,h),pen)
-        val save=c.save()
-        c.scale(1f,-1f,0f,y)
-        c.drawBitmap(tex.calm,Rect(0,0,tex.calm.width,116),RectF(0f,y,w,y+58*h/935),pen)
-        c.restoreToCount(save)
-        c.drawBitmap(tex.calm,null,RectF(0f,y,w,h),pen)
-        if (phase>0f && phase<1f) wave(c,tex,w,h,phase,0f)
+    /**
+     * Unified seam-anchored foreground water membrane used by Result A/B/turn (F02/F04),
+     * Detail A/B/turn/scroll (F03/F04), and Home <-> Detail / Save photo flights (F06).
+     *
+     * Draws strictly inside its own isolated saveLayer so the underlying backdrop is never cleared
+     * by DST_OUT. When [protectSubject] is null (master/Mask unavailable), uses a compact safe-edge
+     * feather band so real subject pixels near the bottom edge stay protected without fake masks.
+     */
+    fun foregroundAnchored(
+        scope: DrawScope,
+        frame: WaterFrame,
+        localMinTopPx: Float = 0f,
+        localClipRightPx: Float = scope.size.width,
+        localClipLeftPx: Float = 0f,
+        protectSubject: ((Canvas) -> Unit)? = null,
+    ): Boolean {
+        val tex = plates ?: return false
+        val effOpacity = frame.effectiveOpacity()
+        if (effOpacity <= 0.004f) return false
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0f || h <= 0f) return false
+        val band = WaterTextureAnchor.foregroundFeatherBand(
+            viewportWidthPx = frame.viewportWidthPx,
+            viewportHeightPx = frame.viewportHeightPx,
+            seamYPx = frame.seamYPx,
+            masterReady = frame.masterReady && protectSubject != null,
+            minTopBoundPx = localMinTopPx,
+        )
+        if (band.isEmpty) return false
+        val clipL = localClipLeftPx.coerceIn(0f, w)
+        val clipR = localClipRightPx.coerceIn(clipL, w)
+        if (clipR <= clipL + 0.5f) return false
+        val c = scope.drawContext.canvas.nativeCanvas
+        val span = WaterTextureAnchor.raisedSpanForSeam(
+            viewportWidthPx = frame.viewportWidthPx,
+            viewportHeightPx = frame.viewportHeightPx,
+            seamYPx = frame.seamYPx,
+        )
+        val alphaByte = (255f * effOpacity).roundToInt().coerceIn(0, 255)
+        val save = c.saveLayerAlpha(clipL, band.topPx, clipR, band.bottomPx, alphaByte)
+        try {
+            c.clipRect(clipL, band.topPx, clipR, band.bottomPx)
+            val brush = paint()
+            c.drawBitmap(tex.up, null, RectF(0f, span.topPx, frame.viewportWidthPx, span.bottomPx), brush)
+            val pen = paint()
+            pen.shader = LinearGradient(
+                0f, band.topPx, 0f, band.bottomPx,
+                intArrayOf(0, 0x57000000, Color.BLACK),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            pen.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            c.drawRect(clipL, band.topPx, clipR, band.bottomPx, pen)
+            if (protectSubject != null) {
+                protectSubject(c)
+            }
+        } finally {
+            c.restoreToCount(save)
+        }
+        WaterDiagnostics.logWaterFrame(frame)
+        return true
+    }
+
+    /**
+     * Convenience DST_OUT fish protection helper matching the active face/turn [RealmPlan].
+     * Always operates strictly inside the caller's isolated foreground saveLayer.
+     */
+    fun protectMasterSubject(c: Canvas, master: RealmMaster, plan: RealmPlan, viewportWidthPx: Float) {
+        val pen = paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+        val b = plan.map(master.spec.fish)
+        val u = (viewportWidthPx / 420f).coerceAtLeast(0.5f)
+        fun stamp(dx: Float, dy: Float) {
+            c.drawBitmap(master.raw, null, RectF(b.left + dx, b.top + dy, b.right + dx, b.bottom + dy), pen)
+        }
+        stamp(0f, 0f)
+        stamp(-u, 0f)
+        stamp(u, 0f)
+        stamp(0f, -u)
+        stamp(0f, u)
+    }
+
+    /**
+     * F01: Feathered R20.5 `r205_calm` (841×430) edge drawn ABOVE the live CameraX PreviewView /
+     * FrozenPreview and BELOW all interactive capture controls, strictly anchored to [seamYPx].
+     * Matches frozen R20.5 HTML `v24DrawCameraBottom`: vertically flipped top 116px strip masked by
+     * `DST_IN` vertical gradient (0.0 -> transparent, 0.64 -> 0xAE, 1.0 -> opaque at seamYPx).
+     */
+    fun cameraSeamForeground(
+        scope: DrawScope,
+        seamYPx: Float,
+        opacity: Float = 1f,
+    ): Boolean {
+        val tex = plates ?: return false
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0f || h <= 0f || opacity <= 0.004f) return false
+        val clampedSeam = seamYPx.coerceIn(0f, h)
+        val band = WaterTextureAnchor.cameraSeamFeatherBand(w, clampedSeam)
+        if (band.isEmpty) return false
+        val c = scope.drawContext.canvas.nativeCanvas
+        val alphaByte = (255f * opacity.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 255)
+        val srcH = WaterTextureAnchor.CALM_EDGE_SRC_PX.coerceAtMost(tex.calm.height)
+        val save = c.saveLayerAlpha(0f, band.topPx, w, band.bottomPx, alphaByte)
+        try {
+            c.clipRect(0f, band.topPx, w, band.bottomPx)
+            val flipSave = c.save()
+            c.translate(0f, band.bottomPx + band.topPx)
+            c.scale(1f, -1f)
+            c.drawBitmap(
+                tex.calm,
+                Rect(0, 0, tex.calm.width, srcH),
+                RectF(0f, band.topPx, w, band.bottomPx),
+                paint(),
+            )
+            c.restoreToCount(flipSave)
+            val mask = paint().apply {
+                shader = LinearGradient(
+                    0f, band.topPx, 0f, band.bottomPx,
+                    intArrayOf(0x00000000, 0xAE000000.toInt(), Color.BLACK),
+                    floatArrayOf(0f, 0.64f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            }
+            c.drawRect(0f, band.topPx, w, band.bottomPx, mask)
+        } finally {
+            c.restoreToCount(save)
+        }
+        return true
+    }
+
+    fun camera(scope: DrawScope, phase: Float, seamYPx: Float? = null): Boolean {
+        val tex = plates ?: return false
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0 || h <= 0) return false
+        val c = scope.drawContext.canvas.nativeCanvas
+        val y = (seamYPx?.takeIf { it.isFinite() && it > 0f } ?: (720f * h / 935f)).coerceIn(0f, h)
+        val pen = paint()
+        c.drawBitmap(tex.base, null, RectF(0f, 0f, w, h), pen)
+        val band = WaterTextureAnchor.cameraSeamFeatherBand(w, y)
+        if (!band.isEmpty) {
+            val save = c.saveLayer(0f, band.topPx, w, band.bottomPx, null)
+            try {
+                val flip = c.save()
+                c.translate(0f, band.bottomPx + band.topPx)
+                c.scale(1f, -1f)
+                c.drawBitmap(
+                    tex.calm,
+                    Rect(0, 0, tex.calm.width, WaterTextureAnchor.CALM_EDGE_SRC_PX.coerceAtMost(tex.calm.height)),
+                    RectF(0f, band.topPx, w, band.bottomPx),
+                    pen,
+                )
+                c.restoreToCount(flip)
+                val mask = paint().apply {
+                    shader = LinearGradient(
+                        0f, band.topPx, 0f, band.bottomPx,
+                        intArrayOf(0x00000000, 0xAE000000.toInt(), Color.BLACK),
+                        floatArrayOf(0f, 0.64f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                }
+                c.drawRect(0f, band.topPx, w, band.bottomPx, mask)
+            } finally {
+                c.restoreToCount(save)
+            }
+        }
+        c.drawBitmap(tex.calm, null, RectF(0f, y, w, h), pen)
+        if (phase > 0f && phase < 1f) wave(c, tex, w, h, phase, 0f)
         return true
     }
 
@@ -112,22 +343,16 @@ object AquaWater {
      * V8 G3: Empty-home <-> camera 540ms transition using the dawn lake plate as the
      * wave material source while Aqua Glass camera water settles behind it.
      */
-    fun cameraLake(scope: DrawScope, phase: Float, lakeAlpha: Float): Boolean {
+    fun cameraLake(scope: DrawScope, phase: Float, lakeAlpha: Float, seamYPx: Float? = null): Boolean {
         val tex = plates
-        val lake = lakePlate ?: return if (tex != null) camera(scope, phase) else false
+        val lake = lakePlate ?: return if (tex != null) camera(scope, phase, seamYPx) else false
         val w = scope.size.width
         val h = scope.size.height
         if (w <= 0 || h <= 0) return false
         val c = scope.drawContext.canvas.nativeCanvas
         val pen = paint()
         if (tex != null) {
-            val y = 720f * h / 935f
-            c.drawBitmap(tex.base, null, RectF(0f, 0f, w, h), pen)
-            val save = c.save()
-            c.scale(1f, -1f, 0f, y)
-            c.drawBitmap(tex.calm, Rect(0, 0, tex.calm.width, 116), RectF(0f, y, w, y + 58 * h / 935), pen)
-            c.restoreToCount(save)
-            c.drawBitmap(tex.calm, null, RectF(0f, y, w, h), pen)
+            camera(scope, 0f, seamYPx)
         }
         val clampedLakeAlpha = lakeAlpha.coerceIn(0f, 1f)
         if (clampedLakeAlpha > 0.004f) {

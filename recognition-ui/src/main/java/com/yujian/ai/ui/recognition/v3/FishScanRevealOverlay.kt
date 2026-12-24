@@ -259,7 +259,10 @@ internal fun FishScanRevealOverlay(
             // K11 single-pass PhotoReturn (`alpha = M + (1 - M) * E`, fish stays 1.0).
             if (cardEase > 0.001f) {
                 clipPath(stagePath) {
-                    if (targetCropRect == null) {
+                    val needsFusion = targetCropRect == null && (
+                        endPlan == null || endPlan.width + .5f < stageCard.width || endPlan.height + .5f < stageCard.height
+                    )
+                    if (needsFusion) {
                         val bgCover = max(stageCard.width / aspect, stageCard.height)
                         val bgW = lerp(fitW, aspect * bgCover, cardEase)
                         val bgH = lerp(fitH, bgCover, cardEase)

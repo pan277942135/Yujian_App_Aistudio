@@ -184,15 +184,11 @@ internal object AquaGlassFrozenStore {
         val decodeStartNs = System.nanoTime()
         val app = context.applicationContext
         val depths = BubbleDepth.values()
-        val loadedCleanPlate = decodeFrozenBitmap(app, R.drawable.r205_aqua)
+        val preloadedPlates = WaterPlatesPreloader.getOrLoadSync(app, source = "frozen_store")
+        val loadedCleanPlate = preloadedPlates?.base
             ?: decodeFrozenBitmap(app, AquaGlassAssets.cleanPlateV6)
             ?: decodeFrozenBitmap(app, AquaGlassAssets.cleanPlate)
-        if (loadedCleanPlate != null) {
-            val raised = decodeFrozenBitmap(app, R.drawable.r205_raised)
-            val calm = decodeFrozenBitmap(app, R.drawable.r205_calm)
-            if (raised != null && calm != null) {
-                com.yujian.ai.ui.recognition.v3.AquaWater.register(loadedCleanPlate, raised, calm)
-            }
+        if (loadedCleanPlate != null && preloadedPlates == null) {
             runCatching {
                 com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate.register(
                     loadedCleanPlate.asImageBitmap(),

@@ -910,12 +910,20 @@ fun RecognitionResultScreen(
                     }
                 }
             }) {
+                val resultMaskBounds = com.yujian.ai.ui.recognition.v3.FishResultFramingPlanner.normalizedMaskBounds(owned?.master?.spec)
+                val resultMaskSource = if (resultMaskBounds != null) {
+                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.REAL_MASK
+                } else {
+                    com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.NONE
+                }
                 ResultSurface(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
                         locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
                         activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
                         fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
-                        backFace=face.turn.value*620f>=281f),
+                        backFace=face.turn.value*620f>=281f,
+                        protectedBoundsNorm=resultMaskBounds,
+                        protectedSource=resultMaskSource),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },

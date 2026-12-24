@@ -80,7 +80,7 @@ fun ResultHeroABFace(
                 val frame=spec.immersed(size.width,size.height).map(spec.photo)
                 if (frame.width+.5f<size.width || frame.height+.5f<size.height) {
                     val soft=handoff.soft ?: photo
-                    centered(soft,max(size.width/soft.width,size.height/soft.height),opacity=.24f)
+                    centered(soft,max(size.width/soft.width,size.height/soft.height),opacity=.22f)
                 }
                 drawImage(photo,dstOffset=IntOffset(frame.left.roundToInt(),frame.top.roundToInt()),
                     dstSize=IntSize(frame.width.roundToInt(),frame.height.roundToInt()),filterQuality=FilterQuality.Medium)
@@ -90,7 +90,7 @@ fun ResultHeroABFace(
                     dstSize=IntSize((photo.width*s).roundToInt(),(photo.height*s).roundToInt()),filterQuality=FilterQuality.Medium)
             } else {
                 val soft = handoff?.soft ?: photo
-                centered(soft,max(size.width/soft.width,size.height/soft.height),opacity=.24f)
+                centered(soft,max(size.width/soft.width,size.height/soft.height),opacity=.22f)
                 centered(photo,min(size.width/photo.width,size.height/photo.height))
             }
             handoff?.master?.let { master ->

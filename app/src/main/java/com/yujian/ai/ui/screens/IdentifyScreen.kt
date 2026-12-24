@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.TorchState
 import androidx.camera.core.ZoomState
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
@@ -32,6 +33,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,9 +50,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -293,6 +299,30 @@ internal fun IdentifyScreen(
         }
         cameraController.zoomState.observe(lifecycleOwner, observer)
         onDispose { cameraController.zoomState.removeObserver(observer) }
+    }
+
+    // R24.1 F05: Keep torchEnabled synchronized with the real CameraX hardware TorchState
+    // across toggles, failed requests, system changes, and camera re-entries.
+    DisposableEffect(cameraController, lifecycleOwner, cameraBound) {
+        val info = cameraController.cameraInfo
+        if (!cameraBound || info == null) {
+            torchEnabled = false
+            return@DisposableEffect onDispose { }
+        }
+        val liveTorch = info.torchState
+        torchEnabled = liveTorch.value == TorchState.ON
+        val torchObserver = Observer<Int> { state ->
+            val isOn = state == TorchState.ON
+            torchEnabled = isOn
+            com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logFlashFeedback(
+                pressed = false,
+                torchRealState = isOn,
+                enabled = !galleryBusy && cameraBound && info.hasFlashUnit(),
+                hasFlashUnit = info.hasFlashUnit(),
+            )
+        }
+        liveTorch.observe(lifecycleOwner, torchObserver)
+        onDispose { liveTorch.removeObserver(torchObserver) }
     }
 
     fun imageCaptureInstanceReady(): Boolean = imageCaptureReady && runCatching {
@@ -882,7 +912,6 @@ internal fun IdentifyScreen(
         rootSize = it.size
         captureRootOrigin = it.boundsInWindow().topLeft
     }) {
-        CaptureFrostedBackground(Modifier.fillMaxSize())
         val homeCenter = CaptureNavigationTransition.homeCenter
         val hasHomeCenter = homeCenter.x.isFinite() && homeCenter.y.isFinite()
         val shutterDiameter = if (hasHomeCenter) CaptureNavigationTransition.homeDiameterDp.dp
@@ -902,6 +931,14 @@ internal fun IdentifyScreen(
         val unit = minOf(maxWidth.value / 420f, maxHeight.value / 935f)
         val panelHeight = maxOf(panelControlBottom + shutterDiameter + 8.dp, (215f * unit).dp)
         val cameraAreaHeight = maxHeight - panelHeight
+        val cameraAreaHeightPx = with(cameraDensity) { cameraAreaHeight.toPx() }.coerceIn(0f, viewportHeight)
+        val waterPlatesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
+        val previewSeamPx = if (previewWindowBounds.bottom > captureRootOrigin.y) {
+            (previewWindowBounds.bottom - captureRootOrigin.y).coerceIn(0f, viewportHeight)
+        } else {
+            cameraAreaHeightPx
+        }
+        CaptureFrostedBackground(Modifier.fillMaxSize(), seamYPx = previewSeamPx)
         val headerGap = if (maxHeight < 640.dp) 4.dp else 15.dp
         val headerBottom = if (headerBottomPx > 0f) with(cameraDensity) { headerBottomPx.toDp() }
             else safeInsets.calculateTopPadding() + 8.dp + (48f * fontScale).dp + headerGap
@@ -955,6 +992,26 @@ internal fun IdentifyScreen(
             frozenPreview?.let { frozen ->
                 Image(frozen.asImageBitmap(), "拍摄定格", contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(cameraAreaHeight))
+            }
+        }
+
+        // R24.1 F01: Local feathered R20.5 calm water edge directly ABOVE PreviewView/FrozenPreview
+        // and BELOW all interactive capture controls, strictly aligned to the measured preview seam.
+        // Never touches PreviewView or JPEG capture output; no solid white band or full-screen haze.
+        if (handoffImage == null && !galleryBusy) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("camera-seam-water-foreground"),
+            ) {
+                if (waterPlatesVersion >= 0 && previewSeamPx > 0.5f) {
+                    val seamAlpha = if (hasCameraPermission) previewAlpha.coerceIn(0f, 1f) else 1f
+                    com.yujian.ai.ui.recognition.v3.AquaWater.cameraSeamForeground(
+                        scope = this,
+                        seamYPx = previewSeamPx,
+                        opacity = seamAlpha,
+                    )
+                }
             }
         }
 
@@ -1087,6 +1144,20 @@ internal fun IdentifyScreen(
                     )
                 }
             }
+            val hasFlashUnit = cameraController.cameraInfo?.hasFlashUnit() == true
+            val flashEnabled = !galleryBusy && cameraBound && hasFlashUnit
+            val flashInteractionSource = remember { MutableInteractionSource() }
+            val flashPressed by flashInteractionSource.collectIsPressedAsState()
+            LaunchedEffect(flashPressed, torchEnabled, flashEnabled, hasFlashUnit) {
+                if (flashPressed) {
+                    com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logFlashFeedback(
+                        pressed = true,
+                        torchRealState = torchEnabled,
+                        enabled = flashEnabled,
+                        hasFlashUnit = hasFlashUnit,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1096,12 +1167,22 @@ internal fun IdentifyScreen(
                     )
                     .size(80.dp)
                     .clickable(
-                        enabled = !galleryBusy && cameraBound && cameraController.cameraInfo?.hasFlashUnit() == true,
+                        interactionSource = flashInteractionSource,
+                        indication = null,
+                        enabled = flashEnabled,
                         role = Role.Button,
                     ) {
-                        cameraController.enableTorch(!torchEnabled).addListener({
-                            torchEnabled = cameraController.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON
-                            CaptureNavigationTransition.log("FLASH", "flash_state=$torchEnabled")
+                        val targetOn = !torchEnabled
+                        cameraController.enableTorch(targetOn).addListener({
+                            val actualOn = cameraController.cameraInfo?.torchState?.value == TorchState.ON
+                            torchEnabled = actualOn
+                            CaptureNavigationTransition.log("FLASH", "flash_state=$actualOn requested=$targetOn")
+                            com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logFlashFeedback(
+                                pressed = false,
+                                torchRealState = actualOn,
+                                enabled = flashEnabled,
+                                hasFlashUnit = hasFlashUnit,
+                            )
                         }, ContextCompat.getMainExecutor(context))
                     }
                     .testTag("recognition-camera-flash")
@@ -1109,11 +1190,32 @@ internal fun IdentifyScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(46.dp).clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = .85f), CircleShape)
-                        .background(Color.White.copy(alpha = .28f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.FlashOn,
-                            contentDescription = null, tint = if (cameraController.cameraInfo?.hasFlashUnit() == true) { if (torchEnabled) Color(0xFFB68A3D) else panelInk } else panelInk.copy(alpha = .55f), modifier = Modifier.size(22.dp))
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .indication(flashInteractionSource, ripple(bounded = true, color = Color.White))
+                            .border(
+                                width = 1.dp,
+                                color = if (torchEnabled && hasFlashUnit) Color(0xCCFFE5A3) else Color.White.copy(alpha = .85f),
+                                shape = CircleShape,
+                            )
+                            .background(
+                                if (torchEnabled && hasFlashUnit) Color(0x38FFF1C9)
+                                else Color.White.copy(alpha = if (flashPressed) .42f else .28f),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.FlashOn,
+                            contentDescription = null,
+                            tint = if (hasFlashUnit) {
+                                if (torchEnabled) Color(0xFFB68A3D) else panelInk
+                            } else {
+                                panelInk.copy(alpha = .55f)
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     Text("闪光灯", color = panelInk, fontSize = 13.sp, lineHeight = 18.sp)
                 }

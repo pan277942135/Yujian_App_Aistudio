@@ -1,30 +1,34 @@
 package com.yujian.ai.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,9 +48,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -54,10 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.testTag
 import com.yujian.ai.knowledge.FishGuideItem
-import com.yujian.ai.ui.components.FishIllustration
-import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.designsystem.components.YuJianBackTitleTopBar
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
@@ -65,6 +70,11 @@ import com.yujian.ai.ui.fishguide.toFishGuidePresentation
 import com.yujian.ai.ui.recognition.result.RecognitionSpeciesSearch
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorRecentStore
+import com.yujian.ai.ui.recognition.result.SpeciesSelectorSectionKind
+import com.yujian.ai.ui.recognition.result.SpeciesThumbnailLoadResult
+import com.yujian.ai.ui.recognition.result.SpeciesThumbnailLoader
+import com.yujian.ai.ui.recognition.result.SpeciesThumbnailRequest
+import com.yujian.ai.ui.recognition.result.SpeciesThumbnailStatus
 import com.yujian.ai.ui.theme.DeepInk
 import com.yujian.ai.ui.theme.MutedInk
 import com.yujian.ai.ui.theme.SoftWater
@@ -72,7 +82,6 @@ import com.yujian.ai.ui.theme.WaterTeal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecognitionSpeciesSelectorScreen(
     species: List<FishGuideItem>,
@@ -84,26 +93,30 @@ fun RecognitionSpeciesSelectorScreen(
     onUnconfirmed: () -> Unit,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val recentStore = remember(context) { SpeciesSelectorRecentStore(context) }
     var recentIds by remember(context) { mutableStateOf(recentStore.read()) }
     var query by remember { mutableStateOf("") }
     var settledQuery by remember { mutableStateOf("") }
+    var queryGeneration by remember { mutableIntStateOf(0) }
     var committing by remember { mutableStateOf(false) }
     var choosingId by remember(selectedSpeciesId) { mutableStateOf(selectedSpeciesId) }
     val scope = rememberCoroutineScope()
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    val commonColumns = if (widthDp <= 320) 2 else 3
-    val speciesById = remember(species) { species.associateBy { it.id } }
-    val recentSpecies = remember(recentIds, speciesById) { recentIds.mapNotNull(speciesById::get).take(3) }
-    val commonSpecies = remember(species) {
-        val preferred = listOf("grass_carp", "crucian_carp", "common_carp", "bighead_carp", "silver_carp", "largemouth_bass")
-        val byId = species.associateBy { it.id }
-        val preferredItems = preferred.mapNotNull(byId::get)
-        (preferredItems + species.filterNot { item -> preferredItems.any { it.id == item.id } }).take(6)
+
+    // 2 columns normally; graceful 1-column fallback on very narrow screens or large font scales.
+    val columns = if (configuration.screenWidthDp <= 340 || configuration.fontScale >= 1.3f) 1 else 2
+
+    val uniqueSpecies = remember(species) { RecognitionSpeciesSearch.dedupeById(species) }
+    val resolvedMedia = remember(uniqueSpecies, resolveCoverUrl) {
+        uniqueSpecies.toFishGuidePresentation(resolveCoverUrl)
+            .associate { it.id to (it.imageUrl to it.imageCacheIdentity) }
     }
-    // 与鱼鉴列表页同一套取图规则：优先 cover_image，缺失时回退 cover_hero_image。
-    val resolvedImages = remember(species, resolveCoverUrl) {
-        species.toFishGuidePresentation(resolveCoverUrl).associate { it.id to it.imageUrl }
+    val defaultSections = remember(uniqueSpecies, selectedSpeciesId, recentIds) {
+        RecognitionSpeciesSearch.buildDefaultSections(
+            species = uniqueSpecies,
+            selectedSpeciesId = selectedSpeciesId,
+            recentIds = recentIds,
+        )
     }
 
     fun choose(item: FishGuideItem) {
@@ -111,37 +124,44 @@ fun RecognitionSpeciesSelectorScreen(
         committing = true
         choosingId = item.id
         scope.launch {
-            delay(120L)
+            delay(80L)
             recentIds = recentStore.commit(item.id)
             onSelect(item)
         }
     }
 
+    // Latest-query-wins debounced search.
     LaunchedEffect(query) {
+        val generation = ++queryGeneration
         if (query.isBlank()) {
             settledQuery = ""
         } else {
-            delay(300L)
-            settledQuery = query
+            delay(180L)
+            if (generation == queryGeneration) {
+                settledQuery = query
+            }
         }
     }
 
     val searching = query.isNotBlank() && query != settledQuery
-    val results = remember(species, settledQuery) {
-        if (settledQuery.isBlank()) emptyList() else RecognitionSpeciesSearch.search(species, settledQuery)
+    val results = remember(uniqueSpecies, settledQuery) {
+        if (settledQuery.isBlank()) emptyList() else RecognitionSpeciesSearch.search(uniqueSpecies, settledQuery)
     }
 
     Box(Modifier.fillMaxSize()) {
         BgContentSurface()
         Column(Modifier.fillMaxSize()) {
             YuJianBackTitleTopBar(title = "选择鱼种", onBack = onBack)
+
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
                     .testTag("recognition-species-selector-search"),
                 singleLine = true,
-                placeholder = { Text("搜索鱼种", color = MutedInk) },
+                placeholder = { Text("搜索鱼种、别名或拼音", color = MutedInk) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MutedInk) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
@@ -160,70 +180,63 @@ fun RecognitionSpeciesSelectorScreen(
                 ),
             )
 
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (query.isBlank()) {
-                    Text("最近选择", color = DeepInk, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                    if (recentSpecies.isEmpty()) {
-                        Text("暂无最近选择", color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            recentSpecies.forEach { item ->
-                                RecentSpeciesChip(
+            when {
+                query.isBlank() -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        defaultSections.forEach { section ->
+                            item(
+                                key = "header:${section.kind.name}:${section.title}",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                Text(
+                                    text = section.title,
+                                    color = if (section.kind == SpeciesSelectorSectionKind.GROUPED_INITIAL) MutedInk else DeepInk,
+                                    fontSize = if (section.kind == SpeciesSelectorSectionKind.GROUPED_INITIAL) 14.sp else 17.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(
+                                items = section.items,
+                                key = { item -> "species:${item.id}" },
+                            ) { item ->
+                                val media = resolvedMedia[item.id]
+                                SpeciesGridCard(
                                     item = item,
                                     selected = item.id == choosingId,
-                                    imageUrl = resolvedImages[item.id],
+                                    pinnedLabel = if (section.kind == SpeciesSelectorSectionKind.PINNED_SELECTED) "已选择" else null,
+                                    imageUrl = media?.first,
+                                    mediaVersionKey = media?.second,
                                     enabled = !committing,
-                                ) { choose(item) }
+                                    testTag = "recognition-species-item-${item.id}",
+                                    onClick = { choose(item) },
+                                )
                             }
                         }
                     }
-
-                    Text("常见鱼种", color = DeepInk, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                    commonSpecies.chunked(commonColumns).forEach { rowSpecies ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rowSpecies.forEach { item ->
-                                CommonSpeciesCard(
-                                    item = item,
-                                    selected = item.id == choosingId,
-                                    imageUrl = resolvedImages[item.id],
-                                    enabled = !committing,
-                                    modifier = Modifier.weight(1f),
-                                ) { choose(item) }
-                            }
-                            repeat(commonColumns - rowSpecies.size) { Spacer(Modifier.weight(1f)) }
-                        }
+                }
+                searching -> {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        CircularProgressIndicator(
+                            color = WaterTeal,
+                            modifier = Modifier.padding(top = 32.dp).size(26.dp),
+                            strokeWidth = 2.dp,
+                        )
                     }
-
-                    Text("全部鱼种", color = DeepInk, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                    val grouped = remember(species) {
-                        species.sortedWith(compareBy<FishGuideItem>({ RecognitionSpeciesSearch.initial(it) }, { RecognitionSpeciesSearch.pinyin(it) }, { it.nameCn }))
-                            .groupBy(RecognitionSpeciesSearch::initial)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        grouped.forEach { (initial, items) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(initial, color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-                                items.forEach { item ->
-                                    SpeciesListRow(
-                                        item = item,
-                                        selected = item.id == choosingId,
-                                        imageUrl = resolvedImages[item.id],
-                                        enabled = !committing,
-                                    ) { choose(item) }
-                                }
-                            }
-                        }
-                    }
-                } else if (searching) {
-                    Box(Modifier.fillMaxWidth().padding(top = 28.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = WaterTeal, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    }
-                } else if (results.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                }
+                results.isEmpty() -> {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().padding(top = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Text("没有找到相关鱼种", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
                         YuJianTextAction(
                             text = "清除搜索",
@@ -232,22 +245,41 @@ fun RecognitionSpeciesSelectorScreen(
                             enabled = !committing,
                         )
                     }
-                } else {
-                    results.forEach { item ->
-                        SpeciesListRow(
-                            item = item,
-                            selected = item.id == choosingId,
-                            imageUrl = resolvedImages[item.id],
-                            enabled = !committing,
-                            testTag = "recognition-species-result-${item.id}",
-                        ) { choose(item) }
+                }
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(
+                            items = results,
+                            key = { item -> "search:${item.id}" },
+                        ) { item ->
+                            val media = resolvedMedia[item.id]
+                            SpeciesGridCard(
+                                item = item,
+                                selected = item.id == choosingId,
+                                pinnedLabel = if (item.id == selectedSpeciesId) "已选择" else null,
+                                imageUrl = media?.first,
+                                mediaVersionKey = media?.second,
+                                enabled = !committing,
+                                testTag = "recognition-species-result-${item.id}",
+                                onClick = { choose(item) },
+                            )
+                        }
                     }
                 }
             }
 
             if (entryContext != SpeciesSelectorEntryContext.EDIT_CONFIRMED) {
                 Box(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     YuJianTextAction(
@@ -260,99 +292,162 @@ fun RecognitionSpeciesSelectorScreen(
             }
         }
     }
-
 }
 
 @Composable
-private fun RecentSpeciesChip(item: FishGuideItem, selected: Boolean, imageUrl: String?, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(18.dp))
-            .background(if (selected) SoftWater else Color(0xE6F7FAFB))
-            .border(if (selected) 2.dp else 1.dp, if (selected) WaterTeal else Color(0x47FFFFFF), RoundedCornerShape(18.dp))
-            .semantics(mergeDescendants = true) {
-                this.selected = selected
-                if (selected) stateDescription = "已选择"
-            }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SpeciesMedia(item = item, imageUrl = imageUrl, modifier = Modifier.size(width = 32.dp, height = 24.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(item.nameCn, color = DeepInk, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2)
-        if (selected) SelectedMark(Modifier.padding(start = 4.dp))
-    }
-}
-
-@Composable
-private fun CommonSpeciesCard(item: FishGuideItem, selected: Boolean, imageUrl: String?, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.heightIn(min = 88.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (selected) SoftWater else Color(0xE6F7FAFB))
-            .border(if (selected) 2.dp else 1.dp, if (selected) WaterTeal else Color(0x47FFFFFF), RoundedCornerShape(16.dp))
-            .semantics(mergeDescendants = true) {
-                this.selected = selected
-                if (selected) stateDescription = "已选择"
-            }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            SpeciesMedia(item = item, imageUrl = imageUrl, modifier = Modifier.size(width = 56.dp, height = 40.dp))
-            if (selected) SelectedMark(Modifier.align(Alignment.TopEnd))
-        }
-        Text(item.nameCn, color = DeepInk, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun SpeciesListRow(
+private fun SpeciesGridCard(
     item: FishGuideItem,
     selected: Boolean,
+    pinnedLabel: String?,
     imageUrl: String?,
+    mediaVersionKey: String?,
     enabled: Boolean,
-    testTag: String? = null,
+    testTag: String,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(if (selected) SoftWater else Color(0xEAF7FAFB))
-            .border(if (selected) 2.dp else 1.dp, if (selected) WaterTeal else Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) WaterTeal else Color(0x40FFFFFF),
+                shape = RoundedCornerShape(16.dp),
+            )
             .semantics(mergeDescendants = true) {
                 this.selected = selected
                 if (selected) stateDescription = "已选择"
             }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (testTag == null) Modifier else Modifier.testTag(testTag))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .testTag(testTag)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SpeciesMedia(item = item, imageUrl = imageUrl, modifier = Modifier.size(width = 56.dp, height = 40.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(item.nameCn, modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SpeciesThumbnail(
+            speciesId = item.id,
+            speciesName = item.nameCn,
+            imageUrl = imageUrl,
+            mediaVersionKey = mediaVersionKey,
+            modifier = Modifier.size(width = 56.dp, height = 42.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = item.nameCn,
+                color = DeepInk,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = pinnedLabel ?: item.aliases.firstOrNull()?.takeIf(String::isNotBlank)
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = if (pinnedLabel != null) WaterTeal else MutedInk,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (selected) {
-            SelectedMark(Modifier.padding(start = 8.dp))
-        } else {
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MutedInk, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+            SelectedMark(Modifier.padding(start = 6.dp))
         }
     }
 }
 
+/**
+ * Lazy, singleflight, downsampled species thumbnail with explicit LOADING / READY / MISSING / FAILED
+ * states. Never masquerades a generic fish icon as a real species photo and never blocks selection.
+ */
 @Composable
-private fun SpeciesMedia(item: FishGuideItem, imageUrl: String?, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (!imageUrl.isNullOrBlank()) {
-            RemoteImage(
-                url = imageUrl,
-                modifier = Modifier.fillMaxSize(),
-                contentDescription = "${item.nameCn}鱼种图片",
-                contentScale = ContentScale.Fit,
-                placeholder = { FishIllustration(Modifier.fillMaxSize(), size = 40.dp, bodyColor = Color(0xFF789795)) },
-            )
-        } else {
-            FishIllustration(Modifier.fillMaxSize(), size = 40.dp, bodyColor = Color(0xFF789795))
+private fun SpeciesThumbnail(
+    speciesId: String,
+    speciesName: String,
+    imageUrl: String?,
+    mediaVersionKey: String?,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val targetWidthPx = with(density) { 56.dp.roundToPx() }.coerceAtLeast(64)
+    val targetHeightPx = with(density) { 42.dp.roundToPx() }.coerceAtLeast(48)
+    val request = remember(speciesId, imageUrl, mediaVersionKey, targetWidthPx, targetHeightPx) {
+        SpeciesThumbnailRequest(
+            speciesId = speciesId,
+            imageUrl = imageUrl,
+            mediaVersionKey = mediaVersionKey,
+            targetWidthPx = targetWidthPx,
+            targetHeightPx = targetHeightPx,
+        )
+    }
+    var state by remember(request.cacheKey) {
+        val cached = SpeciesThumbnailLoader.peek(request)
+        mutableStateOf(
+            when {
+                imageUrl.isNullOrBlank() -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.MISSING)
+                cached != null -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.READY, cached)
+                else -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.LOADING)
+            },
+        )
+    }
+    LaunchedEffect(request.cacheKey) {
+        if (imageUrl.isNullOrBlank()) {
+            state = SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.MISSING)
+            return@LaunchedEffect
+        }
+        if (state.status == SpeciesThumbnailStatus.READY && state.bitmap != null) return@LaunchedEffect
+        state = SpeciesThumbnailLoader.load(request)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0x14227877)),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (state.status) {
+            SpeciesThumbnailStatus.READY -> {
+                val bmp = state.bitmap
+                if (bmp != null && !bmp.isRecycled) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "${speciesName}照片",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.BrokenImage,
+                        contentDescription = "图片暂不可用",
+                        tint = MutedInk.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            SpeciesThumbnailStatus.LOADING -> {
+                Box(Modifier.fillMaxSize().background(Color(0x1A227877)))
+            }
+            SpeciesThumbnailStatus.MISSING -> {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = "暂无物种图片",
+                    tint = MutedInk.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            SpeciesThumbnailStatus.FAILED -> {
+                Icon(
+                    imageVector = Icons.Rounded.BrokenImage,
+                    contentDescription = "图片加载失败",
+                    tint = MutedInk.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

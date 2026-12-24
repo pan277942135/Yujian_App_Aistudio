@@ -213,6 +213,12 @@ internal fun R212DawnEmptyHome(
     modifier: Modifier = Modifier,
 ) {
     val assets = rememberR212DawnAssets(enabled = true)
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // R24.1 F02: Prewarm the 3 frozen R20.5 water plates off the main thread so cold empty-home
+    // first capture / gallery -> Reveal -> Result A never misses the shared water membrane.
+    LaunchedEffect(appContext) {
+        com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader.preload(appContext, source = "empty_home")
+    }
     val safeInsets = rememberSafeDrawingInsets()
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle

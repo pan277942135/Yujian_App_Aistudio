@@ -40,7 +40,7 @@ data class RealmSpec(
         val bottom=(bounds.bottom-photo.top).coerceIn(0f,photo.height)
         if (right<=left || bottom<=top) return source(w,h)
         val cover=max(w/photo.width,h/photo.height)
-        val k=minOf(cover,.964f*w/(right-left),.83f*h/(bottom-top))
+        val k=minOf(cover,.964f*w/(right-left),.94f*h/(bottom-top))
         fun axis(size:Float,dim:Float,start:Float,end:Float,lo:Float,hi:Float,focus:Float):Float {
             if (dim<=size) return (size-dim)/2
             val low=max(size-dim,lo-start*k)
@@ -49,7 +49,7 @@ data class RealmSpec(
             return if (low<=high) preferred.coerceIn(low,high) else preferred.coerceIn(size-dim,0f)
         }
         val x=axis(w,photo.width*k,left,right,.018f*w,.018f*w,.5f*w)
-        val y=axis(h,photo.height*k,top,bottom,.07f*h,.10f*h,.64f*h)
+        val y=axis(h,photo.height*k,top,bottom,.03f*h,.03f*h,.5f*h)
         return RealmPlan(k,Offset(x,y)-photo.topLeft*k)
     }
 
