@@ -1,6 +1,8 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.designsystem.components.R212CrystalClock
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
+import com.yujian.ai.ui.designsystem.components.drawR212CrystalHighlights
 import kotlin.math.roundToInt
 
 import androidx.compose.ui.graphics.drawscope.scale
@@ -130,7 +132,8 @@ internal fun DrawScope.drawCrystalShutter(
         val scaleFactor = com.yujian.ai.ui.home.CaptureNavigationTransition.run {
             pressedAt?.let { pressScale(android.os.SystemClock.uptimeMillis() - it) } ?: 1f
         }
-        val diam = radius * 2f * scaleFactor * YuJianCaptureButtonAssets.GlassTextureScale
+        val diam = radius * 2f * scaleFactor
+        val crystalTimeSec = R212CrystalClock.seconds()
         val drawShell: DrawScope.() -> Unit = {
             if (shutterImage != null) {
                 drawImage(
@@ -157,17 +160,14 @@ internal fun DrawScope.drawCrystalShutter(
                     alpha = idle,
                 )
             }
-            // Subtle warm glint orbiting slowly inside the crystal bevel while waiting.
-            val gx = center.x + radius * 0.62f * sin(phase * 6.2831853f * 0.5f)
-            val gy = center.y - radius * 0.66f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(V32Palette.goldBright.copy(alpha = 0.48f * idle * shine), Color.Transparent),
-                    center = Offset(gx, gy),
-                    radius = radius * 0.34f,
-                ),
-                radius = radius * 0.34f,
-                center = Offset(gx, gy),
+            // V8 R21.2: exact continuous annulus highlights (48 <= r <= 97) inside the same
+            // layer as the shell so K09 shatter apertures punch out both cleanly.
+            drawR212CrystalHighlights(
+                center = center,
+                boxDiameter = diam,
+                timeSec = crystalTimeSec,
+                alpha = idle,
+                shine = shine,
             )
             if (water != null) {
                 drawWaterSunFleck(

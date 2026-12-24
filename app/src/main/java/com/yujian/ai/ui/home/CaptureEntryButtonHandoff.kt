@@ -78,7 +78,8 @@ fun CaptureEntryButtonHandoff() {
                 frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
                 cameraReady = true,
                 onCaptureHaptic = {},
-                clickElapsedMs = elapsedMs,
+                transitionElapsedMs = elapsedMs,
+                shadowStyle = com.yujian.ai.ui.designsystem.components.R212CrystalShadowStyle.TRANSITION,
             )
         }
     }

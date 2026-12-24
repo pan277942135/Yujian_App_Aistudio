@@ -53,8 +53,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.yujian.ai.catches.CatchLocalOverlayStore
 import com.yujian.ai.ui.designsystem.color.YuJianColors
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
+import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
 import com.yujian.ai.ui.designsystem.radius.YuJianRadius
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -90,7 +95,9 @@ fun FishMemoryCaptureScreen(
     var isRecording by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
+    var photoPressElapsedMs by remember { mutableStateOf<Long?>(null) }
     val activeRecording by rememberUpdatedState(recording)
+    val scope = rememberCoroutineScope()
     val cameraController = remember(context) {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
@@ -196,62 +203,87 @@ fun FishMemoryCaptureScreen(
                         }
                     }
                     Text("拍摄内容会保留在这条鱼获里", color = Color.White.copy(alpha = 0.86f))
-                    Box(
-                        Modifier.size(76.dp).clip(CircleShape)
-                            .background(if (isRecording) Color(0xFFE4564B) else YuJianColors.MistWhite)
-                            .clickable(enabled = cameraReady) {
-                            error = null
-                            if (mode == FishMemoryCaptureMode.PHOTO) {
-                                val photo = store.newCaptureFile(recordId, FishMemoryCaptureMode.PHOTO.mimeType)
-                                cameraController.takePicture(
-                                    androidx.camera.core.ImageCapture.OutputFileOptions.Builder(photo).build(),
-                                    executor,
-                                    object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(results: androidx.camera.core.ImageCapture.OutputFileResults) {
-                                            onCaptured(photo, FishMemoryCaptureMode.PHOTO.mimeType)
-                                        }
+                    if (mode == FishMemoryCaptureMode.PHOTO) {
+                        YuJianCaptureButton(
+                            onClick = {
+                                if (photoPressElapsedMs != null) return@YuJianCaptureButton
+                                error = null
+                                scope.launch {
+                                    val pressedAt = android.os.SystemClock.uptimeMillis()
+                                    photoPressElapsedMs = 0L
+                                    try {
+                                        val photo = store.newCaptureFile(recordId, FishMemoryCaptureMode.PHOTO.mimeType)
+                                        cameraController.takePicture(
+                                            androidx.camera.core.ImageCapture.OutputFileOptions.Builder(photo).build(),
+                                            executor,
+                                            object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
+                                                override fun onImageSaved(results: androidx.camera.core.ImageCapture.OutputFileResults) {
+                                                    onCaptured(photo, FishMemoryCaptureMode.PHOTO.mimeType)
+                                                }
 
-                                        override fun onError(exception: androidx.camera.core.ImageCaptureException) {
-                                            photo.delete()
-                                            error = "照片没有保存成功，请重试"
+                                                override fun onError(exception: androidx.camera.core.ImageCaptureException) {
+                                                    photo.delete()
+                                                    error = "照片没有保存成功，请重试"
+                                                }
+                                            },
+                                        )
+                                        while (android.os.SystemClock.uptimeMillis() - pressedAt < 240L) {
+                                            photoPressElapsedMs = android.os.SystemClock.uptimeMillis() - pressedAt
+                                            withFrameNanos { }
                                         }
-                                    },
-                                )
-                            } else if (isRecording) {
-                                recording?.stop()
-                            } else {
-                                val video = store.newCaptureFile(recordId, FishMemoryCaptureMode.VIDEO.mimeType)
-                                runCatching {
-                                    recording = cameraController.startRecording(
-                                        FileOutputOptions.Builder(video).build(),
-                                        AudioConfig.create(audioGranted),
-                                        executor,
-                                    ) { event ->
-                                        when (event) {
-                                            is VideoRecordEvent.Start -> isRecording = true
-                                            is VideoRecordEvent.Finalize -> {
-                                                isRecording = false
-                                                recording = null
-                                                if (event.hasError()) {
-                                                    video.delete()
-                                                    error = "视频没有保存成功，请重试"
-                                                } else {
-                                                    onCaptured(video, FishMemoryCaptureMode.VIDEO.mimeType)
+                                    } finally {
+                                        photoPressElapsedMs = null
+                                    }
+                                }
+                            },
+                            enabled = cameraReady && photoPressElapsedMs == null,
+                            contentDescription = "拍照",
+                            motionEnabled = true,
+                            visualSize = 76.dp,
+                            touchTargetSize = 76.dp,
+                            frozenVisual = true,
+                            frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
+                            clickElapsedMs = photoPressElapsedMs,
+                            cameraReady = cameraReady,
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(76.dp).clip(CircleShape)
+                                .background(if (isRecording) Color(0xFFE4564B) else YuJianColors.MistWhite)
+                                .clickable(enabled = cameraReady) {
+                                    error = null
+                                    if (isRecording) {
+                                        recording?.stop()
+                                    } else {
+                                        val video = store.newCaptureFile(recordId, FishMemoryCaptureMode.VIDEO.mimeType)
+                                        runCatching {
+                                            recording = cameraController.startRecording(
+                                                FileOutputOptions.Builder(video).build(),
+                                                AudioConfig.create(audioGranted),
+                                                executor,
+                                            ) { event ->
+                                                when (event) {
+                                                    is VideoRecordEvent.Start -> isRecording = true
+                                                    is VideoRecordEvent.Finalize -> {
+                                                        isRecording = false
+                                                        recording = null
+                                                        if (event.hasError()) {
+                                                            video.delete()
+                                                            error = "视频没有保存成功，请重试"
+                                                        } else {
+                                                            onCaptured(video, FishMemoryCaptureMode.VIDEO.mimeType)
+                                                        }
+                                                    }
                                                 }
                                             }
+                                        }.onFailure {
+                                            video.delete()
+                                            error = "视频暂时无法开始录制"
                                         }
                                     }
-                                }.onFailure {
-                                    video.delete()
-                                    error = "视频暂时无法开始录制"
-                                }
-                            }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (mode == FishMemoryCaptureMode.PHOTO) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = "拍照", tint = Color(0xFF12324B), modifier = Modifier.size(32.dp))
-                        } else {
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Box(Modifier.size(if (isRecording) 28.dp else 32.dp).clip(CircleShape).background(Color(0xFFE4564B)))
                         }
                     }

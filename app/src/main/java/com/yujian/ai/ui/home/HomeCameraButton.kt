@@ -64,6 +64,11 @@ internal fun HomeCameraButton(
      * as the sphere diameter.
      */
     opticalRatio: Float = 1f,
+    fromEmptyHome: Boolean = false,
+    shadowStyle: com.yujian.ai.ui.designsystem.components.R212CrystalShadowStyle =
+        com.yujian.ai.ui.designsystem.components.R212CrystalShadowStyle.NONE,
+    contentDescription: String = "开始识鱼",
+    externalTrigger: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val activationJob = remember { arrayOfNulls<Job>(1) }
@@ -94,7 +99,7 @@ internal fun HomeCameraButton(
     fun activate() {
         if (CaptureNavigationTransition.active.value) return
         CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
-        CaptureNavigationTransition.begin()
+        CaptureNavigationTransition.begin(emptyHome = fromEmptyHome)
         prewarmProvider()
         activationJob[0] = scope.launch {
             // The shared shutter owns the full 540 ms curve. Prepare CameraX
@@ -127,6 +132,18 @@ internal fun HomeCameraButton(
     }
     val sceneTime = if (active) motionState.sceneTimeSeconds else 0f
     val sweep = cameraSweepState(sceneTime)
+    fun handlePrimaryPress() {
+        if (transitionActive || !enabled) return
+        captureClickHaptic(context, view)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            activate()
+        } else {
+            permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+    LaunchedEffect(externalTrigger) {
+        if (externalTrigger > 0) handlePrimaryPress()
+    }
     YuJianCaptureButton(
         onClick = {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -158,6 +175,8 @@ internal fun HomeCameraButton(
             .captureGeminiHomeBounds("gemini-home-camera-art"),
         frozenVisual = true,
         frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
+        contentDescription = contentDescription,
+        shadowStyle = shadowStyle,
         onCaptureHaptic = { if (!transitionActive) captureClickHaptic(context, view) },
     )
 }

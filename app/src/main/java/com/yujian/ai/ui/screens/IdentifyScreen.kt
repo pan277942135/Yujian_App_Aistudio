@@ -8,9 +8,9 @@ import com.yujian.ai.ui.recognition.v3.GalleryLight
 import com.yujian.ai.ui.recognition.v3.GalleryCrystal
 import com.yujian.ai.ui.recognition.v3.PreloadCrystal
 import androidx.compose.ui.graphics.graphicsLayer
+import com.yujian.ai.ui.designsystem.components.R212CrystalSpec
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
-import com.yujian.ai.ui.designsystem.components.CaptureButtonOptics
 
 import android.Manifest
 import android.app.Activity
@@ -886,7 +886,7 @@ internal fun IdentifyScreen(
         val homeCenter = CaptureNavigationTransition.homeCenter
         val hasHomeCenter = homeCenter.x.isFinite() && homeCenter.y.isFinite()
         val shutterDiameter = if (hasHomeCenter) CaptureNavigationTransition.homeDiameterDp.dp
-            else CaptureVisualTokens.buttonDiameter(maxWidth.value).dp
+            else R212CrystalSpec.standardBoxDiameter(maxWidth.value, maxHeight.value).dp
         val cameraDensity = LocalDensity.current
         val viewportWidth = with(cameraDensity) { maxWidth.toPx() }
         val viewportHeight = with(cameraDensity) { maxHeight.toPx() }
@@ -955,39 +955,6 @@ internal fun IdentifyScreen(
             frozenPreview?.let { frozen ->
                 Image(frozen.asImageBitmap(), "拍摄定格", contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(cameraAreaHeight))
-            }
-            if (captureTarget.x.isFinite()) {
-                val density = context.resources.displayMetrics.density
-                val shutterSize = shutterDiameter.value * density
-                val opticsSizePx = shutterSize + 76f * density
-                Box(
-                    Modifier.offset {
-                        IntOffset(
-                            (captureTarget.x - captureRootOrigin.x - opticsSizePx / 2f).roundToInt(),
-                            (captureTarget.y - captureRootOrigin.y - opticsSizePx / 2f).roundToInt(),
-                        )
-                    }.size(shutterDiameter + 76.dp).zIndex(11f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painterResource(YuJianCaptureButtonAssets.HOME_IDLE),
-                        contentDescription = null,
-                        modifier = Modifier.size(shutterDiameter).graphicsLayer {
-                            scaleX = YuJianCaptureButtonAssets.GlassTextureScale *
-                                CaptureNavigationTransition.pressScale(shutterClickElapsed ?: 240L)
-                            scaleY = scaleX
-                        },
-                    )
-                    shutterClickElapsed?.let { elapsed ->
-                        CaptureButtonOptics(
-                            visualSize = shutterDiameter * YuJianCaptureButtonAssets.GlassTextureScale,
-                            progress = CaptureVisualTokens.clickRippleProgress(elapsed),
-                            click = true,
-                            cameraReady = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
             }
         }
 
@@ -1153,9 +1120,9 @@ internal fun IdentifyScreen(
             }
         }
 
-        // V24-01 §3: Keep the shared crystal shutter mounted at the exact optical center & diameter
-        // across gallery selection and photo handoff (never hides, shrinks, or swaps buttons).
-        if (captureState != RecognitionCameraCaptureState.CAPTURING || handoffImage != null) {
+        // V24-01 §3 / V8 G1: Keep the single shared crystal shutter mounted at the exact optical
+        // center & diameter across live camera, capture freeze, gallery selection, and photo handoff.
+        if (true) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

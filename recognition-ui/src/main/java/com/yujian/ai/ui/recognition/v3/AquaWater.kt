@@ -11,8 +11,12 @@ object AquaWater {
     private val raised = floatArrayOf(0f,.24f,.28f,.33f,.37f,.40f,.42f,.46f,.565f,.655f)
     private data class Plates(val base: Bitmap, val up: Bitmap, val calm: Bitmap)
     @Volatile private var plates: Plates? = null
+    @Volatile private var lakePlate: Bitmap? = null
     fun register(base: Bitmap, up: Bitmap, calm: Bitmap) {
         plates = Plates(base,up,calm)
+    }
+    fun registerLake(lake: Bitmap) {
+        lakePlate = lake
     }
     internal fun row(i: Int,p: Float) = home[i] + (raised[i]-home[i])*p
     private fun base(x: Float) = .760f + .075f*sin(PI.toFloat()*x) - .055f*x
@@ -101,6 +105,43 @@ object AquaWater {
         c.restoreToCount(save)
         c.drawBitmap(tex.calm,null,RectF(0f,y,w,h),pen)
         if (phase>0f && phase<1f) wave(c,tex,w,h,phase,0f)
+        return true
+    }
+
+    /**
+     * V8 G3: Empty-home <-> camera 540ms transition using the dawn lake plate as the
+     * wave material source while Aqua Glass camera water settles behind it.
+     */
+    fun cameraLake(scope: DrawScope, phase: Float, lakeAlpha: Float): Boolean {
+        val tex = plates
+        val lake = lakePlate ?: return if (tex != null) camera(scope, phase) else false
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0 || h <= 0) return false
+        val c = scope.drawContext.canvas.nativeCanvas
+        val pen = paint()
+        if (tex != null) {
+            val y = 720f * h / 935f
+            c.drawBitmap(tex.base, null, RectF(0f, 0f, w, h), pen)
+            val save = c.save()
+            c.scale(1f, -1f, 0f, y)
+            c.drawBitmap(tex.calm, Rect(0, 0, tex.calm.width, 116), RectF(0f, y, w, y + 58 * h / 935), pen)
+            c.restoreToCount(save)
+            c.drawBitmap(tex.calm, null, RectF(0f, y, w, h), pen)
+        }
+        val clampedLakeAlpha = lakeAlpha.coerceIn(0f, 1f)
+        if (clampedLakeAlpha > 0.004f) {
+            val scale = max(w / lake.width, h / lake.height)
+            val ox = (w - lake.width * scale) / 2f
+            val oy = (h - lake.height * scale) / 2f
+            pen.alpha = (255 * clampedLakeAlpha).roundToInt().coerceIn(0, 255)
+            c.drawBitmap(lake, null, RectF(ox, oy, ox + lake.width * scale, oy + lake.height * scale), pen)
+            pen.alpha = 255
+        }
+        if (phase > 0f && phase < 1f) {
+            val lakeWavePlates = Plates(base = lake, up = lake, calm = lake)
+            wave(c, lakeWavePlates, w, h, phase, 0f)
+        }
         return true
     }
 

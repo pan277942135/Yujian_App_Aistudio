@@ -131,6 +131,7 @@ class SavedPhotoFlight(
     val source: PhotoEndpoint,
     val bitmap: Bitmap,
     val announce: Boolean,
+    val isFirstCatch: Boolean = false,
 ) {
     internal var changes: StatChange? = null
     private val receipt = ArrivalReceipt(key)

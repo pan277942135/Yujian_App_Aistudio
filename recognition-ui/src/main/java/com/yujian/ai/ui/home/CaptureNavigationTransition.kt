@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import com.yujian.ai.ui.designsystem.components.R212CrystalClock
+import com.yujian.ai.ui.designsystem.components.R212CrystalSpec
 import java.util.UUID
 
 /** Shared, monotonic Home → Camera hero handoff clock. */
@@ -18,32 +20,36 @@ object CaptureNavigationTransition {
     private var reverseFrom = 0L
     var pressedAt: Long? = null
 
-    fun ease(ms: Long, from: Long, to: Long): Float {
-        val u = ((ms - from).toFloat() / (to - from)).coerceIn(0f, 1f)
-        return u * u * (3f - 2f * u)
-    }
-    fun pressScale(ms: Long) = 1f + .06f * ease(ms, 0, 90) * (1f - ease(ms, 90, 240))
-    fun homeAlpha() = if (active.value) 1f - ease(position.value, 120, 300) else 1f
-    fun cameraAlpha() = if (active.value) ease(position.value, 175, 380) else 1f
+    /** True when the current camera transition originated from the R21.2 dawn empty home. */
+    val fromEmptyHome = mutableStateOf(false)
+
+    fun ease(ms: Long, from: Long, to: Long): Float =
+        R212CrystalSpec.ease(ms.toFloat(), from.toFloat(), to.toFloat())
+
+    fun pressScale(ms: Long): Float = R212CrystalSpec.cameraPressScale(ms.toFloat())
+    fun homeAlpha(): Float = if (active.value) R212CrystalSpec.homeContentAlpha(position.value.toFloat()) else 1f
+    fun cameraAlpha(): Float = if (active.value) R212CrystalSpec.cameraContentAlpha(position.value.toFloat()) else 1f
+    fun lakeAlpha(): Float = if (active.value && fromEmptyHome.value) R212CrystalSpec.lakePlateAlpha(position.value.toFloat()) else 0f
 
     var homeCenter: Offset = Offset.Unspecified
-    var homeDiameterDp: Float = CaptureVisualTokens.ButtonDiameterDp
+    var homeDiameterDp: Float = R212CrystalSpec.DESIGN_BOX_DIAMETER
     var sessionId: String = ""
         private set
     val active = mutableStateOf(false)
     val entering = mutableStateOf(false)
     val cameraCenter = mutableStateOf(Offset.Unspecified)
-    val cameraDiameterDp = mutableStateOf(CaptureVisualTokens.ButtonDiameterDp)
+    val cameraDiameterDp = mutableStateOf(R212CrystalSpec.DESIGN_BOX_DIAMETER)
     var startedAtMs: Long = 0L
         private set
 
     internal fun currentUptimeMillis(): Long = SystemClock.uptimeMillis()
 
     /** Monotonic scene time shared by the shutter and its optical layers. */
-    fun continuousSceneTimeMs(): Long = currentUptimeMillis()
+    fun continuousSceneTimeMs(): Long = R212CrystalClock.elapsedMillis(currentUptimeMillis())
 
-    fun begin() {
+    fun begin(emptyHome: Boolean = false) {
         if (active.value) return
+        fromEmptyHome.value = emptyHome
         reversing = false
         pressedAt = null
         position.value = 0L
@@ -52,27 +58,28 @@ object CaptureNavigationTransition {
         sessionId = UUID.randomUUID().toString()
         startedAtMs = currentUptimeMillis()
         active.value = homeCenter.x.isFinite() && homeCenter.y.isFinite()
-        log("HOME_ACTIVATING")
+        log("HOME_ACTIVATING", "from_empty=$emptyHome")
     }
 
     fun elapsedMs(): Long {
         val dt = (currentUptimeMillis() - startedAtMs).coerceAtLeast(0L)
-        return if (reversing) (reverseFrom - dt).coerceAtLeast(0L) else dt
+        return if (reversing) (reverseFrom - dt).coerceAtLeast(0L) else dt.coerceAtMost(HeroTotalTransitionMs)
     }
 
     fun reverse() {
         if (reversing && active.value) return
-        reverseFrom = if (active.value) elapsedMs().coerceAtMost(HeroTotalTransitionMs) else HeroTotalTransitionMs
+        reverseFrom = if (active.value) elapsedMs().coerceIn(0L, HeroTotalTransitionMs) else HeroTotalTransitionMs
         position.value = reverseFrom
         reversing = true
         entering.value = true
         startedAtMs = currentUptimeMillis()
         sessionId = UUID.randomUUID().toString()
         active.value = homeCenter.x.isFinite() && homeCenter.y.isFinite()
+        log("HOME_RETURNING", "reverse_from=$reverseFrom from_empty=${fromEmptyHome.value}")
     }
 
     fun transitionScale(elapsed: Long = elapsedMs()): Float =
-        1f + (HeroPeakScale - 1f) * ease(elapsed, 0, HeroExpandMs) * (1f - ease(elapsed, 380, HeroTotalTransitionMs))
+        R212CrystalSpec.transitionScale(elapsed.toFloat())
 
     fun log(state: String, fields: String = "") {
         Log.d(
@@ -86,10 +93,12 @@ object CaptureNavigationTransition {
         if (active.value) log("CAMERA_ENTERED")
         active.value = false
         entering.value = false
+        reversing = false
     }
 
     fun resetAnchor() {
         homeCenter = Offset.Unspecified
-        homeDiameterDp = CaptureVisualTokens.ButtonDiameterDp
+        homeDiameterDp = R212CrystalSpec.DESIGN_BOX_DIAMETER
+        fromEmptyHome.value = false
     }
 }

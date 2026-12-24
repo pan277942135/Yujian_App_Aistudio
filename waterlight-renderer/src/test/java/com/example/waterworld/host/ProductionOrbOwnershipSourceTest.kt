@@ -66,7 +66,7 @@ class ProductionOrbOwnershipSourceTest {
     fun captureArtworkRemainsOwnedByTheBusinessCaptureControl() {
         val button = source("recognition-ui/src/main/java/com/yujian/ai/ui/designsystem/components/YuJianCaptureButton.kt")
         val home = source("app/src/main/java/com/yujian/ai/ui/home/HomeCameraButton.kt")
-        assertTrue(button.contains("val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1"))
+        assertTrue(button.contains("val HOME_IDLE: Int get() = R.drawable.r212_crystal"))
         assertTrue(home.contains("frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE"))
         assertFalse(button.contains("AIOrbCore"))
     }

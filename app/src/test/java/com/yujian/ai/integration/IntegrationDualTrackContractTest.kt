@@ -93,7 +93,7 @@ class IntegrationDualTrackContractTest {
         assertTrue("Fish Scan owns the production reveal", entry.contains("FishScanRevealScene("))
         assertFalse("no legacy scene fallback", entry.contains("RecognitionProcessingScene("))
         assertFalse("the capture artwork is owned by the capture button", captureButton.contains("AIOrbCore"))
-        assertTrue(captureButton.contains("val HOME_IDLE: Int get() = R.drawable.ai_orb_camera_activated_v1"))
+        assertTrue(captureButton.contains("val HOME_IDLE: Int get() = R.drawable.r212_crystal"))
         val assets = java.io.File(
             "src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassAssets.kt",
         ).readText()

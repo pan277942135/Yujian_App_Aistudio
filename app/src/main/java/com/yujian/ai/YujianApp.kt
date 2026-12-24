@@ -945,6 +945,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var pendingSavedRecordId by remember { mutableStateOf<String?>(null) }
     var flight by remember { mutableStateOf<SavedPhotoFlight?>(null) }
     var collectionNotice by remember { mutableStateOf<String?>(null) }
+    var collectionNoticeIsFirst by remember { mutableStateOf(false) }
     val flightOwner = session?.userId?.let { "auth:$it" } ?: "guest:$guestId"
     var guestRegistrationPromptVisible by remember { mutableStateOf(false) }
     var guestMigrationPending by remember { mutableStateOf(false) }
@@ -1033,6 +1034,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     LaunchedEffect(currentRoute, collectionNotice) {
         if (collectionNotice != null && currentRoute == "home") kotlinx.coroutines.delay(1350)
         collectionNotice = null
+        collectionNoticeIsFirst = false
     }
 
     fun startCapture(
@@ -1042,6 +1044,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     ) {
         navigatingFromResult = false
         if (!returnToHome) CaptureNavigationTransition.resetAnchor()
+        if (openGallery) CaptureNavigationTransition.fromEmptyHome.value = false
         clearRecognitionSession(preserveSession)
         if (recognitionSessionId == null) recognitionSessionId = UUID.randomUUID().toString()
         nav.navigate(if (openGallery) "identify?openGallery=true" else "identify") {
@@ -1714,7 +1717,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
             if (handedOff && key.home && flight === trip) {
                 catchDetailTransition.focusSaved(key.record)
-                if (trip.announce) collectionNotice = key.token
+                if (trip.announce) {
+                    collectionNotice = key.token
+                    collectionNoticeIsFirst = trip.isFirstCatch
+                }
                 if (!isReduceMotion) catchDetailTransition.landing = Landing(key,trip.stamp,trip.changes)
             } else if (!handedOff) Log.w("YujianR4Event","PHOTO_HANDOFF_CANCELLED token="+key.token)
         } else {
@@ -1852,8 +1858,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     // The Home state is derived only from fish records. Login,
                     // loading, and server statistics never select Empty/Normal.
                     val resolvedHomeState = resolveHomeState(catchesState.catches, catchesState.resolved)
-                    val showEmpty = resolvedHomeState == HomeState.EMPTY ||
-                        (resolvedHomeState == null && validHomeRecords(catchesState.catches).isEmpty())
+                    val showEmpty = resolvedHomeState == HomeState.EMPTY
                     HomeScreen(
                         nickname = active?.nickname.orEmpty(),
                         statistics = catchesState.statistics,
@@ -1865,7 +1870,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         isLoggedIn = active != null,
                         avatarUrl = active?.avatarUrl,
                         showEmptyState = showEmpty,
-                        isResolving = resolvedHomeState == null && catchesState.catches.isNotEmpty(),
+                        isResolving = resolvedHomeState == null,
                         onIdentify = { enterCapture() },
                         onAlbumClick = { enterCapture(openGallery = true) },
                         onLoginClick = { nav.navigate("auth/login") { launchSingleTop = true } },
@@ -2837,6 +2842,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }.getOrNull()
                                             val changes = StatChange.verified(statsBefore,statsAfter,createdRecord.confirmedSpecies != null)
                                             if (changes == null) Log.i("YujianR4Event","STATS_SNAPSHOT_UNAVAILABLE_OR_CONCURRENT")
+                                            val wasEmptyBeforeSave = validHomeRecords(catchesState.catches).isEmpty() &&
+                                                (statsBefore == null || statsBefore.totalCatches == 0)
+                                            val isFirstCatchSave = wasEmptyBeforeSave && validHomeRecords(updatedCatches).size == 1
                                             val updatedStats = statsAfter ?: catchesState.statistics
                                             if (!stillCurrent()) return@launch
                                             catchesState = CatchArchiveState(
@@ -2846,6 +2854,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 ownerKey = active?.userId ?: "guest:$guestId",
                                                 loading = false,
                                             )
+                                            CaptureNavigationTransition.fromEmptyHome.value = false
                                             // The saved record is already in the resolved archive.
                                             // An immediate reload can replace the visible Home snapshot.
                                             if (active != null) {
@@ -2895,7 +2904,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 SavedPhotoFlight(SaveDestinationKey(UUID.randomUUID().toString(),saveOwnerScope,createdRecord.id,createdRecord.imageUrl,home,
                                                     saveAttemptId,draft.clientRecordId),
                                                     PhotoEndpoint.fit(it,selected.bitmap.width.toFloat()/selected.bitmap.height,it.width*24/364,crop),
-                                                    selected.bitmap,true).also {
+                                                    selected.bitmap,
+                                                    announce = home,
+                                                    isFirstCatch = isFirstCatchSave).also {
                                                         it.mark("PHOTO_COMMIT_CONFIRMED",committedAt)
                                                         if (home) it.changes = changes
                                                     }
@@ -3158,8 +3169,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             CatchSharedPhotoOverlay(controller = catchDetailTransition)
             if (activeFlight != null) SavedPhotoOverlay(activeFlight, frozenLayer)
             if (collectionNotice != null && currentRoute == "home") {
-                androidx.compose.material3.Text("已收藏这条鱼获",color=Color.White,
-                    modifier=Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                androidx.compose.material3.Text(
+                    if (collectionNoticeIsFirst) "已收藏第一条鱼获" else "已收藏这条鱼获",
+                    color = Color.White,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                         .padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) {
                             val anchor = CaptureNavigationTransition.homeCenter
                             if (anchor.isSpecified && anchor.y.isFinite()) {

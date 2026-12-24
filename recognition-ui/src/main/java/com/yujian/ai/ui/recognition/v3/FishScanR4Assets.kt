@@ -454,7 +454,7 @@ half4 main(float2 xy) {
 }
 
 /**
- * Loads the EXACT shared crystal shutter artwork (`HOME_IDLE` = `ai_orb_camera_activated_v1`) once
+ * Loads the EXACT shared crystal shutter artwork (`HOME_IDLE` = `r212_crystal`, 240x240 RGBA) once
  * and extracts 264/160/96 non-transparent pixels split 10% icon / 25% core / 65% bevel ring.
  */
 internal object SharedShutterAsset {
@@ -513,8 +513,8 @@ internal object SharedShutterAsset {
         val h = bmp.height
         val cx = w * 0.5f
         val cy = h * 0.5f
-        // Particle origins use the same texture-to-glass transform as the live shell.
-        val maxR = min(w, h) * .5f / YuJianCaptureButtonAssets.GlassTextureScale
+        // Particle origins use the same visible disc radius as r212_crystal (238/240 of 240px = 119px).
+        val maxR = min(w, h) * 0.5f * YuJianCaptureButtonAssets.VisibleDiameterRatio
         val iconPool = ArrayList<Triple<Float, Float, Int>>()
         val corePool = ArrayList<Triple<Float, Float, Int>>()
         val ringPool = ArrayList<Triple<Float, Float, Int>>()

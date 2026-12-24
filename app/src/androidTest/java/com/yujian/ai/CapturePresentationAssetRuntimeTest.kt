@@ -11,11 +11,15 @@ import com.yujian.ai.recognition.ui.R as RecognitionUiR
 /** Runs against the exact installed APK, so a valid filename cannot mask corrupt bytes. */
 class CapturePresentationAssetRuntimeTest {
     @Test fun homeIdleAndHandoffBindTheGlassWaterRing() {
-        assertEquals(RecognitionUiR.drawable.ai_orb_camera_activated_v1, YuJianCaptureButtonAssets.HOME_IDLE)
+        assertEquals(RecognitionUiR.drawable.r212_crystal, YuJianCaptureButtonAssets.HOME_IDLE)
         assertNotEquals(RecognitionUiR.drawable.capture_button_main_v1, YuJianCaptureButtonAssets.HOME_IDLE)
+        assertEquals(1f, YuJianCaptureButtonAssets.GlassTextureScale, 0.0001f)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val bitmap = BitmapFactory.decodeResource(context.resources, YuJianCaptureButtonAssets.HOME_IDLE)
+        val options = BitmapFactory.Options().apply { inScaled = false }
+        val bitmap = BitmapFactory.decodeResource(context.resources, YuJianCaptureButtonAssets.HOME_IDLE, options)
         requireNotNull(bitmap)
+        assertEquals(240, bitmap.width)
+        assertEquals(240, bitmap.height)
         assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)))
         var left = bitmap.width
         var right = -1
@@ -23,17 +27,21 @@ class CapturePresentationAssetRuntimeTest {
         var bottom = -1
         val row = IntArray(bitmap.width)
         for (y in 0 until bitmap.height) {
-            bitmap.getPixels(row,0,row.size,0,y,row.size,1)
+            bitmap.getPixels(row, 0, row.size, 0, y, row.size, 1)
             for (x in row.indices) if (Color.alpha(row[x]) > 128) {
-                left = minOf(left,x)
-                right = maxOf(right,x)
-                top = minOf(top,y)
-                bottom = maxOf(bottom,y)
+                left = minOf(left, x)
+                right = maxOf(right, x)
+                top = minOf(top, y)
+                bottom = maxOf(bottom, y)
             }
         }
+        assertEquals(1, left)
+        assertEquals(238, right)
+        assertEquals(1, top)
+        assertEquals(238, bottom)
         val scale = YuJianCaptureButtonAssets.GlassTextureScale
-        assertEquals(238f/240, scale*(right-left+1)/bitmap.width, .02f)
-        assertEquals(238f/240, scale*(bottom-top+1)/bitmap.height, .02f)
+        assertEquals(238f / 240f, scale * (right - left + 1) / bitmap.width, 0.001f)
+        assertEquals(238f / 240f, scale * (bottom - top + 1) / bitmap.height, 0.001f)
         bitmap.recycle()
     }
 
