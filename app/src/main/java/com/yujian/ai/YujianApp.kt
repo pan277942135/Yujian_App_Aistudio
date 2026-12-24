@@ -987,6 +987,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         sessionManager.clear()
         session = null
         catchesState = CatchArchiveState()
+        collectionNotice = null
+        collectionNoticeIsFirst = false
+        CaptureNavigationTransition.fromEmptyHome.value = false
         nav.navigate("home") {
             popUpTo("home") { inclusive = false }
             launchSingleTop = true
@@ -2842,7 +2845,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }.getOrNull()
                                             val changes = StatChange.verified(statsBefore,statsAfter,createdRecord.confirmedSpecies != null)
                                             if (changes == null) Log.i("YujianR4Event","STATS_SNAPSHOT_UNAVAILABLE_OR_CONCURRENT")
-                                            val wasEmptyBeforeSave = validHomeRecords(catchesState.catches).isEmpty() &&
+                                            val expectedArchiveOwner = active?.userId ?: "guest:$guestId"
+                                            val wasEmptyBeforeSave = catchesState.resolved &&
+                                                !catchesState.loading &&
+                                                catchesState.ownerKey == expectedArchiveOwner &&
+                                                validHomeRecords(catchesState.catches).isEmpty() &&
                                                 (statsBefore == null || statsBefore.totalCatches == 0)
                                             val isFirstCatchSave = wasEmptyBeforeSave && validHomeRecords(updatedCatches).size == 1
                                             val updatedStats = statsAfter ?: catchesState.statistics
