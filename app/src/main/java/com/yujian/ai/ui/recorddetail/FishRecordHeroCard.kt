@@ -62,7 +62,10 @@ import androidx.compose.ui.graphics.drawscope.inset
 import com.yujian.ai.ui.recognition.v3.AquaWater
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
+import com.yujian.ai.ui.recognition.v3.HeroSubjectProtection
 import com.yujian.ai.ui.recognition.v3.InkSpeciesTitle
+import com.yujian.ai.ui.recognition.v3.heroBottomEdgeBlend
 import com.yujian.ai.ui.recognition.v3.SharedShutterAnchor
 import com.yujian.ai.ui.recognition.v3.WaterFace
 import com.yujian.ai.ui.recognition.v3.WaterFrame
@@ -148,6 +151,9 @@ fun FishRecordHeroCard(
     protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
         com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
     enableForegroundWaterMembrane: Boolean = false,
+    viewportWidthPx: Float = 0f,
+    viewportHeightPx: Float = 0f,
+    exifOrientation: Int = androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
     onOpenOriginal: (() -> Unit)? = null,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
@@ -166,11 +172,61 @@ fun FishRecordHeroCard(
         cutoutBitmap != null &&
         cleanRealmBitmap != null
 
+    var remoteDecodedDims by remember(record.id, imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
     val silhouette = remember(verification?.pathBytes) {
         verification?.pathBytes?.let { FishContourMaskBuilder.buildPath(it,1f,1f,0f,0f) }
     }
     val sourceBounds = remember(silhouette) {
         silhouette?.let { path -> android.graphics.RectF().also { path.computeBounds(it,true) } }
+    }
+    fun resolveDetailFusionInputs(
+        heroWidthPx: Float,
+        heroHeightPx: Float,
+        imageDrawRectHeroPx: Rect?,
+    ): Pair<HeroEdgeBlendBand, HeroSubjectProtection> {
+        val effectiveSubject = protectedSubject.takeIf { it.isTrusted }
+            ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec)
+        val protection = HeroSubjectProtection.resolve(
+            heroWidthPx = heroWidthPx,
+            heroHeightPx = heroHeightPx,
+            imageDrawRectHeroPx = imageDrawRectHeroPx,
+            master = master,
+            pathBytes = verification?.pathBytes,
+            protectedSubject = effectiveSubject,
+            exifOrientation = exifOrientation,
+        )
+        val band = HeroEdgeBlendBand.resolve(
+            heroWidthPx = heroWidthPx,
+            heroHeightPx = heroHeightPx,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            hasTrustedProtection = protection.hasTrustedProtection,
+        )
+        return band to protection
+    }
+    fun resolveRemoteHeroImageRect(heroWidthPx: Float, heroHeightPx: Float): Rect? {
+        val matching = displayPlan?.takeIf {
+            abs(it.heroRect.width - heroWidthPx) < 1.5f &&
+                abs(it.heroRect.height - heroHeightPx) < 1.5f
+        }
+        if (matching != null) return matching.imageDrawRect
+        val dims = remoteDecodedDims ?: verifiedRec?.let {
+            if (it.uprightWidthPx > 0 && it.uprightHeightPx > 0) it.uprightWidthPx to it.uprightHeightPx else null
+        } ?: return null
+        return com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.solve(
+            com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest(
+                photoIdentity = record.id,
+                uprightWidthPx = dims.first,
+                uprightHeightPx = dims.second,
+                exifOrientation = exifOrientation,
+                stage = com.yujian.ai.ui.recognition.v3.PhotoDisplayStage.DETAIL_A,
+                availableWidthPx = heroWidthPx,
+                maxAvailableHeightPx = heroHeightPx,
+                minHeroHeightPx = heroHeightPx,
+                protectedSubject = protectedSubject.takeIf { it.isTrusted }
+                    ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
+            ),
+        ).imageDrawRect
     }
     fun origin(w: Float, h: Float): Rect? {
         val activeDisplay = displayPlan?.takeIf {
@@ -425,23 +481,19 @@ fun FishRecordHeroCard(
                                         master?.spec,
                                     )
                                 }
-                                val resolvedSubjectBottom = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
-                                    .mapSubjectBottomToHeroNorm(
-                                        subject = protectedSubject.takeIf { it.isTrusted }
-                                            ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
-                                        plan = activeDisplay,
-                                    )
-                                val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                                val (blendBand, protection) = resolveDetailFusionInputs(
+                                    heroWidthPx = size.width,
                                     heroHeightPx = size.height,
-                                    subjectBottomNorm = resolvedSubjectBottom,
+                                    imageDrawRectHeroPx = targetPose.image,
                                 )
                                 var painted = false
-                                if (pose.localT <= 2f && !showBside) {
-                                    com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.drawWithBottomFade(
+                                if (!enableForegroundWaterMembrane && pose.localT <= 2f && !showBside) {
+                                    HeroEdgeBlendBand.drawWithBottomFade(
                                         canvas = drawContext.canvas.nativeCanvas,
                                         width = size.width,
                                         height = size.height,
                                         band = blendBand,
+                                        protection = protection,
                                     ) {
                                         painted = drawSharedSource(original, targetPose)
                                     }
@@ -453,7 +505,17 @@ fun FishRecordHeroCard(
                         } else RemoteImage(
                             url = imageUrl,
                             authToken = accessToken,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .heroBottomEdgeBlend(
+                                    enabled = !enableForegroundWaterMembrane && pose.localT <= 2f && !showBside,
+                                ) { w, h ->
+                                    resolveDetailFusionInputs(
+                                        heroWidthPx = w,
+                                        heroHeightPx = h,
+                                        imageDrawRectHeroPx = resolveRemoteHeroImageRect(w, h),
+                                    )
+                                },
                             contentDescription = "${metadata.speciesName} 鱼获照片",
                             contentScale = ContentScale.Crop,
                             smartFishPhoto = false,
@@ -465,6 +527,7 @@ fun FishRecordHeroCard(
                                         photoIdentity = record.id,
                                         uprightWidthPx = imgW,
                                         uprightHeightPx = imgH,
+                                        exifOrientation = exifOrientation,
                                         stage = com.yujian.ai.ui.recognition.v3.PhotoDisplayStage.DETAIL_A,
                                         availableWidthPx = w,
                                         maxAvailableHeightPx = h,
@@ -474,7 +537,10 @@ fun FishRecordHeroCard(
                                     ),
                                 )
                             },
-                            onIntrinsicSize = onIntrinsicSize,
+                            onIntrinsicSize = { iw, ih ->
+                                if (iw > 0 && ih > 0) remoteDecodedDims = iw to ih
+                                onIntrinsicSize?.invoke(iw, ih)
+                            },
                             onLoadResult = { loaded ->
                                 aPhotoLoaded = loaded
                             },
@@ -631,23 +697,19 @@ fun FishRecordHeroCard(
                                     master?.spec,
                                 )
                             }
-                            val resolvedSubjectBottom = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
-                                .mapSubjectBottomToHeroNorm(
-                                    subject = protectedSubject.takeIf { it.isTrusted }
-                                        ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
-                                    plan = activeDisplay,
-                                )
-                            val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                            val (blendBand, protection) = resolveDetailFusionInputs(
+                                heroWidthPx = size.width,
                                 heroHeightPx = size.height,
-                                subjectBottomNorm = resolvedSubjectBottom,
+                                imageDrawRectHeroPx = targetPose.image,
                             )
                             var painted = false
-                            if (!heroFlipRunning && !showBside) {
-                                com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.drawWithBottomFade(
+                            if (!enableForegroundWaterMembrane && !heroFlipRunning && !showBside) {
+                                HeroEdgeBlendBand.drawWithBottomFade(
                                     canvas = drawContext.canvas.nativeCanvas,
                                     width = size.width,
                                     height = size.height,
                                     band = blendBand,
+                                    protection = protection,
                                 ) {
                                     painted = drawSharedSource(original, targetPose)
                                 }
@@ -659,7 +721,17 @@ fun FishRecordHeroCard(
                     } else RemoteImage(
                         url = displayedUrl,
                         authToken = accessToken,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .heroBottomEdgeBlend(
+                                enabled = !enableForegroundWaterMembrane && !renderSimpleBside && !heroFlipRunning && !showBside,
+                            ) { w, h ->
+                                resolveDetailFusionInputs(
+                                    heroWidthPx = w,
+                                    heroHeightPx = h,
+                                    imageDrawRectHeroPx = resolveRemoteHeroImageRect(w, h),
+                                )
+                            },
                         contentDescription = if (renderSimpleBside) {
                             "${metadata.speciesName} 鱼获记忆"
                         } else {
@@ -682,6 +754,7 @@ fun FishRecordHeroCard(
                                         photoIdentity = record.id,
                                         uprightWidthPx = imgW,
                                         uprightHeightPx = imgH,
+                                        exifOrientation = exifOrientation,
                                         stage = com.yujian.ai.ui.recognition.v3.PhotoDisplayStage.DETAIL_A,
                                         availableWidthPx = w,
                                         maxAvailableHeightPx = h,
@@ -693,7 +766,12 @@ fun FishRecordHeroCard(
                             }
                         } else null,
                         reloadToken = if (renderSimpleBside) bsideReloadToken else 0,
-                        onIntrinsicSize = if (!renderSimpleBside) onIntrinsicSize else null,
+                        onIntrinsicSize = if (!renderSimpleBside) {
+                            { iw, ih ->
+                                if (iw > 0 && ih > 0) remoteDecodedDims = iw to ih
+                                onIntrinsicSize?.invoke(iw, ih)
+                            }
+                        } else null,
                         onLoadResult = { loaded ->
                             if (renderSimpleBside) {
                                 onBsideLoadResult(loaded)

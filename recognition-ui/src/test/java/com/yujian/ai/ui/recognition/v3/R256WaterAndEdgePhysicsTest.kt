@@ -147,22 +147,49 @@ class R256WaterAndEdgePhysicsTest {
 
     @Test
     fun rc01_heroBottomEdgeBlendProtectsFishSubjectNearEdge() {
-        // High fish subject (ends at 0.58): default bottom feather (0.86..1.0) applies.
-        val highFish = HeroEdgeBlendBand.resolve(heroHeightPx = 600f, subjectBottomNorm = 0.58f)
-        assertFalse(highFish.subjectClamped)
-        assertEquals(1f, highFish.alphaAt(0.58f), 0.001f)
-        assertEquals(1f, highFish.alphaAt(highFish.fadeStartNorm), 0.001f)
-        assertEquals(0f, highFish.alphaAt(1f), 0.001f)
+        val band = HeroEdgeBlendBand.resolve(
+            heroWidthPx = 420f,
+            heroHeightPx = 600f,
+            viewportWidthPx = 420f,
+            viewportHeightPx = 935f,
+            hasTrustedProtection = true,
+        )
+        assertFalse("R25.7 must never compress global horizontal band", band.subjectClamped)
+        assertEquals(0.14f * 935f, band.bandSpanPx, 0.5f)
+        assertEquals(1f, band.alphaAt(0.58f), 0.001f)
+        assertEquals(1f, band.alphaAt(band.fadeStartNorm), 0.001f)
+        assertEquals(0f, band.alphaAt(1f), 0.001f)
 
-        // Low fish tail/fins (ends at 0.93): blend start is pushed below tail + safety pad.
-        val lowFish = HeroEdgeBlendBand.resolve(heroHeightPx = 600f, subjectBottomNorm = 0.93f)
-        assertTrue("Subject touching lower area must clamp blend band", lowFish.subjectClamped)
-        assertTrue("fadeStartNorm (${lowFish.fadeStartNorm}) must stay strictly below tail bottom 0.93", lowFish.fadeStartNorm > 0.93f)
-        assertEquals("Fish tail pixel must remain 100% opaque", 1f, lowFish.alphaAt(0.93f), 0.001f)
-        assertEquals("Bottom edge must taper to transparent", 0f, lowFish.alphaAt(1f), 0.001f)
+        // Low fish tail touching 0.93 preserves 100% alpha via 2D local mask protection while band stays wide.
+        val heroW = 120
+        val heroH = 200
+        val photo = IntArray(heroW * heroH) { (0xFF shl 24) or (210 shl 16) or (140 shl 8) or 80 }
+        val bg = IntArray(heroW * heroH) { (0xFF shl 24) or (40 shl 16) or (150 shl 8) or 175 }
+        val localBand = HeroEdgeBlendBand.resolve(
+            heroWidthPx = heroW.toFloat(),
+            heroHeightPx = heroH.toFloat(),
+            viewportWidthPx = heroW.toFloat(),
+            viewportHeightPx = heroH * (935f / 420f),
+            hasTrustedProtection = true,
+        )
+        val segs = floatArrayOf(
+            0.40f, 0.45f, 0.45f, 0.45f, 0.55f, 0.45f, 0.60f, 0.45f,
+            0.60f, 0.45f, 0.60f, 0.70f, 0.60f, 0.85f, 0.60f, 0.93f,
+            0.60f, 0.93f, 0.55f, 0.93f, 0.45f, 0.93f, 0.40f, 0.93f,
+            0.40f, 0.93f, 0.40f, 0.85f, 0.40f, 0.70f, 0.40f, 0.45f,
+        )
+        val protection = HeroSubjectProtection.ContourMaskPath(
+            segmentsNorm = segs,
+            imageDrawRectHeroPx = androidx.compose.ui.geometry.Rect(0f, 0f, heroW.toFloat(), heroH.toFloat()),
+            safetyCollarPx = 3f,
+        )
+        val result = HeroBottomEdgeBlendKernel.compositeOverBackdrop(photo, bg, heroW, heroH, localBand, protection)
+        val tailRow = (0.91f * heroH).toInt()
+        assertEquals("Fish tail pixel must remain 100% opaque (alpha=255)", 255, result.effectiveAlpha255[tailRow * heroW + heroW / 2])
+        assertTrue("Surrounding water outside fish must fade across wide band", result.effectiveAlpha255[tailRow * heroW + 8] < 160)
 
         // Verify monotonic DST_IN mask ramp with smooth transitions.
-        val stops = lowFish.dstInMaskColors(17)
+        val stops = band.dstInMaskColors(33)
         assertEquals(255, (stops.first() ushr 24) and 0xFF)
         assertEquals(0, (stops.last() ushr 24) and 0xFF)
         for (i in 1 until stops.size) {

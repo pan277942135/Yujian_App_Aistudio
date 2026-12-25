@@ -52,6 +52,11 @@ fun ResultHeroABFace(
     waterFrame: WaterFrame? = null,
     displayPlan: PhotoDisplayPlan? = null,
     enableForegroundWaterMembrane: Boolean = false,
+    viewportWidthPx: Float = 0f,
+    viewportHeightPx: Float = 0f,
+    protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
+        com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
+    trustedContour: com.yujian.ai.ai.subject.FishSubjectContourGeometry? = null,
     onTapOriginal: (() -> Unit)? = null,
     onBounds: (Rect) -> Unit,
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
@@ -115,31 +120,42 @@ fun ResultHeroABFace(
         val tNorm = state.turn.value.coerceIn(0f, 1f)
         val master = handoff?.master
         val candidatePlan = inheritedPlan ?: handoff?.displayPlan
-        val fallbackSubject = handoff?.protectedSubject?.takeIf { it.isTrusted }
+        val fallbackSubject = protectedSubject.takeIf { it.isTrusted }
+            ?: handoff?.protectedSubject?.takeIf { it.isTrusted }
             ?: PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec).takeIf { it.isTrusted }
-            ?: handoff?.sharedCropRect?.let { crop ->
-                com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(
-                    normalizedEnvelope = crop,
-                    source = com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.TRUSTED_BBOX,
-                )
-            }
             ?: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry()
+        val fallbackRequest = PhotoDisplayRequest(
+            photoIdentity = handoff?.imageId ?: "result",
+            photoVersion = handoff?.version ?: 0L,
+            uprightWidthPx = photo.width,
+            uprightHeightPx = photo.height,
+            exifOrientation = handoff?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
+            stage = PhotoDisplayStage.RESULT_A,
+            availableWidthPx = w,
+            maxAvailableHeightPx = h,
+            minHeroHeightPx = h,
+            protectedSubject = fallbackSubject,
+        )
+        val sharedCropPlan = handoff?.sharedCropRect?.let { crop ->
+            val pw = photo.width.toFloat().coerceAtLeast(1f)
+            val ph = photo.height.toFloat().coerceAtLeast(1f)
+            val normCrop = Rect(
+                (crop.left / pw).coerceIn(0f, 1f),
+                (crop.top / ph).coerceIn(0f, 1f),
+                (crop.right / pw).coerceIn(0f, 1f),
+                (crop.bottom / ph).coerceIn(0f, 1f),
+            )
+            PhotoDisplayPlanner.solveCanonical(
+                request = fallbackRequest,
+                canonical = com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec(
+                    heroAspect = w / h.coerceAtLeast(1f),
+                    cropNorm = normCrop,
+                ),
+            )
+        }
         val resolvedPlan = candidatePlan?.takeIf {
             abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
-        } ?: PhotoDisplayPlanner.solve(
-            PhotoDisplayRequest(
-                photoIdentity = handoff?.imageId ?: "result",
-                photoVersion = handoff?.version ?: 0L,
-                uprightWidthPx = photo.width,
-                uprightHeightPx = photo.height,
-                exifOrientation = handoff?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
-                stage = PhotoDisplayStage.RESULT_A,
-                availableWidthPx = w,
-                maxAvailableHeightPx = h,
-                minHeroHeightPx = h,
-                protectedSubject = fallbackSubject,
-            ),
-        )
+        } ?: sharedCropPlan ?: PhotoDisplayPlanner.solve(fallbackRequest)
         state.displayPlan = resolvedPlan
         val frontPlan = master?.spec?.let { resolvedPlan.toRealmPlan(it) }
         var activePlan: RealmPlan? = null
@@ -164,11 +180,22 @@ fun ResultHeroABFace(
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
             if (activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
-                val subjectBottomNorm = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
-                    .mapSubjectBottomToHeroNorm(fallbackSubject.takeIf { it.isTrusted }, resolvedPlan)
-                val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                val protection = com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.resolve(
+                    heroWidthPx = w,
                     heroHeightPx = h,
-                    subjectBottomNorm = subjectBottomNorm,
+                    imageDrawRectHeroPx = drawRect,
+                    master = master,
+                    pathBytes = handoff?.visualSnapshot?.pathBytes,
+                    contour = trustedContour,
+                    protectedSubject = fallbackSubject,
+                    exifOrientation = handoff?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
+                )
+                val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                    heroWidthPx = w,
+                    heroHeightPx = h,
+                    viewportWidthPx = viewportWidthPx,
+                    viewportHeightPx = viewportHeightPx,
+                    hasTrustedProtection = protection.hasTrustedProtection,
                 )
                 val androidBmp = photo.asAndroidBitmap()
                 val dstRectF = android.graphics.RectF(drawRect.left, drawRect.top, drawRect.right, drawRect.bottom)
@@ -178,6 +205,7 @@ fun ResultHeroABFace(
                     width = w,
                     height = h,
                     band = blendBand,
+                    protection = protection,
                 ) { nc ->
                     nc.drawBitmap(androidBmp, null, dstRectF, paint)
                 }

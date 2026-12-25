@@ -735,6 +735,9 @@ fun FishRecordDetailScreen(
                                         enableForegroundWaterMembrane = false,
                                         displayPlan = detailDisplayPlan,
                                         protectedSubject = detailProtectedSubject,
+                                        viewportWidthPx = detailRootRect?.width ?: rootW,
+                                        viewportHeightPx = detailRootRect?.height ?: rootH,
+                                        exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
                                         onOpenOriginal = {
                                             if (!showingBside && !flipMoving && !activeTransition) {
                                                 showOriginalViewer = true

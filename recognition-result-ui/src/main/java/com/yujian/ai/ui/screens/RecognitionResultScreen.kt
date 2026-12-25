@@ -1018,6 +1018,10 @@ fun RecognitionResultScreen(
                             waterFrame = null,
                             displayPlan = resolvedHeroPlan,
                             enableForegroundWaterMembrane = false,
+                            viewportWidthPx = rootViewportRect?.width ?: 0f,
+                            viewportHeightPx = rootViewportRect?.height ?: 0f,
+                            protectedSubject = resultProtectedSubject,
+                            trustedContour = subjectResult.trustedContourGeometry,
                             onTapOriginal = {
                                 if (active) showOriginalViewer = true
                             },
