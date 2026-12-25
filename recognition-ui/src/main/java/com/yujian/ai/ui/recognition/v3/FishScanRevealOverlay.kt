@@ -203,6 +203,8 @@ internal fun FishScanRevealOverlay(
         val revealSeamAnchorT = R13.ease(260f, 340f, hMs)
         val revealDefaultSeamY = AquaWater.row(6, cardEase) * h
         val revealSettledSeamY = lerp(revealDefaultSeamY, stageCard.bottom, revealSeamAnchorT)
+        val revealStaticFade = R13.ease(260f, 440f, hMs)
+        val revealWaterAlpha = (1f - revealStaticFade).coerceIn(0f, 1f)
         val revealBackdropFrame = WaterFrame.heroSeamFrame(
             page = WaterPage.REVEAL,
             face = WaterFace.FRONT,
@@ -210,17 +212,20 @@ internal fun FishScanRevealOverlay(
             viewportHeightPx = h,
             heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
             liftProgress = cardEase,
-            opacity = 1f,
+            opacity = revealWaterAlpha,
             masterReady = wave?.master != null,
             ownerKey = "reveal_bg",
         )
         // 1. Base Aqua Glass frosted backdrop (ALWAYS underneath before K06 and after K11).
-        val bgDrawn = if (hMs >= 260f && cardEase > 0.5f && _waterPlatesToken >= 0) {
-            AquaWater.drawAnchored(this, revealBackdropFrame)
-        } else {
-            AquaWater.draw(this, cardEase)
+        //    R25.4: smoothly hand off to the exact static Result Aqua Glass surface across 260..440ms.
+        drawAquaGlassBackdrop(w, h)
+        if (revealWaterAlpha > 0.004f) {
+            if (hMs >= 260f && cardEase > 0.5f && _waterPlatesToken >= 0) {
+                AquaWater.drawAnchored(this, revealBackdropFrame)
+            } else {
+                AquaWater.draw(this, cardEase)
+            }
         }
-        if (!bgDrawn) drawAquaGlassBackdrop(w, h)
 
         val stageRadius = CornerRadius(0f)
         val stagePath = Path().apply {
@@ -370,33 +375,35 @@ internal fun FishScanRevealOverlay(
             )
         }
 
-        if (hMs > 0f) {
-            val fgOpacity = R13.ease(0f, 85f, hMs)
-            if (master != null && plan != null && hMs < 260f) {
-                // The foreground owns the entire page during initial K11 lift wave.
-                AquaWater.foreground(this, cardEase, master, plan, h, fgOpacity)
-            } else {
-                val fgFrame = WaterFrame.heroSeamFrame(
-                    page = WaterPage.REVEAL,
-                    face = WaterFace.FRONT,
-                    viewportWidthPx = w,
-                    viewportHeightPx = h,
-                    heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
-                    liftProgress = cardEase.coerceAtLeast(0.01f),
-                    opacity = fgOpacity,
-                    masterReady = master != null && plan != null,
-                    ownerKey = "reveal_fg",
-                )
-                AquaWater.foregroundAnchored(
-                    scope = this,
-                    frame = fgFrame,
-                    localMinTopPx = 0f,
-                    localClipLeftPx = clipLeft,
-                    localClipRightPx = clipRight,
-                    protectSubject = if (master != null && plan != null) {
-                        { canvas -> AquaWater.protectMasterSubject(canvas, master, plan, w) }
-                    } else null,
-                )
+        if (hMs > 0f && revealWaterAlpha > 0.004f) {
+            val fgOpacity = R13.ease(0f, 85f, hMs) * revealWaterAlpha
+            if (fgOpacity > 0.004f) {
+                if (master != null && plan != null && hMs < 260f) {
+                    // The foreground owns the entire page during initial K11 lift wave.
+                    AquaWater.foreground(this, cardEase, master, plan, h, fgOpacity)
+                } else {
+                    val fgFrame = WaterFrame.heroSeamFrame(
+                        page = WaterPage.REVEAL,
+                        face = WaterFace.FRONT,
+                        viewportWidthPx = w,
+                        viewportHeightPx = h,
+                        heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
+                        liftProgress = cardEase.coerceAtLeast(0.01f),
+                        opacity = fgOpacity,
+                        masterReady = master != null && plan != null,
+                        ownerKey = "reveal_fg",
+                    )
+                    AquaWater.foregroundAnchored(
+                        scope = this,
+                        frame = fgFrame,
+                        localMinTopPx = 0f,
+                        localClipLeftPx = clipLeft,
+                        localClipRightPx = clipRight,
+                        protectSubject = if (master != null && plan != null) {
+                            { canvas -> AquaWater.protectMasterSubject(canvas, master, plan, w) }
+                        } else null,
+                    )
+                }
             }
         }
 
@@ -474,7 +481,11 @@ internal fun FishScanRevealOverlay(
         // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
         val now = tick.value
         val shutterAge = light.age(now).toFloat()
-        val shutterGain = R13.ring(sEl)
+        val waveHandoff = if (sEl < com.yujian.ai.ui.home.ShutterWaterWaveSpec.REVEAL_HANDOFF_MS) {
+            val waveSample = com.yujian.ai.ui.home.ShutterWaterWaveController.sample(now)
+            if (waveSample.state != com.yujian.ai.ui.home.ShutterWaterWaveState.IDLE) waveSample.reliefGain else 0f
+        } else 0f
+        val shutterGain = maxOf(R13.ring(sEl), waveHandoff)
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
         val useRealmForShutter = frame.sceneVisible && frame.wave >= 1f && plateBitmap != null
@@ -617,8 +628,26 @@ internal fun FishScanRevealOverlay(
 
 private fun DrawScope.drawAquaGlassBackdrop(w: Float, h: Float) {
     val plate = SharedAquaGlassPlate.current()
-    if (plate != null) SharedAquaGlassPlate.drawCover(this,plate)
-    else drawRect(Color(0xffe3fff8),size=Size(w,h))
+    if (plate != null) {
+        SharedAquaGlassPlate.drawCover(this, plate)
+    } else {
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to Color(0xFF9EE6EA),
+                0.5f to Color(0xFF6FD3DD),
+                1.0f to Color(0xFF2FA4B6),
+            ),
+            size = Size(w, h),
+        )
+    }
+    drawRect(
+        brush = Brush.verticalGradient(
+            0.0f to Color(0x16FFFFFF),
+            0.42f to Color(0x00000000),
+            1.0f to Color(0x1C11454F),
+        ),
+        size = Size(w, h),
+    )
 }
 
 /** LongScanR33 directional soft band (horizontal L->R or vertical B->T) clipped to real fish mask. */

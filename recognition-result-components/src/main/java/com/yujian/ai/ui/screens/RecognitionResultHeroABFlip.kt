@@ -45,6 +45,7 @@ fun ResultHeroABFace(
     waterPhase: () -> Float = { 0f },
     waterFrame: WaterFrame? = null,
     displayPlan: PhotoDisplayPlan? = null,
+    enableForegroundWaterMembrane: Boolean = false,
     onBounds: (Rect) -> Unit,
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
@@ -154,36 +155,38 @@ fun ResultHeroABFace(
             }
         }
 
-        // F02 & F04: Continuous foreground water membrane for ALL faces (A, turning, B, and reverse),
-        // sampling the exact shared R20.5 texture coordinates and protecting the active pose fish silhouette.
-        val phase = waterPhase()
-        val hasTrustedSubject = master != null && activePlan != null
-        val localFrame = (waterFrame ?: WaterFrame.heroSeamFrame(
-            page = WaterPage.RESULT,
-            face = activeFace,
-            viewportWidthPx = w,
-            viewportHeightPx = max(h, w * WaterTextureAnchor.DESIGN_ASPECT_H_OVER_W),
-            heroRectRootPx = Rect(0f, 0f, w, h),
-            liftProgress = 1f,
-            wavePhase = phase,
-            opacity = 1f,
-            masterReady = hasTrustedSubject,
-            ownerKey = "result_hero",
-        )).copy(
-            face = activeFace,
-            wavePhase = phase,
-            masterReady = hasTrustedSubject && _waterPlatesToken >= 0,
-        )
-        AquaWater.foregroundAnchored(
-            scope = this,
-            frame = localFrame,
-            localMinTopPx = 0f,
-            localClipLeftPx = 0f,
-            localClipRightPx = w,
-            protectSubject = if (master != null && activePlan != null) {
-                { canvas -> AquaWater.protectMasterSubject(canvas, master, activePlan, w) }
-            } else null,
-        )
+        // R25.4 P0-01: Result page uses a unified static Aqua Glass root backdrop with no
+        // independent separator water wave or foreground membrane overlay.
+        if (enableForegroundWaterMembrane) {
+            val phase = waterPhase()
+            val hasTrustedSubject = master != null && activePlan != null
+            val localFrame = (waterFrame ?: WaterFrame.heroSeamFrame(
+                page = WaterPage.RESULT,
+                face = activeFace,
+                viewportWidthPx = w,
+                viewportHeightPx = max(h, w * WaterTextureAnchor.DESIGN_ASPECT_H_OVER_W),
+                heroRectRootPx = Rect(0f, 0f, w, h),
+                liftProgress = 1f,
+                wavePhase = phase,
+                opacity = 1f,
+                masterReady = hasTrustedSubject,
+                ownerKey = "result_hero",
+            )).copy(
+                face = activeFace,
+                wavePhase = phase,
+                masterReady = hasTrustedSubject && _waterPlatesToken >= 0,
+            )
+            AquaWater.foregroundAnchored(
+                scope = this,
+                frame = localFrame,
+                localMinTopPx = 0f,
+                localClipLeftPx = 0f,
+                localClipRightPx = w,
+                protectSubject = if (master != null && activePlan != null) {
+                    { canvas -> AquaWater.protectMasterSubject(canvas, master, activePlan, w) }
+                } else null,
+            )
+        }
     }
 }
 

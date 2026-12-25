@@ -62,14 +62,16 @@ class ResultCompositionAuthorityTest {
     }
 
     @Test
-    fun recognitionPreserveIsTopAlignedFullBleedAndNeverFitCentered() {
+    fun recognitionPreserveFitsCompletePhotoInsideProtectionArea() {
         val viewport = ScanViewport(1080f, 2400f)
+        val area = viewport.protection
         for ((w, h) in listOf(4000 to 3000, 3000 to 4000, 4000 to 1000, 1080 to 3600)) {
             val plane = ScanProjection.preserve(viewport, w, h)
-            assertEquals(0f, plane.photo.left, 0.001f)
-            assertEquals(0f, plane.photo.top, 0.001f)
-            assertEquals(1080f, plane.photo.width, 0.001f)
-            assertEquals(1080f * h / w, plane.photo.height, 0.01f)
+            org.junit.Assert.assertTrue(plane.photo.left >= area.left - 0.01f)
+            org.junit.Assert.assertTrue(plane.photo.right <= area.right + 0.01f)
+            org.junit.Assert.assertTrue(plane.photo.top >= area.top - 0.01f)
+            org.junit.Assert.assertTrue(plane.photo.bottom <= plane.fadeEnd - 36f * viewport.height / 935f + 0.05f)
+            assertEquals(w.toFloat() / h.toFloat(), plane.photo.width / plane.photo.height, 0.001f)
         }
     }
 }

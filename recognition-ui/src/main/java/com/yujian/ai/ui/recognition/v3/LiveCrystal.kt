@@ -268,9 +268,14 @@ private fun CrystalLayer(timeline: CrystalTimeline, viewportWidth: Float, viewpo
         val diameter = timeline.diameter(size.minDimension)
         val bg = SharedAquaGlassPlate.current()?.asAndroidBitmap()
         val scale = bg?.let { maxOf(viewportWidth / it.width, viewportHeight / it.height) } ?: 1f
+        val waveSample = com.yujian.ai.ui.home.ShutterWaterWaveController.sample(now)
+        val waitGain = maxOf(
+            com.yujian.ai.ui.home.ShutterWaterWaveSpec.WAIT_RESIDUAL_GAIN,
+            waveSample.reliefGain,
+        )
         drawCrystalShutter(center, diameter / 2, timeline.phase(now), 0f, center,
             shutterImage = SharedShutterAsset.current(),
-            water = WaterRelief.Spec(center, diameter / 118f, timeline.age(now).toFloat(), .69f, false),
+            water = WaterRelief.Spec(center, diameter / 118f, timeline.age(now).toFloat(), waitGain, false),
             scene = bg, sceneScaleX = scale, sceneScaleY = scale,
             sceneOffsetX = center.x - cx + (viewportWidth - (bg?.width ?: 0) * scale) / 2f,
             sceneOffsetY = center.y - cy + (viewportHeight - (bg?.height ?: 0) * scale) / 2f)
@@ -288,14 +293,41 @@ class GalleryPreview internal constructor(
         if (plane.viewport != view || clock !== GalleryLight.current) return
         val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
         val src = plane.photo
-        val dst = remember(plane) { RectF(src.left,src.top,src.right,src.bottom) }
-        val window = remember(view) { RectF(0f,0f,view.width,view.height) }
+        val dst = remember(plane) { RectF(src.left, src.top, src.right, src.bottom) }
+        val window = remember(view) { RectF(0f, 0f, view.width, view.height) }
+        val fadePaint = remember(plane) {
+            if (src.bottom <= plane.fadeStart) null else Paint().apply {
+                shader = android.graphics.LinearGradient(
+                    0f,
+                    plane.fadeStart,
+                    0f,
+                    plane.fadeEnd,
+                    IntArray(33) {
+                        (255 * plane.opacity(plane.fadeStart + (plane.fadeEnd - plane.fadeStart) * it / 32))
+                            .roundToInt() shl 24
+                    },
+                    null,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            }
+        }
         val first = remember(border) { java.util.concurrent.atomic.AtomicBoolean(true) }
         Canvas(Modifier.fillMaxSize()) {
             if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
             drawIntoCanvas { canvas ->
-                // R25.2: draw only the clean upright source; no synthetic blurred border bitmap.
-                canvas.nativeCanvas.drawBitmap(border.source,null,dst,paint)
+                val nc = canvas.nativeCanvas
+                if (border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled) {
+                    nc.drawBitmap(border.edges, null, window, paint)
+                }
+                if (fadePaint == null) {
+                    nc.drawBitmap(border.source, null, dst, paint)
+                } else {
+                    val save = nc.saveLayer(dst, null)
+                    nc.drawBitmap(border.source, null, dst, paint)
+                    nc.drawRect(dst, fadePaint)
+                    nc.restoreToCount(save)
+                }
             }
             if (BuildConfig.DEBUG && first.getAndSet(false)) {
                 android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()}")

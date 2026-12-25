@@ -34,6 +34,8 @@ internal data class StatChange(val prior:StatTriple,val updated:StatTriple) {
 }
 
 internal object ArrivalMotion {
+    const val WATER_EDGE_DURATION_MS = 580L
+    const val LANDING_LOOP_DURATION_MS = 720L
     fun ease(a:Int,b:Int,t:Long):Float {
         val x = ((t-a).toFloat()/(b-a)).coerceIn(0f,1f)
         return x*x*(3-2*x)
@@ -43,23 +45,56 @@ internal object ArrivalMotion {
 }
 
 internal data class CardStamp(val page:Int, val layout:String)
-internal class Landing(val key:SaveDestinationKey, val stamp:CardStamp?, val stats:StatChange?=null) {
-    val start = SystemClock.uptimeMillis()
+internal class Landing(
+    val key:SaveDestinationKey,
+    val stamp:CardStamp?,
+    val stats:StatChange?=null,
+    createdAtMs:Long = SystemClock.uptimeMillis(),
+) {
+    val start = createdAtMs
+    var startedAtMs by mutableStateOf<Long?>(null)
+        private set
+    val started: Boolean get() = startedAtMs != null
     var elapsed by mutableLongStateOf(0)
     var cancelled by mutableStateOf(false)
+    var completed by mutableStateOf(false)
+        private set
+    fun ensureStarted(nowMs: Long = SystemClock.uptimeMillis()): Boolean {
+        if (cancelled || completed) return false
+        if (startedAtMs == null) {
+            startedAtMs = nowMs
+            elapsed = 0L
+        }
+        return true
+    }
+    fun tick(nowMs: Long = SystemClock.uptimeMillis()): Boolean {
+        if (cancelled || completed) return false
+        val origin = startedAtMs ?: return false
+        elapsed = (nowMs - origin).coerceAtLeast(0L)
+        return true
+    }
+    fun complete() {
+        completed = true
+    }
     fun matches(owner:String,id:String,version:String,home:Boolean,current:CardStamp?) =
-        !cancelled && key.owner==owner && key.record==id && key.version==version &&
+        !cancelled && !completed && key.owner==owner && key.record==id && key.version==version &&
             key.home==home && current==stamp
 }
 internal val LocalLanding = staticCompositionLocalOf<Landing?> { null }
 
 /** Draw outside the photo clip. One group alpha for the rim, the short crest and their diffuse light. */
-internal fun Modifier.waterEdge(event:Landing?, designWidth:Float): Modifier {
+internal fun Modifier.waterEdge(
+    event:Landing?,
+    designWidth:Float,
+    cornerRadiusPx:Float? = null,
+    isVisible:() -> Boolean = { true },
+): Modifier {
     if (event == null) return this
     return drawWithCache {
         val unit = size.width/designWidth
         val inset = 2*unit
-        val radius = minOf(21*unit,size.minDimension/2-inset)
+        val requestedRadius = cornerRadiusPx ?: 21*unit
+        val radius = minOf(requestedRadius,size.minDimension/2-inset).coerceAtLeast(0f)
         val path = Path().apply {
             addRoundRect(inset,inset,size.width-inset,size.height-inset,radius,radius,Path.Direction.CW)
         }
@@ -72,9 +107,11 @@ internal fun Modifier.waterEdge(event:Landing?, designWidth:Float): Modifier {
         }
         onDrawWithContent {
             drawContent()
+            if (event.cancelled || event.completed || !isVisible()) return@onDrawWithContent
+            if (!event.ensureStarted(SystemClock.uptimeMillis())) return@onDrawWithContent
             val d = event.elapsed
             val a = ArrivalMotion.light(d)
-            if (a > 0f && !event.cancelled && measure.length>0f) {
+            if (a > 0f && measure.length>0f) {
                 val canvas = drawContext.canvas.nativeCanvas
                 val pad = 6*unit
                 canvas.saveLayerAlpha(-pad,-pad,size.width+pad,size.height+pad,(255*a).roundToInt())

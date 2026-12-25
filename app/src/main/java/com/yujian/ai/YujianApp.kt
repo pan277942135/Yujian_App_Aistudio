@@ -1690,17 +1690,25 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
     val landing = catchDetailTransition.landing
-    LaunchedEffect(landing, flightOwner, currentRoute, flight) {
+    LaunchedEffect(landing, flightOwner, currentRoute, flight, isReduceMotion) {
         if (landing == null) return@LaunchedEffect
         val destination = if (landing.key.home) currentRoute=="home" else
             backStackEntry?.arguments?.getString("catchId")==landing.key.record
         if (destination && landing.key.owner == flightOwner && flight == null && !isReduceMotion) {
-            while (!landing.cancelled && landing.elapsed < 720) {
+            val waitDeadline = SystemClock.uptimeMillis() + 500L
+            while (!landing.cancelled && !landing.completed &&
+                landing.elapsed < com.yujian.ai.ui.home.aquaglass.ArrivalMotion.LANDING_LOOP_DURATION_MS) {
                 androidx.compose.runtime.withFrameNanos {
-                    landing.elapsed = SystemClock.uptimeMillis()-landing.start
+                    val now = SystemClock.uptimeMillis()
+                    if (!landing.tick(now) && now >= waitDeadline) {
+                        landing.cancelled = true
+                    }
                 }
             }
+        } else if (isReduceMotion) {
+            landing.cancelled = true
         }
+        landing.complete()
         if (catchDetailTransition.landing === landing) catchDetailTransition.landing = null
     }
     LaunchedEffect(currentRoute,flight,flightOwner) {

@@ -240,25 +240,9 @@ fun FishRecordDetailScreen(
                 )
             },
     ) {
-        if (maps != null && capability != null) {
-            AquaGlassBackdrop(
-                maps = maps,
-                capability = capability,
-                motionState = motionState,
-                modifier = Modifier.fillMaxSize().testTag("detail-aqua-backdrop"),
-                transition = transitionController,
-                detail = true,
-                waterFrame = detailWaterFrame,
-            )
-        } else if (AquaWater.isPlatesReady() && detailWaterFrame != null && platesVersion >= 0) {
-            androidx.compose.foundation.Canvas(
-                modifier = Modifier.fillMaxSize().testTag("detail-aqua-backdrop"),
-            ) {
-                AquaWater.drawAnchored(this, detailWaterFrame)
-            }
-        } else {
-            BgContentSurface()
-        }
+        // R25.4 P0-01: Detail shares the exact same fixed static Aqua Glass root backdrop as
+        // Result (outside LazyColumn scroll and IME), with no dynamic lifted water membrane.
+        BgContentSurface(modifier = Modifier.testTag("detail-aqua-backdrop"))
 
         when (uiState) {
             FishRecordDetailUiState.Loading -> DetailStateFrame(onRequestBack ?: onBack) {
@@ -729,7 +713,8 @@ fun FishRecordDetailScreen(
                                                 }
                                             }
                                         },
-                                        waterFrame = detailWaterFrame,
+                                        waterFrame = null,
+                                        enableForegroundWaterMembrane = false,
                                         displayPlan = detailDisplayPlan,
                                         protectedSubject = detailProtectedSubject,
                                     )

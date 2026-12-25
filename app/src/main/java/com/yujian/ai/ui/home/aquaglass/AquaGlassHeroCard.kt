@@ -369,6 +369,15 @@ internal fun AquaGlassHeroCard(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .waterEdge(
+                event = flash,
+                designWidth = 270f,
+                cornerRadiusPx = cornerPx,
+                isVisible = {
+                    centered && !suppressPhoto && !inFlight &&
+                        (finalPhotoReceipt.get() != null || (renderPlan == null && photoReady))
+                },
+            )
             .testTag(if (sideProgress > 0.5f) "aqua-home-side-card" else "aqua-home-hero-card")
             .semantics { contentDescription = cardDescription }
             .then(cardClickModifier),

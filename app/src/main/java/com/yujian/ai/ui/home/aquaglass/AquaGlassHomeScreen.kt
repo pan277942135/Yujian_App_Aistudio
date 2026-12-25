@@ -1155,6 +1155,49 @@ internal fun AquaGlassBackdrop(
     val cleanPlate = remember(maps) { maps.cleanPlate?.asImageBitmap() }
     Canvas(modifier = modifier) {
         val viewport = size
+        if (detail) {
+            // R25.4 P0-01: Detail background is always a single complete static Aqua Glass plate
+            // with zero lifted water wave, zero dynamic membrane, and zero animated bubbles.
+            val staticPlate = com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate.current() ?: cleanPlate
+            if (staticPlate != null) {
+                val targetAspect = staticPlate.width.toFloat() / staticPlate.height.coerceAtLeast(1).toFloat()
+                val vpAspect = viewport.width / viewport.height.coerceAtLeast(1f)
+                val (srcW, srcH) = if (vpAspect > targetAspect) {
+                    staticPlate.width to (staticPlate.width / vpAspect).toInt().coerceIn(1, staticPlate.height)
+                } else {
+                    (staticPlate.height * vpAspect).toInt().coerceIn(1, staticPlate.width) to staticPlate.height
+                }
+                val srcX = ((staticPlate.width - srcW) / 2).coerceAtLeast(0)
+                val srcY = ((staticPlate.height - srcH) / 2).coerceAtLeast(0)
+                drawImage(
+                    image = staticPlate,
+                    srcOffset = androidx.compose.ui.unit.IntOffset(srcX, srcY),
+                    srcSize = androidx.compose.ui.unit.IntSize(srcW, srcH),
+                    dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                    dstSize = androidx.compose.ui.unit.IntSize(
+                        viewport.width.toInt().coerceAtLeast(1),
+                        viewport.height.toInt().coerceAtLeast(1),
+                    ),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                )
+            } else {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color(0xFF9EE6EA),
+                        0.5f to Color(0xFF6FD3DD),
+                        1.0f to Color(0xFF2FA4B6),
+                    ),
+                )
+            }
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color(0x16FFFFFF),
+                    0.42f to Color(0x00000000),
+                    1.0f to Color(0x1C11454F),
+                ),
+            )
+            return@Canvas
+        }
         val time = if (motionState.running && !motionState.reduceMotion) motionState.sceneTimeSeconds else 0f
         var backgroundBound = false
         val backgroundShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1215,40 +1258,11 @@ internal fun AquaGlassBackdrop(
         val lift = when {
             flight != null && flight.departing -> if (flight.key.home) 1f - SaveMotion.position(flight.progress.value) else 1f
             transition?.isOverlayVisible == true -> CatchDetailTransitionTimings.photoMove(transition.progress)
-            detail -> 1f
             else -> 0f
         }
         val phase = if (landing != null && !landing.cancelled && !motionState.reduceMotion)
             (1f - landing.elapsed / 540f).coerceIn(0f, 1f) else 0f
-        val anchoredDrawn = if (_waterPlatesToken >= 0 && detail && waterFrame != null && waterFrame.isValid) {
-            if (transition?.isOverlayVisible != true) {
-                com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(
-                    this,
-                    waterFrame.copy(wavePhase = if (phase > 0f && phase < 1f) phase else waterFrame.wavePhase),
-                )
-            } else if (lift > 0.45f) {
-                val blendT = ((lift - 0.45f) / 0.55f).coerceIn(0f, 1f)
-                val refH = com.yujian.ai.ui.recognition.v3.WaterTextureAnchor.referenceHeightPx(
-                    viewport.width,
-                    viewport.height,
-                )
-                val baseSeam = com.yujian.ai.ui.recognition.v3.WaterTextureAnchor.RAISED_SEAM_ROW * refH
-                val blendedSeam = baseSeam + (waterFrame.seamYPx - baseSeam) * blendT
-                com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(
-                    this,
-                    waterFrame.copy(
-                        seamYPx = blendedSeam,
-                        liftProgress = lift,
-                        wavePhase = if (phase > 0f && phase < 1f) phase else waterFrame.wavePhase,
-                    ),
-                )
-            } else {
-                false
-            }
-        } else {
-            false
-        }
-        if (!anchoredDrawn && (lift > 0f || (phase > 0f && phase < 1f))) {
+        if (lift > 0f || (phase > 0f && phase < 1f)) {
             com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, lift, phase)
         }
         val sceneScale = aquaGlassSceneScale(viewport.width)

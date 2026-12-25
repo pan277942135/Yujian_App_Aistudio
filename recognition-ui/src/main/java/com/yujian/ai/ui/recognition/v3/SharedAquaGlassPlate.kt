@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
 /**
@@ -12,16 +15,19 @@ import kotlin.math.roundToInt
  *
  * Registered once by the app layer from `R.drawable.kf00_agv6_clean_plate` (never duplicated into
  * `recognition-ui` resources) so camera (`IdentifyScreen`), recognition (`FishScanRevealOverlay`),
- * and Result (`BgContentSurface`) share the exact same luminous Aqua Glass V6 surface as non-empty
- * Home. Empty Home and the live camera preview surface remain untouched.
+ * and Result/Detail (`BgContentSurface`) share the exact same luminous Aqua Glass V6 surface as
+ * non-empty Home. Empty Home and the live camera preview surface remain untouched.
  */
 object SharedAquaGlassPlate {
     @Volatile
     private var plate: ImageBitmap? = null
+    private val _plateFlow = MutableStateFlow<ImageBitmap?>(null)
+    val plateFlow: StateFlow<ImageBitmap?> = _plateFlow.asStateFlow()
 
     fun register(bitmap: ImageBitmap?) {
         if (bitmap != null) {
             plate = bitmap
+            _plateFlow.value = bitmap
         }
     }
 
@@ -29,6 +35,7 @@ object SharedAquaGlassPlate {
 
     fun clearForTest() {
         plate = null
+        _plateFlow.value = null
     }
 
     /** Exact aspect-preserving center-cover crop matching Home `AquaGlassBackdrop`. */

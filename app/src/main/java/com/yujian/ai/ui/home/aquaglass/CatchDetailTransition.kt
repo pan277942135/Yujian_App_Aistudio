@@ -616,7 +616,6 @@ fun CatchSharedPhotoOverlay(
         session.sourceCornerPx
     }
 
-    val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
     val aspect = bitmap.width.toFloat() / bitmap.height
     val src = session.sourcePose?.let {
         it.copy(
@@ -625,16 +624,12 @@ fun CatchSharedPhotoOverlay(
             membraneAlpha = 0f,
         )
     } ?: PhotoEndpoint.fit(homeRect, aspect, homeCorner).copy(bottom = 0f, membraneAlpha = 0f)
-    val dst = session.targetPose?.takeIf { it.box == target }
-        ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx) }
+    val dst = session.targetPose?.takeIf { it.box == target }?.copy(membraneAlpha = 0f)
+        ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx).copy(membraneAlpha = 0f) }
     Canvas(modifier.fillMaxSize()) {
-        val _waterPlatesToken = platesVersion
         val q = CatchDetailTransitionTimings.photoMove(controller.progress)
         val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else src.toward(dst, q)
         if (drawSharedSource(bitmap, pose)) {
-            if (_waterPlatesToken >= 0 && pose.membraneAlpha > 0.004f) {
-                drawFlightWaterMembrane(pose, liftProgress = q, ownerKey = "flight_${session.token.take(8)}")
-            }
             controller.overlayDrawn(session.token, phase)
         }
     }

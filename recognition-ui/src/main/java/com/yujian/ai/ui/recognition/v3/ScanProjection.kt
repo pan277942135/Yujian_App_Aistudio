@@ -75,18 +75,23 @@ class ScanProjection private constructor(
     companion object {
         internal fun preserve(viewport: ScanViewport, width: Int, height: Int): PhotoPlane {
             require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
-            // R25.2: recognition always shows the clean upright photo top-aligned and full-bleed
-            // horizontally. Never FIT-shrink or vertically center it (that exposed synthetic blur).
-            // Short landscapes simply end above the existing Aqua field; tall photos bleed down
-            // under the existing fade/water seam without stretching or distorting.
+            // R25.4: restore 01046ee EXIF-upright full-photo safe-fit framing inside the
+            // protected viewport area. Preserves 100% of the real photo without forced cropping;
+            // surrounding space is filled by subject-aware AmbientPhotoExtension.
             val sy = viewport.height / 935f
             val area = viewport.protection
             val end = minOf(724 * sy, area.bottom)
+            val base = (end - 36 * sy).coerceAtLeast(sy)
             val start = (end - 84 * sy).coerceAtLeast(0f)
-            val scale = viewport.width / width
-            val w = viewport.width
+            val top = area.top.coerceIn(0f, base * .9f)
+            val availW = area.width.coerceAtLeast(1f)
+            val availH = (base - top).coerceAtLeast(1f)
+            val scale = minOf(availW / width, availH / height)
+            val w = width * scale
             val h = height * scale
-            val photo = Rect(0f, 0f, w, h)
+            val left = area.left + (availW - w) / 2f
+            val photoTop = top + (availH - h) / 2f
+            val photo = Rect(left, photoTop, left + w, photoTop + h)
             val from = when {
                 photo.bottom <= start -> start
                 photo.bottom >= end -> maxOf(start, end - 84 * sy)

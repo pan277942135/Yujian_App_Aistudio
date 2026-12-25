@@ -99,7 +99,7 @@ internal fun HomeCameraButton(
     fun activate() {
         if (CaptureNavigationTransition.active.value) return
         CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
-        CaptureNavigationTransition.begin(emptyHome = fromEmptyHome)
+        CaptureNavigationTransition.begin(emptyHome = fromEmptyHome, reduceMotion = motionState.reduceMotion)
         prewarmProvider()
         activationJob[0] = scope.launch {
             // The shared shutter owns the full 540 ms curve. Prepare CameraX
@@ -115,7 +115,7 @@ internal fun HomeCameraButton(
     }
     BackHandler(enabled = transitionActive && !CaptureNavigationTransition.entering.value) {
         activationJob[0]?.cancel()
-        CaptureNavigationTransition.reverse()
+        CaptureNavigationTransition.reverse(reduceMotion = motionState.reduceMotion)
     }
     val active = emptyHomeMotionActive(
         running = motionState.running,

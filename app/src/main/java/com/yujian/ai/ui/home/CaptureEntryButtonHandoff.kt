@@ -40,6 +40,7 @@ fun CaptureEntryButtonHandoff() {
             withFrameNanos {
                 elapsedMs = CaptureNavigationTransition.elapsedMs()
                 CaptureNavigationTransition.position.value = elapsedMs
+                ShutterWaterWaveController.tick()
                 if (if (CaptureNavigationTransition.reversing) elapsedMs == 0L
                     else elapsedMs >= CaptureNavigationTransition.HeroTotalTransitionMs) {
                     CaptureNavigationTransition.finish()

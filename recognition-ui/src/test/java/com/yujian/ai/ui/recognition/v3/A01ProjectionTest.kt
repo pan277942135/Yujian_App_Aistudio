@@ -82,7 +82,7 @@ class A01ProjectionTest {
             val proof = ScanProtection(key,screen,Rect(.01f,.45f,.99f,.69f),-14f)
             for (known in listOf(true,false)) {
                 val stage = ScanProjection.create(key,screen,941,1672,if (known) proof else null)
-                val unknownPhoto = Rect(0f,0f,420f,420f*1672/941)
+                val unknownPhoto = Rect(16.397f,0f,403.603f,688f)
                 val expected = if (known)
                     Record(Rect(0f,-14f,420f,-14f+746.27f),Rect(6.116f,341.533f,414.621f,486.047f),
                         Offset(208.167f,401.616f),1.02121f)
@@ -92,13 +92,14 @@ class A01ProjectionTest {
                 val measured = measure(stage.photo,points.map { stage.map(it) })
                 assertTrue(measured.toString(),measured.matches(expected))
                 if (!known) {
-                    assertEquals(0f,stage.photo.left,.001f)
-                    assertEquals(0f,stage.photo.top,.001f)
-                    assertEquals(420f,stage.photo.width,.001f)
+                    assertEquals(16.397f,stage.photo.left,.01f)
+                    assertEquals(0f,stage.photo.top,.01f)
+                    assertEquals(387.206f,stage.photo.width,.02f)
+                    assertEquals(688f,stage.photo.height,.01f)
                 }
                 assertFalse(old.matches(expected))
                 assertFalse(measured.copy(peak=1f).matches(expected))
-                assertEquals(640f,stage.fadeStart,.001f)
+                assertEquals(if (known) 640f else 688f,stage.fadeStart,.01f)
             }
         }
     }

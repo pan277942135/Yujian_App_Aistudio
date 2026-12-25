@@ -6,10 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion
 import com.yujian.ai.ui.home.CaptureNavigationTransition
+import com.yujian.ai.ui.home.ShutterWaterWaveController
+import com.yujian.ai.ui.home.ShutterWaterWaveState
 import com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader
 import com.yujian.ai.ui.recognition.v3.AquaWater
 import com.yujian.ai.ui.recognition.v3.SharedAquaGlassPlate
@@ -30,16 +34,35 @@ internal fun CaptureFrostedBackground(
 ) {
     val app = LocalContext.current.applicationContext
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
+    val reduceMotion = rememberYuJianReduceMotion()
+    val waveState = ShutterWaterWaveController.state.value
+    val navActive = CaptureNavigationTransition.active.value
     LaunchedEffect(app, platesVersion) {
         if (!AquaWater.isPlatesReady()) {
             WaterPlatesPreloader.preload(app, source = "camera_backdrop")
+        }
+    }
+    LaunchedEffect(waveState, navActive, reduceMotion) {
+        if (reduceMotion) {
+            if (waveState != ShutterWaterWaveState.IDLE) ShutterWaterWaveController.reset()
+            return@LaunchedEffect
+        }
+        if (waveState != ShutterWaterWaveState.IDLE && !navActive) {
+            while (ShutterWaterWaveController.state.value != ShutterWaterWaveState.IDLE &&
+                !CaptureNavigationTransition.active.value
+            ) {
+                withFrameNanos {
+                    ShutterWaterWaveController.tick()
+                }
+            }
         }
     }
     Canvas(modifier.fillMaxSize()) {
         // Read readiness version to guarantee redraw immediately after IO registration completes.
         val versionToken = platesVersion
         val camera = CaptureNavigationTransition
-        val phase = if (camera.active.value) camera.position.value / 540f else 0f
+        val wave = if (reduceMotion) null else ShutterWaterWaveController.sample()
+        val phase = wave?.phase ?: 0f
         if (camera.active.value && camera.fromEmptyHome.value) {
             if (AquaWater.cameraLake(this, phase, camera.lakeAlpha(), seamYPx)) return@Canvas
         }

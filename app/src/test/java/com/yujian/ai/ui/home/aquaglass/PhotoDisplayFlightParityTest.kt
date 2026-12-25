@@ -115,9 +115,9 @@ class PhotoDisplayFlightParityTest {
         val toDetail = PhotoEndpoint.fromPlan(detailBox, radius = 60f, plan = detailPlan)
 
         assertEquals(0f, fromHome.membraneAlpha, 0f)
-        assertEquals(1f, toDetail.membraneAlpha, 0f)
+        assertEquals(0f, toDetail.membraneAlpha, 0f)
         val mid = fromHome.toward(toDetail, 0.5f)
-        assertEquals(0.5f, mid.membraneAlpha, 0.001f)
+        assertEquals(0f, mid.membraneAlpha, 0.001f)
         assertEquals(1600f / 1200f, mid.image.width / mid.image.height, 0.002f)
     }
 }

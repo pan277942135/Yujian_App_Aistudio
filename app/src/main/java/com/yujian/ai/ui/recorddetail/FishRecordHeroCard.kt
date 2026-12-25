@@ -146,6 +146,7 @@ fun FishRecordHeroCard(
     displayPlan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan? = null,
     protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
         com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
+    enableForegroundWaterMembrane: Boolean = false,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -646,7 +647,9 @@ fun FishRecordHeroCard(
                 }
             }
 
-            if (!suppressPhoto) {
+            // R25.4 P0-01: Detail Hero uses the unified static root backdrop without an independent
+            // dynamic water membrane over the photo/content seam.
+            if (!suppressPhoto && enableForegroundWaterMembrane) {
                 Canvas(Modifier.fillMaxSize().testTag("detail_water_foreground")) {
                     val _waterPlatesToken = platesVersion
                     val w = size.width

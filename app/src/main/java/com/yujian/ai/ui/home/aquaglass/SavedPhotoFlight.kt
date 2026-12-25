@@ -43,7 +43,7 @@ data class PhotoEndpoint(
             box: Rect,
             radius: Float,
             plan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan,
-            membraneAlpha: Float = 1f,
+            membraneAlpha: Float = 0f,
         ): PhotoEndpoint {
             val sx = box.width / plan.heroRect.width.coerceAtLeast(1f)
             val sy = box.height / plan.heroRect.height.coerceAtLeast(1f)
@@ -311,24 +311,19 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 
 @Composable
 fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
-    val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
     Canvas(Modifier.fillMaxSize()) {
-        val _waterPlatesToken = platesVersion
         if (!flight.departing) return@Canvas
         val p = flight.progress.value
         val box = flight.source.box
         val alpha = SaveMotion.opacity(p)
         if (alpha > 0f) {
-            // Expose the shared water backdrop around the moving rounded photo.
+            // Expose the shared static backdrop around the moving rounded photo.
             layer.alpha = alpha
             clipRect(box.left, box.top, box.right, box.bottom, ClipOp.Difference) { drawLayer(layer) }
         }
         val q = SaveMotion.position(p)
         val pose = flight.source.toward(flight.target ?: flight.source, q)
         if (drawSharedSource(flight.bitmap, pose)) {
-            if (_waterPlatesToken >= 0) {
-                drawFlightWaterMembrane(pose, liftProgress = 1f, ownerKey = "save_${flight.key.token.take(8)}")
-            }
             if (flight.target != null) {
                 flight.paintedOverlay(q)
             }

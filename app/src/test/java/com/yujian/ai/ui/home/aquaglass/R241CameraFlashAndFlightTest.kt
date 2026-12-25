@@ -152,14 +152,16 @@ class R241CameraFlashAndFlightTest {
         assertTrue(identify.contains("WaterDiagnostics.logFlashFeedback"))
 
         val heroCard = File(root, "app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordHeroCard.kt").readText()
-        assertTrue(heroCard.contains("AquaWater.foregroundAnchored"))
+        assertTrue(heroCard.contains("enableForegroundWaterMembrane: Boolean = false"))
+        assertTrue(heroCard.contains("if (!suppressPhoto && enableForegroundWaterMembrane)"))
         assertFalse("Must remove hardcoded 810/366 inset fallback", heroCard.contains("h - w * 810 / 366"))
 
         val resultFlip = File(
             root,
             "recognition-result-components/src/main/java/com/yujian/ai/ui/screens/RecognitionResultHeroABFlip.kt",
         ).readText()
-        assertTrue(resultFlip.contains("AquaWater.foregroundAnchored"))
+        assertTrue(resultFlip.contains("enableForegroundWaterMembrane: Boolean = false"))
+        assertTrue(resultFlip.contains("if (enableForegroundWaterMembrane)"))
         assertTrue(resultFlip.contains("WaterFace.TURNING"))
         assertTrue(resultFlip.contains("WaterFace.BACK"))
 

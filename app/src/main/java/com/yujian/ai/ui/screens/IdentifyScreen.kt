@@ -231,6 +231,7 @@ internal fun IdentifyScreen(
     var maxZoomRatio by remember { mutableStateOf(1f) }
     var zoomDialExpanded by remember { mutableStateOf(false) }
     var shutterClickElapsed by remember { mutableStateOf<Long?>(null) }
+    val reduceMotion = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
     var headerBottomPx by remember { mutableStateOf(0f) }
     var exiting by remember(captureResetToken) { mutableStateOf(false) }
     val captureHandoffActive = CaptureNavigationTransition.active.value && !autoOpenGallery
@@ -509,12 +510,20 @@ internal fun IdentifyScreen(
         earlyPhoto = null
         if (uri == null) {
             GalleryLight.abandon()
+            com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
             galleryBusy = false
             return@rememberLauncherForActivityResult
         }
+        val galleryAt = android.os.SystemClock.uptimeMillis()
+        com.yujian.ai.ui.home.ShutterWaterWaveController.trigger(
+            source = com.yujian.ai.ui.home.ShutterWaterWaveOrigin.GALLERY_PICK,
+            nowMs = galleryAt,
+            reduceMotion = reduceMotion,
+        )
+        com.yujian.ai.ui.home.ShutterWaterWaveController.setWaiting(true)
         GalleryLight.returned(lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
         if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d(
-            "YJImport", "stage=callback at=${android.os.SystemClock.uptimeMillis()}",
+            "YJImport", "stage=callback at=$galleryAt",
         )
         galleryBusy = true
         scope.launch {
@@ -540,6 +549,7 @@ internal fun IdentifyScreen(
                 onImageReady(selected)
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
+                com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
                 error = GalleryImageFailureHint
             }
             earlyPhoto = null
@@ -560,6 +570,7 @@ internal fun IdentifyScreen(
             }
                 .onFailure {
                     galleryBusy = false
+                    com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
                     error = GalleryUnavailableHint
                 }
         }
@@ -848,6 +859,7 @@ internal fun IdentifyScreen(
                                 "output_file_exists=$outputFileExists output_file_bytes=$outputFileBytes " +
                                 "temporary_file_cleanup=$cleanupSucceeded",
                         )
+                        com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
                         error = CameraCaptureFailureHint
                     }
                 },
@@ -874,6 +886,7 @@ internal fun IdentifyScreen(
                     "camera_rebind_requested=${!cameraReadyForRetry} " +
                     "temporary_file_cleanup=$cleanupSucceeded",
             )
+            com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
             error = CameraStartFailureHint
         }
     }
@@ -886,6 +899,7 @@ internal fun IdentifyScreen(
         earlyPhoto = null
         galleryBusy = false
         error = null
+        com.yujian.ai.ui.home.ShutterWaterWaveController.setWaiting(false)
     }
 
     LaunchedEffect(autoOpenGallery, captureResetToken, currentEntry) {
@@ -1259,6 +1273,11 @@ internal fun IdentifyScreen(
                             val pressedAt = android.os.SystemClock.uptimeMillis()
                             try {
                                 CaptureNavigationTransition.pressedAt = pressedAt
+                                com.yujian.ai.ui.home.ShutterWaterWaveController.trigger(
+                                    source = com.yujian.ai.ui.home.ShutterWaterWaveOrigin.CAMERA_SHUTTER,
+                                    nowMs = pressedAt,
+                                    reduceMotion = reduceMotion,
+                                )
                                 shutterClickElapsed = 0L
                                 capture()
                                 while (android.os.SystemClock.uptimeMillis() - pressedAt < 240L) {

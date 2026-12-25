@@ -932,15 +932,8 @@ fun RecognitionResultScreen(
                     ownerKey = "result",
                 )
             }
-            Canvas(Modifier.fillMaxSize()) {
-                val _waterPlatesToken = platesVersion
-                if (resultWaterFrame != null && _waterPlatesToken >= 0 &&
-                    com.yujian.ai.ui.recognition.v3.AquaWater.drawAnchored(this, resultWaterFrame)
-                ) return@Canvas
-                if (com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, 1f, arrival.value)) return@Canvas
-                SharedAquaGlassPlate.current()?.let { SharedAquaGlassPlate.drawCover(this, it) }
-                    ?: drawRect(androidx.compose.ui.graphics.Color(0xFFE3FFF8))
-            }
+            // R25.4 P0-01: Unified static Aqua Glass root backdrop fixed outside scroll and IME.
+            BgContentSurface()
             val committed = resultSnapshot.committedPayload
             Box(Modifier.fillMaxSize().drawWithContent {
                 drawContent()
@@ -1010,9 +1003,10 @@ fun RecognitionResultScreen(
                             handoff = owned,
                             state = face,
                             modifier = modifier,
-                            waterPhase = { arrival.value },
-                            waterFrame = resultWaterFrame?.forHeroLocalOverlay(),
+                            waterPhase = { 0f },
+                            waterFrame = null,
                             displayPlan = resolvedHeroPlan,
+                            enableForegroundWaterMembrane = false,
                             onBounds = { rect ->
                                 val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
                                     com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)

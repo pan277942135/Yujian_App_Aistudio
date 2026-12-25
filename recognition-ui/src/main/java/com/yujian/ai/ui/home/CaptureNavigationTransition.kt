@@ -47,7 +47,7 @@ object CaptureNavigationTransition {
     /** Monotonic scene time shared by the shutter and its optical layers. */
     fun continuousSceneTimeMs(): Long = R212CrystalClock.elapsedMillis(currentUptimeMillis())
 
-    fun begin(emptyHome: Boolean = false) {
+    fun begin(emptyHome: Boolean = false, reduceMotion: Boolean = false) {
         if (active.value) return
         fromEmptyHome.value = emptyHome
         reversing = false
@@ -57,8 +57,13 @@ object CaptureNavigationTransition {
         cameraCenter.value = Offset.Unspecified
         sessionId = UUID.randomUUID().toString()
         startedAtMs = currentUptimeMillis()
-        active.value = homeCenter.x.isFinite() && homeCenter.y.isFinite()
-        log("HOME_ACTIVATING", "from_empty=$emptyHome")
+        active.value = !reduceMotion && homeCenter.x.isFinite() && homeCenter.y.isFinite()
+        ShutterWaterWaveController.trigger(
+            source = if (emptyHome) ShutterWaterWaveOrigin.EMPTY_HOME else ShutterWaterWaveOrigin.NORMAL_HOME,
+            nowMs = startedAtMs,
+            reduceMotion = reduceMotion,
+        )
+        log("HOME_ACTIVATING", "from_empty=$emptyHome reduce_motion=$reduceMotion")
     }
 
     fun elapsedMs(): Long {
@@ -66,7 +71,7 @@ object CaptureNavigationTransition {
         return if (reversing) (reverseFrom - dt).coerceAtLeast(0L) else dt.coerceAtMost(HeroTotalTransitionMs)
     }
 
-    fun reverse() {
+    fun reverse(reduceMotion: Boolean = false) {
         if (reversing && active.value) return
         reverseFrom = if (active.value) elapsedMs().coerceIn(0L, HeroTotalTransitionMs) else HeroTotalTransitionMs
         position.value = reverseFrom
@@ -74,8 +79,13 @@ object CaptureNavigationTransition {
         entering.value = true
         startedAtMs = currentUptimeMillis()
         sessionId = UUID.randomUUID().toString()
-        active.value = homeCenter.x.isFinite() && homeCenter.y.isFinite()
-        log("HOME_RETURNING", "reverse_from=$reverseFrom from_empty=${fromEmptyHome.value}")
+        active.value = !reduceMotion && homeCenter.x.isFinite() && homeCenter.y.isFinite()
+        ShutterWaterWaveController.triggerReturn(
+            fromElapsedMs = reverseFrom,
+            nowMs = startedAtMs,
+            reduceMotion = reduceMotion,
+        )
+        log("HOME_RETURNING", "reverse_from=$reverseFrom from_empty=${fromEmptyHome.value} reduce_motion=$reduceMotion")
     }
 
     fun transitionScale(elapsed: Long = elapsedMs()): Float =
@@ -94,6 +104,7 @@ object CaptureNavigationTransition {
         active.value = false
         entering.value = false
         reversing = false
+        ShutterWaterWaveController.endNavigationWave()
     }
 
     fun resetAnchor() {
