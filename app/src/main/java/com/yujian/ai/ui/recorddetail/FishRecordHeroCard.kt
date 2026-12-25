@@ -291,8 +291,14 @@ fun FishRecordHeroCard(
                         }
                         .clip(heroShape)
                         .clickable(
-                            enabled = canFlip || (!showBside && !heroFlipRunning && onOpenOriginal != null),
-                            onClick = { if (canFlip) onFlip() else onOpenOriginal?.invoke() },
+                            enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
+                            onClick = {
+                                if (!showBside && !heroFlipRunning && onOpenOriginal != null) {
+                                    onOpenOriginal()
+                                } else if (showBside && canFlip) {
+                                    onFlip()
+                                }
+                            },
                         ),
                 ) {
             if (layeredFlipReady && pose != null && (master != null || verifiedRec != null) && cleanRealmBitmap != null && cutoutBitmap != null) {
@@ -419,7 +425,29 @@ fun FishRecordHeroCard(
                                         master?.spec,
                                     )
                                 }
-                                val painted = drawSharedSource(original, targetPose)
+                                val resolvedSubjectBottom = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
+                                    .mapSubjectBottomToHeroNorm(
+                                        subject = protectedSubject.takeIf { it.isTrusted }
+                                            ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
+                                        plan = activeDisplay,
+                                    )
+                                val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                                    heroHeightPx = size.height,
+                                    subjectBottomNorm = resolvedSubjectBottom,
+                                )
+                                var painted = false
+                                if (pose.localT <= 2f && !showBside) {
+                                    com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.drawWithBottomFade(
+                                        canvas = drawContext.canvas.nativeCanvas,
+                                        width = size.width,
+                                        height = size.height,
+                                        band = blendBand,
+                                    ) {
+                                        painted = drawSharedSource(original, targetPose)
+                                    }
+                                } else {
+                                    painted = drawSharedSource(original, targetPose)
+                                }
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         } else RemoteImage(
@@ -603,7 +631,29 @@ fun FishRecordHeroCard(
                                     master?.spec,
                                 )
                             }
-                            val painted = drawSharedSource(original, targetPose)
+                            val resolvedSubjectBottom = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
+                                .mapSubjectBottomToHeroNorm(
+                                    subject = protectedSubject.takeIf { it.isTrusted }
+                                        ?: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(master?.spec),
+                                    plan = activeDisplay,
+                                )
+                            val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                                heroHeightPx = size.height,
+                                subjectBottomNorm = resolvedSubjectBottom,
+                            )
+                            var painted = false
+                            if (!heroFlipRunning && !showBside) {
+                                com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.drawWithBottomFade(
+                                    canvas = drawContext.canvas.nativeCanvas,
+                                    width = size.width,
+                                    height = size.height,
+                                    band = blendBand,
+                                ) {
+                                    painted = drawSharedSource(original, targetPose)
+                                }
+                            } else {
+                                painted = drawSharedSource(original, targetPose)
+                            }
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
                     } else RemoteImage(

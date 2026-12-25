@@ -326,6 +326,25 @@ internal fun R212DawnEmptyHome(
                 val plate = if (useDynamic) loaded.lakePatched else loaded.lakeBase
                 nc.drawBitmap(plate, null, lakeDst, drawPaint)
 
+                // RC-05: real UV displacement over the lower dawn lake water surface only
+                // (strictly below horizon/trees/mountains; paused under reduce-motion or offscreen).
+                if (useDynamic && lakeAnimated) {
+                    val waterHorizonY = lakeDst.top + lakeDst.height() * 0.585f
+                    com.yujian.ai.ui.recognition.v3.WaterTextureFlow.draw(
+                        canvas = nc,
+                        bitmap = plate,
+                        dstRect = lakeDst,
+                        viewportW = size.width,
+                        viewportH = size.height,
+                        timeSec = lakeTimeSec,
+                        waterTopNorm = 0.585f,
+                        state = com.yujian.ai.ui.recognition.v3.WaterFlowState.IDLE,
+                        strength = 0.78f,
+                        alpha = 1f,
+                        clipTopPx = waterHorizonY,
+                    )
+                }
+
                 // Caustic foot layer stays aligned with lake coordinates.
                 if (!useDynamic) {
                     nc.drawBitmap(loaded.caustic, null, lakeDst, drawPaint)

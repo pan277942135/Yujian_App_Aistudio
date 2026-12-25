@@ -163,15 +163,35 @@ fun ResultHeroABFace(
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
-            drawImage(
-                image = photo,
-                dstOffset = IntOffset(drawRect.left.roundToInt(), drawRect.top.roundToInt()),
-                dstSize = IntSize(
-                    drawRect.width.roundToInt().coerceAtLeast(1),
-                    drawRect.height.roundToInt().coerceAtLeast(1),
-                ),
-                filterQuality = FilterQuality.Medium,
-            )
+            if (activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
+                val subjectBottomNorm = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
+                    .mapSubjectBottomToHeroNorm(fallbackSubject.takeIf { it.isTrusted }, resolvedPlan)
+                val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
+                    heroHeightPx = h,
+                    subjectBottomNorm = subjectBottomNorm,
+                )
+                val androidBmp = photo.asAndroidBitmap()
+                val dstRectF = android.graphics.RectF(drawRect.left, drawRect.top, drawRect.right, drawRect.bottom)
+                val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.drawWithBottomFade(
+                    canvas = drawContext.canvas.nativeCanvas,
+                    width = w,
+                    height = h,
+                    band = blendBand,
+                ) { nc ->
+                    nc.drawBitmap(androidBmp, null, dstRectF, paint)
+                }
+            } else {
+                drawImage(
+                    image = photo,
+                    dstOffset = IntOffset(drawRect.left.roundToInt(), drawRect.top.roundToInt()),
+                    dstSize = IntSize(
+                        drawRect.width.roundToInt().coerceAtLeast(1),
+                        drawRect.height.roundToInt().coerceAtLeast(1),
+                    ),
+                    filterQuality = FilterQuality.Medium,
+                )
+            }
             if (frontPlan != null) {
                 activePlan = frontPlan
             }

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.yujian.ai.ui.designsystem.components.R212CrystalSpec
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButton
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
+import com.yujian.ai.ui.home.drawR24FineRipple
 
 import android.Manifest
 import android.app.Activity
@@ -1243,6 +1244,54 @@ internal fun IdentifyScreen(
             }
         }
 
+        // RC-02: Single unclipped full-viewport R24 fine ripple layer shared by camera shutter &
+        // gallery pick on the ShutterWaterWaveController monotonic clock (zero square clip box).
+        val cameraRippleState = com.yujian.ai.ui.home.ShutterWaterWaveController.state.value
+        val cameraRippleWaiting = com.yujian.ai.ui.home.ShutterWaterWaveController.waitingMode.value
+        val showCameraRipple = !reduceMotion && !captureHandoffActive &&
+            shutterDiameterPx > 1f &&
+            (cameraRippleState != com.yujian.ai.ui.home.ShutterWaterWaveState.IDLE ||
+                cameraRippleWaiting ||
+                galleryBusy ||
+                handoffImage?.source == "gallery")
+        if (showCameraRipple) {
+            val rippleClockMs = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.uptimeMillis())
+            }
+            androidx.compose.runtime.LaunchedEffect(cameraRippleState, cameraRippleWaiting, galleryBusy) {
+                while (true) {
+                    withFrameNanos {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        com.yujian.ai.ui.home.ShutterWaterWaveController.tick(now)
+                        rippleClockMs.longValue = now
+                    }
+                }
+            }
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(9f),
+            ) {
+                val now = rippleClockMs.longValue
+                val sample = com.yujian.ai.ui.home.ShutterWaterWaveController.fineRippleSample(
+                    nowMs = now,
+                    sMs = -1f,
+                    idleWhenCalm = false,
+                )
+                if (sample.rings.isNotEmpty()) {
+                    val anchor = androidx.compose.ui.geometry.Offset(
+                        captureTarget.x - captureRootOrigin.x,
+                        captureTarget.y - captureRootOrigin.y,
+                    )
+                    drawR24FineRipple(
+                        center = anchor,
+                        diameterPx = shutterDiameterPx,
+                        sample = sample,
+                    )
+                }
+            }
+        }
+
         // V24-01 §3 / V8 G1: Keep the single shared crystal shutter mounted at the exact optical
         // center & diameter across live camera, capture freeze, gallery selection, and photo handoff.
         if (true) {
@@ -1272,8 +1321,13 @@ internal fun IdentifyScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (galleryBusy || handoffImage?.source == "gallery") {
-                    GalleryCrystal(viewportWidth, viewportHeight,
-                        captureTarget.x-captureRootOrigin.x,captureTarget.y-captureRootOrigin.y)
+                    GalleryCrystal(
+                        viewportWidth = shutterDiameterPx.coerceAtLeast(1f),
+                        viewportHeight = shutterDiameterPx.coerceAtLeast(1f),
+                        cx = shutterDiameterPx * 0.5f,
+                        cy = shutterDiameterPx * 0.5f,
+                        drawRipple = false,
+                    )
                 } else YuJianCaptureButton(
                     onClick = {
                         if (shutterClickElapsed == null) scope.launch {

@@ -79,14 +79,12 @@ internal fun CaptureFrostedBackground(
         if (camera.active.value && camera.fromEmptyHome.value) {
             if (AquaWater.cameraLake(this, phase, camera.lakeAlpha(), seamYPx)) return@Canvas
         }
-        if (AquaWater.camera(this, phase, seamYPx)) {
-            if (!reduceMotion) {
-                val tSec = ambientTimeSec.floatValue
-                val ratio = if (seamYPx != null && seamYPx > 0f && size.height > 0f) {
-                    (seamYPx / size.height).coerceIn(0.45f, 0.90f)
-                } else 0.77f
-                AquaWater.drawAmbientFlow(this, tSec, waterTopRatio = ratio, strength = 0.72f)
-            }
+        if (AquaWater.camera(this, phase, seamYPx, ambientTimeSec = if (reduceMotion) null else ambientTimeSec.floatValue, flowState = when {
+                reduceMotion -> com.yujian.ai.ui.recognition.v3.WaterFlowState.REDUCE_MOTION
+                waveState == ShutterWaterWaveState.ACTIVATED -> com.yujian.ai.ui.recognition.v3.WaterFlowState.ACTIVATED
+                waveState == ShutterWaterWaveState.DECAYING -> com.yujian.ai.ui.recognition.v3.WaterFlowState.DECAYING
+                else -> com.yujian.ai.ui.recognition.v3.WaterFlowState.IDLE
+            })) {
             if (seamYPx != null && seamYPx > 0f && versionToken >= 0) {
                 WaterDiagnostics.logWaterFrame(
                     WaterFrame.cameraSeamFrame(size.width, size.height, seamYPx, phase, "camera_bg"),

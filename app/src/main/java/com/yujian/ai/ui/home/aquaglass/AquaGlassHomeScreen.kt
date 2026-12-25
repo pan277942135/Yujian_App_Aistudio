@@ -1266,11 +1266,19 @@ internal fun AquaGlassBackdrop(
             com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, lift, phase)
         }
         if (!motionState.reduceMotion && lift <= 0.01f) {
+            val flowState = when {
+                !motionState.running -> com.yujian.ai.ui.recognition.v3.WaterFlowState.BACKGROUND
+                phase > 0.35f -> com.yujian.ai.ui.recognition.v3.WaterFlowState.ACTIVATED
+                phase > 0.01f -> com.yujian.ai.ui.recognition.v3.WaterFlowState.DECAYING
+                else -> com.yujian.ai.ui.recognition.v3.WaterFlowState.IDLE
+            }
             com.yujian.ai.ui.recognition.v3.AquaWater.drawAmbientFlow(
                 scope = this,
                 timeSec = time,
                 waterTopRatio = 0.72f,
-                strength = 0.85f,
+                strength = 1.0f,
+                flowState = flowState,
+                useCalmPlate = false,
             )
         }
         val sceneScale = aquaGlassSceneScale(viewport.width)

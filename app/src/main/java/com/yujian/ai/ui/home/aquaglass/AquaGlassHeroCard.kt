@@ -181,9 +181,10 @@ internal fun AquaGlassHeroCard(
     )
     val panelRect = cardLayout.panelRectDp()
 
-    val stamp = CardStamp(physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
+    val cardInstanceId = remember(owner, catch.id, physicalPage) { System.identityHashCode(layout) xor (physicalPage * 31) }
+    val stamp = CardStamp(physicalPage, layout.geometryEvidence?.geometryVersion ?: "no-geometry")
     val landing = LocalLanding.current
-    val flash = landing?.takeIf { centered && it.matches(owner,catch.id,catch.imageUrl,true,stamp) }
+    val flash = landing?.takeIf { centered && it.matches(owner, catch.id, catch.imageUrl, true, stamp, cardInstanceId = cardInstanceId) }
     val incoming = LocalSaveFlight.current
     val trip = incoming?.takeIf { it.key.home && it.key.owner == owner &&
         it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
@@ -373,6 +374,8 @@ internal fun AquaGlassHeroCard(
                 event = flash,
                 designWidth = 270f,
                 cornerRadiusPx = cornerPx,
+                actualStamp = stamp,
+                cardInstanceId = cardInstanceId,
                 isVisible = {
                     centered && !suppressPhoto && !inFlight &&
                         (finalPhotoReceipt.get() != null || (renderPlan == null && photoReady))

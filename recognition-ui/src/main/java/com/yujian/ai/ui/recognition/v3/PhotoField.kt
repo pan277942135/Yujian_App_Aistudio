@@ -536,21 +536,23 @@ internal class AmbientPhotoExtension(
         edge.sampleSmoothed(u, rMid, scratchB)
         edge.sampleSlope(u, rSlope, scratchS)
 
-        // Blend mid + wide scale progressively as distance grows (retains local tone near edge).
-        val wideT = smoothstep(0f, 36f, dDp) * 0.62f
+        // RC-03 3-zone continuous transition:
+        // Zone 1 (near 0..18dp): preserve calm local edge tone from mid-scale smoothing.
+        // Zone 2 (mid 18..56dp): widen spatial blend progressively to dissolve blur bands.
+        // Zone 3 (far 56..175dp): converge gently toward clean ambient mean (zero hard outer border).
+        val wideT = smoothstep(4f, 52f, dDp) * 0.72f
         val baseR = scratchB[0] + (scratchA[0] - scratchB[0]) * wideT
         val baseG = scratchB[1] + (scratchA[1] - scratchB[1]) * wideT
         val baseB = scratchB[2] + (scratchA[2] - scratchB[2]) * wideT
 
         // Damped directional slope (clamped continuation of ambient luminance/color temperature).
-        val tau = 38f
-        val drift = tau * (1f - exp(-dDp / tau)) * 0.14f
-        val contR = baseR + (scratchS[0] * drift).coerceIn(-12f, 12f)
-        val contG = baseG + (scratchS[1] * drift).coerceIn(-12f, 12f)
-        val contB = baseB + (scratchS[2] * drift).coerceIn(-12f, 12f)
+        val tau = 36f
+        val drift = tau * (1f - exp(-dDp / tau)) * 0.12f
+        val contR = baseR + (scratchS[0] * drift).coerceIn(-10f, 10f)
+        val contG = baseG + (scratchS[1] * drift).coerceIn(-10f, 10f)
+        val contB = baseB + (scratchS[2] * drift).coerceIn(-10f, 10f)
 
-        // Calm far field gently toward the edge's clean ambient mean to prevent hard outer bands.
-        val calm = smoothstep(22f, 175f, dDp) * 0.36f
+        val calm = smoothstep(26f, 165f, dDp) * 0.44f
         out[0] = (contR + (edge.meanR - contR) * calm).coerceIn(0f, 255f)
         out[1] = (contG + (edge.meanG - contG) * calm).coerceIn(0f, 255f)
         out[2] = (contB + (edge.meanB - contB) * calm).coerceIn(0f, 255f)
@@ -622,19 +624,29 @@ internal class AmbientPhotoExtension(
             val vEdge = if (y - box.top < box.bottom - y) topEdge else bottomEdge
             evalEdge(vEdge, ux, 0f, box.width, out, sa, sb, ss)
         } else {
+            // Smooth continuous 2D corner weight inside the margin (eliminates hard 50/50 corner seam).
             val hEdge = if (x - box.left < box.right - x) leftEdge else rightEdge
             val vEdge = if (y - box.top < box.bottom - y) topEdge else bottomEdge
             evalEdge(hEdge, uy, 0f, box.height, out, sa, sb, ss)
             evalEdge(vEdge, ux, 0f, box.width, alt, sa, sb, ss)
-            out[0] = (out[0] + alt[0]) * 0.5f
-            out[1] = (out[1] + alt[1]) * 0.5f
-            out[2] = (out[2] + alt[2]) * 0.5f
+            val distH = min(x - box.left, box.right - x).coerceAtLeast(0f)
+            val distV = min(y - box.top, box.bottom - y).coerceAtLeast(0f)
+            val penH = (margin - distH).coerceAtLeast(0f)
+            val penV = (margin - distV).coerceAtLeast(0f)
+            val wH = penH * penH
+            val wV = penV * penV
+            val t = if (wH + wV > 1e-6f) wV / (wH + wV) else 0.5f
+            out[0] += (alt[0] - out[0]) * t
+            out[1] += (alt[1] - out[1]) * t
+            out[2] += (alt[2] - out[2]) * t
         }
 
-        // Smooth inward edge alpha + fadeStart..fadeEnd bottom dissolve.
+        // Smooth continuous 2D inward edge alpha + fadeStart..fadeEnd bottom dissolve.
         val inwardFade = if (dx == 0f && dy == 0f) {
-            val inset = min(min(x - box.left, box.right - x), min(y - box.top, box.bottom - y))
-            (1f - (inset / margin).coerceIn(0f, 1f))
+            val distH = min(x - box.left, box.right - x).coerceIn(0f, margin)
+            val distV = min(y - box.top, box.bottom - y).coerceIn(0f, margin)
+            val cornerD = hypot((margin - distH).coerceAtLeast(0f), (margin - distV).coerceAtLeast(0f))
+            smoothstep(0f, margin, cornerD)
         } else {
             1f
         }
@@ -789,14 +801,32 @@ internal class AmbientPhotoExtension(
  * The early border is never eligible for the scene, inference or a draw receipt.
  */
 internal class GalleryBorder private constructor(
-    val source: Bitmap, val plane: PhotoPlane, val edges: Bitmap,
-    private val generation: Int, private val early: Boolean,
+    val source: Bitmap,
+    val plane: PhotoPlane,
+    val edges: Bitmap,
+    private val generation: Int,
+    private val early: Boolean,
+    val maskVersion: Long,
 ) {
-    fun matches(bitmap: Bitmap, layout: PhotoPlane): Boolean =
+    fun matches(bitmap: Bitmap, layout: PhotoPlane, expectedMaskVersion: Long = 0L): Boolean =
         !early && source === bitmap && !source.isRecycled &&
-            generation == source.generationId && plane == layout
+            generation == source.generationId && plane == layout && maskVersion == expectedMaskVersion
 
     companion object {
+        fun computeMaskVersion(subjectMask: ByteArray?, maskWidth: Int, maskHeight: Int): Long {
+            if (subjectMask == null || maskWidth <= 0 || maskHeight <= 0) return 0L
+            var h = 1469598103934665603L
+            h = (h xor maskWidth.toLong()) * 1099511628211L
+            h = (h xor maskHeight.toLong()) * 1099511628211L
+            val step = (subjectMask.size / 128).coerceAtLeast(1)
+            var i = 0
+            while (i < subjectMask.size) {
+                h = (h xor (subjectMask[i].toLong() and 0xFFL)) * 1099511628211L
+                i += step
+            }
+            return if (h == 0L) 1L else h
+        }
+
         fun make(
             bitmap: Bitmap,
             stage: PhotoPlane,
@@ -806,8 +836,9 @@ internal class GalleryBorder private constructor(
             maskHeight: Int = 0,
         ): GalleryBorder {
             val id = bitmap.generationId
-            // R25.4: smooth low-frequency ambient extension runs at compact resolution while
-            // the foreground photograph always renders crisp and unmodified at exact stage.photo.
+            val maskVer = computeMaskVersion(subjectMask, maskWidth, maskHeight)
+            // R25.4/RC-03: smooth low-frequency ambient extension runs at compact resolution while
+            // the foreground photograph preserves sharp interior pixels with feathered outer edges.
             val limit = if (early) 224f else 512f
             val v = stage.viewport
             val ratio = min(1f, limit / max(v.width, v.height))
@@ -823,7 +854,101 @@ internal class GalleryBorder private constructor(
                 .raster(stage, w, h)
             val edges = Bitmap.createBitmap(colors, w, h, Bitmap.Config.ARGB_8888)
             check(id == bitmap.generationId)
-            return GalleryBorder(bitmap, stage, edges, id, early)
+            return GalleryBorder(bitmap, stage, edges, id, early, maskVer)
+        }
+    }
+}
+
+/**
+ * Pure helper computing smooth photo-edge feather alpha for [ScanPlate] and [GalleryPreview]
+ * so the real opaque bitmap never hides the ambient extension's inward feather zone (RC-03).
+ */
+internal object PhotoEdgeFeather {
+    fun alphaAt(
+        x: Float,
+        y: Float,
+        photoLeft: Float,
+        photoTop: Float,
+        photoRight: Float,
+        photoBottom: Float,
+        featherPx: Float,
+        fadeOpacity: Float,
+    ): Float {
+        if (featherPx <= 0.1f) return fadeOpacity.coerceIn(0f, 1f)
+        val fL = smooth01((x - photoLeft) / featherPx)
+        val fR = smooth01((photoRight - x) / featherPx)
+        val fT = smooth01((y - photoTop) / featherPx)
+        val sideMask = fL * fR * fT
+        return (sideMask * fadeOpacity).coerceIn(0f, 1f)
+    }
+
+    private fun smooth01(raw: Float): Float {
+        val t = raw.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    /**
+     * Draws [bitmap] into [rect] with smooth left/right/top edge alpha feathering where the
+     * photo meets the surrounding ambient extension (`edges`), plus optional vertical bottom fade.
+     * Leaves the photo interior strictly 100% opaque.
+     */
+    fun drawFeatheredPhoto(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        rect: RectF,
+        featherPx: Float,
+        hasLeftEdge: Boolean,
+        hasRightEdge: Boolean,
+        hasTopEdge: Boolean,
+        bottomFadeStart: Float?,
+        bottomFadeEnd: Float?,
+        bottomAlphaStops: IntArray?,
+    ) {
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val needsSideFeather = featherPx > 0.5f && (hasLeftEdge || hasRightEdge || hasTopEdge)
+        val needsBottomFade = bottomFadeStart != null && bottomFadeEnd != null &&
+            bottomAlphaStops != null && rect.bottom > bottomFadeStart
+        if (!needsSideFeather && !needsBottomFade) {
+            canvas.drawBitmap(bitmap, null, rect, paint)
+            return
+        }
+        val save = canvas.saveLayer(rect, null)
+        try {
+            canvas.drawBitmap(bitmap, null, rect, paint)
+            val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            }
+            if (needsSideFeather) {
+                val f = featherPx.coerceAtMost(min(rect.width(), rect.height()) * 0.25f)
+                val fadeStops = intArrayOf(0x00000000, 0x47000000, 0xB8000000.toInt(), 0xFF000000.toInt())
+                val pos = floatArrayOf(0f, 0.33f, 0.67f, 1f)
+                if (hasLeftEdge) {
+                    maskPaint.shader = LinearGradient(rect.left, 0f, rect.left + f, 0f, fadeStops, pos, Shader.TileMode.CLAMP)
+                    canvas.drawRect(rect.left, rect.top, rect.left + f, rect.bottom, maskPaint)
+                }
+                if (hasRightEdge) {
+                    maskPaint.shader = LinearGradient(rect.right, 0f, rect.right - f, 0f, fadeStops, pos, Shader.TileMode.CLAMP)
+                    canvas.drawRect(rect.right - f, rect.top, rect.right, rect.bottom, maskPaint)
+                }
+                if (hasTopEdge) {
+                    maskPaint.shader = LinearGradient(0f, rect.top, 0f, rect.top + f, fadeStops, pos, Shader.TileMode.CLAMP)
+                    canvas.drawRect(rect.left, rect.top, rect.right, rect.top + f, maskPaint)
+                }
+            }
+            if (needsBottomFade && bottomFadeStart != null && bottomFadeEnd != null && bottomAlphaStops != null) {
+                maskPaint.shader = LinearGradient(
+                    0f,
+                    bottomFadeStart,
+                    0f,
+                    bottomFadeEnd,
+                    bottomAlphaStops,
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(rect, maskPaint)
+            }
+        } finally {
+            canvas.restoreToCount(save)
         }
     }
 }
@@ -835,9 +960,10 @@ internal class ScanPlate private constructor(
     fun draw(canvas: Canvas, bitmap: Bitmap, dst: Rect = stage.photo) {
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val rect = RectF(dst.left, dst.top, dst.right, dst.bottom)
+        val v = stage.viewport
         val hasEdges = edges.width > 1 && edges.height > 1 && !edges.isRecycled
+        val featherPx = if (hasEdges) (6f * stage.unit * (dst.width / stage.photo.width.coerceAtLeast(1f))).coerceAtLeast(1f) else 0f
         if (hasEdges) {
-            val v = stage.viewport
             val edgesDst = if (dst == stage.photo) {
                 RectF(0f, 0f, v.width, v.height)
             } else {
@@ -849,27 +975,24 @@ internal class ScanPlate private constructor(
             }
             canvas.drawBitmap(edges, null, edgesDst, paint)
         }
-        if (dst.bottom <= stage.fadeStart) {
-            canvas.drawBitmap(bitmap, null, rect, paint)
-            return
-        }
-        val save = canvas.saveLayer(rect, null)
-        canvas.drawBitmap(bitmap, null, rect, paint)
-        paint.shader = LinearGradient(
-            0f,
-            stage.fadeStart,
-            0f,
-            stage.fadeEnd,
+        val bottomStops = if (dst.bottom > stage.fadeStart) {
             IntArray(33) {
                 (255 * stage.opacity(stage.fadeStart + (stage.fadeEnd - stage.fadeStart) * it / 32))
                     .roundToInt() shl 24
-            },
-            null,
-            Shader.TileMode.CLAMP,
+            }
+        } else null
+        PhotoEdgeFeather.drawFeatheredPhoto(
+            canvas = canvas,
+            bitmap = bitmap,
+            rect = rect,
+            featherPx = featherPx,
+            hasLeftEdge = hasEdges && dst.left > 1f,
+            hasRightEdge = hasEdges && dst.right < v.width - 1f,
+            hasTopEdge = hasEdges && dst.top > 1f,
+            bottomFadeStart = if (bottomStops != null) stage.fadeStart else null,
+            bottomFadeEnd = if (bottomStops != null) stage.fadeEnd else null,
+            bottomAlphaStops = bottomStops,
         )
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        canvas.drawRect(rect, paint)
-        canvas.restoreToCount(save)
     }
 
     // A retry may rebind only the immutable pre-inference pixels. Never carry a mask, ROI or wave.

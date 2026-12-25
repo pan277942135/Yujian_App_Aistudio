@@ -44,61 +44,107 @@ internal object ArrivalMotion {
     fun offset(d:Long) = -(d/580f).coerceIn(0f,1f)
 }
 
-internal data class CardStamp(val page:Int, val layout:String)
+internal data class CardStamp(val page: Int, val layout: String)
 internal class Landing(
-    val key:SaveDestinationKey,
-    val stamp:CardStamp?,
-    val stats:StatChange?=null,
-    createdAtMs:Long = SystemClock.uptimeMillis(),
+    val key: SaveDestinationKey,
+    val stamp: CardStamp?,
+    val stats: StatChange? = null,
+    createdAtMs: Long = SystemClock.uptimeMillis(),
 ) {
     val start = createdAtMs
     var startedAtMs by mutableStateOf<Long?>(null)
+        private set
+    var boundStamp by mutableStateOf<CardStamp?>(stamp)
+        private set
+    var boundCardInstance by mutableStateOf<Int?>(null)
         private set
     val started: Boolean get() = startedAtMs != null
     var elapsed by mutableLongStateOf(0)
     var cancelled by mutableStateOf(false)
     var completed by mutableStateOf(false)
         private set
-    fun ensureStarted(nowMs: Long = SystemClock.uptimeMillis()): Boolean {
+
+    fun ensureStarted(
+        nowMs: Long = SystemClock.uptimeMillis(),
+        actualStamp: CardStamp? = null,
+        cardInstanceId: Int? = null,
+    ): Boolean {
         if (cancelled || completed) return false
+        val lockedStamp = boundStamp
+        if (lockedStamp != null && actualStamp != null && actualStamp != lockedStamp) return false
+        val lockedInst = boundCardInstance
+        if (lockedInst != null && cardInstanceId != null && cardInstanceId != lockedInst) return false
+        if (boundStamp == null && actualStamp != null) boundStamp = actualStamp
+        if (boundCardInstance == null && cardInstanceId != null) boundCardInstance = cardInstanceId
         if (startedAtMs == null) {
             startedAtMs = nowMs
             elapsed = 0L
         }
         return true
     }
+
     fun tick(nowMs: Long = SystemClock.uptimeMillis()): Boolean {
         if (cancelled || completed) return false
         val origin = startedAtMs ?: return false
         elapsed = (nowMs - origin).coerceAtLeast(0L)
         return true
     }
+
     fun complete() {
         completed = true
     }
-    fun matches(owner:String,id:String,version:String,home:Boolean,current:CardStamp?) =
-        !cancelled && !completed && key.owner==owner && key.record==id && key.version==version &&
-            key.home==home && current != null && (stamp == null || current == stamp)
+
+    /**
+     * RC-04 strict identity check: requires exact owner, record, photo version, destination page
+     * side (`home`), optional transition token, exact bound `CardStamp` (physical page + layout
+     * geometry version), and optional card instance identity.
+     *
+     * When a non-flight fallback return created the Landing with `stamp == null`, it can bind
+     * ONLY to the single first matching visible card draw and immediately locks [boundStamp].
+     * Once locked, no other page, layout, or card instance can match it.
+     */
+    fun matches(
+        owner: String,
+        id: String,
+        version: String,
+        home: Boolean,
+        current: CardStamp?,
+        transitionToken: String? = null,
+        cardInstanceId: Int? = null,
+    ): Boolean {
+        if (cancelled || completed || current == null) return false
+        if (key.owner != owner || key.record != id || key.version != version || key.home != home) {
+            return false
+        }
+        if (transitionToken != null && key.token != transitionToken) return false
+        val expectedStamp = boundStamp ?: stamp
+        if (expectedStamp != null && expectedStamp != current) return false
+        val lockedInst = boundCardInstance
+        if (lockedInst != null && cardInstanceId != null && lockedInst != cardInstanceId) return false
+        return true
+    }
 }
 internal val LocalLanding = staticCompositionLocalOf<Landing?> { null }
 
 /** Draw outside the photo clip. One group alpha for the rim, the short crest and their diffuse light. */
 internal fun Modifier.waterEdge(
-    event:Landing?,
-    designWidth:Float,
-    cornerRadiusPx:Float? = null,
-    isVisible:() -> Boolean = { true },
+    event: Landing?,
+    designWidth: Float,
+    cornerRadiusPx: Float? = null,
+    actualStamp: CardStamp? = null,
+    cardInstanceId: Int? = null,
+    isVisible: () -> Boolean = { true },
 ): Modifier {
     if (event == null) return this
     return drawWithCache {
-        val unit = size.width/designWidth
-        val inset = 2*unit
-        val requestedRadius = cornerRadiusPx ?: 21*unit
-        val radius = minOf(requestedRadius,size.minDimension/2-inset).coerceAtLeast(0f)
+        val unit = size.width / designWidth
+        val inset = 2 * unit
+        val requestedRadius = cornerRadiusPx ?: 21 * unit
+        val radius = minOf(requestedRadius, size.minDimension / 2 - inset).coerceAtLeast(0f)
         val path = Path().apply {
-            addRoundRect(inset,inset,size.width-inset,size.height-inset,radius,radius,Path.Direction.CW)
+            addRoundRect(inset, inset, size.width - inset, size.height - inset, radius, radius, Path.Direction.CW)
         }
-        val measure = PathMeasure(path,true)
+        val measure = PathMeasure(path, true)
         val crest = Path()
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -108,7 +154,7 @@ internal fun Modifier.waterEdge(
         onDrawWithContent {
             drawContent()
             if (event.cancelled || event.completed || !isVisible()) return@onDrawWithContent
-            if (!event.ensureStarted(SystemClock.uptimeMillis())) return@onDrawWithContent
+            if (!event.ensureStarted(SystemClock.uptimeMillis(), actualStamp, cardInstanceId)) return@onDrawWithContent
             val d = event.elapsed
             val a = ArrivalMotion.light(d)
             if (a > 0f && measure.length>0f) {

@@ -245,35 +245,50 @@ internal fun crystalTime(timeline: CrystalTimeline): State<Long> {
 }
 
 @Composable
-fun GalleryCrystal(viewportWidth: Float, viewportHeight: Float, cx: Float, cy: Float) {
+fun GalleryCrystal(
+    viewportWidth: Float,
+    viewportHeight: Float,
+    cx: Float,
+    cy: Float,
+    drawRipple: Boolean = true,
+) {
     val timeline = GalleryLight.current ?: return
-    CrystalLayer(timeline,viewportWidth,viewportHeight,cx,cy,Modifier.fillMaxSize())
+    CrystalLayer(timeline, viewportWidth, viewportHeight, cx, cy, Modifier.fillMaxSize(), drawRipple = drawRipple)
 }
 
 @Composable
 internal fun PendingCrystal(timeline: CrystalTimeline, view: ScanViewport) {
     // R255-04: use a full-viewport transparent Canvas centered at view.shutter so R24 fine
     // ripples and crystal halo never clip against a square diameter box.
-    CrystalLayer(timeline, view.width, view.height, view.shutter.x, view.shutter.y, Modifier.fillMaxSize())
+    CrystalLayer(timeline, view.width, view.height, view.shutter.x, view.shutter.y, Modifier.fillMaxSize(), drawRipple = true)
 }
 
 @Composable
-private fun CrystalLayer(timeline: CrystalTimeline, viewportWidth: Float, viewportHeight: Float,
-                         cx: Float, cy: Float, modifier: Modifier) {
+private fun CrystalLayer(
+    timeline: CrystalTimeline,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    cx: Float,
+    cy: Float,
+    modifier: Modifier,
+    drawRipple: Boolean = true,
+) {
     val time = crystalTime(timeline)
     val host = androidx.compose.ui.platform.LocalView.current
     Canvas(modifier) {
         val now = time.value
         val diameter = timeline.diameter(minOf(viewportWidth, viewportHeight))
         val anchor = Offset(cx, cy)
-        val ripple = com.yujian.ai.ui.home.ShutterWaterWaveController.fineRippleSample(
-            nowMs = now,
-            sMs = -1f,
-            idleWhenCalm = false,
-        ).let { s ->
-            if (s.rings.isEmpty()) com.yujian.ai.ui.home.R24FineRipple.sample(timeline.age(now).toFloat(), kind = "capture")
-            else s
-        }
+        val ripple = if (drawRipple) {
+            com.yujian.ai.ui.home.ShutterWaterWaveController.fineRippleSample(
+                nowMs = now,
+                sMs = -1f,
+                idleWhenCalm = false,
+            ).let { s ->
+                if (s.rings.isEmpty()) com.yujian.ai.ui.home.R24FineRipple.sample(timeline.age(now).toFloat(), kind = "capture")
+                else s
+            }
+        } else null
         drawCrystalShutter(
             center = anchor,
             radius = diameter / 2f,
@@ -300,21 +315,10 @@ class GalleryPreview internal constructor(
         val src = plane.photo
         val dst = remember(plane) { RectF(src.left, src.top, src.right, src.bottom) }
         val window = remember(view) { RectF(0f, 0f, view.width, view.height) }
-        val fadePaint = remember(plane) {
-            if (src.bottom <= plane.fadeStart) null else Paint().apply {
-                shader = android.graphics.LinearGradient(
-                    0f,
-                    plane.fadeStart,
-                    0f,
-                    plane.fadeEnd,
-                    IntArray(33) {
-                        (255 * plane.opacity(plane.fadeStart + (plane.fadeEnd - plane.fadeStart) * it / 32))
-                            .roundToInt() shl 24
-                    },
-                    null,
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        val bottomStops = remember(plane) {
+            if (src.bottom <= plane.fadeStart) null else IntArray(33) {
+                (255 * plane.opacity(plane.fadeStart + (plane.fadeEnd - plane.fadeStart) * it / 32))
+                    .roundToInt() shl 24
             }
         }
         val first = remember(border) { java.util.concurrent.atomic.AtomicBoolean(true) }
@@ -322,17 +326,23 @@ class GalleryPreview internal constructor(
             if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
-                if (border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled) {
+                val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
+                if (hasEdges) {
                     nc.drawBitmap(border.edges, null, window, paint)
                 }
-                if (fadePaint == null) {
-                    nc.drawBitmap(border.source, null, dst, paint)
-                } else {
-                    val save = nc.saveLayer(dst, null)
-                    nc.drawBitmap(border.source, null, dst, paint)
-                    nc.drawRect(dst, fadePaint)
-                    nc.restoreToCount(save)
-                }
+                val featherPx = if (hasEdges) (6f * plane.unit).coerceAtLeast(1f) else 0f
+                PhotoEdgeFeather.drawFeatheredPhoto(
+                    canvas = nc,
+                    bitmap = border.source,
+                    rect = dst,
+                    featherPx = featherPx,
+                    hasLeftEdge = hasEdges && dst.left > 1f,
+                    hasRightEdge = hasEdges && dst.right < view.width - 1f,
+                    hasTopEdge = hasEdges && dst.top > 1f,
+                    bottomFadeStart = if (bottomStops != null) plane.fadeStart else null,
+                    bottomFadeEnd = if (bottomStops != null) plane.fadeEnd else null,
+                    bottomAlphaStops = bottomStops,
+                )
             }
             if (BuildConfig.DEBUG && first.getAndSet(false)) {
                 android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()}")

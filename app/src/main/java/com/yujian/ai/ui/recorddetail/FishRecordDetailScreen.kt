@@ -787,12 +787,13 @@ fun FishRecordDetailScreen(
                     }
                 }
                 if (showOriginalViewer) {
-                    val originalBitmap = original?.takeUnless { it.isRecycled }
+                    val hasArchivedOriginal = !resolvedSourceUrl.isNullOrBlank()
+                    val fallbackBitmap = if (!hasArchivedOriginal) original?.takeUnless { it.isRecycled } else null
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
                         onDismiss = { showOriginalViewer = false },
                         contentDescription = "${FishRecordDetailPresentation.heroMetadata(record).speciesName} 原照",
-                        bitmap = originalBitmap?.asImageBitmap(),
-                        customContent = if (originalBitmap == null) {
+                        bitmap = fallbackBitmap?.asImageBitmap(),
+                        customContent = if (hasArchivedOriginal) {
                             { mediaModifier ->
                                 com.yujian.ai.ui.components.RemoteImage(
                                     url = resolvedSourceUrl,

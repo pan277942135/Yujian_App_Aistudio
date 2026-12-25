@@ -52,95 +52,103 @@ object AquaWater {
         return base(x)*(1-e) + 720f/935f*e + .033f*energy*sin(2*PI.toFloat()*1.25f*x-8*p)
     }
     private fun paint() = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private const val WARP_MESH_ROWS = 48
+    private val warpVertsBase = FloatArray(2 * 2 * (WARP_MESH_ROWS + 1))
+    private val warpVertsUp = FloatArray(2 * 2 * (WARP_MESH_ROWS + 1))
+
+    /** Continuous vertical row registration — zero discrete slices, zero overlapping alpha seams (RC-04). */
     fun draw(scope: DrawScope, progress: Float, phase: Float = 0f): Boolean {
         val tex = plates ?: return false
-        val p = progress.coerceIn(0f,1f)
+        val p = progress.coerceIn(0f, 1f)
         val c = scope.drawContext.canvas.nativeCanvas
         val w = scope.size.width
         val h = scope.size.height
         if (w <= 0 || h <= 0) return false
         val brush = paint()
-        fun band(b:Bitmap,y:Float,end:Float,top:Float,bottom:Float,a:Float) {
-            if (a<=0f || bottom<=top) return
-            brush.alpha=(a*255).roundToInt()
-            c.drawBitmap(b,Rect(0,(y*b.height).roundToInt(),b.width,(end*b.height).roundToInt()),
-                RectF(0f,top*h,w,bottom*h+.5f),brush)
-        }
         when (p) {
-            0f -> band(tex.base,0f,1f,0f,1f,1f)
-            1f -> band(tex.up,0f,1f,0f,1f,1f)
+            0f -> c.drawBitmap(tex.base, null, RectF(0f, 0f, w, h), brush)
+            1f -> c.drawBitmap(tex.up, null, RectF(0f, 0f, w, h), brush)
             else -> {
-                band(tex.up,.655f,1f,row(9,p),1f,1f)
-                for (i in 0..8) {
-                    val top=row(i,p)
-                    val bottom=row(i+1,p)
-                    band(tex.base,home[i],home[i+1],top,bottom,1f)
-                    band(tex.up,raised[i],raised[i+1],top,bottom,p)
+                val curRows = FloatArray(home.size) { i -> row(i, p) }
+                // Single continuous mesh pass for tex.base (no band overlaps / no roundToInt seam).
+                val baseVerts = fillRowWarpMesh(warpVertsBase, w, h, home, curRows)
+                brush.alpha = 255
+                c.drawBitmapMesh(tex.base, 1, WARP_MESH_ROWS, baseVerts, 0, null, 0, brush)
+                // Single continuous mesh pass for tex.up crossfaded seamlessly over tex.base.
+                val upSrc = FloatArray(raised.size + 1) { i -> if (i < raised.size) raised[i] else 1f }
+                val upDst = FloatArray(curRows.size + 1) { i -> if (i < curRows.size) curRows[i] else 1f }
+                val upVerts = fillRowWarpMesh(warpVertsUp, w, h, upSrc, upDst)
+                brush.alpha = (p * 255f).roundToInt().coerceIn(0, 255)
+                c.drawBitmapMesh(tex.up, 1, WARP_MESH_ROWS, upVerts, 0, null, 0, brush)
+                // Below the lifted fold row(9,p) tex.up owns full opacity seamlessly from the same mesh tail.
+                val tailTop = (row(9, p) * h).coerceIn(0f, h)
+                if (tailTop < h) {
+                    val save = c.save()
+                    try {
+                        c.clipRect(0f, tailTop, w, h)
+                        brush.alpha = 255
+                        c.drawBitmapMesh(tex.up, 1, WARP_MESH_ROWS, upVerts, 0, null, 0, brush)
+                    } finally {
+                        c.restoreToCount(save)
+                    }
                 }
             }
         }
-        if (phase>0f && phase<1f) wave(c,tex,w,h,phase,p)
+        if (phase > 0f && phase < 1f) wave(c, tex, w, h, phase, p)
         return true
     }
 
+    private fun fillRowWarpMesh(
+        out: FloatArray,
+        w: Float,
+        h: Float,
+        srcKnots: FloatArray,
+        dstKnots: FloatArray,
+    ): FloatArray {
+        for (j in 0..WARP_MESH_ROWS) {
+            val s = j.toFloat() / WARP_MESH_ROWS
+            val yPx = WaterTextureFlowKernel.mapRowNormalized(s, srcKnots, dstKnots) * h
+            val idx = j * 4
+            out[idx] = 0f
+            out[idx + 1] = yPx
+            out[idx + 2] = w
+            out[idx + 3] = yPx
+        }
+        return out
+    }
+
     /**
-     * R255-01: Restrained continuous sunlight caustic & gentle surface drift over dynamic
-     * water scenes (Home / Camera waiting). Strictly NOT used on static Result or Detail pages.
+     * RC-05: Real UV texture displacement & slope-coupled refraction sampling the actual original
+     * water plate (`tex.base` or `tex.calm`) for dynamic scenes (Home / Camera waiting).
+     * Strictly NOT used on static Result, Detail, or Original Photo Viewer pages.
      */
     fun drawAmbientFlow(
         scope: DrawScope,
         timeSec: Float,
         waterTopRatio: Float = 0.72f,
         strength: Float = 1f,
-    ) {
+        flowState: WaterFlowState = WaterFlowState.IDLE,
+        useCalmPlate: Boolean = false,
+    ): Boolean {
+        val tex = plates ?: return false
         val w = scope.size.width
         val h = scope.size.height
-        val s = strength.coerceIn(0f, 1f)
-        if (w <= 0f || h <= 0f || s <= 0.01f) return
-        val topY = (h * waterTopRatio.coerceIn(0f, 0.95f))
-        val c = scope.drawContext.canvas.nativeCanvas
-        val pen = paint()
-        // Three subtle drifting caustic ribbons along the water surface with gentle vertical breathe.
-        for (i in 0 until 3) {
-            val phase = timeSec * (0.28f + i * 0.07f) + i * 2.1f
-            val yNorm = waterTopRatio + (1f - waterTopRatio) * (0.22f + i * 0.28f) +
-                0.008f * sin(phase * 1.3f)
-            val cy = h * yNorm
-            val bandH = (h - topY) * (0.14f + 0.04f * i)
-            val driftX = w * (0.5f + 0.34f * sin(phase * 0.75f))
-            val alpha = ((0.065f - i * 0.012f) * s * (0.78f + 0.22f * cos(phase * 1.1f)))
-                .coerceIn(0f, 0.12f)
-            pen.shader = RadialGradient(
-                driftX, cy, w * (0.34f + 0.08f * i),
-                intArrayOf(
-                    Color.argb((alpha * 255f).roundToInt(), 230, 255, 252),
-                    Color.argb((alpha * 90f).roundToInt(), 180, 246, 244),
-                    Color.TRANSPARENT,
-                ),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            c.drawRect(0f, (cy - bandH).coerceAtLeast(topY), w, (cy + bandH).coerceAtMost(h), pen)
-        }
-        // One delicate moving crest hairline across the fold seam.
-        val crestY = topY + (h - topY) * 0.08f + 2.2f * sin(timeSec * 0.9f)
-        val crestStart = w * (0.05f + 0.15f * sin(timeSec * 0.42f))
-        val crestW = w * 0.52f
-        val crestAlpha = (0.09f * s * (0.72f + 0.28f * sin(timeSec * 1.15f))).coerceIn(0f, 0.14f)
-        pen.shader = LinearGradient(
-            crestStart, crestY, crestStart + crestW, crestY,
-            intArrayOf(
-                Color.TRANSPARENT,
-                Color.argb((crestAlpha * 255f).roundToInt(), 240, 255, 253),
-                Color.TRANSPARENT,
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
+        val s = strength.coerceIn(0f, 1.5f)
+        if (w <= 0f || h <= 0f || s <= 0.01f) return false
+        if (flowState == WaterFlowState.REDUCE_MOTION || flowState == WaterFlowState.BACKGROUND) return false
+        val topNorm = waterTopRatio.coerceIn(0f, 0.94f)
+        val srcBitmap = if (useCalmPlate) tex.calm else tex.base
+        val clipTopPx = h * topNorm
+        return WaterTextureFlow.drawFullViewport(
+            scope = scope,
+            bitmap = srcBitmap,
+            timeSec = timeSec,
+            waterTopNorm = topNorm,
+            state = flowState,
+            strength = s,
+            alpha = 1f,
+            clipTopPx = clipTopPx,
         )
-        pen.strokeWidth = (h * 0.0028f).coerceAtLeast(1.2f)
-        pen.style = Paint.Style.STROKE
-        pen.strokeCap = Paint.Cap.ROUND
-        c.drawLine(crestStart, crestY, crestStart + crestW, crestY, pen)
     }
 
     /**
@@ -373,7 +381,13 @@ object AquaWater {
         return true
     }
 
-    fun camera(scope: DrawScope, phase: Float, seamYPx: Float? = null): Boolean {
+    fun camera(
+        scope: DrawScope,
+        phase: Float,
+        seamYPx: Float? = null,
+        ambientTimeSec: Float? = null,
+        flowState: WaterFlowState = WaterFlowState.IDLE,
+    ): Boolean {
         val tex = plates ?: return false
         val w = scope.size.width
         val h = scope.size.height
@@ -410,7 +424,28 @@ object AquaWater {
                 c.restoreToCount(save)
             }
         }
-        c.drawBitmap(tex.calm, null, RectF(0f, y, w, h), pen)
+        val calmDst = RectF(0f, y, w, h)
+        if (ambientTimeSec != null &&
+            flowState != WaterFlowState.REDUCE_MOTION &&
+            flowState != WaterFlowState.BACKGROUND &&
+            calmDst.height() > 2f
+        ) {
+            WaterTextureFlow.draw(
+                canvas = c,
+                bitmap = tex.calm,
+                dstRect = calmDst,
+                viewportW = w,
+                viewportH = h,
+                timeSec = ambientTimeSec,
+                waterTopNorm = 0f,
+                state = flowState,
+                strength = 0.85f,
+                alpha = 1f,
+                clipTopPx = y,
+            )
+        } else {
+            c.drawBitmap(tex.calm, null, calmDst, pen)
+        }
         if (phase > 0f && phase < 1f) wave(c, tex, w, h, phase, 0f)
         return true
     }

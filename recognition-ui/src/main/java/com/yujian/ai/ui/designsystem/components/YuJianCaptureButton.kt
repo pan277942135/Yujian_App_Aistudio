@@ -150,7 +150,13 @@ fun YuJianCaptureButton(
                 this.contentDescription = contentDescription
                 role = Role.Button
             }
-            .clickable(enabled = enabled) {
+            .clickable(
+                interactionSource = androidx.compose.runtime.remember {
+                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                },
+                indication = null,
+                enabled = enabled,
+            ) {
                 if (onCaptureHaptic != null) onCaptureHaptic()
                 else haptic.perform(YuJianHaptic.Feedback.LightImpact)
                 onClick()
