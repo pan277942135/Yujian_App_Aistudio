@@ -8,10 +8,13 @@ import com.yujian.ai.ui.recognition.v3.WaterFrame
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.recognition.v3.WaterTextureAnchor
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.FilterQuality
@@ -22,6 +25,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -46,6 +52,7 @@ fun ResultHeroABFace(
     waterFrame: WaterFrame? = null,
     displayPlan: PhotoDisplayPlan? = null,
     enableForegroundWaterMembrane: Boolean = false,
+    onTapOriginal: (() -> Unit)? = null,
     onBounds: (Rect) -> Unit,
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
@@ -73,6 +80,21 @@ fun ResultHeroABFace(
             )
         }
         .clipToBounds()
+        .then(
+            if (onTapOriginal != null) {
+                Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Image,
+                        onClickLabel = "查看原照",
+                        onClick = onTapOriginal,
+                    )
+                    .semantics { contentDescription = "鱼获原照，点击全屏查看" }
+            } else {
+                Modifier
+            },
+        )
         .testTag("recognition-result-hero")
     ) {
         val _waterPlatesToken = platesVersion

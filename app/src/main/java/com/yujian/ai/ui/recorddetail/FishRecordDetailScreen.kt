@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -227,6 +229,18 @@ fun FishRecordDetailScreen(
         } else null
     }
 
+    val detailImeBottomPx = WindowInsets.ime.getBottom(density)
+    var lockedDetailSeamYPx by remember { mutableStateOf<Float?>(null) }
+    val liveDetailSeamYPx = when {
+        detailWaterFrame == null -> null
+        !detailHeroVisible -> -1f
+        else -> detailWaterFrame.seamYPx
+    }
+    if (detailImeBottomPx <= 0 && liveDetailSeamYPx != null) {
+        lockedDetailSeamYPx = liveDetailSeamYPx
+    } else if (lockedDetailSeamYPx == null && liveDetailSeamYPx != null) {
+        lockedDetailSeamYPx = liveDetailSeamYPx
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -240,9 +254,12 @@ fun FishRecordDetailScreen(
                 )
             },
     ) {
-        // R25.4 P0-01: Detail shares the exact same fixed static Aqua Glass root backdrop as
-        // Result (outside LazyColumn scroll and IME), with no dynamic lifted water membrane.
-        BgContentSurface(modifier = Modifier.testTag("detail-aqua-backdrop"))
+        // R255-06: Detail shares the exact same static r205_raised water-fold backdrop anchored
+        // to the live scroll-aligned (IME-locked) Hero seam, with zero dynamic wave or membrane.
+        BgContentSurface(
+            modifier = Modifier.testTag("detail-aqua-backdrop"),
+            seamYPx = lockedDetailSeamYPx,
+        )
 
         when (uiState) {
             FishRecordDetailUiState.Loading -> DetailStateFrame(onRequestBack ?: onBack) {
@@ -309,6 +326,7 @@ fun FishRecordDetailScreen(
                 }
                 var bsideReloadToken by remember(record.id) { mutableStateOf(0) }
                 var returningFromBside by remember(record.id) { mutableStateOf(false) }
+                var showOriginalViewer by remember(record.id) { mutableStateOf(false) }
 
                 // V2.2 real persisted geometry + upright fish cutout + clean locked water realm.
                 var filmVerification by remember(record.id, ownerScope, reduceMotion) {
@@ -717,6 +735,11 @@ fun FishRecordDetailScreen(
                                         enableForegroundWaterMembrane = false,
                                         displayPlan = detailDisplayPlan,
                                         protectedSubject = detailProtectedSubject,
+                                        onOpenOriginal = {
+                                            if (!showingBside && !flipMoving && !activeTransition) {
+                                                showOriginalViewer = true
+                                            }
+                                        },
                                     )
                                 }
                                 item {
@@ -762,6 +785,28 @@ fun FishRecordDetailScreen(
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         contentPlaceables.forEach { it.placeRelative(0, 0) }
                     }
+                }
+                if (showOriginalViewer) {
+                    val originalBitmap = original?.takeUnless { it.isRecycled }
+                    com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
+                        onDismiss = { showOriginalViewer = false },
+                        contentDescription = "${FishRecordDetailPresentation.heroMetadata(record).speciesName} 原照",
+                        bitmap = originalBitmap?.asImageBitmap(),
+                        customContent = if (originalBitmap == null) {
+                            { mediaModifier ->
+                                com.yujian.ai.ui.components.RemoteImage(
+                                    url = resolvedSourceUrl,
+                                    authToken = accessToken,
+                                    modifier = mediaModifier.testTag("fullscreen_original_photo_image"),
+                                    contentDescription = "${FishRecordDetailPresentation.heroMetadata(record).speciesName} 原照",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                    smartFishPhoto = false,
+                                    fishPhotoSourceVersion = record.id,
+                                    placeholder = { com.yujian.ai.ui.components.FishPhotoErrorPlaceholder() },
+                                )
+                            }
+                        } else null,
+                    )
                 }
             }
         }

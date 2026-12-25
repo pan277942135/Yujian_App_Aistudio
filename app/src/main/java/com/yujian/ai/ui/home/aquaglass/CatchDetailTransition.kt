@@ -484,6 +484,18 @@ class CatchDetailTransitionController {
         if (!canReverse) {
             logEvent(current, "BACK_COMMIT_FALLBACK", "home")
             releaseToHome()
+            if (!reduceMotion) {
+                landing = Landing(
+                    SaveDestinationKey(
+                        token = UUID.randomUUID().toString(),
+                        owner = current.ownerScope,
+                        record = current.recordId,
+                        version = current.sourceVersion,
+                        home = true,
+                    ),
+                    stamp = null,
+                )
+            }
             onPopBack()
             return
         }

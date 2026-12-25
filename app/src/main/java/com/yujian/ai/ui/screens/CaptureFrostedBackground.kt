@@ -37,6 +37,7 @@ internal fun CaptureFrostedBackground(
     val reduceMotion = rememberYuJianReduceMotion()
     val waveState = ShutterWaterWaveController.state.value
     val navActive = CaptureNavigationTransition.active.value
+    val ambientTimeSec = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(app, platesVersion) {
         if (!AquaWater.isPlatesReady()) {
             WaterPlatesPreloader.preload(app, source = "camera_backdrop")
@@ -57,6 +58,18 @@ internal fun CaptureFrostedBackground(
             }
         }
     }
+    LaunchedEffect(navActive, reduceMotion) {
+        if (reduceMotion || navActive) return@LaunchedEffect
+        var lastNs = 0L
+        while (!CaptureNavigationTransition.active.value) {
+            withFrameNanos { frameNs ->
+                if (lastNs == 0L || frameNs - lastNs >= 32_000_000L) {
+                    lastNs = frameNs
+                    ambientTimeSec.floatValue = com.yujian.ai.ui.designsystem.components.R212CrystalClock.seconds()
+                }
+            }
+        }
+    }
     Canvas(modifier.fillMaxSize()) {
         // Read readiness version to guarantee redraw immediately after IO registration completes.
         val versionToken = platesVersion
@@ -67,6 +80,13 @@ internal fun CaptureFrostedBackground(
             if (AquaWater.cameraLake(this, phase, camera.lakeAlpha(), seamYPx)) return@Canvas
         }
         if (AquaWater.camera(this, phase, seamYPx)) {
+            if (!reduceMotion) {
+                val tSec = ambientTimeSec.floatValue
+                val ratio = if (seamYPx != null && seamYPx > 0f && size.height > 0f) {
+                    (seamYPx / size.height).coerceIn(0.45f, 0.90f)
+                } else 0.77f
+                AquaWater.drawAmbientFlow(this, tSec, waterTopRatio = ratio, strength = 0.72f)
+            }
             if (seamYPx != null && seamYPx > 0f && versionToken >= 0) {
                 WaterDiagnostics.logWaterFrame(
                     WaterFrame.cameraSeamFrame(size.width, size.height, seamYPx, phase, "camera_bg"),

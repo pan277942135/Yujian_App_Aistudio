@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -147,6 +148,7 @@ fun FishRecordHeroCard(
     protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
         com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
     enableForegroundWaterMembrane: Boolean = false,
+    onOpenOriginal: (() -> Unit)? = null,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -266,26 +268,33 @@ fun FishRecordHeroCard(
             .fillMaxWidth()
             .graphicsLayer { alpha = fallbackFadeAlpha.coerceIn(0f, 1f) },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(heroHeight)
-
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    onTargetPhotoRectChanged?.invoke(
-                        Rect(
-                            left = pos.x,
-                            top = pos.y,
-                            right = pos.x + coords.size.width,
-                            bottom = pos.y + coords.size.height,
-                        ),
-                        cornerPx,
-                    )
+                val heroFlipRunning = if (layeredFlipReady) {
+                    localT.isRunning || (localT.value > 2f && localT.value < FishFilmMotion.FLIP_LOCAL_MS - 1f)
+                } else {
+                    simpleFade.isRunning
                 }
-                .clip(heroShape)
-                .clickable(enabled=canFlip,onClick=onFlip),
-        ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            onTargetPhotoRectChanged?.invoke(
+                                Rect(
+                                    left = pos.x,
+                                    top = pos.y,
+                                    right = pos.x + coords.size.width,
+                                    bottom = pos.y + coords.size.height,
+                                ),
+                                cornerPx,
+                            )
+                        }
+                        .clip(heroShape)
+                        .clickable(
+                            enabled = canFlip || (!showBside && !heroFlipRunning && onOpenOriginal != null),
+                            onClick = { if (canFlip) onFlip() else onOpenOriginal?.invoke() },
+                        ),
+                ) {
             if (layeredFlipReady && pose != null && (master != null || verifiedRec != null) && cleanRealmBitmap != null && cutoutBitmap != null) {
                 fun androidx.compose.ui.graphics.drawscope.DrawScope.paintWater() {
                     if (master != null) {
@@ -720,7 +729,17 @@ fun FishRecordHeroCard(
                             .alpha(effectiveBtnAlpha),
                     )
                 }
-
+                if (!showBside && !heroFlipRunning && !suppressPhoto && onOpenOriginal != null &&
+                    (original != null || !imageUrl.isNullOrBlank())
+                ) {
+                    HeroOriginalPhotoPill(
+                        onClick = onOpenOriginal,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 10.dp, bottom = 10.dp)
+                            .alpha(effectiveMetaAlpha),
+                    )
+                }
             }
         }
 
@@ -919,6 +938,56 @@ private fun HeroEditPill(
                 contentDescription = null,
                 tint = fgColor,
                 modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroOriginalPhotoPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillShape = RoundedCornerShape(999.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .clip(pillShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = Color.White),
+                role = Role.Button,
+                onClickLabel = "全屏查看原照",
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "全屏查看原照" }
+            .testTag("detail_open_original_photo_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Color(0x6B081B24), pillShape)
+                .border(1.dp, Color.White.copy(alpha = 0.44f), pillShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.OpenInFull,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = "原照",
+                style = YuJianTypography.caption.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                ),
+                maxLines = 1,
             )
         }
     }

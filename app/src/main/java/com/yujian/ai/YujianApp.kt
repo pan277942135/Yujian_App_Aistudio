@@ -1695,14 +1695,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val destination = if (landing.key.home) currentRoute=="home" else
             backStackEntry?.arguments?.getString("catchId")==landing.key.record
         if (destination && landing.key.owner == flightOwner && flight == null && !isReduceMotion) {
-            val waitDeadline = SystemClock.uptimeMillis() + 500L
+            // R255-08: Lifecycle-bound wait (no fixed 500ms premature timeout).
+            // Waits until the matching visible card actually draws and calls ensureStarted(),
+            // or until route/owner changes, reduce-motion turns on, or a new flight supersedes it.
             while (!landing.cancelled && !landing.completed &&
                 landing.elapsed < com.yujian.ai.ui.home.aquaglass.ArrivalMotion.LANDING_LOOP_DURATION_MS) {
                 androidx.compose.runtime.withFrameNanos {
-                    val now = SystemClock.uptimeMillis()
-                    if (!landing.tick(now) && now >= waitDeadline) {
-                        landing.cancelled = true
-                    }
+                    landing.tick(SystemClock.uptimeMillis())
                 }
             }
         } else if (isReduceMotion) {
@@ -2966,6 +2965,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                     launchSingleTop = true
                                                 }
                                             } else {
+                                                if (trip == null && !isReduceMotion) {
+                                                    catchDetailTransition.focusSaved(createdRecord.id)
+                                                    catchDetailTransition.landing = Landing(
+                                                        com.yujian.ai.ui.home.aquaglass.SaveDestinationKey(
+                                                            token = saveAttemptId,
+                                                            owner = saveOwnerScope,
+                                                            record = createdRecord.id,
+                                                            version = createdRecord.imageUrl,
+                                                            home = true,
+                                                            attempt = saveAttemptId,
+                                                            client = draft.clientRecordId,
+                                                        ),
+                                                        stamp = null,
+                                                        stats = changes,
+                                                    )
+                                                }
                                                 nav.navigate("home") {
                                                     popUpTo("home") { inclusive = false }
                                                     launchSingleTop = true

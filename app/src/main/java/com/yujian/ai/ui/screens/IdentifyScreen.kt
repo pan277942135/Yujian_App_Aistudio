@@ -1012,7 +1012,14 @@ internal fun IdentifyScreen(
         // R24.1 F01: Local feathered R20.5 calm water edge directly ABOVE PreviewView/FrozenPreview
         // and BELOW all interactive capture controls, strictly aligned to the measured preview seam.
         // Never touches PreviewView or JPEG capture output; no solid white band or full-screen haze.
-        if (handoffImage == null && !galleryBusy) {
+        val cameraControlsVisible = handoffImage == null &&
+            !galleryBusy &&
+            !captureHandoffActive &&
+            !exiting &&
+            captureState != RecognitionCameraCaptureState.CAPTURING &&
+            captureState != RecognitionCameraCaptureState.SUCCESS
+
+        if (handoffImage == null && !galleryBusy && !exiting && captureState != RecognitionCameraCaptureState.SUCCESS) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1029,7 +1036,7 @@ internal fun IdentifyScreen(
             }
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
+        if (cameraControlsVisible) {
             if (hasCameraPermission) Box(Modifier.fillMaxWidth().height((185f * unit).dp)
                 .background(Brush.verticalGradient(listOf(Color(0x8C002C3C), Color.Transparent))))
             IconButton(
@@ -1084,7 +1091,7 @@ internal fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING && !galleryAutoOpenPending) {
+        if (cameraControlsVisible && !galleryAutoOpenPending) {
             if (!hasCameraPermission) {
                 // Keep the explanation with its action above the camera controls.
                 // A fixed bottom offset intersects the larger empty-home shutter.
@@ -1116,7 +1123,7 @@ internal fun IdentifyScreen(
             }
         }
 
-        error?.takeIf { hasCameraPermission && handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING }?.let {
+        error?.takeIf { hasCameraPermission && cameraControlsVisible }?.let {
             Text(
                 text = it,
                 color = Color.White,
@@ -1126,7 +1133,7 @@ internal fun IdentifyScreen(
             )
         }
 
-        if (handoffImage == null && !galleryBusy && captureState != RecognitionCameraCaptureState.CAPTURING) {
+        if (cameraControlsVisible) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

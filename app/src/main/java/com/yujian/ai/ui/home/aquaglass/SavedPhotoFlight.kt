@@ -137,6 +137,13 @@ internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Bo
             ) is AquaGlassPlanDrawResult.Success
         }
     }
+    if (painted && (pose.top > 0.5f || pose.bottom > 0.5f)) {
+        drawPath(
+            path = p,
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.38f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1f * density).coerceAtLeast(1f)),
+        )
+    }
     return painted
 }
 

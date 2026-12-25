@@ -64,6 +64,20 @@ fun CaptureEntryButtonHandoff() {
             .onGloballyPositioned { origin = it.boundsInWindow().topLeft }
             .clearAndSetSemantics { },
     ) {
+        val diameterPx = with(LocalDensity.current) { diameter.toPx() }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val routeProgress = (elapsedMs.toFloat() / CaptureNavigationTransition.HeroTotalTransitionMs.toFloat())
+                .coerceIn(0f, 1f)
+            val ripple = R24FineRipple.withRouteFade(
+                R24FineRipple.sample(ms = elapsedMs.toFloat(), sMs = -1f, kind = "capture"),
+                progress = routeProgress,
+            )
+            drawR24FineRipple(
+                center = center,
+                diameterPx = diameterPx,
+                sample = ripple,
+            )
+        }
         Box(
             Modifier
                 .offset { IntOffset((center.x - half).roundToInt(), (center.y - half).roundToInt()) }

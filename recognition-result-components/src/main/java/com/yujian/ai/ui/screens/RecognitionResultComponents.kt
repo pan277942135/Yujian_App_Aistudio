@@ -1090,7 +1090,7 @@ fun ResultHeroViewport(
                 val bounds = coordinates.boundsInWindow()
                 heroBounds = RecognitionRevealWindowRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
             }
-            .background(Color(0xFF16242C), shape)
+            .background(Color(0x28E8FFFD), shape)
             .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
             .testTag("recognition-result-hero"),
     ) {

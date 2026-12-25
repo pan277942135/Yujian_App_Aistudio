@@ -169,7 +169,7 @@ class R254AmbientExtensionAndStaticBgTest {
         assertFalse("BgContentSurface must not fall back to morning lake", bgSurface.contains("YuJianMorningLakeBackground"))
 
         val resultScreen = File(root, "recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt").readText()
-        assertTrue(resultScreen.contains("BgContentSurface()"))
+        assertTrue(resultScreen.contains("BgContentSurface(seamYPx = lockedResultSeamYPx)"))
         assertTrue(resultScreen.contains("enableForegroundWaterMembrane = false"))
         assertFalse(resultScreen.contains("AquaWater.drawAnchored("))
 

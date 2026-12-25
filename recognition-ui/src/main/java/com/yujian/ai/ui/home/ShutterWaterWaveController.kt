@@ -254,6 +254,27 @@ object ShutterWaterWaveController {
         )
     }
 
+    /** Non-mutating read of the exact frozen R24 fine ripple family for the current wave state. */
+    fun fineRippleSample(
+        nowMs: Long = SystemClock.uptimeMillis(),
+        sMs: Float = -1f,
+        idleWhenCalm: Boolean = false,
+    ): R24FineRipple.Sample {
+        val snap = sample(nowMs)
+        return when {
+            sMs >= 0f -> R24FineRipple.sample(ms = snap.elapsedMs.toFloat(), sMs = sMs, kind = "capture")
+            snap.state == ShutterWaterWaveState.IDLE && !snap.waiting -> {
+                if (idleWhenCalm) R24FineRipple.sample(ms = (nowMs % 60_000L).toFloat(), kind = "idle")
+                else R24FineRipple.Sample(emptyList(), 0f)
+            }
+            snap.waiting && snap.state == ShutterWaterWaveState.IDLE -> {
+                val waitMs = ShutterWaterWaveSpec.TOTAL_DURATION_MS + ((nowMs - startedAtMs).coerceAtLeast(0L))
+                R24FineRipple.sample(ms = waitMs.toFloat(), sMs = -1f, kind = "capture")
+            }
+            else -> R24FineRipple.sample(ms = snap.elapsedMs.toFloat(), sMs = -1f, kind = "capture")
+        }
+    }
+
     /** Called when navigation finishes; preserves active camera shutter / gallery waves. */
     fun endNavigationWave() {
         when (origin.value) {

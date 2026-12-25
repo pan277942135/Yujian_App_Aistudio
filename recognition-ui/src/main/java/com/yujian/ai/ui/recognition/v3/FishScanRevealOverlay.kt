@@ -481,11 +481,6 @@ internal fun FishScanRevealOverlay(
         // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
         val now = tick.value
         val shutterAge = light.age(now).toFloat()
-        val waveHandoff = if (sEl < com.yujian.ai.ui.home.ShutterWaterWaveSpec.REVEAL_HANDOFF_MS) {
-            val waveSample = com.yujian.ai.ui.home.ShutterWaterWaveController.sample(now)
-            if (waveSample.state != com.yujian.ai.ui.home.ShutterWaterWaveState.IDLE) waveSample.reliefGain else 0f
-        } else 0f
-        val shutterGain = maxOf(R13.ring(sEl), waveHandoff)
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
         val useRealmForShutter = frame.sceneVisible && frame.wave >= 1f && plateBitmap != null
@@ -513,6 +508,11 @@ internal fun FishScanRevealOverlay(
             waterOffsetX = 0f
             waterOffsetY = 0f
         }
+        val revealRipple = com.yujian.ai.ui.home.R24FineRipple.sample(
+            ms = shutterAge,
+            sMs = sEl,
+            kind = "capture",
+        )
         drawCrystalShutter(
             center = opticalCenter,
             radius = shutterRadius,
@@ -523,13 +523,7 @@ internal fun FishScanRevealOverlay(
             inkHeight = baseInkH,
             shutterImage = resolvedShutter,
             shardSamples = resolvedShards,
-            water = WaterRelief.Spec(
-                center = opticalCenter,
-                unit = (shutterRadius * 2f) / 118f,
-                ageMs = shutterAge,
-                gain = shutterGain,
-                ink = false,
-            ),
+            water = null,
             scene = waterPlate,
             sceneScaleX = waterScaleX,
             sceneScaleY = waterScaleY,
@@ -537,6 +531,7 @@ internal fun FishScanRevealOverlay(
             sceneOffsetY = waterOffsetY,
             hideGlass = hidden.value,
             shine = R13.shine(sEl),
+            fineRipple = revealRipple,
         )
 
         if (batch.twoBeats && !hidden.value && sEl in 3590f..3910f) {
@@ -551,7 +546,7 @@ internal fun FishScanRevealOverlay(
                 drawCircle(band, shutterRadius, opticalCenter, strength)
             }
         }
-        if (shutterGain > 0f) light.drawn(android.os.SystemClock.uptimeMillis())
+        if (revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
 
         if (frame.rScaledMs >= 65f) {
             // The broad light fades independently of the glyph's narrow contrast rim.

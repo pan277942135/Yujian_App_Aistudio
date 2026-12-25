@@ -71,9 +71,10 @@ class R254ContinuationWaterlightTest {
         )
         val liveCrystal = readRepoFile("recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/LiveCrystal.kt")
         assertFalse("Hardcoded 0.69f looping bright white ring must be removed", liveCrystal.contains(", .69f, false"))
-        assertTrue("LiveCrystal must read ShutterWaterWaveController", liveCrystal.contains("ShutterWaterWaveController.sample(now)"))
+        assertTrue("LiveCrystal must read ShutterWaterWaveController", liveCrystal.contains("ShutterWaterWaveController.fineRippleSample"))
 
         val reveal = readRepoFile("recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanRevealOverlay.kt")
-        assertTrue("Formal reveal must preserve frozen R13.ring(sEl)", reveal.contains("R13.ring(sEl)"))
+        assertTrue("Formal reveal shutter must use frozen R24FineRipple", reveal.contains("R24FineRipple.sample("))
+        assertFalse("Formal reveal shutter must not pass thick WaterRelief.Spec", reveal.contains("WaterRelief.Spec"))
     }
 }

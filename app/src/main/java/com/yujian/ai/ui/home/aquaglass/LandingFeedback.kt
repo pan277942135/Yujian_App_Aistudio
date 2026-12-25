@@ -78,7 +78,7 @@ internal class Landing(
     }
     fun matches(owner:String,id:String,version:String,home:Boolean,current:CardStamp?) =
         !cancelled && !completed && key.owner==owner && key.record==id && key.version==version &&
-            key.home==home && current==stamp
+            key.home==home && current != null && (stamp == null || current == stamp)
 }
 internal val LocalLanding = staticCompositionLocalOf<Landing?> { null }
 

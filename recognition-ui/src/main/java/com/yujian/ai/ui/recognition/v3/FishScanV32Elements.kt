@@ -3,6 +3,7 @@ package com.yujian.ai.ui.recognition.v3
 import com.yujian.ai.ui.designsystem.components.R212CrystalClock
 import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.designsystem.components.drawR212CrystalHighlights
+import com.yujian.ai.ui.home.drawR24FineRipple
 import kotlin.math.roundToInt
 
 import androidx.compose.ui.graphics.drawscope.scale
@@ -97,34 +98,29 @@ internal fun DrawScope.drawCrystalShutter(
     sceneOffsetY: Float = 0f,
     hideGlass: Boolean = false,
     shine: Float = 1f,
+    fineRipple: com.yujian.ai.ui.home.R24FineRipple.Sample? = null,
 ) {
     if (rScaledMs >= 360f) return
     val breakProgress = (rScaledMs / 360f).coerceIn(0f, 1f)
     val idle = (1f - v32Smooth(170f, 300f, rScaledMs)).coerceIn(0f, 1f)
     val waterFade = (1f - v32Smooth(0f, 180f, rScaledMs)).coerceIn(0f, 1f)
 
-    var reliefMode = "VECTOR"
-    if (water != null && waterFade > 0.01f) {
-        val spec = water.copy(gain = water.gain * waterFade)
-        val window = spec.window(extraShadow = radius * 0.35f)
-        val drawn = WaterRelief.draw(
-            scope = this,
-            spec = spec,
-            scene = scene,
-            window = window,
-            sceneScaleX = sceneScaleX,
-            sceneScaleY = sceneScaleY,
-            sceneOffsetX = sceneOffsetX,
-            sceneOffsetY = sceneOffsetY,
-        )
-        if (drawn) {
-            reliefMode = "SHADER"
-        } else {
-            drawWaterReliefVector(spec, window)
+    // R255-04 / R255-05: Render only frozen R24 transparent thin water slopes (no WaterRelief
+    // thick ellipse or rectangular RuntimeShader window behind the crystal shutter).
+    if (fineRipple != null && waterFade > 0.01f) {
+        val faded = if (waterFade < 0.999f) {
+            fineRipple.copy(rings = fineRipple.rings.map { it.copy(light = it.light * waterFade) })
+        } else fineRipple
+        with(this) {
+            drawR24FineRipple(
+                center = center,
+                diameterPx = radius * 2f,
+                sample = faded,
+            )
         }
     }
     drawWaterContactShadow(center = center, radius = radius, alpha = idle)
-    V32WaterReceipt.mode = reliefMode
+    V32WaterReceipt.mode = if (fineRipple != null) "R24_FINE_RIPPLE" else "NONE"
     if (phase < 0f) return
 
     // Only the physical camera press changes the diameter. Gallery keeps the measured shell.

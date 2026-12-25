@@ -84,6 +84,66 @@ object AquaWater {
     }
 
     /**
+     * R255-01: Restrained continuous sunlight caustic & gentle surface drift over dynamic
+     * water scenes (Home / Camera waiting). Strictly NOT used on static Result or Detail pages.
+     */
+    fun drawAmbientFlow(
+        scope: DrawScope,
+        timeSec: Float,
+        waterTopRatio: Float = 0.72f,
+        strength: Float = 1f,
+    ) {
+        val w = scope.size.width
+        val h = scope.size.height
+        val s = strength.coerceIn(0f, 1f)
+        if (w <= 0f || h <= 0f || s <= 0.01f) return
+        val topY = (h * waterTopRatio.coerceIn(0f, 0.95f))
+        val c = scope.drawContext.canvas.nativeCanvas
+        val pen = paint()
+        // Three subtle drifting caustic ribbons along the water surface with gentle vertical breathe.
+        for (i in 0 until 3) {
+            val phase = timeSec * (0.28f + i * 0.07f) + i * 2.1f
+            val yNorm = waterTopRatio + (1f - waterTopRatio) * (0.22f + i * 0.28f) +
+                0.008f * sin(phase * 1.3f)
+            val cy = h * yNorm
+            val bandH = (h - topY) * (0.14f + 0.04f * i)
+            val driftX = w * (0.5f + 0.34f * sin(phase * 0.75f))
+            val alpha = ((0.065f - i * 0.012f) * s * (0.78f + 0.22f * cos(phase * 1.1f)))
+                .coerceIn(0f, 0.12f)
+            pen.shader = RadialGradient(
+                driftX, cy, w * (0.34f + 0.08f * i),
+                intArrayOf(
+                    Color.argb((alpha * 255f).roundToInt(), 230, 255, 252),
+                    Color.argb((alpha * 90f).roundToInt(), 180, 246, 244),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, (cy - bandH).coerceAtLeast(topY), w, (cy + bandH).coerceAtMost(h), pen)
+        }
+        // One delicate moving crest hairline across the fold seam.
+        val crestY = topY + (h - topY) * 0.08f + 2.2f * sin(timeSec * 0.9f)
+        val crestStart = w * (0.05f + 0.15f * sin(timeSec * 0.42f))
+        val crestW = w * 0.52f
+        val crestAlpha = (0.09f * s * (0.72f + 0.28f * sin(timeSec * 1.15f))).coerceIn(0f, 0.14f)
+        pen.shader = LinearGradient(
+            crestStart, crestY, crestStart + crestW, crestY,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb((crestAlpha * 255f).roundToInt(), 240, 255, 253),
+                Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        pen.strokeWidth = (h * 0.0028f).coerceAtLeast(1.2f)
+        pen.style = Paint.Style.STROKE
+        pen.strokeCap = Paint.Cap.ROUND
+        c.drawLine(crestStart, crestY, crestStart + crestW, crestY, pen)
+    }
+
+    /**
      * Draws the single seam-anchored water backdrop for Detail / Result / Scrollable views (F03).
      * Samples `r205_raised` anchored strictly at [frame.seamYPx] so backdrop and foreground share
      * identical texture coordinates. Extends the lower calm body to cover the entire bottom edge
@@ -356,8 +416,10 @@ object AquaWater {
     }
 
     /**
-     * V8 G3: Empty-home <-> camera 540ms transition using the dawn lake plate as the
-     * wave material source while Aqua Glass camera water settles behind it.
+     * V8 / R255-02: Empty-home <-> camera 540ms transition.
+     * The full dawn lake photo ONLY fades out cleanly via [lakeAlpha] (matching R24 `--rLake`).
+     * The bottom wave samples strictly from real water plates (`tex.aqua`/`tex.calm`), NEVER
+     * squeezing the full sky/mountain/tree lake photograph into the bottom wave strip.
      */
     fun cameraLake(scope: DrawScope, phase: Float, lakeAlpha: Float, seamYPx: Float? = null): Boolean {
         val tex = plates
@@ -380,8 +442,21 @@ object AquaWater {
             pen.alpha = 255
         }
         if (phase > 0f && phase < 1f) {
-            val lakeWavePlates = Plates(base = lake, up = lake, calm = lake)
-            wave(c, lakeWavePlates, w, h, phase, 0f)
+            if (tex != null) {
+                wave(c, tex, w, h, phase, 0f)
+            } else {
+                // Cold-boot fallback before water plates register: crop ONLY the lower calm water
+                // region of the lake photo (preserving aspect ratio, zero sky/mountains/trees).
+                val srcTop = (lake.height * 0.77f).roundToInt().coerceIn(0, (lake.height - 1).coerceAtLeast(0))
+                val srcRect = Rect(0, srcTop, lake.width, lake.height)
+                val waterDstTop = h * 0.77f
+                val alpha = ((0.79f - phase) / 0.22f).coerceIn(0f, 1f)
+                if (alpha > 0.004f) {
+                    pen.alpha = (255 * alpha).roundToInt().coerceIn(0, 255)
+                    c.drawBitmap(lake, srcRect, RectF(0f, waterDstTop, w, h), pen)
+                    pen.alpha = 255
+                }
+            }
         }
         return true
     }

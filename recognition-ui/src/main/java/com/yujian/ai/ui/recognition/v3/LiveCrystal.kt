@@ -219,7 +219,7 @@ object GalleryLight {
 @Composable
 fun PreloadCrystal() {
     val app = LocalContext.current.applicationContext
-    LaunchedEffect(app) { withContext(Dispatchers.IO) { SharedShutterAsset.load(app); WaterRelief.warm() } }
+    LaunchedEffect(app) { withContext(Dispatchers.IO) { SharedShutterAsset.load(app) } }
 }
 
 /** Read by DrawScope only. This clock has no dependency on photo, model or scene preparation. */
@@ -252,10 +252,9 @@ fun GalleryCrystal(viewportWidth: Float, viewportHeight: Float, cx: Float, cy: F
 
 @Composable
 internal fun PendingCrystal(timeline: CrystalTimeline, view: ScanViewport) {
-    val size = with(LocalDensity.current) { view.diameter.toDp() }
-    CrystalLayer(timeline,view.width,view.height,view.shutter.x,view.shutter.y,
-        Modifier.offset { IntOffset((view.shutter.x-view.diameter/2).roundToInt(),
-            (view.shutter.y-view.diameter/2).roundToInt()) }.size(size))
+    // R255-04: use a full-viewport transparent Canvas centered at view.shutter so R24 fine
+    // ripples and crystal halo never clip against a square diameter box.
+    CrystalLayer(timeline, view.width, view.height, view.shutter.x, view.shutter.y, Modifier.fillMaxSize())
 }
 
 @Composable
@@ -265,20 +264,26 @@ private fun CrystalLayer(timeline: CrystalTimeline, viewportWidth: Float, viewpo
     val host = androidx.compose.ui.platform.LocalView.current
     Canvas(modifier) {
         val now = time.value
-        val diameter = timeline.diameter(size.minDimension)
-        val bg = SharedAquaGlassPlate.current()?.asAndroidBitmap()
-        val scale = bg?.let { maxOf(viewportWidth / it.width, viewportHeight / it.height) } ?: 1f
-        val waveSample = com.yujian.ai.ui.home.ShutterWaterWaveController.sample(now)
-        val waitGain = maxOf(
-            com.yujian.ai.ui.home.ShutterWaterWaveSpec.WAIT_RESIDUAL_GAIN,
-            waveSample.reliefGain,
-        )
-        drawCrystalShutter(center, diameter / 2, timeline.phase(now), 0f, center,
+        val diameter = timeline.diameter(minOf(viewportWidth, viewportHeight))
+        val anchor = Offset(cx, cy)
+        val ripple = com.yujian.ai.ui.home.ShutterWaterWaveController.fineRippleSample(
+            nowMs = now,
+            sMs = -1f,
+            idleWhenCalm = false,
+        ).let { s ->
+            if (s.rings.isEmpty()) com.yujian.ai.ui.home.R24FineRipple.sample(timeline.age(now).toFloat(), kind = "capture")
+            else s
+        }
+        drawCrystalShutter(
+            center = anchor,
+            radius = diameter / 2f,
+            phase = timeline.phase(now),
+            rScaledMs = 0f,
+            inkCenter = anchor,
             shutterImage = SharedShutterAsset.current(),
-            water = WaterRelief.Spec(center, diameter / 118f, timeline.age(now).toFloat(), waitGain, false),
-            scene = bg, sceneScaleX = scale, sceneScaleY = scale,
-            sceneOffsetX = center.x - cx + (viewportWidth - (bg?.width ?: 0) * scale) / 2f,
-            sceneOffsetY = center.y - cy + (viewportHeight - (bg?.height ?: 0) * scale) / 2f)
+            water = null,
+            fineRipple = ripple,
+        )
         timeline.drawn(SystemClock.uptimeMillis())
         timeline.submitted(host, photo = false)
     }

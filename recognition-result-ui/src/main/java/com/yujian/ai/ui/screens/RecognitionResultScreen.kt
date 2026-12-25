@@ -33,9 +33,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -932,8 +934,17 @@ fun RecognitionResultScreen(
                     ownerKey = "result",
                 )
             }
-            // R25.4 P0-01: Unified static Aqua Glass root backdrop fixed outside scroll and IME.
-            BgContentSurface()
+            val resultImeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+            var lockedResultSeamYPx by remember(draftKey) { mutableStateOf<Float?>(null) }
+            val liveResultSeamYPx = waterGeometry?.waterSeamY?.takeIf { it.isFinite() && it > 0.5f }
+            if (resultImeBottomPx <= 0 && liveResultSeamYPx != null) {
+                lockedResultSeamYPx = liveResultSeamYPx
+            } else if (lockedResultSeamYPx == null && liveResultSeamYPx != null) {
+                lockedResultSeamYPx = liveResultSeamYPx
+            }
+            var showOriginalViewer by remember(draftKey) { mutableStateOf(false) }
+            // R255-06: Unified static r205_raised backdrop anchored at IME-locked Hero seam (wavePhase=0f).
+            BgContentSurface(seamYPx = lockedResultSeamYPx)
             val committed = resultSnapshot.committedPayload
             Box(Modifier.fillMaxSize().drawWithContent {
                 drawContent()
@@ -1007,6 +1018,9 @@ fun RecognitionResultScreen(
                             waterFrame = null,
                             displayPlan = resolvedHeroPlan,
                             enableForegroundWaterMembrane = false,
+                            onTapOriginal = {
+                                if (active) showOriginalViewer = true
+                            },
                             onBounds = { rect ->
                                 val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
                                     com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)
@@ -1043,6 +1057,13 @@ fun RecognitionResultScreen(
                                 fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))
                         }
                     })
+                if (showOriginalViewer) {
+                    com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
+                        bitmap = heroImageBitmap,
+                        contentDescription = "$selectedName 原照",
+                        onDismiss = { showOriginalViewer = false },
+                    )
+                }
             }
         } else RecognitionResultScreenContent(
             model = RecognitionResultScreenContentModel(

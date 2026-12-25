@@ -47,6 +47,9 @@ class R253AvatarAndResultContractsTest {
         assertFalse(resultSurface.contains("看原图"))
         assertTrue(resultSurface.contains("TextFieldValue.Saver"))
         assertTrue(resultSurface.contains("TextFieldValue(value)"))
-        assertFalse(resultHero.contains("clickable"))
+        assertFalse(resultHero.contains("onFlip"))
+        assertFalse(resultHero.contains("看鱼境"))
+        assertFalse(resultHero.contains("看原图"))
+        assertTrue(resultHero.contains("onTapOriginal"))
     }
 }

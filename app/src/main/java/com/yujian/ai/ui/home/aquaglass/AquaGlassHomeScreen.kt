@@ -1265,6 +1265,14 @@ internal fun AquaGlassBackdrop(
         if (lift > 0f || (phase > 0f && phase < 1f)) {
             com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, lift, phase)
         }
+        if (!motionState.reduceMotion && lift <= 0.01f) {
+            com.yujian.ai.ui.recognition.v3.AquaWater.drawAmbientFlow(
+                scope = this,
+                timeSec = time,
+                waterTopRatio = 0.72f,
+                strength = 0.85f,
+            )
+        }
         val sceneScale = aquaGlassSceneScale(viewport.width)
         // R2-03: bubbles sample the materialised B0 shader returned by [backgroundProgram.draw];
         // the background program is never executed again per bubble while B0 exists. The
