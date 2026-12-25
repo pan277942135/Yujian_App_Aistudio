@@ -14,7 +14,7 @@ CONTRACT = DESIGN / "Yujian_V24_Demo_R1_R16_Acceptance_Contract.md"
 HEADERS = ["ID", "基准", "项目与输入", "判据与证据要求", "状态", "层级", "源码SHA",
            "APK_SHA256", "设备", "运行编号", "观察或阻断原因", "证据路径"]
 GROUPS = dict(SYS=9, HOME=9, CARD=9, SHUTTER=10, WAIT=10, SCAN=10, FISH=10,
-              REALM=11, GLYPH=9, CELEB=8, RESULT=16, SAVE=12, NAV=13, X=16)
+              REALM=11, GLYPH=9, CELEB=8, RESULT=16, SAVE=12, NAV=13, X=16, R205=16)
 PACKS = [
     ("Yujian_R8_Codex_Cloud.zip", "Acceptance.csv",
      "8adf55bdbfbc5104d779a05a58950bd02a6b57b9b61421d61010c34aed503df1"),
@@ -37,12 +37,12 @@ def read_pack(filename, table, digest):
 
 def reference(case):
     if case.startswith(("REALM-", "P5-")):
-        return "R14 候选与兼容性"
+        return "R20.5 · R14 鱼境兼容性"
     if case in {"GLYPH-01", "CELEB-07", "X-16"}:
-        return "R16 候选"
+        return "R20.5 冻结"
     if case in {"X-04", "X-05", "R8-25"} or case.startswith("P0-F"):
         return "构图 P0"
-    return "R8 + P0 + R13"
+    return "R20.5 冻结 · 保留 R8 与构图 P0"
 
 
 def catalog():
@@ -51,11 +51,13 @@ def catalog():
     def add(case, action, expected):
         if case in result:
             raise ValueError(f"duplicate ID {case}")
+        if case.startswith(("R8-", "P1-", "P2-", "P3-", "P4-", "P5-")):
+            expected = "视觉冲突以 R20.5 §00、§09.2 为准。原包回归项 " + expected
         result[case] = [case, reference(case), action, expected]
 
     for path in (CONTRACT, DESIGN / "Yujian_R8_Framing_P0.md"):
         for line in path.read_text(encoding="utf-8").splitlines():
-            if not re.match(r"^\| (?:[A-Z]+-|P0-F)\d{2} \|", line):
+            if not re.match(r"^\| (?:[A-Z]+-|R205-|P0-F)\d{2} \|", line):
                 continue
             case, *cells = [v.strip() for v in line.strip("|").split("|")]
             if case.startswith("P0-F"):
@@ -65,7 +67,7 @@ def catalog():
     for row in read_pack(*PACKS[0]):
         case, _, priority, name, action, expected, evidence = row[:7]
         if case == "R8-19":
-            expected = "按 P3-01–07，36/52/64/0，g=950ms 时已退净，关闭时零发射"
+            expected = "按 R205-12，36/52/64/0，g=830ms 时已退净，关闭时零发射"
         elif case == "R8-25":
             action = "按 X-05，两入口分别验证安全通宽与保守投影"
         elif case == "R8-47":
