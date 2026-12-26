@@ -584,6 +584,22 @@ fun FishScanRevealScene(
             waiting = false
             waitJob.cancel()
             val start = SystemClock.uptimeMillis()
+            if (com.yujian.ai.recognition.ui.BuildConfig.R22_OBSERVE) {
+                val cut = prepared.fishCutout.asAndroidBitmap()
+                launch(Dispatchers.Default) {
+                    val begin = SystemClock.elapsedRealtimeNanos()
+                    runCatching {
+                        val w = cut.width
+                        val h = cut.height
+                        require(w.toLong() * h <= 800000)
+                        val pixels = IntArray(w*h)
+                        cut.getPixels(pixels,0,w,0,0,w,h)
+                        val profile = BodyProfile(w,h,pixels)
+                        val gaps = profile.gaps()
+                        Log.i("FishV9","OBSERVE area=${profile.area} thickness=${profile.thickness} gaps=$gaps ns=${SystemClock.elapsedRealtimeNanos()-begin}")
+                    }.onFailure { Log.w("FishV9","observe skipped") }
+                }
+            }
             timeline.mark("showStart", start)
             timeline.reportTiming("reveal")
             visibleClock.start(start)

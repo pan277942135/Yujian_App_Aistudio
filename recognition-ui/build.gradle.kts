@@ -17,6 +17,10 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testApplicationId = "com.yujian.ai.recognition.ui.test"
+        for (flag in listOf("r22", "r22.observe", "r22.texture", "r22.rim", "r22.glint")) {
+            val value = providers.gradleProperty("yujian.$flag").orNull?.toBooleanStrict() ?: false
+            buildConfigField("boolean", flag.uppercase().replace('.', '_'), value.toString())
+        }
         val sourceRevision = providers.environmentVariable("SOURCE_SHA")
             .orElse(providers.environmentVariable("BUILD_SHA"))
             .orElse(providers.environmentVariable("GITHUB_SHA"))
