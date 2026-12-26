@@ -82,3 +82,10 @@ Read `harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md`. The latest main o
 Daily work must match its trusted files and keep checkpoint files untouched relative to the common base.
 Use --integration for promotion. PRs require latest main ancestry. Never auto-merge.
 Keep source and state-only checkpoint commits separate on main, and verify the resulting head.
+
+## Functional testing policy
+
+Fast Android development is cross-cutting. The Feature Matrix, Unified Contract Registry,
+Evidence Gate and Automatic Recovery reference the same execution policy under
+`harness/PHASE_TASK_STATE_MACHINE.yaml`. Update its procedure, checker, regression tests
+and checkpoint protocol together. Do not import private run ledgers as static policy.

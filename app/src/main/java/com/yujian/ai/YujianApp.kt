@@ -186,6 +186,7 @@ import com.yujian.ai.ui.recorddetail.FishRecordDetailPresentation
 import com.yujian.ai.ui.recorddetail.ResultPhotoCompositionStore
 import com.yujian.ai.ui.recorddetail.FishRecordDetailScreen
 import com.yujian.ai.ui.recorddetail.FishRecordDetailRoute
+import com.yujian.ai.ui.recorddate.journal.*
 import com.yujian.ai.ui.recorddetail.FishRecordEditSheet
 import com.yujian.ai.ui.recorddetail.FishMemoryCaptureMode
 import com.yujian.ai.ui.recorddetail.FishMemoryCaptureScreen
@@ -1766,6 +1767,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 com.yujian.ai.ui.screens.CaptureFrostedBackground()
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
+            JournalTransitionHost(flightOwner) { journalHost ->
             NavHost(nav, startDestination = "home", modifier = Modifier.freezeDeparture(activeFlight, frozenLayer)) {
                 composable("login") {
                     LaunchedEffect(Unit) {
@@ -1961,14 +1963,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         navArgument("section") { type = NavType.StringType; defaultValue = "" },
                     ),
                     enterTransition = {
-                        if (flight != null || catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
+                        if (journalHost.trip?.calendar === initialState || flight != null || catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
                             EnterTransition.None
                         } else {
                             fadeIn(tween(240))
                         }
                     },
                     popExitTransition = {
-                        if (catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
+                        if (journalHost.trip?.calendar === targetState || catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) {
                             ExitTransition.None
                         } else {
                             fadeOut(tween(240))
@@ -1981,6 +1983,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     val fromHome = catchDetailTransition.homeOriginRecordId == catchId
                     val direct = remember(catchId,flightOwner) { flight?.takeIf { !it.key.home && it.key.record == catchId && it.key.owner == flightOwner } }
                     var detailBox by remember(catchId) { mutableStateOf<PhotoEndpoint?>(null) }
+                    val journalTrip = remember(entry, journalHost) {
+                        journalHost.bind(entry, nav.previousBackStackEntry, catchId)
+                    }
+                    val journalRecord = catchesState.catches.firstOrNull { it.id == catchId }
+                    JournalDetail(journalTrip, entry, journalRecord, { nav.popBackStack() }) { journalBack, reportBox, reportDraw ->
                     val requestDetailBack: () -> Unit = {
                         val measured = detailBox
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
@@ -2001,7 +2008,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 onPopBack = { nav.popBackStack() },
                             )
                         } else {
-                            nav.popBackStack()
+                            journalBack()
                         }
                     }
                     PredictiveBackHandler(enabled = editingRecord == null) { progressFlow ->
@@ -2041,9 +2048,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         accessToken = session?.accessToken.orEmpty(),
                         onBack = { nav.popBackStack() },
                         onRetry = { catchReload++ },
-                        fromHome = fromHome,
+                        fromHome = fromHome || journalTrip != null,
                         directSave = direct,
-                        onDirectBox = { detailBox = it },
+                        onDirectBox = {
+                            detailBox = it
+                            reportBox(it.box)
+                        },
+                        onFirstPhotoDrawn = reportDraw,
                         transitionController = catchDetailTransition,
                         onRequestBack = requestDetailBack,
                         ownerScope = session?.userId?.let { "auth:$it" } ?: "guest:$guestId",
@@ -2095,6 +2106,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         } else null,
                         onRefreshBsideStatus = { id -> refreshBsideStatus(id) },
                     )
+                    }
                     editingRecord?.let { record ->
                         FishRecordEditSheet(
                             record = record,
@@ -3160,6 +3172,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 }
                 composable(
                     route = "record_calendar?scoped={scoped}",
+                    exitTransition = { if (journalHost.trip?.calendar === initialState) ExitTransition.None else null },
+                    popEnterTransition = { if (journalHost.trip?.calendar === targetState) EnterTransition.None else null },
                     arguments = listOf(
                         navArgument("scoped") {
                             type = NavType.BoolType
@@ -3171,6 +3185,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     val isScoped = entry.arguments?.getBoolean("scoped") == true
                     val scopedContext = if (isScoped) com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.current() else null
                     val ownerKey = active?.userId?.let { "auth:$it" } ?: "guest:$guestId"
+                    androidx.compose.runtime.CompositionLocalProvider(LocalCalendarEntry provides entry) {
                     RecordCalendarScreen(
                         catches = catchesState.catches,
                         resolveImageUrl = { path ->
@@ -3183,6 +3198,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         isScopedMissing = isScoped && scopedContext == null,
                         ownerKey = ownerKey,
                     )
+                    }
                 }
                 composable("my_catches/day/{dayKey}", arguments = listOf(navArgument("dayKey") { type = NavType.StringType })) { entry ->
                     val dayKey = entry.arguments?.getString("dayKey").orEmpty()
@@ -3213,6 +3229,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 ) { entry ->
                     val active = session
                     MyScreen(
+                        calendarOwner = flightOwner,
                         catches = catchesState.catches,
                         loading = catchesState.loading,
                         error = catchesState.error,
@@ -3313,6 +3330,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 composable("user_agreement") {
                     LegalDocumentScreen(title = "用户协议", isPrivacyPolicy = false, onBack = { nav.popBackStack() })
                 }
+            }
             }
             }
             CatchSharedPhotoOverlay(controller = catchDetailTransition)

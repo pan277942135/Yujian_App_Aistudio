@@ -9,6 +9,7 @@ source_of_truth_rule: This registry is the static contract index and resolver. D
   this layer never stores live Work status or release progress.
 dynamic_state_rule: Live execution status, current branch, current PR, current SHA and evidence observations belong
   to PROJECT_MASTER_STATE.yaml and WORK_EXECUTION_STATE.json on the active Work branch.
+functional_regression_policy: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
 project:
   repository: pan277942135/Yujian_App_Aistudio
   control_branch: main

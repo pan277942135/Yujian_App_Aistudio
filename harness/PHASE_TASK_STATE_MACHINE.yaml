@@ -19,6 +19,15 @@ project:
   contract_resolution_protocol: harness/CONTRACT_RESOLUTION_PROTOCOL.md
   current_work_state: WORK_EXECUTION_STATE.json
 execution_policy:
+  fast_development:
+    scope: ANDROID_PRODUCT_DEVELOPMENT
+    default_max_rounds: 3
+    max_stagnant_comparisons: 2
+    emulator_required: true
+    full_retest_after_batch: true
+    on_unresolved_limit: JOINT_DIAGNOSIS
+    procedure: harness/FAST_DEVELOPMENT.md
+    evaluator: scripts/check_functional_rounds.py
   unified_contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
   unified_contract_validator: scripts/validate_unified_contract.py
   auto_advance_within_authorized_scope: true

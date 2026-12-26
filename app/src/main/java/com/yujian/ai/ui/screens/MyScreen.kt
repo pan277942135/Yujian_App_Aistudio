@@ -60,6 +60,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -155,6 +157,12 @@ private val R3NodeGold = Color(0xFFC19C54)
 private val R4PinnedMistTop = Color(0xD8C6EAE9)
 private val R4PinnedMistMid = Color(0x74CBEFEB)
 
+// Scoped to the archive NavBackStackEntry. Keep the applied filter only,
+// never a draft session, list of catch IDs, image data or an access token.
+private class CalendarReturn : ViewModel() {
+    var pending: Pair<MyCatchesFilterState, SavedScrollAnchor>? = null
+}
+
 private data class SavedScrollAnchor(
     val key: String?,
     val index: Int,
@@ -175,15 +183,21 @@ fun MyScreen(
     onRetry: () -> Unit,
     onDayDetail: (MyCatchesDayGroup) -> Unit,
     onOpenCalendar: ((MyCatchesCalendarScope) -> Unit)? = null,
+    calendarOwner: String = "",
 ) {
+    val calendarReturn = viewModel(key = "calendar-return:$calendarOwner") { CalendarReturn() }
+    val restored = remember(calendarReturn) { calendarReturn.pending }
+    LaunchedEffect(calendarReturn) { calendarReturn.pending = null }
+    var resumingSearch by remember(calendarReturn) { mutableStateOf(restored != null) }
+    var resumingList by remember(calendarReturn) { mutableStateOf(restored != null) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchMode by rememberSaveable { mutableStateOf(false) }
     var filterSession by remember { mutableStateOf(FilterSessionState()) }
     var monthPickerAnchorKey by remember { mutableStateOf<String?>(null) }
     var initialSpeciesApplied by rememberSaveable(initialSpeciesFilterId) { mutableStateOf(false) }
-    var filter by remember {
+    var filter by remember(calendarReturn) {
         mutableStateOf(
-            if (!initialSpeciesApplied && !initialSpeciesFilterId.isNullOrBlank()) {
+            restored?.first ?: if (!initialSpeciesApplied && !initialSpeciesFilterId.isNullOrBlank()) {
                 MyCatchesFilterState(speciesIds = setOf(initialSpeciesFilterId))
             } else {
                 MyCatchesFilterState()
@@ -210,7 +224,9 @@ fun MyScreen(
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val listState = rememberLazyListState()
-    var preSearchAnchor by remember { mutableStateOf(SavedScrollAnchor(key = null, index = 0, offset = 0)) }
+    var preSearchAnchor by remember(calendarReturn) {
+        mutableStateOf(restored?.second ?: SavedScrollAnchor(key = null, index = 0, offset = 0))
+    }
     var pendingSearchRestore by remember { mutableStateOf<SavedScrollAnchor?>(null) }
     var pendingMonthJumpKey by remember { mutableStateOf<String?>(null) }
     var skipNextArchiveScroll by remember { mutableStateOf(false) }
@@ -311,7 +327,10 @@ fun MyScreen(
             anchorDayKey = anchorDay,
             anchorMonthKey = month.key,
         )
-        onOpenCalendar?.invoke(scope)
+        onOpenCalendar?.let { open ->
+            calendarReturn.pending = filter to preSearchAnchor
+            open(scope)
+        }
     }
 
     fun openFilterSheet(initialFocus: FilterDimension? = null) {
@@ -353,6 +372,10 @@ fun MyScreen(
     }
 
     LaunchedEffect(searchMode) {
+        if (resumingSearch) {
+            resumingSearch = false
+            return@LaunchedEffect
+        }
         if (searchMode) {
             val firstInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull()
             preSearchAnchor = SavedScrollAnchor(
@@ -366,6 +389,11 @@ fun MyScreen(
         }
     }
     LaunchedEffect(query, filter) {
+        if (resumingList) {
+            // Let rememberLazyListState restore its saved item and pixel offset.
+            resumingList = false
+            return@LaunchedEffect
+        }
         expandedDays = emptyList()
         visibleMonthCount = 3
         monthPickerAnchorKey = null

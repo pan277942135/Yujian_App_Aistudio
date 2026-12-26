@@ -184,6 +184,28 @@ def main() -> int:
         errors.append("machine_completion live summary must not exist")
 
     policy = machine.get("execution_policy", {})
+    fast = policy.get("fast_development") or {}
+    if not isinstance(fast, dict):
+        fast = {}
+    limit = fast.get("default_max_rounds")
+    if type(limit) is not int or limit < 1:
+        errors.append("fast_development.default_max_rounds must be a positive integer")
+    if (fast.get("scope") != "ANDROID_PRODUCT_DEVELOPMENT"
+            or fast.get("max_stagnant_comparisons") != 2
+            or fast.get("emulator_required") is not True
+            or fast.get("full_retest_after_batch") is not True
+            or fast.get("on_unresolved_limit") != "JOINT_DIAGNOSIS"
+            or fast.get("procedure") != "harness/FAST_DEVELOPMENT.md"
+            or fast.get("evaluator") != "scripts/check_functional_rounds.py"
+            or machine.get("retry_policy", {}).get("maximum_attempts") != 3):
+        errors.append("incomplete fast development or failure budget policy")
+    ref = "harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development"
+    contracts = load(ROOT / "harness/UNIFIED_CONTRACT_REGISTRY.yaml")
+    if any(doc.get("functional_regression_policy") != ref for doc in (matrix, contracts)):
+        errors.append("functional regression index drift")
+    for layer in ("05_evidence_gate", "06_automatic_recovery"):
+        if registry["layers"][layer]["authority"].get("functional_regression") != ref:
+            errors.append(f"{layer}: missing functional regression binding")
     if policy.get("auto_recovery_enabled") is not True:
         errors.append("execution_policy.auto_recovery_enabled must be true")
     if policy.get("max_automatic_repairs_per_failing_gate") != 2:

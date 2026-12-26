@@ -55,11 +55,6 @@ object RecordCalendarR3Math {
         val dyDp: Double,
     )
 
-    data class GalleryTransform(
-        val progress: Double,
-        val alpha: Double,
-    )
-
     data class Metrics(
         val horizontalMarginDp: Float,
         val paperHeightDp: Float,
@@ -233,24 +228,6 @@ object RecordCalendarR3Math {
             alpha = lerp(0.1, 1.0, e),
             dyDp = lerp(7.0, 0.0, e),
         )
-    }
-
-    fun evaluateGalleryOpen(elapsedMs: Double, durationMs: Double = 350.0): GalleryTransform {
-        val raw = unit(elapsedMs / durationMs)
-        val e = cubicBezierY(raw, 0.18, 0.82, 0.18, 1.0)
-        return GalleryTransform(progress = e, alpha = lerp(0.3, 1.0, e))
-    }
-
-    fun evaluateGalleryClose(elapsedMs: Double, durationMs: Double = 215.0): GalleryTransform {
-        val raw = unit(elapsedMs / durationMs)
-        val e = cubicBezierY(raw, 0.42, 0.0, 1.0, 1.0)
-        return GalleryTransform(progress = 1.0 - e, alpha = lerp(1.0, 0.3, e))
-    }
-
-    fun evaluateGalleryStep(elapsedMs: Double, durationMs: Double = 315.0): GalleryTransform {
-        val raw = unit(elapsedMs / durationMs)
-        val e = cubicBezierY(raw, 0.16, 0.78, 0.24, 1.0)
-        return GalleryTransform(progress = e, alpha = lerp(0.1, 1.0, e))
     }
 
     /** Exact CSS cubic-bezier(x1,y1,x2,y2) evaluator using Newton-Raphson with bisection fallback. */
