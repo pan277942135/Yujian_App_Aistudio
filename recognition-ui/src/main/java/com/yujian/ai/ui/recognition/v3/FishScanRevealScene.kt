@@ -544,6 +544,13 @@ fun FishScanRevealScene(
                     "centroid=${stage.map(prepared.centroid)} scale=$safePeak edge=${limit.edge}")
                 sceneLocked = realm
                 wave = candidate
+                wave?.master?.markEligibility(when {
+                    !com.yujian.ai.recognition.ui.BuildConfig.R22 -> "V9_DISABLED"
+                    integrity.status != com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL ->
+                        "BODY_${integrity.status}"
+                    result.detectorRun.detections.count { it.confidence >= .5f } != 1 -> "DETECTION_COUNT"
+                    else -> "PREPARING"
+                })
                 if (com.yujian.ai.recognition.ui.BuildConfig.R22 &&
                     integrity.status == com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL &&
                     result.detectorRun.detections.count { it.confidence >= .5f } == 1) {

@@ -54,4 +54,54 @@ class SwimTest {
         val plain=IntArray(60*180){0xff908877.toInt()}
         assertEquals(0,SwimEvidence.direction(BodyProfile(60,180,plain),plain))
     }
+
+    @Test fun dualEvidenceRotatesWithTheOriginalMask() {
+        for (angle in listOf(0.0, .52, 1.57, 2.65, 3.14, -1.57)) {
+            val c = kotlin.math.cos(angle)
+            val s = kotlin.math.sin(angle)
+            val pixels = IntArray(260*260) { i ->
+                val x = i%260-130
+                val y = i/260-130
+                val u = x*c + y*s
+                val v = y*c - x*s
+                val half = when {
+                    u < -76 -> 22.0
+                    u < -73 -> 10.0
+                    u < -57 -> 10.0 + (u+73)*1.375
+                    else -> 32.0
+                }
+                when {
+                    kotlin.math.abs(u)>102 || kotlin.math.abs(v)>half -> 0
+                    (u-78)*(u-78)+(v-12)*(v-12)<6.25 -> -0x1000000
+                    else -> -0x444445
+                }
+            }
+            val result = SwimEvidence.inspect(BodyProfile(260,260,pixels),pixels)
+            val axis = requireNotNull(result.axis) { result.toString() }
+            assertTrue(axis.x*c+axis.y*s>.99)
+            val noEye = IntArray(pixels.size) { if(pixels[it]<0) -1 else 0 }
+            assertNull(SwimEvidence.inspect(BodyProfile(260,260,noEye),noEye).axis)
+        }
+    }
+
+    @Test fun headingAndMeshRemainForwardThroughBothHorizontalTurns() {
+        val body = Rect(170f,420f,550f,530f)
+        for (sign in listOf(-1f,1f)) {
+            val axis = Offset(sign,0f)
+            val result = Swim.evaluate(body,720f,1150f,"center",7280f,axis,0f)
+            val path = requireNotNull(result.first) { result.second }
+            var last = body.center
+            for (i in 1..96) {
+                val pose = path.frame(body,3980f+3170f*i/96,0f)
+                val v = pose.center-last
+                assertTrue(sign*(pose.c*v.x+pose.s*v.y)>.82f*v.getDistance())
+                val a = path.point(Offset(.2f,.3f),pose)
+                val b = path.point(Offset(.21f,.3f),pose)-a
+                val d = path.point(Offset(.2f,.31f),pose)-a
+                assertTrue(b.x*d.y-b.y*d.x>0f)
+                last = pose.center
+            }
+            assertEquals(body.center,path.point(Offset(.5f,.5f),body,7540f,220f))
+        }
+    }
 }

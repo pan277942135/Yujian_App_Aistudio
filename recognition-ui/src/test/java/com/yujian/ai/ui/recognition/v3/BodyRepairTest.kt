@@ -78,4 +78,13 @@ class BodyRepairTest {
         assertEquals(0,report.texture)
         assertArrayEquals(before,display)
     }
+
+    @Test fun highlightMustIntersectCertifiedForeignStripAndEndOnFish() {
+        val shine = 0xfff9f2ed.toInt()
+        fun sample(d: Int) = if (d in 3..4) shine else fish
+        assertEquals(5,BodyRepair.specularDepth(::sample,3,8))
+        assertEquals(0,BodyRepair.specularDepth(::sample,0,8))
+        assertEquals(3,BodyRepair.specularDepth({ shine },3,8))
+        assertEquals(3,BodyRepair.specularDepth({ if (it==3) 0xffff9922.toInt() else fish },3,8))
+    }
 }

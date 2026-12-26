@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 5
+    const val VERSION = 6
     const val MAX_FRINGE = 10
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
@@ -88,6 +88,9 @@ internal object BodyRepair {
             crossing*2>=count && through*5>=3*count && similar*3<=count &&
             contrast/count>90 && foreground*3>=count
         val action = when {
+            // Shallow valleys between fins expose the scene too. Colour alone
+            // cannot distinguish these valleys from an overlapping foreground.
+            g.depth*10 < p.thickness && crossing*2 < count && similar*5 < 4*count -> Action.UNCERTAIN
             strong -> Action.OCCLUSION
             similar*5 >= 4*count && separated*4 >= 3*count -> Action.SOURCE
             foreground*2 >= count && through*5 >= 3*count && similar*3 <= count && contrast/count > 90 -> Action.OCCLUSION
@@ -164,6 +167,24 @@ internal object BodyRepair {
         return k
     }
 
+    // A reflective rim can sit just inside a confirmed foreign surface. It
+    // must be continuous with that surface and end on stable fish colour.
+    internal fun specularDepth(edge: (Int) -> Int, depth: Int, limit: Int): Int {
+        if (depth !in 1 until limit) return depth
+        fun luma(c: Int) = ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4
+        val inner = edge(limit+2)
+        if (distance(inner,edge(limit+4))>55) return depth
+        val ref = luma(inner)
+        val peak = edge(depth)
+        val r = peak shr 16 and 255
+        val g = peak shr 8 and 255
+        val b = peak and 255
+        if (luma(peak)<max(205,ref+40) || maxOf(r,g,b)-minOf(r,g,b)>54) return depth
+        var end = depth+1
+        while (end<limit && luma(edge(end))>ref+24) end++
+        return if (distance(inner,edge(end))<=55 && distance(inner,edge(end+1))<=55) end else depth
+    }
+
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
     fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, exterior: ((Int,Int)->Int?)? = null): Changes {
         require(photo.size == p.width*p.height && photo.size == display.size && display !== photo)
@@ -227,9 +248,9 @@ internal object BodyRepair {
             var offset = 0
             val span = g.right-g.left
             // Search a bounded set of translations. Donor depth follows the local contour.
-            for (sign in intArrayOf(-1,1)) for (step in 0..15) for (layer in 0..2) {
+            for (sign in intArrayOf(-1,1)) for (step in 0..31) for (layer in 0..3) {
                 val extra = layer*max(2,p.thickness/32)
-                val shift = sign*(span+3+step*max(2,p.thickness/10))
+                val shift = sign*(span+3+(step/2)*max(2,p.thickness/10)+(step%2)*max(1,p.thickness/20))
                 if (abs(shift)>p.thickness*2 || g.left+shift<1 || g.right+shift>=p.length-1) continue
                 var cost = 0
                 var count = 0
@@ -291,6 +312,58 @@ internal object BodyRepair {
                     },limit))
                 }
             }
+            // A slow JPEG ramp can fall between two independently certified
+            // strips. Only bridge short runs where the foreign opponent signal
+            // persists across the original seam and decays toward the interior.
+            val support = strip.clone()
+            val radius = min(6,p.thickness/24)
+            if (region.crossing>=60) for (x in g.left+2 until g.right-1) {
+                val t = x-g.left
+                val y = p.edge(s,x)
+                val limit = (p.thickness / 20).coerceIn(1, MAX_FRINGE)
+                if (support[t]!=0 || y !in limit+4 until p.cross-limit-4 ||
+                    (p.target(g,x)-y)*s<4) continue
+                val l = (1..min(radius,t)).firstOrNull { support[t-it]>0 } ?: continue
+                val r = (1..min(radius,span-t-1)).firstOrNull { support[t+it]>0 } ?: continue
+                if (l+r>radius || abs(p.edge(s,x-l)-y)>3 || abs(p.edge(s,x+r)-y)>3) continue
+                fun chroma(k: Int): Int {
+                    val c = photo[p.index(x,y-s*k)]
+                    return (c shr 16 and 255)+(c and 255)-2*(c shr 8 and 255)
+                }
+                val body = (chroma(limit+2)+chroma(limit+4))/2
+                val sign = (chroma(-2)-body).sign
+                fun strength(k: Int) = sign*(chroma(k)-body)
+                if (minOf(strength(-2),strength(0),strength(1))<24 ||
+                    abs(chroma(limit+2)-chroma(limit+4))>20) continue
+                var k = 0
+                while (k<limit && strength(k)>12) k++
+                if (k in 2..limit && abs(strength(k))<=12 && abs(strength(k+1))<=12)
+                    strip[t]=min(k,max(support[t-l],support[t+r])+1)
+            }
+            for (x in g.left+2 until g.right-1) {
+                val t = x-g.left
+                if (strip[t-1]==0 || strip[t+1]==0 || strip[t]==0) continue
+                val start = p.edge(s,x)
+                val limit = (p.thickness / 20).coerceIn(1, MAX_FRINGE)
+                strip[t] = specularDepth({ k -> photo[p.index(x,start-s*k)] },strip[t],limit)
+            }
+            // Require support on BOTH sides for achromatic specular pixels.
+            // These may have no useful chroma at the crest of the reflection.
+            val certified = strip.clone()
+            for (x in g.left+2 until g.right-1) {
+                val t = x-g.left
+                val n = certified[t]
+                val adj = min(certified[t-1],certified[t+1])
+                if (n==0 || adj<=n || adj>MAX_FRINGE) continue
+                val y = p.edge(s,x)
+                if (y !in adj+2 until p.cross-adj-2) continue
+                fun light(k:Int):Int {
+                    val c = photo[p.index(x,y-s*k)]
+                    return ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4
+                }
+                if (light(n)>210 && light(n)-max(light(adj),light(adj+1))>40 &&
+                    light(n-1)>200 && abs(light(adj)-light(adj+1))<20) strip[t] = adj
+            }
             fun visit(write: Boolean): Boolean {
                 for (x in g.left+1 until g.right) {
                     val start = p.edge(s,x)
@@ -306,10 +379,18 @@ internal object BodyRepair {
                             val normal = if (p.vertical) s else s*p.width
                             val inset = maxOf(3,p.thickness/24,strip[x-g.left]+2)
                             val near = photo[p.index(x,start-s*inset)]
-                            val base = mix(near,photo[p.index(x,start-s*(inset+2))],.5f)
+                            val reference = mix(near,photo[p.index(x,start-s*(inset+2))],.5f)
+                            // Keep the lighting field continuous along the notch, even
+                            // when two neighbours have different decontamination depths.
+                            fun flank(u: Int): Int {
+                                val depthIn = maxOf(inset,strip[u-g.left]+2)
+                                return photo[p.index(u,p.edge(s,u)-s*depthIn)]
+                            }
+                            val base = if (x>g.left+1 && x<g.right-1)
+                                mix(reference,mix(flank(x-1),flank(x+1),.5f),.48f) else reference
                             val smooth = mix(mix(photo[donor-normal],photo[donor+normal],.5f),
                                 mix(photo[donor-normal*2],photo[donor+normal*2],.5f),.5f)
-                            val tone = mix(base,smooth,.55f)
+                            val tone = mix(base,smooth,.20f+.35f*min(1f,j/8f))
                             fun detail(shift:Int):Int {
                                 val residual=linear[rgb shr shift and 255]-linear[smooth shr shift and 255]
                                 val c=linear[tone shr shift and 255]+residual.coerceIn(-.16f,.16f)
@@ -328,7 +409,7 @@ internal object BodyRepair {
                                     cleaned += n
                                 } else if (display[seam] ushr 24 < 255) display[seam] = near
                             }
-                            display[dst] = if (j<4) mix(base,sampled,.78f+j*.055f) else sampled
+                            display[dst] = if (j<4) mix(base,sampled,.40f+j*.15f) else sampled
                         }
                     }
                 }

@@ -20,18 +20,26 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
         }
 
         fun build(raw: Bitmap, wet: Bitmap, photo: Bitmap, background: Bitmap,
-                  spec: RealmSpec, expired: () -> Boolean): UnderwaterFinish? {
+                  spec: RealmSpec, expired: () -> Boolean, reject: (String) -> Unit = {}): UnderwaterFinish? {
             val w=raw.width
             val h=raw.height
+            fun rejected(reason: String): UnderwaterFinish? {
+                reject(reason)
+                Log.i("FishV9","attempt=${spec.owner.attempt} size=${w}x$h reason=$reason")
+                return null
+            }
             // Bound JVM buffers, native bitmap payloads, shadow and upload staging.
-            if (w.toLong()*h > 380000 || min(w,h)<24 || photo.width!=spec.uprightWidth ||
-                photo.height!=spec.uprightHeight || photo.config==Bitmap.Config.HARDWARE) return null
+            if (w.toLong()*h > 380000) return rejected("RESOURCE_PIXEL_CAP")
+            if (min(w,h)<24) return rejected("POSE_TOO_SMALL")
+            if (photo.width!=spec.uprightWidth ||
+                photo.height!=spec.uprightHeight || photo.config==Bitmap.Config.HARDWARE) return rejected("PHOTO_INACCESSIBLE")
             val blur=ceil(24*spec.unit/spec.rawScale).toInt()
-            if ((w+blur.toLong())*(h+blur.toLong()) > 600000) return null
+            if ((w+blur.toLong())*(h+blur.toLong()) > 600000) return rejected("RESOURCE_BLUR_CAP")
             val pixels=IntArray(w*h)
             raw.getPixels(pixels,0,w,0,0,w,h)
             val shape=BodyProfile(w,h,pixels)
-            if (shape.thickness<16 || shape.length<shape.thickness*1.6 || expired()) return null
+            if (shape.thickness<16 || shape.length<shape.thickness*1.6) return rejected("POSE_ASPECT")
+            if (expired()) return null
             val source=IntArray(w*h)
             photo.getPixels(source,0,w,spec.cut.left.toInt(),spec.cut.top.toInt(),w,h)
             val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE) { x,y ->

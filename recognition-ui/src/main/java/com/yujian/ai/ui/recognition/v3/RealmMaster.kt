@@ -36,42 +36,53 @@ class RealmMaster private constructor(
     private var swim: Swim? = null
     private var route = "center"
     private var ceiling = 0f
-    private var refusal = "V9_PENDING"
-    private val vertices = FloatArray(49*11*2)
+    @Volatile private var refusal = "BODY_NOT_ELIGIBLE"
+    @Volatile private var locked = false
+    private val vertices = FloatArray(49*49*2)
     internal var handoffMs = 5680f
         private set
 
     @Synchronized internal fun lockPresentation(duration: Int) {
         if (handoffMs != duration - 520f) return
-        if (refusal != "V9_PENDING" && refusal != "BODY_UNSAFE") {
+        locked = true
+        if (refusal == "PREPARING") refusal = "RESOURCE_NOT_READY_AT_LOCK"
+        if (refusal != "RESOURCE_NOT_READY_AT_LOCK" && refusal != "BODY_UNSAFE") {
             trim = pendingTrim
             swim = pendingSwim
         }
-        Log.i("FishV10","scene=${spec.scene} duration=$duration requested=$route actual=${swim?.route ?: "STATIC_REALM"} reason=$refusal material=${if (trim == null) "A" else spec.material}")
+        Log.i("FishV10","scene=${spec.scene} attempt=${spec.owner.attempt} duration=$duration requested=$route actual=${swim?.route ?: "STATIC_REALM"} reason=$refusal material=${if (trim == null) "A" else spec.material}")
     }
 
-    private fun prepareSwim(): Pair<Swim?,String> {
-        if (raw.width >= raw.height) return null to "HEAD_AMBIGUOUS"
+    internal fun markEligibility(reason: String) {
+        refusal = reason
+    }
+
+    private fun prepareSwim(complete: Boolean): Pair<Swim?,String> {
         val values = IntArray(raw.width * raw.height)
         raw.getPixels(values,0,raw.width,0,0,raw.width,raw.height)
         val shape = BodyProfile(raw.width,raw.height,values)
-        if (shape.gaps().isNotEmpty()) return null to "BODY_UNSAFE"
-        if (SwimEvidence.direction(shape,values) != 1) return null to "HEAD_AMBIGUOUS"
-        val path = Swim.plan(spec.fish,spec.width,ceiling,route,handoffMs)
-        return path to if (path == null) "ROUTE_OUTSIDE" else "NONE"
+        val gaps = shape.gaps()
+        val decision = SwimEvidence.inspect(shape,values)
+        Log.i("FishV10","attempt=${spec.owner.attempt} size=${raw.width}x${raw.height} " +
+            "complete=$complete gaps=$gaps head=${decision.axis} reason=${decision.reason} ${decision.detail}")
+        if (!complete || gaps.isNotEmpty()) return null to "BODY_UNSAFE"
+        val heading = decision.axis ?: return null to decision.reason
+        return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,
+            (pendingTrim?.pad ?: 0)*spec.rawScale)
     }
 
     private fun mesh(c: Canvas, bitmap: Bitmap, path: Swim, base: Rect, time: Float, register: Float, pad: Float) {
         val xPad=pad/raw.width
         val yPad=pad/raw.height
         var n=0
-        for (j in 0..48) for (i in 0..10) {
-            val uv=Offset(i/10f*(1+2*xPad)-xPad,j/48f*(1+2*yPad)-yPad)
-            val q=path.point(uv,base,time,register)
+        val pose = path.frame(base,time,register)
+        for (j in 0..path.rows) for (i in 0..path.columns) {
+            val uv=Offset(i.toFloat()/path.columns*(1+2*xPad)-xPad,j.toFloat()/path.rows*(1+2*yPad)-yPad)
+            val q=path.point(uv,pose)
             vertices[n++]=q.x
             vertices[n++]=q.y
         }
-        c.drawBitmapMesh(bitmap,10,48,vertices,0,null,0,pen())
+        c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen())
     }
 
     internal fun revealSubject(c: Canvas, plan: RealmPlan, time: Float, register: Float) {
@@ -91,10 +102,12 @@ class RealmMaster private constructor(
             shadow(c,plan,1f-R13.ease(85f,330f,register))
             return
         }
-        val center=path.point(Offset(.5f,.5f),plan.map(spec.fish),time,register)
-        val top=path.point(Offset(.5f,0f),plan.map(spec.fish),time,register)
-        val k=(center.y-top.y)*2/spec.fish.height
-        shadow(c,RealmPlan(k,center-spec.fish.center*k),1f-R13.ease(85f,330f,register))
+        val pose = path.frame(plan.map(spec.fish),time,register)
+        val save = c.save()
+        try {
+            c.rotate(Math.toDegrees(pose.angle.toDouble()).toFloat(),pose.center.x,pose.center.y)
+            shadow(c,RealmPlan(pose.scale,pose.center-spec.fish.center*pose.scale),1f-R13.ease(85f,330f,register))
+        } finally { c.restoreToCount(save) }
     }
 
     private fun prepareTrim() {
@@ -109,17 +122,19 @@ class RealmMaster private constructor(
     internal fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean) {
         fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
         fun expired() = cancelled() || !withinEnhancementBudget(elapsed())
+        var outcome = "BODY_PREPARATION_REJECTED"
         try {
             if (expired()) return
-            val result = UnderwaterFinish.build(raw,wet,photo,background,spec,::expired)
+            val result = UnderwaterFinish.build(raw,wet,photo,background,spec,::expired) { outcome = it }
             if (!expired() && result != null && result.shadow.width==shade.width &&
                 result.shadow.height==shade.height) {
                 finish=result
                 if (back != null && PageMatte.enabled) {
                     prepareTrim()
-                    val checked = if (result.complete) prepareSwim() else null to "BODY_UNSAFE"
+                    val checked = prepareSwim(result.complete)
+                    outcome = checked.second
                     synchronized(this) {
-                        if (!expired()) {
+                        if (!expired() && !locked) {
                             pendingSwim = checked.first
                             refusal = checked.second
                         } else pendingTrim = null
@@ -127,11 +142,22 @@ class RealmMaster private constructor(
                 }
             }
         } catch (error: Exception) {
+            outcome = "RESOURCE_ERROR"
             Log.w("FishV9","fallback=${error.javaClass.simpleName}")
         } catch (_: OutOfMemoryError) {
+            outcome = "RESOURCE_MEMORY"
             Log.w("FishV9","fallback=memory")
         } finally {
-            Log.i("FishV9","ready=${finish!=null} ns=${elapsed()} late=${expired()}")
+            val ns = elapsed()
+            val reason = when {
+                !withinEnhancementBudget(ns) -> "PREP_BUDGET"
+                cancelled() -> "PREP_CANCELLED"
+                else -> outcome
+            }
+            synchronized(this) {
+                if (!locked && refusal=="PREPARING") refusal = reason
+            }
+            Log.i("FishV9","ready=${finish!=null} ns=$ns late=${expired()} attempt=${spec.owner.attempt} reason=$reason lock=$refusal")
         }
     }
 
@@ -404,7 +430,7 @@ class RealmMaster private constructor(
                 val store = archive(context)
                 val flags = UnderwaterFinish.variant and 3
                 val bytes = store.layer(entry,UnderwaterFinish.variant)
-                    ?: (4 downTo 2).firstNotNullOfOrNull { version -> store.layer(entry,version*4+flags) }
+                    ?: (BodyRepair.VERSION-1 downTo 2).firstNotNullOfOrNull { version -> store.layer(entry,version*4+flags) }
                     ?: return@runCatching
                 val info=BitmapFactory.Options().apply { inJustDecodeBounds=true }
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,info)
