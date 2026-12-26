@@ -6,8 +6,8 @@
   "source_main_sha": "6f90f11e21645ff79133f7bb90c8bbdea842e08e",
   "contract": {
     "path": "harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md",
-    "sha256": "e0501510b6a6952559be92bead57796a3f5f27e799de02fbb4363c96f030a4a8",
-    "bytes": 2946
+    "sha256": "a487227e26f0c7fd960938d01c4ee9f59d9f3c4bcc3fef13edcc7cf3aa34e8b6",
+    "bytes": 6559
   },
   "authorization": {
     "branch_product_development": true,
@@ -75,5 +75,25 @@
       "recognition-domain/build.gradle.kts",
       "application-core/build.gradle.kts"
     ]
+  },
+  "stage_policy": {
+    "development_stages": [
+      "V9.1",
+      "V10_R26.2"
+    ],
+    "joint_qa": true,
+    "development_requires_release_signoff": false,
+    "development_verdicts": [
+      "V9_DEV_READY",
+      "V10_DEV_READY"
+    ],
+    "release_verdicts": [
+      "V9_RELEASE_READY",
+      "V10_RELEASE_READY"
+    ],
+    "v10_release_requires_verified_v9_handoff": true,
+    "default_enablement_authorized": false,
+    "release_authorized": false,
+    "human_release_gate": "N009"
   }
 }

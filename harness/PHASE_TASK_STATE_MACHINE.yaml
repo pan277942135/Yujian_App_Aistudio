@@ -496,7 +496,7 @@ tasks:
     target_blockers: []
     gate_id: G-FISH-RECOGNITION-FLOW
     evidence_required: [source_lock, admission, exact_head_ci, debug_apk, motion_and_persistence_tests, device_pending_ledger]
-    completion: Verify real recognition and handoff by stage. Preserve original evidence and require explicit integration review.
+    completion: Allow V9.1 and V10 R26.2 joint development and QA after branch admission. Verify each stage separately. Keep explicit integration review, full release evidence and N009.
     human_required: false
   YUJIAN_V24_R8:
     phase: P6

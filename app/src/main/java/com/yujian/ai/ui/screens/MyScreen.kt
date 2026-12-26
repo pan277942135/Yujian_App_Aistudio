@@ -34,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -44,14 +43,12 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,14 +84,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.R
 import com.yujian.ai.catches.CatchCompositionStore
 import com.yujian.ai.catches.RemoteCatch
-import com.yujian.ai.presentation.presentationSpeciesName
 import com.yujian.ai.ui.designsystem.components.YuJianBackAction
 import com.yujian.ai.ui.designsystem.components.YuJianFishRecordRowCard
 import com.yujian.ai.ui.designsystem.components.YuJianIconAction
@@ -105,9 +100,7 @@ import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.home.aquaglass.AquaGlassStaticArchiveBackdrop
 import com.yujian.ai.ui.home.toFishPhotoBoundingBox
-import com.yujian.ai.ui.mycatches.CatchLengthRange
 import com.yujian.ai.ui.mycatches.CatchTimeRange
-import com.yujian.ai.ui.mycatches.CatchWeightRange
 import com.yujian.ai.ui.mycatches.GrowthMark
 import com.yujian.ai.ui.mycatches.GrowthMarkResolver
 import com.yujian.ai.ui.mycatches.MyCatchesCalendarScope
@@ -116,14 +109,23 @@ import com.yujian.ai.ui.mycatches.MyCatchesEmptyState
 import com.yujian.ai.ui.mycatches.MyCatchesFilterState
 import com.yujian.ai.ui.mycatches.MyCatchesMonthGroup
 import com.yujian.ai.ui.mycatches.MyCatchesRailMetrics
-import com.yujian.ai.ui.mycatches.SpecialCatchMark
 import com.yujian.ai.ui.mycatches.buildArchiveListItemKeys
 import com.yujian.ai.ui.mycatches.commitRecentSearch
 import com.yujian.ai.ui.mycatches.daySpeciesCount
 import com.yujian.ai.ui.mycatches.filterAndSortCatches
+import com.yujian.ai.ui.mycatches.filter.AppliedSummary
+import com.yujian.ai.ui.mycatches.filter.FilterAssets
+import com.yujian.ai.ui.mycatches.filter.FilterDimension
+import com.yujian.ai.ui.mycatches.filter.FilterIndex
+import com.yujian.ai.ui.mycatches.filter.FilterSessionReducer
+import com.yujian.ai.ui.mycatches.filter.FilterSessionState
+import com.yujian.ai.ui.mycatches.filter.FilterSheetHost
+import com.yujian.ai.ui.mycatches.filter.MeasureDimension
+import com.yujian.ai.ui.mycatches.filter.R4Tokens
+import com.yujian.ai.ui.mycatches.filter.areSystemAnimationsEnabled
+import com.yujian.ai.ui.mycatches.filter.epochMillisToIsoDate
 import com.yujian.ai.ui.mycatches.groupCatchesByMonthAndDay
 import com.yujian.ai.ui.mycatches.groupMonthsByYearDescending
-import com.yujian.ai.ui.mycatches.isValidCatchDate
 import com.yujian.ai.ui.mycatches.resolveDayRailDate
 import com.yujian.ai.ui.mycatches.resolveMyCatchesEmptyState
 import com.yujian.ai.ui.mycatches.resolveMyCatchesRailMetrics
@@ -138,10 +140,9 @@ import com.yujian.ai.ui.theme.CardWhite
 import com.yujian.ai.ui.theme.DeepInk
 import com.yujian.ai.ui.theme.Hairline
 import com.yujian.ai.ui.theme.MutedInk
-import com.yujian.ai.ui.theme.SoftWater
 import com.yujian.ai.ui.theme.WaterTeal
 import java.util.Calendar
-import java.util.Locale
+import java.util.TimeZone
 
 private const val RECENT_SEARCH_PREFERENCES = "my_catches_search_v1"
 private const val RECENT_SEARCH_KEY = "queries"
@@ -150,8 +151,9 @@ private val R3HeadlineInk = Color(0xFF073F42)
 private val R3SecondaryInk = Color(0xFF225B5D)
 private val R3RailColor = Color(0x4F216D6B) // #216D6B alpha 0.31
 private val R3NodeGold = Color(0xFFC19C54)
-private val R3MistTop = Color(0xE0C6EAE9)
-private val R3MistBottom = Color(0x88CBEFEB)
+// Soft feathered mist used ONLY when a sticky MonthHeader has scrolled content occluded behind it
+private val R4PinnedMistTop = Color(0xD8C6EAE9)
+private val R4PinnedMistMid = Color(0x74CBEFEB)
 
 private data class SavedScrollAnchor(
     val key: String?,
@@ -176,18 +178,27 @@ fun MyScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var searchMode by rememberSaveable { mutableStateOf(false) }
-    var filterExpanded by rememberSaveable { mutableStateOf(false) }
+    var filterSession by remember { mutableStateOf(FilterSessionState()) }
     var monthPickerAnchorKey by remember { mutableStateOf<String?>(null) }
-    var filter by remember(initialSpeciesFilterId) {
+    var initialSpeciesApplied by rememberSaveable(initialSpeciesFilterId) { mutableStateOf(false) }
+    var filter by remember {
         mutableStateOf(
-            initialSpeciesFilterId?.takeIf(String::isNotBlank)
-                ?.let { MyCatchesFilterState(speciesIds = setOf(it)) }
-                ?: MyCatchesFilterState(),
+            if (!initialSpeciesApplied && !initialSpeciesFilterId.isNullOrBlank()) {
+                MyCatchesFilterState(speciesIds = setOf(initialSpeciesFilterId))
+            } else {
+                MyCatchesFilterState()
+            },
         )
+    }
+    LaunchedEffect(initialSpeciesFilterId) {
+        if (!initialSpeciesApplied && !initialSpeciesFilterId.isNullOrBlank()) {
+            initialSpeciesApplied = true
+        }
     }
     var expandedDays by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var visibleMonthCount by rememberSaveable { mutableStateOf(3) }
     val context = LocalContext.current
+    val animationsEnabled = remember(context) { areSystemAnimationsEnabled(context) }
     val preferences = remember(context) { context.getSharedPreferences(RECENT_SEARCH_PREFERENCES, Context.MODE_PRIVATE) }
     val compositionStore = remember(context) { CatchCompositionStore(context) }
     var recentSearches by remember {
@@ -205,10 +216,22 @@ fun MyScreen(
     var skipNextArchiveScroll by remember { mutableStateOf(false) }
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
 
-    val growthMarks = remember(catches) { GrowthMarkResolver.resolve(catches) }
+    val timeZone = remember { TimeZone.getDefault() }
+    val filterIndex = remember(catches, timeZone.id) {
+        FilterIndex.build(catches = catches, nowMillis = System.currentTimeMillis(), timeZone = timeZone)
+    }
+    val todayIso = remember(filterIndex.nowMillis, timeZone.id) {
+        epochMillisToIsoDate(filterIndex.nowMillis, timeZone)
+    }
+    val growthMarks = filterIndex.growthMarks
     val filtered = remember(catches, query, filter) { filterAndSortCatches(catches, query, filter) }
     val monthGroups = remember(filtered) { groupCatchesByMonthAndDay(filtered) }
     val visibleMonthGroups = monthGroups.take(visibleMonthCount)
+    val activeFilterCount = remember(filter) { FilterIndex.activeDimensionCount(filter) }
+    val summaryChips = remember(filterIndex, filter) { filterIndex.buildSummaryChips(filter) }
+    val draftPreviewCount = remember(filterIndex, query, filterSession.draft, filterSession.isOpen) {
+        if (filterSession.isOpen) filterIndex.previewCount(query, filterSession.draft) else filtered.size
+    }
     val emptyState = resolveMyCatchesEmptyState(
         rawCount = catches.size,
         query = query,
@@ -218,11 +241,10 @@ fun MyScreen(
         hasError = !error.isNullOrBlank(),
     )
 
-    val leadingKeys = remember(searchMode, query, filter.isActive, filterExpanded, loading, error, emptyState) {
+    val showRecentSearches = searchMode && query.isBlank() && recentSearches.isNotEmpty()
+    val leadingKeys = remember(showRecentSearches, searchMode, query, loading, error, emptyState) {
         buildList {
-            if (searchMode && query.isBlank()) add("recent-searches")
-            if (searchMode && filter.isActive) add("search-filter-summary")
-            if (!searchMode && filterExpanded) add("filter-panel")
+            if (showRecentSearches) add("recent-searches")
             if (searchMode && query.isNotBlank()) add("search-count")
             if (loading) add("loading")
             else if (!error.isNullOrBlank()) add("error")
@@ -292,11 +314,41 @@ fun MyScreen(
         onOpenCalendar?.invoke(scope)
     }
 
-    BackHandler(enabled = monthPickerAnchorKey != null || searchMode || filterExpanded) {
+    fun openFilterSheet(initialFocus: FilterDimension? = null) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        monthPickerAnchorKey = null
+        val opened = FilterSessionReducer.openSheet(
+            applied = filter,
+            index = filterIndex,
+            initialFocus = initialFocus,
+        )
+        filterSession = when (initialFocus) {
+            FilterDimension.SPECIES -> FilterSessionReducer.openSpeciesEditor(opened)
+            FilterDimension.TIME -> if (filter.timeRange == CatchTimeRange.Custom) {
+                FilterSessionReducer.openDateEditor(opened, todayIso)
+            } else {
+                opened
+            }
+            FilterDimension.LENGTH -> if (filter.customLengthMinCm != null || filter.customLengthMaxCm != null) {
+                FilterSessionReducer.openMeasureEditor(opened, MeasureDimension.LENGTH)
+            } else {
+                opened
+            }
+            FilterDimension.WEIGHT -> if (filter.customWeightMinKg != null || filter.customWeightMaxKg != null) {
+                FilterSessionReducer.openMeasureEditor(opened, MeasureDimension.WEIGHT)
+            } else {
+                opened
+            }
+            else -> opened
+        }
+    }
+
+    BackHandler(enabled = monthPickerAnchorKey != null || filterSession.isOpen || searchMode) {
         when {
             monthPickerAnchorKey != null -> monthPickerAnchorKey = null
+            filterSession.isOpen -> filterSession = FilterSessionReducer.navigateBack(filterSession)
             searchMode -> handleSearchBack()
-            filterExpanded -> filterExpanded = false
         }
     }
 
@@ -373,13 +425,24 @@ fun MyScreen(
                 } else {
                     MainHeader(
                         onBack = onBack,
-                        filterActive = filter.isActive || filterExpanded,
+                        activeFilterCount = activeFilterCount,
                         onSearch = { searchMode = true },
-                        onFilter = { filterExpanded = !filterExpanded },
+                        onFilter = { openFilterSheet() },
                     )
                 }
             }
 
+            // Frozen 06_Applied summary row placed OUTSIDE LazyColumn so scroll offset never jumps
+            AppliedSummary(
+                chips = summaryChips,
+                animationsEnabled = animationsEnabled,
+                onChipClick = { dim -> openFilterSheet(initialFocus = dim) },
+                onRemoveDimension = { dim -> filter = FilterIndex.clearDimension(filter, dim) },
+                onOverflowClick = { openFilterSheet() },
+                onClearAll = { filter = filter.cleared() },
+            )
+
+            val occlusionFadePx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val railMetrics = remember(maxWidth, density.fontScale) {
                     resolveMyCatchesRailMetrics(maxWidth.value, density.fontScale)
@@ -396,7 +459,7 @@ fun MyScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
-                    if (searchMode && query.isBlank()) {
+                    if (showRecentSearches) {
                         item(key = "recent-searches") {
                             Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                                 RecentSearches(
@@ -407,28 +470,6 @@ fun MyScreen(
                                         preferences.edit().remove(RECENT_SEARCH_KEY).apply()
                                     },
                                 )
-                            }
-                        }
-                    }
-
-                    if (searchMode && filter.isActive) {
-                        item(key = "search-filter-summary") {
-                            Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                                FilterSummary(
-                                    filter = filter,
-                                    onOpen = {
-                                        searchMode = false
-                                        filterExpanded = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (!searchMode && filterExpanded) {
-                        item(key = "filter-panel") {
-                            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                FilterPanel(catches = catches, filter = filter, onFilterChange = { filter = it })
                             }
                         }
                     }
@@ -465,7 +506,7 @@ fun MyScreen(
                             Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                                 FilterEmpty(
                                     onClear = { filter = filter.cleared() },
-                                    onModify = { filterExpanded = true },
+                                    onModify = { openFilterSheet() },
                                 )
                             }
                         }
@@ -473,12 +514,27 @@ fun MyScreen(
                             visibleMonthGroups.forEachIndexed { monthIndex, month ->
                                 val isLastVisibleMonth = monthIndex == visibleMonthGroups.lastIndex &&
                                     visibleMonthCount >= monthGroups.size
-                                stickyHeader(key = "month-${month.key}") {
+                                val headerKey = "month-${month.key}"
+                                stickyHeader(key = headerKey) {
+                                    val pinnedMistAlpha by remember(headerKey, occlusionFadePx) {
+                                        derivedStateOf {
+                                            val visible = listState.layoutInfo.visibleItemsInfo
+                                            val headerIdx = visible.indexOfFirst { it.key == headerKey }
+                                            if (headerIdx < 0) return@derivedStateOf 0f
+                                            val headerItem = visible[headerIdx]
+                                            val nextItem = visible.getOrNull(headerIdx + 1) ?: return@derivedStateOf 0f
+                                            val isPinnedAtTop = headerItem.offset <= 1
+                                            if (!isPinnedAtTop) return@derivedStateOf 0f
+                                            val overlapPx = (headerItem.offset + headerItem.size) - nextItem.offset
+                                            (overlapPx / occlusionFadePx).coerceIn(0f, 1f)
+                                        }
+                                    }
                                     MonthHeader(
                                         month = month,
                                         allMonthGroups = monthGroups,
                                         activeMonthKey = currentTopMonthKey ?: month.key,
                                         metrics = railMetrics,
+                                        pinnedMistAlpha = pinnedMistAlpha,
                                         pickerExpanded = monthPickerAnchorKey == month.key,
                                         onTogglePicker = {
                                             monthPickerAnchorKey = if (monthPickerAnchorKey == month.key) null else month.key
@@ -530,6 +586,58 @@ fun MyScreen(
                 }
             }
         }
+
+        // Unified R4 Aqua Glass Filter Bottom Sheet
+        FilterSheetHost(
+            session = filterSession,
+            index = filterIndex,
+            previewCount = draftPreviewCount,
+            todayIso = todayIso,
+            timeZone = timeZone,
+            animationsEnabled = animationsEnabled,
+            onDismiss = {
+                keyboard?.hide()
+                filterSession = FilterSessionReducer.closeSheet(filterSession)
+            },
+            onResetDraft = {
+                filterSession = FilterSessionReducer.resetDraft(filterSession)
+            },
+            onApplyDraft = {
+                keyboard?.hide()
+                val nextFilter = filterSession.draft
+                filterSession = FilterSessionReducer.closeSheet(filterSession)
+                if (nextFilter != filter) {
+                    filter = nextFilter
+                }
+            },
+            onToggleQuickSpecies = { key ->
+                filterSession = FilterSessionReducer.toggleQuickSpecies(filterSession, key)
+            },
+            onClearSpecies = {
+                filterSession = FilterSessionReducer.clearSpeciesInDraft(filterSession)
+            },
+            onSelectTimePreset = { range ->
+                filterSession = FilterSessionReducer.selectTimePreset(filterSession, range)
+            },
+            onSelectSizeTab = { tab ->
+                filterSession = FilterSessionReducer.selectSizeTab(filterSession, tab)
+            },
+            onSelectLengthPreset = { range ->
+                filterSession = FilterSessionReducer.selectLengthPreset(filterSession, range)
+            },
+            onSelectWeightPreset = { range ->
+                filterSession = FilterSessionReducer.selectWeightPreset(filterSession, range)
+            },
+            onToggleMark = { mark ->
+                filterSession = FilterSessionReducer.toggleMark(filterSession, mark)
+            },
+            onClearMarks = {
+                filterSession = FilterSessionReducer.clearMarksInDraft(filterSession)
+            },
+            onUpdateSession = { updated ->
+                filterSession = updated
+            },
+        )
     }
 }
 
@@ -613,7 +721,9 @@ fun MyCatchesDayDetailScreen(
                             record = record,
                             presentation = record.toFishRecordPresentation(
                                 imageUrl = imageUrl,
-                                annotations = listOfNotNull(marks[record.id].orEmpty().rowGrowthMark()),
+                                annotations = listOfNotNull(
+                                    marks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge),
+                                ),
                             ),
                             accessToken = accessToken,
                             onClick = { onCatch(record.id) },
@@ -641,7 +751,7 @@ fun MyCatchesDayDetailScreen(
 @Composable
 private fun MainHeader(
     onBack: () -> Unit,
-    filterActive: Boolean,
+    activeFilterCount: Int,
     onSearch: () -> Unit,
     onFilter: () -> Unit,
 ) {
@@ -664,17 +774,30 @@ private fun MainHeader(
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 YuJianIconAction(
                     icon = Icons.Rounded.FilterList,
-                    contentDescription = "筛选",
+                    contentDescription = if (activeFilterCount > 0) "筛选，已启用${activeFilterCount}项" else "筛选",
                     onClick = onFilter,
                     family = YuJianIconActionFamily.UTILITY,
                 )
-                if (filterActive) {
+                if (activeFilterCount > 0) {
                     Box(
-                        Modifier.align(Alignment.TopEnd)
-                            .padding(top = 6.dp, end = 6.dp)
-                            .size(7.dp)
-                            .background(R3NodeGold, CircleShape),
-                    )
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 5.dp, end = 4.dp)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(R4Tokens.ActiveMid)
+                            .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            .testTag("mc4_badge"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = activeFilterCount.toString(),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         },
@@ -747,7 +870,7 @@ private fun DayTimelineGroup(
                     },
                 )
                 records.forEach { record ->
-                    val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()
+                    val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
                     val imageUrl = resolveImageUrl(record.imageUrl)
                     val hint = remember(record.id, imageUrl, record.compositionHint) {
                         record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
@@ -957,240 +1080,12 @@ private fun RecentSearches(queries: List<String>, onChoose: (String) -> Unit, on
 }
 
 @Composable
-private fun FilterSummary(filter: MyCatchesFilterState, onOpen: () -> Unit) {
-    Text(
-        "筛选中 · ${activeFilterConditionCount(filter)}个条件",
-        color = R3SecondaryInk,
-        fontSize = 12.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onOpen)
-            .padding(vertical = 3.dp, horizontal = 2.dp),
-    )
-}
-
-@Composable
-private fun FilterPanel(catches: List<RemoteCatch>, filter: MyCatchesFilterState, onFilterChange: (MyCatchesFilterState) -> Unit) {
-    val species = catches.map { it.speciesId.ifBlank { it.speciesName.trim().lowercase(Locale.ROOT) } to presentationSpeciesName(it.speciesName) }
-        .distinctBy { it.first }
-        .sortedBy { it.second }
-    val commonSpecies = listOf(
-        "grass_carp" to "草鱼",
-        "crucian_carp" to "鲫鱼",
-        "common_carp" to "鲤鱼",
-    ).map { (id, commonName) -> species.firstOrNull { it.second == commonName } ?: (id to commonName) }
-    var showSpeciesPicker by remember { mutableStateOf(false) }
-    var showCustomDate by remember { mutableStateOf(false) }
-    var showCustomSize by remember { mutableStateOf(false) }
-    var sizeTab by rememberSaveable { mutableStateOf("length") }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Color.White.copy(alpha = 0.79f),
-        border = BorderStroke(1.dp, Hairline.copy(alpha = 0.72f)),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            FilterDimension("鱼种") {
-                FilterChipRow {
-                    ChoiceChip("不限", filter.speciesIds.isEmpty()) { onFilterChange(filter.copy(speciesIds = emptySet())) }
-                    commonSpecies.forEach { (key, label) ->
-                        ChoiceChip(label, key in filter.speciesIds) { onFilterChange(filter.copy(speciesIds = filter.speciesIds.toggle(key))) }
-                    }
-                    ChoiceChip("更多 ›", false) { showSpeciesPicker = true }
-                }
-            }
-            FilterDimension("时间") {
-                FilterChipRow {
-                    listOf(CatchTimeRange.All, CatchTimeRange.ThisMonth, CatchTimeRange.Last3Months, CatchTimeRange.ThisYear).forEach { range ->
-                        ChoiceChip(range.label, filter.timeRange == range) {
-                            onFilterChange(filter.copy(timeRange = range, customStartDate = null, customEndDate = null))
-                        }
-                    }
-                    ChoiceChip("自定义 ›", filter.timeRange == CatchTimeRange.Custom) { showCustomDate = true }
-                }
-            }
-            FilterDimension("尺寸") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceChip("长度", sizeTab == "length") { sizeTab = "length" }
-                    ChoiceChip("重量", sizeTab == "weight") { sizeTab = "weight" }
-                }
-                Spacer(Modifier.height(5.dp))
-                FilterChipRow {
-                    if (sizeTab == "length") {
-                        CatchLengthRange.entries.forEach { range ->
-                            ChoiceChip(range.label, filter.lengthRange == range && filter.customLengthMinCm == null && filter.customLengthMaxCm == null) {
-                                onFilterChange(filter.copy(lengthRange = range, customLengthMinCm = null, customLengthMaxCm = null))
-                            }
-                        }
-                        ChoiceChip("自定义 ›", filter.customLengthMinCm != null || filter.customLengthMaxCm != null) { showCustomSize = true }
-                    } else {
-                        CatchWeightRange.entries.forEach { range ->
-                            ChoiceChip(range.label, filter.weightRange == range && filter.customWeightMinKg == null && filter.customWeightMaxKg == null) {
-                                onFilterChange(filter.copy(weightRange = range, customWeightMinKg = null, customWeightMaxKg = null))
-                            }
-                        }
-                        ChoiceChip("自定义 ›", filter.customWeightMinKg != null || filter.customWeightMaxKg != null) { showCustomSize = true }
-                    }
-                }
-            }
-            FilterDimension("特殊记录") {
-                FilterChipRow {
-                    ChoiceChip("不限", filter.specialMarks.isEmpty()) { onFilterChange(filter.copy(specialMarks = emptySet())) }
-                    SpecialCatchMark.entries.forEach { mark ->
-                        ChoiceChip(mark.label, mark in filter.specialMarks) {
-                            onFilterChange(filter.copy(specialMarks = filter.specialMarks.toggle(mark)))
-                        }
-                    }
-                }
-            }
-            TextButton(
-                onClick = { onFilterChange(filter.cleared()) },
-                enabled = filter.isActive,
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-                modifier = Modifier.align(Alignment.End),
-            ) { Text("重置", color = if (filter.isActive) WaterTeal else MutedInk, fontSize = 12.sp) }
-        }
-    }
-
-    if (showSpeciesPicker) {
-        AlertDialog(
-            onDismissRequest = { showSpeciesPicker = false },
-            title = { Text("选择鱼种", color = DeepInk) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                    items(species, key = { it.first }) { (key, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
-                                onFilterChange(filter.copy(speciesIds = filter.speciesIds.toggle(key)))
-                            }.padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(if (key in filter.speciesIds) "✓" else "", color = WaterTeal, modifier = Modifier.width(28.dp))
-                            Text(label, color = DeepInk)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSpeciesPicker = false }) { Text("完成", color = WaterTeal) } },
-        )
-    }
-    if (showCustomDate) {
-        CustomDateDialog(
-            initialStart = filter.customStartDate.orEmpty(),
-            initialEnd = filter.customEndDate.orEmpty(),
-            onDismiss = { showCustomDate = false },
-            onApply = { start, end ->
-                onFilterChange(filter.copy(timeRange = CatchTimeRange.Custom, customStartDate = start, customEndDate = end))
-                showCustomDate = false
-            },
-        )
-    }
-    if (showCustomSize) {
-        CustomSizeDialog(
-            isLength = sizeTab == "length",
-            initialMin = if (sizeTab == "length") filter.customLengthMinCm?.toString().orEmpty() else filter.customWeightMinKg?.toString().orEmpty(),
-            initialMax = if (sizeTab == "length") filter.customLengthMaxCm?.toString().orEmpty() else filter.customWeightMaxKg?.toString().orEmpty(),
-            onDismiss = { showCustomSize = false },
-            onApply = { min, max ->
-                if (sizeTab == "length") onFilterChange(filter.copy(lengthRange = CatchLengthRange.All, customLengthMinCm = min, customLengthMaxCm = max))
-                else onFilterChange(filter.copy(weightRange = CatchWeightRange.All, customWeightMinKg = min, customWeightMaxKg = max))
-                showCustomSize = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun FilterDimension(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, color = DeepInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        content()
-    }
-}
-
-@Composable
-private fun FilterChipRow(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) { content() }
-}
-
-@Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, fontSize = 12.sp, maxLines = 1) },
-        modifier = Modifier.heightIn(min = 48.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = SoftWater.copy(alpha = 0.88f),
-            selectedLabelColor = WaterTeal,
-            containerColor = Color(0xFFEDEFEF).copy(alpha = 0.76f),
-            labelColor = DeepInk,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = Hairline,
-            selectedBorderColor = WaterTeal.copy(alpha = 0.35f),
-        ),
-    )
-}
-
-@Composable
-private fun CustomDateDialog(initialStart: String, initialEnd: String, onDismiss: () -> Unit, onApply: (String, String) -> Unit) {
-    var start by rememberSaveable { mutableStateOf(initialStart) }
-    var end by rememberSaveable { mutableStateOf(initialEnd) }
-    val valid = isValidCatchDate(start) && isValidCatchDate(end) && start <= end
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("自定义日期") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(start, { start = it.take(10) }, label = { Text("开始日期 YYYY-MM-DD") }, singleLine = true)
-                OutlinedTextField(end, { end = it.take(10) }, label = { Text("结束日期 YYYY-MM-DD") }, singleLine = true)
-            }
-        },
-        confirmButton = { TextButton(enabled = valid, onClick = { onApply(start, end) }) { Text("应用", color = WaterTeal) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-private fun CustomSizeDialog(
-    isLength: Boolean,
-    initialMin: String,
-    initialMax: String,
-    onDismiss: () -> Unit,
-    onApply: (Float?, Float?) -> Unit,
-) {
-    var minText by rememberSaveable { mutableStateOf(initialMin) }
-    var maxText by rememberSaveable { mutableStateOf(initialMax) }
-    val min = minText.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
-    val max = maxText.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
-    val valid = (minText.isBlank() || min != null) && (maxText.isBlank() || max != null) &&
-        (min != null || max != null) && (min == null || max == null || min <= max)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (isLength) "自定义长度" else "自定义重量") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(minText, { minText = it }, label = { Text("最小值 ${if (isLength) "cm" else "kg"}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(maxText, { maxText = it }, label = { Text("最大值 ${if (isLength) "cm" else "kg"}") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            }
-        },
-        confirmButton = { TextButton(enabled = valid, onClick = { onApply(min, max) }) { Text("应用", color = WaterTeal) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
 private fun MonthHeader(
     month: MyCatchesMonthGroup,
     allMonthGroups: List<MyCatchesMonthGroup>,
     activeMonthKey: String,
     metrics: MyCatchesRailMetrics,
+    pinnedMistAlpha: Float,
     pickerExpanded: Boolean,
     onTogglePicker: () -> Unit,
     onDismissPicker: () -> Unit,
@@ -1206,12 +1101,18 @@ private fun MonthHeader(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .background(
-                Brush.verticalGradient(
-                    0.0f to R3MistTop,
-                    0.72f to R3MistBottom,
-                    1.0f to Color.Transparent,
-                ),
+            .then(
+                if (pinnedMistAlpha > 0.01f) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0.0f to R4PinnedMistTop.copy(alpha = R4PinnedMistTop.alpha * pinnedMistAlpha),
+                            0.72f to R4PinnedMistMid.copy(alpha = R4PinnedMistMid.alpha * pinnedMistAlpha),
+                            1.0f to Color.Transparent,
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
             )
             .padding(start = startPad, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1432,16 +1333,3 @@ private fun EmptyMessage(title: String, subtitle: String, actions: List<Pair<Str
         }
     }
 }
-
-/** Counts active filter dimensions for the low-weight search-mode summary. */
-private fun activeFilterConditionCount(filter: MyCatchesFilterState): Int {
-    var count = 0
-    if (filter.speciesIds.isNotEmpty()) count++
-    if (filter.timeRange != CatchTimeRange.All || filter.customStartDate != null || filter.customEndDate != null) count++
-    if (filter.lengthRange != CatchLengthRange.All || filter.customLengthMinCm != null || filter.customLengthMaxCm != null) count++
-    if (filter.weightRange != CatchWeightRange.All || filter.customWeightMinKg != null || filter.customWeightMaxKg != null) count++
-    if (filter.specialMarks.isNotEmpty()) count++
-    return count
-}
-
-private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value

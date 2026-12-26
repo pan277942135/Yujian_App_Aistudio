@@ -1,4 +1,5 @@
 """Exercise actual Git ancestry, changed paths and the Main-owned CI routing."""
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -72,3 +73,30 @@ class FishFlowTest(unittest.TestCase):
                 self.git("checkout", "-q", "--detach", self.fish)
                 head = self.commit(path, "unauthorized")
                 self.assertIn("OUT_OF_SCOPE", fish_development_base(self.root, AUTH, self.start, head, False)[1])
+
+    def test_joint_development_preserves_release_boundary(self):
+        policy = AUTH["stage_policy"]
+        self.assertEqual(policy["development_stages"], ["V9.1", "V10_R26.2"])
+        self.assertIs(policy["joint_qa"], True)
+        self.assertIs(policy["development_requires_release_signoff"], False)
+        self.assertEqual(policy["development_verdicts"], ["V9_DEV_READY", "V10_DEV_READY"])
+        self.assertEqual(policy["release_verdicts"], ["V9_RELEASE_READY", "V10_RELEASE_READY"])
+        self.assertIs(policy["v10_release_requires_verified_v9_handoff"], True)
+        self.assertEqual(policy["human_release_gate"], "N009")
+        self.assertIs(policy["release_authorized"], False)
+        self.assertIs(policy["default_enablement_authorized"], False)
+        self.assertIs(AUTH["authorization"]["force_push"], False)
+        self.assertIs(AUTH["authorization"]["automatic_merge_to_main"], False)
+        self.assertIs(AUTH["authorization"]["manual_review_before_product_merge"], True)
+
+    def test_fish_contract_is_bound_to_main(self):
+        binding = AUTH["contract"]
+        files = AUTH["admission"]["trusted_control_plane_paths_must_match_origin_main"]
+        self.assertIn(AUTH_FILE, files)
+        self.assertIn(binding["path"], files)
+        data = (ROOT / binding["path"]).read_bytes()
+        self.assertEqual(len(data), binding["bytes"])
+        self.assertEqual(hashlib.sha256(data).hexdigest(), binding["sha256"])
+        policy = AUTH["stage_policy"]
+        for key in policy["development_verdicts"] + policy["release_verdicts"]:
+            self.assertIn(key, data.decode("utf-8"))

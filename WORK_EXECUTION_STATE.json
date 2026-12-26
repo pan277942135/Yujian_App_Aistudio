@@ -4,25 +4,25 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
+  "control_plane_revision": "abd0580c409fe512215c7410484f6b2b9f122333",
   "base_branch": "main",
-  "base_sha": "f7625e70c1de40fb014009407bf6d7c6407fa4e7",
+  "base_sha": "6d90c80aced4a122973dcde7726ab27589177439",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "R25_7_UI_MAIN_FISH_FLOW_SEPARATE_DEVICE_PENDING",
+  "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
-  "checkpoint_updated_at": "2026-12-26T01:26:58Z",
-  "next_action": "Maintain UI/UX on main and record source checkpoints separately. Check recognition V9 on its task branch. Require current main, integration review and independent acceptance before promotion.",
+  "source_sha": "abd0580c409fe512215c7410484f6b2b9f122333",
+  "checkpoint_updated_at": "2026-12-26T10:13:49Z",
+  "next_action": "Maintain main UI/UX. Permit joint V9.1 and V10 R26.2 development and QA on the authorized fish branch after admission. Keep hardware, blind and performance evidence, integration review and N009 pending.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
+    "exact_head": "abd0580c409fe512215c7410484f6b2b9f122333",
     "status": "VALIDATING",
-    "stage": "R25_7_UI_MAIN_FISH_FLOW_SEPARATE_DEVICE_PENDING"
+    "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3915,6 +3915,17 @@
         "visual": "Pending. Controlled mapping and slot tests are not real-photo visual sign-off. Preserve prior failures and unfinished cases.",
         "huawei": "DEVICE_PENDING"
       }
+    },
+    "fish_flow_joint_development": {
+      "task": "YUJIAN_FISH_RECOGNITION_FLOW",
+      "branch": "codex/fish-recognition-flow",
+      "source_main": "6d90c80aced4a122973dcde7726ab27589177439",
+      "control_source": "abd0580c409fe512215c7410484f6b2b9f122333",
+      "previous_source": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
+      "prior_main_admission_failure": 51929216004,
+      "android_ci_on_source_main": 51929216107,
+      "checks": "Reviewed delta since previous source and stale checkpoint log. Main product Android CI passed on the cited parent only. 40 scoped control regressions passed in an isolated fixture. Recheck live admission on the resulting checkpoint.",
+      "scope": "V9.1 and V10 R26.2 joint development and QA on the authorized branch only. Production defaults off. No hardware, blind-test, performance, integration or release acceptance inferred."
     },
     "fish_flow_split": {
       "product_sha": "6f90f11e21645ff79133f7bb90c8bbdea842e08e",
