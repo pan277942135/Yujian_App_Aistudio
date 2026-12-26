@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import kotlinx.coroutines.NonCancellable
 import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -125,12 +126,28 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
                 record("MODEL_ASSET_VERIFY", "MODEL_ASSET_VERIFIED", verifyStartNs, SystemClock.elapsedRealtimeNanos(), detail = assetSha)
 
                 val loadStartNs = SystemClock.elapsedRealtimeNanos()
-                val created = withContext(Dispatchers.IO) {
-                    val base = BaseOptions.builder().setModelAssetPath(MODEL_ASSET_PATH).build()
-                    val options = InteractiveSegmenterOptions.builder().setBaseOptions(base).build()
-                    InteractiveSegmenter.createFromOptions(appContext, options)
+                // MediaPipe extracts assets into a process-shared cache during native
+                // creation. Instance-local lifecycle locks cannot serialize that step.
+                // Keep the verified model path and never run two initializers at once.
+                var pending: InteractiveSegmenter? = null
+                val created = try {
+                    withContext(Dispatchers.IO) {
+                        nativeCreation.withLock {
+                            val base = BaseOptions.builder().setModelAssetPath(MODEL_ASSET_PATH).build()
+                            val options = InteractiveSegmenterOptions.builder().setBaseOptions(base).build()
+                            InteractiveSegmenter.createFromOptions(appContext, options).also {
+                                pending = it
+                                runtimeInstancesCreated.incrementAndGet()
+                            }
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    // Cancellation can win during dispatch back to the caller.
+                    pending?.let { engine ->
+                        try { engine.close() } finally { runtimeInstancesReleased.incrementAndGet() }
+                    }
+                    throw failure
                 }
-                runtimeInstancesCreated.incrementAndGet()
                 modelLoadMs = elapsedMs(loadStartNs)
                 val activated = synchronized(stateLock) {
                     if (stateValue != SegmentationEngineState.INITIALIZING) false
@@ -424,10 +441,10 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
         return true
     }
 
-    override suspend fun release() {
+    override suspend fun release(): Unit = withContext(NonCancellable) {
         if (!releaseStarted.compareAndSet(false, true)) {
             releaseCompleted.await()
-            return
+            return@withContext
         }
         synchronized(stateLock) {
             if (stateValue != SegmentationEngineState.RELEASED) stateValue = SegmentationEngineState.RELEASING
@@ -537,6 +554,7 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
     private data class ActiveRequest(val identity: SegmentationRequestIdentity, val job: Job?)
 
     companion object {
+        private val nativeCreation = Mutex()
         const val MODEL_ASSET_PATH = MagicTouchModelSpec.MODEL_ASSET_PATH
         const val MODEL_VERSION = MagicTouchModelSpec.MODEL_VERSION
         const val MODEL_SHA256 = MagicTouchModelSpec.MODEL_SHA256
