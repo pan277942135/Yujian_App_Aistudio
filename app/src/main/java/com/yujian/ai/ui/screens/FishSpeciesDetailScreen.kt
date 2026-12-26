@@ -107,15 +107,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 
-private val DetailTitleColor = Color(0xFF083D40)
-private val DetailSecondaryColor = Color(0xFF336265)
+private val DetailTitleColor = Color(0xFF073F42)
+private val DetailSecondaryColor = Color(0xFF225B5D)
 private val DetailThumbFocusBorder = Color(0xFF00494A)
 private val DetailCardPlaceholderBg = Color(0xFFDCECEB)
 private val DetailShadowColor = Color(0x3D042D30)
 
 private val DetailTopTitleStyle = TextStyle(
     fontWeight = FontWeight.Bold,
-    fontSize = 24.sp,
+    fontSize = 21.sp,
     lineHeight = 30.sp,
     color = DetailTitleColor,
 )
@@ -219,8 +219,11 @@ private fun SpeciesDetailContent(
     var savedPageIndex by rememberSaveable(species.id) { mutableIntStateOf(initialRoleIndex) }
     var progressX by remember(species.id) { mutableFloatStateOf(savedPageIndex.toFloat()) }
     val animX = remember(species.id) { Animatable(savedPageIndex.toFloat()) }
-    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var settleJob by remember(species.id) { mutableStateOf<Job?>(null) }
 
+    androidx.compose.runtime.DisposableEffect(species.id) {
+        onDispose { settleJob?.cancel() }
+    }
     val activeIndex = detailActiveIndex(progressX, cards.size)
     val activeCard = cards[activeIndex]
 
@@ -382,8 +385,11 @@ private fun SpeciesDetailContent(
                                 }
                             }
                             if (moved) {
-                                val goal = if (canceled) latestActiveIndex.toFloat() else detailReleaseTarget(startX, latestProgressX)
+                                val goal = if (canceled) kotlin.math.round(startX) else detailReleaseTarget(startX, progressX)
                                 animateToX(goal, FishGuideR2Tokens.DETAIL_RELEASE_MS)
+                            } else if (progressX != kotlin.math.round(progressX) && settleJob?.isActive != true) {
+                                // A tap can interrupt settling before a drag passes the slop.
+                                animateToX(kotlin.math.round(progressX), FishGuideR2Tokens.DETAIL_RELEASE_MS)
                             }
                         }
                     },
@@ -557,8 +563,11 @@ private fun SpeciesDetailContent(
                                 }
                             }
                             if (moved) {
-                                val goal = if (canceled) latestActiveIndex.toFloat() else detailReleaseTarget(startX, latestProgressX)
+                                val goal = if (canceled) kotlin.math.round(startX) else detailReleaseTarget(startX, progressX)
                                 animateToX(goal, FishGuideR2Tokens.DETAIL_RELEASE_MS)
+                            } else if (progressX != kotlin.math.round(progressX) && settleJob?.isActive != true) {
+                                // A tap can interrupt settling before a drag passes the slop.
+                                animateToX(kotlin.math.round(progressX), FishGuideR2Tokens.DETAIL_RELEASE_MS)
                             }
                         }
                     },

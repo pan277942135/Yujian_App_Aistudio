@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,6 +41,7 @@ import com.yujian.ai.ai.RecognitionProgress
 import com.yujian.ai.ai.subject.FishSubjectResult
 import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
+import com.yujian.ai.recognition.ui.BuildConfig
 import com.yujian.ai.ui.identify.RecognitionUiState
 import com.yujian.ai.ui.identify.resolveRecognitionResultState
 import com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence
@@ -135,7 +138,14 @@ fun FishScanRevealScene(
     }
     var cancelled by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf(true) }
-    var waitMs by remember { mutableStateOf(0L) }
+    // Read the frame clock only in DrawScope. Recompose the controls only at a change of message.
+    val waitMs = remember(scanKey) {
+        val drawn = timeline.snapshot()["firstPhotoDraw"]
+        mutableLongStateOf(if (drawn == null) 0L else (SystemClock.uptimeMillis() - drawn).coerceAtLeast(0L))
+    }
+    val waitControls by remember(scanKey) {
+        derivedStateOf { scanWait(waitMs.longValue, !waiting, cancelled) }
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
@@ -311,13 +321,25 @@ fun FishScanRevealScene(
         val t0 = photoDraw.await()
         timeline.reportTiming("photo")
         controller.start(t0)
+        val glowId = attemptKey.hashCode().toUInt().toString(16)
         val waitJob = launch {
             while (waiting) {
                 withFrameMillis { }
                 if (!waiting) break
                 val now = SystemClock.uptimeMillis()
-                waitMs = now - t0
-                frame = controller.frame(now)
+                waitMs.longValue = (now - t0).coerceAtLeast(0L)
+                if (!BuildConfig.WAIT_GLOW) frame = controller.frame(now)
+            }
+        }
+        fun finishWait(reason: String) {
+            if (!waiting) return
+            waiting = false
+            waitJob.cancel()
+            if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG) {
+                val now = SystemClock.uptimeMillis()
+                val model = timeline.snapshot()["modelDone"]
+                Log.d("YJWaitGlow", "attempt=$glowId exit=$reason elapsed=${now - t0} " +
+                    "modelMs=${model?.minus(t0)} afterModelMs=${model?.let { now - it }}")
             }
         }
         Log.i(
@@ -371,8 +393,7 @@ fun FishScanRevealScene(
                         " ready=${result.ready}",
                 )
                 speciesName = null
-                waiting = false
-                waitJob.cancel()
+                finishWait("UNTRUSTED_CLASSIFIER")
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -384,8 +405,7 @@ fun FishScanRevealScene(
                     "V3_NO_REVEAL reason=MASK_UNTRUSTED subject=${subject?.status} " +
                         "error=${subject?.errorCode} maskMs=${maskCompletedAt - maskStartedAt}",
                 )
-                waiting = false
-                waitJob.cancel()
+                finishWait("MASK_UNTRUSTED")
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -467,8 +487,7 @@ fun FishScanRevealScene(
             if (prepared == null) {
                 activeCollector?.cancel("RENDER_ASSETS_UNAVAILABLE")
                 Log.i(V3_TAG, "V3_NO_REVEAL reason=RENDER_ASSETS_UNAVAILABLE")
-                waiting = false
-                waitJob.cancel()
+                finishWait("RENDER_ASSETS_UNAVAILABLE")
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -518,8 +537,7 @@ fun FishScanRevealScene(
                 "shutter=${shutterImage!=null} samples=${pairedSamples.size}")
             if (!integrity.allowsStandaloneBFace || sceneLocked == null || r4Ink == null || shutterImage == null) {
                 activeCollector?.cancel("UNSAFE_OR_INCOMPLETE_ASSETS")
-                waiting = false
-                waitJob.cancel()
+                finishWait("UNSAFE_OR_INCOMPLETE_ASSETS")
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -608,8 +626,7 @@ fun FishScanRevealScene(
             audit("A4 wave=${wave!=null} r14Enabled=${RealmMaster.enabled} master=${wave?.master!=null}")
             if (wave == null || (RealmMaster.enabled && wave?.master == null)) {
                 activeCollector?.cancel(if (wave == null) "MISSING_CONTOUR_FIELD" else "R14_PREPARATION_FAILED")
-                waiting = false
-                waitJob.cancel()
+                finishWait("WAVE_UNAVAILABLE")
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -618,8 +635,7 @@ fun FishScanRevealScene(
             }
             withFrameMillis { }
             ensureActive()
-            waiting = false
-            waitJob.cancel()
+            finishWait("REVEAL")
             val start = SystemClock.uptimeMillis()
             if (PageMatte.enabled && realm.back != null) {
                 controller.lockComparisonClock(realm.duration)
@@ -871,7 +887,7 @@ fun FishScanRevealScene(
             )
             Log.i(
                 V3_TAG,
-                "V3_BUDGET t0=0 s=${controller.sAtMs - t0} r=${controller.rAtMs - t0} " +
+                "V3_BUDGET t0=0 s=${controller.sAtMs - t0} revealMs=${doneAt - controller.sAtMs} r=${controller.rAtMs - t0} " +
                     "h=${controller.hAtMs - t0} o=${doneAt - t0} " +
                     "maskStart=${maskStartedAt - t0} maskDone=${maskCompletedAt - t0} " +
                     "prepare=${prepared.prepareMs} name=${nameSeenAt - t0} " +
@@ -880,13 +896,15 @@ fun FishScanRevealScene(
             )
             onFinished(result)
         } catch (cancelled: CancellationException) {
+            if (waiting && com.yujian.ai.recognition.ui.BuildConfig.DEBUG) {
+                Log.d("YJWaitGlow", "attempt=$glowId exit=CANCELLED elapsed=${SystemClock.uptimeMillis() - t0}")
+            }
             drawReceiptCollector?.cancel("CANCELLED")
             throw cancelled
         } catch (error: Throwable) {
             drawReceiptCollector?.cancel("FAILED")
             Log.e(V3_TAG, "V3_FAILED image=${selected.imageId}", error)
-            waiting = false
-            waitJob.cancel()
+            finishWait("FAILED")
             if (!cancelled) onFailure(error)
         }
     }
@@ -919,6 +937,9 @@ fun FishScanRevealScene(
                 drawFrameSeq = drawFrameSeq,
                 timeline = timeline,
                 original = visible,
+                waitElapsedMs = waitMs,
+                waitActive = waiting && !cancelled,
+                reduceMotion = reduceMotion,
                 onPhotoDrawn = {
                     if (!photoDraw.isCompleted) {
                         val at = SystemClock.uptimeMillis()
@@ -971,7 +992,7 @@ fun FishScanRevealScene(
                     )
                 }
             }
-            WaitControls(scanWait(waitMs, !waiting, cancelled), cancelled,visible?.stage?.viewport ?: view, onLeft = {
+            WaitControls(waitControls, cancelled,visible?.stage?.viewport ?: view, onLeft = {
                 if (waiting && cancelled) onRetryScan()
                 else if (waiting) {
                     cancelled = true

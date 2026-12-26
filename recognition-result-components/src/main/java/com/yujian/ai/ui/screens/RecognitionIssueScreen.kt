@@ -118,7 +118,7 @@ fun RecognitionIssueScreen(
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             color = DeepInk,
-                            fontSize = 22.sp,
+                            fontSize = 21.sp,
                             lineHeight = 30.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -127,21 +127,23 @@ fun RecognitionIssueScreen(
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center,
                             color = MutedInk,
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             lineHeight = 23.sp,
                         )
                         TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "收起诊断" else "查看诊断")
                         }
-                        if (showDiagnostics) {
+                        androidx.compose.animation.AnimatedVisibility(visible = showDiagnostics) {
+                            Column {
                             Text("识别诊断", color = DeepInk, fontWeight = FontWeight.SemiBold)
                             Text(
                                 diagnostics.take(12_000),
                                 modifier = Modifier.fillMaxWidth(), color = MutedInk,
-                                fontSize = 11.sp, lineHeight = 15.sp,
+                                fontSize = 14.sp, lineHeight = 20.sp,
                             )
                             TextButton(onClick = onCopyDiagnostics) { Text("复制完整诊断日志") }
                             TextButton(onClick = onExportDiagnostics) { Text("导出诊断 ZIP") }
+                            }
                         }
                         Spacer(Modifier.height(4.dp))
                         // RR04 draws these actions directly on its Result surface, avoiding the shared Material button's extra surface/elevation layer.

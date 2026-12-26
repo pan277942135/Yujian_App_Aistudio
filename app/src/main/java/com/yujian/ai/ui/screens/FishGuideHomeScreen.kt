@@ -63,6 +63,7 @@ import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.components.YuJianBackCenterTitleTopBar
 import com.yujian.ai.ui.designsystem.components.YuJianGlassCard
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
+import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.glass.YuJianGlassLevel
 import com.yujian.ai.ui.designsystem.spacing.YuJianSpacing
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
@@ -78,13 +79,13 @@ import com.yujian.ai.ui.fishguide.progressFraction
 import com.yujian.ai.ui.fishguide.resolveFishGuideRingLayout
 import com.yujian.ai.ui.fishguide.toFishGuidePresentation
 
-private val GuideTitleColor = Color(0xFF083D40)
-private val GuideSecondaryColor = Color(0xFF336265)
-private val GuideGoldCountColor = Color(0xFFBC892A)
+private val GuideTitleColor = Color(0xFF073F42)
+private val GuideSecondaryColor = Color(0xFF225B5D)
+private val GuideGoldCountColor = Color(0xFFC19C54)
 
 private val FishGuidePageTitleStyle = TextStyle(
     fontWeight = FontWeight.Bold,
-    fontSize = 24.sp,
+    fontSize = 21.sp,
     lineHeight = 30.sp,
     color = GuideTitleColor,
 )
@@ -175,17 +176,15 @@ fun FishGuideHomeScreen(
                         .padding(horizontal = YuJianSpacing.xs),
                 )
 
-                if (offlinePreview) {
-                    Text(
-                        text = "离线内容",
-                        style = YuJianTypography.caption.copy(color = GuideSecondaryColor.copy(alpha = 0.85f)),
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                } else if (error != null && species.isNotEmpty()) {
-                    Text(
-                        text = "鱼种资料暂时无法更新",
-                        style = YuJianTypography.caption.copy(color = GuideSecondaryColor.copy(alpha = 0.85f)),
-                        modifier = Modifier.padding(top = 2.dp),
+                if (species.isNotEmpty() && (offlinePreview || error != null)) {
+                    YuJianTextAction(
+                        text = when {
+                            loading -> "正在更新鱼种资料…"
+                            offlinePreview -> "离线内容 · 重试"
+                            else -> "鱼种资料暂时无法更新 · 重试"
+                        },
+                        enabled = !loading,
+                        onClick = onRetry,
                     )
                 }
 

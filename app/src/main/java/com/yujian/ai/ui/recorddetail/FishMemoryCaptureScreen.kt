@@ -1,6 +1,15 @@
 package com.yujian.ai.ui.recorddetail
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.yujian.ai.catches.CatchMemoryMedia
+import kotlinx.coroutines.CancellationException
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,12 +87,19 @@ fun FishMemoryCaptureScreen(
     initialMode: FishMemoryCaptureMode,
     store: CatchLocalOverlayStore,
     onBack: () -> Unit,
-    onCaptured: (File, String) -> Unit,
+    onCaptured: suspend (File, String) -> Boolean,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor: Executor = remember(context) { ContextCompat.getMainExecutor(context) }
-    var mode by remember(recordId) { mutableStateOf(initialMode) }
+    var mode by rememberSaveable(recordId) { mutableStateOf(initialMode) }
+    var pendingPath by rememberSaveable(recordId) { mutableStateOf<String?>(null) }
+    var pendingMime by rememberSaveable(recordId) { mutableStateOf<String?>(null) }
+    var saving by remember(recordId) { mutableStateOf(false) }
+    var shooting by remember(recordId) { mutableStateOf(false) }
+    var active by remember(recordId) { mutableStateOf(true) }
+    var requested by rememberSaveable(recordId) { mutableStateOf(false) }
+    var cameraRetry by remember { mutableStateOf(0) }
     var cameraGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -96,7 +111,6 @@ fun FishMemoryCaptureScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
     var photoPressElapsedMs by remember { mutableStateOf<Long?>(null) }
-    val activeRecording by rememberUpdatedState(recording)
     val scope = rememberCoroutineScope()
     val cameraController = remember(context) {
         LifecycleCameraController(context).apply {
@@ -104,40 +118,101 @@ fun FishMemoryCaptureScreen(
             setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        cameraGranted = grants[Manifest.permission.CAMERA] == true || cameraGranted
-        audioGranted = grants[Manifest.permission.RECORD_AUDIO] == true || audioGranted
-        if (!cameraGranted) error = "需要相机权限才能为这条鱼获拍摄影像"
+    fun refreshPermissions() {
+        cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        audioGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
-
-    LaunchedEffect(mode, cameraGranted) {
-        if (!cameraGranted) {
-            val requested = buildList {
-                add(Manifest.permission.CAMERA)
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        refreshPermissions()
+        error = if (!cameraGranted) "需要相机权限才能为这条鱼获拍摄影像" else null
+    }
+    LifecycleResumeEffect(recordId) {
+        refreshPermissions()
+        onPauseOrDispose { recording?.stop() }
+    }
+    DisposableEffect(recordId) {
+        onDispose {
+            active = false
+            recording?.stop()
+        }
+    }
+    LaunchedEffect(recordId) {
+        if (!requested && pendingPath == null) {
+            requested = true
+            val permissions = buildList {
+                if (!cameraGranted) add(Manifest.permission.CAMERA)
                 if (mode == FishMemoryCaptureMode.VIDEO && !audioGranted) add(Manifest.permission.RECORD_AUDIO)
-            }.toTypedArray()
-            permissionLauncher.launch(requested)
+            }
+            if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
         }
     }
 
-    DisposableEffect(cameraController, lifecycleOwner, cameraGranted) {
-        if (cameraGranted) {
+    val preview = pendingPath
+    val mime = pendingMime
+    DisposableEffect(cameraController, lifecycleOwner, cameraGranted, cameraRetry, preview) {
+        var attached = true
+        if (cameraGranted && preview == null) {
             runCatching {
                 cameraController.bindToLifecycle(lifecycleOwner)
                 val initialization = cameraController.getInitializationFuture()
-                initialization.addListener(
-                    { cameraReady = runCatching { initialization.get(); cameraController.cameraInfo != null }.getOrDefault(false) },
-                    executor,
-                )
+                initialization.addListener({
+                    if (attached) {
+                        cameraReady = runCatching { initialization.get(); cameraController.cameraInfo != null }.getOrDefault(false)
+                        if (!cameraReady) error = "相机暂时无法启动，请重试"
+                    }
+                }, executor)
             }.onFailure {
                 error = "相机暂时无法启动，请重试"
             }
         }
         onDispose {
-            activeRecording?.stop()
+            attached = false
+            recording?.stop()
             cameraController.unbind()
             cameraReady = false
         }
+    }
+
+    BackHandler(enabled = isRecording || shooting || saving) {
+        if (isRecording) recording?.stop()
+    }
+    if (preview != null && mime != null) {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        MemoryPreview(
+            media = CatchMemoryMedia(preview, preview, mime),
+            onDismiss = {
+                if (!saving) {
+                    store.discardUnattachedCapture(recordId, File(preview))
+                    pendingPath = null
+                    pendingMime = null
+                    error = null
+                }
+            },
+            action = if (error == null) "添加到鱼获" else "重试添加",
+            onAction = {
+                if (!saving && active) {
+                    saving = true
+                    error = null
+                    scope.launch {
+                        val saved = try {
+                            onCaptured(File(preview), mime)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!saved) {
+                            error = "影像关联失败，请重试"
+                            saving = false
+                        }
+                    }
+                }
+            },
+            capture = true,
+            saving = saving,
+            message = error,
+        )
+        return
     }
 
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
@@ -166,7 +241,7 @@ fun FishMemoryCaptureScreen(
                 Modifier.fillMaxWidth().background(Color(0x66091A28)).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = onBack, enabled = !isRecording, contentPadding = PaddingValues(8.dp)) {
+                OutlinedButton(onClick = onBack, enabled = !isRecording && !shooting, contentPadding = PaddingValues(8.dp)) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
                 }
                 Text(
@@ -178,7 +253,7 @@ fun FishMemoryCaptureScreen(
             }
 
             Column(
-                Modifier.fillMaxWidth().background(Color(0x99091A28)).padding(horizontal = 20.dp, vertical = 18.dp),
+                Modifier.fillMaxWidth().background(Color(0x99091A28)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -189,24 +264,31 @@ fun FishMemoryCaptureScreen(
                         permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
                     })
                 } else {
+                    if (!cameraReady && error != null) {
+                        OutlinedButton(onClick = { error = null; cameraRetry++ }) { Text("重试启动相机", color = Color.White) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = { mode = FishMemoryCaptureMode.PHOTO }, enabled = !isRecording) {
+                        OutlinedButton(onClick = { mode = FishMemoryCaptureMode.PHOTO }, enabled = !isRecording && !shooting) {
                             Icon(Icons.Rounded.CameraAlt, contentDescription = null)
-                            Text("PHOTO", modifier = Modifier.padding(start = 6.dp))
+                            Text("照片", color = Color.White, modifier = Modifier.padding(start = 6.dp))
                         }
                         OutlinedButton(onClick = {
                             mode = FishMemoryCaptureMode.VIDEO
                             if (!audioGranted) permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                        }, enabled = !isRecording) {
+                        }, enabled = !isRecording && !shooting) {
                             Icon(Icons.Rounded.Videocam, contentDescription = null)
-                            Text("VIDEO", modifier = Modifier.padding(start = 6.dp))
+                            Text("视频", color = Color.White, modifier = Modifier.padding(start = 6.dp))
                         }
                     }
-                    Text("拍摄内容会保留在这条鱼获里", color = Color.White.copy(alpha = 0.86f))
+                    Text(
+                        if (mode == FishMemoryCaptureMode.VIDEO && !audioGranted) "未授权麦克风，将录制无声视频" else "拍摄后可预览，确认后添加到这条鱼获",
+                        color = Color.White.copy(alpha = 0.90f),
+                    )
                     if (mode == FishMemoryCaptureMode.PHOTO) {
                         YuJianCaptureButton(
                             onClick = {
-                                if (photoPressElapsedMs != null) return@YuJianCaptureButton
+                                if (photoPressElapsedMs != null || shooting) return@YuJianCaptureButton
+                                shooting = true
                                 error = null
                                 scope.launch {
                                     val pressedAt = android.os.SystemClock.uptimeMillis()
@@ -218,10 +300,15 @@ fun FishMemoryCaptureScreen(
                                             executor,
                                             object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
                                                 override fun onImageSaved(results: androidx.camera.core.ImageCapture.OutputFileResults) {
-                                                    onCaptured(photo, FishMemoryCaptureMode.PHOTO.mimeType)
+                                                    shooting = false
+                                                    if (active) {
+                                                        pendingMime = FishMemoryCaptureMode.PHOTO.mimeType
+                                                        pendingPath = photo.absolutePath
+                                                    } else photo.delete()
                                                 }
 
                                                 override fun onError(exception: androidx.camera.core.ImageCaptureException) {
+                                                    shooting = false
                                                     photo.delete()
                                                     error = "照片没有保存成功，请重试"
                                                 }
@@ -231,12 +318,17 @@ fun FishMemoryCaptureScreen(
                                             photoPressElapsedMs = android.os.SystemClock.uptimeMillis() - pressedAt
                                             withFrameNanos { }
                                         }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        shooting = false
+                                        error = "拍照失败，请重试"
                                     } finally {
                                         photoPressElapsedMs = null
                                     }
                                 }
                             },
-                            enabled = cameraReady && photoPressElapsedMs == null,
+                            enabled = cameraReady && !shooting && photoPressElapsedMs == null,
                             contentDescription = "拍照",
                             motionEnabled = true,
                             visualSize = 76.dp,
@@ -250,6 +342,7 @@ fun FishMemoryCaptureScreen(
                         Box(
                             Modifier.size(76.dp).clip(CircleShape)
                                 .background(if (isRecording) Color(0xFFE4564B) else YuJianColors.MistWhite)
+                                .semantics { contentDescription = if (isRecording) "停止录制" else "开始录制" }
                                 .clickable(enabled = cameraReady) {
                                     error = null
                                     if (isRecording) {
@@ -257,6 +350,7 @@ fun FishMemoryCaptureScreen(
                                     } else {
                                         val video = store.newCaptureFile(recordId, FishMemoryCaptureMode.VIDEO.mimeType)
                                         runCatching {
+                                            isRecording = true
                                             recording = cameraController.startRecording(
                                                 FileOutputOptions.Builder(video).build(),
                                                 AudioConfig.create(audioGranted),
@@ -267,16 +361,18 @@ fun FishMemoryCaptureScreen(
                                                     is VideoRecordEvent.Finalize -> {
                                                         isRecording = false
                                                         recording = null
-                                                        if (event.hasError()) {
+                                                        if (event.hasError() || !active) {
                                                             video.delete()
                                                             error = "视频没有保存成功，请重试"
                                                         } else {
-                                                            onCaptured(video, FishMemoryCaptureMode.VIDEO.mimeType)
+                                                            pendingMime = FishMemoryCaptureMode.VIDEO.mimeType
+                                                            pendingPath = video.absolutePath
                                                         }
                                                     }
                                                 }
                                             }
                                         }.onFailure {
+                                            isRecording = false
                                             video.delete()
                                             error = "视频暂时无法开始录制"
                                         }

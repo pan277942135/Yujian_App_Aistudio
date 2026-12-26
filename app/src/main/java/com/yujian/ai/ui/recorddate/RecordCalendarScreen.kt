@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -165,7 +166,7 @@ fun RecordCalendarScreen(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     val context = LocalContext.current
-    val animationsEnabled = remember(context) {
+    fun motionEnabled(): Boolean = run {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ValueAnimator.areAnimatorsEnabled()
         } else {
@@ -179,6 +180,8 @@ fun RecordCalendarScreen(
         }
     }
 
+    var animationsEnabled by remember(context) { mutableStateOf(motionEnabled()) }
+
     // Dynamic "today" updated on resume (handles midnight / timezone shifts).
     var timeZoneId by remember { mutableStateOf(TimeZone.getDefault().id) }
     var today by remember { mutableStateOf(currentTodayTriple(TimeZone.getTimeZone(timeZoneId))) }
@@ -186,6 +189,7 @@ fun RecordCalendarScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                animationsEnabled = motionEnabled()
                 val tz = TimeZone.getDefault()
                 timeZoneId = tz.id
                 today = currentTodayTriple(tz)
@@ -826,12 +830,13 @@ fun RecordCalendarScreen(
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xE0073F42))
                     .padding(horizontal = 18.dp, vertical = 9.dp)
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
                     .testTag("r3_empty_day_toast"),
             ) {
                 Text(
                     text = msg,
                     color = Color.White,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -882,7 +887,7 @@ private fun R3TopBar(
         Text(
             text = "鱼获日历",
             color = R3Palette.InkPrimary,
-            fontSize = 22.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier

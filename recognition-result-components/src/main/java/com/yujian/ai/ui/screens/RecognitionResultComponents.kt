@@ -39,12 +39,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import com.yujian.ai.ui.designsystem.components.WaterSheet
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -2042,6 +2043,13 @@ fun ResultSurfaceActionButton(
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
+    val pressScale = androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && !reduced) .985f else 1f,
+        androidx.compose.animation.core.tween(if (pressed) 110 else 145), label = "savePress",
+    )
     // B10: Symmetrical pill actions matching refs/03_Result.webp (soft aqua / soft champagne).
     val shape = RoundedCornerShape(999.dp)
     val surface = if (emphasized) {
@@ -2053,10 +2061,12 @@ fun ResultSurfaceActionButton(
     Row(
         modifier = modifier
             .heightIn(min = 52.dp)
+            .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
             .clip(shape)
             .background(surface, shape)
             .border(if (emphasized) 1.2.dp else 1.dp, edge, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null,
+                enabled = enabled && !loading, role = Role.Button, onClick = onClick)
             .testTag(testTag)
             .semantics {
                 if (loading) stateDescription = "正在加载"
@@ -2139,7 +2149,7 @@ fun ResultFieldEditorSheet(
         focusRequester.requestFocus()
         keyboard?.show()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    WaterSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2149,7 +2159,7 @@ fun ResultFieldEditorSheet(
                 .padding(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = DeepInk, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = DeepInk, fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = text, onValueChange = { next ->
                     val cleaned = next.text.filter { char -> char.isDigit() || char == '.' || char == ',' }.replace(',', '.').take(8)

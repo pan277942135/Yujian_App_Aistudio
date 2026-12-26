@@ -10,6 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -29,22 +32,24 @@ internal fun WaitControls(state: ScanWait, cancelled: Boolean, view: ScanViewpor
     val text = state.message ?: return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val y = view.shutter.y
-        val glass = Color(0xDBF0FFFA)
-        val ink = Color(0xFF07585B)
+        val water = com.yujian.ai.recognition.ui.BuildConfig.WAIT_GLOW
+        val glass = if (water) Color(0xE8E2F7F7) else Color(0xDBF0FFFA)
+        val ink = if (water) Color(0xFF073F42) else Color(0xFF07585B)
         fun Modifier.at(center: Float) = layout { measurable, limits ->
             val child = measurable.measure(limits)
             layout(child.width, limits.maxHeight) {
                 child.place(0, (center - child.height / 2).roundToInt().coerceIn(0, limits.maxHeight - child.height))
             }
         }
-        Text(text, color = ink, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopCenter)
+        Text(text, color = ink, fontSize = if (water) 14.sp else 13.sp, modifier = Modifier.align(Alignment.TopCenter)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .at(view.promptY).background(glass, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
         if (state.actions) {
             Row(Modifier.fillMaxWidth().at(y).padding(horizontal = maxWidth * .04f), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onLeft, Modifier.width(this@BoxWithConstraints.maxWidth * .26f).heightIn(min = 48.dp).background(glass, CircleShape)) {
+                TextButton(onLeft, Modifier.width(this@BoxWithConstraints.maxWidth * (if (water) .31f else .26f)).heightIn(min = 48.dp).background(glass, CircleShape)) {
                     Text(if (cancelled) "重试识别" else "取消识别", color = ink, fontSize = 12.sp)
                 }
-                TextButton(onRight, Modifier.width(this@BoxWithConstraints.maxWidth * .26f).heightIn(min = 48.dp).background(glass, CircleShape)) {
+                TextButton(onRight, Modifier.width(this@BoxWithConstraints.maxWidth * (if (water) .31f else .26f)).heightIn(min = 48.dp).background(glass, CircleShape)) {
                     Text("重新选图", color = ink, fontSize = 12.sp)
                 }
             }

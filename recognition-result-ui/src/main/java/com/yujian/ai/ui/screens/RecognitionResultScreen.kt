@@ -377,19 +377,30 @@ fun RecognitionResultScreen(
     var evidenceExportStatus by remember(revealHandoff?.key) { mutableStateOf("READY") }
     var evidenceExportError by remember(revealHandoff?.key) { mutableStateOf<String?>(null) }
     val placeRecentStore = remember(context) { RecognitionPlaceRecentStore(context) }
+    var locationJob by remember(draftKey) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun closeLocation() {
+        locationJob?.cancel()
+        locationJob = null
+        resolvingLocation = false
+        locationError = null
+        editField = null
+    }
+    DisposableEffect(draftKey) { onDispose { locationJob?.cancel() } }
     fun resolveCurrentLocation() {
-        scope.launch {
-            resolvingLocation = true
-            locationError = null
-            val place = resolveCurrentRecognitionPlace(context)
-            if (place != null) {
+        if (resolvingLocation || editField != ResultEditableField.LOCATION) return
+        resolvingLocation = true
+        locationError = null
+        locationJob = scope.launch {
+            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context) }
+            if (editField != ResultEditableField.LOCATION) return@launch
+            resolvingLocation = false
+            if (place == null) {
+                locationError = "无法获取当前位置，请重试或搜索地点"
+            } else {
                 locationText = place.name.takeUnicodeCodePoints(40)
                 placeRecentStore.commit(place)
                 editField = null
-            } else {
-                locationError = "无法获取当前位置，请稍后重试"
             }
-            resolvingLocation = false
         }
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -671,6 +682,7 @@ fun RecognitionResultScreen(
                 pendingSaveDestination = null
                 selectorVisible = false
             }
+            editField == ResultEditableField.LOCATION -> closeLocation()
             editField != null -> editField = null
             purposeVisible -> purposeVisible = false
             saving || saveRequested -> Unit
@@ -1306,14 +1318,13 @@ fun RecognitionResultScreen(
                 value = locationText,
                 resolving = resolvingLocation,
                 currentLocationError = locationError,
-                onDismiss = { editField = null },
+                onDismiss = ::closeLocation,
                 onUseCurrentLocation = { requestCurrentLocation() },
                 onSelectPlace = { place ->
                     locationText = place.name.takeUnicodeCodePoints(40)
-                    locationError = null
-                    editField = null
+                    closeLocation()
                 },
-                onClearLocation = { locationText = ""; locationError = null; editField = null },
+                onClearLocation = { locationText = ""; closeLocation() },
                 onClearCurrentLocationError = { locationError = null },
             )
         }

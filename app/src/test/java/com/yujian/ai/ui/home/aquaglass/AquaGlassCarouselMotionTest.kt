@@ -185,9 +185,9 @@ class AquaGlassCarouselMotionTest {
     }
 
     @Test
-    fun transition_timings_match_motion_json_contract() {
-        assertEquals(420, CatchDetailTransitionTimings.OPEN_TOTAL_MS)
-        assertEquals(320, CatchDetailTransitionTimings.RETURN_TOTAL_MS)
+    fun transition_timings_follow_r2_photo_and_preserve_flip_and_recovery() {
+        assertEquals(395, CatchDetailTransitionTimings.OPEN_TOTAL_MS)
+        assertEquals(300, CatchDetailTransitionTimings.RETURN_TOTAL_MS)
         assertEquals(890, CatchDetailTransitionTimings.FLIP_MS)
         assertEquals(5000L, CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
         assertEquals(160, CatchDetailTransitionTimings.FALLBACK_FADE_MS)

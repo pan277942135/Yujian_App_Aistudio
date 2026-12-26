@@ -311,7 +311,22 @@ internal object AquaGlassB0Registry {
 }
 
 @RequiresApi(33)
-internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlassB0Releasable {
+internal class AquaGlassBackgroundProgram(
+    private val source: String,
+    focus: Bitmap? = null,
+) : AquaGlassB0Releasable {
+    private val focusInput = focus?.let {
+        BitmapShader(it, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+        }
+    }
+    private var lift = 0f
+    private var landing = 0f
+    private var boundMaps: AquaGlassFrozenMaps? = null
+
+    /** A non-null result from draw() can also be a clean plate or the live shader. */
+    fun isMaterialised(result: Shader?): Boolean = result != null && result === b0Shader
+
     private val shader = RuntimeShader(source)
     private val paint = Paint().apply {
         isAntiAlias = false
@@ -355,11 +370,15 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
     }.getOrNull()
 
     companion object {
+        private val b0Executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "AquaGlassB0Worker").apply { isDaemon = true }
+        }
         /** R3-01: process-level release of every live B0 snapshot (see [AquaGlassB0Registry]). */
         fun releaseAllB0(): AquaGlassB0ReleaseResult = AquaGlassB0Registry.releaseAll()
     }
 
     private fun bindMapsTo(targetShader: RuntimeShader, maps: AquaGlassFrozenMaps, reportToHub: Boolean): Boolean {
+        focusInput?.let { targetShader.setInputBuffer("uFocus", it) }
         val field = maps.fieldRgb ?: return false
         val sun = maps.sunRgb ?: return false
         val normals = maps.flowNormal ?: return false
@@ -383,12 +402,15 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         heightPx: Float,
         density: Float,
         timeSeconds: Float,
+        lift: Float = this.lift,
+        landing: Float = this.landing,
     ): Paint? = runCatching {
         val offscreenShader = RuntimeShader(source)
         if (!bindMapsTo(offscreenShader, maps, reportToHub = false)) return@runCatching null
         offscreenShader.setFloatUniform("uViewportPx", widthPx, heightPx)
         offscreenShader.setFloatUniform("uDensity", density)
         offscreenShader.setFloatUniform("uTime", timeSeconds)
+        if (focusInput != null) offscreenShader.setFloatUniform("uHandoff", lift, landing)
         Paint().apply {
             isAntiAlias = false
             shader = offscreenShader
@@ -403,13 +425,21 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         density: Float,
         timeSeconds: Float,
         refreshSnapshot: Boolean = true,
+        lift: Float = 0f,
+        landing: Float = 0f,
     ): Boolean {
-        if (!runCatching { bindMapsTo(shader, maps, reportToHub = true) }.getOrDefault(false)) return false
+        if (boundMaps !== maps || focusInput == null) {
+            if (!runCatching { bindMapsTo(shader, maps, reportToHub = true) }.getOrDefault(false)) return false
+            boundMaps = maps
+        }
+        this.lift = lift
+        this.landing = landing
         paint.shader = shader
         runCatching {
             shader.setFloatUniform("uViewportPx", viewportPx.width, viewportPx.height)
             shader.setFloatUniform("uDensity", density)
             shader.setFloatUniform("uTime", timeSeconds)
+            if (focusInput != null) shader.setFloatUniform("uHandoff", lift, landing)
         }.onFailure { return false }
         val w = viewportPx.width.toInt().coerceAtLeast(1)
         val h = viewportPx.height.toInt().coerceAtLeast(1)
@@ -439,9 +469,6 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
     private val b0Generation = AtomicInteger(0)
     @Volatile private var asyncRefreshInFlight = false
     @Volatile private var lastAsyncRefreshMs = 0L
-    private val b0Executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "AquaGlassB0Worker").apply { isDaemon = true }
-    }
 
     /** Frame identity / timestamp / version of the most recently materialised B0. */
     var b0FrameId: Long = -1L; private set
@@ -468,12 +495,14 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         if (!sizeMismatch && nowMs - lastAsyncRefreshMs < 450L) return
         if (asyncRefreshInFlight) return
         val gen = b0Generation.get()
+        val liftAtDraw = lift
+        val landingAtDraw = landing
         asyncRefreshInFlight = true
         lastAsyncRefreshMs = nowMs
         b0Executor.execute {
             try {
                 if (gen != b0Generation.get()) return@execute
-                val offscreenPaint = createConfiguredPaint(maps, width.toFloat(), height.toFloat(), density, timeSeconds)
+                val offscreenPaint = createConfiguredPaint(maps, width.toFloat(), height.toFloat(), density, timeSeconds, liftAtDraw, landingAtDraw)
                     ?: return@execute
                 val rendered = HardwareShaderRasterizer.render(width, height, offscreenPaint, "AquaGlassB0Async")
                 val bmp = rendered.bitmap ?: return@execute
@@ -580,6 +609,8 @@ internal class AquaGlassBackgroundProgram(private val source: String) : AquaGlas
         AquaBackgroundDiagnosticHub.onDrawSuccess(w, h)
         if (offscreenBitmap != null) return b0Shader
         b0Shader?.takeIf { b0W == w && b0H == h }?.let { return it }
+        // R3 must not reuse the shared camera plate, which contains baked-in bubbles.
+        if (focusInput != null) return activeShader
         return ensureCleanPlateCoverShader(lastMaps?.cleanPlate, w, h) ?: activeShader
     }
 
@@ -614,6 +645,10 @@ internal class AquaGlassBubbleProgram(source: String) {
     private val shader = RuntimeShader(source)
     private val paint = Paint().apply { isAntiAlias = true }
 
+    // The material, transmission and normal maps are invariant for each depth.
+    private var boundMaps: AquaGlassFrozenMaps? = null
+    private var boundDepth: BubbleDepth? = null
+
     init {
         paint.shader = shader
     }
@@ -633,9 +668,13 @@ internal class AquaGlassBubbleProgram(source: String) {
         val bg = background ?: return false
         return runCatching {
             shader.setInputShader("uBackground", bg)
-            if (!AquaGlassRawBinding.bindRaw(shader, "uMaterial", material)) return false
-            if (!AquaGlassRawBinding.bindRaw(shader, "uNormal", normal)) return false
-            if (!AquaGlassRawBinding.bindRaw(shader, "uTransmissionDark", transmission)) return false
+            if (boundMaps !== maps || boundDepth != depth) {
+                if (!AquaGlassRawBinding.bindRaw(shader, "uMaterial", material)) return false
+                if (!AquaGlassRawBinding.bindRaw(shader, "uNormal", normal)) return false
+                if (!AquaGlassRawBinding.bindRaw(shader, "uTransmissionDark", transmission)) return false
+                boundMaps = maps
+                boundDepth = depth
+            }
             shader.setFloatUniform("uCenterPx", centerPx.x, centerPx.y)
             shader.setFloatUniform("uRadiusPx", radiusPx)
             shader.setFloatUniform("uRefractPx", refractPx)

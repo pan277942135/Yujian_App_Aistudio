@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -202,9 +203,9 @@ fun AvatarCropScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                val frameSize = (maxWidth - 8.dp).coerceAtMost(360.dp)
+                val frameSize = (maxWidth - 8.dp).coerceIn(1.dp, 360.dp)
                 Box(
-                    modifier = Modifier.size(frameSize),
+                    modifier = Modifier.size(frameSize).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (bitmap != null) {

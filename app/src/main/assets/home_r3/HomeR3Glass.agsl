@@ -1,0 +1,101 @@
+// R3 variant for the single panel/bezel pass. Same SDF and wave as V3.2.
+// uR3Light = (position along top, focus down right edge, strength, signed lean).
+// uR3Water = sRGB low-frequency B0 sample at panel position, RGB 0..1.
+uniform float4 uR3Light;
+uniform float3 uR3Water;
+uniform shader uUnder;
+uniform shader uBlur;
+uniform float2 uSize;
+uniform float uRadius;
+uniform float uEdge;
+uniform float uPanelTop;
+uniform float uWaveAmp;
+uniform float uPanelVisible;
+uniform float uBlurMix;
+uniform float2 uUnderScale;
+uniform float2 uBlurScale;
+
+float sdf(float2 p) {
+    float2 q = abs(p - uSize * 0.5) - (uSize * 0.5 - uRadius);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+}
+
+float hash21(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+// Exact V3.2 cubic Bezier wave: P0(-10,0), P1(135,-24), P2(335,35), P3(630,-8) scaled by uSize.x / 620.
+float waveOffsetBezier(float x, float width) {
+    float s = width / 620.0;
+    float targetX = clamp(x, 0.0, width);
+    float p0x = -10.0 * s;
+    float p1x = 135.0 * s;
+    float p2x = 335.0 * s;
+    float p3x = 630.0 * s;
+    float lo = 0.0;
+    float hi = 1.0;
+    for (int i = 0; i < 10; i++) {
+        float mid = (lo + hi) * 0.5;
+        float inv = 1.0 - mid;
+        float bx = inv * inv * inv * p0x + 3.0 * inv * inv * mid * p1x + 3.0 * inv * mid * mid * p2x + mid * mid * mid * p3x;
+        if (bx < targetX) { lo = mid; } else { hi = mid; }
+    }
+    float t = (lo + hi) * 0.5;
+    float inv = 1.0 - t;
+    return inv * inv * inv * (0.0 * s) + 3.0 * inv * inv * t * (-24.0 * s) + 3.0 * inv * t * t * (35.0 * s) + t * t * t * (-8.0 * s);
+}
+
+float bell(float a) {return exp(-a*a);}
+half4 main(float2 p) {
+    float d=sdf(p);
+    float s=uSize.x/620.0;
+    float top=uPanelTop+waveOffsetBezier(p.x,uSize.x);
+    float e=max(1.,uEdge);
+    float aa=1.-smoothstep(-.9,.1,d);
+    float width=max(1.,s);
+    float waterY=p.y-top;
+    if (aa<=0. || (d < -max(1.58*e,10.*s) && (waterY < -5.*s-1. || uPanelVisible<.001))) return half4(0.);
+    float2 f=p/uSize;
+    float2 pos=clamp(p,float2(.5),uSize-.5);
+    // The photo layer ends at uPanelTop. Extend only its diffuse bottom band.
+    float2 low=pos;
+    low.y=min(pos.y,uPanelTop-2.*s-max(0.,waterY)*.24);
+    float3 blur=float3(uBlur.eval(low*uBlurScale).rgb);
+    float v=clamp((p.y-uPanelTop)/max(1.,uSize.y-uPanelTop),0.,1.);
+    float glass=clamp(7.14*uBlurMix,0.,1.);
+    float3 aqua=clamp(uR3Water,float3(.38,.64,.65),float3(.81,.94,.94));
+    float3 ambient=mix(aqua,float3(.89,.984,.977),.28+.24*v);
+    float lum=dot(blur,float3(.299,.587,.114));
+    float3 pane=mix(ambient,clamp(blur+.07,0.,1.),.25*glass);
+    pane+=(lum-.54)*.085*glass;
+    float reflect=.095*bell((f.x-.56+.25*(v-.3)-uR3Light.w*.056)*6.);
+    pane+=reflect*float3(1.,.894,.662)+.034*bell((f.x-.94)*22.);
+    pane+=(hash21(floor(p))-.5)*.007;
+    float base=smoothstep(-.8,.8,waterY);
+    float hair=bell(waterY/(1.66*width))+.43*bell((waterY-4.1*s)/width);
+    pane*=1.-.11*bell((waterY+2.3*s)/(1.67*width));
+    pane=mix(pane,float3(.993,1.,.98),.83*clamp(hair,0.,1.));
+    float panel=uPanelVisible*max(.86*base,.94*clamp(hair,0.,1.));
+    float band=smoothstep(-max(1.55*e,9.*s),-.34*e,d);
+    float2 n=normalize(float2(sdf(p+float2(1.,0.))-sdf(p-float2(1.,0.)),
+                              sdf(p+float2(0.,1.))-sdf(p-float2(0.,1.)))+.0001);
+    float posLight=clamp(.50+.5*dot(n,normalize(float2(.62,-.785))),0.,1.);
+    float3 under=float3(uUnder.eval(clamp(p-n*e*.78*band,float2(.5),uSize-.5)*uUnderScale).rgb);
+    float3 body=mix(under,mix(aqua*.70,float3(1.,.993,.924),posLight),.49);
+    float groove=bell((d+4.4*s)/width);
+    float inner=bell((d+7.0*s)/(1.18*width));
+    float line=bell((d+1.58*s)/(1.12*width));
+    float stripe=bell((f.x-uR3Light.x)/.085)*bell(f.y/.045);
+    float bend=bell((f.y-uR3Light.y)/.093)*bell((1.-f.x)/.055);
+    float sun=uR3Light.z*(stripe+.73*bend);
+    float back=.21*bell((f.x-.21)/.16)*bell((1.-f.y)/.042);
+    body*=1.-.36*groove*(1.-posLight*.68);
+    body+=float3(1.,.993,.94)*(.31*line+.23*inner+back*line);
+    body+=float3(1.,.85,.557)*sun*(.31*band+.57*inner+.45*line);
+    float bead=clamp(.54*band+.36*line+.295*inner+.23*groove+.36*sun*band,0.,1.);
+    float a=bead+panel*(1.-bead);
+    float3 rgb=clamp(body,0.,1.)*bead+clamp(pane,0.,1.)*panel*(1.-bead);
+    return half4(half3(clamp(rgb,0.,a)*aa),half(a*aa));
+}

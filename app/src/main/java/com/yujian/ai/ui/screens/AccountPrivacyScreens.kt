@@ -2,6 +2,13 @@ package com.yujian.ai.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.CancellationException
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -52,13 +59,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.yujian.ai.ui.designsystem.components.WaterSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -186,8 +192,8 @@ private fun Avatar(
 private fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = Color.White.copy(alpha = 0.93f),
+        shape = RoundedCornerShape(26.dp),
+        color = Color(0xDDE2F7F7),
         tonalElevation = 0.dp,
     ) { Column { content() } }
 }
@@ -216,7 +222,7 @@ private fun SettingsRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, color = DeepInk, fontSize = 16.sp)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MutedInk, fontSize = 12.sp)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, color = MutedInk, fontSize = 14.sp)
         }
         trailing?.invoke()
     }
@@ -232,7 +238,10 @@ fun AccountMyScreen(
     onAbout: () -> Unit,
     onOpenFishGuide: () -> Unit,
     onOpenMyCatches: () -> Unit,
+    onOpenRecordCalendar: () -> Unit,
+    onDataPrivacy: () -> Unit,
     onBack: () -> Unit,
+    avatarModifier: Modifier = Modifier,
 ) {
     AccountPrivacyPageScaffold(title = "我的", onBack = onBack) {
         LazyColumn(
@@ -243,40 +252,40 @@ fun AccountMyScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "identity-card") {
-                MistGlass(level = YuJianGlassLevel.Medium, shape = RoundedCornerShape(28.dp)) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 26.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "编辑个人资料", onClick = onEditProfile)
+                            .border(3.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                            .padding(4.dp),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(92.dp)
-                                .border(3.dp, Color.White.copy(alpha = 0.92f), CircleShape)
-                                .padding(4.dp),
-                        ) {
-                            Avatar(profile, Modifier.size(84.dp))
-                        }
-                        Spacer(Modifier.height(12.dp))
+                        Avatar(profile, Modifier.size(84.dp).then(avatarModifier))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        profile.nickname.ifBlank { profile.username },
+                        color = DeepInk,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    val identity = profile.username.takeIf { it.isNotBlank() && it != profile.nickname.ifBlank { profile.username } }
+                    if (identity != null) {
                         Text(
-                            profile.nickname.ifBlank { profile.username },
-                            color = DeepInk,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
+                            identity,
+                            color = MutedInk,
+                            fontSize = 14.sp,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
                         )
-                        val identity = profile.username.takeIf { it.isNotBlank() && it != profile.nickname.ifBlank { profile.username } }
-                        if (identity != null) {
-                            Text(
-                                identity,
-                                color = MutedInk,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -291,7 +300,7 @@ fun AccountMyScreen(
                         StatDivider()
                         MyStat(statistics.totalCatches.toString(), "鱼获", "查看我的鱼获", onOpenMyCatches, Modifier.weight(1f))
                         StatDivider()
-                        MyStat(recordDays.toString(), "记录天数", onClick = null, modifier = Modifier.weight(1f))
+                        MyStat(recordDays.toString(), "记录天数", "查看记录日历", onOpenRecordCalendar, Modifier.weight(1f))
                     }
                 }
             }
@@ -301,6 +310,8 @@ fun AccountMyScreen(
                         SettingsRow("编辑个人资料", leading = Icons.Rounded.PersonOutline, onClick = onEditProfile)
                         SettingsHairline()
                         SettingsRow("账号与安全", leading = Icons.Rounded.Security, onClick = onAccountSecurity)
+                        SettingsHairline()
+                        SettingsRow("数据与隐私", leading = Icons.Rounded.Visibility, onClick = onDataPrivacy)
                         SettingsHairline()
                         SettingsRow("关于渔见", leading = Icons.Rounded.Info, onClick = onAbout)
                     }
@@ -336,7 +347,7 @@ private fun MyStat(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(value, color = DeepInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = MutedInk, fontSize = 12.sp)
+        Text(label, color = MutedInk, fontSize = 14.sp)
     }
 }
 
@@ -368,16 +379,20 @@ fun EditProfileScreen(
     onProfileUpdated: (AccountProfile) -> Unit,
     onAuthenticationExpired: () -> Unit,
     onBack: () -> Unit,
+    avatarModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    var confirmDiscard by remember(profile.userId) { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    var nickname by remember(profile.userId, profile.nickname) { mutableStateOf(profile.nickname) }
+    var nickname by rememberSaveable(profile.userId, profile.nickname) { mutableStateOf(profile.nickname) }
     var nicknameTouched by remember { mutableStateOf(false) }
-    var selectedAvatarUri by remember { mutableStateOf<Uri?>(null) }
-    var cameraTarget by remember { mutableStateOf<RecognitionImageStore.CameraTarget?>(null) }
+    var selectedAvatarUri by rememberSaveable(profile.userId) { mutableStateOf<Uri?>(null) }
+    var cameraUri by rememberSaveable(profile.userId) { mutableStateOf<Uri?>(null) }
+    var cameraFileName by rememberSaveable(profile.userId) { mutableStateOf<String?>(null) }
     var showAvatarSheet by remember { mutableStateOf(false) }
-    var cropSourceUri by remember { mutableStateOf<Uri?>(null) }
+    var cropSourceUri by rememberSaveable(profile.userId) { mutableStateOf<Uri?>(null) }
     var cropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cropLoading by remember { mutableStateOf(false) }
     var cropProcessing by remember { mutableStateOf(false) }
@@ -396,8 +411,8 @@ fun EditProfileScreen(
 
     fun saveProfile() {
         if (!saveEnabled || saving) return
+        saving = true
         scope.launch {
-            saving = true
             error = null
             saved = false
             var serverProfile: AccountProfile? = null
@@ -410,6 +425,7 @@ fun EditProfileScreen(
                     val avatarProfile = try {
                         authRepository.updateAvatar(context, profile.accessToken, pendingAvatar)
                     } catch (failure: Throwable) {
+                        if (failure is CancellationException) throw failure
                         if (serverProfile != null) onProfileUpdated(serverProfile!!)
                         if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
                         error = if ((failure as? ApiException)?.statusCode == 401) {
@@ -424,9 +440,11 @@ fun EditProfileScreen(
                     selectedAvatarUri = null
                 }
                 serverProfile?.let(onProfileUpdated)
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 saved = true
                 scope.launch { delay(1_700); saved = false }
             } catch (failure: Throwable) {
+                if (failure is CancellationException) throw failure
                 if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
                 error = if ((failure as? ApiException)?.statusCode == 401) {
                     "登录状态已失效，请重新登录"
@@ -439,19 +457,22 @@ fun EditProfileScreen(
         }
     }
 
-    fun releaseCropSource() {
-        // R25.3-01: cropBitmap is captured by Compose Canvas/Painter until recomposition removes
-        // AvatarCropScreen. Never recycle it synchronously here; let Android/GC own its lifetime.
-        cropBitmap = null
-        cameraTarget?.file?.delete()
-        cropSourceUri?.let { uri ->
-            if (uri.scheme == "file") runCatching { uri.path?.let { path -> File(path).delete() } }
+    fun clearCameraTarget() {
+        // The picker owns its input. Only release our own temporary camera capture.
+        cameraFileName?.takeIf { it.matches(Regex("capture_[a-fA-F0-9-]{36}[.]jpg")) }?.let { name ->
+            File(context.cacheDir, "camera/$name").delete()
         }
+        cameraFileName = null
+        cameraUri = null
+    }
+
+    fun releaseCropSource() {
+        cropBitmap = null
+        clearCameraTarget()
         cropSourceUri = null
         cropLoading = false
         cropProcessing = false
         cropError = null
-        cameraTarget = null
     }
 
     fun beginCrop(uri: Uri) {
@@ -465,59 +486,81 @@ fun EditProfileScreen(
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            cameraTarget?.file?.delete()
-            cameraTarget = null
+            clearCameraTarget()
             beginCrop(uri)
         }
     }
     val takePictureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) {
-            cameraTarget?.uri?.let(::beginCrop)
-        } else {
-            cameraTarget?.file?.delete()
-            cameraTarget = null
+        if (success) cameraUri?.let(::beginCrop) else clearCameraTarget()
+    }
+
+    fun openCamera() {
+        runCatching {
+            val target = RecognitionImageStore.createCameraTarget(context)
+            cameraUri = target.uri
+            cameraFileName = target.file.name
+            takePictureLauncher.launch(target.uri)
+        }.onFailure {
+            clearCameraTarget()
+            error = "暂时无法打开相机，请重试或从相册选择"
         }
     }
+
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val target = RecognitionImageStore.createCameraTarget(context)
-            cameraTarget = target
-            takePictureLauncher.launch(target.uri)
-        } else {
-            error = "需要相机权限才能拍照更换头像"
-        }
+        if (granted) openCamera() else error = "需要相机权限才能拍照更换头像"
     }
     LaunchedEffect(cropSourceUri) {
         val uri = cropSourceUri ?: return@LaunchedEffect
         cropLoading = true
         cropError = null
-        val result = runCatching { decodeAvatarCropSource(context, uri) }
-        result.onSuccess { bitmap ->
-            cropBitmap = bitmap
-        }.onFailure { failure ->
-            cropError = (failure as? AvatarImageException)?.message ?: "无法读取这张图片，请重新选择"
+        try {
+            val result = decodeAvatarCropSource(context, uri)
+            if (cropSourceUri == uri) cropBitmap = result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (cropSourceUri == uri) {
+                cropError = (failure as? AvatarImageException)?.message ?: "无法读取这张图片，请重新选择"
+            }
+        } finally {
+            if (cropSourceUri == uri) cropLoading = false
         }
-        if (uri.scheme == "file") runCatching { uri.path?.let { path -> File(path).delete() } }
-        if (cameraTarget?.uri == uri) {
-            cameraTarget?.file?.delete()
-            cameraTarget = null
-        }
-        cropLoading = false
     }
 
-    BackHandler(enabled = cropSourceUri != null) {
-        if (!cropProcessing) releaseCropSource()
+    fun requestExit() {
+        when {
+            saving || cropProcessing -> return
+            cropSourceUri != null -> releaseCropSource()
+            nicknameChanged || selectedAvatarUri != null -> {
+                keyboard?.hide()
+                confirmDiscard = true
+            }
+            else -> onBack()
+        }
+    }
+    BackHandler(onBack = ::requestExit)
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("放弃本次修改？") },
+            text = { Text("头像预览和昵称都将恢复到上次保存的状态。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    deletePendingAvatar(selectedAvatarUri)
+                    selectedAvatarUri = null
+                    nickname = profile.nickname
+                    onBack()
+                }) { Text("放弃修改") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } },
+        )
     }
 
     AccountPrivacyPageScaffold(
         title = "编辑资料",
-        onBack = {
-            releaseCropSource()
-            deletePendingAvatar(selectedAvatarUri)
-            onBack()
-        },
+        onBack = ::requestExit,
         backEnabled = !saving && !cropProcessing,
-        whiteContentTransition = true,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -531,8 +574,10 @@ fun EditProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(Modifier.size(116.dp)) {
-                        if (selectedAvatarUri == null) Avatar(profile, Modifier.size(108.dp).align(Alignment.TopStart))
-                        else AvatarPreview(selectedAvatarUri, Modifier.size(108.dp).align(Alignment.TopStart))
+                        val portrait = Modifier.size(108.dp).align(Alignment.TopStart).clip(CircleShape)
+                            .clickable(enabled = !saving, role = Role.Button, onClickLabel = "更换头像") { showAvatarSheet = true }
+                        if (selectedAvatarUri == null) Avatar(profile, portrait.then(avatarModifier))
+                        else AvatarPreview(selectedAvatarUri, portrait)
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -565,7 +610,7 @@ fun EditProfileScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF3F6F8).copy(alpha = 0.96f),
+                        color = Color(0xDDE2F7F7),
                         border = BorderStroke(1.dp, Hairline),
                     ) {
                     Row(
@@ -577,7 +622,7 @@ fun EditProfileScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(profile.username, color = MutedInk, fontSize = 14.sp)
                         }
-                        Text("不可修改", color = MutedInk, fontSize = 12.sp)
+                        Text("不可修改", color = MutedInk, fontSize = 14.sp)
                     }
                 }
                 }
@@ -590,6 +635,7 @@ fun EditProfileScreen(
                             onValueChange = { nickname = it; nicknameTouched = true; saved = false; error = null },
                             modifier = Modifier.fillMaxWidth().testTag("edit_profile_nickname"),
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             enabled = !saving,
                             isError = nicknameTouched && !nicknameValidation.isValid,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -618,14 +664,14 @@ fun EditProfileScreen(
                     Text(
                         "头像预览已暂存，点击保存修改后才会上传",
                         color = MutedInk,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 4.dp).semantics { contentDescription = "头像预览已暂存，尚未上传" },
                     )
                 }
             }
             if (!error.isNullOrBlank()) item { ErrorMessage(error!!) }
             if (saved) item {
-                Text("已保存", color = WaterTeal, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp).semantics { stateDescription = "已保存" })
+                Text("已保存", color = WaterTeal, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp).semantics { stateDescription = "已保存" })
             }
             item {
                 YuJianPrimaryButton(
@@ -652,6 +698,7 @@ fun EditProfileScreen(
                 }
             },
             onUseAvatar = { crop ->
+                if (cropProcessing) return@AvatarCropScreen
                 val source = cropBitmap ?: return@AvatarCropScreen
                 cropProcessing = true
                 scope.launch {
@@ -659,12 +706,10 @@ fun EditProfileScreen(
                         val output = withContext(Dispatchers.IO) { writeAvatarCrop(context, source, crop) }
                         deletePendingAvatar(selectedAvatarUri)
                         selectedAvatarUri = output
-                        cropBitmap = null
-                        cropSourceUri?.let { uri -> if (uri.scheme == "file") runCatching { uri.path?.let { path -> File(path).delete() } } }
-                        cropSourceUri = null
-                        cropError = null
-                        cropProcessing = false
+                        releaseCropSource()
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     } catch (failure: Throwable) {
+                        if (failure is CancellationException) throw failure
                         cropError = (failure as? AvatarImageException)?.message ?: "无法保存这张图片，请重新选择"
                         cropProcessing = false
                     }
@@ -673,23 +718,23 @@ fun EditProfileScreen(
         )
     }
     if (showAvatarSheet && cropSourceUri == null) {
-        ModalBottomSheet(onDismissRequest = { showAvatarSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WaterSheet(onDismissRequest = { showAvatarSheet = false }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("更换头像", color = DeepInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 TextButton(
                     onClick = {
                         showAvatarSheet = false
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            val target = RecognitionImageStore.createCameraTarget(context)
-                            cameraTarget = target
-                            takePictureLauncher.launch(target.uri)
+                            openCamera()
                         } else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.CameraAlt, null); Spacer(Modifier.size(12.dp)); Text("拍照") } }
                 TextButton(onClick = {
                     showAvatarSheet = false
-                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    runCatching {
+                        galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }.onFailure { error = "暂时无法打开相册，请重试" }
                 }, modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.PhotoLibrary, null); Spacer(Modifier.size(12.dp)); Text("从相册选择") }
                 }
@@ -716,7 +761,7 @@ private fun AvatarPreview(uri: Uri?, modifier: Modifier) {
         modifier = modifier.semantics { contentDescription = "头像预览" },
         contentScale = ContentScale.Crop,
     )
-    else Box(modifier = modifier.background(SoftWater, CircleShape), contentAlignment = Alignment.Center) { Text("预览", color = WaterTeal, fontSize = 12.sp) }
+    else Box(modifier = modifier.background(SoftWater, CircleShape), contentAlignment = Alignment.Center) { Text("预览", color = WaterTeal, fontSize = 14.sp) }
 }
 
 @Composable
@@ -727,6 +772,23 @@ fun AccountLoginScreen(
     onLogout: () -> Unit,
     onBack: () -> Unit,
 ) {
+    var confirmExit by remember(profile.userId) { mutableStateOf(false) }
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("退出当前账号？") },
+            text = { Text("下次查看账号中的鱼获时需要重新登录。") },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (confirmExit) {
+                        confirmExit = false
+                        onLogout()
+                    }
+                }) { Text("退出账号", color = Color(0xFFB24A3A)) }
+            },
+        )
+    }
     AccountPrivacyPageScaffold(title = "账号与安全", onBack = onBack) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -734,22 +796,34 @@ fun AccountLoginScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                SettingsCard {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("当前账号", color = MutedInk, fontSize = 13.sp)
-                        Text(profile.username, color = DeepInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = WaterTeal,
+                        modifier = Modifier.size(84.dp).background(Color(0x8CE2F7F7), CircleShape).padding(12.dp),
+                    )
+                    Text(profile.username, color = DeepInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("当前账号", color = MutedInk, fontSize = 14.sp)
                 }
             }
             item {
                 SettingsCard {
-                    SettingsRow("修改密码", onClick = onChangePassword)
+                    SettingsRow("修改密码", leading = Icons.Rounded.Security, onClick = onChangePassword)
                     HairlineDivider()
-                    SettingsRow("数据与隐私", onClick = onDataPrivacy)
+                    SettingsRow("数据与隐私", leading = Icons.Rounded.Visibility, onClick = onDataPrivacy)
                 }
             }
             item {
-                TextButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = { confirmExit = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                        .background(Color(0xDDE2F7F7), RoundedCornerShape(24.dp)),
+                ) {
                     Icon(Icons.Rounded.Logout, contentDescription = null, tint = Color(0xFFB24A3A))
                     Spacer(Modifier.size(8.dp))
                     Text("退出当前账号", color = Color(0xFFB24A3A))
@@ -776,15 +850,17 @@ fun ChangePasswordScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var current by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
+    val view = LocalView.current
+    var current by remember(accessToken) { mutableStateOf("") }
+    var newPassword by remember(accessToken) { mutableStateOf("") }
+    var confirmation by remember(accessToken) { mutableStateOf("") }
     var currentVisible by remember { mutableStateOf(false) }
     var newVisible by remember { mutableStateOf(false) }
     var confirmationVisible by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = saving) {}
     AccountPrivacyPageScaffold(title = "修改密码", onBack = onBack, backEnabled = !saving) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -794,31 +870,35 @@ fun ChangePasswordScreen(
             item {
                 SettingsCard {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PasswordField("当前密码", "change_password_current", current, currentVisible, ImeAction.Next, onVisibleChange = { currentVisible = it }) { current = it; error = null; message = null }
-                        PasswordField("新密码", "change_password_new", newPassword, newVisible, ImeAction.Next, onVisibleChange = { newVisible = it }) { newPassword = it; error = null; message = null }
-                        PasswordField("确认新密码", "change_password_confirmation", confirmation, confirmationVisible, ImeAction.Done, onVisibleChange = { confirmationVisible = it }) { confirmation = it; error = null; message = null }
-                        Text("新密码至少 6 位", color = MutedInk, fontSize = 12.sp)
+                        PasswordField("当前密码", "change_password_current", current, currentVisible, ImeAction.Next, enabled = !saving, onVisibleChange = { currentVisible = it }) { current = it; error = null; message = null }
+                        PasswordField("新密码", "change_password_new", newPassword, newVisible, ImeAction.Next, enabled = !saving, onVisibleChange = { newVisible = it }) { newPassword = it; error = null; message = null }
+                        PasswordField("确认新密码", "change_password_confirmation", confirmation, confirmationVisible, ImeAction.Done, enabled = !saving, onVisibleChange = { confirmationVisible = it }) { confirmation = it; error = null; message = null }
+                        Text("新密码至少 6 位", color = MutedInk, fontSize = 14.sp)
                     }
                 }
             }
             if (!error.isNullOrBlank()) item { ErrorMessage(error!!) }
-            if (!message.isNullOrBlank()) item { Text(message!!, color = WaterTeal, fontSize = 13.sp) }
+            if (!message.isNullOrBlank()) item { Text(message!!, color = WaterTeal, fontSize = 14.sp) }
             item {
                 val validation = validateChangePassword(current, newPassword, confirmation)
+                if (confirmation.isNotEmpty() && validation != null && !saving) ErrorMessage(validation)
                 YuJianPrimaryButton(
                     text = if (saving) "正在保存" else "保存",
                     onClick = {
+                        if (saving || validation != null) return@YuJianPrimaryButton
+                        saving = true
                         scope.launch {
-                            saving = true
                             error = null
                             try {
                                 authRepository.changePassword(accessToken, current, newPassword)
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 message = "密码已修改"
                                 current = ""
                                 newPassword = ""
                                 confirmation = ""
                                 scope.launch { delay(1_700); message = null }
                             } catch (failure: Throwable) {
+                                if (failure is CancellationException) throw failure
                                 val status = (failure as? ApiException)?.statusCode
                                 if (status == 401) onAuthenticationExpired()
                                 error = when (status) {
@@ -848,6 +928,7 @@ private fun PasswordField(
     value: String,
     visible: Boolean,
     imeAction: ImeAction,
+    enabled: Boolean,
     onVisibleChange: (Boolean) -> Unit,
     onValueChange: (String) -> Unit,
 ) {
@@ -855,12 +936,14 @@ private fun PasswordField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().testTag(testTag),
+        enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
         singleLine = true,
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
-            IconButton(onClick = { onVisibleChange(!visible) }) {
+            IconButton(enabled = enabled, onClick = { onVisibleChange(!visible) }) {
                 Icon(
                     imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     contentDescription = if (visible) "隐藏$label" else "显示$label",
@@ -882,53 +965,66 @@ fun DataPrivacyScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var settings by remember { mutableStateOf<com.yujian.ai.auth.AiModelImprovementSettings?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var consentSheet by remember { mutableStateOf<Boolean?>(null) }
-    var locationInfo by remember { mutableStateOf(false) }
-    var reload by remember { mutableStateOf(0) }
+    var settings by remember(accessToken) { mutableStateOf<com.yujian.ai.auth.AiModelImprovementSettings?>(null) }
+    var loading by remember(accessToken) { mutableStateOf(true) }
+    var error by remember(accessToken) { mutableStateOf<String?>(null) }
+    var consentSheet by remember(accessToken) { mutableStateOf<Boolean?>(null) }
+    var locationInfo by remember(accessToken) { mutableStateOf(false) }
+    var reload by remember(accessToken) { mutableStateOf(0) }
     LaunchedEffect(accessToken, reload) {
         loading = true
         error = null
         runCatching { authRepository.getPrivacySettings(accessToken) }
             .onSuccess { settings = it }
             .onFailure {
+                if (it is CancellationException) throw it
                 if ((it as? ApiException)?.statusCode == 401) onAuthenticationExpired()
                 error = it.userMessage("隐私设置加载失败，请重试")
             }
         loading = false
     }
-    val locationLabel = locationPermissionLabel(context)
+    var locationLabel by remember(context) { mutableStateOf(locationPermissionLabel(context)) }
+    LifecycleResumeEffect(context) {
+        locationLabel = locationPermissionLabel(context)
+        onPauseOrDispose {}
+    }
     AccountPrivacyPageScaffold(title = "数据与隐私", onBack = onBack, backEnabled = !loading) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp, 4.dp, 18.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Text("数据使用", color = MutedInk, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+            item { Text("数据使用", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
             item {
                 SettingsCard {
                     SettingsRow(
                         "AI 模型改进",
                         subtitle = when {
-                            loading -> "读取中…"
+                            loading && settings == null -> "读取中…"
+                            loading -> "正在保存…"
                             settings == null -> "暂时无法读取授权状态"
                             settings?.enabled == true -> "已开启"
                             else -> "已关闭"
                         },
-                        onClick = { if (!loading && settings != null) consentSheet = settings?.enabled != true },
+                        onClick = if (!loading && settings != null) ({ error = null; consentSheet = settings?.enabled != true }) else null,
                         trailing = {
                             Switch(
                                 checked = settings?.enabled == true,
-                                onCheckedChange = { if (!loading && settings != null) consentSheet = it },
+                                onCheckedChange = { if (!loading && settings != null) { error = null; consentSheet = it } },
                                 enabled = !loading && settings != null,
                             )
                         },
                     )
+                    Text(
+                        "由你决定是否允许使用纠错时的鱼体图片和鱼种信息。",
+                        color = MutedInk, fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+                    )
                 }
             }
+            item { Text("位置与数据", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
             item {
                 SettingsCard {
                     SettingsRow(
@@ -941,7 +1037,7 @@ fun DataPrivacyScreen(
                     SettingsRow("导出我的数据", subtitle = "即将推出", onClick = { onComingSoon(ComingSoonKind.EXPORT_DATA) })
                 }
             }
-            item { Text("账号数据", color = MutedInk, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+            item { Text("账号数据", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
             item {
                 SettingsCard {
                     SettingsRow("注销账号", subtitle = "即将推出", onClick = { onComingSoon(ComingSoonKind.DELETE_ACCOUNT) })
@@ -950,7 +1046,7 @@ fun DataPrivacyScreen(
             item {
                 SettingsCard { SettingsRow("查看《隐私政策》", onClick = onPrivacyPolicy) }
             }
-            if (!error.isNullOrBlank()) item {
+            if (!error.isNullOrBlank() && consentSheet == null) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ErrorMessage(error!!)
                     if (settings == null) {
@@ -964,8 +1060,8 @@ fun DataPrivacyScreen(
     }
     if (consentSheet != null) {
         val enabling = consentSheet == true
-        ModalBottomSheet(onDismissRequest = { if (!loading) consentSheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        WaterSheet(busy = loading, onDismissRequest = { if (!loading) consentSheet = null }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(if (enabling) "帮助改善鱼种识别" else "关闭模型改进？", color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (enabling) "仅会使用照片中框选出的鱼体部分和你确认的鱼种，用于训练和改进鱼种识别模型。"
@@ -973,18 +1069,24 @@ fun DataPrivacyScreen(
                     color = MutedInk,
                     fontSize = 14.sp,
                 )
+                error?.let { ErrorMessage(it) }
                 YuJianPrimaryButton(
-                    text = if (loading) "正在保存" else if (enabling) "允许用于模型改进" else "关闭",
+                    text = if (loading) "正在保存" else if (error != null) "重试保存" else if (enabling) "允许用于模型改进" else "关闭",
                     onClick = {
                         if (settings != null && !loading) {
+                            loading = true
+                            error = null
                             scope.launch {
-                                loading = true
                                 try {
-                                    settings = authRepository.setAiModelImprovementConsent(accessToken, enabling, "settings")
+                                    val confirmed = authRepository.setAiModelImprovementConsent(accessToken, enabling, "settings")
+                                    check(confirmed.enabled == enabling)
+                                    settings = confirmed
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     if (!enabling) onManualWithdrawal()
                                     consentSheet = null
                                     error = null
                                 } catch (failure: Throwable) {
+                                    if (failure is CancellationException) throw failure
                                     if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
                                     error = failure.userMessage("隐私设置保存失败，请重试")
                                 } finally {
@@ -1008,7 +1110,18 @@ fun DataPrivacyScreen(
             onDismissRequest = { locationInfo = false },
             title = { Text("位置权限") },
             text = { Text("只有当你主动选择“使用当前位置”时，渔见才会获取你的位置，用于为当前鱼获添加地点。\n\n拒绝不会影响拍照识鱼和保存鱼获。\n\n当前状态：$locationLabel") },
-            confirmButton = { TextButton(onClick = { locationInfo = false }) { Text("知道了") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val intent = android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                    locationInfo = false
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { error = "无法打开设置，请从系统设置查看位置权限" }
+                }) { Text("打开设置") }
+            },
+            dismissButton = { TextButton(onClick = { locationInfo = false }) { Text("知道了") } },
         )
     }
 }
@@ -1037,8 +1150,8 @@ fun AboutYujianScreen(onUserAgreement: () -> Unit, onPrivacyPolicy: () -> Unit, 
                 Surface(shape = RoundedCornerShape(26.dp), color = CardWhite, tonalElevation = 1.dp) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("渔见", color = DeepInk, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text("拍照收藏每次渔获", color = MutedInk, fontSize = 13.sp)
-                        Text("Version $version", color = MutedInk, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("拍照收藏每次渔获", color = MutedInk, fontSize = 14.sp)
+                        Text("Version $version", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -1069,7 +1182,7 @@ fun LegalDocumentScreen(title: String, isPrivacyPolicy: Boolean, onBack: () -> U
         ) {
             item {
                 Surface(shape = RoundedCornerShape(22.dp), color = CardWhite, tonalElevation = 1.dp) {
-                    Text(body, color = DeepInk, fontSize = 14.sp, lineHeight = 23.sp, modifier = Modifier.padding(20.dp))
+                    Text(body, color = DeepInk, fontSize = 16.sp, lineHeight = 26.sp, modifier = Modifier.padding(20.dp))
                 }
             }
         }
@@ -1084,8 +1197,8 @@ fun ComingSoonSheet(kind: ComingSoonKind, onDismiss: () -> Unit) {
         ComingSoonKind.EXPORT_DATA -> "数据导出功能将在后续版本开放，敬请期待。"
         ComingSoonKind.DELETE_ACCOUNT -> "账号注销功能将在后续版本开放，敬请期待。"
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    WaterSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
                 if (kind == ComingSoonKind.FORGOT_PASSWORD) "忘记密码" else "功能正在准备中",
                 color = DeepInk,
@@ -1104,13 +1217,21 @@ fun ComingSoonSheet(kind: ComingSoonKind, onDismiss: () -> Unit) {
 fun CorrectionConsentPromptSheet(
     onEnable: () -> Unit,
     onDismiss: () -> Unit,
+    loading: Boolean = false,
+    error: String? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    WaterSheet(busy = loading, onDismissRequest = { if (!loading) onDismiss() }) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("帮助改善鱼种识别", color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("仅会使用照片中框选出的鱼体部分和你确认的鱼种，用于训练和改进鱼种识别模型。", color = MutedInk, fontSize = 14.sp)
-            YuJianPrimaryButton(text = "允许用于模型改进", onClick = onEnable)
-            YuJianTextAction(text = "暂不开启", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            error?.let { ErrorMessage(it) }
+            YuJianPrimaryButton(
+                text = if (loading) "正在保存" else if (error == null) "允许用于模型改进" else "重试授权",
+                onClick = onEnable,
+                loading = loading,
+                enabled = !loading,
+            )
+            YuJianTextAction(text = "暂不开启", enabled = !loading, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -1118,7 +1239,7 @@ fun CorrectionConsentPromptSheet(
 
 @Composable
 private fun ErrorMessage(message: String) {
-    Text(message, color = Color(0xFFB24A3A), fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(SoftWater, RoundedCornerShape(12.dp)).padding(12.dp))
+    Text(message, color = Color(0xFFB24A3A), fontSize = 14.sp, modifier = Modifier.fillMaxWidth().background(SoftWater, RoundedCornerShape(12.dp)).padding(12.dp))
 }
 
 private fun Throwable.userMessage(fallback: String): String = when (this) {

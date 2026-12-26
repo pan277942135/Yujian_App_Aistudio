@@ -191,17 +191,21 @@ fun updateSpeciesRecents(current: List<String>, committedId: String, limit: Int 
 }
 
 class SpeciesSelectorRecentStore(context: Context) {
+    private val owner = com.yujian.ai.session.UserSessionManager(context.applicationContext).state().let {
+        if (it.isLogin) "account:${it.userId}" else "guest:${it.guestId}"
+    }
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val historyKey = "$KEY_RECENT:$owner"
 
     fun read(): List<String> = runCatching {
-        val stored = JSONArray(preferences.getString(KEY_RECENT, "[]"))
+        val stored = JSONArray(preferences.getString(historyKey, "[]"))
         (0 until stored.length()).mapNotNull { stored.optString(it).takeIf(String::isNotBlank) }.distinct().take(3)
     }.getOrDefault(emptyList())
 
     fun commit(speciesId: String): List<String> {
         val updated = updateSpeciesRecents(read(), speciesId)
         val json = JSONArray().apply { updated.forEach(::put) }.toString()
-        preferences.edit().putString(KEY_RECENT, json).apply()
+        preferences.edit().putString(historyKey, json).apply()
         return updated
     }
 

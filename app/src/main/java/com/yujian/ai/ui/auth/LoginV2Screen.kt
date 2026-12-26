@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +54,7 @@ fun LoginV2Screen(
     onBack: () -> Unit,
     onFieldEdited: () -> Unit = {},
 ) {
-    var username by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var usernameTouched by remember { mutableStateOf(false) }
@@ -81,9 +82,7 @@ fun LoginV2Screen(
     AuthV2Scaffold(
         title = "欢迎回来",
         subtitle = "继续记录你的每一次渔获",
-        // Frozen Login title anchor: y=697 on an 864 px raster at a 360 dp width;
-        // the shared scaffold's 8 dp top inset is included in this 298 dp height.
-        environmentHeight = 298.dp,
+        onBack = onBack,
     ) {
         AuthV2Field(
             label = "账号",
@@ -170,7 +169,7 @@ fun LoginV2Screen(
             Text(
                 text = "还没有账号？",
                 color = YuJianColors.MistBlueGray,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
             )
             YuJianTextAction(
                 text = "创建账号",

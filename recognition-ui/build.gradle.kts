@@ -15,6 +15,8 @@ android {
 
     defaultConfig {
         minSdk = 24
+        val waitGlow = providers.gradleProperty("yujian.waitGlow").orNull?.toBooleanStrict() ?: true
+        buildConfigField("boolean", "WAIT_GLOW", waitGlow.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testApplicationId = "com.yujian.ai.recognition.ui.test"
         for (flag in listOf("r262", "r262.scenes", "r22", "r22.observe", "r22.texture", "r22.rim", "r22.glint")) {

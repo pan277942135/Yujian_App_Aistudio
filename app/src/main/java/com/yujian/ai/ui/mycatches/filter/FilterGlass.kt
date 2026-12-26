@@ -106,9 +106,9 @@ object R4Tokens {
         listOf(Color(0xEBEDFDFB), Color(0xE0D4F2F0)),
     )
 
-    const val OpenDurationMs = 320
+    const val OpenDurationMs = 315
     const val ScrimDurationMs = 220
-    const val CloseDurationMs = 240
+    const val CloseDurationMs = 225
     const val PushDurationMs = 250
     const val PopDurationMs = 220
     const val PressDurationMs = 100

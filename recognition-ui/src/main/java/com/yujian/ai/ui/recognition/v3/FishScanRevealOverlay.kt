@@ -97,6 +97,9 @@ internal fun FishScanRevealOverlay(
     timeline: CrystalTimeline? = null,
     original: ScanPlate,
     onFinalDrawn: () -> Unit = {},
+    waitElapsedMs: androidx.compose.runtime.LongState? = null,
+    waitActive: Boolean = false,
+    reduceMotion: Boolean = false,
 ) {
     val density = LocalDensity.current
     val dp = density.density
@@ -105,6 +108,8 @@ internal fun FishScanRevealOverlay(
     val light = timeline ?: remember { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
     val tick = crystalTime(light)
     val batch = light.bloom
+    val restore = WaitGlow.restore(frame.sElapsedMs, reduceMotion)
+    val glow = if (waitElapsedMs != null && restore < 1f) rememberWaitGlow(original) else null
     val painter = remember { CatchSpray.Renderer() }
     val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
     // The projection is stationary through the last glint. A resize or different
@@ -136,6 +141,7 @@ internal fun FishScanRevealOverlay(
         // Single shared optical center C (shutter, shatter, ink tight-bounds, celebration).
         // B02: prefer the actual measured Home/Camera optical anchor and visible diameter.
         val stage = original.stage
+        val waitBox = glow?.box(restore) ?: stage.photo
         val opticalCenter = stage.viewport.shutter
         val measuredDiam = stage.viewport.diameter
         val shutterRadius = measuredDiam * .5f
@@ -263,8 +269,15 @@ internal fun FishScanRevealOverlay(
         var photoReturnShaderDrawn = false
         // 2. P0-03 STRICT GATE: Zero pixels of the new fish realm may draw before S+2300ms!
         if (!frame.sceneVisible || sEl <= 2300f) {
-            drawIntoCanvas { original.draw(it.nativeCanvas,photo.asAndroidBitmap()) }
+            drawIntoCanvas { canvas ->
+                val bitmap = photo.asAndroidBitmap()
+                if (glow == null) original.draw(canvas.nativeCanvas, bitmap)
+                else glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
+            }
             onPhotoDrawn()
+            if (glow != null && waitActive && waitElapsedMs != null) {
+                glow.drawWait(drawContext.canvas.nativeCanvas, waitElapsedMs.longValue, reduceMotion)
+            }
         } else if (frame.wave < 1f && wave != null) {
             wave.draw(this, sEl)
         } else {
@@ -370,11 +383,18 @@ internal fun FishScanRevealOverlay(
 
         // 4. P0-10 K03: LongScanR33 directional soft band (0..720ms, strictly inside fish mask).
         if (canvasContour != null && frame.sElapsedMs != null && sEl >= 0f && sEl < 720f) {
-            drawR4LongScan(
-                fishPath = canvasContour,
-                bounds = fishCanvasBounds,
-                sMs = sEl,
-            )
+            // Move the mask and its scan in exactly the same map as the upright photo.
+            val k = waitBox.width / stage.photo.width
+            withTransform({
+                if (glow != null) {
+                    val radius = WaitGlow.radius(glow.card) * (1f - restore)
+                    clipPath(Path().apply { addRoundRect(RoundRect(waitBox.left, waitBox.top, waitBox.right, waitBox.bottom, CornerRadius(radius))) })
+                }
+                translate(waitBox.left - stage.photo.left * k, waitBox.top - stage.photo.top * k)
+                scale(k, k, Offset.Zero)
+            }) {
+                drawR4LongScan(fishPath = canvasContour, bounds = fishCanvasBounds, sMs = sEl)
+            }
         }
 
         if (hMs > 0f && revealWaterAlpha > 0.004f) {
@@ -481,7 +501,7 @@ internal fun FishScanRevealOverlay(
         val pose = rawPose
 
         // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
-        val now = tick.value
+        val now = if (glow != null && frame.sElapsedMs == null) light.origin else tick.value
         val shutterAge = light.age(now).toFloat()
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
@@ -533,7 +553,7 @@ internal fun FishScanRevealOverlay(
             sceneOffsetY = waterOffsetY,
             hideGlass = hidden.value,
             shine = R13.shine(sEl),
-            fineRipple = revealRipple,
+            fineRipple = revealRipple.takeUnless { glow != null && frame.sElapsedMs == null },
         )
 
         if (batch.twoBeats && !hidden.value && sEl in 3590f..3910f) {
@@ -548,7 +568,7 @@ internal fun FishScanRevealOverlay(
                 drawCircle(band, shutterRadius, opticalCenter, strength)
             }
         }
-        if (revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
+        if (glow == null && revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
 
         if (frame.rScaledMs >= 65f) {
             // The broad light fades independently of the glyph's narrow contrast rim.

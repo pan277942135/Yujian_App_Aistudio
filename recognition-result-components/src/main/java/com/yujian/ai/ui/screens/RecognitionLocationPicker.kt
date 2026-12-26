@@ -24,11 +24,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.yujian.ai.ui.designsystem.components.WaterSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,15 +101,12 @@ fun ResultLocationPickerSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    WaterSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().height(sheetHeight).padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("鱼获地点", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepInk, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+            Text("鱼获地点", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
             OutlinedTextField(
                 value = query,
                 onValueChange = {
@@ -129,7 +125,7 @@ fun ResultLocationPickerSheet(
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color(0xDDF7FAFB),
-                    unfocusedContainerColor = Color(0xCFF7FAFB),
+                    unfocusedContainerColor = Color(0xCFFFFFFF),
                     focusedBorderColor = WaterTeal,
                     unfocusedBorderColor = Color(0x47FFFFFF),
                 ),
@@ -179,7 +175,7 @@ fun ResultLocationPickerSheet(
 
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xCFF7FAFB)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                    .background(Color(0xCFFFFFFF)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                     .clickable(enabled = !resolving, role = Role.Button, onClick = onUseCurrentLocation)
                     .semantics { contentDescription = if (resolving) "正在获取位置" else "使用当前位置" }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -199,7 +195,7 @@ fun ResultLocationPickerSheet(
 private fun PlaceRow(place: RecognitionPlace, testTag: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
-            .background(Color(0xCFF7FAFB)).clickable(role = Role.Button, onClick = onClick)
+            .background(Color(0xCFFFFFFF)).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = listOf(place.name, place.secondaryAddress).filter(String::isNotBlank).joinToString("，") }
             .testTag(testTag).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

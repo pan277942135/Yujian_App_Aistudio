@@ -28,7 +28,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.Job
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,7 +66,7 @@ import java.util.TimeZone
  * Unified Aqua Glass bottom sheet host for all 5 R4 filter views (`01_Filter`..`05_Weight`).
  * - Single scrim blocks background interaction and accessibility when open.
  * - Single clipped rounded frosted sheet shell hosts Overview <-> sub-editor transitions.
- * - Supports drag-down-to-dismiss on the top handle (`> 28%` height or `> 950 dp/s`).
+ * - Supports drag-down-to-dismiss on the top handle (`> 33%` height or `> 950 dp/s`).
  */
 @Composable
 fun FilterSheetHost(
@@ -85,14 +89,20 @@ fun FilterSheetHost(
     onClearMarks: () -> Unit,
     onUpdateSession: (FilterSessionState) -> Unit,
     modifier: Modifier = Modifier,
+    onProgress: (Float) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var mounted by remember { mutableStateOf(session.isOpen) }
     val progress = remember { Animatable(if (session.isOpen) 1f else 0f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var rebound by remember { mutableStateOf<Job?>(null) }
+    val dismiss by rememberUpdatedState(onDismiss)
+    // The screen handles open/editor back. Eat repeated back during the exit only.
+    BackHandler(enabled = mounted && !session.isOpen) {}
 
     LaunchedEffect(session.isOpen, animationsEnabled) {
+        rebound?.cancel()
         if (session.isOpen) {
             mounted = true
             dragOffsetPx = 0f
@@ -109,6 +119,7 @@ fun FilterSheetHost(
             }
             dragOffsetPx = 0f
             mounted = false
+            onProgress(0f)
         }
     }
 
@@ -125,6 +136,7 @@ fun FilterSheetHost(
 
         // Background scrim blocking taps underneath
         val scrimAlpha = progress.value * (1f - (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f))
+        SideEffect { onProgress(scrimAlpha) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -133,7 +145,7 @@ fun FilterSheetHost(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss,
+                    onClick = { if (session.isOpen) onDismiss() },
                 ),
         )
 
@@ -200,36 +212,40 @@ fun FilterSheetHost(
         ) {
             // Drag handle (supports drag-down-to-dismiss)
             val velocityTracker = remember { VelocityTracker() }
+            fun settle() {
+                rebound?.cancel()
+                rebound = scope.launch {
+                    val anim = Animatable(dragOffsetPx)
+                    anim.animateTo(0f, tween(if (animationsEnabled) 225 else 0)) {
+                        dragOffsetPx = value
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(24.dp)
-                    .pointerInput(sheetHeightPx, dismissVelocityPx) {
+                    .height(48.dp)
+                    .pointerInput(sheetHeightPx, dismissVelocityPx, session.isOpen, animationsEnabled) {
+                        if (!session.isOpen) return@pointerInput
                         detectVerticalDragGestures(
-                            onDragStart = { velocityTracker.resetTracking() },
+                            onDragStart = {
+                                rebound?.cancel()
+                                velocityTracker.resetTracking()
+                            },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+                                // Position in the moving handle itself understates fling speed.
+                                velocityTracker.addPosition(change.uptimeMillis, change.position + Offset(0f, dragOffsetPx))
+                                dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, sheetHeightPx)
                             },
                             onDragEnd = {
-                                val velocityY = velocityTracker.calculateVelocity().y
-                                val shouldDismiss = dragOffsetPx > sheetHeightPx * 0.28f ||
-                                    velocityY > dismissVelocityPx
-                                if (shouldDismiss) {
-                                    onDismiss()
-                                } else {
-                                    scope.launch {
-                                        val startOffset = dragOffsetPx
-                                        val anim = Animatable(startOffset)
-                                        anim.animateTo(
-                                            0f,
-                                            tween(if (animationsEnabled) 180 else 0, easing = FastOutSlowInEasing),
-                                        ) { dragOffsetPx = value }
-                                    }
-                                }
+                                if (shouldDismissFilter(
+                                        dragOffsetPx, sheetHeightPx, velocityTracker.calculateVelocity().y,
+                                        dismissVelocityPx, 36.dp.toPx(),
+                                    )
+                                ) dismiss() else settle()
                             },
-                            onDragCancel = { dragOffsetPx = 0f },
+                            onDragCancel = ::settle,
                         )
                     },
                 contentAlignment = Alignment.Center,
@@ -399,3 +415,8 @@ fun FilterSheetHost(
         }
     }
 }
+
+
+internal fun shouldDismissFilter(
+    distance: Float, height: Float, velocity: Float, flingThreshold: Float, minTravel: Float,
+): Boolean = height > 0f && (distance > height / 3f || distance > minTravel && velocity > flingThreshold)

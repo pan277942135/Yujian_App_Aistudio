@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import com.yujian.ai.ui.home.r3ShutterLens
+import com.yujian.ai.ui.home.r3WaterOwner
 import com.yujian.ai.ui.home.captureHomeExit
 import com.yujian.ai.ui.home.CaptureNavigationTransition
 import com.yujian.ai.R
@@ -129,6 +131,7 @@ internal fun AquaGlassHomeContent(
         is AquaGlassMapsLoadState.Ready -> state.maps
         else -> null
     }
+    val home = rememberHomeR3Optics(maps?.fieldRgb, motionState.reduceMotion)
     if (maps == null) {
         val failed = mapsLoadState.value as? AquaGlassMapsLoadState.Failed
         // R2-09A: maps decode off the main thread; first frame shows the frozen base tint.
@@ -136,6 +139,9 @@ internal fun AquaGlassHomeContent(
             modifier.fillMaxSize().background(Color(0xFFBFE9EA)).testTag("aqua-home-loading"),
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) {
+            home.clean?.let {
+                Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
             if (failed != null) {
                 androidx.compose.foundation.layout.Column(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -259,36 +265,42 @@ internal fun AquaGlassHomeContent(
             capability = capability,
             transition = transitionController,
             motionState = motionState,
-            modifier = Modifier.fillMaxSize().testTag("aqua-home-backdrop"),
+            home = home,
+            showBubbles = home.bubbles,
+            modifier = Modifier.fillMaxSize()
+                .testTag("aqua-home-backdrop")
+                .r3ShutterLens(r3WaterOwner()),
         )
         val scrollState = rememberScrollState()
         val content: @Composable () -> Unit = {
-            AquaGlassAnchoredContent(
-                layout = layout,
-                maps = maps,
-                capability = capability,
-                selection = selection,
-                statistics = statistics,
-                recentCatches = recentCatches,
-                resolveImageUrl = resolveImageUrl,
-                accessToken = accessToken,
-                isLoggedIn = isLoggedIn,
-                avatarUrl = avatarUrl,
-                onIdentify = onIdentify,
-                onLoginClick = onLoginClick,
-                onSpeciesClick = onSpeciesClick,
-                onCatchesClick = onCatchesClick,
-                onRecordDaysClick = onRecordDaysClick,
-                onProfileClick = onProfileClick,
-                onCatchClick = onCatchClick,
-                motionState = motionState,
-                initialSelectedCatchId = initialSelectedCatchId,
-                capabilityTag = capability.mode.tag,
-                transitionController = transitionController,
-                onCatchOpen = onCatchOpen,
-                ownerScope = ownerScope,
-                onFirstPhotoDrawn = onFirstPhotoDrawn,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalHomeR3 provides home) {
+                AquaGlassAnchoredContent(
+                    layout = layout,
+                    maps = maps,
+                    capability = capability,
+                    selection = selection,
+                    statistics = statistics,
+                    recentCatches = recentCatches,
+                    resolveImageUrl = resolveImageUrl,
+                    accessToken = accessToken,
+                    isLoggedIn = isLoggedIn,
+                    avatarUrl = avatarUrl,
+                    onIdentify = onIdentify,
+                    onLoginClick = onLoginClick,
+                    onSpeciesClick = onSpeciesClick,
+                    onCatchesClick = onCatchesClick,
+                    onRecordDaysClick = onRecordDaysClick,
+                    onProfileClick = onProfileClick,
+                    onCatchClick = onCatchClick,
+                    motionState = motionState,
+                    initialSelectedCatchId = initialSelectedCatchId,
+                    capabilityTag = capability.mode.tag,
+                    transitionController = transitionController,
+                    onCatchOpen = onCatchOpen,
+                    ownerScope = ownerScope,
+                    onFirstPhotoDrawn = onFirstPhotoDrawn,
+                )
+            }
         }
         if (layout.policy == AquaGlassScrollPolicy.SCROLL) {
             Box(
@@ -630,15 +642,7 @@ private fun AquaGlassAlbumPager(
     val rotation = 5f
     val single = items.size == 1
     val allowDip = layout.policy != AquaGlassScrollPolicy.SCROLL
-    val reduceMotion = remember(context) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) <= 0.01f
-        }.getOrDefault(false)
-    }
+    val reduceMotion = LocalHomeR3.current?.still ?: com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
 
     // Bounded photoSlots cache: pruned to {current - 1, current, current + 1} + active transition lease.
     val photoVersions = items.map { it.catch.imageUrl }
@@ -911,9 +915,8 @@ private fun AquaGlassAlbumPager(
                     FishFilmMotion.tail(tailProgressMs.value, tailDirection)
                 else -> null
             }
-            val edgeReflect = if (!reduceMotion && !single) {
-                FishFilmMotion.glassEdgeReflect(abs(signedDragPages).coerceIn(0f, 1f))
-            } else 0f
+            // A physical page's pose stays continuous when currentPage rolls over.
+            val angle = -rotation * kotlin.math.sign(offsetFraction) * u
 
             val onTapAction: () -> Unit = {
                 val action = AquaGlassCarouselMotion.resolveTapAction(
@@ -974,7 +977,7 @@ private fun AquaGlassAlbumPager(
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         scaleX = 1f - (1f - sideScale) * u
                         scaleY = 1f - (1f - sideScale) * u
-                        rotationZ = -rotation * kotlin.math.sign(offsetFraction) * u
+                        rotationZ = angle
                         translationY = (dipDp + 6f * u) * layout.heroWidthDp / 270f * density
                         alpha = cardAlpha
                     }
@@ -1011,14 +1014,13 @@ private fun AquaGlassAlbumPager(
                     onCatchClick = onCatchClick,
                     compact = false,
                     sideProgress = u,
-                    sideDirection = if (offsetFraction > 0f) 1 else -1,
                     pressScale = AquaGlassCarouselMotion.pressScale(!isSideCard, pressAnim.value),
                     suppressPhoto = suppressPhoto,
                     panelAlpha = panelBlend,
                     handleClickDirectly = false,
                     fishFilmState = cardFilmState,
                     verifiedGeometry = verifications[item.recordId],
-                    glassEdgeReflect = edgeReflect,
+                    angle = angle,
                     physicalPage = index,
                     onReturnDraw = if (!returningHere) null else { page,geometry ->
                         transitionController?.receivedHome(returning?.token,ownerScope,item.recordId,item.catch.imageUrl,CardStamp(page,geometry))
@@ -1112,10 +1114,7 @@ private fun AquaGlassAlbumPlaceholder(layout: AquaGlassLayout) {
     }
 }
 
-/**
- * Background + bubbles: one AGSL pass for the whole viewport, then the seven frozen bubbles sampled
- * from that same shader. Falls back to the clean plate and the RGBA bubble maps below API 33.
- */
+/** Only the populated home opts into the R3 water and its clustered bubble source. */
 @Composable
 internal fun AquaGlassBackdrop(
     maps: AquaGlassFrozenMaps,
@@ -1126,34 +1125,35 @@ internal fun AquaGlassBackdrop(
     detail: Boolean = false,
     waterFrame: com.yujian.ai.ui.recognition.v3.WaterFrame? = null,
     showBubbles: Boolean = true,
+    home: HomeR3Optics? = null,
 ) {
     val flight = LocalSaveFlight.current
     val landing = LocalLanding.current
     val density = LocalDensity.current
     val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
-    val backgroundProgram = remember(capability.mode, maps.backgroundSource) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBackgroundProgram
-        ) {
-            runCatching { AquaGlassBackgroundProgram(maps.backgroundSource!!) }
+    val source = if (home == null) maps.backgroundSource else home.water
+    val bubbleSource = if (home == null) maps.bubbleSource else home.bubble
+    val backgroundProgram = remember(capability.mode, source, maps, home?.focus, density.density) {
+        if (Build.VERSION.SDK_INT >= 33 && capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && source != null) {
+            runCatching { AquaGlassBackgroundProgram(source, home?.focus) }
                 .onFailure { AquaBackgroundDiagnosticHub.onCompileFailure(it) }
                 .getOrNull()
-        } else {
-            null
-        }
+        } else null
     }
-    val bubblePrograms = remember(capability.mode, maps.bubbleSource) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && maps.hasBubbleProgram
-        ) {
+    androidx.compose.runtime.DisposableEffect(backgroundProgram) {
+        onDispose { if (Build.VERSION.SDK_INT >= 33) backgroundProgram?.releaseB0() }
+    }
+    val bubblePrograms = remember(capability.mode, bubbleSource) {
+        if (Build.VERSION.SDK_INT >= 33 && capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && bubbleSource != null) {
             BubbleDepth.values().associateWith {
-                runCatching { AquaGlassBubbleProgram(maps.bubbleSource!!) }.getOrNull()
+                runCatching { AquaGlassBubbleProgram(bubbleSource) }.getOrNull()
             }
-        } else {
-            emptyMap()
-        }
+        } else emptyMap()
     }
-    val cleanPlate = remember(maps) { maps.cleanPlate?.asImageBitmap() }
+    val plate = if (home == null) maps.cleanPlate else home.clean
+    val cleanPlate = remember(plate) { plate?.asImageBitmap() }
+    val clusters = remember(maps, home != null) { if (home != null) HomeR3Bubbles(maps) else null }
+    val safeDrawing = WindowInsets.safeDrawing
     Canvas(modifier = modifier) {
         val viewport = size
         if (detail) {
@@ -1199,12 +1199,29 @@ internal fun AquaGlassBackdrop(
             )
             return@Canvas
         }
-        val time = if (motionState.running && !motionState.reduceMotion) motionState.sceneTimeSeconds else 0f
+        val time = when {
+            home?.still == true || motionState.reduceMotion -> 0f
+            home != null || motionState.running -> motionState.sceneTimeSeconds
+            else -> 0f
+        }
+        val _waterPlatesToken = platesVersion
+        val lift = when {
+            flight != null && flight.departing -> if (flight.key.home) 1f - SaveMotion.position(flight.progress.value) else 1f
+            transition?.isOverlayVisible == true -> CatchDetailTransitionTimings.photoMove(transition.progress)
+            else -> 0f
+        }
+        val phase = if (landing != null && !landing.cancelled && !motionState.reduceMotion)
+            (1f - landing.elapsed / 540f).coerceIn(0f, 1f) else 0f
         var backgroundBound = false
         val backgroundShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backgroundProgram?.let { program ->
                 val traveling = flight != null || landing != null || transition?.isOverlayVisible == true
-                val drawn = if (program.configure(maps, viewport, density.density, time, refreshSnapshot = !traveling)) {
+                val drawn = if (program.configure(
+                        maps, viewport, density.density, time,
+                        refreshSnapshot = !traveling && (home == null || showBubbles),
+                        lift = if (home?.still == true) 0f else lift,
+                        landing = if (home?.still == true) 0f else phase,
+                    )) {
                     program.draw(this, viewport)
                 } else {
                     null
@@ -1247,7 +1264,7 @@ internal fun AquaGlassBackdrop(
                     ),
                 )
             }
-            drawRect(
+            if (home == null) drawRect(
                 brush = Brush.verticalGradient(
                     0f to Color(0x11FFFFFF),
                     0.35f to Color(0x00000000),
@@ -1255,14 +1272,20 @@ internal fun AquaGlassBackdrop(
                 ),
             )
         }
-        val _waterPlatesToken = platesVersion
-        val lift = when {
-            flight != null && flight.departing -> if (flight.key.home) 1f - SaveMotion.position(flight.progress.value) else 1f
-            transition?.isOverlayVisible == true -> CatchDetailTransitionTimings.photoMove(transition.progress)
-            else -> 0f
+        if (home != null) {
+            // draw() may return a live RuntimeShader or a fallback plate. Neither
+            // is the GPU snapshot the home bubbles are allowed to refract.
+            val b0 = if (Build.VERSION.SDK_INT >= 33 &&
+                backgroundProgram?.isMaterialised(backgroundShader) == true && lift == 0f && phase == 0f
+            ) backgroundShader else null
+            if (showBubbles && (backgroundBound || cleanPlate != null)) {
+                clusters?.render(
+                    this, maps, bubblePrograms, b0, time,
+                    safeDrawing.getTop(density).toFloat(), safeDrawing.getBottom(density).toFloat(),
+                )
+            }
+            return@Canvas
         }
-        val phase = if (landing != null && !landing.cancelled && !motionState.reduceMotion)
-            (1f - landing.elapsed / 540f).coerceIn(0f, 1f) else 0f
         if (lift > 0f || (phase > 0f && phase < 1f)) {
             com.yujian.ai.ui.recognition.v3.AquaWater.draw(this, lift, phase)
         }

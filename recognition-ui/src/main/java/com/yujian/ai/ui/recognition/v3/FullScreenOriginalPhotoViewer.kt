@@ -7,7 +7,18 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,6 +81,9 @@ object OriginalPhotoViewerMath {
         return clampOffset(pivot + (offset - pivot) * (next / clampScale(current)), next, viewport)
     }
 
+    fun dismissPull(distanceDp: Float, velocityDpPerSecond: Float): Boolean =
+        distanceDp > 120f || (distanceDp > 36f && velocityDpPerSecond > 870f)
+
     fun nextDoubleTapScale(currentScale: Float): Float =
         if (currentScale > MIN_SCALE + 0.15f) MIN_SCALE else DOUBLE_TAP_SCALE
 }
@@ -100,12 +114,17 @@ fun FullScreenOriginalPhotoViewer(
         var scale by remember { mutableFloatStateOf(OriginalPhotoViewerMath.MIN_SCALE) }
         var offset by remember { mutableStateOf(Offset.Zero) }
         var controls by remember { mutableStateOf(true) }
+        val currentDismiss by rememberUpdatedState(onDismiss)
+        val motionScope = rememberCoroutineScope()
+        var pull by remember { mutableFloatStateOf(0f) }
+        var settle by remember { mutableStateOf<Job?>(null) }
+        val reduced by rememberUpdatedState(com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion())
         var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF2041E26))
+                .background(Color(0xFF041E26))
                 .onSizeChanged { viewportSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -117,24 +136,59 @@ fun FullScreenOriginalPhotoViewer(
                             offset = if (next <= OriginalPhotoViewerMath.MIN_SCALE + 0.001f) {
                                 Offset.Zero
                             } else {
-                                if (PageMatte.enabled) OriginalPhotoViewerMath.anchoredOffset(offset, point, viewportSize, previous, next)
-                                else OriginalPhotoViewerMath.clampOffset(offset, next, viewportSize)
+                                OriginalPhotoViewerMath.anchoredOffset(offset, point, viewportSize, previous, next)
                             }
                         },
                     )
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val nextScale = OriginalPhotoViewerMath.clampScale(scale * zoom)
-                        val candidateOffset = if (nextScale <= OriginalPhotoViewerMath.MIN_SCALE + 0.001f) {
-                            Offset.Zero
-                        } else {
-                            if (PageMatte.enabled) OriginalPhotoViewerMath.anchoredOffset(
-                                offset, centroid, viewportSize, scale, nextScale
-                            ) + pan else offset + pan
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        settle?.cancel()
+                        val velocity = VelocityTracker()
+                        velocity.addPosition(down.uptimeMillis, down.position)
+                        var transformed = scale > 1.001f
+                        var dragging = false
+                        var distance = Offset.Zero
+                        do {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change != null) velocity.addPosition(change.uptimeMillis, change.position)
+                            val pan = event.calculatePan()
+                            val zoom = event.calculateZoom()
+                            distance += pan
+                            // A second pointer transfers ownership to pinch for the rest of the gesture.
+                            if (event.changes.size > 1) transformed = true
+                            if (transformed) {
+                                pull = 0f
+                                val next = OriginalPhotoViewerMath.clampScale(scale * zoom)
+                                val center = event.calculateCentroid(useCurrent = false)
+                                if (center.x.isFinite() && center.y.isFinite()) {
+                                    offset = OriginalPhotoViewerMath.clampOffset(
+                                        OriginalPhotoViewerMath.anchoredOffset(offset, center, viewportSize, scale, next) + pan,
+                                        next, viewportSize,
+                                    )
+                                }
+                                scale = next
+                            } else {
+                                if (!dragging && distance.y > viewConfiguration.touchSlop &&
+                                    distance.y > kotlin.math.abs(distance.x)) dragging = true
+                                if (dragging) pull = (pull + pan.y).coerceIn(0f, size.height.toFloat())
+                            }
+                            if (dragging || event.changes.size > 1 || distance.getDistance() > viewConfiguration.touchSlop) {
+                                event.changes.forEach { if (it.pressed) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (!transformed && dragging && OriginalPhotoViewerMath.dismissPull(
+                                pull / density, velocity.calculateVelocity().y / density,
+                            )
+                        ) {
+                            currentDismiss()
+                        } else if (pull > 0f) {
+                            if (reduced) pull = 0f else settle = motionScope.launch {
+                                animate(pull, 0f, animationSpec = tween(225)) { value, _ -> pull = value }
+                            }
                         }
-                        scale = nextScale
-                        offset = OriginalPhotoViewerMath.clampOffset(candidateOffset, nextScale, viewportSize)
                     }
                 }
                 .testTag("fullscreen_original_photo_viewer"),
@@ -146,7 +200,7 @@ fun FullScreenOriginalPhotoViewer(
                     scaleX = scale
                     scaleY = scale
                     translationX = offset.x
-                    translationY = offset.y
+                    translationY = offset.y + pull
                 }
             if (realm != null && PageMatte.enabled) {
                 Canvas(mediaModifier.testTag("fullscreen_realm")) {
@@ -183,9 +237,9 @@ fun FullScreenOriginalPhotoViewer(
             }
 
             if (controls) Text(
-                text = "双指缩放 · 双击放大",
+                text = "双指缩放 · 双击放大 · 下拉关闭",
                 color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()

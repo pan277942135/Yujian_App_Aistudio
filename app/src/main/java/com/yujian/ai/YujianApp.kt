@@ -177,7 +177,10 @@ import com.yujian.ai.ui.home.HomeState
 import com.yujian.ai.ui.home.resolveHomeState
 import com.yujian.ai.ui.home.validHomeRecords
 import com.yujian.ai.ui.components.GuestRegistrationDialog
-import android.provider.Settings
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yujian.ai.ui.screens.LocalArchivePhotoModifier
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
 import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
@@ -206,6 +209,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun YujianApp(productionAutoPlayback: Boolean = true) {
@@ -265,7 +269,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val inferenceRecorder = remember { InferenceRecorder(context) }
     val fishKnowledgeRepository = remember { FishKnowledgeRepository() }
     var session by remember { mutableStateOf(sessionManager.current()) }
-    var authLoading by remember { mutableStateOf(false) }
+
     var authError by remember { mutableStateOf<String?>(null) }
     var catchesState by remember {
         val initialOwner = session?.userId ?: "guest:$guestId"
@@ -962,34 +966,61 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val fishGuideTransition = remember { FishGuideTransitionCoordinator() }
     var comingSoon by remember { mutableStateOf<ComingSoonKind?>(null) }
     var promptFrequency by remember { mutableStateOf(promptFrequencyStore.load()) }
-    var correctionPromptVisible by remember { mutableStateOf(false) }
+    var correctionPromptVisible by remember(flightOwner) { mutableStateOf(false) }
+    var consentLoading by remember(flightOwner) { mutableStateOf(false) }
+    var consentError by remember(flightOwner) { mutableStateOf<String?>(null) }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val cameraBindings = remember { CameraBindingSlot() }
     val currentRoute = backStackEntry?.destination?.route
-    var pendingMediaCatchId by remember { mutableStateOf<String?>(null) }
+    var mediaTarget by remember(flightOwner) {
+        mutableStateOf<Pair<androidx.navigation.NavBackStackEntry, String>?>(null)
+    }
+    fun mediaTargetActive(entry: androidx.navigation.NavBackStackEntry, id: String, owner: String): Boolean =
+        nav.currentBackStackEntry === entry && entry.arguments?.getString("catchId") == id &&
+            (session?.userId?.let { "auth:$it" } ?: "guest:$guestId") == owner &&
+            catchesState.catches.any { it.id == id }
+
+    fun refreshLocalCatch(id: String) {
+        val updated = catchesState.catches.map { if (it.id == id) localCatchOverlays.apply(it) else it }
+        val days = updated.map { com.yujian.ai.ui.mycatches.resolveCatchTimestamp(it) }
+            .filter { it.isKnown }.distinctBy { it.dayKey }.size
+        catchesState = catchesState.copy(
+            catches = updated, statistics = catchesState.statistics.copy(recordDays = days),
+        )
+    }
     val memoryMediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(30),
     ) { selectedUris ->
-        val catchId = pendingMediaCatchId
-        pendingMediaCatchId = null
-        if (catchId != null && selectedUris.isNotEmpty()) {
+        val target = mediaTarget
+        mediaTarget = null
+        if (target != null && selectedUris.isNotEmpty()) {
+            val (entry, id) = target
+            val owner = flightOwner
             scope.launch {
-                val imported = withContext(Dispatchers.IO) {
-                    selectedUris.mapNotNull { uri -> runCatching { localCatchOverlays.importUri(catchId, uri) }.getOrNull() }
+                var successes = 0
+                for (uri in selectedUris.distinct()) {
+                    if (!mediaTargetActive(entry, id, owner)) return@launch
+                    try {
+                        withContext(Dispatchers.IO) { localCatchOverlays.importUri(id, uri) }
+                        successes++
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        // The picker can return a mixture of readable and expired grants.
+                    }
                 }
-                catchesState = catchesState.copy(
-                    catches = catchesState.catches.map { item ->
-                        if (item.id == catchId) localCatchOverlays.apply(item) else item
-                    },
-                )
-                if (imported.isEmpty()) {
-                    Toast.makeText(activityContext, "影像没有保存成功，请重试", Toast.LENGTH_SHORT).show()
-                }
+                if (!mediaTargetActive(entry, id, owner)) return@launch
+                refreshLocalCatch(id)
+                val failed = selectedUris.distinct().size - successes
+                if (failed > 0) Toast.makeText(activityContext, "有 ${failed} 项影像未保存，请重新选择", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     fun logoutToHome() {
+        mediaTarget = null
+        pendingRecognitionLoginReturn = false
+        com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.clear()
         sessionManager.clear()
         session = null
         catchesState = CatchArchiveState()
@@ -1185,6 +1216,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     fun applyProfile(profile: com.yujian.ai.auth.AccountProfile) {
         val active = session ?: return
+        if (active.userId != profile.id) return
         val updated = active.copy(
             userId = profile.id,
             username = profile.username,
@@ -1674,16 +1706,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     androidx.compose.runtime.DisposableEffect(catchDetailTransition) {
         onDispose { catchDetailTransition.releaseToHome() }
     }
-    val isReduceMotion = remember(activityContext) {
-        runCatching {
-            Settings.Global.getFloat(
-                activityContext.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) <= 0.01f
-        }.getOrDefault(false)
-    }
+    val isReduceMotion = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null && currentRoute !in setOf("auth/login", "register", "login")) {
+            pendingRecognitionLoginReturn = false
+            authError = null
+        }
+    }
     LaunchedEffect(currentRoute,pendingSavedAttemptId) {
         val attempt = pendingSavedAttemptId ?: return@LaunchedEffect
         if (flight == null && currentRoute != null && currentRoute != "result") {
@@ -1768,6 +1799,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             JournalTransitionHost(flightOwner) { journalHost ->
+            com.yujian.ai.ui.designsystem.components.WaterSheetHost {
+            SharedTransitionLayout(Modifier.fillMaxSize()) {
             NavHost(nav, startDestination = "home", modifier = Modifier.freezeDeparture(activeFlight, frozenLayer)) {
                 composable("login") {
                     LaunchedEffect(Unit) {
@@ -1777,7 +1810,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                     }
                 }
-                composable("auth/login") {
+                composable("auth/login") { authEntry ->
+                    val formScope = rememberCoroutineScope()
+                    var authLoading by remember { mutableStateOf(false) }
                     LoginV2Screen(
                         loading = authLoading,
                         error = authError,
@@ -1785,9 +1820,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (authLoading) return@LoginV2Screen
                             authLoading = true
                             authError = null
-                            scope.launch {
+                            formScope.launch {
                                 try {
                                     val loggedIn = authRepository.login(username, password)
+                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     sessionManager.save(loggedIn)
                                     session = loggedIn
                                     adoptGuestArchive(loggedIn)
@@ -1800,7 +1836,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    android.util.Log.e("YujianAuth", "login failed", error)
+                                    if (nav.currentBackStackEntry !== authEntry) return@launch
                                     authError = authErrorMessage(error, "登录遇到暂未识别的问题，请稍后重试")
                                 } finally {
                                     authLoading = false
@@ -1809,11 +1845,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         },
                         onRegister = { authError = null; nav.navigate("register") },
                         onForgotPassword = { comingSoon = ComingSoonKind.FORGOT_PASSWORD },
-                        onBack = { nav.popBackStack() },
+                        onBack = { authError = null; pendingRecognitionLoginReturn = false; nav.popBackStack() },
                         onFieldEdited = { if (authError != null) authError = null },
                     )
                 }
-                composable("register") {
+                composable("register") { authEntry ->
+                    val formScope = rememberCoroutineScope()
+                    var authLoading by remember { mutableStateOf(false) }
                     RegisterV2Screen(
                         loading = authLoading,
                         error = authError,
@@ -1821,12 +1859,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (authLoading) return@RegisterV2Screen
                             authLoading = true
                             authError = null
-                            scope.launch {
+                            formScope.launch {
                                 var accountCreated = false
                                 try {
                                     authRepository.register(username, password, nickname)
+                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     accountCreated = true
                                     val registered = authRepository.login(username, password)
+                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     sessionManager.save(registered)
                                     session = registered
                                     adoptGuestArchive(registered)
@@ -1839,6 +1879,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
+                                    if (nav.currentBackStackEntry !== authEntry) return@launch
                                     if (accountCreated) {
                                         authError = "账号已创建，但自动登录未完成：${authErrorMessage(error, "请使用该账号登录")}"
                                         nav.popBackStack()
@@ -1937,21 +1978,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         store = localCatchOverlays,
                         onBack = { nav.popBackStack() },
                         onCaptured = { file, mimeType ->
-                            scope.launch {
-                                runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        localCatchOverlays.attachCapture(catchId, file, mimeType)
-                                    }
-                                }.onSuccess {
-                                    catchesState = catchesState.copy(
-                                        catches = catchesState.catches.map { item ->
-                                            if (item.id == catchId) localCatchOverlays.apply(item) else item
-                                        },
-                                    )
+                            if (!mediaTargetActive(entry, catchId, flightOwner)) false else try {
+                                withContext(Dispatchers.IO) { localCatchOverlays.attachCapture(catchId, file, mimeType) }
+                                if (mediaTargetActive(entry, catchId, flightOwner)) {
+                                    refreshLocalCatch(catchId)
                                     nav.popBackStack()
-                                }.onFailure {
-                                    Toast.makeText(activityContext, "影像关联失败，请重试", Toast.LENGTH_SHORT).show()
                                 }
+                                true
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                false
                             }
                         },
                     )
@@ -2032,6 +2069,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         loading = catchesState.loading,
                         error = catchesState.error,
                     )
+                    val sourceRoute = remember(entry) { nav.previousBackStackEntry?.destination?.route }
+                    val archiveSource = sourceRoute?.startsWith("my_catches") == true
+                    val archivePhoto: @Composable (RemoteCatch) -> Modifier = { item ->
+                        if (isReduceMotion || !archiveSource) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple(flightOwner, item.id, item.imageUrl)),
+                            animatedVisibilityScope = this@composable,
+                            boundsTransform = { _, _ -> tween(if (currentRoute == FishRecordDetailRoute) 395 else 300) },
+                        )
+                    }
+                    CompositionLocalProvider(LocalArchivePhotoModifier provides archivePhoto) {
                     FishRecordDetailScreen(
                         uiState = detailState,
                         initialSection = initialSection,
@@ -2046,7 +2093,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 ?: catchRepository.resolveUrl(record.bsideUri)
                         },
                         accessToken = session?.accessToken.orEmpty(),
-                        onBack = { nav.popBackStack() },
+                        onBack = requestDetailBack,
                         onRetry = { catchReload++ },
                         fromHome = fromHome || journalTrip != null,
                         directSave = direct,
@@ -2090,10 +2137,27 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             editingRecord = record
                         },
                         onAddMedia = { record ->
-                            pendingMediaCatchId = record.id
-                            memoryMediaPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                            )
+                            if (mediaTarget == null && mediaTargetActive(entry, record.id, flightOwner)) {
+                                mediaTarget = entry to record.id
+                                try {
+                                    memoryMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    mediaTarget = null
+                                    Toast.makeText(activityContext, "未找到可用的相册", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onRemoveMedia = { record, media ->
+                            if (mediaTargetActive(entry, record.id, flightOwner) && media in record.memoryMedia) {
+                                scope.launch {
+                                    val removed = withContext(Dispatchers.IO) {
+                                        runCatching { localCatchOverlays.removeMedia(record.id, media) }.getOrDefault(false)
+                                    }
+                                    if (!mediaTargetActive(entry, record.id, flightOwner)) return@launch
+                                    if (removed) refreshLocalCatch(record.id)
+                                    else Toast.makeText(activityContext, "未能移除影像，请重试", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         },
                         onContinuePhoto = { record ->
                             nav.navigate("memory_capture/${Uri.encode(record.id)}/${FishMemoryCaptureMode.PHOTO.routeValue}")
@@ -2107,6 +2171,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onRefreshBsideStatus = { id -> refreshBsideStatus(id) },
                     )
                     }
+                    }
                     editingRecord?.let { record ->
                         FishRecordEditSheet(
                             record = record,
@@ -2118,11 +2183,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     .getOrDefault(false)
                                     .also { saved ->
                                         if (saved) {
-                                            catchesState = catchesState.copy(
-                                                catches = catchesState.catches.map { item ->
-                                                    if (item.id == record.id) localCatchOverlays.apply(item) else item
-                                                },
-                                            )
+                                            refreshLocalCatch(record.id)
+                                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         }
                                     }
                             },
@@ -2892,6 +2954,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 loading = false,
                                             )
                                             CaptureNavigationTransition.fromEmptyHome.value = false
+                                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                             // The saved record is already in the resolved archive.
                                             // An immediate reload can replace the visible Home snapshot.
                                             if (active != null) {
@@ -2913,11 +2976,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                             speciesCorrected = true,
                                                             fishRecordSaved = true,
                                                         )
-                                                    ) correctionPromptVisible = true
+                                                    ) {
+                                                        consentError = null
+                                                        correctionPromptVisible = true
+                                                    }
                                                 }
                                             }
                                             if (active == null && !sessionManager.guestRegistrationPromptShown()) {
-                                                sessionManager.markGuestRegistrationPromptShown()
+                                                guestRegistrationPromptVisible = true
                                             }
                                             android.util.Log.i(
                                                 "YujianR4Event",
@@ -3159,8 +3225,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else {
                         AccountMyScreen(
                             profile = active,
+                            avatarModifier = if (isReduceMotion) Modifier else Modifier.sharedElement(
+                                rememberSharedContentState(Triple("avatar", active.userId, active.avatarUrl)),
+                                animatedVisibilityScope = this@composable,
+                                boundsTransform = { _, _ -> tween(380) },
+                            ),
                             statistics = catchesState.statistics,
-                            recordDays = catchesState.catches.map { it.capturedAt.ifBlank { it.createdAt }.take(10) }.filter(String::isNotBlank).distinct().size,
+                            recordDays = com.yujian.ai.ui.home.resolveHomeStatValues(catchesState.statistics, catchesState.catches).recordDays,
+                            onOpenRecordCalendar = {
+                                com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.clear()
+                                nav.navigate("record_calendar") { launchSingleTop = true }
+                            },
+                            onDataPrivacy = { nav.navigate("data_privacy") { launchSingleTop = true } },
                             onEditProfile = { nav.navigate("edit_profile") },
                             onAccountSecurity = { nav.navigate("account_login") },
                             onAbout = { nav.navigate("about") },
@@ -3203,8 +3279,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 composable("my_catches/day/{dayKey}", arguments = listOf(navArgument("dayKey") { type = NavType.StringType })) { entry ->
                     val dayKey = entry.arguments?.getString("dayKey").orEmpty()
                     val ids = nav.previousBackStackEntry?.savedStateHandle?.get<Array<String>>("my_catches_day_ids").orEmpty().toSet()
-                    val dayCatches = catchesState.catches.filter { it.id in ids }
+                    val dayCatches = catchesState.catches.filter {
+                        it.id in ids && com.yujian.ai.ui.mycatches.resolveCatchTimestamp(it).dayKey == dayKey
+                    }
                     val active = session
+                    val archivePhoto: @Composable (RemoteCatch) -> Modifier = { item ->
+                        if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple(flightOwner, item.id, item.imageUrl)),
+                            animatedVisibilityScope = this@composable,
+                            boundsTransform = { _, _ -> tween(if (currentRoute == FishRecordDetailRoute) 395 else 300) },
+                        )
+                    }
+                    CompositionLocalProvider(LocalArchivePhotoModifier provides archivePhoto) {
                     MyCatchesDayDetailScreen(
                         dayKey = dayKey,
                         catches = dayCatches,
@@ -3216,6 +3302,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
                         onBack = { nav.popBackStack() },
                     )
+                    }
                 }
                 composable(
                     route = "my_catches?speciesId={speciesId}",
@@ -3228,6 +3315,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     ),
                 ) { entry ->
                     val active = session
+                    val archivePhoto: @Composable (RemoteCatch) -> Modifier = { item ->
+                        if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple(flightOwner, item.id, item.imageUrl)),
+                            animatedVisibilityScope = this@composable,
+                            boundsTransform = { _, _ -> tween(if (currentRoute == FishRecordDetailRoute) 395 else 300) },
+                        )
+                    }
+                    CompositionLocalProvider(LocalArchivePhotoModifier provides archivePhoto) {
                     MyScreen(
                         calendarOwner = flightOwner,
                         catches = catchesState.catches,
@@ -3251,6 +3346,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             nav.navigate("record_calendar?scoped=true")
                         },
                     )
+                    }
                 }
                 composable("edit_profile") {
                     val active = session
@@ -3259,6 +3355,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     } else {
                         EditProfileScreen(
                             profile = active,
+                            avatarModifier = if (isReduceMotion) Modifier else Modifier.sharedElement(
+                                rememberSharedContentState(Triple("avatar", active.userId, active.avatarUrl)),
+                                animatedVisibilityScope = this@composable,
+                                boundsTransform = { _, _ -> tween(380) },
+                            ),
                             authRepository = authRepository,
                             onProfileUpdated = ::applyProfile,
                             onAuthenticationExpired = ::logoutToHome,
@@ -3333,6 +3434,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
             }
             }
+            }
+            }
             CatchSharedPhotoOverlay(controller = catchDetailTransition)
             if (activeFlight != null) SavedPhotoOverlay(activeFlight, frozenLayer)
             if (collectionNotice != null && currentRoute == "home") {
@@ -3352,7 +3455,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         .padding(horizontal=21.dp,vertical=11.dp))
             }
             CaptureEntryButtonHandoff()
-            if (guestRegistrationPromptVisible) {
+            if (guestRegistrationPromptVisible && session == null && flight == null &&
+                currentRoute in setOf("home", FishRecordDetailRoute)
+            ) {
+                LaunchedEffect(Unit) { sessionManager.markGuestRegistrationPromptShown() }
                 GuestRegistrationDialog(
                     onRegister = {
                         guestRegistrationPromptVisible = false
@@ -3364,20 +3470,36 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             comingSoon?.let { kind -> ComingSoonSheet(kind = kind, onDismiss = { comingSoon = null }) }
             if (correctionPromptVisible) {
                 CorrectionConsentPromptSheet(
-                    onEnable = {
-                        correctionPromptVisible = false
+                    loading = consentLoading,
+                    error = consentError,
+                    onEnable = enable@{
+                        val active = session ?: return@enable
+                        if (consentLoading) return@enable
+                        consentLoading = true
+                        consentError = null
                         scope.launch {
-                            runCatching {
-                                authRepository.setAiModelImprovementConsent(
-                                    requireNotNull(session).accessToken,
-                                    enabled = true,
-                                    source = "species_correction_prompt",
+                            try {
+                                val response = authRepository.setAiModelImprovementConsent(
+                                    active.accessToken, enabled = true, source = "species_correction_prompt",
                                 )
+                                if (session?.accessToken != active.accessToken) return@launch
+                                if (response.enabled) {
+                                    correctionPromptVisible = false
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                } else consentError = "尚未开启，请重试"
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                if (session?.accessToken == active.accessToken) consentError = "未能确认授权状态，请重试"
+                            } finally {
+                                consentLoading = false
                             }
                         }
                     },
-                    onDismiss = {
+                    onDismiss = dismiss@{
+                        if (consentLoading) return@dismiss
                         correctionPromptVisible = false
+                        consentError = null
                         val updated = promptFrequency.recordDismissal(System.currentTimeMillis())
                         promptFrequency = updated
                         promptFrequencyStore.save(updated)

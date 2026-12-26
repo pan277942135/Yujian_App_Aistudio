@@ -10,6 +10,16 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +95,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yujian.ai.catches.BsideStatus
+import com.yujian.ai.catches.CatchMemoryMedia
 import com.yujian.ai.catches.RemoteCatch
 import com.yujian.ai.ui.adaptive.rememberAdaptiveLayoutProfile
 import com.yujian.ai.ui.adaptive.rememberSafeDrawingInsets
@@ -165,6 +176,7 @@ fun FishRecordDetailScreen(
     onRequestBack: (() -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    onRemoveMedia: ((RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -472,7 +484,7 @@ fun FishRecordDetailScreen(
                 val popTarget = onRequestBack ?: onBack
                 val handleBack: () -> Unit = {
                     if (!returningFromBside) {
-                        if (showingBside || flipMoving) {
+                        if (heroVisible && (showingBside || flipMoving)) {
                             returningFromBside = true
                             showingBside = false
                         } else popTarget()
@@ -507,6 +519,14 @@ fun FishRecordDetailScreen(
                         .collect { visible ->
                             heroVisible = visible
                             detailHeroVisible = visible
+                            // A recycled LazyColumn hero cannot acknowledge a flip completion.
+                            if (!visible) {
+                                flipMoving = false
+                                if (returningFromBside) {
+                                    returningFromBside = false
+                                    popTarget()
+                                }
+                            }
                         }
                 }
                 LaunchedEffect(showingBside, flipMoving, bsideReady) {
@@ -581,7 +601,61 @@ fun FishRecordDetailScreen(
                     }
                 }
 
-                SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                var pull by remember(record.id) { mutableFloatStateOf(0f) }
+                var springBack by remember(record.id) { mutableStateOf<Job?>(null) }
+                val allowPull by rememberUpdatedState(
+                    pageResumed && !showingBside && !flipMoving && !returningFromBside &&
+                        !showOriginalViewer && !activeTransition && !reduceMotion,
+                )
+                val requestBack by rememberUpdatedState(handleBack)
+                fun cancelPull() {
+                    springBack?.cancel()
+                    springBack = scope.launch {
+                        animate(pull, 0f, animationSpec = tween(225)) { value, _ -> pull = value }
+                    }
+                }
+                val pullReturn = remember(record.id, density, listState) {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source != NestedScrollSource.UserInput || !allowPull ||
+                                listState.canScrollBackward || (pull <= 0f && available.y <= 0f)
+                            ) return Offset.Zero
+                            springBack?.cancel()
+                            val old = pull
+                            pull = (pull + available.y).coerceIn(0f, 250f * density.density)
+                            return Offset(0f, pull - old)
+                        }
+
+                        override suspend fun onPreFling(available: Velocity): Velocity {
+                            if (pull <= 0f) return Velocity.Zero
+                            val commit = allowPull && shouldReturnFromDetail(
+                                pull / density.density, available.y / density.density,
+                            )
+                            springBack?.cancel()
+                            if (commit) requestBack() else cancelPull()
+                            return Velocity(0f, available.y)
+                        }
+                    }
+                }
+                LaunchedEffect(listState, record.id) {
+                    listState.interactionSource.interactions.collect { event ->
+                        if (event is DragInteraction.Cancel && pull > 0f) cancelPull()
+                    }
+                }
+                LaunchedEffect(pageResumed) {
+                    if (!pageResumed) {
+                        springBack?.cancel()
+                        pull = 0f
+                    }
+                }
+                SubcomposeLayout(
+                    Modifier.fillMaxSize().nestedScroll(pullReturn).graphicsLayer {
+                        translationY = pull
+                        val progress = (pull / (240f * density.density)).coerceIn(0f, 1f)
+                        scaleX = 1f - 0.10f * progress
+                        scaleY = scaleX
+                    },
+                ) { constraints ->
                     val rootW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                     val rootH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                     val safeStartPx = with(density) { safeInsets.start.toPx() }
@@ -633,7 +707,6 @@ fun FishRecordDetailScreen(
                     val heroHeightDp = with(density) { detailDisplayPlan.heroRect.height.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         Box(Modifier.fillMaxSize()) {
-                            val pinned = PageMatte.enabled && rootH - detailDisplayPlan.heroRect.height >= 196f * density.density
                             val toggleFace: () -> Unit = {
                                 if (!flipMoving && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     showingBside = !showingBside
@@ -641,7 +714,7 @@ fun FishRecordDetailScreen(
                             @Composable fun heroMedia() {
                                     FishRecordHeroCard(
                                         record = record,
-                                        separateMetadata = pinned,
+                                        separateMetadata = false,
                                         imageUrl = resolvedSourceUrl,
                                         bsideUrl = bsideUrl,
                                         showBside = showingBside && !bsideUnavailable,
@@ -738,14 +811,8 @@ fun FishRecordDetailScreen(
                                         },
                                     )
                                 }
-                            if (pinned) Box(
-                                Modifier.widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
-                                    .fillMaxWidth().align(Alignment.TopCenter)
-                                    .padding(start = safeInsets.start, end = safeInsets.end),
-                            ) { heroMedia() }
                             LazyColumn(
                                 modifier = Modifier
-                                    .padding(top = if (pinned) heroHeightDp else 0.dp)
                                     .fillMaxHeight()
                                     .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
                                     .fillMaxWidth()
@@ -759,8 +826,7 @@ fun FishRecordDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
                             ) {
                                 item {
-                                    if (pinned) FishRecordMetadata(record, fullWidth, metaAlpha * fallbackFadeAlpha) { onEditRecord(record) }
-                                    else heroMedia()
+                                    heroMedia()
                                 }
                                 item {
                                     Box(
@@ -785,6 +851,7 @@ fun FishRecordDetailScreen(
                                     ) {
                                         FishMediaPicker(
                                             media = record.memoryMedia,
+                                            onRemove = onRemoveMedia?.let { remove -> { media -> remove(record, media) } },
                                             onAddPhotosOrVideos = { onAddMedia(record) },
                                             onContinuePhoto = { onContinuePhoto(record) },
                                             onRecordVideo = { onRecordVideo(record) },
@@ -793,14 +860,14 @@ fun FishRecordDetailScreen(
                                     }
                                 }
                             }
-                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * 420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
+                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * CatchDetailTransitionTimings.OPEN_TOTAL_MS) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
                                 FishRecordDetailTopBar(
                                     onBack = handleBack,
                                     onOpenFishGuide = { onOpenFishGuide(record) },
                                     onShare = { onShare(record) },
                                     recordId = record.id,
                                     backFace = showingBside,
-                                    onToggle = toggleFace.takeIf { bsideReady && !bsideUnavailable &&
+                                    onToggle = toggleFace.takeIf { heroVisible && bsideReady && !bsideUnavailable &&
                                         (master != null || !bsideUrl.isNullOrBlank()) },
                                     onFull = if (!flipMoving && !activeTransition &&
                                         (if (showingBside) master != null else original != null || !resolvedSourceUrl.isNullOrBlank()))
@@ -908,7 +975,7 @@ private fun AboutCatchSection(
     YuJianGlassCard(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         level = YuJianGlassLevel.Medium,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         contentPadding = PaddingValues(16.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -940,7 +1007,7 @@ private fun AboutCatchSection(
                 Text(
                     text = note,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    style = YuJianTypography.body.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                    style = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 24.sp),
                     color = YuJianColors.DeepInk,
                     maxLines = if (expanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
@@ -1216,7 +1283,7 @@ private fun DetailFirstScreenBudgetMeasurer(
                         Text(
                             text = note,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            style = YuJianTypography.body.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                            style = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 24.sp),
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1241,3 +1308,7 @@ private fun DetailFirstScreenBudgetMeasurer(
         }
     }
 }
+
+
+internal fun shouldReturnFromDetail(distanceDp: Float, velocityDpPerSecond: Float): Boolean =
+    distanceDp > 120f || distanceDp > 36f && velocityDpPerSecond > 870f

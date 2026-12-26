@@ -1,0 +1,69 @@
+// Home-only B0. Keep the V6 sRGB field, sun, signed residual and normal bindings.
+// REPEAT / LINEAR raw uFocus (opaque R); bind all five on display and snapshot instances.
+uniform shader uField;
+uniform shader uSun;
+uniform shader uFlow;
+uniform shader uNormals;
+uniform shader uFocus;
+uniform float2 uViewportPx;
+uniform float uDensity;
+uniform float uTime;
+uniform float2 uHandoff; // photo lift, 540 ms landing decay
+float2 cover(float2 xy,float2 vp) {
+    float2 src = float2(841.0,1870.0);
+    return (xy - 0.5 * vp) / (max(vp.x/src.x,vp.y/src.y) * src) + 0.5;
+}
+float2 pt(float2 uv) {return clamp(uv,0.0,1.0) * float2(840.0,1869.0)+0.5;}
+half4 main(float2 xy) {
+    float2 vp=max(uViewportPx,float2(1.0));
+    float2 v=xy/vp;
+    // Displace the same bubble-free water while the photo travels. At both idle
+    // endpoints this exactly reduces to the original V6 center-cover transform.
+    float lift = uHandoff.x;
+    float energy = sin(3.14159265 * uHandoff.y);
+    float front = v.y - (.72 + .31 * uHandoff.y);
+    float swell = .009 * energy * exp(-185.*front*front) * cos(52.*front);
+    float2 displaced = v;
+    displaced.y += .078 * lift * smoothstep(.42,.73,v.y) * (1.-smoothstep(.78,1.,v.y)) + swell;
+    float2 uv=cover(displaced*vp,vp);
+    float t=uTime;
+    float2 fieldPt=pt(uv);
+    float3 c=float3(uField.eval(fieldPt).rgb);
+    float frost=smoothstep(0.18,0.30,uv.y)*(1.0-smoothstep(0.58,0.74,uv.y));
+    float grit=fract(sin(dot(floor(xy),float2(12.9898,78.233)))*43758.5453)-0.5;
+    c+=grit*frost*0.006;
+    c+=float3(-.018,.001,.007)*smoothstep(.112,.20,uv.y)*(1.-smoothstep(.47,.70,uv.y));
+    float2 slip=float2(0.93*sin(t*.410),0.52*sin(t*.336))*min(uDensity,3.6)/vp;
+    float3 sun=float3(uSun.eval(pt(uv+slip)).rgb);
+    float2 d=(v-float2(.923,.024))*float2(3.65,6.25);
+    float key=exp(-dot(d,d))*(1.0+.014*sin(.46*t));
+    c+=sun*float3(1.04,.998,.82)*(1.0+.012*sin(t*.37));
+    // Warm transparent shoulder. No hard disc, radial spokes or global tint.
+    c=mix(c,float3(.995,.968,.792),.335*key);
+    float upper=1.0-smoothstep(.145,.285,uv.y);
+    float base=smoothstep(.61,.76,uv.y);
+    float2 slope=float2(uNormals.eval(uv*float2(420.,934.)+.5).rg)*2.-1.;
+    float2 slip2=float2(sin(uv.y*17.+t*.54)+.4*sin(uv.x*9.-t*.335),
+                        cos(uv.x*9.+t*.40)+.36*sin(uv.y*26.+t*.367));
+    float2 wobble=(slope*1.28+slip2)*(upper*.00072+base*.00205)*float2(1.,.52);
+    float3 crest=(float3(uFlow.eval(pt(uv+wobble)).rgb)*255.0-128.0)/255.0;
+    float damp=smoothstep(.774,.922,uv.y);
+    c+=crest*(1.-.28*damp);
+    float floorFade=smoothstep(.737,.863,v.y);
+    if (floorFade>.0001) {
+        // Perspective-compressed far field and a more open foreground. Static optical
+        // data deformed by two different long phases. Do not scroll the whole background.
+        float z=clamp((displaced.y-.73)/.27,0.,1.);
+        float2 q=float2(.49+(v.x-.5)*mix(1.23,.85,z),.014+1.34*z-.38*z*z);
+        q+=.020*slip2+.007*slope;
+        q+=float2(.009*sin(q.y*15.+.29*t),.013*sin(13.*q.x-.35*t));
+        float k=float(uFocus.eval(q*float2(1024.,640.)).r);
+        float mist=float(uFocus.eval((float2(-q.y,q.x)*1.20+float2(.53,.25)+.014*slip2)*float2(1024.,640.)).r);
+        float sunlit=(.65+.35*smoothstep(.08,.94,v.x))*(.93+.07*sin(t*.51+q.x*6.));
+        float exposure=floorFade*(.27+.73*z);
+        c=mix(c,c*float3(.766,.888,.910),.67*floorFade);
+        float intensity=(.47*k+.33*k*k+.127*mist)*sunlit*exposure;
+        c+=intensity * float3(.95,.68,.46) * (1.16-.48*c);
+    }
+    return half4(half3(clamp(c,0.,1.)),1.);
+}

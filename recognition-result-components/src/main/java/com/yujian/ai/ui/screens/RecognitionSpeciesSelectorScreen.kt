@@ -119,12 +119,15 @@ fun RecognitionSpeciesSelectorScreen(
         )
     }
 
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
     fun choose(item: FishGuideItem) {
         if (committing) return
         committing = true
         choosingId = item.id
         scope.launch {
-            delay(80L)
+            if (!reduced) delay(110L)
+            feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
             recentIds = recentStore.commit(item.id)
             onSelect(item)
         }

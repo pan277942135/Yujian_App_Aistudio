@@ -1,0 +1,40 @@
+// Local quad for one bubble, in viewport px. Existing V6 bind() names.
+// The radius is the outer bound. Offscreen draw boxes can add one pixel for AA.
+uniform shader uBackground;
+uniform shader uNormal;
+uniform shader uMaterial;
+uniform shader uTransmissionDark;
+uniform float2 uCenterPx;
+uniform float uRadiusPx;
+uniform float uRefractPx;
+uniform float uFade;
+half4 main(float2 p){
+    float R=max(uRadiusPx,1.);
+    float2 q=(p-uCenterPx)/R;
+    float r=length(q);
+    if(r>=1.0 || uFade<=0.) return half4(0.);
+    float2 uv=clamp(112.*q+128.,.5,255.5);
+    float3 mat=float3(uMaterial.eval(uv).rgb);
+    float darkMap=float(uTransmissionDark.eval(uv).r);
+    float2 mapN=float2(uNormal.eval(uv).rg)*2.-1.;
+    float z=sqrt(max(.002,1.-r*r));
+    float3 n=normalize(float3(mix(q,mapN,.075),z));
+    float bend=min(R*.29,uRefractPx*(.58+1.13*(1.-z)));
+    float3 bg=float3(uBackground.eval(p-n.xy*bend).rgb);
+    float fres=pow(1.-z,1.55);
+    float bright=pow(max(dot(n,normalize(float3(.49,-.755,.434))),0.),35.);
+    float broad=pow(max(dot(n,normalize(float3(.45,-.58,.68))),0.),10.);
+    float bounce=pow(max(dot(n,normalize(float3(-.54,.705,.48))),0.),18.);
+    float edge=smoothstep(.79,.947,r);
+    float rim=1.-smoothstep(.018,.072,abs(r-.93));
+    float fine=.52+.48*smoothstep(3.,11.,R);
+    float shade=clamp(.048*mat.g+.36*edge+.064*darkMap,0.,.50);
+    float3 col=bg*(1.-shade*float3(1.03,.73,.64))+.055*broad;
+    col=mix(col,float3(.87,.988,1.),.53*bounce+.12*fres);
+    float mirror=min(1.,fine*(1.44*bright+.37*broad+.59*bounce+.11*rim+.08*mat.b));
+    col=mix(col,float3(1.,.994,.94),mirror);
+    float aa=clamp(1.18/R,.035,.34);
+    float alpha=(1.-smoothstep(1.-aa,1.,r))*clamp(uFade,0.,1.)*
+                clamp(.18+.40*fres+.56*edge+.91*mirror,0.,1.);
+    return half4(half3(clamp(col,0.,1.)*alpha),half(alpha));
+}

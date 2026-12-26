@@ -59,6 +59,8 @@ android {
             .orElse("LOCAL_UNVERIFIED")
         val buildTimestampUtc = providers.environmentVariable("BUILD_TIMESTAMP_UTC")
             .orElse(Instant.now().truncatedTo(ChronoUnit.DAYS).toString())
+        val emptyLogin = providers.gradleProperty("yujian.emptyLogin").orNull?.toBooleanStrict() ?: true
+        buildConfigField("boolean", "EMPTY_LOGIN", emptyLogin.toString())
         buildConfigField("String", "SOURCE_REVISION", quotedBuildConfig(sourceRevision.get()))
         buildConfigField("String", "BUILD_TIMESTAMP_UTC", quotedBuildConfig(buildTimestampUtc.get()))
         minSdk = 24

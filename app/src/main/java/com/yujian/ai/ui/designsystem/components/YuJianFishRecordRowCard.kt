@@ -80,6 +80,7 @@ fun YuJianFishRecordRowCard(
     fishBoundingBox: FishPhotoBoundingBox? = null,
     fishSubjectAmbiguous: Boolean = false,
     cacheIdentity: String? = null,
+    photoModifier: Modifier = Modifier,
 ) {
     if (archiveR3Style) {
         ArchiveR3FishRecordRowCard(
@@ -88,6 +89,7 @@ fun YuJianFishRecordRowCard(
             accessToken = accessToken,
             onClick = onClick,
             modifier = modifier,
+            photoModifier = photoModifier,
             thumbnailWidth = thumbnailWidth,
             thumbnailHeight = thumbnailHeight,
             isCompactLayout = isCompactLayout,
@@ -163,6 +165,7 @@ private fun ArchiveR3FishRecordRowCard(
     accessToken: String,
     onClick: () -> Unit,
     modifier: Modifier,
+    photoModifier: Modifier,
     thumbnailWidth: Dp,
     thumbnailHeight: Dp,
     isCompactLayout: Boolean,
@@ -242,6 +245,7 @@ private fun ArchiveR3FishRecordRowCard(
             Box(
                 modifier = Modifier
                     .size(width = thumbnailWidth, height = thumbnailHeight)
+                    .then(photoModifier)
                     .clip(RoundedCornerShape(14.dp))
                     .background(ArchivePhotoBackdrop),
                 contentAlignment = Alignment.Center,

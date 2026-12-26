@@ -75,7 +75,17 @@ class CatchLocalOverlayStore(context: Context) {
             .also { appendMedia(catchId, it) }
     }
 
+    /** A camera result can be restored while its previous attachment has already committed. */
+    @Synchronized
+    fun discardUnattachedCapture(catchId: String, file: File) {
+        val prefix = catchId.replace(Regex("[^A-Za-z0-9_-]"), "_") + "_"
+        if (!file.name.startsWith(prefix) || file.parentFile != mediaDirectory) return
+        if (readMedia(catchId).none { it.filePath == file.absolutePath }) file.delete()
+    }
+
+    @Synchronized
     fun attachCapture(catchId: String, file: File, mimeType: String): CatchMemoryMedia {
+        readMedia(catchId).firstOrNull { it.filePath == file.absolutePath }?.let { return it }
         require(file.isFile && file.length() > 0L) { "拍摄的影像文件为空" }
         val ownedFile = if (file.canonicalFile.parentFile == mediaDirectory.canonicalFile) {
             file
@@ -88,6 +98,22 @@ class CatchLocalOverlayStore(context: Context) {
             .also { appendMedia(catchId, it) }
     }
 
+    /** Detach only the exact local entry. Never remove the photo or video from disk. */
+    @Synchronized
+    fun removeMedia(catchId: String, media: CatchMemoryMedia): Boolean {
+        if (catchId.isBlank() || media.id.isBlank() || media.filePath.isBlank()) return false
+        val entries = readMediaJson(catchId)
+        val index = (0 until entries.length()).singleOrNull { index ->
+            val entry = entries.optJSONObject(index) ?: return@singleOrNull false
+            entry.optString("id") == media.id &&
+                entry.optString("file_path") == media.filePath &&
+                entry.optString("mime_type") == media.mimeType
+        } ?: return false
+        entries.remove(index)
+        return preferences.edit().putString(mediaKey(catchId), entries.toString()).commit()
+    }
+
+    @Synchronized
     private fun appendMedia(catchId: String, media: CatchMemoryMedia) {
         val entries = readMediaJson(catchId)
         entries.put(

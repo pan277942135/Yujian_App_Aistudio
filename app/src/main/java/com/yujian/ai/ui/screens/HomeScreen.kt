@@ -1,6 +1,17 @@
 package com.yujian.ai.ui.screens
 
 import android.app.Activity
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.ButtonDefaults
+import com.yujian.ai.ui.theme.DeepInk
+import com.yujian.ai.ui.theme.SoftWater
+import com.yujian.ai.ui.home.NormalHomeAvatarButton
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -78,6 +89,23 @@ internal fun HomeScreen(
                 motionState = homeMotionState,
                 modifier = Modifier.fillMaxSize(),
             )
+            val corner = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 18.dp, top = 8.dp)
+            if (isLoggedIn) {
+                NormalHomeAvatarButton(
+                    isLoggedIn = true, avatarUrl = avatarUrl, resolveImageUrl = resolveImageUrl,
+                    accessToken = accessToken, avatarSize = 42.dp, touchTargetSize = 48.dp,
+                    onLoginClick = onLoginClick, onProfileClick = onProfileClick,
+                    modifier = corner, testTagPrefix = "empty-home-avatar", glassRim = true,
+                )
+            } else if (com.yujian.ai.BuildConfig.EMPTY_LOGIN && !isResolving) {
+                TextButton(
+                    onClick = onLoginClick,
+                    modifier = corner.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = SoftWater.copy(alpha = .82f), contentColor = DeepInk,
+                    ),
+                ) { Text("登录", modifier = Modifier.padding(horizontal = 10.dp)) }
+            }
         } else if (isResolving && recentCatches.isEmpty()) {
             // Unresolved cold start / archive load / error state: hold a calm static
             // water backdrop instead of flashing the dawn empty home or fake cards.

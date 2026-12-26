@@ -78,7 +78,6 @@ internal fun AquaGlassHeroCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     sideProgress: Float = 0f,
-    sideDirection: Int = 0,
     pressScale: Float = 1f,
     suppressPhoto: Boolean = false,
     panelAlpha: Float = 1f,
@@ -87,7 +86,7 @@ internal fun AquaGlassHeroCard(
     handleClickDirectly: Boolean = true,
     fishFilmState: FishFilmMotion.FishLightState? = null,
     verifiedGeometry: FishFilmVerification? = null,
-    glassEdgeReflect: Float = 0f,
+    angle: Float = 0f,
     physicalPage: Int = -1,
     onReturnDraw: ((Int,String) -> Unit)? = null,
     centered: Boolean = false,
@@ -96,8 +95,9 @@ internal fun AquaGlassHeroCard(
 ) {
     val density = LocalDensity.current
     val cardW = layout.heroWidthDp
-    val cardH = layout.heroHeightDp - if ((item.catch.weightKg ?: 0f) <= 0f &&
-        (item.catch.lengthCm ?: 0f) <= 0f) cardW * 25f / 270f else 0f
+    val hasWeight = item.catch.weightKg?.let { it.isFinite() && it > 0f } == true
+    val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
+    val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 25f / 270f else 0f
     val cardScale = (cardW / 237.6f).coerceIn(0.88f, 1.24f)
     val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (15.8f * cardScale).sp)
     val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (9.68f * cardScale).sp)
@@ -105,8 +105,6 @@ internal fun AquaGlassHeroCard(
     val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (11.45f * cardScale).sp)
     val catch = item.catch
     val infoMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 12)
-    val hasWeight = catch.weightKg?.let { it.isFinite() && it > 0f } == true
-    val hasLength = catch.lengthCm?.let { it.isFinite() && it > 0f } == true
     val titleHeightPx = if (item.title.isNotBlank()) {
         infoMeasurer.measure(item.title, style = titleStyle).size.height
     } else 0
@@ -349,6 +347,14 @@ internal fun AquaGlassHeroCard(
     }
 
     val cornerPx = geometry.radius
+    val light = HomeR3Motion.glass(angle, geometry.width / 642f, LocalHomeR3.current?.still == true)
+    val shadow = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val silhouette = remember(geometry) {
+        android.graphics.Path().apply {
+            addRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(),
+                cornerPx, cornerPx, android.graphics.Path.Direction.CW)
+        }
+    }
     val cardClickModifier = if (handleClickDirectly) {
         Modifier.clickable {
             if (onCardTap != null) onCardTap() else onCatchClick(item.recordId)
@@ -385,55 +391,38 @@ internal fun AquaGlassHeroCard(
             .semantics { contentDescription = cardDescription }
             .then(cardClickModifier),
     ) {
-        // Dual ambient + contact shadows and outer +5 design px beveled liquid-glass frame
-        // drawn strictly outside the clipped rounded card edge (matching HTML Lab demo()).
+        // Contact and ambient shadows share the clipped photograph's contour. Avoid an
+        // extra outer stroke: the optical material owns the edge including its highlight.
         Canvas(Modifier.fillMaxSize().graphicsLayer { clip = false }) {
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
-                val sPx = geometry.width / AquaGlassReference.HERO_W_PX
-                val outset = AquaGlassReference.HERO_FRAME_OUTSET_PX * sPx
-                val outerR = geometry.radius + outset
-                val ambientShadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.TRANSPARENT
-                    setShadowLayer(49f * sPx, 0f, 31f * sPx, 0x50065860)
+                val save = native.save()
+                try {
+                    // Keep the interior clear even while C0 loads. A fully transparent
+                    // shadow caster is discarded by some hardware renderers.
+                    if (android.os.Build.VERSION.SDK_INT >= 26) native.clipOutPath(silhouette)
+                    else {
+                        @Suppress("DEPRECATION")
+                        native.clipPath(silhouette, android.graphics.Region.Op.DIFFERENCE)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        shadow.setShadowLayer(light.ambientBlur, light.ambientDx, light.ambientDy, 0x24002B2C)
+                        native.drawPath(silhouette, shadow)
+                        shadow.setShadowLayer(light.contactBlur, light.contactDx, light.contactDy, 0x40052925)
+                        native.drawPath(silhouette, shadow)
+                    } else {
+                        // Older hardware canvases cannot blur a path shadow. Two
+                        // restrained, offset silhouettes keep the direction readable.
+                        shadow.color = 0x11002B2C
+                        native.translate(light.ambientDx, light.ambientDy)
+                        native.drawPath(silhouette, shadow)
+                        shadow.color = 0x21052925
+                        native.translate(light.contactDx - light.ambientDx, light.contactDy - light.ambientDy)
+                        native.drawPath(silhouette, shadow)
+                    }
+                } finally {
+                    native.restoreToCount(save)
                 }
-                native.drawRoundRect(
-                    -outset, -outset,
-                    geometry.width + outset, geometry.height + outset,
-                    outerR, outerR, ambientShadow,
-                )
-                val contactShadow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.TRANSPARENT
-                    setShadowLayer(16f * sPx, 0f, 10f * sPx, 0x42056D77)
-                }
-                native.drawRoundRect(
-                    -outset, -outset,
-                    geometry.width + outset, geometry.height + outset,
-                    outerR, outerR, contactShadow,
-                )
-                val outerGlassRim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = (6f * sPx).coerceAtLeast(1.5f)
-                    shader = android.graphics.LinearGradient(
-                        -outset, -outset,
-                        geometry.width + outset, geometry.height + outset,
-                        intArrayOf(
-                            0xFAFFFFFF.toInt(),
-                            0x5EFFFFFF,
-                            0xDAC7FFFF.toInt(),
-                            0x60FFFFFF,
-                            0xF5FFFFFF.toInt(),
-                        ),
-                        floatArrayOf(0f, 0.25f, 0.50f, 0.78f, 1f),
-                        android.graphics.Shader.TileMode.CLAMP,
-                    )
-                }
-                native.drawRoundRect(
-                    -outset * 0.5f, -outset * 0.5f,
-                    geometry.width + outset * 0.5f, geometry.height + outset * 0.5f,
-                    geometry.radius + outset * 0.5f, geometry.radius + outset * 0.5f,
-                    outerGlassRim,
-                )
             }
         }
 
@@ -637,35 +626,9 @@ internal fun AquaGlassHeroCard(
                 }
             }
 
-            // V2.2 border-only glass edge specular reflection (0.86 * sin(pi*u)); never covers fish subject.
-            if (glassEdgeReflect > 0.01f && !suppressPhoto) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val r = geometry.radius
-                    val strokeW = 2.0f * density.density
-                    val edgeBrush = androidx.compose.ui.graphics.Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.0f),
-                            Color(0xFFCFFBFF).copy(alpha = 0.36f * glassEdgeReflect),
-                            Color.White.copy(alpha = 0.62f * glassEdgeReflect),
-                            Color.White.copy(alpha = 0.0f),
-                        ),
-                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                    )
-                    drawRoundRect(
-                        brush = edgeBrush,
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW),
-                    )
-                }
-            }
-
-            // C0 photo -> one dynamic cubic-Bezier wave panel (C1) -> one SDF glass edge (C2).
+            // C0 remains keyed to the photo and geometry; drag updates only the light.
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
-                Box(Modifier.offset(y = cardLayout.panelOffsetYDp.dp)
-                    .size(cardW.dp, cardLayout.panelHeightDp.dp)
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xDEFFFFFF), Color(0xE6C5F5F2)))))
-                AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry)
+                AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry, light)
             }
 
             // ---- text, always last --------------------------------------------------------

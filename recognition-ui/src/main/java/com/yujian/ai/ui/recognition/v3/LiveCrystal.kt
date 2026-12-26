@@ -381,13 +381,16 @@ fun scanViewport(width: Float, height: Float): ScanViewport {
 fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measured: Rect?,
                  initialPhoto: Rect?, progress: Float) {
     val host = androidx.compose.ui.platform.LocalView.current
+    val glow = rememberWaitGlow(still.plate)
     Canvas(Modifier.fillMaxSize()) {
         val stage = still.plate.stage
-        val start = initialPhoto ?: stage.photo
-        val to = lerp(start,stage.photo,progress)
+        val target = glow?.card ?: stage.photo
+        val start = initialPhoto ?: target
+        val to = lerp(start, target, progress)
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
-            still.plate.draw(nc,bitmap,to)
+            if (glow == null) still.plate.draw(nc, bitmap, to)
+            else glow.drawPhoto(nc, still.plate, bitmap, to, 1f - progress)
             if (progress < 1f && preview != null && measured != null && !preview.isRecycled) {
                 // The frozen preview and the saved file transform together over the common field of view.
                 val scale = to.width/start.width
@@ -400,6 +403,7 @@ fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measure
         if (progress >= 1f) {
             still.time.mark("firstPhotoDraw", SystemClock.uptimeMillis())
             still.time.submitted(host, photo = true)
+            glow?.drawWait(drawContext.canvas.nativeCanvas, 0L, reduced = false)
         }
     }
 }

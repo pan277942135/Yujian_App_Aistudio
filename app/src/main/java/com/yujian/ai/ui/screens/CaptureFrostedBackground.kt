@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion
 import com.yujian.ai.ui.home.CaptureNavigationTransition
+import com.yujian.ai.ui.home.r3WaterOwner
+import com.yujian.ai.ui.home.r3ShutterLens
+import com.yujian.ai.ui.home.R3ShutterPulse
 import com.yujian.ai.ui.home.ShutterWaterWaveController
 import com.yujian.ai.ui.home.ShutterWaterWaveState
 import com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader
@@ -70,12 +73,14 @@ internal fun CaptureFrostedBackground(
             }
         }
     }
-    Canvas(modifier.fillMaxSize()) {
+    // Normal Home handoff only. Independent camera presses stay with the existing camera UI.
+    val navOwner = r3WaterOwner()
+    Canvas(modifier.fillMaxSize().r3ShutterLens(owner = navOwner, cameraPage = true)) {
         // Read readiness version to guarantee redraw immediately after IO registration completes.
         val versionToken = platesVersion
         val camera = CaptureNavigationTransition
         val wave = if (reduceMotion) null else ShutterWaterWaveController.sample()
-        val phase = wave?.phase ?: 0f
+        val phase = if (navOwner == R3ShutterPulse.Owner.NAVIGATION) 0f else wave?.phase ?: 0f
         if (camera.active.value && camera.fromEmptyHome.value) {
             if (AquaWater.cameraLake(this, phase, camera.lakeAlpha(), seamYPx)) return@Canvas
         }

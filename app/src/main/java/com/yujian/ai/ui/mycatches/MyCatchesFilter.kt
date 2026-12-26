@@ -43,7 +43,7 @@ data class MyCatchesFilterState(
     val customWeightMinKg: Float? = null,
     val customWeightMaxKg: Float? = null,
     val specialMarks: Set<SpecialCatchMark> = emptySet(),
-) {
+) : java.io.Serializable {
     val isActive: Boolean
         get() = speciesIds.isNotEmpty() || timeRange != CatchTimeRange.All ||
             lengthRange != CatchLengthRange.All || weightRange != CatchWeightRange.All ||

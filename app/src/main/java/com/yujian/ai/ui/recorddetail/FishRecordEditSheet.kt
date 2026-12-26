@@ -43,10 +43,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import com.yujian.ai.ui.designsystem.components.WaterSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,16 +96,15 @@ private const val StoryMaxLength = 2000
 
 // Frozen editing sheet palette (FishRecordDetail Editing V1 / RN parity).
 private val EditSheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-private val EditSheetBackground = Color(0xF0ECF3FB) // rgba(236,243,251,0.94)
-private val EditHandleColor = Color(0xFFA9BED4)
+private val EditSheetBackground = Color(0xFFE2F7F7)
 private val FieldCardBorder = Color(0xFFD6E3F0)
 private val FieldCardBackground = Color(0xA6FFFFFF) // rgba(255,255,255,0.65)
 private val FieldInputBorder = Color(0x290B2D4B) // rgba(11,45,75,0.16)
 private val FieldInputInvalidBorder = Color(0x8CC25B4E) // rgba(194,91,78,0.55)
 private val FieldErrorColor = Color(0xFFC25B4E)
-private val VoiceActionColor = Color(0xFF2F6FD0)
-private val SaveGradientStart = Color(0xFF3E7FE8)
-private val SaveGradientEnd = Color(0xFF2A5FC4)
+private val VoiceActionColor = Color(0xFF09555B)
+private val SaveGradientStart = Color(0xFF16777A)
+private val SaveGradientEnd = Color(0xFF09555B)
 private val SaveDisabledBackground = Color(0x59748897) // rgba(116,136,151,0.35)
 private val CancelBorder = Color(0x240B2D4B) // rgba(11,45,75,0.14)
 private val StoryBoxBorder = Color(0x80748897) // rgba(116,136,151,0.5)
@@ -158,8 +156,8 @@ fun FishRecordEditSheet(
     val current = listOf(speciesId, speciesName, length, weight, capturedAt, location, story)
     val dirty = current != initial
     val dateError = !FishRecordEditTime.isValid(capturedAt)
-    val lengthInvalid = length.isNotBlank() && (length.toFloatOrNull()?.let { it > 0f } != true)
-    val weightInvalid = weight.isNotBlank() && (weight.toFloatOrNull()?.let { it > 0f } != true)
+    val lengthInvalid = length.isNotBlank() && (length.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
+    val weightInvalid = weight.isNotBlank() && (weight.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
     val speciesInvalid = speciesName.isBlank() ||
         (speciesId != ManualSpeciesId && speciesOptions.none { it.id == speciesId })
     val saveEnabled = !saving && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
@@ -208,19 +206,7 @@ fun FishRecordEditSheet(
     // The sheet lives in its own window; hide it while the picker is up so the
     // draft state (remember keyed on record.id) survives the round trip.
     if (!speciesSelectorVisible) {
-    ModalBottomSheet(
-        onDismissRequest = requestDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = EditSheetShape,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                Modifier.padding(top = 8.dp, bottom = 2.dp).width(30.dp).height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(EditHandleColor),
-            )
-        },
-    ) {
+    WaterSheet(onDismissRequest = requestDismiss, busy = saving) {
         // RN parity: sheet auto-sizes but never exceeds the available height.
         // The scroll body absorbs the overflow so title/error/actions stay visible.
         BoxWithConstraints {
@@ -235,15 +221,15 @@ fun FishRecordEditSheet(
                     "编辑鱼获信息",
                     modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
                     style = YuJianTypography.sectionTitle.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 23.sp,
+                        fontSize = 21.sp,
+                        lineHeight = 28.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp,
                     ),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
-                IconButton(onClick = requestDismiss, modifier = Modifier.align(Alignment.CenterEnd).size(36.dp)) {
+                IconButton(onClick = requestDismiss, modifier = Modifier.align(Alignment.CenterEnd).size(48.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = YuJianColors.LakeBlue, modifier = Modifier.size(20.dp))
                 }
             }
@@ -364,7 +350,9 @@ fun FishRecordEditSheet(
                             )
                             val saved = runCatching { onSave(draft) }.getOrDefault(false)
                             saving = false
-                            if (saved) onDismiss() else saveError = "保存失败，修改仍保留在这里，请重试。"
+                            if (saved) {
+                                onDismiss()
+                            } else saveError = "保存失败，修改仍保留在这里，请重试。"
                         }
                     },
                 )

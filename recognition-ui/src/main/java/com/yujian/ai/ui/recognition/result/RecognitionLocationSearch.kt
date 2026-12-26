@@ -43,10 +43,14 @@ private fun normalizePlaceName(value: String): String = Normalizer.normalize(
 ).replace(Regex("\\p{M}+"), "").filter(Char::isLetterOrDigit)
 
 class RecognitionPlaceRecentStore(context: Context) {
+    private val owner = com.yujian.ai.session.UserSessionManager(context.applicationContext).state().let {
+        if (it.isLogin) "account:${it.userId}" else "guest:${it.guestId}"
+    }
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val historyKey = "$KEY_RECENT:$owner"
 
     fun read(): List<RecognitionPlace> = runCatching {
-        val array = JSONArray(preferences.getString(KEY_RECENT, "[]"))
+        val array = JSONArray(preferences.getString(historyKey, "[]"))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             item.optString("name").takeIf(String::isNotBlank)?.let {
@@ -60,12 +64,12 @@ class RecognitionPlaceRecentStore(context: Context) {
         val array = JSONArray().apply {
             updated.forEach { put(JSONObject().put("name", it.name).put("address", it.secondaryAddress)) }
         }
-        preferences.edit().putString(KEY_RECENT, array.toString()).apply()
+        preferences.edit().putString(historyKey, array.toString()).apply()
         return updated
     }
 
     fun clear() {
-        preferences.edit().remove(KEY_RECENT).apply()
+        preferences.edit().remove(historyKey).apply()
     }
 
     companion object {

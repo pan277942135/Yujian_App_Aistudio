@@ -88,6 +88,17 @@ fun groupCatchesByMonthAndDay(catches: List<RemoteCatch>): List<MyCatchesMonthGr
         .sortedWith(compareByDescending<MyCatchesMonthGroup> { it.key != "unknown" }.thenByDescending { it.key })
 }
 
+/** Reverse only the presentation. Undated catches remain grouped at the end. */
+internal fun displayMonths(
+    months: List<MyCatchesMonthGroup>,
+    oldestFirst: Boolean,
+): List<MyCatchesMonthGroup> = if (!oldestFirst) months else {
+    val (undated, dated) = months.partition { it.key == "unknown" }
+    dated.asReversed().map { month ->
+        month.copy(days = month.days.asReversed().map { day -> day.copy(catches = day.catches.asReversed()) })
+    } + undated
+}
+
 fun daySummary(catches: List<RemoteCatch>): String {
     val countLabel = "${catches.size}条鱼获 · ${daySpeciesCount(catches)}种鱼"
     return sharedDayLocation(catches)?.let { "$it · $countLabel" } ?: countLabel

@@ -75,8 +75,10 @@ internal fun JournalPage(
     val clock = LocalJournalClock.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    fun motionEnabled() = Settings.Global.getFloat(context.contentResolver,
-        Settings.Global.ANIMATOR_DURATION_SCALE,1f) > 0f
+    fun motionEnabled() = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f &&
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) > 0f
+    }.getOrDefault(false)
     var animate by remember { mutableStateOf(motionEnabled()) }
     var root by remember { mutableStateOf(Offset.Zero) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -436,7 +438,7 @@ private fun Rail(day: JournalDay, clock: Timeline, state: JournalState, old: Jou
     }.journalSwipe(true) { if (it != 0) move(if (it < 0) day.nextWeek else day.previousWeek) },
         horizontalAlignment=Alignment.CenterHorizontally) {
         Image(painterResource(R.drawable.cj4_hook),null,Modifier.size(24.dp,27.dp))
-        IconButton({ move(day.previousWeek) },Modifier.height(29.dp).testTag("journal_prev_week"),
+        IconButton({ move(day.previousWeek) },Modifier.height(48.dp).testTag("journal_prev_week"),
             enabled=day.previousWeek != null) { if (day.previousWeek != null) Icon(Icons.Filled.KeyboardArrowUp,"上一有记录周",Modifier.size(18.dp),tint=Subtle) }
         Column(Modifier.weight(1f,fill=false).heightIn(max=400.dp).fillMaxWidth().drawBehind {
             drawLine(Color(0x38558b73), Offset(center.x,0f),Offset(center.x,size.height),density*.6f,
@@ -476,7 +478,7 @@ private fun Rail(day: JournalDay, clock: Timeline, state: JournalState, old: Jou
                 }
             }
         }
-        IconButton({ move(day.nextWeek) },Modifier.height(42.dp).testTag("journal_next_week"),
+        IconButton({ move(day.nextWeek) },Modifier.height(48.dp).testTag("journal_next_week"),
             enabled=day.nextWeek != null) { if (day.nextWeek != null) Icon(Icons.Filled.KeyboardArrowDown,"下一有记录周",Modifier.size(18.dp),tint=Subtle) }
     }
 }

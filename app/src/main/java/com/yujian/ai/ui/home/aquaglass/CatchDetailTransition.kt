@@ -52,8 +52,8 @@ enum class CatchDetailTransitionPhase {
  * Exact timings from `dev/motion.json`.
  */
 object CatchDetailTransitionTimings {
-    const val OPEN_TOTAL_MS = 420
-    const val RETURN_TOTAL_MS = 320
+    const val OPEN_TOTAL_MS = 395
+    const val RETURN_TOTAL_MS = 300
     const val FLIP_MS = FishFilmMotion.FLIP_WALL_MS
     const val PREPARE_TIMEOUT_MS = 5000L
     const val FALLBACK_FADE_MS = 160
@@ -70,7 +70,7 @@ object CatchDetailTransitionTimings {
     const val NOTE_START_MS = 210f
     const val NOTE_END_MS = 375f
     const val GALLERY_START_MS = 255f
-    const val GALLERY_END_MS = 420f
+    const val GALLERY_END_MS = 395f
 
     const val NOTE_RISE_DP = 8f
     const val GALLERY_RISE_DP = 12f
@@ -446,7 +446,7 @@ class CatchDetailTransitionController {
             animator.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = ((1f - start) * 180f).roundToInt().coerceAtLeast(16),
+                    durationMillis = ((1f - start) * 225f).roundToInt().coerceAtLeast(16),
                     easing = LinearEasing,
                 ),
             ) {

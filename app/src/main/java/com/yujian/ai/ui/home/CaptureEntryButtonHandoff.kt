@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,7 +16,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.isSpecified
+import com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -31,27 +32,33 @@ import kotlin.math.roundToInt
 fun CaptureEntryButtonHandoff() {
     val active = CaptureNavigationTransition.active.value
     val sessionId = CaptureNavigationTransition.sessionId
-    var elapsedMs by remember(sessionId) {
-        mutableLongStateOf(CaptureNavigationTransition.elapsedMs())
-    }
+    val elapsedMs by CaptureNavigationTransition.position
+    val reduced = rememberYuJianReduceMotion()
 
-    LaunchedEffect(active, sessionId) {
+    LaunchedEffect(active, sessionId, reduced) {
+        if (active && reduced) {
+            CaptureNavigationTransition.finish()
+            return@LaunchedEffect
+        }
         while (active && CaptureNavigationTransition.active.value) {
             withFrameNanos {
-                elapsedMs = CaptureNavigationTransition.elapsedMs()
-                CaptureNavigationTransition.position.value = elapsedMs
+                if (!CaptureNavigationTransition.active.value) return@withFrameNanos
+                val t = CaptureNavigationTransition.elapsedMs()
+                CaptureNavigationTransition.position.value = t
                 ShutterWaterWaveController.tick()
-                if (if (CaptureNavigationTransition.reversing) elapsedMs == 0L
-                    else elapsedMs >= CaptureNavigationTransition.HeroTotalTransitionMs) {
+                if (if (CaptureNavigationTransition.reversing) t == 0L
+                    else t >= CaptureNavigationTransition.HeroTotalTransitionMs) {
                     CaptureNavigationTransition.finish()
                 }
             }
         }
     }
-    if (!active) return
+    if (!active || reduced) return
+    val anchor = CaptureNavigationTransition.homeCenter
+    if (!anchor.isSpecified || !anchor.x.isFinite() || !anchor.y.isFinite()) return
 
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val center = CaptureNavigationTransition.homeCenter - origin
+    val center = anchor - origin
     val diameter = CaptureNavigationTransition.homeDiameterDp.dp
     // 1.20x scale plus 36dp outward click water-light has reserved transparent bounds.
     val containerSize = diameter * 1.45f + 48.dp
@@ -61,11 +68,13 @@ fun CaptureEntryButtonHandoff() {
         Modifier
             .fillMaxSize()
             .zIndex(100f)
-            .onGloballyPositioned { origin = it.boundsInWindow().topLeft }
+            .onGloballyPositioned { origin = it.positionInWindow() }
             .clearAndSetSemantics { },
     ) {
         val diameterPx = with(LocalDensity.current) { diameter.toPx() }
+        val waterOwner = r3WaterOwner()
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            if (waterOwner == R3ShutterPulse.Owner.NAVIGATION) return@Canvas
             val routeProgress = (elapsedMs.toFloat() / CaptureNavigationTransition.HeroTotalTransitionMs.toFloat())
                 .coerceIn(0f, 1f)
             val ripple = R24FineRipple.withRouteFade(

@@ -1,6 +1,12 @@
 package com.yujian.ai.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import com.yujian.ai.ui.screens.validateNicknameDraft
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +21,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +60,9 @@ fun RegisterV2Screen(
     onBackToLogin: () -> Unit,
     onFieldEdited: () -> Unit = {},
 ) {
-    var username by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var nickname by remember { mutableStateOf("") }
+    var nickname by rememberSaveable { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var usernameTouched by remember { mutableStateOf(false) }
     var passwordTouched by remember { mutableStateOf(false) }
@@ -84,9 +91,7 @@ fun RegisterV2Screen(
     AuthV2Scaffold(
         title = "创建账号",
         subtitle = "用一个账号，留住你的钓鱼轨迹",
-        // Frozen Register title anchor: y=675 on the same 864 px raster; only the
-        // shorter environment lead-in differs to make room for the extra field.
-        environmentHeight = 289.dp,
+        onBack = onBackToLogin,
     ) {
         AuthV2Field(
             label = "账号",
@@ -105,7 +110,7 @@ fun RegisterV2Screen(
             modifier = Modifier.testTag("register_username"),
         )
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(14.dp))
 
         AuthV2Field(
             label = "密码",
@@ -133,25 +138,30 @@ fun RegisterV2Screen(
 
         Spacer(Modifier.height(7.dp))
 
-        AuthV2Field(
-            label = "昵称",
-            value = nickname,
-            onValueChange = { nickname = it; nicknameTouched = true; onFieldEdited() },
-            placeholder = "请输入昵称",
-            enabled = !loading,
-            leadingIcon = Icons.Rounded.Badge,
-            focusRequester = nicknameFocus,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                keyboardController?.hide()
-                focusManager.clearFocus()
-                submit()
-            }),
-            errorText = if ((nicknameTouched || submitAttempted) && nickname.trim().length !in 1..20) {
-                "请输入 1–20 个字符的昵称"
-            } else null,
-            modifier = Modifier.testTag("register_nickname"),
-        )
+        AnimatedVisibility(
+            visibleState = remember { MutableTransitionState(false).apply { targetState = true } },
+            enter = expandVertically(tween(320), expandFrom = Alignment.Top) + fadeIn(tween(225)),
+        ) {
+            AuthV2Field(
+                label = "昵称",
+                value = nickname,
+                onValueChange = { nickname = it; nicknameTouched = true; onFieldEdited() },
+                placeholder = "请输入昵称",
+                enabled = !loading,
+                leadingIcon = Icons.Rounded.Badge,
+                focusRequester = nicknameFocus,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    submit()
+                }),
+                errorText = if ((nicknameTouched || submitAttempted) && !validateNicknameDraft(nickname).isValid) {
+                    "请输入 1–20 个字符的昵称"
+                } else null,
+                modifier = Modifier.testTag("register_nickname"),
+            )
+        }
 
         AuthV2ErrorMessage(
             error = error,
@@ -179,7 +189,7 @@ fun RegisterV2Screen(
             Text(
                 text = "已有账号？",
                 color = YuJianColors.MistBlueGray,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
             )
             YuJianTextAction(
                 text = "去登录",

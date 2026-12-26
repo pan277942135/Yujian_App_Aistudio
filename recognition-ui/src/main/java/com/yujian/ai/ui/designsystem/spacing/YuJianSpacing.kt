@@ -16,7 +16,7 @@ object YuJianSpacing {
     val textRelated = xs
     val cardInternal = md
     val majorSection = xl
-    val minimumTouchTarget = 44.dp
+    val minimumTouchTarget = 48.dp
     val captureTouchTarget = 64.dp
-    val actionButtonHeight = 56.dp
+    val actionButtonHeight = 54.dp
 }

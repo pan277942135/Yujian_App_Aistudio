@@ -89,7 +89,7 @@ fun YuJianPrimaryButton(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed && !reduceMotion) 0.985f else 1f,
-        animationSpec = tween(durationMillis = if (pressed) 90 else 120),
+        animationSpec = tween(durationMillis = if (pressed) 110 else 145),
         label = "YuJianPrimaryButtonScale",
     )
 
@@ -142,7 +142,7 @@ fun YuJianPrimaryButton(
         resolvedVariant == YuJianActionButtonVariant.PRIMARY -> Color.White.copy(alpha = 0.10f)
         resolvedVariant == YuJianActionButtonVariant.SECONDARY_STRONG -> primary.copy(alpha = if (pressed) 0.36f else 0.26f)
         resolvedVariant == YuJianActionButtonVariant.SECONDARY_MUTED -> YuJianColors.MistBlueGray.copy(alpha = 0.18f)
-        resolvedVariant == YuJianActionButtonVariant.RESULT_SAVE -> YuJianColors.MorningGold
+        resolvedVariant == YuJianActionButtonVariant.RESULT_SAVE -> YuJianColors.CollectionGold
         resolvedVariant == YuJianActionButtonVariant.RESULT_CONTINUE -> primary.copy(alpha = if (pressed) 0.36f else 0.20f)
         else -> YuJianColors.DeepLakeBlue.copy(alpha = 0.10f)
     }

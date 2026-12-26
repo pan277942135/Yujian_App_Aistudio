@@ -2,6 +2,16 @@ package com.yujian.ai.ui.recorddetail
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -73,7 +83,20 @@ fun FishMediaPicker(
     onContinuePhoto: () -> Unit,
     onRecordVideo: () -> Unit,
     fontScale: Float,
+    onRemove: ((CatchMemoryMedia) -> Unit)? = null,
 ) {
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    media.firstOrNull { it.id == selectedId }?.let { item ->
+        MemoryPreview(
+            media = item,
+            onDismiss = { selectedId = null },
+            action = if (onRemove == null) null else "移除",
+            onAction = {
+                selectedId = null
+                onRemove?.invoke(item)
+            },
+        )
+    }
     val photos = remember(media) { media.count { !it.isVideo } }
     val videos = media.size - photos
     val countLabel = remember(photos, videos) {
@@ -221,9 +244,12 @@ fun FishMediaPicker(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1.06f)
-                                        .clip(RoundedCornerShape(12.dp)),
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(role = Role.Button, onClickLabel = if (item.isVideo) "播放视频" else "查看照片") {
+                                            selectedId = item.id
+                                        },
                                 ) {
-                                    MemoryMediaTile(item)
+                                    key(item.id) { MemoryMediaTile(item) }
                                 }
                             }
                             repeat((3 - row.size).coerceAtLeast(0)) {
@@ -374,4 +400,96 @@ private fun formatDurationLabel(durationMs: Long): String {
     val minutes = totalSeconds / 60L
     val seconds = totalSeconds % 60L
     return String.format(Locale.US, "%02d:%02d", minutes, seconds)
+}
+
+
+@Composable
+internal fun MemoryPreview(
+    media: CatchMemoryMedia,
+    onDismiss: () -> Unit,
+    action: String?,
+    onAction: () -> Unit,
+    capture: Boolean = false,
+    saving: Boolean = false,
+    message: String? = null,
+) {
+    var confirm by remember(media.id) { mutableStateOf(false) }
+    var failed by remember(media.id) { mutableStateOf(false) }
+    var attempt by remember(media.id) { mutableStateOf(0) }
+    Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFFE2F7F7)),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.76f)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (failed) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("影像暂时无法读取", color = Color.White)
+                        TextButton(onClick = { attempt++; failed = false }) {
+                            Text("重试", color = Color.White)
+                        }
+                    }
+                } else key(media.id, attempt) {
+                    if (media.isVideo) {
+                        var player by remember { mutableStateOf<VideoView?>(null) }
+                        LifecycleResumeEffect(media.id) {
+                            onPauseOrDispose { player?.pause() }
+                        }
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { context ->
+                                VideoView(context).apply {
+                                    player = this
+                                    setMediaController(MediaController(context).also { it.setAnchorView(this) })
+                                    setOnErrorListener { _, _, _ -> failed = true; true }
+                                    setVideoPath(media.filePath)
+                                    start()
+                                }
+                            },
+                            onRelease = {
+                                it.stopPlayback()
+                                player = null
+                            },
+                        )
+                    } else {
+                        RemoteImage(
+                            url = "file://${media.filePath}",
+                            contentDescription = "鱼获照片",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                            reloadToken = attempt,
+                            onLoadResult = { failed = !it },
+                        )
+                    }
+                }
+            }
+            message?.let { Text(it, color = Color(0xFF8F3529), modifier = Modifier.padding(12.dp)) }
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(enabled = !saving, onClick = onDismiss) { Text(if (capture) "重拍" else "关闭") }
+                if (action != null) {
+                    TextButton(
+                        enabled = !saving && (!failed || !capture),
+                        onClick = { if (capture) onAction() else confirm = true },
+                    ) { Text(if (saving) "保存中…" else action) }
+                }
+            }
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("从鱼获中移除这段影像？") },
+        text = { Text("仅解除这条鱼获的关联，原文件仍会保留。") },
+        confirmButton = {
+            TextButton(onClick = {
+                if (confirm) {
+                    confirm = false
+                    onAction()
+                }
+            }) { Text("确认移除") }
+        },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },
+    )
 }

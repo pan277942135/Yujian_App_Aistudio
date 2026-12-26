@@ -337,6 +337,7 @@ fun FishRecordHeroCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(heroHeight)
+                        .then(com.yujian.ai.ui.screens.LocalArchivePhotoModifier.current(record))
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInRoot()
                             onTargetPhotoRectChanged?.invoke(

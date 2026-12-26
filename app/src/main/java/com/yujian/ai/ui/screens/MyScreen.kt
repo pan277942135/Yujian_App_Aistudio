@@ -1,6 +1,11 @@
 package com.yujian.ai.ui.screens
 
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,6 +48,9 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.runtime.key
+import com.yujian.ai.ui.mycatches.displayMonths
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -146,6 +154,9 @@ import com.yujian.ai.ui.theme.WaterTeal
 import java.util.Calendar
 import java.util.TimeZone
 
+internal val LocalArchivePhotoModifier =
+    staticCompositionLocalOf<@Composable (RemoteCatch) -> Modifier> { { Modifier } }
+
 private const val RECENT_SEARCH_PREFERENCES = "my_catches_search_v1"
 private const val RECENT_SEARCH_KEY = "queries"
 
@@ -167,7 +178,7 @@ private data class SavedScrollAnchor(
     val key: String?,
     val index: Int,
     val offset: Int,
-)
+) : java.io.Serializable
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -185,17 +196,19 @@ fun MyScreen(
     onOpenCalendar: ((MyCatchesCalendarScope) -> Unit)? = null,
     calendarOwner: String = "",
 ) {
+    val view = LocalView.current
     val calendarReturn = viewModel(key = "calendar-return:$calendarOwner") { CalendarReturn() }
     val restored = remember(calendarReturn) { calendarReturn.pending }
     LaunchedEffect(calendarReturn) { calendarReturn.pending = null }
-    var resumingSearch by remember(calendarReturn) { mutableStateOf(restored != null) }
-    var resumingList by remember(calendarReturn) { mutableStateOf(restored != null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var searchMode by rememberSaveable { mutableStateOf(false) }
+    var resumingSearch by remember(calendarReturn) { mutableStateOf(true) }
+    // The initial composition (also after a detail pop) must retain the saved scroll position.
+    var resumingList by remember(calendarReturn) { mutableStateOf(true) }
+    var query by rememberSaveable(calendarOwner) { mutableStateOf("") }
+    var searchMode by rememberSaveable(calendarOwner) { mutableStateOf(false) }
     var filterSession by remember { mutableStateOf(FilterSessionState()) }
     var monthPickerAnchorKey by remember { mutableStateOf<String?>(null) }
     var initialSpeciesApplied by rememberSaveable(initialSpeciesFilterId) { mutableStateOf(false) }
-    var filter by remember(calendarReturn) {
+    var filter by rememberSaveable(calendarOwner, initialSpeciesFilterId) {
         mutableStateOf(
             restored?.first ?: if (!initialSpeciesApplied && !initialSpeciesFilterId.isNullOrBlank()) {
                 MyCatchesFilterState(speciesIds = setOf(initialSpeciesFilterId))
@@ -214,9 +227,10 @@ fun MyScreen(
     val context = LocalContext.current
     val animationsEnabled = remember(context) { areSystemAnimationsEnabled(context) }
     val preferences = remember(context) { context.getSharedPreferences(RECENT_SEARCH_PREFERENCES, Context.MODE_PRIVATE) }
+    val historyKey = "$RECENT_SEARCH_KEY:$calendarOwner"
     val compositionStore = remember(context) { CatchCompositionStore(context) }
-    var recentSearches by remember {
-        mutableStateOf(preferences.getString(RECENT_SEARCH_KEY, "").orEmpty().lineSequence().filter(String::isNotBlank).take(6).toList())
+    var recentSearches by remember(historyKey) {
+        mutableStateOf(preferences.getString(historyKey, "").orEmpty().lineSequence().filter(String::isNotBlank).take(6).toList())
     }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -224,7 +238,7 @@ fun MyScreen(
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val listState = rememberLazyListState()
-    var preSearchAnchor by remember(calendarReturn) {
+    var preSearchAnchor by rememberSaveable(calendarOwner) {
         mutableStateOf(restored?.second ?: SavedScrollAnchor(key = null, index = 0, offset = 0))
     }
     var pendingSearchRestore by remember { mutableStateOf<SavedScrollAnchor?>(null) }
@@ -241,7 +255,9 @@ fun MyScreen(
     }
     val growthMarks = filterIndex.growthMarks
     val filtered = remember(catches, query, filter) { filterAndSortCatches(catches, query, filter) }
-    val monthGroups = remember(filtered) { groupCatchesByMonthAndDay(filtered) }
+    var oldestFirst by rememberSaveable(calendarOwner) { mutableStateOf(false) }
+    val groups = remember(filtered) { groupCatchesByMonthAndDay(filtered) }
+    val monthGroups = remember(groups, oldestFirst) { displayMonths(groups, oldestFirst) }
     val visibleMonthGroups = monthGroups.take(visibleMonthCount)
     val activeFilterCount = remember(filter) { FilterIndex.activeDimensionCount(filter) }
     val summaryChips = remember(filterIndex, filter) { filterIndex.buildSummaryChips(filter) }
@@ -273,9 +289,9 @@ fun MyScreen(
         }
     }
 
-    val currentTopMonthKey by remember {
+    val currentTopMonthKey by remember(monthGroups, listState) {
         derivedStateOf {
-            val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
+            val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key as? String
             when {
                 firstVisibleKey?.startsWith("month-") == true -> firstVisibleKey.removePrefix("month-")
                 firstVisibleKey?.startsWith("day-") == true -> {
@@ -289,7 +305,7 @@ fun MyScreen(
 
     fun saveRecentSearch(value: String) {
         recentSearches = commitRecentSearch(recentSearches, value)
-        preferences.edit().putString(RECENT_SEARCH_KEY, recentSearches.joinToString("\n")).apply()
+        preferences.edit().putString(historyKey, recentSearches.joinToString("\n")).apply()
     }
 
     fun exitSearch() {
@@ -377,7 +393,7 @@ fun MyScreen(
             return@LaunchedEffect
         }
         if (searchMode) {
-            val firstInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            val firstInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }
             preSearchAnchor = SavedScrollAnchor(
                 key = firstInfo?.key as? String,
                 index = listState.firstVisibleItemIndex,
@@ -388,14 +404,12 @@ fun MyScreen(
             keyboard?.show()
         }
     }
-    LaunchedEffect(query, filter) {
+    LaunchedEffect(query) {
         if (resumingList) {
             // Let rememberLazyListState restore its saved item and pixel offset.
             resumingList = false
             return@LaunchedEffect
         }
-        expandedDays = emptyList()
-        visibleMonthCount = 3
         monthPickerAnchorKey = null
         if (skipNextArchiveScroll) {
             skipNextArchiveScroll = false
@@ -433,10 +447,15 @@ fun MyScreen(
         }
     }
 
+    var panelProgress by remember { mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
         AquaGlassStaticArchiveBackdrop()
 
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().graphicsLayer {
+            val depth = if (animationsEnabled) panelProgress else 0f
+            scaleX = 1f - 0.028f * depth
+            scaleY = scaleX
+        }) {
             Box(
                 Modifier.fillMaxWidth()
                     .padding(top = safeInsets.calculateTopPadding() + 6.dp, start = 12.dp, end = 12.dp),
@@ -470,7 +489,7 @@ fun MyScreen(
                 onClearAll = { filter = filter.cleared() },
             )
 
-            val occlusionFadePx = with(density) { 24.dp.toPx() }.coerceAtLeast(1f)
+            val occlusionFadePx = with(density) { 82.dp.toPx() }.coerceAtLeast(1f)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val railMetrics = remember(maxWidth, density.fontScale) {
                     resolveMyCatchesRailMetrics(maxWidth.value, density.fontScale)
@@ -495,7 +514,7 @@ fun MyScreen(
                                     onChoose = { query = it },
                                     onClear = {
                                         recentSearches = emptyList()
-                                        preferences.edit().remove(RECENT_SEARCH_KEY).apply()
+                                        preferences.edit().remove(historyKey).apply()
                                     },
                                 )
                             }
@@ -507,7 +526,7 @@ fun MyScreen(
                             Text(
                                 "${filtered.size} 次鱼获",
                                 color = R3SecondaryInk,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                             )
                         }
@@ -569,6 +588,11 @@ fun MyScreen(
                                         },
                                         onDismissPicker = { monthPickerAnchorKey = null },
                                         onSelectMonth = ::requestMonthJump,
+                                        oldestFirst = oldestFirst,
+                                        onReverseOrder = {
+                                            oldestFirst = !oldestFirst
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        },
                                         showCalendarAction = onOpenCalendar != null,
                                         onOpenCalendar = { openScopedCalendar(month) },
                                     )
@@ -580,6 +604,11 @@ fun MyScreen(
                                     val isLastDay = isLastVisibleMonth && dayIndex == month.days.lastIndex
                                     item(key = "day-${day.key}") {
                                         DayTimelineGroup(
+                                            modifier = if (animationsEnabled) Modifier.animateItem(
+                                                fadeInSpec = tween(250),
+                                                placementSpec = tween(320),
+                                                fadeOutSpec = tween(145),
+                                            ) else Modifier,
                                             day = day,
                                             records = visibleRecords,
                                             growthMarks = growthMarks,
@@ -618,6 +647,7 @@ fun MyScreen(
         // Unified R4 Aqua Glass Filter Bottom Sheet
         FilterSheetHost(
             session = filterSession,
+            onProgress = { panelProgress = it },
             index = filterIndex,
             previewCount = draftPreviewCount,
             todayIso = todayIso,
@@ -636,6 +666,7 @@ fun MyScreen(
                 filterSession = FilterSessionReducer.closeSheet(filterSession)
                 if (nextFilter != filter) {
                     filter = nextFilter
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             },
             onToggleQuickSpecies = { key ->
@@ -722,7 +753,7 @@ fun MyCatchesDayDetailScreen(
                                 Text(
                                     it.summary,
                                     color = R3SecondaryInk,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -735,7 +766,7 @@ fun MyCatchesDayDetailScreen(
                         Text(
                             "该日期暂无鱼获",
                             color = R3SecondaryInk,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
@@ -746,6 +777,7 @@ fun MyCatchesDayDetailScreen(
                             record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
                         }
                         YuJianFishRecordRowCard(
+                            photoModifier = LocalArchivePhotoModifier.current(record),
                             record = record,
                             presentation = record.toFishRecordPresentation(
                                 imageUrl = imageUrl,
@@ -788,7 +820,7 @@ private fun MainHeader(
         onBack = onBack,
         statusBarInset = false,
         titleStyle = YuJianTypography.sectionTitle.copy(
-            fontSize = 22.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.SemiBold,
             color = R3HeadlineInk,
         ),
@@ -847,13 +879,14 @@ private fun DayTimelineGroup(
     opensDayDetail: Boolean,
     onRecordClick: (RemoteCatch) -> Unit,
     onFoldClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val sharedLoc = remember(day.key, day.catches) { sharedDayLocation(day.catches) }
     var summaryCenterYPx by remember { mutableFloatStateOf(0f) }
     val bottomGapDp = if (isLastInTimeline) 4.dp else 20.dp
 
     Box(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .drawBehind {
                 val axisX = metrics.railCenterX.toPx()
                 val axisY = if (summaryCenterYPx > 0f) summaryCenterYPx else 15.dp.toPx()
@@ -898,33 +931,36 @@ private fun DayTimelineGroup(
                     },
                 )
                 records.forEach { record ->
-                    val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
-                    val imageUrl = resolveImageUrl(record.imageUrl)
-                    val hint = remember(record.id, imageUrl, record.compositionHint) {
-                        record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
+                    key(record.id) {
+                        val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
+                        val imageUrl = resolveImageUrl(record.imageUrl)
+                        val hint = remember(record.id, imageUrl, record.compositionHint) {
+                            record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
+                        }
+                        YuJianFishRecordRowCard(
+                            photoModifier = LocalArchivePhotoModifier.current(record),
+                            record = record,
+                            presentation = record.toFishRecordPresentation(
+                                imageUrl = imageUrl,
+                                annotations = listOfNotNull(annotation),
+                            ),
+                            accessToken = accessToken,
+                            onClick = { onRecordClick(record) },
+                            archiveR3Style = true,
+                            thumbnailWidth = metrics.photoWidth,
+                            thumbnailHeight = metrics.photoHeight,
+                            isCompactLayout = metrics.isCompact,
+                            nameFontSizeSp = metrics.nameFontSizeSp,
+                            measureFontSizeSp = metrics.measureFontSizeSp,
+                            unitFontSizeSp = metrics.unitFontSizeSp,
+                            hideDate = true,
+                            sharedDayLocation = sharedLoc,
+                            timeFallbackLabel = trustedCatchTimeLabel(record),
+                            fishBoundingBox = remember(hint) { hint?.toFishPhotoBoundingBox() },
+                            fishSubjectAmbiguous = hint?.ambiguous == true,
+                            cacheIdentity = "${record.id}:${imageUrl.orEmpty()}",
+                        )
                     }
-                    YuJianFishRecordRowCard(
-                        record = record,
-                        presentation = record.toFishRecordPresentation(
-                            imageUrl = imageUrl,
-                            annotations = listOfNotNull(annotation),
-                        ),
-                        accessToken = accessToken,
-                        onClick = { onRecordClick(record) },
-                        archiveR3Style = true,
-                        thumbnailWidth = metrics.photoWidth,
-                        thumbnailHeight = metrics.photoHeight,
-                        isCompactLayout = metrics.isCompact,
-                        nameFontSizeSp = metrics.nameFontSizeSp,
-                        measureFontSizeSp = metrics.measureFontSizeSp,
-                        unitFontSizeSp = metrics.unitFontSizeSp,
-                        hideDate = true,
-                        sharedDayLocation = sharedLoc,
-                        timeFallbackLabel = trustedCatchTimeLabel(record),
-                        fishBoundingBox = remember(hint) { hint?.toFishPhotoBoundingBox() },
-                        fishSubjectAmbiguous = hint?.ambiguous == true,
-                        cacheIdentity = "${record.id}:${imageUrl.orEmpty()}",
-                    )
                 }
                 if (foldCount != null) {
                     DayFoldAction(
@@ -962,7 +998,7 @@ private fun DateRail(day: MyCatchesDayGroup, modifier: Modifier = Modifier) {
             Text(
                 text = weekday,
                 color = R3SecondaryInk,
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 lineHeight = 14.sp,
                 maxLines = 1,
             )
@@ -991,18 +1027,18 @@ private fun DaySummaryRow(
             Text(
                 sharedLocation,
                 color = R3HeadlineInk,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Text("·", color = R3SecondaryInk.copy(alpha = 0.72f), fontSize = 12.sp)
+            Text("·", color = R3SecondaryInk.copy(alpha = 0.72f), fontSize = 14.sp)
         }
         Text(
             "${day.catches.size} 条鱼获 · ${daySpeciesCount(day.catches)} 种鱼",
             color = R3SecondaryInk,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1081,7 +1117,7 @@ private fun SearchField(
 private fun RecentSearches(queries: List<String>, onChoose: (String) -> Unit, onClear: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("最近搜索", color = DeepInk, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text("最近搜索", color = DeepInk, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             if (queries.isNotEmpty()) {
                 YuJianTextAction(
                     text = "清空",
@@ -1091,7 +1127,7 @@ private fun RecentSearches(queries: List<String>, onChoose: (String) -> Unit, on
             }
         }
         if (queries.isEmpty()) {
-            Text("搜索记录会显示在这里", color = MutedInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("搜索记录会显示在这里", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 queries.forEach { query ->
@@ -1118,6 +1154,8 @@ private fun MonthHeader(
     onTogglePicker: () -> Unit,
     onDismissPicker: () -> Unit,
     onSelectMonth: (String) -> Unit,
+    oldestFirst: Boolean,
+    onReverseOrder: () -> Unit,
     showCalendarAction: Boolean,
     onOpenCalendar: () -> Unit,
 ) {
@@ -1145,7 +1183,7 @@ private fun MonthHeader(
             .padding(start = startPad, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
+        Box(Modifier.weight(1f)) {
             Row(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -1214,7 +1252,7 @@ private fun MonthHeader(
                                     Text(
                                         text = "${count}条",
                                         color = R3SecondaryInk.copy(alpha = 0.75f),
-                                        fontSize = 12.sp,
+                                        fontSize = 14.sp,
                                     )
                                     if (isCurrent) {
                                         Icon(
@@ -1232,7 +1270,13 @@ private fun MonthHeader(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        YuJianIconAction(
+            icon = Icons.Rounded.SwapVert,
+            contentDescription = if (oldestFirst) "当前从早到晚，切换为从晚到早" else "当前从晚到早，切换为从早到晚",
+            onClick = onReverseOrder,
+            family = YuJianIconActionFamily.UTILITY,
+            modifier = Modifier.testTag("archive_order_${month.key}"),
+        )
         if (showCalendarAction && canJump) {
             Box(
                 modifier = Modifier
@@ -1287,7 +1331,7 @@ private fun DayFoldAction(count: Int, expanded: Boolean, opensDayDetail: Boolean
         Text(
             label,
             color = R3SecondaryInk,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
@@ -1307,7 +1351,7 @@ private fun ArchiveLoading() {
     Surface(color = CardWhite.copy(alpha = 0.76f), shape = RoundedCornerShape(18.dp)) {
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = WaterTeal, strokeWidth = 2.dp)
-            Text("正在整理你的时间档案…", color = MutedInk, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
+            Text("正在整理你的时间档案…", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
         }
     }
 }
@@ -1317,7 +1361,7 @@ private fun ArchiveError(onRetry: () -> Unit) {
     Surface(color = CardWhite.copy(alpha = 0.78f), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Text("鱼获档案暂时无法加载", color = R3HeadlineInk, fontWeight = FontWeight.SemiBold)
-            Text("请检查网络后重试。", color = R3SecondaryInk, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            Text("请检查网络后重试。", color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
             TextButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) { Text("重新加载", color = WaterTeal) }
         }
     }
@@ -1329,7 +1373,7 @@ private fun ArchiveEmpty() {
         Surface(color = CardWhite.copy(alpha = 0.76f), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("还没有鱼获记录", color = R3HeadlineInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("拍下第一条鱼，开始你的鱼获时间线", color = R3SecondaryInk, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("拍下第一条鱼，开始你的鱼获时间线", color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -1354,7 +1398,7 @@ private fun EmptyMessage(title: String, subtitle: String, actions: List<Pair<Str
     Surface(color = CardWhite.copy(alpha = 0.76f), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = R3HeadlineInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = R3SecondaryInk, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+            Text(subtitle, color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 actions.forEach { (label, action) -> TextButton(onClick = action) { Text(label, color = WaterTeal) } }
             }
