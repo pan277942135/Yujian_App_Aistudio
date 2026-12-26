@@ -6,13 +6,13 @@
   "branch": "main",
   "control_plane_revision": "abd0580c409fe512215c7410484f6b2b9f122333",
   "base_branch": "main",
-  "base_sha": "6d90c80aced4a122973dcde7726ab27589177439",
+  "base_sha": "79840d8bb6203b4ed7f92f003cfc49dca9e76949",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "abd0580c409fe512215c7410484f6b2b9f122333",
-  "checkpoint_updated_at": "2026-12-26T10:13:49Z",
+  "source_sha": "4b7697aea5ad804b03f2f3a0496e29deb50f6e33",
+  "checkpoint_updated_at": "2026-12-26T16:09:42Z",
   "next_action": "Maintain main UI/UX. Permit joint V9.1 and V10 R26.2 development and QA on the authorized fish branch after admission. Keep hardware, blind and performance evidence, integration review and N009 pending.",
   "dependencies": [],
   "blockers": [],
@@ -20,7 +20,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "abd0580c409fe512215c7410484f6b2b9f122333",
+    "exact_head": "4b7697aea5ad804b03f2f3a0496e29deb50f6e33",
     "status": "VALIDATING",
     "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING"
   },
@@ -3124,6 +3124,15 @@
     }
   ],
   "evidence": {
+    "catch_journal_r4_ui": {
+      "source_sha": "4b7697aea5ad804b03f2f3a0496e29deb50f6e33",
+      "base_sha": "79840d8bb6203b4ed7f92f003cfc49dca9e76949",
+      "product_tree": "a6d3205d250bd6aefe73b7a13b78e822ead25549",
+      "scope": "Main UI only. Native R4 catch journal and R3 calendar integration. No recognition promotion.",
+      "verification": "Local Gradle test, lintDebug, assembleDebug and assembleDebugAndroidTest passed on the product tree. API 36 x86_64 JournalRuntimeTest#journalFlow passed with isolated fixture data.",
+      "pending": "Huawei CMS-AL20, full visual and performance review, production recognition save/readback and filtered-list return recheck.",
+      "evidence": "delivery/20261226T141006Z-hWE32L/progress.md (local workspace)"
+    },
     "product_baseline_sha": "4511b712f373dba0f1e57e7c49d26019640aed83",
     "product_baseline_note": "Main at switch time and equal to origin/main. Control-plane commit 7b058b0533e3389554ad709a0c092e317442cacd registers the task and is cited as source_sha; the product baseline is what actually runs.",
     "control_plane_switch": {
