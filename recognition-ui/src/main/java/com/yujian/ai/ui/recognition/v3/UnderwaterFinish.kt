@@ -34,10 +34,14 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             if (shape.thickness<16 || shape.length<shape.thickness*1.6 || expired()) return null
             val source=IntArray(w*h)
             photo.getPixels(source,0,w,spec.cut.left.toInt(),spec.cut.top.toInt(),w,h)
-            val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE)
+            val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE) { x,y ->
+                val px = spec.cut.left.toInt()+x
+                val py = spec.cut.top.toInt()+y
+                if (px in 0 until photo.width && py in 0 until photo.height) photo.getPixel(px,py) else null
+            }
             Log.i("FishV9","v=${BodyRepair.VERSION} source=${changes.source} removed=${changes.removed} " +
                 "unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
-                "decisions=${changes.regions.map { it.action }}")
+                "decisions=${changes.regions.map { listOf(it.action,it.crossing,it.donorShift,it.donorInset) }}")
             if (expired()) return null
             val out=IntArray(w*h)
             wet.getPixels(out,0,w,0,0,w,h)
@@ -51,7 +55,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             for (region in changes.regions) {
                 val gap = region.gap
                 if (!gap.safe || region.action == BodyRepair.Action.UNCERTAIN ||
-                    (region.action == BodyRepair.Action.OCCLUSION && changes.texture==0))
+                    (region.action == BodyRepair.Action.OCCLUSION && region.donorShift==0))
                     blocked.fill(true,gap.left,gap.right+1)
             }
             var edges = 0

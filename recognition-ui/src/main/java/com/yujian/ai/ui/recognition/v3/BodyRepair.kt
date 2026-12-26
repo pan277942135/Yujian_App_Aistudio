@@ -5,10 +5,10 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 1
+    const val VERSION = 2
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
-                      val agreement: Int, val continuation: Int, val contrast: Int)
+                      val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0)
 
     fun distance(a: Int, b: Int): Int =
         abs((a shr 16 and 255)-(b shr 16 and 255)) +
@@ -23,7 +23,7 @@ internal object BodyRepair {
             abs(rg(a)-rg(b))+abs(gb(a)-gb(b))<33 && distance(a,b)<195)
     }
 
-    fun inspect(p: BodyProfile, photo: IntArray, g: BodyProfile.Gap): Region {
+    fun inspect(p: BodyProfile, photo: IntArray, g: BodyProfile.Gap, exterior: ((Int,Int)->Int?)? = null): Region {
         val s = g.side
         var count = 0
         var similar = 0
@@ -31,15 +31,22 @@ internal object BodyRepair {
         var contrast = 0
         var separated = 0
         var foreground = 0
+        var crossing = 0
+        // Estimate the local tangent from both sides, independent of the notch.
+        fun mid(x:Int) = (p.edge(1,x)+p.edge(-1,x))*.5f
+        val slope = (mid(g.right)-mid(g.left))/(g.right-g.left)
+        fun probe(x:Int,y:Int,delta:Int):Int? {
+            val u = x-(slope*delta).roundToInt()
+            val v = y+delta
+            if (u in 0 until p.length && v in 0 until p.cross) return photo[p.index(u,v)]
+            return if (p.vertical) exterior?.invoke(v,u) else exterior?.invoke(u,v)
+        }
         val inset = max(2,p.thickness/28)
         if (!g.safe) return Region(g,0,Action.PROTECT,0,0,0)
         val flank=max(1,min(inset,min(g.left,p.length-1-g.right)))
-        val shoulderA = p.edge(s,g.left-flank)+s*inset
-        val shoulderB = p.edge(s,g.right+flank)+s*inset
-        if (shoulderA !in 0 until p.cross || shoulderB !in 0 until p.cross)
-            return Region(g,0,Action.PROTECT,0,0,0)
-        val bgA=photo[p.index(g.left-flank,shoulderA)]
-        val bgB=photo[p.index(g.right+flank,shoulderB)]
+        fun shoulder(x:Int) = probe(x,p.edge(s,x),s*inset)
+        val bgA = shoulder(g.left-flank) ?: return Region(g,0,Action.PROTECT,0,0,0)
+        val bgB = shoulder(g.right+flank) ?: return Region(g,0,Action.PROTECT,0,0,0)
         for (x in g.left+1 until g.right) {
             val y = p.edge(s,x)
             val target = p.target(g,x)
@@ -47,13 +54,28 @@ internal object BodyRepair {
             if (span <= 0) continue
             val far = target+s*inset
             val near = y-s*inset
-            if (far !in 0 until p.cross || near !in 0 until p.cross)
+            if (target !in 0 until p.cross || near !in 0 until p.cross)
                 return Region(g,0,Action.PROTECT,0,0,0)
             val inside = photo[p.index(x,near)]
-            val outside = photo[p.index(x,far)]
+            val outside = probe(x,target,far-target) ?: return Region(g,0,Action.PROTECT,0,0,0)
+            val beyond = probe(x,target,s*inset*3)
             val centre = photo[p.index(x,y+s*((span+1)/2))]
             val diff = distance(inside,centre)
             if (distance(centre,bgA)>75 && distance(centre,bgB)>75) foreground += span
+            // Require a continuous foreign surface across the predicted boundary,
+            // separated from fish material at two inward depths.
+            val inner = probe(x,y,-s*inset*2)
+            if (beyond!=null && inner!=null) {
+                // Opponent curvature cancels additive shading. The change must have
+                // the same direction throughout the notch and beyond its rim.
+                fun chroma(c:Int) = (c shr 16 and 255)+(c and 255)-2*(c shr 8 and 255)
+                val base = (chroma(inner)+chroma(inside))/2
+                val direction = (chroma(centre)-base).sign
+                fun foreign(c:Int) = direction*(chroma(c)-base)>24
+                if (foreign(centre) && foreign(photo[p.index(x,target)]) &&
+                    foreign(outside) && foreign(beyond) &&
+                    abs(chroma(inner)-chroma(inside))<36) crossing += span
+            }
             if (diff < 62) similar += span
             if (continues(centre,outside) && continues(centre,photo[p.index(x,target)])) through += span
             if (distance(centre,outside) > 95) separated += span
@@ -61,12 +83,16 @@ internal object BodyRepair {
             count += span
         }
         if (count == 0) return Region(g,0,Action.UNCERTAIN,0,0,0)
+        val strong = g.depth*10 >= p.thickness && abs(slope)<.5f &&
+            crossing*2>=count && through*5>=3*count && similar*3<=count &&
+            contrast/count>90 && foreground*3>=count
         val action = when {
+            strong -> Action.OCCLUSION
             similar*5 >= 4*count && separated*4 >= 3*count -> Action.SOURCE
             foreground*2 >= count && through*5 >= 3*count && similar*3 <= count && contrast/count > 90 -> Action.OCCLUSION
             else -> Action.UNCERTAIN
         }
-        return Region(g,count,action,similar*100/count,through*100/count,contrast/count)
+        return Region(g,count,action,similar*100/count,through*100/count,contrast/count,crossing*100/count)
     }
 
     fun withinBudget(visible: Int, unknown: Int, repaired: Int): Boolean {
@@ -79,9 +105,9 @@ internal object BodyRepair {
                        val regions: List<Region>, val donors: List<Pair<Int,Int>>)
 
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
-    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean): Changes {
+    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, exterior: ((Int,Int)->Int?)? = null): Changes {
         require(photo.size == p.width*p.height && photo.size == display.size && display !== photo)
-        val regions = p.gaps().map { inspect(p,photo,it) }
+        val regions = p.gaps().mapTo(ArrayList()) { inspect(p,photo,it,exterior) }
         val unknown = regions.filter { it.action == Action.OCCLUSION }.sumOf { it.pixels }
         val donors = ArrayList<Pair<Int, Int>>()
         var restored = 0
@@ -129,40 +155,57 @@ internal object BodyRepair {
                 }
             }
         }
-        if (texture && unknown*100L > p.area+unknown) for ((g,pixels,action) in regions) {
+        if (texture) for ((regionIndex,region) in regions.withIndex()) {
+            val (g,pixels,action) = region
+            if (unknown*100L <= p.area+unknown && (region.crossing<50 || g.depth*10<p.thickness)) continue
             if (action != Action.OCCLUSION ||
                 !withinBudget(p.area+restored-removed,unknown,filled+pixels)) continue
             val s = g.side
             var best = Int.MAX_VALUE
             var dx = 0
+            var offset = 0
             val span = g.right-g.left
             // Search a bounded set of translations. Donor depth follows the local contour.
-            for (sign in intArrayOf(-1,1)) for (step in 0..7) {
-                val shift = sign*(span+3+step*max(2,p.thickness/18))
-                if (abs(shift)>p.thickness || g.left+shift<1 || g.right+shift>=p.length-1) continue
+            for (sign in intArrayOf(-1,1)) for (step in 0..15) for (layer in 0..2) {
+                val extra = layer*max(2,p.thickness/32)
+                val shift = sign*(span+3+step*max(2,p.thickness/10))
+                if (abs(shift)>p.thickness*2 || g.left+shift<1 || g.right+shift>=p.length-1) continue
                 var cost = 0
                 var count = 0
+                var outliers = 0
                 for (x in g.left+1 until g.right) {
                     val u = x+shift
-                    if (p.protected(u) || avoid[u]) { cost=Int.MAX_VALUE; break }
+                    if (p.protected(u) || avoid[u] || abs(p.edge(s,u+1)-p.edge(s,u-1))>max(3,p.thickness/30)) { cost=Int.MAX_VALUE; break }
                     val end = p.target(g,x)
                     val d = (end-p.edge(s,x))*s
-                    val inside = p.edge(s,u)-s*(d+4)
+                    val inside = p.edge(s,u)-s*(d+4+extra)
                     if (d<1) continue
-                    if (2*(d+5) >= abs(p.edge(-s,u)-p.edge(s,u))) { cost=Int.MAX_VALUE; break }
+                    if (2*(d+6+extra) >= abs(p.edge(-s,u)-p.edge(s,u))) { cost=Int.MAX_VALUE; break }
+                    if ((2+extra..d+6+extra).any { display[p.index(u,p.edge(s,u)-s*it)] ushr 24 != 255 }) {
+                        cost=Int.MAX_VALUE; break
+                    }
                     val ref = photo[p.index(x,p.edge(s,x)-3*s)]
                     val src = photo[p.index(u,inside)]
+                    // Compare chromatic residuals after removing the common lighting offset.
+                    // Keep the original RGB distance as an independent outlier check.
+                    fun mismatch(a:Int,b:Int):Int {
+                        val r=(a shr 16 and 255)-(b shr 16 and 255)
+                        val g=(a shr 8 and 255)-(b shr 8 and 255)
+                        val blue=(a and 255)-(b and 255)
+                        val bias=((r+g+blue)/3).coerceIn(-24,24)
+                        return abs(r-bias)+abs(g-bias)+abs(blue-bias)+abs(bias)
+                    }
                     val diff = distance(ref,src)
-                    if (diff>152) { cost=Int.MAX_VALUE; break }
+                    if (diff>152) outliers++
                     val nextRef = photo[p.index(x,p.edge(s,x)-4*s)]
                     val nextSrc = photo[p.index(u,inside-s)]
                     val gradient = abs(distance(ref,nextRef)-distance(src,nextSrc))
-                    cost += diff + distance(nextRef,nextSrc) + gradient/2
+                    cost += (mismatch(ref,src) + mismatch(nextRef,nextSrc))/2 + gradient/2
                     count++
                 }
-                if (cost==Int.MAX_VALUE || count<3) continue
+                if (cost==Int.MAX_VALUE || count<3 || outliers*10>count) continue
                 val score = cost/count + 12*abs(shift)/p.thickness
-                if (score<best && score<118) { best=score; dx=shift }
+                if (score<best && cost/count<92) { best=score; dx=shift; offset=extra }
             }
             if (dx==0) continue
             // Validate every pixel before committing this region, including the seam.
@@ -171,7 +214,7 @@ internal object BodyRepair {
                     val start = p.edge(s,x)
                     val depth = (p.target(g,x)-start)*s
                     for (j in 1..depth) {
-                        val donor = p.index(x+dx,p.edge(s,x+dx)-s*(4+depth-j))
+                        val donor = p.index(x+dx,p.edge(s,x+dx)-s*(4+offset+depth-j))
                         val rgb = photo[donor]
                         val lum = ((rgb shr 16 and 255)+2*(rgb shr 8 and 255)+(rgb and 255))/4
                         if (display[donor] ushr 24 != 255 || lum !in 22..235) return false
@@ -179,17 +222,23 @@ internal object BodyRepair {
                             val dst = p.index(x,start+j*s)
                             // Transfer local detail, not the donor's low frequency shading.
                             val normal = if (p.vertical) s else s*p.width
-                            val near = photo[p.index(x,start-s*2)]
-                            val base = mix(near,photo[p.index(x,start-s*4)],.5f)
+                            val inset = max(3,p.thickness/24)
+                            val near = photo[p.index(x,start-s*inset)]
+                            val base = mix(near,photo[p.index(x,start-s*(inset+2))],.5f)
                             val smooth = mix(mix(photo[donor-normal],photo[donor+normal],.5f),
                                 mix(photo[donor-normal*2],photo[donor+normal*2],.5f),.5f)
-                            val tone = mix(base,smooth,.35f)
+                            val tone = mix(base,smooth,.55f)
                             fun detail(shift:Int):Int {
                                 val residual=linear[rgb shr shift and 255]-linear[smooth shr shift and 255]
                                 val c=linear[tone shr shift and 255]+residual.coerceIn(-.16f,.16f)
                                 return srgb[(c*4096).roundToInt().coerceIn(0,4096)] shl shift
                             }
                             val sampled=-0x1000000 or detail(16) or detail(8) or detail(0)
+                            if (j==1) {
+                                // A former antialiased boundary now lies inside the fish.
+                                val seam = p.index(x,start)
+                                if (display[seam] ushr 24 < 255) display[seam] = near
+                            }
                             display[dst] = if (j<4) mix(near,sampled,j*.25f) else sampled
                         }
                     }
@@ -198,6 +247,7 @@ internal object BodyRepair {
             }
             if (visit(false)) {
                 visit(true)
+                regions[regionIndex] = region.copy(donorShift=dx, donorInset=4+offset)
                 filled += pixels
                 avoid.fill(true,g.left+dx,g.right+dx+1)
                 donors.add((g.left+dx) to (g.right+dx))

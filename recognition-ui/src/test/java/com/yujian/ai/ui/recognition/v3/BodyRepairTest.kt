@@ -49,4 +49,33 @@ class BodyRepairTest {
         assertFalse(BodyRepair.withinBudget(1000,4,5))
         assertEquals(0xffbcbcbc.toInt(),BodyRepair.mix(0xff000000.toInt(),-1,.5f))
     }
+
+    @Test fun missingExteriorIsNotClampedToPhotoEdge() {
+        val raw = notched().copyOf(200*70)
+        val profile = BodyProfile(200,70,raw)
+        val photo = IntArray(raw.size) { fish }
+        val gap = profile.gaps().single()
+        assertEquals(BodyRepair.Action.PROTECT, BodyRepair.inspect(profile,photo,gap).action)
+        var reads = 0
+        val extended = BodyRepair.inspect(profile,photo,gap) { x,y ->
+            assertTrue(x in 0..199 && y>=70)
+            reads++
+            outside
+        }
+        assertTrue(reads>0)
+        assertEquals(BodyRepair.Action.SOURCE,extended.action)
+    }
+
+    @Test fun textureCannotUseTransparentDonorSupport() {
+        val display = notched()
+        val photo = IntArray(display.size) {
+            if(display[it]!=0) fish else if(it%200 in 92..107) 0xffc33a21.toInt() else outside
+        }
+        val profile = BodyProfile(200,80,display)
+        for (x in 0 until 200) if (x !in 90..109) for (y in 56..67) display[y*200+x]=0
+        val before = display.copyOf()
+        val report = BodyRepair.correct(profile,photo,display,true)
+        assertEquals(0,report.texture)
+        assertArrayEquals(before,display)
+    }
 }
