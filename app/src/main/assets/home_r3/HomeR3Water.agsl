@@ -22,7 +22,7 @@ half4 main(float2 xy) {
     float lift = uHandoff.x;
     float energy = sin(3.14159265 * uHandoff.y);
     float front = v.y - (.72 + .31 * uHandoff.y);
-    float swell = .009 * energy * exp(-185.*front*front) * cos(52.*front);
+    float swell = energy == 0. ? 0. : .009 * energy * exp(-185.*front*front) * cos(52.*front);
     float2 displaced = v;
     displaced.y += .078 * lift * smoothstep(.42,.73,v.y) * (1.-smoothstep(.78,1.,v.y)) + swell;
     float2 uv=cover(displaced*vp,vp);
@@ -42,14 +42,18 @@ half4 main(float2 xy) {
     c=mix(c,float3(.995,.968,.792),.335*key);
     float upper=1.0-smoothstep(.145,.285,uv.y);
     float base=smoothstep(.61,.76,uv.y);
-    float2 slope=float2(uNormals.eval(uv*float2(420.,934.)+.5).rg)*2.-1.;
-    float2 slip2=float2(sin(uv.y*17.+t*.54)+.4*sin(uv.x*9.-t*.335),
-                        cos(uv.x*9.+t*.40)+.36*sin(uv.y*26.+t*.367));
+    float floorFade=smoothstep(.737,.863,v.y);
+    float2 slope=float2(0.);
+    float2 slip2=float2(0.);
+    if (upper>0. || base>0. || floorFade>.0001) {
+        slope=float2(uNormals.eval(uv*float2(420.,934.)+.5).rg)*2.-1.;
+        slip2=float2(sin(uv.y*17.+t*.54)+.4*sin(uv.x*9.-t*.335),
+                     cos(uv.x*9.+t*.40)+.36*sin(uv.y*26.+t*.367));
+    }
     float2 wobble=(slope*1.28+slip2)*(upper*.00072+base*.00205)*float2(1.,.52);
     float3 crest=(float3(uFlow.eval(pt(uv+wobble)).rgb)*255.0-128.0)/255.0;
     float damp=smoothstep(.774,.922,uv.y);
     c+=crest*(1.-.28*damp);
-    float floorFade=smoothstep(.737,.863,v.y);
     if (floorFade>.0001) {
         // Perspective-compressed far field and a more open foreground. Static optical
         // data deformed by two different long phases. Do not scroll the whole background.

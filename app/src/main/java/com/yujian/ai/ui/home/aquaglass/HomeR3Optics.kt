@@ -86,9 +86,16 @@ internal fun rememberHomeR3Optics(field: Bitmap?, reduceMotion: Boolean): HomeR3
     return remember(assets, still, bubbles, tint) { assets.copy(still = still, bubbles = bubbles, tint = tint) }
 }
 
-private fun loadFocus(context: Context): Bitmap {
+internal fun loadFocus(context: Context): Bitmap {
     val data = ByteArray(1024 * 640)
-    DataInputStream(GZIPInputStream(context.assets.open("home_r3/home_r3_focus_1024x640.u8.gz"))).use {
+    // Android packaging expands .gz assets and strips that suffix.
+    val asset = "home_r3/home_r3_focus_1024x640.u8"
+    val stream = try {
+        context.assets.open(asset)
+    } catch (_: java.io.FileNotFoundException) {
+        GZIPInputStream(context.assets.open("$asset.gz"))
+    }
+    DataInputStream(stream).use {
         it.readFully(data)
         require(it.read() == -1)
     }

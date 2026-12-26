@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.geometry.Rect
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yujian.ai.catches.CatchStatistics
@@ -113,6 +114,30 @@ class EmptyHomeResponsiveRuntimeTest {
             assertEquals(requireNotNull(expectedWidthDp), root.width / density, 4f)
             assertEquals(requireNotNull(expectedHeightDp), root.height / density, 4f)
 
+            val dawn = arguments.getString("dawn") == "true"
+            if (dawn) {
+                val title = composeRule.onNodeWithContentDescription("从第一条鱼开始")
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val camera = composeRule.onNodeWithContentDescription("拍照识鱼")
+                    .assertHasClickAction().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val album = composeRule.onNodeWithContentDescription("从相册选择")
+                    .assertHasClickAction().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val login = composeRule.onNodeWithText("登录")
+                    .assertHasClickAction().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                for (control in listOf(album, camera, login)) {
+                    assertBoundsInside(
+                        control, root.left + profile.safeInsets.start.value * density,
+                        root.top + profile.safeInsets.top.value * density,
+                        root.right - profile.safeInsets.end.value * density,
+                        root.bottom - profile.safeInsets.bottom.value * density,
+                    )
+                    assertTrue("too small: $control", minOf(control.width, control.height) >= 48 * density - 1)
+                }
+                assertTrue("title overlaps shutter", title.bottom <= camera.top)
+                assertTrue("album overlaps shutter", camera.bottom <= album.top)
+                saveAppSurfaceScreenshot(evidenceName, null, null)
+                return
+            }
             val header = composeRule.onNodeWithText("渔见").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val subtitle = composeRule.onNodeWithText("拍照收藏每次渔获").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val login = composeRule.onNodeWithContentDescription("登录").assertIsDisplayed().fetchSemanticsNode().boundsInRoot

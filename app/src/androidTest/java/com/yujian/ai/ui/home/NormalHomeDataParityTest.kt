@@ -285,6 +285,7 @@ class NormalHomeDataParityTest {
                 assertEquals(2, catchStatClicks)
             }
             compose.onNodeWithContentDescription("开始识鱼").assertHasClickAction().performClick()
+            compose.waitUntil(5_000) { cameraClicks > 0 }
             compose.runOnIdle { assertEquals(1, cameraClicks) }
 
             assertEquals(originalHashes[narrowPortrait], sha256(narrowPortrait))
@@ -367,7 +368,7 @@ class NormalHomeDataParityTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val photo = File(context.cacheDir, "normal-home-real-photo.jpg")
         val backdrop = AndroidColor.rgb(11, 23, 31)
-        context.assets.open("home_normal/fish_record/sample_recent_catch.jpg").use { input ->
+        InstrumentationRegistry.getInstrumentation().context.assets.open("recognition_real_catch_fixture.jpg").use { input ->
             photo.outputStream().use { output -> input.copyTo(output) }
         }
         try {

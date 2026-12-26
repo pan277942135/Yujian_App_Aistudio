@@ -351,6 +351,9 @@ fun FishRecordHeroCard(
                             )
                         }
                         .clip(heroShape)
+                        .then(if (layeredFlipReady && showBside) Modifier.semantics {
+                            contentDescription = "${metadata.speciesName} 鱼获记忆"
+                        } else Modifier)
                         .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }

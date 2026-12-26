@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -55,6 +56,7 @@ import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -280,7 +282,9 @@ class LoginV2RuntimeTest {
         composeRule.onNodeWithTag("register_nickname").performTextInput("angler")
         saveScreenshot("register_v2_keyboard.png")
         composeRule.onNodeWithTag("register_nickname").performImeAction()
-        composeRule.runOnIdle { assert(submitted) }
+        composeRule.runOnIdle { assertFalse(submitted) }
+        composeRule.onNodeWithText("同意并注册").performClick()
+        composeRule.runOnIdle { assertTrue(submitted) }
     }
 
     @Test
@@ -398,9 +402,11 @@ class LoginV2RuntimeTest {
         val usernameErrorNode = composeRule.onNodeWithText(usernameError)
         usernameErrorNode.assertIsDisplayed()
         assertInsideCompactViewport(usernameErrorNode)
-        val usernameErrorBottom = usernameErrorNode.fetchSemanticsNode().boundsInRoot.bottom
+        // A scrolled-off sibling can have an empty clipped rect at the viewport edge.
+        // Compare layout positions in the same space while retaining visibility checks.
+        val usernameErrorBottom = usernameErrorNode.getUnclippedBoundsInRoot().bottom
         val passwordTop = composeRule.onNodeWithTag("register_password")
-            .fetchSemanticsNode().boundsInRoot.top
+            .getUnclippedBoundsInRoot().top
         assertTrue("username error overlaps the password field", usernameErrorBottom < passwordTop)
 
         val password = composeRule.onNodeWithTag("register_password")
@@ -409,9 +415,9 @@ class LoginV2RuntimeTest {
         val passwordErrorNode = composeRule.onNodeWithText("密码长度需要为 6–72 位")
         passwordErrorNode.assertIsDisplayed()
         assertInsideCompactViewport(passwordErrorNode)
-        val passwordErrorBottom = passwordErrorNode.fetchSemanticsNode().boundsInRoot.bottom
+        val passwordErrorBottom = passwordErrorNode.getUnclippedBoundsInRoot().bottom
         val nicknameTop = composeRule.onNodeWithTag("register_nickname")
-            .fetchSemanticsNode().boundsInRoot.top
+            .getUnclippedBoundsInRoot().top
         assertTrue("password error overlaps the nickname field", passwordErrorBottom < nicknameTop)
 
         val nickname = composeRule.onNodeWithTag("register_nickname")
@@ -543,6 +549,11 @@ class LoginV2RuntimeTest {
         primaryButton("注册并登录").assertIsEnabled()
         saveScreenshot("register_v2_filled.png")
         primaryButton("注册并登录").performClick()
+        composeRule.runOnIdle { assertEquals("", username) }
+        composeRule.onNodeWithText("暂不注册").performClick()
+        composeRule.runOnIdle { assertEquals("", username) }
+        primaryButton("注册并登录").performClick()
+        composeRule.onNodeWithText("同意并注册").performClick()
         composeRule.runOnIdle {
             assertEquals("fisher002", username)
             assertEquals("123456", password)

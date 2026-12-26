@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -1188,7 +1189,7 @@ private fun DetailFirstScreenBudgetMeasurer(
     val story = FishRecordDetailPresentation.story(record)
     val density = LocalDensity.current
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         verticalArrangement = Arrangement.spacedBy(sectionGapDp.dp),
     ) {
         // 1. Hero metadata column below Hero photo (matches FishRecordHeroCard lines 623-716).

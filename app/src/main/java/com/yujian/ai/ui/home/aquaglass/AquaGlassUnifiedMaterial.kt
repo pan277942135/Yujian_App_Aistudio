@@ -116,7 +116,23 @@ internal fun AquaGlassUnifiedMaterial(
                     if (Build.VERSION.SDK_INT >= 33 && home != null) {
                         shader?.setFloatUniform("uR3Light", light.x, light.y, light.power, light.lean)
                     }
-                    native.drawRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), shaderPaint)
+                    val saveCount = native.save()
+                    try {
+                        if (Build.VERSION.SDK_INT >= 33 && home != null) {
+                            // The cubic waterline lies inside its control hull (minimum -24s).
+                            // Exclude only the guaranteed transparent interior of HomeR3Glass.
+                            val w = geometry.width.toFloat()
+                            val s = w / 620f
+                            val inset = kotlin.math.ceil(maxOf(geometry.radius, 1.58f * maxOf(1f, geometry.edge), 10f * s)) + 1f
+                            val end = minOf(geometry.height - inset, geometry.panelTop - 29f * s - 2f)
+                            if (w > 2f * inset && end > inset) {
+                                native.clipOutRect(inset, inset, w - inset, end)
+                            }
+                        }
+                        native.drawRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), shaderPaint)
+                    } finally {
+                        native.restoreToCount(saveCount)
+                    }
                 }.isSuccess
                 if (ok) {
                     if (hardwareReported.compareAndSet(false, true)) {

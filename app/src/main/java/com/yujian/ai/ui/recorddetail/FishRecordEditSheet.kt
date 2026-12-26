@@ -8,15 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -207,12 +204,9 @@ fun FishRecordEditSheet(
     // draft state (remember keyed on record.id) survives the round trip.
     if (!speciesSelectorVisible) {
     WaterSheet(onDismissRequest = requestDismiss, busy = saving) {
-        // RN parity: sheet auto-sizes but never exceeds the available height.
-        // The scroll body absorbs the overflow so title/error/actions stay visible.
-        BoxWithConstraints {
-            val scrollMaxHeight = (maxHeight - 180.dp).coerceAtLeast(120.dp)
+        // WaterSheet owns IME and system insets. Measure actions before the scroll body.
         Column(
-            modifier = Modifier.fillMaxWidth().imePadding().background(EditSheetBackground, EditSheetShape),
+            modifier = Modifier.fillMaxWidth().background(EditSheetBackground, EditSheetShape),
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
@@ -235,7 +229,7 @@ fun FishRecordEditSheet(
             }
 
             Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = scrollMaxHeight)
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -315,7 +309,6 @@ fun FishRecordEditSheet(
             }
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -357,7 +350,6 @@ fun FishRecordEditSheet(
                     },
                 )
             }
-        }
         }
     }
     }

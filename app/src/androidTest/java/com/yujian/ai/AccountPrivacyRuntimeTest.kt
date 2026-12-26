@@ -3,6 +3,9 @@ package com.yujian.ai
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -63,23 +66,28 @@ class AccountPrivacyRuntimeTest {
             )
         }
 
+        val form = composeRule.onNode(hasScrollToIndexAction())
+        fun save() = form.performScrollToNode(hasTestTag("edit_profile_save")).let {
+            primaryButton("保存修改").assertIsDisplayed()
+        }
         composeRule.onNodeWithText("编辑资料").assertIsDisplayed()
         saveScreenshot("account_profile_idle.png")
         composeRule.onNodeWithText("账号").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("angler_2025").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("不可修改").performScrollTo().assertIsDisplayed()
-        primaryButton("保存修改").assertIsNotEnabled()
+        save().assertIsNotEnabled()
 
         composeRule.onNodeWithTag("edit_profile_nickname").performTextClearance()
         composeRule.onNodeWithTag("edit_profile_nickname").performTextInput("🙂".repeat(21))
         composeRule.onNodeWithText("21/20").assertExists()
         composeRule.onNodeWithText("昵称不能超过 20 个字符").assertExists()
-        primaryButton("保存修改").assertIsNotEnabled()
+        save().assertIsNotEnabled()
         saveScreenshot("account_profile_invalid_nickname.png")
 
         composeRule.onNodeWithTag("edit_profile_nickname").performTextClearance()
         composeRule.onNodeWithTag("edit_profile_nickname").performTextInput("新昵称")
-        primaryButton("保存修改").assertIsEnabled()
+        save().assertIsEnabled()
+        form.performScrollToNode(hasText("更换头像"))
         composeRule.onNodeWithText("更换头像").performClick()
         composeRule.onNodeWithText("拍照").assertIsDisplayed()
         composeRule.onNodeWithText("从相册选择").assertIsDisplayed()

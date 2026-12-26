@@ -195,7 +195,7 @@ internal fun AuthV2Field(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(imeVisible, focused) {
+    LaunchedEffect(imeVisible, focused, errorText) {
         if (imeVisible && focused) {
             delay(80)
             bringIntoViewRequester.bringIntoView()

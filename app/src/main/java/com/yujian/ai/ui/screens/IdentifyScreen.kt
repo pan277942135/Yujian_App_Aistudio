@@ -14,6 +14,7 @@ import com.yujian.ai.ui.designsystem.components.YuJianCaptureButtonAssets
 import com.yujian.ai.ui.home.drawR24FineRipple
 
 import android.Manifest
+import com.yujian.ai.visualdiagnostics.findActivity
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.util.Log
@@ -218,6 +219,7 @@ internal fun IdentifyScreen(
         )
     }
     var permissionRequested by remember { mutableStateOf(false) }
+    var cameraSettingsRequired by remember { mutableStateOf(false) }
     // Gallery selection/normalization may temporarily replace the preview.
     // Camera capture must not share this state: the PreviewView and controller
     // stay composed until CameraX delivers its terminal callback.
@@ -371,6 +373,7 @@ internal fun IdentifyScreen(
                     PackageManager.PERMISSION_GRANTED
                 if (granted && !hasCameraPermission && error == CameraPermissionHint) error = null
                 hasCameraPermission = granted
+                if (granted) cameraSettingsRequired = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -496,6 +499,9 @@ internal fun IdentifyScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasCameraPermission = granted
+        cameraSettingsRequired = !granted && context.findActivity()?.let {
+            !it.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        } == true
         if (!granted) {
             error = CameraPermissionHint
         } else {
@@ -1109,9 +1115,19 @@ internal fun IdentifyScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = {
-                        permissionRequested = true
-                        permissionLauncher.launch(Manifest.permission.CAMERA)
-                    }) { Text("开启相机") }
+                        if (cameraSettingsRequired) {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            )
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                error = "请在系统设置中开启相机权限，或改用相册选择"
+                            }
+                        } else {
+                            permissionRequested = true
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    }) { Text(if (cameraSettingsRequired) "前往设置" else "开启相机") }
                 }
             } else if (captureState == RecognitionCameraCaptureState.ERROR) {
                 Button(

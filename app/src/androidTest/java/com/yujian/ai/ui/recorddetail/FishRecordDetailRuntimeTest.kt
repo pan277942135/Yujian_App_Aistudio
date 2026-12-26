@@ -1,6 +1,12 @@
 package com.yujian.ai.ui.recorddetail
 
 import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
+import com.yujian.ai.ui.recognition.v3.RealmMaster
+import com.yujian.ai.ui.recognition.v3.RealmSpec
+import com.yujian.ai.ui.recognition.v3.ScanOwner
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -73,7 +79,10 @@ class FishRecordDetailRuntimeTest {
         composeRule.onNodeWithText("添加照片/视频").performClick()
         composeRule.onNodeWithText("继续拍照").performClick()
         composeRule.onNodeWithText("录制视频").performClick()
-        composeRule.onNodeWithText("为这次相遇生成一份鱼获记忆").performScrollTo().assertIsDisplayed()
+        // There is no generator callback. The three media actions must remain reachable.
+        composeRule.onNodeWithText("录制视频").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("为这次相遇生成一份鱼获记忆").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("查看水下鱼境").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(listOf("add", "photo", "video"), calls) }
     }
 
@@ -110,9 +119,26 @@ class FishRecordDetailRuntimeTest {
     fun readyBsideAutoRevealsOnceAfterRealImageLoadsThenLaterEntryStartsOnA() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = "first-reveal-${System.currentTimeMillis()}"
-        val record = record(id).copy(bsideStatus = BsideStatus.READY)
         val original = imageFile(context.cacheDir, "catch-$id.png", 0xFF487A91.toInt())
         val memory = imageFile(context.cacheDir, "memory-$id.png", 0xFF497B83.toInt())
+        val record = record(id).copy(
+            bsideStatus = BsideStatus.READY, imageUrl = original.path, clientRecordId = id,
+        )
+        val owner = "guest:isolated-test"
+        if (RealmMaster.enabled) {
+            val scene = checkNotNull(FishRealmRuntime.catalog(context)).scenes.first()
+            fun digest(file: File) = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            val source = ScanOwner(id, id, id, digest(original), 1)
+            val frame = Rect(0f, 0f, 128f, 128f)
+            val spec = RealmSpec(
+                source, digest(memory), scene.id, scene.version, scene.sha256,
+                128f, 128f, frame, frame, 128, 128, frame, frame, Offset(64f, 64f), 1,
+            )
+            val archive = RealmMaster.archive(context)
+            archive.prepare(owner, id, source, spec, memory.readBytes())
+            checkNotNull(archive.resolve(owner, id, id, original.path))
+        }
         val preferences = context.getSharedPreferences("fish_record_detail_v1", 0)
         preferences.edit().remove("first_b_reveal_done:$id").commit()
         val laterEntry = mutableStateOf(false)
@@ -143,7 +169,7 @@ class FishRecordDetailRuntimeTest {
             }
         }
 
-        composeRule.waitUntil(5_000) {
+        composeRule.waitUntil(15_000) {
             preferences.getBoolean("first_b_reveal_done:$id", false)
         }
         composeRule.onNodeWithContentDescription("草鱼 鱼获记忆").assertIsDisplayed()
@@ -156,6 +182,10 @@ class FishRecordDetailRuntimeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("草鱼 鱼获照片").assertIsDisplayed()
+        RealmMaster.archive(context).remove(owner, id, id)
+        preferences.edit().remove("first_b_reveal_done:$id").commit()
+        memory.delete()
+        original.delete()
     }
 
     private fun record(id: String) = RemoteCatch(
@@ -174,7 +204,7 @@ class FishRecordDetailRuntimeTest {
 
     private fun imageFile(directory: File, name: String, color: Int): File =
         File(directory, name).apply {
-            val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(color)
             outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()

@@ -944,6 +944,7 @@ fun FishScanRevealScene(
                     if (!photoDraw.isCompleted) {
                         val at = SystemClock.uptimeMillis()
                         timeline.mark("firstPhotoDraw", at)
+                        if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG) Log.d("YJWaitGlow", "attempt=$glowId firstPhotoDraw=$at")
                         timeline.submitted(renderHost, photo = true)
                         photoDraw.complete(timeline.snapshot()["firstPhotoDraw"] ?: at)
                     }

@@ -99,7 +99,18 @@ fun WaterSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.setDimAmount(0f) }
+        SideEffect {
+            window?.setDimAmount(0f)
+            // The edge-to-edge dialog measures against the entire display. Compose
+            // consumes the bars below, so do not inset the window frame a second time.
+            if (window != null && android.os.Build.VERSION.SDK_INT >= 30) {
+                val params = window.attributes
+                if (params.fitInsetsTypes != 0) {
+                    params.setFitInsetsTypes(0)
+                    window.attributes = params
+                }
+            }
+        }
         val density = LocalDensity.current.density
         BackHandler { settle(true, 225) }
         Box(Modifier.fillMaxSize()) {

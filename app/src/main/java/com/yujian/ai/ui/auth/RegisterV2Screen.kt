@@ -1,6 +1,8 @@
 package com.yujian.ai.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -75,8 +77,49 @@ fun RegisterV2Screen(
     val focusManager = LocalFocusManager.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val canSubmit = isValidRegisterForm(username, password, nickname)
-    val submit = {
-        if (canSubmit && !loading) onRegister(username.trim(), password, nickname.trim()) else submitAttempted = true
+    var awaitingConsent by remember { mutableStateOf(false) }
+    var document by remember { mutableStateOf<String?>(null) }
+    val submit: () -> Unit = {
+        if (canSubmit && !loading) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            awaitingConsent = true
+        } else submitAttempted = true
+    }
+    // Keep the password in this composition only. Reviewing a document or cancelling
+    // cannot invoke the service, and accepting never grants model training consent.
+    document?.let { title ->
+        BackHandler { document = null }
+        com.yujian.ai.ui.screens.LegalDocumentScreen(title, title == "隐私政策") { document = null }
+        return
+    }
+    if (awaitingConsent) {
+        com.yujian.ai.ui.designsystem.components.WaterSheet(onDismissRequest = { awaitingConsent = false }) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("注册前请阅读并同意", fontSize = 18.sp, color = YuJianColors.DeepLakeBlue)
+                Row {
+                    for (title in listOf("用户协议", "隐私政策")) {
+                        androidx.compose.material3.TextButton(onClick = { document = title }) { Text(title) }
+                    }
+                }
+                YuJianPrimaryButton(
+                    text = "同意并注册",
+                    enabled = canSubmit && !loading,
+                    onClick = {
+                        if (awaitingConsent && canSubmit && !loading) {
+                            awaitingConsent = false
+                            onRegister(username.trim(), password, nickname.trim())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.TextButton(onClick = { awaitingConsent = false }) { Text("暂不注册") }
+            }
+        }
     }
 
     BackHandler {

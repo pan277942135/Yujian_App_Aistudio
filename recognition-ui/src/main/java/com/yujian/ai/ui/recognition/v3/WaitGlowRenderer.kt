@@ -201,7 +201,7 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         }
         if (BuildConfig.DEBUG && (lastLog < 0 || elapsed >= lastLog + 50)) {
             val mode = if (fallback || warm == null || cool == null) "path" else "mesh"
-            Log.d(TAG, "attempt=$token elapsed=$elapsed first=${lastLog < 0} photoRect=$card radius=$radius " +
+            Log.d(TAG, "attempt=$token elapsed=$elapsed firstRendererFrame=${lastLog < 0} photoRect=$card radius=$radius " +
                 "hot=${light.hot} cold=${light.cold} alpha=${light.hotAlpha}/${light.coldAlpha} reduced=$reduced mode=$mode")
             lastLog = elapsed
         }

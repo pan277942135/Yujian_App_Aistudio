@@ -469,6 +469,9 @@ internal class AquaGlassBackgroundProgram(
     private val b0Generation = AtomicInteger(0)
     @Volatile private var asyncRefreshInFlight = false
     @Volatile private var lastAsyncRefreshMs = 0L
+    private var lastRequestedW = 0
+    private var lastRequestedH = 0
+    private var lastRequestedTime = Float.NaN
 
     /** Frame identity / timestamp / version of the most recently materialised B0. */
     var b0FrameId: Long = -1L; private set
@@ -491,9 +494,14 @@ internal class AquaGlassBackgroundProgram(
 
     private fun scheduleGpuB0Materialisation(width: Int, height: Int, maps: AquaGlassFrozenMaps, density: Float, timeSeconds: Float) {
         val nowMs = android.os.SystemClock.elapsedRealtime()
-        val sizeMismatch = b0Shader == null || b0W != width || b0H != height
-        if (!sizeMismatch && nowMs - lastAsyncRefreshMs < 450L) return
         if (asyncRefreshInFlight) return
+        val sameViewport = lastRequestedW == width && lastRequestedH == height
+        if (sameViewport && nowMs - lastAsyncRefreshMs < 450L) return
+        if (focusInput != null && sameViewport && b0Shader != null &&
+            b0W == width && b0H == height && timeSeconds == lastRequestedTime) return
+        lastRequestedW = width
+        lastRequestedH = height
+        lastRequestedTime = timeSeconds
         val gen = b0Generation.get()
         val liftAtDraw = lift
         val landingAtDraw = landing
@@ -515,6 +523,7 @@ internal class AquaGlassBackgroundProgram(
                 b0W = width
                 b0H = height
             } finally {
+                if (focusInput != null) lastAsyncRefreshMs = android.os.SystemClock.elapsedRealtime()
                 asyncRefreshInFlight = false
             }
         }

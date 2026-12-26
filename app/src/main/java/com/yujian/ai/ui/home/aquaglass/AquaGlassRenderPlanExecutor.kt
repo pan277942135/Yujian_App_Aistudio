@@ -266,8 +266,8 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     }
     // The seam follows the source scanline. Further out, vary the neighbourhood
     // continuously in both dimensions instead of stretching a single colour column.
-    val n = minOf(580, length)
-    val steps = 88
+    val n = minOf(320, length)
+    val steps = 48
     // A narrow portrait and a wide landscape require a broader low-pass than
     // small gaps. Derive it from source proportions so the pattern stays locked
     // while the shared photo changes size.
@@ -281,7 +281,9 @@ private fun samplePerimeterFrostColors(bitmap: Bitmap, src: Rect, vertical: Bool
     // aspect differences exaggerate top/bottom gaps in landscape shots.
     // This only controls texture diffusion, never source crop or placement.
     val gapShare = spread / nominalAspect
-    val panoramic = ((gapShare - .5f) / .055f).coerceIn(0f, 1f)
+    // A landscape image can leave two large bands even below panorama ratios.
+    // Diffuse distinct edge pixels before they can form long vertical streaks.
+    val panoramic = ((gapShare - .08f) / .28f).coerceIn(0f, 1f)
     val out = IntArray(n * total)
     fun at(row: Int, inset: Int): Int {
         val i = row.coerceIn(0, length - 1)

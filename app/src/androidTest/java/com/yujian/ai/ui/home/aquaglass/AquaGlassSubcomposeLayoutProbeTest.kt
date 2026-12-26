@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -51,47 +52,46 @@ class AquaGlassSubcomposeLayoutProbeTest {
         horizontalSafeInsetDp = maxOf(probe.insetStart.value, probe.insetEnd.value),
     )
 
-    @Test
-    fun measuredContentNeverExceedsViewportAt320x480_360x640_390x844() {
-        val probes = listOf(Probe(320f, 480f), Probe(360f, 640f), Probe(390f, 844f))
-        probes.forEach { probe ->
-            val layout = measure(probe)
-            compose.setContent {
-                SubcomposeLayout(Modifier.size(probe.width.dp, probe.height.dp).testTag("probe-root")) { constraints ->
-                    val w = constraints.maxWidth
-                    val maxW = constraints.maxWidth.toDp()
-                    val placeables = subcompose("content") {
-                        Column(Modifier.fillMaxSize()) {
-                            Spacer(Modifier.height(layout.heroTopDp.dp))
-                            Spacer(Modifier.size(layout.heroWidthDp.dp, layout.heroHeightDp.dp).testTag("probe-hero"))
-                            Spacer(Modifier.height((layout.pagerCenterYDp - layout.heroTopDp - layout.heroHeightDp).coerceAtLeast(0f).dp))
-                            Spacer(Modifier.size(layout.ctaArt.width.dp, layout.ctaArt.height.dp).testTag("probe-cta"))
-                        }
-                    }.map { it.measure(constraints) }
-                    val contentH = placeables.sumOf { it.height }
-                    layout(w, contentH.coerceAtMost(constraints.maxHeight)) {
-                        placeables.forEach { it.placeRelative(0, 0) }
+    @Test fun measuredContentNeverExceedsViewportAt320x480_360x640_390x844() = measuredContentAt(Probe(320f, 480f))
+    @Test fun measuredContent360x640() = measuredContentAt(Probe(360f, 640f))
+    @Test fun measuredContent390x844() = measuredContentAt(Probe(390f, 844f))
+
+    private fun measuredContentAt(probe: Probe) {
+        val layout = measure(probe)
+        compose.setContent {
+            SubcomposeLayout(Modifier.requiredSize(probe.width.dp, probe.height.dp).testTag("probe-root")) { constraints ->
+                val w = constraints.maxWidth
+                val placeables = subcompose("content") {
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(layout.heroTopDp.dp))
+                        Spacer(Modifier.size(layout.heroWidthDp.dp, layout.heroHeightDp.dp).testTag("probe-hero"))
+                        Spacer(Modifier.height((layout.pagerCenterYDp - layout.heroTopDp - layout.heroHeightDp).coerceAtLeast(0f).dp))
+                        Spacer(Modifier.size(layout.ctaArt.width.dp, layout.ctaArt.height.dp).testTag("probe-cta"))
                     }
+                }.map { it.measure(constraints) }
+                val contentH = placeables.sumOf { it.height }
+                layout(w, contentH.coerceAtMost(constraints.maxHeight)) {
+                    placeables.forEach { it.placeRelative(0, 0) }
                 }
             }
-            compose.waitForIdle()
-            // The hero and CTA nodes are emitted (measured probe produced real layout nodes).
-            compose.onNodeWithTag("probe-hero").assertExists()
-            compose.onNodeWithTag("probe-cta").assertExists()
-            val root = compose.onNodeWithTag("probe-root").fetchSemanticsNode().boundsInRoot
-            val hero = compose.onNodeWithTag("probe-hero").fetchSemanticsNode().boundsInRoot
-            val cta = compose.onNodeWithTag("probe-cta").fetchSemanticsNode().boundsInRoot
-            // hero never exceeds the viewport horizontally (rounding tolerant 1dp = density px)
-            val pxTolerance = compose.density.density + 0.5f
-            assertTrue("${probe.width}x${probe.height} hero right ${hero.right} > root right ${root.right}",
-                hero.right <= root.right + pxTolerance && hero.left >= root.left - pxTolerance)
-            assertTrue("${probe.width}x${probe.height} hero top >= root top", hero.top >= root.top - pxTolerance)
-            // CTA is present and does not escape the root horizontally
-            assertTrue("${probe.width}x${probe.height} CTA right out of root", cta.right <= root.right + pxTolerance)
-            // the solver's policy matches the measured scroll requirement (short viewport scrolls)
-            if (probe.width == 320f) {
-                assertEquals(AquaGlassScrollPolicy.SCROLL, layout.policy)
-            }
+        }
+        compose.waitForIdle()
+        // The hero and CTA nodes are emitted (measured probe produced real layout nodes).
+        compose.onNodeWithTag("probe-hero").assertExists()
+        compose.onNodeWithTag("probe-cta").assertExists()
+        val root = compose.onNodeWithTag("probe-root").fetchSemanticsNode().boundsInRoot
+        val hero = compose.onNodeWithTag("probe-hero").fetchSemanticsNode().boundsInRoot
+        val cta = compose.onNodeWithTag("probe-cta").fetchSemanticsNode().boundsInRoot
+        // hero never exceeds the viewport horizontally (rounding tolerant 1dp = density px)
+        val pxTolerance = compose.density.density + 0.5f
+        assertTrue("${probe.width}x${probe.height} hero right ${hero.right} > root right ${root.right}",
+            hero.right <= root.right + pxTolerance && hero.left >= root.left - pxTolerance)
+        assertTrue("${probe.width}x${probe.height} hero top >= root top", hero.top >= root.top - pxTolerance)
+        // CTA is present and does not escape the root horizontally
+        assertTrue("${probe.width}x${probe.height} CTA right out of root", cta.right <= root.right + pxTolerance)
+        // the solver's policy matches the measured scroll requirement (short viewport scrolls)
+        if (probe.width == 320f) {
+            assertEquals(AquaGlassScrollPolicy.SCROLL, layout.policy)
         }
     }
 
@@ -157,34 +157,34 @@ class AquaGlassSubcomposeLayoutProbeTest {
         assertTrue("avatar must respect end inset", (root.right - avatar.right) >= compose.density.density * 8f - pxTolerance)
     }
 
-    @Test
-    fun pagerDotGroupIsCentredWithin2dpOfViewportCentre() {
-        val probes = listOf(Probe(320f, 480f), Probe(360f, 640f), Probe(390f, 844f))
-        probes.forEach { probe ->
-            val layout = measure(probe)
-            val dots = 3
-            val pitch = layout.pagerDotGapDp
-            val d = layout.pagerDotSizeDp
-            val group = (dots - 1) * pitch + d
-            val startX = layout.viewportWidthDp * (1f - (probe.insetStart.value + probe.insetEnd.value) / probe.width) / 2f - group / 2f
-            compose.setContent {
-                SubcomposeLayout(Modifier.size(probe.width.dp, probe.height.dp).testTag("dots-root")) { constraints ->
-                    val placeables = subcompose("dots") {
-                        Box(Modifier.size(group.dp, d.dp).testTag("dots-group"))
-                    }.map { it.measure(constraints) }
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeables.forEach { it.placeRelative(startX.dp.roundToPx(), 200.dp.roundToPx()) }
-                    }
+    @Test fun pagerDotGroupIsCentredWithin2dpOfViewportCentre() = pagerDotGroupAt(Probe(320f, 480f))
+    @Test fun pagerDotGroup360x640() = pagerDotGroupAt(Probe(360f, 640f))
+    @Test fun pagerDotGroup390x844() = pagerDotGroupAt(Probe(390f, 844f))
+
+    private fun pagerDotGroupAt(probe: Probe) {
+        val layout = measure(probe)
+        val dots = 3
+        val pitch = layout.pagerDotGapDp
+        val d = layout.pagerDotSizeDp
+        val group = (dots - 1) * pitch + d
+        val startX = layout.viewportWidthDp * (1f - (probe.insetStart.value + probe.insetEnd.value) / probe.width) / 2f - group / 2f
+        compose.setContent {
+            SubcomposeLayout(Modifier.requiredSize(probe.width.dp, probe.height.dp).testTag("dots-root")) { constraints ->
+                val placeables = subcompose("dots") {
+                    Box(Modifier.size(group.dp, d.dp).testTag("dots-group"))
+                }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeables.forEach { it.placeRelative(startX.dp.roundToPx(), 200.dp.roundToPx()) }
                 }
             }
-            compose.waitForIdle()
-            val root = compose.onNodeWithTag("dots-root").fetchSemanticsNode().boundsInRoot
-            val groupNode = compose.onNodeWithTag("dots-group").fetchSemanticsNode().boundsInRoot
-            val centre = (groupNode.left + groupNode.right) / 2f
-            val rootCentre = (root.left + root.right) / 2f
-            val errorDp = kotlin.math.abs(centre - rootCentre) / compose.density.density
-            assertTrue("${probe.width} dot centre error ${errorDp}dp > 2dp", errorDp <= 2f)
         }
+        compose.waitForIdle()
+        val root = compose.onNodeWithTag("dots-root").fetchSemanticsNode().boundsInRoot
+        val groupNode = compose.onNodeWithTag("dots-group").fetchSemanticsNode().boundsInRoot
+        val centre = (groupNode.left + groupNode.right) / 2f
+        val rootCentre = (root.left + root.right) / 2f
+        val errorDp = kotlin.math.abs(centre - rootCentre) / compose.density.density
+        assertTrue("${probe.width} dot centre error ${errorDp}dp > 2dp", errorDp <= 2f)
     }
 
     private fun Dp.roundToPx(): Int = compose.density.density.let { (this.value * it).toInt() }
