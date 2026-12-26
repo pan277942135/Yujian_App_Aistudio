@@ -21,6 +21,43 @@ class RealmMaster private constructor(
     private val shade: Bitmap,
     private val shadowBox: Rect,
 ) {
+    @Volatile private var finish: UnderwaterFinish? = null
+
+    internal fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean) {
+        fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
+        fun expired() = cancelled() || elapsed() >= 200_000_000L
+        try {
+            if (expired()) return
+            val result = UnderwaterFinish.build(raw,wet,photo,background,spec,::expired)
+            if (!expired() && result != null && result.shadow.width==shade.width &&
+                result.shadow.height==shade.height) finish=result
+        } catch (error: Exception) {
+            Log.w("FishV9","fallback=${error.javaClass.simpleName}")
+        } catch (_: OutOfMemoryError) {
+            Log.w("FishV9","fallback=memory")
+        } finally {
+            Log.i("FishV9","ready=${finish!=null} ns=${elapsed()} late=${expired()}")
+        }
+    }
+
+    internal fun glint(c: Canvas,p: RealmPlan,time: Float) {
+        if (time !in 3420f..3800f) return
+        val layer=finish?.glint ?: return
+        val weight=R13.ease(3420f,3600f,time)*(1-R13.ease(3600f,3800f,time))
+        val dst=p.map(spec.fish).android()
+        c.saveLayer(dst,null)
+        c.drawBitmap(layer,null,dst,pen(weight))
+        val pos=.38f+.16f*(time-3420f)/380f
+        val x=dst.left+dst.width()*pos
+        val y=dst.top+dst.height()*pos
+        val brush=pen()
+        brush.shader=RadialGradient(x,y,max(dst.width(),dst.height())*.16f,
+            Color.WHITE,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        brush.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        c.drawRect(dst,brush)
+        c.restore()
+    }
+
     private var reportedInset=false
     private fun Rect.android()=RectF(left,top,right,bottom)
     private fun pen(alpha:Float=1f)=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
@@ -65,10 +102,11 @@ class RealmMaster private constructor(
         val paint=pen(.08f*opacity)
         paint.color=0xff063c4b.toInt()
         paint.alpha=(255*.08f*opacity).roundToInt().coerceIn(0,255)
-        c.drawBitmap(shade,null,p.map(shadowBox).android(),paint)
+        c.drawBitmap(finish?.shadow ?: shade,null,p.map(shadowBox).android(),paint)
     }
 
     fun subject(c:Canvas,p:RealmPlan,weight:Float) {
+        val wet=finish?.image ?: this.wet
         val dst=p.map(spec.fish).android()
         // Once Paint quantizes either contribution to full opacity, avoid re-sampling
         // through a saveLayer with a fractional origin. Use the exact endpoint transform.
@@ -210,10 +248,18 @@ class RealmMaster private constructor(
         val version=if (account.startsWith("guest:")) db.mediaVersion(account,normalized.absolutePath)
             .substringAfterLast("#") else ""
         db.prepare(account,client,source,spec,png.toByteArray(),version)
+        finish?.let { layer ->
+            runCatching {
+                val data=ByteArrayOutputStream()
+                check(layer.image.compress(Bitmap.CompressFormat.PNG,100,data))
+                db.attach(account,client,spec,UnderwaterFinish.variant,data.toByteArray())
+            }.onFailure { Log.w("FishV9","attachment skipped") }
+        }
     }
 
     companion object {
         val enabled get() = BuildConfig.R14_REALM
+        val enhancementEnabled get() = BuildConfig.R22
         fun archive(context:Context)=RealmArchive(File(context.noBackupFilesDir,"realms/r14"))
 
         suspend fun restore(context:Context,account:String,id:String,client:String?,image:String): RealmMaster? {
@@ -227,7 +273,17 @@ class RealmMaster private constructor(
                 ?: error("R14_ASSET")
             val raw=checkNotNull(BitmapFactory.decodeByteArray(entry.png,0,entry.png.size))
             require(raw.width==s.cut.width.toInt() && raw.height==s.cut.height.toInt())
-            return prepare(s,ready.image.asAndroidBitmap(),raw,true)
+            val master=prepare(s,ready.image.asAndroidBitmap(),raw,true)
+            if (BuildConfig.R22) runCatching {
+                val bytes=archive(context).layer(entry,UnderwaterFinish.variant) ?: return@runCatching
+                val info=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size,info)
+                require(info.outWidth==raw.width && info.outHeight==raw.height)
+                val image=checkNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                master.finish=UnderwaterFinish.from(image,s)
+                Log.i("FishV9","attachment restored")
+            }.onFailure { Log.w("FishV9","attachment ignored") }
+            return master
         }
 
         internal fun build(stage:ScanProjection,a:FishScanRenderAssets,locked:FishRealmRuntime.LockedScene,mask:String): RealmMaster? {

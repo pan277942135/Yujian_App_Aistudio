@@ -1061,6 +1061,17 @@ fun RecognitionResultScreen(
                                 fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))
                         }
                     })
+                if (com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
+                    owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
+                    TextButton(
+                        enabled = active,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            containerColor = androidx.compose.ui.graphics.Color(0x99063542),
+                            contentColor = androidx.compose.ui.graphics.Color.White),
+                        onClick = { scope.launch { face.show(face.turn.value == 0f) } },
+                    ) { Text(if (face.turn.value == 0f) "看鱼境" else "看原图") }
+                }
                 if (showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
                         bitmap = heroImageBitmap,

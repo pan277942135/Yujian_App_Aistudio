@@ -340,6 +340,8 @@ internal fun FishScanRevealOverlay(
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
             if (hMs < 315f) clipPath(stagePath) {
                 master.subject(drawContext.canvas.nativeCanvas,plan,RealmSpec.wet(sEl))
+                if (com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
+                    master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
             }
         } else if (cutout != null && frame.sceneVisible && sEl > 2300f) {
             val cw = dstW * (assets.cutoutSrcPx.width / assets.photoWidth)

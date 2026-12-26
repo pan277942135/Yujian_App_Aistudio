@@ -151,4 +151,30 @@ class RealmSpecTest {
             assertTrue(runCatching(bad).isFailure)
         }
     }
+
+    @Test fun optionalRepairIsBoundToRecordAndFailsIndependently() {
+        val root=temp.newFolder()
+        val store=RealmArchive(root)
+        val raw=byteArrayOf(7,8)
+        val layer=byteArrayOf(1,2,3)
+        store.prepare("guest","a",identity,spec,raw)
+        store.attach("guest","a",spec,7,layer)
+        val record=store.resolve("guest","one","a","img")!!
+        if (com.yujian.ai.recognition.ui.BuildConfig.R22) {
+            assertArrayEquals(layer,store.layer(record,7))
+            assertNull(store.layer(record,6))
+            store.migrate("guest","one","img","auth","two","server","a","b")
+            val moved=store.resolve("auth","two","b","server")!!
+            assertArrayEquals(layer,store.layer(moved,7))
+            assertNull(store.layer(record,7))
+            root.listFiles()!!.single { it.name.endsWith(".wet") }.appendBytes(byteArrayOf(5))
+            assertNull(store.layer(moved,7))
+            assertArrayEquals(raw,store.resolve("auth","two","b","server")!!.png)
+            store.remove("auth","two","b")
+            assertTrue(root.listFiles()!!.isEmpty())
+        } else {
+            assertNull(store.layer(record,7))
+            assertArrayEquals(raw,record.png)
+        }
+    }
 }

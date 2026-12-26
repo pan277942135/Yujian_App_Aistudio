@@ -16,13 +16,24 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
 
     init {
         require(width > 0 && height > 0 && width.toLong() * height == mask.size.toLong())
-        for (i in mask.indices) if (mask[i] < 0) {
-            val x = if (vertical) i / width else i % width
-            val y = if (vertical) i % width else i / width
-            if (y < low[x]) low[x] = y
-            if (y > high[x]) high[x] = y
-            mass[x]++
-            area++
+        val step = if (vertical) 1 else width
+        for (x in 0 until length) {
+            var i = if (vertical) x*width else x
+            var first = cross
+            var last = -1
+            var total = 0
+            for (y in 0 until cross) {
+                if (mask[i] < 0) {
+                    if (first == cross) first=y
+                    last=y
+                    total++
+                }
+                i += step
+            }
+            low[x]=first
+            high[x]=last
+            mass[x]=total
+            area+=total
         }
         thickness = mass.sortedArray()[length * 2 / 3]
     }
@@ -36,7 +47,16 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
     fun target(g: Gap, x: Int): Int {
         val a = edge(g.side, g.left)
         val b = edge(g.side, g.right)
-        return a + ((b - a) * (x - g.left).toFloat() / (g.right - g.left)).roundToInt()
+        val span=g.right-g.left
+        val support=min(min(g.left,length-1-g.right),max(1,span/6))
+        if (support==0 || a==b) return a
+        val delta=(b-a).toFloat()
+        // Monotone cubic Hermite, with tangents measured outside the missing arc.
+        fun slope(rise: Int) = (rise*span/(delta*support)).coerceIn(0f,2f)
+        val l=slope(a-edge(g.side,g.left-support))
+        val r=slope(edge(g.side,g.right+support)-b)
+        val t=(x-g.left).toFloat()/span
+        return a+(delta*t*(l+t*(3-2*l-r+t*(l+r-2)))).roundToInt()
     }
 
     /** Multi-scale chords with two real shoulders. A chord is evidence for inspection only. */
@@ -68,6 +88,11 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
                     if ((edge(side,u)-edge(side,l))*side > 0) l=u
                 for (u in r+1..min(length-2,r+reach))
                     if ((edge(side,u)-edge(side,r))*side > 0) r=u
+                // Trim only at an independently trusted shoulder. Never traverse a
+                // protected section or extend a repair onto a fin or a narrow peduncle.
+                while (l+1<r && protected(l)) l++
+                while (r>l+1 && protected(r)) r--
+                if (r-l < max(4,thickness/20)) continue
                 val probe = Gap(side,l,r,0,false)
                 var peak = 0
                 var safe = r-l <= thickness && abs(edge(side,l)-edge(side,r)) <= (r-l)*.48

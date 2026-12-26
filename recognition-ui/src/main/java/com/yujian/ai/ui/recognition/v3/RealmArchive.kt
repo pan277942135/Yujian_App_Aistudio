@@ -70,6 +70,63 @@ class RealmArchive(private val root:File) {
         } finally { if(tmp.exists()) tmp.delete() }
     }
 
+    // Optional sidecar bound to the digest of the complete verified R14 record. It is
+    // never required to read the original and cannot be transplanted across owners.
+    private fun attachment(file:File)=File(root,file.name+".wet")
+    private fun binding(file:File):ByteArray = file.inputStream().use {
+        ByteArray(32).also { bytes -> DataInputStream(it).readFully(bytes) }
+    }
+
+    private fun saveLayer(file:File, variant:Int, png:ByteArray) {
+        require(png.size in 1..MAX_LAYER)
+        val tmp=File.createTempFile("wet-",".part",root)
+        try {
+            DataOutputStream(tmp.outputStream().buffered()).use {
+                it.writeInt(variant)
+                it.write(binding(file))
+                it.write(digest(png))
+                it.write(png)
+            }
+            check(tmp.renameTo(attachment(file)))
+        } finally { tmp.delete() }
+    }
+
+    private fun loadLayer(file:File):Pair<Int,ByteArray>? {
+        val layer=attachment(file)
+        if (!layer.isFile || layer.length() !in 69L..MAX_LAYER+68L) return null
+        return DataInputStream(layer.inputStream().buffered()).use {
+            val variant=it.readInt()
+            val key=ByteArray(32)
+            val sha=ByteArray(32)
+            it.readFully(key)
+            it.readFully(sha)
+            val png=ByteArray(layer.length().toInt()-68)
+            it.readFully(png)
+            if (key.contentEquals(binding(file)) && sha.contentEquals(digest(png))) variant to png else null
+        }
+    }
+
+    internal fun attach(owner:String, client:String, spec:RealmSpec, variant:Int, png:ByteArray) =
+        synchronized(lock) {
+            val file=path(owner,client,true)
+            val entry=read(file) ?: return@synchronized
+            if (entry.spec==spec && entry.owner==owner && entry.client==client) saveLayer(file,variant,png)
+        }
+
+    internal fun layer(entry:Entry,variant:Int):ByteArray? = synchronized(lock) {
+        val file=path(entry.owner,entry.id,false)
+        val pair=loadLayer(file) ?: return@synchronized null
+        if (pair.first==variant && read(file)?.spec==entry.spec) pair.second else null
+    }
+
+    private fun promoteLayer(staged:File,target:File) {
+        if (!com.yujian.ai.recognition.ui.BuildConfig.R22) return
+        runCatching {
+            loadLayer(staged)?.let { (variant,png) -> saveLayer(target,variant,png) }
+            attachment(staged).delete()
+        }
+    }
+
     private fun read(file:File):Entry? {
         if(!file.isFile) return null
         require(file.length() in 33L..MAX+262144L)
@@ -124,6 +181,7 @@ class RealmArchive(private val root:File) {
         write(file,data.copy(id=record,imageVersion=version))
         val result=checkNotNull(read(file))
         require(result.spec==data.spec && result.id==record && result.imageVersion==version)
+        promoteLayer(staged,file)
         staged.delete()
         result
     }
@@ -137,16 +195,22 @@ class RealmArchive(private val root:File) {
             if(existing==null) write(target,saved.copy(owner=to,id=newId,imageVersion=newVersion,client=newClient))
             val verified=checkNotNull(resolve(to,newId,newClient,newVersion))
             check(verified.spec==saved.spec && verified.png.contentEquals(saved.png))
+            promoteLayer(path(from,oldId,false),target)
             remove(from,oldId,client)
         }
 
     fun remove(owner:String,id:String,client:String?) = synchronized(lock) {
+        attachment(path(owner,id,false)).delete()
         path(owner,id,false).delete()
-        if (!client.isNullOrBlank()) path(owner,client,true).delete()
+        if (!client.isNullOrBlank()) discard(owner,client)
     }
-    fun discard(owner:String,client:String) = synchronized(lock) { path(owner,client,true).delete() }
+    fun discard(owner:String,client:String) = synchronized(lock) {
+        attachment(path(owner,client,true)).delete()
+        path(owner,client,true).delete()
+    }
     companion object {
         private val lock=Any()
+        private const val MAX_LAYER=2*1024*1024
         private const val MAX=32*1024*1024
     }
 }
