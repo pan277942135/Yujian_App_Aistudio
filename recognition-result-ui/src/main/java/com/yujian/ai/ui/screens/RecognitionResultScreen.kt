@@ -1064,6 +1064,7 @@ fun RecognitionResultScreen(
                 if (showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
                         bitmap = heroImageBitmap,
+                        realm = owned?.master?.takeIf { face.turn.value == 1f },
                         contentDescription = "$selectedName 原照",
                         onDismiss = { showOriginalViewer = false },
                     )

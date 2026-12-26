@@ -39,6 +39,14 @@ class JointRealmTest {
         assertEquals(0,BodyRepair.contaminatedDepth({ if(it == 0) skin else scale },4))
     }
 
+    @Test fun exposureChangeAloneDoesNotCreateAnOccluder() {
+        val ramp = IntArray(15) { n -> (n * 5 + 50) * 0x010101 }
+        assertEquals(0, BodyRepair.contaminatedDepth({ ramp[it+4] }, 6))
+        val outer = 0xffcc977d.toInt()
+        val inner = 0xffb19551.toInt()
+        assertEquals(4, BodyRepair.contaminatedDepth({ if (it < 4) outer else inner },6))
+    }
+
     @Test fun tappedPointDoesNotDriftDuringZoom() {
         val point = Offset(80f,90f)
         val size = IntSize(200,300)

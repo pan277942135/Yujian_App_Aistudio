@@ -356,6 +356,8 @@ fun FishRecordHeroCard(
                             onClick = {
                                 if (!showBside && !heroFlipRunning && onOpenOriginal != null) {
                                     onOpenOriginal()
+                                } else if (showBside && PageMatte.enabled && master != null && !heroFlipRunning && onOpenOriginal != null) {
+                                    onOpenOriginal()
                                 } else if (showBside && canFlip) {
                                     onFlip()
                                 }

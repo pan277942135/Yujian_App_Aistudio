@@ -35,6 +35,9 @@ object FishRealmRuntime {
         val lockedAtMs: Long,
         val forced: Boolean,
         val back: FishRealmAssetResult.Ready? = null,
+        val material: String = "A",
+        val route: String = "center",
+        val duration: Int = 6200,
     ) {
         val binding: FishRealmBinding
             get() = FishRealmBinding(
@@ -148,7 +151,9 @@ object FishRealmRuntime {
             Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=CATALOG_UNAVAILABLE attempt=$attemptId")
             return@withLock null
         }
-        val request = forcedSceneId(context)
+        val option = forcedSceneId(context)
+        val options = option.orEmpty().split(':')
+        val request = if (RealmPairs.active) option?.substringBefore(':') else option
         val paired = RealmPairs.active && request !in setOf("shallows", "deep")
         val pool = if (paired) RealmPairs.scenes.map { it.first } else catalog.scenes
         val forcedId = if (paired) (request ?: "r262_valley").takeUnless { it == "auto" } else request
@@ -207,6 +212,9 @@ object FishRealmRuntime {
             crop = if (paired) RealmPairs.crop(resolved.scene, resolved.sourceWidth, resolved.sourceHeight,
                 referenceWidth.toFloat(), referenceHeight.toFloat()) else drained,
             back = back,
+            route = options.getOrNull(2)?.takeIf { paired && it in setOf("left","center","right") } ?: "center",
+            duration = options.getOrNull(3)?.toIntOrNull()?.takeIf { paired && it in setOf(6200,7000,7800,8600) } ?: 6200,
+            material = if (paired) options.getOrNull(1)?.takeIf { it == "B" || it == "C" } ?: "A" else "A",
             sourceWidth = resolved.sourceWidth,
             sourceHeight = resolved.sourceHeight,
             poolVersion = if (paired) 2 else catalog.poolVersion,

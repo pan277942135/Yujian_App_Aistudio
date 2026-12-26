@@ -1,6 +1,8 @@
 package com.yujian.ai.ui.recognition.v3
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,6 +86,7 @@ fun FullScreenOriginalPhotoViewer(
     onDismiss: () -> Unit,
     contentDescription: String = "原照全屏查看",
     bitmap: ImageBitmap? = null,
+    realm: RealmMaster? = null,
     customContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Dialog(
@@ -96,6 +99,7 @@ fun FullScreenOriginalPhotoViewer(
         BackHandler(enabled = true, onBack = onDismiss)
         var scale by remember { mutableFloatStateOf(OriginalPhotoViewerMath.MIN_SCALE) }
         var offset by remember { mutableStateOf(Offset.Zero) }
+        var controls by remember { mutableStateOf(true) }
         var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
         Box(
@@ -105,6 +109,7 @@ fun FullScreenOriginalPhotoViewer(
                 .onSizeChanged { viewportSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
+                        onTap = { if (PageMatte.enabled) controls = !controls },
                         onDoubleTap = { point ->
                             val next = OriginalPhotoViewerMath.nextDoubleTapScale(scale)
                             val previous = scale
@@ -143,7 +148,11 @@ fun FullScreenOriginalPhotoViewer(
                     translationX = offset.x
                     translationY = offset.y
                 }
-            if (customContent != null) {
+            if (realm != null && PageMatte.enabled) {
+                Canvas(mediaModifier.testTag("fullscreen_realm")) {
+                    realm.card(drawContext.canvas.nativeCanvas, size.width, size.height, 0f)
+                }
+            } else if (customContent != null) {
                 customContent(mediaModifier)
             } else if (bitmap != null) {
                 Image(
@@ -154,7 +163,7 @@ fun FullScreenOriginalPhotoViewer(
                 )
             }
 
-            IconButton(
+            if (controls) IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -162,7 +171,7 @@ fun FullScreenOriginalPhotoViewer(
                     .padding(12.dp)
                     .background(Color(0x8A06212A), CircleShape)
                     .border(1.dp, Color.White.copy(alpha = 0.36f), CircleShape)
-                    .semantics { this.contentDescription = "关闭原照查看" }
+                    .semantics { this.contentDescription = "关闭全屏查看" }
                     .testTag("fullscreen_original_photo_close"),
             ) {
                 Icon(
@@ -173,7 +182,7 @@ fun FullScreenOriginalPhotoViewer(
                 )
             }
 
-            Text(
+            if (controls) Text(
                 text = "双指缩放 · 双击放大",
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 12.sp,

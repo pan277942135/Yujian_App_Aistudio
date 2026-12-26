@@ -155,9 +155,17 @@ data class FishScanFrame(
 }
 
 class FishScanRevealController(
-    val timeline: FishScanTimeline = FishScanTimeline(),
+    timeline: FishScanTimeline = FishScanTimeline(),
     val renderTimeScale: Float = 1f,
 ) {
+    var timeline = timeline
+        private set
+
+    internal fun lockComparisonClock(duration: Int) {
+        require(sAtMs < 0 && duration in setOf(6200,7000,7800,8600))
+        timeline = timeline.copy(inkHoldMs = 960L + duration - 6200)
+    }
+
     private fun render(ms: Long): Long =
         if (renderTimeScale == 1f || ms <= 0L) ms else (ms * renderTimeScale).toLong()
 

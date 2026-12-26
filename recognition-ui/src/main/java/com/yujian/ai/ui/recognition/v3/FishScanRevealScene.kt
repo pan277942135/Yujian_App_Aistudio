@@ -544,6 +544,36 @@ fun FishScanRevealScene(
                     "centroid=${stage.map(prepared.centroid)} scale=$safePeak edge=${limit.edge}")
                 sceneLocked = realm
                 wave = candidate
+                if (com.yujian.ai.recognition.ui.BuildConfig.R22 &&
+                    integrity.status == com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL &&
+                    result.detectorRun.detections.count { it.confidence >= .5f } == 1) {
+                    wave?.master?.let { master ->
+                        val begin = SystemClock.elapsedRealtimeNanos()
+                        launch(Dispatchers.Default) {
+                            val request = coroutineContext[Job]
+                            master.enhance(selected.bitmap, begin) {
+                                request?.isActive != true ||
+                                    !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                                    SystemClock.elapsedRealtimeNanos() - begin >= 1_200_000_000L
+                            }
+                        }
+                    }
+                } else if (com.yujian.ai.recognition.ui.BuildConfig.R22_OBSERVE) {
+                    val cut = prepared.fishCutout.asAndroidBitmap()
+                    launch(Dispatchers.Default) {
+                        val begin = SystemClock.elapsedRealtimeNanos()
+                        runCatching {
+                            val w = cut.width
+                            val h = cut.height
+                            require(w.toLong() * h <= 800000)
+                            val pixels = IntArray(w*h)
+                            cut.getPixels(pixels,0,w,0,0,w,h)
+                            val profile = BodyProfile(w,h,pixels)
+                            val gaps = profile.gaps()
+                            Log.i("FishV9","OBSERVE area=${profile.area} thickness=${profile.thickness} gaps=$gaps ns=${SystemClock.elapsedRealtimeNanos()-begin}")
+                        }.onFailure { Log.w("FishV9","observe skipped") }
+                    }
+                }
                 resolvedProtectedSubject = withContext(Dispatchers.Default) {
                     val masterSpec = candidate?.master?.spec
                     if (masterSpec != null) {
@@ -584,35 +614,9 @@ fun FishScanRevealScene(
             waiting = false
             waitJob.cancel()
             val start = SystemClock.uptimeMillis()
-            if (com.yujian.ai.recognition.ui.BuildConfig.R22 &&
-                integrity.status == com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL &&
-                result.detectorRun.detections.count { it.confidence >= .5f } == 1) {
-                wave?.master?.let { master ->
-                    val begin = SystemClock.elapsedRealtimeNanos()
-                    launch(Dispatchers.Default) {
-                        val request = coroutineContext[Job]
-                        master.enhance(selected.bitmap, begin) {
-                            request?.isActive != true ||
-                                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                                SystemClock.uptimeMillis() - start >= 2150L
-                        }
-                    }
-                }
-            } else if (com.yujian.ai.recognition.ui.BuildConfig.R22_OBSERVE) {
-                val cut = prepared.fishCutout.asAndroidBitmap()
-                launch(Dispatchers.Default) {
-                    val begin = SystemClock.elapsedRealtimeNanos()
-                    runCatching {
-                        val w = cut.width
-                        val h = cut.height
-                        require(w.toLong() * h <= 800000)
-                        val pixels = IntArray(w*h)
-                        cut.getPixels(pixels,0,w,0,0,w,h)
-                        val profile = BodyProfile(w,h,pixels)
-                        val gaps = profile.gaps()
-                        Log.i("FishV9","OBSERVE area=${profile.area} thickness=${profile.thickness} gaps=$gaps ns=${SystemClock.elapsedRealtimeNanos()-begin}")
-                    }.onFailure { Log.w("FishV9","observe skipped") }
-                }
+            if (PageMatte.enabled && realm.back != null) {
+                controller.lockComparisonClock(realm.duration)
+                wave?.master?.lockPresentation(realm.duration)
             }
             timeline.mark("showStart", start)
             timeline.reportTiming("reveal")

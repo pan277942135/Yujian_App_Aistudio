@@ -274,7 +274,7 @@ internal fun FishScanRevealOverlay(
                 val alpha = RealmSpec.worldAlpha(hMs)
                 val canvas = drawContext.canvas.nativeCanvas
                 master.backdrop(canvas,master.world(w),w,h,alpha)
-                master.shadow(canvas,plan,1f-R13.ease(85f,330f,hMs))
+                master.revealShadow(canvas,plan,sEl,hMs)
             } else if (realmAlpha > 0.005f) {
                 if (plate != null) {
                     val srcOff = sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
@@ -339,7 +339,7 @@ internal fun FishScanRevealOverlay(
         val cutout = assets?.fishCutout
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
             if (hMs < 315f) clipPath(stagePath) {
-                master.subject(drawContext.canvas.nativeCanvas,plan,RealmSpec.wet(sEl))
+                master.revealSubject(drawContext.canvas.nativeCanvas,plan,sEl,hMs)
                 if (com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
             }

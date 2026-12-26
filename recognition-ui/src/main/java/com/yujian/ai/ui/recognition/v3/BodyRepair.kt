@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 3
+    const val VERSION = 4
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
                       val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0)
@@ -110,6 +110,19 @@ internal object BodyRepair {
         val outer = edge(-1)
         val inner = edge(limit + 2)
         val deeper = edge(limit + 4)
+        // Highlights can invert luminance across a finger. Require a continuous
+        // opponent-channel step at two exterior and two stable interior depths.
+        fun opponent(c: Int) = (c shr 16 and 255) + (c and 255) - 2*(c shr 8 and 255)
+        val baseline = (opponent(inner) + opponent(deeper))/2
+        val sign = (opponent(outer) - baseline).sign
+        fun response(k: Int) = sign*(opponent(edge(k))-baseline)
+        if (limit >= 4 && abs(opponent(inner)-opponent(deeper)) <= 16 &&
+            min(response(-1),response(-4)) >= 22 && distance(inner,outer) > 50) {
+            var count = 0
+            while (count <= limit && response(count) > 15) count++
+            if (count in 1..limit && abs(response(count)) < 14 && abs(response(count+1)) < 14)
+                return count
+        }
         if (distance(inner, deeper) > 50 || distance(inner, outer) < 85) return 0
         var n = 0
         while (n < limit && distance(edge(n), outer) < 48 && distance(edge(n), inner) > 65) n++
@@ -231,8 +244,8 @@ internal object BodyRepair {
             val strip = IntArray(span)
             if (region.crossing >= 60) for (x in g.left+1 until g.right) {
                 val start = p.edge(s,x)
-                val limit = (p.thickness / 48).coerceIn(1,4)
-                if ((p.target(g,x)-start)*s < 3 || (start - s*(limit+4)) !in 0 until p.cross) continue
+                val limit = (p.thickness / 30).coerceIn(1,6)
+                if ((p.target(g,x)-start)*s < 4 || (start - s*(limit+4)) !in 0 until p.cross) continue
                 strip[x-g.left] = contaminatedDepth({ k -> photo[p.index(x,start-s*k)] },limit)
             }
             fun visit(write: Boolean): Boolean {
@@ -248,7 +261,7 @@ internal object BodyRepair {
                             val dst = p.index(x,start+j*s)
                             // Transfer local detail, not the donor's low frequency shading.
                             val normal = if (p.vertical) s else s*p.width
-                            val inset = max(3,p.thickness/24)
+                            val inset = maxOf(3,p.thickness/24,strip[x-g.left]+2)
                             val near = photo[p.index(x,start-s*inset)]
                             val base = mix(near,photo[p.index(x,start-s*(inset+2))],.5f)
                             val smooth = mix(mix(photo[donor-normal],photo[donor+normal],.5f),
@@ -265,7 +278,7 @@ internal object BodyRepair {
                                 val seam = p.index(x,start)
                                 val t = x - g.left
                                 val n = if (t+1 < span && strip[t-1] > 0 && strip[t+1] > 0) strip[t] else 0
-                                if (n > 0 && withinBudget(p.area, unknown+cleaned+n, filled+pixels+cleaned+n)) {
+                                if (n > 0 && withinBudget(p.area+restored-removed, unknown+cleaned+n, filled+pixels+cleaned+n)) {
                                     for (k in 0 until n) display[p.index(x,start-s*k)] =
                                         mix(photo[p.index(x,start-s*n)], sampled, (n-k)*.5f/n)
                                     cleaned += n

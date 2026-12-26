@@ -38,7 +38,12 @@ class RealmArchive(private val root:File) {
         val s=entry.spec
         val buffer=ByteArrayOutputStream()
         DataOutputStream(buffer).use { o ->
-            o.writeUTF(RealmSpec.VERSION)
+            val paired = s.cardHash.isNotEmpty()
+            o.writeUTF(if (paired) RealmSpec.VERSION + "/pair1" else RealmSpec.VERSION)
+            if (paired) {
+                o.writeUTF(s.material)
+                o.writeUTF(s.cardHash)
+            }
             for(text in listOf(entry.owner,entry.id,entry.client,entry.imageVersion,s.owner.session,s.owner.attempt,
                     s.owner.image,s.owner.sha,s.maskSha,s.scene,s.sceneSha)) o.writeUTF(text)
             o.writeLong(s.owner.version)
@@ -135,7 +140,12 @@ class RealmArchive(private val root:File) {
             val expected=ByteArray(32)
             DataInputStream(input).readFully(expected)
             val d=DataInputStream(java.security.DigestInputStream(input,digest))
-            require(d.readUTF()==RealmSpec.VERSION)
+            val format = d.readUTF()
+            val paired = format == RealmSpec.VERSION + "/pair1"
+            require(paired || format == RealmSpec.VERSION)
+            val material = if (paired) d.readUTF() else "A"
+            val cardHash = if (paired) d.readUTF() else ""
+            if (paired) require(cardHash.isNotEmpty())
             val owner=d.readUTF();val id=d.readUTF();val client=d.readUTF();val image=d.readUTF()
             val session=d.readUTF();val attempt=d.readUTF();val key=d.readUTF();val sha=d.readUTF()
             val mask=d.readUTF();val scene=d.readUTF();val version=d.readUTF()
@@ -145,7 +155,7 @@ class RealmArchive(private val root:File) {
             val w=d.readFloat();val h=d.readFloat()
             val uw=d.readInt();val uh=d.readInt()
             val spec=RealmSpec(identity,mask,scene,revision,version,w,h,rect(),rect(),uw,uh,rect(),rect(),
-                Offset(d.readFloat(),d.readFloat()),d.readInt())
+                Offset(d.readFloat(),d.readFloat()),d.readInt(),material,cardHash)
             val size=d.readInt()
             require(size in 1..MAX && size<file.length())
             val png=ByteArray(size)

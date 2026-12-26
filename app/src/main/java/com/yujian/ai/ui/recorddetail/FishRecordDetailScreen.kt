@@ -739,7 +739,7 @@ fun FishRecordDetailScreen(
                                         viewportHeightPx = detailRootRect?.height ?: rootH,
                                         exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
                                         onOpenOriginal = {
-                                            if (!showingBside && !flipMoving && !activeTransition) {
+                                            if ((!showingBside || (com.yujian.ai.ui.recognition.v3.PageMatte.enabled && master != null)) && !flipMoving && !activeTransition) {
                                                 showOriginalViewer = true
                                             }
                                         },
@@ -796,6 +796,7 @@ fun FishRecordDetailScreen(
                         onDismiss = { showOriginalViewer = false },
                         contentDescription = "${FishRecordDetailPresentation.heroMetadata(record).speciesName} 原照",
                         bitmap = fallbackBitmap?.asImageBitmap(),
+                        realm = master.takeIf { showingBside },
                         customContent = if (hasArchivedOriginal) {
                             { mediaModifier ->
                                 com.yujian.ai.ui.components.RemoteImage(

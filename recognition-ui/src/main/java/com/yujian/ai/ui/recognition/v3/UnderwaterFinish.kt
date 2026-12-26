@@ -6,17 +6,17 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import kotlin.math.*
 
 /** A single immutable wet endpoint. The scan, the photo and the stored R14 cutout stay raw. */
-internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?) {
+internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean) {
     companion object {
         val variant: Int get() = BodyRepair.VERSION*4 +
             (if (BuildConfig.R22_TEXTURE) 2 else 0) + (if (BuildConfig.R22_RIM) 1 else 0)
 
-        fun from(image: Bitmap, spec: RealmSpec, light: Bitmap? = null): UnderwaterFinish {
+        fun from(image: Bitmap, spec: RealmSpec, light: Bitmap? = null, complete: Boolean = true): UnderwaterFinish {
             require(image.width == spec.cut.width.toInt() && image.height == spec.cut.height.toInt())
             val blur = Paint().apply {
                 maskFilter = BlurMaskFilter(11*spec.unit/spec.rawScale, BlurMaskFilter.Blur.NORMAL)
             }
-            return UnderwaterFinish(image, image.extractAlpha(blur,IntArray(2)), light)
+            return UnderwaterFinish(image, image.extractAlpha(blur,IntArray(2)), light, complete)
         }
 
         fun build(raw: Bitmap, wet: Bitmap, photo: Bitmap, background: Bitmap,
@@ -68,7 +68,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 // through the same environment sampler exactly once.
                 if (y!=old) {
                     // Include decontaminated samples just inside the former seam.
-                    val innerEdge = if (changes.cleaned > 0) (old-side*4).coerceIn(0,profile.cross-1) else old
+                    val innerEdge = if (changes.cleaned > 0) (old-side*6).coerceIn(0,profile.cross-1) else old
                     for (k in minOf(y,old,innerEdge)..maxOf(y,old,innerEdge)) {
                         val i=profile.index(x,k)
                         if (pixels[i] ushr 24==0) { out[i]=0; continue }
@@ -121,7 +121,11 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val glint=highlights?.let { Bitmap.createBitmap(it,w,h,Bitmap.Config.ARGB_8888) }
             image.prepareToDraw()
             glint?.prepareToDraw()
-            return from(image,spec,glint)
+            val complete = changes.regions.none {
+                it.action == BodyRepair.Action.UNCERTAIN || it.action == BodyRepair.Action.PROTECT ||
+                    (it.action == BodyRepair.Action.OCCLUSION && it.donorShift == 0)
+            }
+            return from(image,spec,glint,complete)
         }
     }
 }
