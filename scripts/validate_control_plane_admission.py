@@ -161,9 +161,42 @@ def _trusted_path_differences(root: Path, candidate_sha: str,
     return changed
 
 
+FISH_TASK = "YUJIAN_FISH_RECOGNITION_FLOW"
+FISH_BRANCH = "codex/fish-recognition-flow"
+
+
+def fish_development_base(root, authorization, main, candidate, integration):
+    """Only a reviewed development exception. Never accept a stale integration."""
+    rules = authorization["admission"]
+    if rules.get("development_policy") != "fish_flow_v1":
+        return None, "FISH_FLOW_POLICY_MISSING"
+    base = git_value(root, "merge-base", "--all", main, candidate)
+    if not base or not SHA40.fullmatch(base):
+        return None, "FISH_FLOW_BASE_NOT_UNIQUE"
+    if integration and base != main:
+        return None, "MAIN_ADVANCED_CANDIDATE_REQUIRES_SYNC"
+
+    def paths(tip):
+        data = subprocess.check_output(
+            ["git", "diff", "--no-renames", "--name-only", "-z", base, tip, "--"], cwd=root)
+        return {os.fsdecode(path) for path in data.split(b"\0") if path}
+
+    own = paths(candidate)
+    prefixes = tuple(rules.get("allowed_source_prefixes", []))
+    files = set(rules.get("allowed_source_files", []))
+    outside = sorted(p for p in own if p not in files and not p.startswith(prefixes))
+    if outside:
+        return None, "FISH_FLOW_OUT_OF_SCOPE: " + repr(outside[:10])
+    if base != main:
+        collision = sorted(own & paths(main))
+        if collision:
+            return None, "FISH_FLOW_SHARED_FILE_REQUIRES_SYNC: " + repr(collision[:10])
+    return base, None
+
+
 def validate_task_branch(root: Path, task_id: str | None,
                          claimed_base_main_sha: str | None = None,
-                         requested_head_sha: str | None = None) -> tuple[bool, str]:
+                         requested_head_sha: str | None = None, integration: bool = False) -> tuple[bool, str]:
     """Validate one registered branch against current Main and its trusted tools."""
     branch = branch_name()
     main_fetch = subprocess.run(
@@ -239,6 +272,13 @@ def validate_task_branch(root: Path, task_id: str | None,
     ):
         return False, "TRUSTED_CONTROL_PLANE_PATHS_INVALID"
     changed_paths = _trusted_path_differences(root, candidate_sha or "", main_sha or "", trusted_paths) if candidate_sha and main_sha else list(trusted_paths)
+    source_base = main_sha
+    if task_id == FISH_TASK and branch == FISH_BRANCH and candidate_sha and main_sha:
+        source_base, refusal = fish_development_base(
+            root, authorization, main_sha, candidate_sha, integration or event == "pull_request",
+        )
+        if refusal:
+            return False, refusal
     errors = task_branch_policy_errors(
         authorization=authorization,
         task_id=task_id,
@@ -249,7 +289,7 @@ def validate_task_branch(root: Path, task_id: str | None,
         current_main_sha=main_sha,
         source_on_main=bool(main_sha and source_sha and is_ancestor(root, source_sha, main_sha)),
         source_on_candidate=bool(candidate_sha and source_sha and is_ancestor(root, source_sha, candidate_sha)),
-        main_on_candidate=bool(main_sha and candidate_sha and is_ancestor(root, main_sha, candidate_sha)),
+        main_on_candidate=bool(source_base and candidate_sha and is_ancestor(root, source_base, candidate_sha)),
         clean_worktree=clean,
         changed_trusted_paths=changed_paths,
         remote_branch_on_candidate=remote_branch_on_candidate,
@@ -269,6 +309,7 @@ def validate_task_branch(root: Path, task_id: str | None,
         return False, "AUTHORIZED_TASK_CONTRACT_SHA256_MISMATCH"
     return True, (
         f"task_id={task_id}\nbranch={branch}\nauthorized_source_main_sha={source_sha}\n"
+        f"source_base={source_base}\n"
         f"base_main_sha={main_sha}\n"
         f"origin_main_sha={main_sha}\nexact_head={candidate_sha}\nTASK_BRANCH_ADMISSION=PASS"
     )
@@ -278,6 +319,7 @@ def main():
     global ROOT, REGISTRY_PATH
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fetch-main", action="store_true")
+    ap.add_argument("--integration", action="store_true", help="Require current Main in the exact task head")
     ap.add_argument("--task-id", default=None)
     ap.add_argument("--base-main-sha", default=None)
     ap.add_argument("--head-sha", default=None)
@@ -324,6 +366,7 @@ def main():
             ROOT, task_id,
             claimed_base_main_sha=args.base_main_sha or os.environ.get("YUJIAN_BASE_MAIN_SHA"),
             requested_head_sha=args.head_sha,
+            integration=args.integration,
         )
         ok &= branch_ok
     print("\n=== AUTHORIZED_TASK_BRANCH ===")

@@ -107,6 +107,11 @@ domain_catalog:
     authority_family: harness/PHASE_TASK_STATE_MACHINE.yaml + Main-owned PROJECT_MASTER_STATE.yaml
     role: EXECUTION
 shared_contracts:
+  FISH-RECOGNITION-FLOW:
+    domain: EXECUTION
+    status: ACTIVE_CLOSURE
+    refs:
+    - harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md
   YUJIAN-V24-R8:
     domain: EXECUTION
     status: ACTIVE_CLOSURE
@@ -2560,6 +2565,11 @@ page_contract_sets:
       visual_accessibility: design/system_v3/10_Page_Visual_Acceptance_Contracts/Recognition_Result/Recognition_Result_Accessibility_Contract_V1.md
     authority_rule: Only the named source owns the declared contract dimension; absence is not inherited silently.
 gate_contracts:
+  G-FISH-RECOGNITION-FLOW:
+    purpose: Per-stage exact candidate, independent emulator, device, blind and performance evidence. Integrate only on fresh Main.
+    contract_refs: [FISH-RECOGNITION-FLOW, FC-home_normal_v1, FC-recognition_flow_v1_2, FC-recognition_result_v1, FC-fish_record_detail_v2, MODEL-RECOGNITION, STATE-EVIDENCE-PROVENANCE]
+    acceptance_domains: [source_lock, admission, exact_head_ci, debug_apk, motion_and_persistence_tests, device_pending_ledger]
+    exact_sha_required: true
   G-YUJIAN-V24-R8:
     purpose: Verify R8, P0 and R13 using the Codex self-test ledger. Separate host, emulator and physical evidence. Report R14–R16 candidates independently.
     contract_refs: [YUJIAN-V24-R8, FC-home_normal_v1, FC-recognition_flow_v1_2, FC-recognition_result_v1, FC-fish_record_detail_v2, MODEL-RECOGNITION, STATE-EVIDENCE-PROVENANCE]
@@ -3710,6 +3720,10 @@ gate_contracts:
     - user_device_acceptance
     exact_sha_required: true
 task_contract_bindings:
+  YUJIAN_FISH_RECOGNITION_FLOW:
+    phase: P6
+    gate_id: G-FISH-RECOGNITION-FLOW
+    contract_refs: [FISH-RECOGNITION-FLOW, FC-home_normal_v1, FC-recognition_flow_v1_2, FC-recognition_result_v1, FC-fish_record_detail_v2, MODEL-RECOGNITION, STATE-EVIDENCE-PROVENANCE, G-FISH-RECOGNITION-FLOW]
   YUJIAN_V24_R8:
     phase: P6
     gate_id: G-YUJIAN-V24-R8
@@ -4565,8 +4579,8 @@ inventory:
   journey_count: 20
   child_surface_count: 81
   route_count: 22
-  task_count: 96
-  gate_count: 52
+  task_count: 97
+  gate_count: 53
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2
   last_synced_feature_matrix_sha: c192f92315a2b9a0458ff5790227d1168d742023
   last_synced_phase_task_state_machine_sha: 4854fb877c5124bb62f945db3edbd555522643cc

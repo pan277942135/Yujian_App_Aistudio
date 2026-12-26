@@ -29,7 +29,7 @@ Before Work executes:
 4. Require static Control Plane, Project Master State, Work state, and source/checkpoint provenance validation to pass.
 5. Commit the scoped change to Main, then update state and evidence in a separate Main checkpoint when necessary.
 
-Any non-canonical branch without an exact current authorization record is read-only. An authorized task branch must bind its authorized source Main SHA, the exact current `origin/main` as `base_main_sha`, task ID, exact branch, and exact HEAD; it must contain the latest `origin/main` before admission, have a clean worktree, and preserve the trusted control-plane files. No other task, implementation, or Main-owned state update is made there.
+Any non-canonical branch without an exact current authorization record is read-only. An authorized task branch must bind its authorized source Main SHA, the exact current `origin/main` as `base_main_sha`, task ID, exact branch, and exact HEAD; it must contain the latest `origin/main` before admission except for the scoped fish-flow daily check below, have a clean worktree, and preserve the trusted control-plane files. No other task, implementation, or Main-owned state update is made there.
 
 ## Main-owned dynamic state
 - `PROJECT_MASTER_STATE.yaml`
@@ -74,3 +74,11 @@ A Mainline Work status change updates the Main-owned state and checkpoint. A tas
 - `N009` remains the final human release-authorization gate; it does not govern the authorized Mainline snapshot.
 - Keep force-push, rebase and history rewrite prohibited. Exact-SHA evidence, scope boundaries and frozen-contract protections remain mandatory.
 - If a local worktree is unavailable, use a clean remote checkout or GitHub Actions/remote execution path. The absence of a checkout is not a gate result; only the validator result on an actual repository SHA is.
+
+## Fish recognition development
+AI Studio and DB maintain UI/UX on main. Only Codex task `YUJIAN_FISH_RECOGNITION_FLOW` on
+`codex/fish-recognition-flow` may continue scoped work with a non-overlapping main advance.
+Read `harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md`. The latest main owns authorization.
+Daily work must match its trusted files and keep checkpoint files untouched relative to the common base.
+Use --integration for promotion. PRs require latest main ancestry. Never auto-merge.
+Keep source and state-only checkpoint commits separate on main, and verify the resulting head.

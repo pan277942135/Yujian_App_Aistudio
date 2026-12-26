@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "task_id": "YUJIAN_FISH_RECOGNITION_FLOW",
+  "repository": "pan277942135/Yujian_App_Aistudio",
+  "branch": "codex/fish-recognition-flow",
+  "source_main_sha": "6f90f11e21645ff79133f7bb90c8bbdea842e08e",
+  "contract": {
+    "path": "harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md",
+    "sha256": "e0501510b6a6952559be92bead57796a3f5f27e799de02fbb4363c96f030a4a8",
+    "bytes": 2946
+  },
+  "authorization": {
+    "branch_product_development": true,
+    "tests_and_ci": true,
+    "commit_and_push_to_authorized_branch": true,
+    "force_push": false,
+    "automatic_merge_to_main": false,
+    "manual_review_before_product_merge": true
+  },
+  "admission": {
+    "task_id_exact": true,
+    "branch_exact": true,
+    "source_main_must_be_ancestor_of_candidate": true,
+    "base_main_sha_claim_must_equal_current_origin_main": true,
+    "current_origin_main_must_be_ancestor_of_candidate_at_integration": true,
+    "clean_worktree_required": true,
+    "trusted_control_plane_paths_must_match_origin_main": [
+      "AGENTS.md",
+      "CONTROL_PLANE_REGISTRY.yaml",
+      "CONTROL_PLANE_CHANGE_SYNC.md",
+      ".github/workflows/control-plane-admission.yml",
+      ".github/workflows/android.yml",
+      "scripts/validate_control_plane_admission.py",
+      "scripts/validate_control_plane_registry.py",
+      "scripts/validate_control_plane_sync.py",
+      "scripts/validate_work_execution_state.py",
+      "tests/test_fish_flow_admission.py",
+      "harness/task_authorizations/YUJIAN_FISH_RECOGNITION_FLOW.json",
+      "harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md"
+    ],
+    "development_policy": "fish_flow_v1",
+    "allowed_source_prefixes": [
+      "recognition-ui/src/",
+      "recognition-domain/src/",
+      "recognition-runtime/src/",
+      "recognition-result-components/src/",
+      "recognition-result-ui/src/",
+      "magictouch-runtime/src/",
+      "waterlight-renderer/src/",
+      "app/src/main/assets/fish_realm/",
+      "app/src/main/java/com/yujian/ai/ui/recognition/",
+      "app/src/main/java/com/yujian/ai/visualdiagnostics/",
+      "application-core/src/main/java/com/yujian/ai/catches/",
+      "app/src/androidTest/",
+      "app/src/test/",
+      "application-core/src/test/",
+      "application-core/src/androidTest/"
+    ],
+    "allowed_source_files": [
+      "app/src/main/java/com/yujian/ai/YujianApp.kt",
+      "app/src/main/java/com/yujian/ai/media/RecognitionImageStore.kt",
+      "app/src/main/java/com/yujian/ai/ui/screens/IdentifyScreen.kt",
+      "app/src/main/java/com/yujian/ai/ui/screens/CameraBindingSlot.kt",
+      "app/src/main/java/com/yujian/ai/ui/screens/RecognitionDiscardPolicy.kt",
+      "app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordHeroCard.kt",
+      "app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt",
+      "app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordHeroMediaPolicy.kt",
+      "app/src/main/java/com/yujian/ai/ui/home/CatchCompositionMapping.kt",
+      "app/src/main/java/com/yujian/ai/ui/home/aquaglass/CatchDetailTransition.kt",
+      "app/build.gradle.kts",
+      "recognition-ui/build.gradle.kts",
+      "recognition-result-components/build.gradle.kts",
+      "recognition-result-ui/build.gradle.kts",
+      "recognition-runtime/build.gradle.kts",
+      "recognition-domain/build.gradle.kts",
+      "application-core/build.gradle.kts"
+    ]
+  }
+}

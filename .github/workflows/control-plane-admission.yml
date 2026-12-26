@@ -6,7 +6,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     branches: [main]
   push:
-    branches: [main, ui/kf00-fix3-aqua-v6, codex/yujian-orb-v21-final, integration/db-v32-no-orb-main-closure]
+    branches: [main, codex/fish-recognition-flow, ui/kf00-fix3-aqua-v6, codex/yujian-orb-v21-final, integration/db-v32-no-orb-main-closure]
   workflow_dispatch:
     inputs:
       task_id:
@@ -15,6 +15,7 @@ on:
         type: choice
         options:
           - YUJIAN_DB_V32_NO_ORB_SLIM
+          - YUJIAN_FISH_RECOGNITION_FLOW
           - YUJIAN_KF00_V6
           - YUJIAN_ORB_V21
   merge_group:
@@ -54,7 +55,13 @@ jobs:
         shell: bash
         run: |
           candidate_branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          if [[ "$candidate_branch" == "codex/yujian-orb-v21-final" ]]; then
+          if [[ "$candidate_branch" == "codex/fish-recognition-flow" ]]; then
+            if [[ -n "$YUJIAN_REQUESTED_TASK_ID" && "$YUJIAN_REQUESTED_TASK_ID" != "YUJIAN_FISH_RECOGNITION_FLOW" ]]; then
+              echo "workflow task ID does not match the registered branch" >&2
+              exit 1
+            fi
+            echo "YUJIAN_TASK_ID=YUJIAN_FISH_RECOGNITION_FLOW" >> "$GITHUB_ENV"
+          elif [[ "$candidate_branch" == "codex/yujian-orb-v21-final" ]]; then
             if [[ -n "$YUJIAN_REQUESTED_TASK_ID" && "$YUJIAN_REQUESTED_TASK_ID" != "YUJIAN_ORB_V21" ]]; then
               echo "workflow task ID does not match the registered branch" >&2
               exit 1
@@ -86,5 +93,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_control_plane_main_promotion.py' -v
       - name: Task-branch admission regression
         run: python -m unittest discover -s tests -p 'test_control_plane_task_branch_admission.py' -v
+      - name: Fish branch scope and integration checks
+        run: python -m unittest discover -s tests -p 'test_fish_flow_admission.py' -v
       - name: Work checkpoint and contract alias regression
         run: python -m unittest discover -s tests -p 'test_work_execution_state_provenance.py' -v

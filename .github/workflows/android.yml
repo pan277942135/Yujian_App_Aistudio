@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, integration/db-v32-no-orb-main-closure]
+    branches: [main, codex/fish-recognition-flow, integration/db-v32-no-orb-main-closure]
     paths-ignore:
       - ".github/workflows/nh01-cloud-runtime.yml"
       - ".github/workflows/control-plane-admission.yml"

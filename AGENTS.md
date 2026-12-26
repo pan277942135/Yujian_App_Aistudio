@@ -16,7 +16,7 @@
 4. Keep `source_sha`, `base_sha`, `control_plane_revision`, and `current_work.exact_head` on real Aistudio commits. A checkpoint must not cite the commit that contains that checkpoint as its own `source_sha`.
 5. For a control-plane change, commit the localized static authorities first, then make a state-only checkpoint that cites the actual static revision and source commit. Run admission again on the exact resulting `main` head.
 
-Product work is Mainline-only by default. The only branch exception is an exact task and branch listed in `CONTROL_PLANE_REGISTRY.yaml` and backed by its Main-owned authorization record. That exception is limited to the recorded task scope and authorized source Main SHA. Each admission binds `base_main_sha` to the exact current `origin/main` SHA, which must remain an ancestor of the candidate head; the branch must not change trusted control-plane files. Do not force push, rewrite history, merge unrelated histories, enable automatic Main merges, or disable a validator. Commit authorized changes only after the exact-source gates pass.
+Product work is Mainline-only by default. The only branch exception is an exact task and branch listed in `CONTROL_PLANE_REGISTRY.yaml` and backed by its Main-owned authorization record. That exception is limited to the recorded task scope and authorized source Main SHA. Each admission binds `base_main_sha` to the exact current `origin/main` SHA, which must remain an ancestor of the candidate head except for the scoped fish-flow daily check below; the branch must not change trusted control-plane files. Do not force push, rewrite history, merge unrelated histories, enable automatic Main merges, or disable a validator. Commit authorized changes only after the exact-source gates pass.
 
 ## Source and product boundaries
 
@@ -43,3 +43,11 @@ After admission passes, run the required Gradle checks from the repository root:
 ```
 
 Report actual test counts and failures, APK path, size, SHA256, and build source SHA. Do not describe AndroidTest compilation as device execution. If `/dev/kvm` is unavailable, mark API36 runtime `NOT_RUN_INFRA_UNAVAILABLE`; do not run long TCG emulation. Real Huawei CMS-AL20 / Android 16 acceptance is user-side evidence and must not be fabricated.
+
+## Fish recognition development
+AI Studio and DB maintain UI/UX on main. Only Codex task `YUJIAN_FISH_RECOGNITION_FLOW` on
+`codex/fish-recognition-flow` may continue scoped work with a non-overlapping main advance.
+Read `harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md`. The latest main owns authorization.
+Daily work must match its trusted files and keep checkpoint files untouched relative to the common base.
+Use --integration for promotion. PRs require latest main ancestry. Never auto-merge.
+Keep source and state-only checkpoint commits separate on main, and verify the resulting head.

@@ -177,6 +177,10 @@ canonical_static_control_plane:
   - tools/work_execution_v2/work_control.py
   - tools/work_execution_v2/test_work_control.py
   - .github/workflows/control-plane-admission.yml
+  - .github/workflows/android.yml
+  - harness/task_authorizations/YUJIAN_FISH_RECOGNITION_FLOW.json
+  - harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md
+  - tests/test_fish_flow_admission.py
 canonical_design_authorities:
   branch: main
   paths:
@@ -211,8 +215,10 @@ admission:
   - authorization_file: harness/task_authorizations/YUJIAN_DB_V32_NO_ORB_SLIM.json
   - authorization_file: harness/task_authorizations/YUJIAN_ORB_V21.json
   - authorization_file: harness/task_authorizations/YUJIAN_KF00_V6.json
+  - authorization_file: harness/task_authorizations/YUJIAN_FISH_RECOGNITION_FLOW.json
   default_product_branch_policy: MAIN_ONLY
-  task_branch_policy: EXACT_TASK_ID + EXACT_BRANCH + AUTHORIZED_SOURCE_MAIN_ANCESTOR + BASE_MAIN_SHA_EQUALS_CURRENT_ORIGIN_MAIN + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
+  fish_flow_development: fish_flow_v1, exact live main, unique fork point, unchanged policy, scoped non-overlapping files only
+  task_branch_policy: EXCEPT_FISH_FLOW_DAILY_REQUIRE_CURRENT_MAIN_ANCESTOR_AT_INTEGRATION + EXACT_TASK_ID + EXACT_BRANCH + AUTHORIZED_SOURCE_MAIN_ANCESTOR + BASE_MAIN_SHA_EQUALS_CURRENT_ORIGIN_MAIN + CURRENT_MAIN_ANCESTOR + CLEAN_TREE + TRUSTED_CONTROL_PLANE_UNCHANGED
   control_plane_change: STATIC_CONTROL_PLANE_ONLY
   canonical_main: STATIC_CONTROL_PLANE + PROJECT_STATE + WORK_STATE
   refresh_main_before_check: true
@@ -224,8 +230,7 @@ branch_sync:
   comparison_base: main
   compared_paths: canonical_static_control_plane.files + canonical_design_authorities
   allowed_branch_local: []
-  forbidden_control_plane_origin: Product branches are read-only migration sources and must not receive new Work
-    commits.
+  forbidden_control_plane_origin: Only main owns policy and checkpoints. Registered exceptions may write scoped product code.
   sync_flow: Main control-plane change -> validation -> Main admission -> Main Work execution
 change_sync:
   protocol: CONTROL_PLANE_CHANGE_SYNC.md
@@ -234,7 +239,7 @@ change_sync:
     Feature Matrix, Phase/Task, Contract, Gate and Recovery references, validate, commit on main, and run Main admission
     before dependent Work.
   partial_update: FORBIDDEN
-  stale_branch_action: BLOCK; all active product Work remains on main
+  stale_branch_action: Block on trusted drift or scope conflict. Require latest main at integration.
 integrity:
   registry_is_index_only: true
   static_dynamic_boundary: ENFORCED

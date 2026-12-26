@@ -173,6 +173,7 @@ phases:
     - YUJIAN_26KF_REAL_PRODUCTION_FULL_FLOW_TERMINAL_CLOSURE_P0_V1_3
     - YUJIAN_26KF_REAL_RECOGNITION_MASK_FISHPATH_RESULT_E2E_P0_V1_4
     - YUJIAN_V24_R8
+    - YUJIAN_FISH_RECOGNITION_FLOW
     - YUJIAN_ANDROID_AI_ORB_CORE_COMPONENT_V1
     - YUJIAN_UNIFIED_WATERLIGHT_A02_CORE_COMPONENT_V1
     - YUJIAN_LAKE_GLASS_V2_ASSET_PACK_ANDROID_RUNTIME_INTEGRATION_V1
@@ -484,6 +485,19 @@ feature_closure_rollup:
     depends_on:
     - N001
 tasks:
+  YUJIAN_FISH_RECOGNITION_FLOW:
+    phase: P6
+    priority: P0
+    owner: Work
+    feature_refs: [home_normal_v1, recognition_flow_v1_2, recognition_result_v1, fish_record_detail_v2]
+    journey_refs: [J01-J19]
+    depends_on: []
+    entry_blockers: []
+    target_blockers: []
+    gate_id: G-FISH-RECOGNITION-FLOW
+    evidence_required: [source_lock, admission, exact_head_ci, debug_apk, motion_and_persistence_tests, device_pending_ledger]
+    completion: Verify real recognition and handoff by stage. Preserve original evidence and require explicit integration review.
+    human_required: false
   YUJIAN_V24_R8:
     phase: P6
     priority: P0
