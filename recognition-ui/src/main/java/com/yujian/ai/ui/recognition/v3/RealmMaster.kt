@@ -12,6 +12,11 @@ import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import java.io.*
 import kotlin.math.*
 
+// Measured from submission, including dispatcher queue time. Never await this
+// budget on the reveal thread. Cancellation and the scan deadline still win.
+internal fun withinEnhancementBudget(elapsedNs: Long): Boolean =
+    elapsedNs in 0L..1_200_000_000L
+
 /** All bitmaps are immutable after preparation. No per-frame segmentation, readback or CPU recoloring. */
 class RealmMaster private constructor(
     val spec: RealmSpec,
@@ -25,7 +30,7 @@ class RealmMaster private constructor(
 
     internal fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean) {
         fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
-        fun expired() = cancelled() || elapsed() >= 200_000_000L
+        fun expired() = cancelled() || !withinEnhancementBudget(elapsed())
         try {
             if (expired()) return
             val result = UnderwaterFinish.build(raw,wet,photo,background,spec,::expired)

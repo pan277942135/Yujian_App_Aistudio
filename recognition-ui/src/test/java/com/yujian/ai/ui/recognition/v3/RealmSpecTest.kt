@@ -9,6 +9,14 @@ import org.junit.rules.TemporaryFolder
 import kotlin.math.*
 
 class RealmSpecTest {
+    @Test fun enhancementBudgetIncludesQueueAndAcceptsUpToTwelveHundredMillis() {
+        assertFalse(withinEnhancementBudget(-1L))
+        assertTrue(withinEnhancementBudget(0L))
+        assertTrue(withinEnhancementBudget(300_000_000L))
+        assertTrue(withinEnhancementBudget(1_200_000_000L))
+        assertFalse(withinEnhancementBudget(1_200_000_001L))
+    }
+
     @get:Rule val temp=TemporaryFolder()
     private val identity=ScanOwner("s","attempt","image","a".repeat(64),2L)
     private val shape=Rect(15f,205f,365f,388f)
