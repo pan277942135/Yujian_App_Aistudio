@@ -4,25 +4,25 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "375519617b71f12b57a5264862f65ee350240e84",
+  "control_plane_revision": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
   "base_branch": "main",
   "base_sha": "f7625e70c1de40fb014009407bf6d7c6407fa4e7",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING",
+  "stage": "R25_7_UI_MAIN_FISH_FLOW_SEPARATE_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "3b639f767ceec1d9d44c5cdde881d894e175e7e5",
-  "checkpoint_updated_at": "2026-12-24T17:20:22Z",
-  "next_action": "R25.3 avatar bitmap ownership, unified water seam, TextFieldValue cursor stability, Result front-face lock and Detail scroll seam implemented; software gates and local emulator checks passed; await exact-head Android CI APK, Control Plane Admission and Huawei CMS-AL20 acceptance. Keep prior R8/V24 deferred work open.",
+  "source_sha": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
+  "checkpoint_updated_at": "2026-12-26T01:26:58Z",
+  "next_action": "Maintain UI/UX on main and record source checkpoints separately. Check recognition V9 on its task branch. Require current main, integration review and independent acceptance before promotion.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "3b639f767ceec1d9d44c5cdde881d894e175e7e5",
+    "exact_head": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
     "status": "VALIDATING",
-    "stage": "R8_CLOUD_VALIDATING_DEVICE_PENDING"
+    "stage": "R25_7_UI_MAIN_FISH_FLOW_SEPARATE_DEVICE_PENDING"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3915,6 +3915,18 @@
         "visual": "Pending. Controlled mapping and slot tests are not real-photo visual sign-off. Preserve prior failures and unfinished cases.",
         "huawei": "DEVICE_PENDING"
       }
+    },
+    "fish_flow_split": {
+      "product_sha": "6f90f11e21645ff79133f7bb90c8bbdea842e08e",
+      "android_ci_on_product": 51770806705,
+      "prior_main_admission_failure": 51770806636,
+      "control_source": "38bcd1fa7d78d9222704cbd65c32cdb728709b1c",
+      "prior_checkpoint_source": "3b639f767ceec1d9d44c5cdde881d894e175e7e5",
+      "checks": "Static governance and task registry validation, 38 policy regressions, git diff --check, unchanged Android product. 9 module boundaries verified.",
+      "boundaries": "Product CI succeeded on the product SHA only. Local Gradle distribution unreachable. No new APK, hardware, visual, blind-test or release assertion.",
+      "task": "YUJIAN_FISH_RECOGNITION_FLOW",
+      "branch": "codex/fish-recognition-flow",
+      "scope": "Main UI/UX remains under existing product work. Recognition V9 is a separate development lane. V10 pending explicit handoff."
     }
   },
   "round_01_compile_fix_02": {
