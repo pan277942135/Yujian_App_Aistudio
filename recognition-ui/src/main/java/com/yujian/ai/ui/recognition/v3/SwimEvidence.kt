@@ -71,6 +71,30 @@ internal object SwimEvidence {
             }
         }
         val center = (first+last)/2
+        // A caudal peduncle can be much narrower than the trunk. Test its
+        // occupied cross-sections and both flanks instead of extrapolating
+        // trunk width into the tail. Require an eye and a fan at opposite
+        // ends below, even when the waist is continuous.
+        var narrowEnd = 0
+        fun continuousWaist(sign: Int): Boolean {
+            val start = if (sign>0) first else last
+            val jump = max(2, thick/24)
+            fun at(depth: Int) = start+sign*depth
+            val begin = length/8
+            val stop = length/4
+            val waist = (begin..length/5).minBy { width(at(it)) }
+            val neck = at(waist)
+            val base = at(stop)
+            if (width(neck) !in thick/4..(thick*.52f).toInt()) return false
+            if (width(base)<width(neck)*1.35f ||
+                lo[base]>=lo[neck] || hi[base]<=hi[neck]) return false
+            for (d in begin..stop) {
+                val u = at(d)
+                if (width(u)<thick/4 || count[u]*1.04f<width(u) ||
+                    abs(hi[u]-hi[u-sign])>jump || abs(lo[u]-lo[u-sign])>jump) return false
+            }
+            return true
+        }
         // Average adjacent oblique bins to avoid rasterisation holes. A disconnected
         // midsection or large lateral bend is not a reliable pose.
         for (i in first+length/6..last-length/6) {
@@ -80,7 +104,20 @@ internal object SwimEvidence {
                 mass += count[k]
                 extent += width(k)
             }
-            if (mass < 2.4f*thick || extent > mass*1.12f) return reject("BODY_DISCONTINUOUS","$report at=$i")
+            val station = i-first
+            if (count[i]==0 || extent > mass*1.12f)
+                return reject("BODY_DISCONTINUOUS","$report station=$station mass=$mass extent=$extent")
+            if (mass < 2.4f*thick) {
+                val side = when {
+                    station < length/4 -> 1
+                    last-i < length/4 -> -1
+                    else -> 0
+                }
+                if (side==0 || (narrowEnd!=0 && narrowEnd!=side) ||
+                    (narrowEnd==0 && !continuousWaist(side)))
+                    return reject("BODY_NARROW_OR_BROKEN","$report station=$station mass=$mass extent=$extent")
+                narrowEnd = side
+            }
             if (abs(hi[i]+lo[i]-hi[center]-lo[center]) > thick*.8f)
                 return reject("POSE_CURVED","$report at=$i")
         }
@@ -91,6 +128,27 @@ internal object SwimEvidence {
         }
         fun eye(sign: Int): Boolean {
             val r = max(2,thick/16)
+            // Around a large pupil the first ring can still be black. Require
+            // a dark interior plus a closed iris at two successive scales.
+            // A stripe, bright edge or cutout boundary cannot supply the ring.
+            fun closedIris(i: Int, x: Int, y: Int, pupil: Int): Boolean {
+                val inner = max(1,r/2)
+                if (lum(i+inner) !in 0..65 || lum(i-inner) !in 0..65 ||
+                    lum(i+p.width*inner) !in 0..65 || lum(i-p.width*inner) !in 0..65) return false
+                var previous = false
+                for (d in r..2*r step max(1,r/4)) {
+                    if (x !in d until p.width-d || y !in d until p.height-d) break
+                    val k = (d*.7071f).roundToInt()
+                    val bright = pupil+68
+                    val ring = lum(i+d)>bright && lum(i-d)>bright &&
+                        lum(i+p.width*d)>bright && lum(i-p.width*d)>bright &&
+                        lum(i+k+p.width*k)>bright && lum(i-k+p.width*k)>bright &&
+                        lum(i+k-p.width*k)>bright && lum(i-k-p.width*k)>bright
+                    if (ring && previous) return true
+                    previous = ring
+                }
+                return false
+            }
             for (i in pixels.indices) {
                 if (pixels[i] >= 0) continue
                 val x = i % p.width
@@ -98,11 +156,13 @@ internal object SwimEvidence {
                 if (x !in r until p.width-r || y !in r until p.height-r) continue
                 val u = reach+(x*c+y*s).roundToInt()
                 val depth = if (sign>0) last-u else u-first
-                if (depth !in length*6/100..length*17/100 || abs(y*c-x*s-(hi[u]+lo[u])*.5f)<r) continue
+                if (depth !in length*6/100..length*17/100) continue
                 val pupil = lum(i)
                 if (pupil !in 0..55 || lum(i+1) !in 0..65 || lum(i-1) !in 0..65 ||
                     lum(i+p.width) !in 0..65 || lum(i-p.width) !in 0..65) continue
-                if (minOf(lum(i+r),lum(i-r),lum(i+p.width*r),lum(i-p.width*r))>pupil+68) return true
+                val lateral = abs(y*c-x*s-(hi[u]+lo[u])*.5f)>=r
+                if (lateral && minOf(lum(i+r),lum(i-r),lum(i+p.width*r),lum(i-p.width*r))>pupil+68) return true
+                if (closedIris(i,x,y,pupil)) return true
             }
             return false
         }
@@ -120,8 +180,9 @@ internal object SwimEvidence {
         }
         val plus = end(1)
         val minus = end(-1)
-        val detail = "$report plus=$plus minus=$minus"
+        val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus"
         if (plus.shape==minus.shape) return reject("TAIL_AMBIGUOUS",detail)
+        if (narrowEnd!=0 && (narrowEnd>0)!=plus.shape) return reject("TAIL_CONFLICT",detail)
         if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT_OR_MISSING",detail)
         return Decision(Offset(c,s)*(if (plus.eye) 1f else -1f),"NONE",detail)
     }

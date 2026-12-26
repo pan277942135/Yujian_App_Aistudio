@@ -84,6 +84,43 @@ class SwimTest {
         }
     }
 
+    @Test fun longPeduncleNeedsAnIntactWaistAndAnIndependentEye() {
+        fun inspect(fault: String): SwimEvidence.Decision {
+            val smallEye = fault !in setOf("noEye","largeEye","stripe")
+            val pixels = IntArray(400*100) { i ->
+                val x = i%400
+                val y = i/400-50
+                val half = when {
+                    x < 54 -> 32 - x/3
+                    x < 70 -> 14
+                    x < 123 -> 14 + (x-70)/2
+                    x < 365 -> 40
+                    else -> 40 - (x-365)
+                }
+                val eye = (x-356)*(x-356)+(y+11)*(y+11)
+                val axial = (x-356)*(x-356)+y*y
+                when {
+                    kotlin.math.abs(y)>half -> 0
+                    fault=="stripe" && x in 352..360 -> -0x1000000
+                    fault=="largeEye" && axial<36 -> -0x1000000
+                    fault=="bilateral" && (x-44)*(x-44)+y*y<36 -> -0x1000000
+                    fault=="hole" && x in 72..77 && y in -6..6 -> 0
+                    fault=="notch" && x in 72..77 && y>4 -> 0
+                    fault=="break" && x==75 -> 0
+                    fault=="trunk" && x in 170..192 && kotlin.math.abs(y)>14 -> 0
+                    smallEye && eye<10 -> -0x1000000
+                    else -> -0x444445
+                }
+            }
+            return SwimEvidence.inspect(BodyProfile(400,100,pixels),pixels)
+        }
+        val normal = inspect("intact")
+        assertTrue(normal.toString(), (normal.axis?.x ?: 0f)>.99f)
+        assertTrue((inspect("largeEye").axis?.x ?: 0f)>.99f)
+        for (fault in listOf("hole","notch","break","trunk","noEye","stripe","bilateral"))
+            assertNull(fault,inspect(fault).axis)
+    }
+
     @Test fun headingAndMeshRemainForwardThroughBothHorizontalTurns() {
         val body = Rect(170f,420f,550f,530f)
         for (sign in listOf(-1f,1f)) {
