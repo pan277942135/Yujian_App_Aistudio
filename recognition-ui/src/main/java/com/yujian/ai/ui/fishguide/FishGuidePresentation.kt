@@ -65,10 +65,18 @@ fun List<FishGuideItem>.toFishGuidePresentation(
     // cover_hero artwork, and finally the legacy catalog `image` artwork.
     val rawCoverImage = item.coverImage.cleanOrNull()?.takeIf { it.isUsableImageAddress() }
     val usingCoverImage = rawCoverImage != null
+    val rawCatalogImage = item.catalogImage.cleanOrNull()?.takeIf { it.isUsableImageAddress() }
+    val usingCoverHero = !usingCoverImage && heroEligible
     val rawImage = rawCoverImage
-        ?: if (heroEligible) rawHeroImage else null
-        ?: item.catalogImage.cleanOrNull()?.takeIf { it.isUsableImageAddress() }
+        ?: if (usingCoverHero) rawHeroImage else null
+        ?: rawCatalogImage
     val resolvedImage = rawImage?.let { resolveAssetUrl(it)?.trim()?.takeIf { url -> url.isUsableImageAddress() } }
+    val effectiveSourceTag = when {
+        usingCoverImage -> "COVER_IMAGE"
+        usingCoverHero -> "COVER_HERO"
+        else -> "CATALOG_IMAGE"
+    }
+    val effectiveVersionId = if (usingCoverHero) versionId.takeIf { resolvedImage != null } else null
     val resolvedStatus = when {
         resolvedImage != null -> "ACTIVE"
         status != "ACTIVE" -> status
@@ -80,10 +88,10 @@ fun List<FishGuideItem>.toFishGuidePresentation(
     FishGuidePresentationItem(
         source = item,
         imageUrl = resolvedImage,
-        imageVersionId = if (heroEligible && !usingCoverImage) versionId.takeIf { resolvedImage != null } else null,
+        imageVersionId = effectiveVersionId,
         imageStatus = resolvedStatus,
         imageCacheIdentity = resolvedImage?.let {
-            listOf(item.id, if (usingCoverImage) "COVER_IMAGE" else "COVER_HERO", versionId, it).joinToString("|")
+            listOf(item.id, effectiveSourceTag, effectiveVersionId?.toString().orEmpty(), it).joinToString("|")
         },
     )
 }

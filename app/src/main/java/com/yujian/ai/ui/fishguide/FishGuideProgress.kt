@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,8 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.yujian.ai.ui.designsystem.color.YuJianColors
+
+private val GoldProgressStart = Color(0xFFBC892A)
+private val GoldProgressEnd = Color(0xFFEABF5A)
+private val ProgressTrackColor = Color(0x38083D40)
 
 @Composable
 fun FishGuideProgress(
@@ -24,27 +29,29 @@ fun FishGuideProgress(
 ) {
     val progress by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = if (reduceMotion) 100 else durationMillis),
+        animationSpec = tween(durationMillis = if (reduceMotion) 80 else durationMillis),
         label = "FishGuideDiscoveryProgress",
     )
     val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(FishGuideR2Tokens.PROGRESS_H.dp)
             .clip(shape)
-            .background(YuJianColors.MistBlueGray.copy(alpha = 0.28f)),
+            .background(ProgressTrackColor),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress)
-                .height(6.dp)
-                .clip(shape)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(YuJianColors.MorningGold, YuJianColors.SoftGold),
+        if (progress > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(GoldProgressStart, GoldProgressEnd),
+                        ),
                     ),
-                ),
-        )
+            )
+        }
     }
 }

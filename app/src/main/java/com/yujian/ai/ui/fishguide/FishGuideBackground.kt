@@ -1,20 +1,25 @@
 package com.yujian.ai.ui.fishguide
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeBackground
-import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeVariant
+import com.yujian.ai.ui.home.aquaglass.AquaGlassStaticArchiveBackdrop
 
-/** Frozen BG_DATA wrapper retained for Fish Guide call sites. */
+/**
+ * Shared static Aqua Glass backdrop for Fish Guide Home and Species Detail.
+ * Reuses the R3 `AquaGlassStaticArchiveBackdrop` (`detail = false`, `showBubbles = false`)
+ * so both screens match Home's mint water-light surface with no grass, bubbles, scroll shift,
+ * or double wave layer.
+ */
 @Composable
 fun FishGuideBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    YuJianMorningLakeBackground(
-        variant = YuJianMorningLakeVariant.DATA,
-        modifier = modifier,
-        content = content,
-    )
+    Box(modifier = modifier.fillMaxSize()) {
+        AquaGlassStaticArchiveBackdrop(modifier = Modifier.fillMaxSize())
+        content()
+    }
 }
