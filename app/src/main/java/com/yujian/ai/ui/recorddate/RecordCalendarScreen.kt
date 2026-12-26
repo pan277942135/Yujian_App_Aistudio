@@ -54,6 +54,8 @@ import com.yujian.ai.ui.designsystem.components.YuJianGlassCard
 import com.yujian.ai.ui.designsystem.components.YuJianPinnedCenterTitleTopBar
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
+import com.yujian.ai.ui.mycatches.MyCatchesCalendarScope
+import com.yujian.ai.ui.mycatches.resolveScopedCalendarInitialDay
 import com.yujian.ai.ui.mycatches.toFishRecordPresentation
 import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeBackground
 import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeVariant
@@ -73,15 +75,30 @@ fun RecordCalendarScreen(
     accessToken: String,
     onCatch: (String) -> Unit,
     onBack: () -> Unit,
+    scopedContext: MyCatchesCalendarScope? = null,
 ) {
     val today = remember { Calendar.getInstance() }
-    val dayMap = remember(catches) { buildRecordDayMap(catches) }
+    val scopedCatches = remember(catches, scopedContext) {
+        val ids = scopedContext?.filteredIds
+        if (ids != null) catches.filter { it.id in ids } else catches
+    }
+    val dayMap = remember(scopedCatches) { buildRecordDayMap(scopedCatches) }
+    val initialDay = remember(scopedContext, dayMap, today) {
+        scopedContext?.let { scope ->
+            resolveScopedCalendarInitialDay(dayMap, scope)
+                ?: Triple(scope.year, scope.month, clampDayToMonth(scope.year, scope.month, 1))
+        } ?: Triple(
+            today.get(Calendar.YEAR),
+            today.get(Calendar.MONTH) + 1,
+            today.get(Calendar.DAY_OF_MONTH),
+        )
+    }
     var viewMode by remember { mutableStateOf(RecordCalendarViewMode.MONTH) }
-    var cursorYear by remember { mutableStateOf(today.get(Calendar.YEAR)) }
-    var cursorMonth by remember { mutableStateOf(today.get(Calendar.MONTH) + 1) }
-    var selectedYear by remember { mutableStateOf(today.get(Calendar.YEAR)) }
-    var selectedMonth by remember { mutableStateOf(today.get(Calendar.MONTH) + 1) }
-    var selectedDay by remember { mutableStateOf(today.get(Calendar.DAY_OF_MONTH)) }
+    var cursorYear by remember(scopedContext) { mutableStateOf(initialDay.first) }
+    var cursorMonth by remember(scopedContext) { mutableStateOf(initialDay.second) }
+    var selectedYear by remember(scopedContext) { mutableStateOf(initialDay.first) }
+    var selectedMonth by remember(scopedContext) { mutableStateOf(initialDay.second) }
+    var selectedDay by remember(scopedContext) { mutableStateOf(initialDay.third) }
 
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     Box(Modifier.fillMaxSize()) {
@@ -110,6 +127,21 @@ fun RecordCalendarScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+            if (scopedContext?.isFiltered == true) {
+                item(key = "scoped-filter-hint") {
+                    Text(
+                        text = "当前筛选范围 · ${scopedCatches.size}条鱼获",
+                        color = TealDeep,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.56f))
+                            .padding(vertical = 5.dp),
+                    )
+                }
+            }
             item(key = "time-nav") {
                 TimeNavRow(
                     title = if (viewMode == RecordCalendarViewMode.YEAR) {
@@ -117,8 +149,20 @@ fun RecordCalendarScreen(
                     } else {
                         "${cursorYear}年${cursorMonth}月"
                     },
-                    onPrevious = { shiftCursor(today, -1) { y, m -> cursorYear = y; cursorMonth = m } },
-                    onNext = { shiftCursor(today, +1) { y, m -> cursorYear = y; cursorMonth = m } },
+                    onPrevious = {
+                        val base = Calendar.getInstance().apply {
+                            clear()
+                            set(cursorYear, cursorMonth - 1, 1)
+                        }
+                        shiftCursor(base, -1) { y, m -> cursorYear = y; cursorMonth = m }
+                    },
+                    onNext = {
+                        val base = Calendar.getInstance().apply {
+                            clear()
+                            set(cursorYear, cursorMonth - 1, 1)
+                        }
+                        shiftCursor(base, +1) { y, m -> cursorYear = y; cursorMonth = m }
+                    },
                 )
             }
             item(key = "segment") {

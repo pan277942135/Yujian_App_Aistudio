@@ -1890,7 +1890,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onLoginClick = { nav.navigate("auth/login") { launchSingleTop = true } },
                         onSpeciesClick = { nav.navigate("guide") },
                         onCatchesClick = { nav.navigate("my_catches") },
-                        onRecordDaysClick = { nav.navigate("record_calendar") },
+                        onRecordDaysClick = {
+                            com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.clear()
+                            nav.navigate("record_calendar")
+                        },
                         onProfileClick = { if (active == null) nav.navigate("auth/login") else nav.navigate("my") },
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
                         transitionController = catchDetailTransition,
@@ -3081,8 +3084,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         )
                     }
                 }
-                composable("record_calendar") {
+                composable(
+                    route = "record_calendar?scoped={scoped}",
+                    arguments = listOf(
+                        navArgument("scoped") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                    ),
+                ) { entry ->
                     val active = session
+                    val isScoped = entry.arguments?.getBoolean("scoped") == true
+                    val scopedContext = if (isScoped) com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.current() else null
                     RecordCalendarScreen(
                         catches = catchesState.catches,
                         resolveImageUrl = { path ->
@@ -3091,6 +3104,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         accessToken = active?.accessToken.orEmpty(),
                         onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
                         onBack = { nav.popBackStack() },
+                        scopedContext = scopedContext,
                     )
                 }
                 composable("my_catches/day/{dayKey}", arguments = listOf(navArgument("dayKey") { type = NavType.StringType })) { entry ->
@@ -3101,6 +3115,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     MyCatchesDayDetailScreen(
                         dayKey = dayKey,
                         catches = dayCatches,
+                        allCatchesForMarks = catchesState.catches,
                         resolveImageUrl = { path ->
                             if (path != null && File(path).exists()) "file://$path" else catchRepository.resolveUrl(path)
                         },
@@ -3132,11 +3147,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onBack = { nav.popBackStack() },
                         onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
                         onRetry = { catchReload++ },
-                        onCapture = { enterCapture(returnToHome = false) },
                         onDayDetail = { day ->
                             val dayKey = day.key
                             nav.currentBackStackEntry?.savedStateHandle?.set("my_catches_day_ids", day.catches.map { it.id }.toTypedArray())
                             nav.navigate("my_catches/day/${Uri.encode(dayKey)}")
+                        },
+                        onOpenCalendar = { scope ->
+                            com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.set(scope)
+                            nav.navigate("record_calendar?scoped=true")
                         },
                     )
                 }

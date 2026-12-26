@@ -128,6 +128,7 @@ fun RemoteImage(
     fishPhotoSourceVersion: String? = null,
     customDisplayPlan: PhotoDisplayPlan? = null,
     customHeroSolver: ((widthPx: Float, heightPx: Float, imgW: Int, imgH: Int) -> PhotoDisplayPlan)? = null,
+    fishSubjectRetentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
 ) {
     if (smartFishPhoto) {
         SmartRemoteFishPhoto(
@@ -142,6 +143,7 @@ fun RemoteImage(
             cacheIdentity = fishPhotoSourceVersion ?: cacheIdentity,
             boundingBox = fishBoundingBox,
             primaryAmbiguous = fishSubjectAmbiguous,
+            subjectRetentionThreshold = fishSubjectRetentionThreshold,
         )
         return
     }
@@ -300,6 +302,7 @@ private fun SmartRemoteFishPhoto(
     cacheIdentity: String?,
     boundingBox: FishPhotoBoundingBox?,
     primaryAmbiguous: Boolean,
+    subjectRetentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
@@ -348,7 +351,7 @@ private fun SmartRemoteFishPhoto(
         }
 
         val source = sourceState.value.takeIf { sourceKey != null }
-        val renderKey = remember(sourceKey, source, targetWidth, targetHeight, boundingBox, primaryAmbiguous) {
+        val renderKey = remember(sourceKey, source, targetWidth, targetHeight, boundingBox, primaryAmbiguous, subjectRetentionThreshold) {
             source?.let {
                 FishPhotoRenderer.cacheKey(
                     sourceVersion = derivativeSourceVersion,
@@ -356,16 +359,17 @@ private fun SmartRemoteFishPhoto(
                     targetHeightPx = targetHeight,
                     boundingBox = boundingBox,
                     primaryAmbiguous = primaryAmbiguous,
+                    subjectRetentionThreshold = subjectRetentionThreshold,
                     sourceWidthPx = it.width,
                     sourceHeightPx = it.height,
                 )
             }
         }
         val targetAspect = targetWidth.toFloat() / targetHeight.coerceAtLeast(1)
-        val renderedState = remember(sourceVersion, boundingBox, primaryAmbiguous, targetAspect) {
+        val renderedState = remember(sourceVersion, boundingBox, primaryAmbiguous, targetAspect, subjectRetentionThreshold) {
             mutableStateOf<RenderedFishPhoto?>(null)
         }
-        LaunchedEffect(source, renderKey, targetWidth, targetHeight, boundingBox, primaryAmbiguous) {
+        LaunchedEffect(source, renderKey, targetWidth, targetHeight, boundingBox, primaryAmbiguous, subjectRetentionThreshold) {
             if (source == null || renderKey == null) {
                 renderedState.value = null
                 return@LaunchedEffect
@@ -375,6 +379,7 @@ private fun SmartRemoteFishPhoto(
                 val plan = FishPhotoCropPlanner.plan(
                     source.width, source.height, FishPhotoRenderer.outputAspectRatio(targetWidth, targetHeight),
                     boundingBox, primaryAmbiguous,
+                    subjectRetentionThreshold = subjectRetentionThreshold,
                 )
                 RenderedFishPhoto(it, plan, renderKey)
             } ?: try {
@@ -386,6 +391,7 @@ private fun SmartRemoteFishPhoto(
                         sourceVersion = derivativeSourceVersion,
                         boundingBox = boundingBox,
                         primaryAmbiguous = primaryAmbiguous,
+                        subjectRetentionThreshold = subjectRetentionThreshold,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -410,6 +416,7 @@ private fun SmartRemoteFishPhoto(
                         FishPhotoRenderer.outputAspectRatio(targetWidth, targetHeight),
                         boundingBox,
                         primaryAmbiguous,
+                        subjectRetentionThreshold = subjectRetentionThreshold,
                     ),
                     renderKey,
                 )
