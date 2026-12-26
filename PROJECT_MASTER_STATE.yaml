@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 9b572ab8ce4f995f90f5b2a1f222e5884dab9517
+  execution_baseline_sha: 296b66c969ea9404f9f5265b3666536d85946eb7
   current_branch: main
   current_pr: null
   base_sha: bb613358b135dda9e43dc0111a2016498a84149d
@@ -134,7 +134,7 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 9b572ab8ce4f995f90f5b2a1f222e5884dab9517
+    sha: 296b66c969ea9404f9f5265b3666536d85946eb7
     api36: NOT_RUN
     huawei: DEVICE_PENDING
   historical_pre_r8:
@@ -383,9 +383,9 @@ current_work:
   id: YUJIAN_V24_R8
   phase: P6
   task_id: YUJIAN_V24_R8
-  exact_head: 9b572ab8ce4f995f90f5b2a1f222e5884dab9517
+  exact_head: 296b66c969ea9404f9f5265b3666536d85946eb7
   status: VALIDATING
-  stage: MAIN_GLOW_HOME_R2_DEVICE_PENDING
+  stage: MAIN_GLOW_HOME_R2_SOFTWARE_DEVICE_PENDING
 blockers:
 - id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
   severity: INFRASTRUCTURE
