@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 2
+    const val VERSION = 3
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
                       val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0)
@@ -102,7 +102,20 @@ internal object BodyRepair {
     }
 
     data class Changes(val source: Int, val removed: Int, val unknown: Int, val texture: Int,
-                       val regions: List<Region>, val donors: List<Pair<Int,Int>>)
+                       val regions: List<Region>, val donors: List<Pair<Int,Int>>, val cleaned: Int = 0)
+
+    // Only within a verified, donor-backed occlusion. The outer strip must belong to
+    // the same material as the occluder and separate sharply from two inner samples.
+    internal fun contaminatedDepth(edge: (Int) -> Int, limit: Int): Int {
+        val outer = edge(-1)
+        val inner = edge(limit + 2)
+        val deeper = edge(limit + 4)
+        if (distance(inner, deeper) > 50 || distance(inner, outer) < 85) return 0
+        var n = 0
+        while (n < limit && distance(edge(n), outer) < 48 && distance(edge(n), inner) > 65) n++
+        if (n == 0 || distance(edge(n), inner) > 48 || distance(edge(n), edge(n - 1)) < 55) return 0
+        return n
+    }
 
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
     fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, exterior: ((Int,Int)->Int?)? = null): Changes {
@@ -113,6 +126,7 @@ internal object BodyRepair {
         var restored = 0
         var removed = 0
         var filled = 0
+        var cleaned = 0
         val avoid = BooleanArray(p.length)
         for ((gap) in regions) avoid.fill(true,gap.left,gap.right+1)
         // Reject a shallow attached fringe only with both an exterior match and an abrupt
@@ -159,7 +173,7 @@ internal object BodyRepair {
             val (g,pixels,action) = region
             if (unknown*100L <= p.area+unknown && (region.crossing<50 || g.depth*10<p.thickness)) continue
             if (action != Action.OCCLUSION ||
-                !withinBudget(p.area+restored-removed,unknown,filled+pixels)) continue
+                !withinBudget(p.area+restored-removed,unknown+cleaned,filled+pixels+cleaned)) continue
             val s = g.side
             var best = Int.MAX_VALUE
             var dx = 0
@@ -184,6 +198,11 @@ internal object BodyRepair {
                     if ((2+extra..d+6+extra).any { display[p.index(u,p.edge(s,u)-s*it)] ushr 24 != 255 }) {
                         cost=Int.MAX_VALUE; break
                     }
+                    // Reject saturated donors during ranking, so the next safe candidate can win.
+                    if ((4+extra until d+4+extra).any {
+                            val c = photo[p.index(u,p.edge(s,u)-s*it)]
+                            ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4 !in 22..235
+                        }) { cost=Int.MAX_VALUE; break }
                     val ref = photo[p.index(x,p.edge(s,x)-3*s)]
                     val src = photo[p.index(u,inside)]
                     // Compare chromatic residuals after removing the common lighting offset.
@@ -209,6 +228,13 @@ internal object BodyRepair {
             }
             if (dx==0) continue
             // Validate every pixel before committing this region, including the seam.
+            val strip = IntArray(span)
+            if (region.crossing >= 60) for (x in g.left+1 until g.right) {
+                val start = p.edge(s,x)
+                val limit = (p.thickness / 48).coerceIn(1,4)
+                if ((p.target(g,x)-start)*s < 3 || (start - s*(limit+4)) !in 0 until p.cross) continue
+                strip[x-g.left] = contaminatedDepth({ k -> photo[p.index(x,start-s*k)] },limit)
+            }
             fun visit(write: Boolean): Boolean {
                 for (x in g.left+1 until g.right) {
                     val start = p.edge(s,x)
@@ -237,7 +263,13 @@ internal object BodyRepair {
                             if (j==1) {
                                 // A former antialiased boundary now lies inside the fish.
                                 val seam = p.index(x,start)
-                                if (display[seam] ushr 24 < 255) display[seam] = near
+                                val t = x - g.left
+                                val n = if (t+1 < span && strip[t-1] > 0 && strip[t+1] > 0) strip[t] else 0
+                                if (n > 0 && withinBudget(p.area, unknown+cleaned+n, filled+pixels+cleaned+n)) {
+                                    for (k in 0 until n) display[p.index(x,start-s*k)] =
+                                        mix(photo[p.index(x,start-s*n)], sampled, (n-k)*.5f/n)
+                                    cleaned += n
+                                } else if (display[seam] ushr 24 < 255) display[seam] = near
                             }
                             display[dst] = if (j<4) mix(near,sampled,j*.25f) else sampled
                         }
@@ -253,7 +285,7 @@ internal object BodyRepair {
                 donors.add((g.left+dx) to (g.right+dx))
             }
         }
-        return Changes(restored,removed,unknown,filled,regions,donors)
+        return Changes(restored,removed,unknown,filled,regions,donors,cleaned)
     }
 
     private val linear = FloatArray(256) {

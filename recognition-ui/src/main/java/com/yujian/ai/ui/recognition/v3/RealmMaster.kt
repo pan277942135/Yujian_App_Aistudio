@@ -1,6 +1,8 @@
 package com.yujian.ai.ui.recognition.v3
 
 import android.content.Context
+import com.yujian.ai.ui.recognition.realm.RealmPairs
+import com.yujian.ai.ui.recognition.realm.FishRealmAssetResult
 import android.graphics.*
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
@@ -25,8 +27,10 @@ class RealmMaster private constructor(
     private val wet: Bitmap,
     private val shade: Bitmap,
     private val shadowBox: Rect,
+    private val back: FishRealmAssetResult.Ready?,
 ) {
     @Volatile private var finish: UnderwaterFinish? = null
+    internal fun subjectMask(t: Float) = if (t >= 247f) finish?.image ?: wet else raw
 
     internal fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean) {
         fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
@@ -69,6 +73,20 @@ class RealmMaster private constructor(
         this.alpha=(255*alpha).roundToInt().coerceIn(0,255)
     }
     fun world(w:Float) = RealmPlan(w/spec.width,Offset.Zero)
+
+    fun cardBackdrop(c: Canvas, plan: RealmPlan, w: Float, h: Float) {
+        val plate = back ?: return backdrop(c, plan, w, h)
+        if (w <= 0f || h <= 0f) return
+        val bmp = plate.image.asAndroidBitmap()
+        val scale = max(w / bmp.width, h / bmp.height)
+        val left = (w - bmp.width * scale) * plate.scene.anchorX
+        val top = (h - bmp.height * scale) * plate.scene.anchorY
+        val save = c.save()
+        try {
+            c.clipRect(0f, 0f, w, h)
+            c.drawBitmap(bmp, null, RectF(left, top, left + bmp.width * scale, top + bmp.height * scale), pen())
+        } finally { c.restoreToCount(save) }
+    }
 
     fun backdrop(c:Canvas,p:RealmPlan,w:Float,h:Float,alpha:Float=1f) {
         if(alpha<=0f) return
@@ -167,7 +185,7 @@ class RealmMaster private constructor(
         val saved = c.save()
         try {
             c.clipRect(0f,0f,w,h)
-            backdrop(c,target,w,h)
+            cardBackdrop(c,target,w,h)
             if (r < 1f && abs(r-.5f) > .001f) {
                 val wing = c.save()
                 val matrix = Matrix()
@@ -189,7 +207,7 @@ class RealmMaster private constructor(
                     c.drawBitmap(raw,null,from.map(spec.fish).android(),erase)
                     c.restore()
                 } else {
-                    backdrop(c,target,w,h)
+                    cardBackdrop(c,target,w,h)
                 }
                 c.restoreToCount(wing)
             }
@@ -205,7 +223,7 @@ class RealmMaster private constructor(
             reportedInset=true
             Log.i("YujianR14","CARD_FIT_REDUCED reason=rounded_corner")
         }
-        backdrop(c,p,w,h)
+        cardBackdrop(c,p,w,h)
         shadow(c,p)
         subject(c,p,1f)
     }
@@ -271,14 +289,21 @@ class RealmMaster private constructor(
             if (!enabled) return null
             val entry=archive(context).resolve(account,id,client,image) ?: return null
             val s=entry.spec
-            val asset=FishRealmRuntime.catalog(context)?.scenes?.singleOrNull {
+            val pool = if (s.scene.startsWith("r262_")) {
+                if (!RealmPairs.active) return null
+                RealmPairs.scenes.map { it.first }
+            } else FishRealmRuntime.catalog(context)?.scenes ?: return null
+            val asset=pool.singleOrNull {
                 it.id==s.scene && it.version==s.revision && it.sha256==s.sceneSha
             } ?: error("R14_SCENE_VERSION")
             val ready=FishRealmAssetLoader(context).load(asset) as? com.yujian.ai.ui.recognition.realm.FishRealmAssetResult.Ready
                 ?: error("R14_ASSET")
             val raw=checkNotNull(BitmapFactory.decodeByteArray(entry.png,0,entry.png.size))
             require(raw.width==s.cut.width.toInt() && raw.height==s.cut.height.toInt())
-            val master=prepare(s,ready.image.asAndroidBitmap(),raw,true)
+            val second = RealmPairs.back(asset)?.let {
+                FishRealmAssetLoader(context).load(it) as? FishRealmAssetResult.Ready ?: return null
+            }
+            val master=prepare(s,ready.image.asAndroidBitmap(),raw,true,second)
             if (BuildConfig.R22) runCatching {
                 val bytes=archive(context).layer(entry,UnderwaterFinish.variant) ?: return@runCatching
                 val info=BitmapFactory.Options().apply { inJustDecodeBounds=true }
@@ -300,10 +325,10 @@ class RealmMaster private constructor(
             val spec=RealmSpec(stage.owner,mask,scene.id,scene.version,scene.sha256,v.width,v.height,
                 Rect(crop.left,crop.top,crop.right,crop.bottom),stage.photo,a.photoWidth,a.photoHeight,
                 a.cutoutSrcPx,stage.map(a.fishBounds),stage.map(a.centroid),1)
-            return prepare(spec,locked.image.asAndroidBitmap(),a.fishCutout.asAndroidBitmap(),false)
+            return prepare(spec,locked.image.asAndroidBitmap(),a.fishCutout.asAndroidBitmap(),false,locked.back)
         }
 
-        private fun prepare(seed:RealmSpec,source:Bitmap,raw:Bitmap,restore:Boolean):RealmMaster {
+        private fun prepare(seed:RealmSpec,source:Bitmap,raw:Bitmap,restore:Boolean,back:FishRealmAssetResult.Ready?):RealmMaster {
             val w=seed.width
             val h=seed.height
             val scale=minOf(1f,seed.crop.width/w,sqrt(3000000f/(w*h)))
@@ -360,7 +385,7 @@ class RealmMaster private constructor(
                 Offset(-7f*side,9f)*spec.unit
             val shade=Rect(at,at+Offset(shadow.width.toFloat(),shadow.height.toFloat())*spec.rawScale)
             Log.i("YujianR14","master="+spec.scene+" side="+side+" restore="+restore)
-            return RealmMaster(spec,raw,bg,wet,shadow,shade)
+            return RealmMaster(spec,raw,bg,wet,shadow,shade,back)
         }
     }
 }

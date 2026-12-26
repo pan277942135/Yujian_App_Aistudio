@@ -810,7 +810,7 @@ fun FishScanRevealScene(
                         version = selected.photoIdentity?.photoContentVersion ?: 0L,
                         ink = r4Ink.inkImage,
                         soft = handoffAssets.flatBackground,
-                        realm = realm.image.takeIf { !RealmMaster.enabled || wave?.master != null },
+                        realm = (realm.back?.image ?: realm.image).takeIf { !RealmMaster.enabled || wave?.master != null },
                         master = wave?.master,
                         verifiedMaskSha = subject.maskSha256,
                         captureTime = captureTime,
@@ -972,7 +972,9 @@ fun FishScanRevealScene(
 }
 
 internal fun FishRealmRuntime.LockedScene.forViewport(view: ScanViewport) = copy(
-    crop = FishRealmCrop.keepSurfaceBand(FishRealmCrop.cover(
+    crop = if (back != null) com.yujian.ai.ui.recognition.realm.RealmPairs.crop(
+        scene, sourceWidth, sourceHeight, view.width, view.height
+    ) else FishRealmCrop.keepSurfaceBand(FishRealmCrop.cover(
         sourceWidth = sourceWidth, sourceHeight = sourceHeight, targetWidth = view.width, targetHeight = view.height,
         anchorX = scene.anchorX, anchorY = scene.anchorY), sourceHeight = sourceHeight))
 

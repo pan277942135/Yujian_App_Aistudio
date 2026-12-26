@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.recognition.v3.PageMatte
+import com.yujian.ai.ui.recognition.v3.pageMatte
 
 import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.waterEdge
@@ -346,6 +348,9 @@ fun FishRecordHeroCard(
                             )
                         }
                         .clip(heroShape)
+                        .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
+                            if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
+                        }
                         .clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
                             onClick = {
@@ -361,7 +366,7 @@ fun FishRecordHeroCard(
                 fun androidx.compose.ui.graphics.drawscope.DrawScope.paintWater() {
                     if (master != null) {
                         val plan = master.spec.card(size.width,size.height,cornerPx)
-                        master.backdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
+                        master.cardBackdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
                         return
                     }
                     val cw = cleanRealmBitmap.width.toFloat()
@@ -430,7 +435,7 @@ fun FishRecordHeroCard(
                             .drawWithContent {
                                 if (pose.localT > 0.5f) paintWater()
                                 drawContent()
-                                if (pose.seam > 0f) {
+                                if (!PageMatte.enabled && pose.seam > 0f) {
                                     drawRect(Color.White, alpha = .16f * pose.seam)
                                     drawRoundRect(Color.White, alpha = .90f * pose.seam,
                                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx*(1f+.409f*pose.seam)),
@@ -487,7 +492,7 @@ fun FishRecordHeroCard(
                                     imageDrawRectHeroPx = targetPose.image,
                                 )
                                 var painted = false
-                                if (!enableForegroundWaterMembrane && pose.localT <= 2f && !showBside) {
+                                if (!PageMatte.enabled && !enableForegroundWaterMembrane && pose.localT <= 2f && !showBside) {
                                     HeroEdgeBlendBand.drawWithBottomFade(
                                         canvas = drawContext.canvas.nativeCanvas,
                                         width = size.width,
@@ -508,7 +513,7 @@ fun FishRecordHeroCard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .heroBottomEdgeBlend(
-                                    enabled = !enableForegroundWaterMembrane && pose.localT <= 2f && !showBside,
+                                    enabled = !PageMatte.enabled && !enableForegroundWaterMembrane && pose.localT <= 2f && !showBside,
                                 ) { w, h ->
                                     resolveDetailFusionInputs(
                                         heroWidthPx = w,
@@ -703,7 +708,7 @@ fun FishRecordHeroCard(
                                 imageDrawRectHeroPx = targetPose.image,
                             )
                             var painted = false
-                            if (!enableForegroundWaterMembrane && !heroFlipRunning && !showBside) {
+                            if (!PageMatte.enabled && !enableForegroundWaterMembrane && !heroFlipRunning && !showBside) {
                                 HeroEdgeBlendBand.drawWithBottomFade(
                                     canvas = drawContext.canvas.nativeCanvas,
                                     width = size.width,
@@ -724,7 +729,7 @@ fun FishRecordHeroCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .heroBottomEdgeBlend(
-                                enabled = !enableForegroundWaterMembrane && !renderSimpleBside && !heroFlipRunning && !showBside,
+                                enabled = !PageMatte.enabled && !enableForegroundWaterMembrane && !renderSimpleBside && !heroFlipRunning && !showBside,
                             ) { w, h ->
                                 resolveDetailFusionInputs(
                                     heroWidthPx = w,

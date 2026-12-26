@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.screens
+import com.yujian.ai.ui.recognition.v3.PageMatte
+import com.yujian.ai.ui.recognition.v3.pageMatte
 
 import androidx.compose.ui.graphics.nativeCanvas
 import com.yujian.ai.ui.recognition.v3.AquaWater
@@ -85,6 +87,7 @@ fun ResultHeroABFace(
             )
         }
         .clipToBounds()
+        .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f })
         .then(
             if (onTapOriginal != null) {
                 Modifier
@@ -179,7 +182,7 @@ fun ResultHeroABFace(
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
-            if (activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
+            if (!PageMatte.enabled && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
                 val protection = com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.resolve(
                     heroWidthPx = w,
                     heroHeightPx = h,

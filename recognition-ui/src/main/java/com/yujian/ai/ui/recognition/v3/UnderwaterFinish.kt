@@ -40,7 +40,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 if (px in 0 until photo.width && py in 0 until photo.height) photo.getPixel(px,py) else null
             }
             Log.i("FishV9","v=${BodyRepair.VERSION} source=${changes.source} removed=${changes.removed} " +
-                "unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
+                "cleaned=${changes.cleaned} unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
                 "decisions=${changes.regions.map { listOf(it.action,it.crossing,it.donorShift,it.donorInset) }}")
             if (expired()) return null
             val out=IntArray(w*h)
@@ -51,12 +51,13 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val footprint = (1f/spec.rawScale).coerceIn(.6f,3f)
             val rim = (spec.unit/spec.rawScale).coerceIn(.6f,profile.thickness*.15f)
             val band = ceil(max(footprint,rim)+2f).toInt()
-            val blocked = BooleanArray(profile.length)
+            val blocked = Array(2) { BooleanArray(profile.length) }
             for (region in changes.regions) {
                 val gap = region.gap
                 if (!gap.safe || region.action == BodyRepair.Action.UNCERTAIN ||
                     (region.action == BodyRepair.Action.OCCLUSION && region.donorShift==0))
-                    blocked.fill(true,gap.left,gap.right+1)
+                    blocked[if (gap.side < 0) 0 else 1].fill(true,
+                        max(0,gap.left-band), min(profile.length,gap.right+band+1))
             }
             var edges = 0
             for (side in intArrayOf(-1,1)) for (x in 2 until profile.length-2) {
@@ -66,7 +67,9 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 // Reuse the original wet colours for all unmodified pixels. New pixels pass
                 // through the same environment sampler exactly once.
                 if (y!=old) {
-                    for (k in min(y,old)..max(y,old)) {
+                    // Include decontaminated samples just inside the former seam.
+                    val innerEdge = if (changes.cleaned > 0) (old-side*4).coerceIn(0,profile.cross-1) else old
+                    for (k in minOf(y,old,innerEdge)..maxOf(y,old,innerEdge)) {
                         val i=profile.index(x,k)
                         if (pixels[i] ushr 24==0) { out[i]=0; continue }
                         val u=(fish.left+(i%w+.5f)*spec.rawScale)*420/spec.width
@@ -76,7 +79,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                         out[i]=RealmColor.wet(pixels,w,i,u,v,background.getPixel(ex,ey))
                     }
                 }
-                if (blocked[x] || profile.protected(x) || y !in band until profile.cross-band) continue
+                if (blocked[if (side < 0) 0 else 1][x] || profile.protected(x) || y !in band until profile.cross-band) continue
                 val prev=profile.edge(side,x-1)
                 val next=profile.edge(side,x+1)
                 if (abs(prev-next)>4 || abs(prev+next-2*y)>2) continue

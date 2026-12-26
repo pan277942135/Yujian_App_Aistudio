@@ -63,6 +63,11 @@ object OriginalPhotoViewerMath {
         return Offset(ox, oy)
     }
 
+    fun anchoredOffset(offset: Offset, point: Offset, viewport: IntSize, current: Float, next: Float): Offset {
+        val pivot = point - Offset(viewport.width * .5f, viewport.height * .5f)
+        return clampOffset(pivot + (offset - pivot) * (next / clampScale(current)), next, viewport)
+    }
+
     fun nextDoubleTapScale(currentScale: Float): Float =
         if (currentScale > MIN_SCALE + 0.15f) MIN_SCALE else DOUBLE_TAP_SCALE
 }
@@ -100,24 +105,28 @@ fun FullScreenOriginalPhotoViewer(
                 .onSizeChanged { viewportSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onDoubleTap = {
+                        onDoubleTap = { point ->
                             val next = OriginalPhotoViewerMath.nextDoubleTapScale(scale)
+                            val previous = scale
                             scale = next
                             offset = if (next <= OriginalPhotoViewerMath.MIN_SCALE + 0.001f) {
                                 Offset.Zero
                             } else {
-                                OriginalPhotoViewerMath.clampOffset(offset, next, viewportSize)
+                                if (PageMatte.enabled) OriginalPhotoViewerMath.anchoredOffset(offset, point, viewportSize, previous, next)
+                                else OriginalPhotoViewerMath.clampOffset(offset, next, viewportSize)
                             }
                         },
                     )
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
+                    detectTransformGestures { centroid, pan, zoom, _ ->
                         val nextScale = OriginalPhotoViewerMath.clampScale(scale * zoom)
                         val candidateOffset = if (nextScale <= OriginalPhotoViewerMath.MIN_SCALE + 0.001f) {
                             Offset.Zero
                         } else {
-                            offset + pan
+                            if (PageMatte.enabled) OriginalPhotoViewerMath.anchoredOffset(
+                                offset, centroid, viewportSize, scale, nextScale
+                            ) + pan else offset + pan
                         }
                         scale = nextScale
                         offset = OriginalPhotoViewerMath.clampOffset(candidateOffset, nextScale, viewportSize)
