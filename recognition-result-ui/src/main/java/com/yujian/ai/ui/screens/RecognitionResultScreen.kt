@@ -320,19 +320,6 @@ fun RecognitionResultScreen(
     val compactResultActions = geometry.heroWidthDp <= 340
     val candidateFontScale = LocalDensity.current.fontScale
     val candidates = remember(prediction) { prediction.candidates.distinctBy { it.speciesKey }.take(3) }
-    val selectorSpecies = remember(prediction, availableSpecies) {
-        val localCatalog = DemoData.species.map { fish ->
-            FishGuideItem(
-                id = fish.key,
-                nameCn = fish.name,
-                aliases = fish.aliases.split("、").map(String::trim).filter(String::isNotBlank),
-            )
-        }
-        val predictionSpecies = prediction.candidates.map { candidate ->
-            FishGuideItem(id = candidate.speciesKey, nameCn = candidate.speciesName)
-        }
-        (availableSpecies + localCatalog + predictionSpecies).distinctBy { it.id }
-    }
     val speciesImages = remember(availableSpecies, speciesCoverUrlFor) {
         availableSpecies.associate { it.id to speciesCoverUrlFor(it.coverImage) }
     }
@@ -344,7 +331,9 @@ fun RecognitionResultScreen(
     }
     val owned = remember(attempt, image?.photoSha256) {
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
-            attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L) else null
+            attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L)?.also {
+                Log.i("FishScan", "V91_CLAIM attempt=${attempt.recognitionAttemptId} uptime=${SystemClock.uptimeMillis()}")
+            } else null
     }
     LaunchedEffect(attempt, owned) {
         if (owned != null) Log.i("FishScan", "V3_RESULT_HANDOFF_CLAIMED sourceEnd=${owned.handedOffAtMs} " +
@@ -1263,6 +1252,20 @@ fun RecognitionResultScreen(
     }
 
     if (selectorVisible) {
+        // The catalogue is only used by the picker. Keep its allocation off the first result frame.
+        val selectorSpecies = remember(prediction, availableSpecies) {
+            val localCatalog = DemoData.species.map { fish ->
+                FishGuideItem(
+                    id = fish.key,
+                    nameCn = fish.name,
+                    aliases = fish.aliases.split("、").map(String::trim).filter(String::isNotBlank),
+                )
+            }
+            val predictionSpecies = prediction.candidates.map { candidate ->
+                FishGuideItem(id = candidate.speciesKey, nameCn = candidate.speciesName)
+            }
+            (availableSpecies + localCatalog + predictionSpecies).distinctBy { it.id }
+        }
         RecognitionSpeciesSelectorScreen(
             species = selectorSpecies,
             resolveCoverUrl = speciesCoverUrlFor,

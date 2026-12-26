@@ -721,7 +721,9 @@ fun FishScanRevealScene(
                 }
                 if (current.transition >= 1f) break
             }
-            val committed = withTimeoutOrNull(1500L) { finalDraw.await(); formDraw.await() }
+            val transitionEnd = SystemClock.uptimeMillis()
+            val receipts = withTimeoutOrNull(1500L) { finalDraw.await() to formDraw.await() }
+            val committed = receipts?.let { maxOf(it.first,it.second) }
             val doneAt = SystemClock.uptimeMillis()
             if (committed != null) timeline.mark("showFinalDraw",committed)
             val evidence = RecognitionV3RevealEvidence(
@@ -773,6 +775,7 @@ fun FishScanRevealScene(
                         "p2Peak=${round3(sealedReceipt.pass2.peakProgress)}",
                 )
             }
+            val sealedAt = SystemClock.uptimeMillis()
             if (committed == null || sealedReceipt == null || nameSeenAt < 0L || !onV3RevealEvidence(evidence)) {
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=$attemptKey")
                 onFinished(result)
@@ -781,6 +784,7 @@ fun FishScanRevealScene(
             val finalizedSnapshot = capturedSnapshot?.copy(receipt = sealedReceipt)
             controller.onHandedOff(doneAt)
             val handoffAssets = assets
+            var publishedAt: Long? = null
             if (handoffAssets != null) {
                 val finalPlan = latestTargetPlan ?: PhotoDisplayPlanner.solve(
                     PhotoDisplayRequest(
@@ -833,20 +837,24 @@ fun FishScanRevealScene(
                         protectedSubject = finalPlan.protectedSubjectGeometry,
                     ),
                 )
+                publishedAt = SystemClock.uptimeMillis()
                 Log.i(
                     V3_TAG,
                     "V3_RESULT_HANDOFF_PUBLISHED image=${selected.imageId} " +
                         "species=${prediction.top1.speciesName} sceneId=${sceneLocked?.scene?.key ?: "NONE"} " +
                         "cutout=${handoffAssets.fishCutout.width}x${handoffAssets.fishCutout.height} " +
                         "framing=${framingDecision.mode.name} crop=$sharedCrop " +
-                        "safePeak=${round3(controller.safeScalePeak)} ts=$doneAt",
+                        "safePeak=${round3(controller.safeScalePeak)} ts=$publishedAt",
                 )
             }
+            Log.i(V3_TAG, "V91_RECEIPTS attempt=$attemptKey s=${controller.sAtMs} transition=$transitionEnd " +
+                "fish=${receipts?.first} form=${receipts?.second} last=$committed seal=$sealedAt " +
+                "published=$publishedAt")
             R4EventLogger.log(
                 attemptKey,
                 selected.imageId,
                 "HANDOFF_DONE",
-                doneAt - t0,
+                (publishedAt ?: SystemClock.uptimeMillis()) - t0,
                 "FishScanRevealScene",
                 extra = """"sceneId":"${sceneLocked?.scene?.key ?: "NONE"}","scale":${round3(controller.safeScalePeak)}""",
             )
