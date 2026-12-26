@@ -107,3 +107,25 @@ class FunctionalRounds(unittest.TestCase):
         del ledger["rounds"][0]["results"]["a"]["evidence"]
         with self.assertRaises(ValueError):
             evaluate(ledger, POLICY)
+
+    def test_distinct_fix_batches_are_scoped_and_keep_stop_signals(self):
+        rule = "UNLIMITED_DISTINCT_FIX_BATCHES"
+        scope = dict(task="YJ_MAIN_GLOW_HOME_ALL_R2_20261227",
+                     scope="MAIN_GLOW_R1_HOME_R3_SHUTTER_A_APP_R2",
+                     reference="OWNER_20261227_FULL_RETEST", rule=rule)
+        policy = dict(POLICY, task_sweep_override=scope)
+        ledger = fixture("xx", "xx", "xx", ("", ""), limit=rule)
+        plan = ledger["plan"]
+        plan.update(task=scope["task"], scope=scope["scope"], override_ref=scope["reference"])
+        for i, run in enumerate(ledger["rounds"]):
+            run.update(plan_sha256=digest(plan), diagnosis="first frame",
+                       hypothesis=str(i), fix_evidence="trace")
+        self.assertEqual(evaluate(ledger, policy)["decision"], "FUNCTIONAL_PASS")
+        with self.assertRaises(ValueError):
+            evaluate(ledger, POLICY)
+        last = ledger["rounds"][-1]
+        last["stop_reason"] = "SAFETY"
+        self.assertTrue(evaluate(ledger, policy)["human_required"])
+        last["apk_sha256"] = ledger["rounds"][0]["apk_sha256"]
+        with self.assertRaises(ValueError):
+            evaluate(ledger, policy)

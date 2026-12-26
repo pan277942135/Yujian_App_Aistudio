@@ -38,8 +38,16 @@ def digest(plan):
 def evaluate(data, policy):
     plan = data["plan"]
     present(plan, "task", "scope")
+    special = policy.get("task_sweep_override") or {}
+    extended = plan.get("max_rounds", 0) == "UNLIMITED_DISTINCT_FIX_BATCHES"
+    if extended:
+        require(special.get("rule") == plan["max_rounds"] and
+                special.get("task") == plan["task"] == "YJ_MAIN_GLOW_HOME_ALL_R2_20261227" and
+                special.get("scope") == plan["scope"] == "MAIN_GLOW_R1_HOME_R3_SHUTTER_A_APP_R2" and
+                special.get("reference") == plan.get("override_ref") == "OWNER_20261227_FULL_RETEST",
+                "unregistered sweep exception")
     limit = plan.get("max_rounds", policy["default_max_rounds"])
-    require(type(limit) is int and limit >= 1, "invalid max_rounds")
+    require(extended or (type(limit) is int and limit >= 1), "invalid max_rounds")
     if "max_rounds" in plan:
         present(plan, "override_ref")
     cases = plan["cases"]
@@ -57,6 +65,7 @@ def evaluate(data, policy):
     attempts, seen, previous, fingerprints = {}, set(), set(), {}
     stalled = 0
     runs = set()
+    sources, packages, batches = set(), set(), set()
     for index, row in enumerate(rounds, 1):
         require(report["decision"] in ("RUN_FULL", "BATCH_FIX_RETEST_ALL"),
                 "cannot append after stop or pass")
@@ -67,6 +76,16 @@ def evaluate(data, policy):
         require(re.fullmatch("[0-9a-f]{64}", row["apk_sha256"]), "invalid apk_sha256")
         if index > 1:
             present(row, "changes")
+        if extended:
+            require(row["source_sha"] not in sources and row["apk_sha256"] not in packages,
+                    "repeated candidate: resume the original round")
+            sources.add(row["source_sha"])
+            packages.add(row["apk_sha256"])
+            if index > 1:
+                present(row, "diagnosis", "fix_evidence", "hypothesis")
+                signature = tuple(row[k].strip() for k in ("changes", "hypothesis"))
+                require(signature not in batches, "repeated fix without new diagnosis")
+                batches.add(signature)
         require(row["run_ref"] not in runs, "reused run evidence")
         runs.add(row["run_ref"])
         results = row["results"]
@@ -111,11 +130,11 @@ def evaluate(data, policy):
         if not current and not untested and not reasons:
             decision = "FUNCTIONAL_PASS"
         else:
-            if index >= limit:
+            if not extended and index >= limit:
                 reasons.append("ROUND_LIMIT")
-            if stalled >= policy["max_stagnant_comparisons"]:
+            if not extended and stalled >= policy["max_stagnant_comparisons"]:
                 reasons.append("NO_DECREASE")
-            if any(attempts[i] >= policy["attempt_limit"] for i in current):
+            if not extended and any(attempts[i] >= policy["attempt_limit"] for i in current):
                 reasons.append("FAILURE_BUDGET")
             if not failed and untested:
                 reasons.append("INCOMPLETE_COVERAGE")
@@ -127,7 +146,7 @@ def evaluate(data, policy):
             closed=sorted(previous-current), reopened=sorted((current & seen)-previous),
             persistent=sorted(current & previous), stagnant_comparisons=stalled))
         report.update(decision=decision, reasons=reasons, human_required=bool(reasons),
-                      remaining=limit-index)
+                      remaining=None if extended else limit-index)
         seen.update(current)
         previous = current
     return report

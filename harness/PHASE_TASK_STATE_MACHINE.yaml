@@ -22,6 +22,12 @@ execution_policy:
   fast_development:
     scope: ANDROID_PRODUCT_DEVELOPMENT
     default_max_rounds: 3
+    task_sweep_override:
+      task: YJ_MAIN_GLOW_HOME_ALL_R2_20261227
+      scope: MAIN_GLOW_R1_HOME_R3_SHUTTER_A_APP_R2
+      reference: OWNER_20261227_FULL_RETEST
+      parallel: [GLOW_ONLY, HOME_ONLY, APP_REVIEW_AND_OWNED_SCREENS]
+      rule: UNLIMITED_DISTINCT_FIX_BATCHES
     max_stagnant_comparisons: 2
     emulator_required: true
     full_retest_after_batch: true

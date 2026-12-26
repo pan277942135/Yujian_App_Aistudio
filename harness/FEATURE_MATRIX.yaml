@@ -15,7 +15,7 @@ project:
 inventory:
   feature_count: 15
   journey_count: 20
-  route_count: 22
+  route_count: 23
   primary_journey: J01-J20
   feature_source: design/registry/experience_registry_v1.json
   route_source: app/src/main/java/com/yujian/ai/YujianApp.kt
@@ -771,6 +771,7 @@ features:
     route_refs:
     - my_catches?speciesId={speciesId}
     - my_catches/day/{dayKey}
+    - record_calendar?scoped={scoped}
     implementation:
       registered_runtime_status: NOT_VERIFIED_IN_AISTUDIO
       runtime_authority: app/src/main/java/com/yujian/ai/ui/screens/MyScreen.kt
@@ -1286,6 +1287,11 @@ routes:
     - account_privacy_v1
     source: app/src/main/java/com/yujian/ai/YujianApp.kt
   my_catches/day/{dayKey}:
+    mapping_mode: CANONICAL
+    owner_features:
+    - my_catches_v2
+    source: app/src/main/java/com/yujian/ai/YujianApp.kt
+  record_calendar?scoped={scoped}:
     mapping_mode: CANONICAL
     owner_features:
     - my_catches_v2

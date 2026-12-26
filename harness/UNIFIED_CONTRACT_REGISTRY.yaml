@@ -1236,6 +1236,7 @@ feature_contracts:
     route_refs:
     - my_catches?speciesId={speciesId}
     - my_catches/day/{dayKey}
+    - record_calendar?scoped={scoped}
     domain_contracts:
       behavior:
         status: FROZEN
@@ -2411,6 +2412,13 @@ route_contracts:
     - FC-account_privacy_v1
     source: app/src/main/java/com/yujian/ai/YujianApp.kt
   my_catches/day/{dayKey}:
+    mapping_mode: CANONICAL
+    owner_features:
+    - my_catches_v2
+    contract_refs:
+    - FC-my_catches_v2
+    source: app/src/main/java/com/yujian/ai/YujianApp.kt
+  record_calendar?scoped={scoped}:
     mapping_mode: CANONICAL
     owner_features:
     - my_catches_v2
@@ -4579,7 +4587,7 @@ inventory:
   feature_count: 15
   journey_count: 20
   child_surface_count: 81
-  route_count: 22
+  route_count: 23
   task_count: 97
   gate_count: 53
   registry_created_from_pr_head: ebb6b3904feaa0cf26b4fd4b83bc809a397085a2

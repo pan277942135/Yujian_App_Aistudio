@@ -412,3 +412,8 @@ ledger with the original private evidence. Use the existing Main evidence transa
 sanitized summary. An authorized product branch never writes Main state. Resume from the same
 plan and ledger, including previous failure budgets. JOINT_DIAGNOSIS sets human_required=true
 and halts autonomous repair pending the user's decision. A functional pass grants no release.
+
+For the single registered fast_development.task_sweep_override, record the named
+rule in place of N. Preserve the original plan, all first failures and gate
+budgets. Each subsequent full sweep requires distinct source and package hashes,
+a diagnosis, a new repair hypothesis and evidence. Resume partial runs in place.
