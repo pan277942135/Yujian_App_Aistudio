@@ -1125,6 +1125,7 @@ internal fun AquaGlassBackdrop(
     transition: CatchDetailTransitionController? = null,
     detail: Boolean = false,
     waterFrame: com.yujian.ai.ui.recognition.v3.WaterFrame? = null,
+    showBubbles: Boolean = true,
 ) {
     val flight = LocalSaveFlight.current
     val landing = LocalLanding.current
@@ -1286,56 +1287,58 @@ internal fun AquaGlassBackdrop(
         // the background program is never executed again per bubble while B0 exists. The
         // policy decision lives in AquaGlassLayerPolicy so the "no re-run" contract is testable.
         val b0Materialised = backgroundShader != null
-        AquaGlassBubbles.forEach { record ->
-            val frame = bubbleFrameAt(record, time, density.density, sceneScale)
-            // R2-04: draw on the continuous fade (onScreen), not the visibility acceptance gate.
-            if (!frame.onScreen) return@forEach
-            val program = bubblePrograms[record.depth]
-            val bubbleUsesB0 = AquaGlassLayerPolicy.bubbleSamplesMaterialisedBase(
-                hasBackgroundShader = backgroundProgram != null,
-                hasMaterialisedB0 = b0Materialised,
-            )
-            if (program != null && bubbleUsesB0 &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            ) {
-                val refractPx = with(density) { bubbleRefractDp(record.depth).dp.toPx() }
-                val bound = program.bind(
-                    maps = maps,
-                    depth = record.depth,
-                    background = backgroundShader,
-                    centerPx = androidx.compose.ui.geometry.Offset(frame.centerXPx, frame.centerYPx),
-                    radiusPx = frame.radiusPx,
-                    refractPx = refractPx,
-                    fade = frame.fade,
+        if (showBubbles) {
+            AquaGlassBubbles.forEach { record ->
+                val frame = bubbleFrameAt(record, time, density.density, sceneScale)
+                // R2-04: draw on the continuous fade (onScreen), not the visibility acceptance gate.
+                if (!frame.onScreen) return@forEach
+                val program = bubblePrograms[record.depth]
+                val bubbleUsesB0 = AquaGlassLayerPolicy.bubbleSamplesMaterialisedBase(
+                    hasBackgroundShader = backgroundProgram != null,
+                    hasMaterialisedB0 = b0Materialised,
                 )
-                if (bound) {
-                    program.draw(
-                        this,
-                        androidx.compose.ui.geometry.Rect(
-                            left = frame.centerXPx - frame.radiusPx,
-                            top = frame.centerYPx - frame.radiusPx,
-                            right = frame.centerXPx + frame.radiusPx,
-                            bottom = frame.centerYPx + frame.radiusPx,
-                        ),
+                if (program != null && bubbleUsesB0 &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                    val refractPx = with(density) { bubbleRefractDp(record.depth).dp.toPx() }
+                    val bound = program.bind(
+                        maps = maps,
+                        depth = record.depth,
+                        background = backgroundShader,
+                        centerPx = androidx.compose.ui.geometry.Offset(frame.centerXPx, frame.centerYPx),
+                        radiusPx = frame.radiusPx,
+                        refractPx = refractPx,
+                        fade = frame.fade,
                     )
-                }
-            } else {
-                val fallback = maps.bubbleFallback[record.depth]
-                if (fallback != null) {
-                    drawImage(
-                        image = fallback.asImageBitmap(),
-                        srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                        srcSize = androidx.compose.ui.unit.IntSize(fallback.width, fallback.height),
-                        dstOffset = androidx.compose.ui.unit.IntOffset(
-                            (frame.centerXPx - frame.radiusPx).toInt(),
-                            (frame.centerYPx - frame.radiusPx).toInt(),
-                        ),
-                        dstSize = androidx.compose.ui.unit.IntSize(
-                            (frame.radiusPx * 2f).toInt().coerceAtLeast(1),
-                            (frame.radiusPx * 2f).toInt().coerceAtLeast(1),
-                        ),
-                        alpha = frame.fade,
-                    )
+                    if (bound) {
+                        program.draw(
+                            this,
+                            androidx.compose.ui.geometry.Rect(
+                                left = frame.centerXPx - frame.radiusPx,
+                                top = frame.centerYPx - frame.radiusPx,
+                                right = frame.centerXPx + frame.radiusPx,
+                                bottom = frame.centerYPx + frame.radiusPx,
+                            ),
+                        )
+                    }
+                } else {
+                    val fallback = maps.bubbleFallback[record.depth]
+                    if (fallback != null) {
+                        drawImage(
+                            image = fallback.asImageBitmap(),
+                            srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                            srcSize = androidx.compose.ui.unit.IntSize(fallback.width, fallback.height),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(
+                                (frame.centerXPx - frame.radiusPx).toInt(),
+                                (frame.centerYPx - frame.radiusPx).toInt(),
+                            ),
+                            dstSize = androidx.compose.ui.unit.IntSize(
+                                (frame.radiusPx * 2f).toInt().coerceAtLeast(1),
+                                (frame.radiusPx * 2f).toInt().coerceAtLeast(1),
+                            ),
+                            alpha = frame.fade,
+                        )
+                    }
                 }
             }
         }

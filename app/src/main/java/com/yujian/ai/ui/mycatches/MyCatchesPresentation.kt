@@ -105,8 +105,8 @@ fun RemoteCatch.toFishRecordPresentation(
 
 fun formatCatchMeasurements(lengthCm: Float?, weightKg: Float?): String? {
     val parts = buildList {
-        lengthCm?.let { add("${formatDecimal(it)} cm") }
-        weightKg?.let { add("${formatDecimal(it)} kg") }
+        lengthCm?.takeIf { it.isFinite() && it > 0f }?.let { add("${formatDecimal(it)} cm") }
+        weightKg?.takeIf { it.isFinite() && it > 0f }?.let { add("${formatDecimal(it)} kg") }
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
