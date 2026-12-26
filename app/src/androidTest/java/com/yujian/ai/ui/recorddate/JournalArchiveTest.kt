@@ -13,7 +13,12 @@ import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
 import com.yujian.ai.ui.recognition.realm.FishRealmPersistence
 import com.yujian.ai.ui.home.aquaglass.CatchVisualGeometryStore
 import com.yujian.ai.ui.recorddate.journal.*
-import com.yujian.ai.ui.recognition.v3.*
+import com.yujian.ai.ui.recognition.v3.FishDrawReceiptCollector
+import com.yujian.ai.ui.recognition.v3.FishScanBFaceComposer
+import com.yujian.ai.ui.recognition.v3.FishVisualGeometrySnapshot
+import com.yujian.ai.ui.recognition.v3.RealmMaster
+import com.yujian.ai.ui.recognition.v3.RealmSpec
+import com.yujian.ai.ui.recognition.v3.ScanOwner
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
