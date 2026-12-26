@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.recorddate
 
+import com.yujian.ai.ui.recorddate.journal.*
+
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -36,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -45,8 +46,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -63,9 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.yujian.ai.R
 import com.yujian.ai.ui.components.FishIllustration
 import com.yujian.ai.ui.components.RemoteImage
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.random.Random
 
 internal object R3Palette {
@@ -218,7 +215,6 @@ internal fun R3CalendarPaperFace(
     onModeChange: (RecordCalendarViewMode) -> Unit = {},
     onDayTap: (year: Int, month: Int, day: Int, inMonth: Boolean, pileCount: Int) -> Unit = { _, _, _, _, _ -> },
     onYearMonthTap: (month: Int) -> Unit = {},
-    onReportDayPileBounds: ((dayKey: String, boundsInRoot: Rect) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(metrics.paperCornerDp.dp)
@@ -300,7 +296,6 @@ internal fun R3CalendarPaperFace(
                     dropReverse = dropReverse,
                     entryElapsedMs = entryElapsedMs,
                     onDayTap = onDayTap,
-                    onReportDayPileBounds = onReportDayPileBounds,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             } else {
@@ -493,7 +488,6 @@ private fun R3MonthGrid(
     dropReverse: Boolean,
     entryElapsedMs: Double?,
     onDayTap: (year: Int, month: Int, day: Int, inMonth: Boolean, pileCount: Int) -> Unit,
-    onReportDayPileBounds: ((dayKey: String, boundsInRoot: Rect) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val cells = remember(snapshot.year, snapshot.month) {
@@ -580,7 +574,6 @@ private fun R3MonthGrid(
                                 cacheScopeTag = cacheScopeTag,
                                 interactive = interactive,
                                 onClick = { onDayTap(cell.year, cell.month, cell.day, cell.inMonth, pile?.count ?: 0) },
-                                onReportPileBounds = onReportDayPileBounds,
                                 densityPx = density.density,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -622,7 +615,6 @@ private fun R3DayCell(
     cacheScopeTag: String,
     interactive: Boolean,
     onClick: () -> Unit,
-    onReportPileBounds: ((dayKey: String, boundsInRoot: Rect) -> Unit)?,
     densityPx: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -710,27 +702,6 @@ private fun R3DayCell(
             }
             if (pile != null && pile.count > 0) {
                 val tiltDeg = RecordCalendarR3Math.pileTiltDeg(cell.month, cell.day).toFloat()
-                val frontReportModifier = if (onReportPileBounds != null) {
-                    Modifier.onGloballyPositioned { coords ->
-                        val base = coords.boundsInRoot()
-                        // Compute rotated AABB around center of front photo
-                        val rad = Math.toRadians(tiltDeg.toDouble())
-                        val c = kotlin.math.abs(cos(rad)).toFloat()
-                        val s = kotlin.math.abs(sin(rad)).toFloat()
-                        val w = base.width
-                        val h = base.height
-                        val rw = w * c + h * s
-                        val rh = w * s + h * c
-                        val cx = base.center.x - (0.06f * w)
-                        val cy = base.center.y
-                        onReportPileBounds(
-                            cell.dayKey,
-                            Rect(cx - rw / 2f, cy - rh / 2f, cx + rw / 2f, cy + rh / 2f),
-                        )
-                    }
-                } else {
-                    Modifier
-                }
                 R3DatePhotoPile(
                     pile = pile,
                     tiltDeg = tiltDeg,
@@ -741,7 +712,7 @@ private fun R3DayCell(
                     accessToken = accessToken,
                     cacheScopeTag = cacheScopeTag,
                     densityPx = densityPx,
-                    modifier = Modifier.padding(top = 1.dp).then(frontReportModifier),
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }
@@ -803,6 +774,7 @@ private fun R3DatePhotoPile(
         // Front photo sheet
         R3MiniPrint(
             record = pile.frontCover,
+            front = true,
             resolveImageUrl = resolveImageUrl,
             accessToken = accessToken,
             cacheScopeTag = cacheScopeTag,
@@ -854,7 +826,9 @@ private fun R3MiniPrint(
     cacheScopeTag: String,
     sizeDp: Dp,
     modifier: Modifier = Modifier,
+    front: Boolean = false,
 ) {
+    val anchor = if (front) rememberAnchor(record, Part.Front) else null
     val outerCorner = sizeDp * 0.15f
     val innerCorner = sizeDp * 0.10f
     val sidePad = sizeDp * 0.058f
@@ -864,7 +838,7 @@ private fun R3MiniPrint(
     val imageUrl = remember(record?.rawImageRef) { record?.rawImageRef?.let(resolveImageUrl) }
 
     Box(
-        modifier = modifier
+        modifier = modifier.tracked(anchor)
             .shadow(
                 elevation = 2.dp,
                 shape = outerShape,
@@ -887,6 +861,7 @@ private fun R3MiniPrint(
                 RemoteImage(
                     url = imageUrl,
                     authToken = accessToken,
+                    onLoadResult = { anchor?.ready = it },
                     cacheIdentity = "$cacheScopeTag:pile:${record.id}",
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

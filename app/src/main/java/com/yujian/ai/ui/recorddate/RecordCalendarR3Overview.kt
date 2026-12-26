@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.recorddate
 
+import com.yujian.ai.ui.recorddate.journal.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +93,6 @@ internal fun R3OverviewCapsule(
     accessToken: String,
     cacheScopeTag: String,
     onPeakClick: () -> Unit,
-    onReportPeakBounds: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(metrics.capsuleCornerDp.dp)
@@ -143,7 +144,6 @@ internal fun R3OverviewCapsule(
                 cacheScopeTag = cacheScopeTag,
                 densityPx = density,
                 onClick = onPeakClick,
-                onReportPeakBounds = onReportPeakBounds,
                 modifier = Modifier.weight(56f).fillMaxHeight(),
             )
         }
@@ -273,7 +273,6 @@ private fun R3PeakEnvelopePane(
     cacheScopeTag: String,
     densityPx: Float,
     onClick: () -> Unit,
-    onReportPeakBounds: ((Rect) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val envShape = RoundedCornerShape(19.dp)
@@ -290,13 +289,6 @@ private fun R3PeakEnvelopePane(
                 ),
             )
             .border(1.dp, Color(0xA6FFFFFF), envShape)
-            .then(
-                if (onReportPeakBounds != null) {
-                    Modifier.onGloballyPositioned { coords -> onReportPeakBounds(coords.boundsInRoot()) }
-                } else {
-                    Modifier
-                },
-            )
             .testTag("r3_peak_envelope")
             .semantics {
                 contentDescription = if (peak.enabled) {
@@ -328,6 +320,7 @@ private fun R3PeakEnvelopePane(
                 )
                 val widthFractions = listOf(0.46f, if (fanPrints.size > 2) 0.49f else 0.46f, 0.46f)
                 fanPrints.forEachIndexed { j, rec ->
+                    val anchor = if (j == minOf(1, fanPrints.lastIndex)) rememberAnchor(rec, Part.Fan) else null
                     val (xFrac, yFrac, baseRot) = baseConfigs[j]
                     val wf = widthFractions[j]
                     val fanAnim = fanElapsedMs?.let { RecordCalendarR3Math.evaluateEnvelopeFan(j, it) }
@@ -350,6 +343,7 @@ private fun R3PeakEnvelopePane(
                                 alpha = fanAnim?.alpha?.toFloat()?.coerceIn(0f, 1f) ?: 1f
                                 transformOrigin = TransformOrigin.Center
                             }
+                            .tracked(anchor)
                             .shadow(
                                 elevation = 3.dp,
                                 shape = printShape,
@@ -372,6 +366,7 @@ private fun R3PeakEnvelopePane(
                                 RemoteImage(
                                     url = imgUrl,
                                     authToken = accessToken,
+                                    onLoadResult = { anchor?.ready = it },
                                     cacheIdentity = "$cacheScopeTag:fan:${rec.id}",
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,

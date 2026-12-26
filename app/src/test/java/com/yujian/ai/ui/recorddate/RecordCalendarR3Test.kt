@@ -23,7 +23,7 @@ class RecordCalendarR3Test {
 
     @Test
     fun exportActualProductionCurlAndDropVectorsForCompare() {
-        val outDir = File("/tmp/rc_r3_out").apply { mkdirs() }
+        val outDir = File(System.getenv("R3_OUTPUT") ?: "build/reports/calendarR3").apply { mkdirs() }
 
         val curlCsv = File(outDir, "curl.csv")
         val curlSb = StringBuilder()
@@ -70,13 +70,19 @@ class RecordCalendarR3Test {
 
     @Test
     fun verifyFixture200RowsAcross13PeriodsMatchesExpectedJson() {
-        val fixtureFile = File("/tmp/rc_r3/kit/qa/fixture.json")
-        val expectedFile = File("/tmp/rc_r3/kit/qa/expected.json")
-        if (!fixtureFile.exists() || !expectedFile.exists()) {
+        val input = System.getenv("R3_INPUT")
+        val folder = File(input ?: "/tmp/rc_r3/kit/qa")
+        val fixtureFile = File(folder, "fixture.json")
+        val expectedFile = File(folder, "expected.json")
+        if (input == null && (!fixtureFile.exists() || !expectedFile.exists())) {
             // Skip gracefully only if running outside kit environment
             return
         }
 
+        listOf(fixtureFile, expectedFile).forEach { file ->
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+            println("$file " + hash.joinToString("") { "%02x".format(it) })
+        }
         val fixtureArr = JSONArray(fixtureFile.readText())
         assertEquals(200, fixtureArr.length())
 

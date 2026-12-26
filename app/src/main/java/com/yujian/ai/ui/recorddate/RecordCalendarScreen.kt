@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.recorddate
 
+import com.yujian.ai.ui.recorddate.journal.*
+
 import android.animation.ValueAnimator
 import android.os.Build
 import android.provider.Settings
@@ -53,7 +55,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -83,14 +86,6 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.hypot
-
-private data class ActiveGalleryState(
-    val year: Int,
-    val month: Int,
-    val day: Int,
-    val catchId: String?,
-    val anchorBounds: Rect?,
-)
 
 private data class PendingFlipTarget(
     val mode: RecordCalendarViewMode,
@@ -204,7 +199,7 @@ fun RecordCalendarScreen(
         if (scopedContext == null) {
             "all"
         } else {
-            "scoped:${scopedContext.year}-${scopedContext.month}:${scopedContext.isFiltered}:${scopedContext.filteredIds?.hashCode() ?: "null"}"
+            "scoped:${scopedContext.year}-${scopedContext.month}:${scopedContext.isFiltered}:${scopedContext.filteredIds?.let { scopeDigest(it.sorted()) } ?: "null"}"
         }
     }
 
@@ -260,17 +255,21 @@ fun RecordCalendarScreen(
         buildR3PeriodSnapshot(dataset, viewMode, cursorYear, cursorMonth)
     }
 
-    // Gallery modal state (survives navigation to catch detail and back)
-    var galleryOpen by rememberSaveable(ownerKey, scopeKey) { mutableStateOf(false) }
-    var galleryYear by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.first) }
-    var galleryMonth by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.second) }
-    var galleryDay by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.third) }
-    var galleryCatchId by rememberSaveable(ownerKey, scopeKey) { mutableStateOf<String?>(null) }
+    val identity = remember(ownerKey, scopeKey) { scopeDigest(listOf(ownerKey, scopeKey)) }
+    val journal = rememberSaveable(identity, saver = JournalState.saver(identity)) { JournalState(identity) }
+    val anchors = remember(identity) { Anchors() }
+    val journalOpen = journal.active
+    val day = remember(dataset, journal.day) {
+        journal.day.takeIf { it in dataset.recordsByDayKey }?.let { JournalDay(dataset, it) }
+    }
+    LaunchedEffect(day, journalOpen) {
+        if (journalOpen && day == null) {
+            journal.day = ""
+            journal.settle()
+            anchors.clear()
+        }
+    }
 
-    val pileBoundsMap = remember { mutableStateMapOf<String, Rect>() }
-    var peakBounds by remember { mutableStateOf<Rect?>(null) }
-
-    // Empty-day toast
     var toastMessage by remember { mutableStateOf<String?>(null) }
     var toastJob by remember { mutableStateOf<Job?>(null) }
 
@@ -368,19 +367,6 @@ fun RecordCalendarScreen(
         }
     }
 
-    // If the currently viewed gallery day disappears (delete/edit/account change), dismiss safely
-    val activeGalleryRecords = if (galleryOpen) {
-        dataset.recordsForDay(galleryYear, galleryMonth, galleryDay)
-    } else {
-        emptyList()
-    }
-    LaunchedEffect(galleryOpen, activeGalleryRecords.size) {
-        if (galleryOpen && activeGalleryRecords.isEmpty()) {
-            galleryOpen = false
-            galleryCatchId = null
-        }
-    }
-
     fun commitTargetAtomic(target: PendingFlipTarget) {
         viewModeName = target.mode.name
         cursorYear = target.year
@@ -472,7 +458,7 @@ fun RecordCalendarScreen(
     }
 
     fun startAutoFlip(target: PendingFlipTarget) {
-        if (curlState != null || isSettling || galleryOpen) return
+        if (curlState != null || isSettling || journalOpen) return
         if (System.currentTimeMillis() < suppressClicksUntilMs) return
         runSettleCurl(target = target, fromProgress = 0.0, commit = true)
     }
@@ -514,7 +500,7 @@ fun RecordCalendarScreen(
         )
     }
 
-    fun openGalleryForDay(year: Int, month: Int, day: Int) {
+    fun openJournal(year: Int, month: Int, day: Int, envelope: Boolean = false) {
         val recs = dataset.recordsForDay(year, month, day)
         if (recs.isEmpty()) {
             showToast("${month}月${day}日 · 暂无鱼获")
@@ -523,15 +509,17 @@ fun RecordCalendarScreen(
         selectedYear = year
         selectedMonth = month
         selectedDay = day
-        galleryYear = year
-        galleryMonth = month
-        galleryDay = day
-        galleryCatchId = recs.first().id
-        galleryOpen = true
+        entryJob?.cancel()
+        entryElapsedMs = null
+        revealJob?.cancel()
+        fanElapsedMs = null
+        revealElapsedMs = null
+        toastMessage = null
+        journal.select(JournalDay(dataset, recs.first().dayKey), envelope)
     }
 
     fun handleDayTap(year: Int, month: Int, day: Int, inMonth: Boolean, pileCount: Int) {
-        if (curlState != null || isSettling || galleryOpen) return
+        if (curlState != null || isSettling || journalOpen) return
         if (System.currentTimeMillis() < suppressClicksUntilMs) return
         if (!inMonth) {
             val isForward = (year > cursorYear) || (year == cursorYear && month > cursorMonth)
@@ -550,14 +538,14 @@ fun RecordCalendarScreen(
         selectedMonth = month
         selectedDay = day
         if (pileCount > 0) {
-            openGalleryForDay(year, month, day)
+            openJournal(year, month, day)
         } else {
             showToast("${month}月${day}日 · 暂无鱼获")
         }
     }
 
     fun handleYearMonthTap(month: Int) {
-        if (curlState != null || isSettling || galleryOpen) return
+        if (curlState != null || isSettling || journalOpen) return
         if (System.currentTimeMillis() < suppressClicksUntilMs) return
         startAutoFlip(
             buildFlipTarget(
@@ -570,7 +558,7 @@ fun RecordCalendarScreen(
     }
 
     fun handlePeakClick() {
-        if (curlState != null || isSettling || galleryOpen) return
+        if (curlState != null || isSettling || journalOpen) return
         val peak = currentSnapshot.peak
         if (!peak.enabled) return
         if (viewMode == RecordCalendarViewMode.YEAR) {
@@ -584,7 +572,7 @@ fun RecordCalendarScreen(
             )
         } else {
             val d = peak.targetDay ?: return
-            openGalleryForDay(peak.targetYear, peak.targetMonth, d)
+            openJournal(peak.targetYear, peak.targetMonth, d, envelope = true)
         }
     }
 
@@ -594,10 +582,11 @@ fun RecordCalendarScreen(
     val latestCursorMonth by rememberUpdatedState(cursorMonth)
     val latestDataset by rememberUpdatedState(dataset)
     val latestIsSettling by rememberUpdatedState(isSettling)
-    val latestGalleryOpen by rememberUpdatedState(galleryOpen)
+    val latestJournalOpen by rememberUpdatedState(journalOpen)
 
     val grainRef = grain
 
+    CompositionLocalProvider(LocalAnchors provides anchors) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewportW = maxWidth.value
         val viewportH = maxHeight.value
@@ -608,6 +597,15 @@ fun RecordCalendarScreen(
         val paperWidthDp = (viewportW - metrics.horizontalMarginDp * 2f).coerceAtLeast(240f).dp
         val needVerticalScroll = viewportH < 720f
 
+        val calendarClock = remember(journal.scene) { Timeline(journal.scene) }
+        Box(Modifier.fillMaxSize().then(if (journalOpen) Modifier.clearAndSetSemantics { } else Modifier)
+            .graphicsLayer {
+                alpha = when (journal.scene) {
+                    Scene.Open -> 1f - .72f * calendarClock.calendar(journal.elapsed)
+                    Scene.Close -> .28f + .72f * calendarClock.calendar(journal.elapsed)
+                    else -> 1f
+                }
+            }) {
         // 1. Shared static Aqua Glass backdrop (zero animated water / bubbles)
         AquaGlassStaticArchiveBackdrop()
 
@@ -623,13 +621,7 @@ fun RecordCalendarScreen(
         ) {
             // Top bar (49dp)
             R3TopBar(
-                onBack = {
-                    if (galleryOpen) {
-                        galleryOpen = false
-                    } else {
-                        onBack()
-                    }
-                },
+                onBack = onBack,
                 onToday = { handleGoToday() },
             )
 
@@ -650,8 +642,8 @@ fun RecordCalendarScreen(
                     .padding(top = 10.dp)
                     .pointerInput(ownerKey, scopeKey) {
                         awaitEachGesture {
-                            if (latestIsSettling || latestGalleryOpen) return@awaitEachGesture
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            if (latestIsSettling || latestJournalOpen) return@awaitEachGesture
                             val primaryId: PointerId = down.id
                             val downPos = down.position
                             val downTimeMs = System.currentTimeMillis()
@@ -781,14 +773,13 @@ fun RecordCalendarScreen(
                             resolveImageUrl = resolveImageUrl,
                             accessToken = accessToken,
                             cacheScopeTag = cacheScopeTag,
-                            interactive = !isSettling && !galleryOpen,
+                            interactive = !isSettling && !journalOpen,
                             entryElapsedMs = entryElapsedMs,
                             onPrevious = { stepPeriod(-1) },
                             onNext = { stepPeriod(+1) },
                             onModeChange = { handleModeChange(it) },
                             onDayTap = { y, m, d, inM, count -> handleDayTap(y, m, d, inM, count) },
                             onYearMonthTap = { m -> handleYearMonthTap(m) },
-                            onReportDayPileBounds = { key, rect -> pileBoundsMap[key] = rect },
                         )
                         R3BindingRingsOverlay(paperWidthDp = paperWidthDp)
                     }
@@ -806,7 +797,6 @@ fun RecordCalendarScreen(
                 accessToken = accessToken,
                 cacheScopeTag = cacheScopeTag,
                 onPeakClick = { handlePeakClick() },
-                onReportPeakBounds = { peakBounds = it },
                 modifier = Modifier.padding(horizontal = metrics.horizontalMarginDp.dp),
             )
 
@@ -847,31 +837,17 @@ fun RecordCalendarScreen(
             }
         }
 
-        // 4. Day Gallery Modal Dialog
-        if (galleryOpen && activeGalleryRecords.isNotEmpty()) {
-            val anchorKey = "%04d-%02d-%02d".format(Locale.US, galleryYear, galleryMonth, galleryDay)
-            val anchor = pileBoundsMap[anchorKey] ?: peakBounds
-            R3DayGalleryDialog(
-                year = galleryYear,
-                month = galleryMonth,
-                day = galleryDay,
-                records = activeGalleryRecords,
-                selectedCatchId = galleryCatchId,
-                anchorBoundsInRoot = anchor,
-                animationsEnabled = animationsEnabled,
-                resolveImageUrl = resolveImageUrl,
-                accessToken = accessToken,
-                cacheScopeTag = cacheScopeTag,
-                onSelectCatchId = { galleryCatchId = it },
-                onOpenCatch = { catchId ->
-                    galleryCatchId = catchId
-                    onCatch(catchId)
-                },
-                onDismissComplete = {
-                    galleryOpen = false
-                },
-            )
         }
+        if (day != null) {
+            JournalPage(journal, day, dataset, catches, anchors, resolveImageUrl, accessToken, onCatch) { next ->
+                cursorYear = next.year
+                cursorMonth = next.month
+                selectedYear = next.year
+                selectedMonth = next.month
+                selectedDay = next.day
+            }
+        }
+    }
     }
 }
 
