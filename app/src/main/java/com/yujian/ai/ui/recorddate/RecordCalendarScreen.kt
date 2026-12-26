@@ -1,72 +1,106 @@
 package com.yujian.ai.ui.recorddate
 
+import android.animation.ValueAnimator
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yujian.ai.catches.RemoteCatch
-import com.yujian.ai.ui.components.FishIllustration
-import com.yujian.ai.ui.components.RemoteImage
-import com.yujian.ai.ui.designsystem.color.YuJianColors
-import com.yujian.ai.ui.designsystem.components.YuJianBackAction
-import com.yujian.ai.ui.designsystem.components.YuJianGlassCard
-import com.yujian.ai.ui.designsystem.components.YuJianPinnedCenterTitleTopBar
-import com.yujian.ai.ui.designsystem.components.YuJianTextAction
-import com.yujian.ai.ui.designsystem.typography.YuJianTypography
+import com.yujian.ai.ui.home.aquaglass.AquaGlassStaticArchiveBackdrop
 import com.yujian.ai.ui.mycatches.MyCatchesCalendarScope
-import com.yujian.ai.ui.mycatches.resolveScopedCalendarInitialDay
-import com.yujian.ai.ui.mycatches.toFishRecordPresentation
-import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeBackground
-import com.yujian.ai.ui.designsystem.background.YuJianMorningLakeVariant
-import com.yujian.ai.ui.theme.MutedInk
-import java.util.Calendar
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.hypot
 
-private val TealMarker = Color(0xFF4E838A)
-private val TealDeep = Color(0xFF3E6E75)
-private val SoftWater = Color(0xFFEAF3F1)
-private val WeekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+private data class ActiveGalleryState(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val catchId: String?,
+    val anchorBounds: Rect?,
+)
+
+private data class PendingFlipTarget(
+    val mode: RecordCalendarViewMode,
+    val year: Int,
+    val month: Int,
+    val selectedYear: Int,
+    val selectedMonth: Int,
+    val selectedDay: Int,
+    val reverse: Boolean,
+)
 
 @Composable
 fun RecordCalendarScreen(
@@ -76,784 +110,939 @@ fun RecordCalendarScreen(
     onCatch: (String) -> Unit,
     onBack: () -> Unit,
     scopedContext: MyCatchesCalendarScope? = null,
+    isScopedMissing: Boolean = false,
+    ownerKey: String = "",
 ) {
-    val today = remember { Calendar.getInstance() }
-    val scopedCatches = remember(catches, scopedContext) {
-        val ids = scopedContext?.filteredIds
-        if (ids != null) catches.filter { it.id in ids } else catches
-    }
-    val dayMap = remember(scopedCatches) { buildRecordDayMap(scopedCatches) }
-    val initialDay = remember(scopedContext, dayMap, today) {
-        scopedContext?.let { scope ->
-            resolveScopedCalendarInitialDay(dayMap, scope)
-                ?: Triple(scope.year, scope.month, clampDayToMonth(scope.year, scope.month, 1))
-        } ?: Triple(
-            today.get(Calendar.YEAR),
-            today.get(Calendar.MONTH) + 1,
-            today.get(Calendar.DAY_OF_MONTH),
-        )
-    }
-    var viewMode by remember { mutableStateOf(RecordCalendarViewMode.MONTH) }
-    var cursorYear by remember(scopedContext) { mutableStateOf(initialDay.first) }
-    var cursorMonth by remember(scopedContext) { mutableStateOf(initialDay.second) }
-    var selectedYear by remember(scopedContext) { mutableStateOf(initialDay.first) }
-    var selectedMonth by remember(scopedContext) { mutableStateOf(initialDay.second) }
-    var selectedDay by remember(scopedContext) { mutableStateOf(initialDay.third) }
-
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
-    Box(Modifier.fillMaxSize()) {
-        YuJianMorningLakeBackground(YuJianMorningLakeVariant.DATA)
-        Column(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxWidth()
-                    .padding(top = safeInsets.calculateTopPadding() + 4.dp, start = 18.dp, end = 18.dp),
-            ) {
-                RecordCalendarHeader(onBack = onBack, onGoToday = {
-                    cursorYear = today.get(Calendar.YEAR)
-                    cursorMonth = today.get(Calendar.MONTH) + 1
-                    selectedYear = cursorYear
-                    selectedMonth = cursorMonth
-                    selectedDay = today.get(Calendar.DAY_OF_MONTH)
-                    viewMode = RecordCalendarViewMode.MONTH
-                })
-            }
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 4.dp,
-                    bottom = safeInsets.calculateBottomPadding() + 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            if (scopedContext?.isFiltered == true) {
-                item(key = "scoped-filter-hint") {
-                    Text(
-                        text = "当前筛选范围 · ${scopedCatches.size}条鱼获",
-                        color = TealDeep,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.56f))
-                            .padding(vertical = 5.dp),
-                    )
-                }
-            }
-            item(key = "time-nav") {
-                TimeNavRow(
-                    title = if (viewMode == RecordCalendarViewMode.YEAR) {
-                        "${cursorYear}年"
-                    } else {
-                        "${cursorYear}年${cursorMonth}月"
-                    },
-                    onPrevious = {
-                        val base = Calendar.getInstance().apply {
-                            clear()
-                            set(cursorYear, cursorMonth - 1, 1)
-                        }
-                        shiftCursor(base, -1) { y, m -> cursorYear = y; cursorMonth = m }
-                    },
-                    onNext = {
-                        val base = Calendar.getInstance().apply {
-                            clear()
-                            set(cursorYear, cursorMonth - 1, 1)
-                        }
-                        shiftCursor(base, +1) { y, m -> cursorYear = y; cursorMonth = m }
-                    },
-                )
-            }
-            item(key = "segment") {
-                ViewModeSegment(
-                    mode = viewMode,
-                    onSelect = { mode ->
-                        viewMode = mode
-                        if (mode == RecordCalendarViewMode.YEAR) {
-                            selectedYear = cursorYear
-                            selectedMonth = cursorMonth
-                        } else {
-                            cursorYear = selectedYear
-                            cursorMonth = selectedMonth
-                        }
-                    },
-                )
-            }
-            when (viewMode) {
-                RecordCalendarViewMode.MONTH -> {
-                    item(key = "month-summary") {
-                        MonthSummaryBar(resolveMonthStats(dayMap, cursorYear, cursorMonth, today))
-                    }
-                    item(key = "month-grid") {
-                        MonthGridCard(
-                            cells = remember(cursorYear, cursorMonth) { buildMonthCells(cursorYear, cursorMonth) },
-                            dayMap = dayMap,
-                            todayKey = calendarDayKey(today),
-                            selectedKey = "%04d-%02d-%02d".format(Locale.US, selectedYear, selectedMonth, selectedDay),
-                            onSelect = { cell ->
-                                if (!cell.inMonth) {
-                                    cursorYear = cell.year
-                                    cursorMonth = cell.month
-                                }
-                                selectedYear = cell.year
-                                selectedMonth = cell.month
-                                selectedDay = cell.day
-                            },
-                        )
-                    }
-                    item(key = "day-timeline") {
-                        DayTimelinePanel(
-                            year = selectedYear,
-                            month = selectedMonth,
-                            day = selectedDay,
-                            catches = dayMap[
-                                "%04d-%02d-%02d".format(Locale.US, selectedYear, selectedMonth, selectedDay)
-                            ].orEmpty(),
-                            nearestRecordDay = nearestRecordDay(dayMap, today),
-                            onJumpDay = { key ->
-                                val parts = key.split('-').map { it.toInt() }
-                                cursorYear = parts[0]
-                                cursorMonth = parts[1]
-                                selectedYear = parts[0]
-                                selectedMonth = parts[1]
-                                selectedDay = parts[2]
-                            },
-                            resolveImageUrl = resolveImageUrl,
-                            accessToken = accessToken,
-                            onCatch = onCatch,
-                        )
-                    }
-                }
-                RecordCalendarViewMode.YEAR -> {
-                    item(key = "year-summary") {
-                        YearSummaryBar(resolveYearStats(dayMap, cursorYear, today))
-                    }
-                    item(key = "year-grid") {
-                        YearGridCard(
-                            stats = remember(cursorYear) { resolveYearMonthStats(dayMap, cursorYear) },
-                            displayYear = cursorYear,
-                            currentYear = today.get(Calendar.YEAR),
-                            currentMonth = today.get(Calendar.MONTH) + 1,
-                            selectedMonth = selectedMonth,
-                            onSelect = { month -> selectedMonth = month },
-                        )
-                    }
-                    item(key = "month-archive") {
-                        MonthArchivePanel(
-                            year = cursorYear,
-                            month = selectedMonth,
-                            dayMap = dayMap,
-                            onOpenDay = { key ->
-                                val parts = key.split('-').map { it.toInt() }
-                                viewMode = RecordCalendarViewMode.MONTH
-                                cursorYear = parts[0]
-                                cursorMonth = parts[1]
-                                selectedYear = parts[0]
-                                selectedMonth = parts[1]
-                                selectedDay = parts[2]
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        }
-    }
-}
 
-/** Keeps month/year navigation within a sane range around the current date. */
-private fun shiftCursor(today: Calendar, delta: Int, apply: (Int, Int) -> Unit) {
-    val calendar = Calendar.getInstance().apply {
-        clear()
-        set(today.get(Calendar.YEAR), today.get(Calendar.MONTH), 1)
-        add(Calendar.MONTH, delta)
-    }
-    apply(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1)
-}
-
-private fun nearestRecordDay(dayMap: Map<String, List<RemoteCatch>>, today: Calendar): String? {
-    val todayKey = calendarDayKey(today)
-    return dayMap.keys.filter { it < todayKey }.maxOrNull()
-}
-
-@Composable
-private fun RecordCalendarHeader(onBack: () -> Unit, onGoToday: () -> Unit) {
-    YuJianPinnedCenterTitleTopBar(
-        title = "记录",
-        onBack = onBack,
-        statusBarInset = false,
-        titleStyle = YuJianTypography.sectionTitle,
-        actions = {
-            YuJianTextAction(
-                text = "今天",
-                onClick = onGoToday,
-            )
-        },
-    )
-}
-
-@Composable
-private fun TimeNavRow(title: String, onPrevious: () -> Unit, onNext: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp))
-                .clickable(role = Role.Button, onClick = onPrevious),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.ChevronLeft,
-                contentDescription = "上一周期",
-                tint = YuJianColors.TextPrimary.copy(alpha = 0.82f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = title,
-            color = YuJianColors.TextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
-        Box(
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp))
-                .clickable(role = Role.Button, onClick = onNext),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = "下一周期",
-                tint = YuJianColors.TextPrimary.copy(alpha = 0.82f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ViewModeSegment(mode: RecordCalendarViewMode, onSelect: (RecordCalendarViewMode) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 68.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, YuJianColors.MistBlueGray.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
-            .padding(2.dp),
-    ) {
-        SegmentLabel("月", mode == RecordCalendarViewMode.MONTH, Modifier.weight(1f)) {
-            onSelect(RecordCalendarViewMode.MONTH)
-        }
-        SegmentLabel("年", mode == RecordCalendarViewMode.YEAR, Modifier.weight(1f)) {
-            onSelect(RecordCalendarViewMode.YEAR)
-        }
-    }
-}
-
-@Composable
-private fun SegmentLabel(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
-            .background(if (selected) TealDeep else Color.Transparent)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.White else YuJianColors.TextSecondary,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
-    }
-}
-
-@Composable
-private fun MonthSummaryBar(stats: RecordCalendarMonthStats) {
-    YuJianGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SummaryEntry("连续记录", "${stats.streakDays}天", Modifier.weight(1f))
-            SummaryDivider()
-            SummaryEntry("本周", "${stats.weekDays}天", Modifier.weight(1f))
-            SummaryDivider()
-            SummaryEntry("本月", "${stats.monthDays}天", Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun SummaryEntry(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = YuJianColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, color = YuJianColors.TextSecondary, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun SummaryDivider() {
-    Box(
-        Modifier.width(1.dp).height(22.dp)
-            .background(YuJianColors.MistBlueGray.copy(alpha = 0.32f)),
-    )
-}
-
-@Composable
-private fun MonthGridCard(
-    cells: List<RecordCalendarCell>,
-    dayMap: Map<String, List<RemoteCatch>>,
-    todayKey: String,
-    selectedKey: String,
-    onSelect: (RecordCalendarCell) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            WeekdayLabels.forEach { label ->
-                Text(
-                    text = label,
-                    color = YuJianColors.TextSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                )
-            }
-        }
-        cells.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { cell ->
-                    DayCell(
-                        cell = cell,
-                        catchCount = dayMap[cell.dayKey]?.size ?: 0,
-                        isToday = cell.dayKey == todayKey,
-                        isSelected = cell.dayKey == selectedKey,
-                        modifier = Modifier.weight(1f).padding(2.dp),
-                        onClick = { onSelect(cell) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayCell(
-    cell: RecordCalendarCell,
-    catchCount: Int,
-    isToday: Boolean,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    Column(
-        modifier = modifier
-            .height(52.dp)
-            .clip(shape)
-            .then(
-                when {
-                    isSelected -> Modifier.border(
-                        1.dp,
-                        YuJianColors.MorningGold.copy(alpha = 0.55f),
-                        shape,
-                    ).background(YuJianColors.MorningGold.copy(alpha = 0.14f))
-                    isToday -> Modifier.border(1.dp, TealMarker.copy(alpha = 0.6f), shape)
-                    else -> Modifier
-                },
-            )
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = cell.day.toString(),
-            color = if (!cell.inMonth) {
-                YuJianColors.TextPrimary.copy(alpha = 0.35f)
-            } else {
-                YuJianColors.TextPrimary
-            },
-            fontSize = 15.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-        )
-        Box(Modifier.height(10.dp), contentAlignment = Alignment.Center) {
-            when {
-                catchCount == 0 -> Unit
-                catchCount > 5 -> Text(
-                    "×$catchCount",
-                    color = TealMarker,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                else -> Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    repeat(catchCount) {
-                        FishIllustration(size = 8.dp, bodyColor = TealMarker)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayTimelinePanel(
-    year: Int,
-    month: Int,
-    day: Int,
-    catches: List<RemoteCatch>,
-    nearestRecordDay: String?,
-    onJumpDay: (String) -> Unit,
-    resolveImageUrl: (String?) -> String?,
-    accessToken: String,
-    onCatch: (String) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column {
-            Text(
-                text = "${month}月${day}日 ${weekdayLabel(year, month, day)}",
-                color = YuJianColors.TextPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "${catches.size}次鱼获 · ${catches.map { it.speciesId.ifBlank { it.speciesName } }.filter(String::isNotBlank).distinct().size}种鱼",
-                color = YuJianColors.TextSecondary,
-                fontSize = 13.sp,
-            )
-        }
-        if (catches.isEmpty()) {
+    // Strict guard: never fall back to unfiltered full archive if scoped bridge was lost.
+    if (isScopedMissing) {
+        BackHandler { onBack() }
+        Box(Modifier.fillMaxSize()) {
+            AquaGlassStaticArchiveBackdrop()
             Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("这一天暂无鱼获", color = YuJianColors.TextPrimary, fontSize = 14.sp)
-                nearestRecordDay?.let { key ->
-                    val label = remember(key) {
-                        val parts = key.split('-')
-                        "${parts[1].toInt()}月${parts[2].toInt()}日"
-                    }
-                    Text(
-                        "最近的鱼获在$label",
-                        color = TealMarker,
-                        fontSize = 13.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(role = Role.Button) { onJumpDay(key) }
-                            .padding(4.dp),
-                    )
-                }
-            }
-        } else {
-            catches.forEach { record ->
-                TimelineRow(
-                    record = record,
-                    resolveImageUrl = resolveImageUrl,
-                    accessToken = accessToken,
-                    onClick = { onCatch(record.id) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimelineRow(
-    record: RemoteCatch,
-    resolveImageUrl: (String?) -> String?,
-    accessToken: String,
-    onClick: () -> Unit,
-) {
-    val presentation = remember(record.id) {
-        record.toFishRecordPresentation(imageUrl = resolveImageUrl(record.imageUrl))
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = timeLabel(record),
-            color = YuJianColors.TextSecondary,
-            fontSize = 12.sp,
-            modifier = Modifier.width(34.dp),
-        )
-        Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(SoftWater),
-            contentAlignment = Alignment.Center,
-        ) {
-            RemoteImage(
-                url = presentation.imageUrl,
-                authToken = accessToken,
-                modifier = Modifier.fillMaxSize(),
-                contentDescription = "${presentation.speciesName} 鱼获照片",
-                contentScale = ContentScale.Crop,
-                placeholder = {
-                    FishIllustration(size = 16.dp, bodyColor = TealMarker.copy(alpha = 0.72f))
-                },
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                presentation.speciesName,
-                color = YuJianColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            presentation.measurementLabel?.let {
-                Text(it, color = YuJianColors.TextPrimary.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
-            }
-            presentation.location?.let { location ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.LocationOn,
-                        contentDescription = null,
-                        tint = MutedInk,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Text(location, color = YuJianColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Icon(
-            Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = YuJianColors.TextPrimary.copy(alpha = 0.6f),
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
-
-@Composable
-private fun YearSummaryBar(stats: RecordCalendarYearStats) {
-    YuJianGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SummaryEntry("全年记录", "${stats.recordDays}天", Modifier.weight(1f))
-            SummaryDivider()
-            SummaryEntry("鱼获总次数", "${stats.catchCount}次", Modifier.weight(1f))
-            SummaryDivider()
-            SummaryEntry(
-                "平均每月",
-                if (stats.averagePerMonth >= 10f) {
-                    "${stats.averagePerMonth.toInt()}次"
-                } else {
-                    String.format(Locale.US, "%.1f次", stats.averagePerMonth)
-                },
-                Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun YearGridCard(
-    stats: List<RecordCalendarYearMonthStats>,
-    displayYear: Int,
-    currentYear: Int,
-    currentMonth: Int,
-    selectedMonth: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        stats.chunked(4).forEach { rowStats ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowStats.forEach { monthStats ->
-                    YearMonthCell(
-                        stats = monthStats,
-                        isCurrent = displayYear == currentYear && monthStats.month == currentMonth,
-                        isSelected = monthStats.month == selectedMonth,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onSelect(monthStats.month) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-    }
-}
-
-@Composable
-private fun YearMonthCell(
-    stats: RecordCalendarYearMonthStats,
-    isCurrent: Boolean,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = modifier
-            .heightIn(min = 70.dp)
-            .aspectRatio(1f)
-            .clip(shape)
-            .then(
-                when {
-                    isSelected -> Modifier.border(
-                        1.5.dp,
-                        YuJianColors.MorningGold,
-                        shape,
-                    ).background(YuJianColors.MorningGold.copy(alpha = 0.14f))
-                    // 卡片本体已是 White 0.72 半透明底，单元格再叠白会与边框 padding 处
-                    // 呈现双重透明度，因此只保留描边、不再单独填充。
-                    else -> Modifier
-                        .border(1.dp, Color.White.copy(alpha = 0.55f), shape)
-                },
-            )
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        // "本月"角标固定在单元格右上角，与居中的月份标题分离，避免重叠。
-        if (isCurrent) {
-            Text(
-                text = "本月",
-                color = YuJianColors.MorningGold,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .background(
-                        YuJianColors.MorningGold.copy(alpha = 0.16f),
-                        RoundedCornerShape(7.dp),
+                    .fillMaxSize()
+                    .padding(safeInsets)
+                    .padding(horizontal = 24.dp),
+            ) {
+                R3TopBar(onBack = onBack, onToday = null)
+                Spacer(Modifier.weight(1f))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White.copy(alpha = 0.86f))
+                        .border(1.dp, Color.White, RoundedCornerShape(24.dp))
+                        .padding(24.dp)
+                        .testTag("r3_scoped_missing_guard"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "筛选范围已失效",
+                        color = R3Palette.InkPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                    .border(1.dp, YuJianColors.MorningGold.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            )
+                    Text(
+                        text = "请返回「我的鱼获」重新进入日历以保持原有筛选范围。",
+                        color = R3Palette.InkSecondary,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = onBack,
+                        colors = ButtonDefaults.buttonColors(containerColor = R3Palette.AccentTeal),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.testTag("r3_scoped_missing_back_button"),
+                    ) {
+                        Text("返回重选", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.weight(1.3f))
+            }
         }
+        return
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
+    val context = LocalContext.current
+    val animationsEnabled = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ValueAnimator.areAnimatorsEnabled()
+        } else {
+            runCatching {
+                Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) != 0f
+            }.getOrDefault(true)
+        }
+    }
+
+    // Dynamic "today" updated on resume (handles midnight / timezone shifts).
+    var timeZoneId by remember { mutableStateOf(TimeZone.getDefault().id) }
+    var today by remember { mutableStateOf(currentTodayTriple(TimeZone.getTimeZone(timeZoneId))) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val tz = TimeZone.getDefault()
+                timeZoneId = tz.id
+                today = currentTodayTriple(tz)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val scopeKey = remember(scopedContext) {
+        if (scopedContext == null) {
+            "all"
+        } else {
+            "scoped:${scopedContext.year}-${scopedContext.month}:${scopedContext.isFiltered}:${scopedContext.filteredIds?.hashCode() ?: "null"}"
+        }
+    }
+
+    val dataVersion = remember(catches) { catches.hashCode() }
+
+    val dataset = remember(catches, scopedContext, ownerKey, scopeKey, dataVersion, timeZoneId) {
+        buildR3CalendarDataset(
+            catches = catches,
+            filteredIds = scopedContext?.filteredIds,
+            ownerKey = ownerKey,
+            scopeKey = scopeKey,
+            dataVersion = dataVersion,
+            timeZone = TimeZone.getTimeZone(timeZoneId),
+        )
+    }
+
+    val cacheScopeTag = "$ownerKey:$scopeKey"
+
+    // Authoritative calendar cursor & selection (saved across config/process where feasible)
+    val initialDay = remember(scopeKey, ownerKey) {
+        when {
+            scopedContext != null -> {
+                val anchor = scopedContext.anchorDayKey?.split('-')
+                    ?.takeIf { it.size == 3 }
+                    ?.let { parts ->
+                        val y = parts[0].toIntOrNull()
+                        val m = parts[1].toIntOrNull()
+                        val d = parts[2].toIntOrNull()
+                        if (y != null && m != null && d != null) Triple(y, m, d) else null
+                    }
+                if (anchor != null && dataset.recordsForDay(anchor.first, anchor.second, anchor.third).isNotEmpty()) {
+                    anchor
+                } else {
+                    val d = dataset.latestRecordedDayInMonth(scopedContext.year, scopedContext.month) ?: 1
+                    Triple(scopedContext.year, scopedContext.month, d)
+                }
+            }
+            else -> today
+        }
+    }
+
+    var viewModeName by rememberSaveable(ownerKey, scopeKey) { mutableStateOf(RecordCalendarViewMode.MONTH.name) }
+    var cursorYear by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.first) }
+    var cursorMonth by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.second) }
+    var selectedYear by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.first) }
+    var selectedMonth by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.second) }
+    var selectedDay by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.third) }
+
+    val viewMode = runCatching { RecordCalendarViewMode.valueOf(viewModeName) }
+        .getOrDefault(RecordCalendarViewMode.MONTH)
+
+    val currentSnapshot = remember(dataset, viewMode, cursorYear, cursorMonth) {
+        buildR3PeriodSnapshot(dataset, viewMode, cursorYear, cursorMonth)
+    }
+
+    // Gallery modal state (survives navigation to catch detail and back)
+    var galleryOpen by rememberSaveable(ownerKey, scopeKey) { mutableStateOf(false) }
+    var galleryYear by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.first) }
+    var galleryMonth by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.second) }
+    var galleryDay by rememberSaveable(ownerKey, scopeKey) { mutableIntStateOf(initialDay.third) }
+    var galleryCatchId by rememberSaveable(ownerKey, scopeKey) { mutableStateOf<String?>(null) }
+
+    val pileBoundsMap = remember { mutableStateMapOf<String, Rect>() }
+    var peakBounds by remember { mutableStateOf<Rect?>(null) }
+
+    // Empty-day toast
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    var toastJob by remember { mutableStateOf<Job?>(null) }
+
+    fun showToast(message: String) {
+        toastJob?.cancel()
+        toastMessage = message
+        toastJob = scope.launch {
+            delay(1400L)
+            toastMessage = null
+        }
+    }
+
+    // Animation clocks
+    var firstEntryPlayed by rememberSaveable(ownerKey, scopeKey) { mutableStateOf(false) }
+    var entryElapsedMs by remember { mutableStateOf<Double?>(null) }
+    var revealElapsedMs by remember { mutableStateOf<Double?>(null) }
+    var fanElapsedMs by remember { mutableStateOf<Double?>(null) }
+    var entryJob by remember { mutableStateOf<Job?>(null) }
+    var revealJob by remember { mutableStateOf<Job?>(null) }
+
+    fun triggerPostCommitReveal() {
+        revealJob?.cancel()
+        if (!animationsEnabled) {
+            revealElapsedMs = null
+            fanElapsedMs = null
+            return
+        }
+        revealJob = scope.launch {
+            val startNanos = withFrameNanos { it }
+            revealElapsedMs = 0.0
+            fanElapsedMs = 0.0
+            while (true) {
+                val now = withFrameNanos { it }
+                val elapsed = ((now - startNanos) / 1_000_000.0).coerceAtLeast(0.0)
+                revealElapsedMs = elapsed
+                fanElapsedMs = elapsed
+                if (elapsed >= 600.0) {
+                    revealElapsedMs = null
+                    fanElapsedMs = null
+                    break
+                }
+            }
+        }
+    }
+
+    // Trigger first entry landing ONCE per fresh entry with valid snapshot
+    LaunchedEffect(ownerKey, scopeKey, dataset.totalUniqueRecords) {
+        if (!firstEntryPlayed && (dataset.totalUniqueRecords > 0 || catches.isNotEmpty())) {
+            firstEntryPlayed = true
+            if (animationsEnabled && currentSnapshot.mode == RecordCalendarViewMode.MONTH && currentSnapshot.recordedDaysAscending.isNotEmpty()) {
+                entryJob?.cancel()
+                entryJob = scope.launch {
+                    val startNanos = withFrameNanos { it }
+                    entryElapsedMs = 0.0
+                    while (true) {
+                        val now = withFrameNanos { it }
+                        val elapsed = ((now - startNanos) / 1_000_000.0).coerceAtLeast(0.0)
+                        entryElapsedMs = elapsed
+                        if (elapsed >= 620.0) {
+                            entryElapsedMs = null
+                            break
+                        }
+                    }
+                }
+            }
+            triggerPostCommitReveal()
+        }
+    }
+
+    // Curl transition state
+    var curlState by remember { mutableStateOf<R3CurlTransitionState?>(null) }
+    var isSettling by remember { mutableStateOf(false) }
+    var suppressClicksUntilMs by remember { mutableLongStateOf(0L) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var currentMetricsRef by remember { mutableStateOf(RecordCalendarR3Math.resolveMetrics(390f, 866f)) }
+
+    fun cancelActiveCurl() {
+        settleJob?.cancel()
+        settleJob = null
+        curlState = null
+        isSettling = false
+    }
+
+    // Cancel any in-flight transition on pause, stop, account switch, or scope switch
+    DisposableEffect(lifecycleOwner, ownerKey, scopeKey) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                cancelActiveCurl()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            cancelActiveCurl()
+        }
+    }
+
+    // If the currently viewed gallery day disappears (delete/edit/account change), dismiss safely
+    val activeGalleryRecords = if (galleryOpen) {
+        dataset.recordsForDay(galleryYear, galleryMonth, galleryDay)
+    } else {
+        emptyList()
+    }
+    LaunchedEffect(galleryOpen, activeGalleryRecords.size) {
+        if (galleryOpen && activeGalleryRecords.isEmpty()) {
+            galleryOpen = false
+            galleryCatchId = null
+        }
+    }
+
+    fun commitTargetAtomic(target: PendingFlipTarget) {
+        viewModeName = target.mode.name
+        cursorYear = target.year
+        cursorMonth = target.month
+        selectedYear = target.selectedYear
+        selectedMonth = target.selectedMonth
+        selectedDay = target.selectedDay
+        entryElapsedMs = null
+        curlState = null
+        isSettling = false
+        triggerPostCommitReveal()
+    }
+
+    fun buildFlipTarget(
+        targetMode: RecordCalendarViewMode,
+        targetYear: Int,
+        targetMonth: Int,
+        reverse: Boolean,
+        explicitSelectedDay: Int? = null,
+    ): PendingFlipTarget {
+        val day = explicitSelectedDay ?: if (targetMode == RecordCalendarViewMode.MONTH) {
+            pickDefaultDayForPeriod(dataset, targetYear, targetMonth)
+        } else {
+            selectedDay
+        }
+        return PendingFlipTarget(
+            mode = targetMode,
+            year = targetYear,
+            month = targetMonth,
+            selectedYear = targetYear,
+            selectedMonth = targetMonth,
+            selectedDay = day,
+            reverse = reverse,
+        )
+    }
+
+    fun runSettleCurl(
+        target: PendingFlipTarget,
+        fromProgress: Double,
+        commit: Boolean,
+    ) {
+        if (isSettling) return
+        entryJob?.cancel()
+        entryElapsedMs = null
+
+        val sourceSnap = currentSnapshot
+        val targetSnap = buildR3PeriodSnapshot(dataset, target.mode, target.year, target.month)
+        val paperH = currentMetricsRef.paperHeightDp
+
+        if (!animationsEnabled) {
+            if (commit) commitTargetAtomic(target) else cancelActiveCurl()
+            return
+        }
+
+        isSettling = true
+        val duration = RecordCalendarR3Math.settleDurationMs(fromProgress, commit)
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            val startNanos = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val elapsedMs = ((now - startNanos) / 1_000_000.0).coerceAtLeast(0.0)
+                val tVal = RecordCalendarR3Math.settleProgress(fromProgress, commit, elapsedMs)
+                curlState = R3CurlTransitionState(
+                    sourceSnapshot = sourceSnap,
+                    targetSnapshot = targetSnap,
+                    sourceHeightDp = paperH,
+                    targetHeightDp = paperH,
+                    reverse = target.reverse,
+                    t = tVal,
+                    selectedYear = selectedYear,
+                    selectedMonth = selectedMonth,
+                    selectedDay = selectedDay,
+                    targetSelectedYear = target.selectedYear,
+                    targetSelectedMonth = target.selectedMonth,
+                    targetSelectedDay = target.selectedDay,
+                )
+                if (elapsedMs >= duration) {
+                    if (commit) {
+                        commitTargetAtomic(target)
+                    } else {
+                        curlState = null
+                        isSettling = false
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    fun startAutoFlip(target: PendingFlipTarget) {
+        if (curlState != null || isSettling || galleryOpen) return
+        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        runSettleCurl(target = target, fromProgress = 0.0, commit = true)
+    }
+
+    fun stepPeriod(direction: Int) {
+        // Year mode arrows step by FULL YEAR (±12 months)
+        val reverse = direction < 0
+        if (viewMode == RecordCalendarViewMode.YEAR) {
+            val nextY = cursorYear + direction
+            startAutoFlip(buildFlipTarget(RecordCalendarViewMode.YEAR, nextY, cursorMonth, reverse))
+        } else {
+            val (ny, nm) = shiftYearMonth(cursorYear, cursorMonth, direction)
+            startAutoFlip(buildFlipTarget(RecordCalendarViewMode.MONTH, ny, nm, reverse))
+        }
+    }
+
+    fun handleModeChange(newMode: RecordCalendarViewMode) {
+        if (newMode == viewMode) return
+        val reverse = newMode == RecordCalendarViewMode.MONTH // Month→Year forward, Year→Month reverse
+        startAutoFlip(buildFlipTarget(newMode, cursorYear, cursorMonth, reverse))
+    }
+
+    fun handleGoToday() {
+        val (ty, tm, td) = today
+        if (viewMode == RecordCalendarViewMode.MONTH && cursorYear == ty && cursorMonth == tm) {
+            selectedYear = ty
+            selectedMonth = tm
+            selectedDay = td
+            return
+        }
+        startAutoFlip(
+            buildFlipTarget(
+                targetMode = RecordCalendarViewMode.MONTH,
+                targetYear = ty,
+                targetMonth = tm,
+                reverse = false,
+                explicitSelectedDay = td,
+            ),
+        )
+    }
+
+    fun openGalleryForDay(year: Int, month: Int, day: Int) {
+        val recs = dataset.recordsForDay(year, month, day)
+        if (recs.isEmpty()) {
+            showToast("${month}月${day}日 · 暂无鱼获")
+            return
+        }
+        selectedYear = year
+        selectedMonth = month
+        selectedDay = day
+        galleryYear = year
+        galleryMonth = month
+        galleryDay = day
+        galleryCatchId = recs.first().id
+        galleryOpen = true
+    }
+
+    fun handleDayTap(year: Int, month: Int, day: Int, inMonth: Boolean, pileCount: Int) {
+        if (curlState != null || isSettling || galleryOpen) return
+        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        if (!inMonth) {
+            val isForward = (year > cursorYear) || (year == cursorYear && month > cursorMonth)
+            startAutoFlip(
+                buildFlipTarget(
+                    targetMode = RecordCalendarViewMode.MONTH,
+                    targetYear = year,
+                    targetMonth = month,
+                    reverse = !isForward,
+                    explicitSelectedDay = day,
+                ),
+            )
+            return
+        }
+        selectedYear = year
+        selectedMonth = month
+        selectedDay = day
+        if (pileCount > 0) {
+            openGalleryForDay(year, month, day)
+        } else {
+            showToast("${month}月${day}日 · 暂无鱼获")
+        }
+    }
+
+    fun handleYearMonthTap(month: Int) {
+        if (curlState != null || isSettling || galleryOpen) return
+        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        startAutoFlip(
+            buildFlipTarget(
+                targetMode = RecordCalendarViewMode.MONTH,
+                targetYear = cursorYear,
+                targetMonth = month,
+                reverse = true, // Year → Month reverses curl back down
+            ),
+        )
+    }
+
+    fun handlePeakClick() {
+        if (curlState != null || isSettling || galleryOpen) return
+        val peak = currentSnapshot.peak
+        if (!peak.enabled) return
+        if (viewMode == RecordCalendarViewMode.YEAR) {
+            startAutoFlip(
+                buildFlipTarget(
+                    targetMode = RecordCalendarViewMode.MONTH,
+                    targetYear = peak.targetYear,
+                    targetMonth = peak.targetMonth,
+                    reverse = true,
+                ),
+            )
+        } else {
+            val d = peak.targetDay ?: return
+            openGalleryForDay(peak.targetYear, peak.targetMonth, d)
+        }
+    }
+
+    val grain = rememberPaperGrainBitmap()
+    val latestViewMode by rememberUpdatedState(viewMode)
+    val latestCursorYear by rememberUpdatedState(cursorYear)
+    val latestCursorMonth by rememberUpdatedState(cursorMonth)
+    val latestDataset by rememberUpdatedState(dataset)
+    val latestIsSettling by rememberUpdatedState(isSettling)
+    val latestGalleryOpen by rememberUpdatedState(galleryOpen)
+
+    val grainRef = grain
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewportW = maxWidth.value
+        val viewportH = maxHeight.value
+        val metrics = remember(viewportW, viewportH) {
+            RecordCalendarR3Math.resolveMetrics(viewportW, viewportH)
+        }
+        currentMetricsRef = metrics
+        val paperWidthDp = (viewportW - metrics.horizontalMarginDp * 2f).coerceAtLeast(240f).dp
+        val needVerticalScroll = viewportH < 720f
+
+        // 1. Shared static Aqua Glass backdrop (zero animated water / bubbles)
+        AquaGlassStaticArchiveBackdrop()
+
+        // 2. Main page layout (unclipped vertically so curl back-sheet rises freely above paper!)
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 7.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .fillMaxSize()
+                .padding(
+                    top = safeInsets.calculateTopPadding(),
+                    bottom = safeInsets.calculateBottomPadding(),
+                )
+                .then(if (needVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
         ) {
-            Text(
-                text = "${stats.month}月",
-                color = if (isSelected) YuJianColors.MorningGold else YuJianColors.TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+            // Top bar (49dp)
+            R3TopBar(
+                onBack = {
+                    if (galleryOpen) {
+                        galleryOpen = false
+                    } else {
+                        onBack()
+                    }
+                },
+                onToday = { handleGoToday() },
             )
-            Text(
-                text = "${stats.recordDays}天 / ${stats.catchCount}次",
-                color = YuJianColors.TextSecondary,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(top = 4.dp),
+
+            // Stats bar (82dp / 72dp compact) — NO glass box card
+            R3TopStatsBar(
+                mode = viewMode,
+                stats = currentSnapshot.stats,
+                metrics = metrics,
+                revealElapsedMs = revealElapsedMs,
+                modifier = Modifier.padding(horizontal = metrics.horizontalMarginDp.dp),
+            )
+
+            // Paper stack area with drag-to-scrub gesture detector
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = metrics.horizontalMarginDp.dp)
+                    .padding(top = 10.dp)
+                    .pointerInput(ownerKey, scopeKey) {
+                        awaitEachGesture {
+                            if (latestIsSettling || latestGalleryOpen) return@awaitEachGesture
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val primaryId: PointerId = down.id
+                            val downPos = down.position
+                            val downTimeMs = System.currentTimeMillis()
+                            var lockedAxis: Int = 0 // 0=unlocked, 1=X, 2=Y
+                            var dirSign = 1.0 // +1 = forward (next), -1 = reverse (prev)
+                            var currentFrom = 0.0
+                            var activeTarget: PendingFlipTarget? = null
+                            var sourceSnap: R3PeriodSnapshot? = null
+                            var targetSnap: R3PeriodSnapshot? = null
+                            var canceled = false
+
+                            while (true) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val pointer = event.changes.firstOrNull { it.id == primaryId }
+                                if (pointer == null) {
+                                    canceled = true
+                                    break
+                                }
+                                if (pointer.changedToUpIgnoreConsumed()) {
+                                    break
+                                }
+                                if (!pointer.pressed) {
+                                    canceled = true
+                                    break
+                                }
+                                // Ignore secondary pointers; never swap primary pointer
+                                if (lockedAxis == 0) {
+                                    val dxPx = downPos.x - pointer.position.x
+                                    val dyPx = downPos.y - pointer.position.y
+                                    val distDp = hypot(dxPx.toDouble(), dyPx.toDouble()) / density
+                                    if (distDp >= 8.0) {
+                                        // Lock dominant axis; equal picks Y
+                                        lockedAxis = if (abs(dxPx) > abs(dyPx)) 1 else 2
+                                        val primaryDelta = if (lockedAxis == 1) dxPx else dyPx
+                                        dirSign = if (primaryDelta >= 0f) 1.0 else -1.0
+                                        val isForward = dirSign > 0.0
+                                        val vm = latestViewMode
+                                        val cy = latestCursorYear
+                                        val cm = latestCursorMonth
+                                        val ds = latestDataset
+                                        val t = if (vm == RecordCalendarViewMode.YEAR) {
+                                            val ny = cy + if (isForward) 1 else -1
+                                            val day = selectedDay
+                                            PendingFlipTarget(vm, ny, cm, ny, cm, day, reverse = !isForward)
+                                        } else {
+                                            val (ny, nm) = shiftYearMonth(cy, cm, if (isForward) 1 else -1)
+                                            val day = pickDefaultDayForPeriod(ds, ny, nm)
+                                            PendingFlipTarget(vm, ny, nm, ny, nm, day, reverse = !isForward)
+                                        }
+                                        activeTarget = t
+                                        sourceSnap = buildR3PeriodSnapshot(ds, vm, cy, cm)
+                                        targetSnap = buildR3PeriodSnapshot(ds, t.mode, t.year, t.month)
+                                        entryJob?.cancel()
+                                        entryElapsedMs = null
+                                        suppressClicksUntilMs = System.currentTimeMillis() + 60_000L
+                                        pointer.consume()
+                                    }
+                                } else {
+                                    val dxPx = downPos.x - pointer.position.x
+                                    val dyPx = downPos.y - pointer.position.y
+                                    val lockedDeltaDp = ((if (lockedAxis == 1) dxPx else dyPx) / density).toDouble()
+                                    currentFrom = RecordCalendarR3Math.dragProgress(lockedDeltaDp * dirSign)
+                                    val src = sourceSnap
+                                    val dst = targetSnap
+                                    val tgt = activeTarget
+                                    if (src != null && dst != null && tgt != null) {
+                                        val ph = currentMetricsRef.paperHeightDp
+                                        curlState = R3CurlTransitionState(
+                                            sourceSnapshot = src,
+                                            targetSnapshot = dst,
+                                            sourceHeightDp = ph,
+                                            targetHeightDp = ph,
+                                            reverse = tgt.reverse,
+                                            t = currentFrom,
+                                            selectedYear = selectedYear,
+                                            selectedMonth = selectedMonth,
+                                            selectedDay = selectedDay,
+                                            targetSelectedYear = tgt.selectedYear,
+                                            targetSelectedMonth = tgt.selectedMonth,
+                                            targetSelectedDay = tgt.selectedDay,
+                                        )
+                                    }
+                                    pointer.consume()
+                                }
+                                if (pointer.isConsumed && event.changes.size == 1 && !pointer.pressed) {
+                                    break
+                                }
+                            }
+
+                            val tgt = activeTarget
+                            if (lockedAxis != 0 && tgt != null) {
+                                suppressClicksUntilMs = System.currentTimeMillis() + 150L
+                                val elapsed = System.currentTimeMillis() - downTimeMs
+                                val commit = RecordCalendarR3Math.shouldCommitCurl(currentFrom, elapsed, canceled)
+                                runSettleCurl(target = tgt, fromProgress = currentFrom, commit = commit)
+                            }
+                        }
+                    },
+            ) {
+                val activeCurl = curlState
+                if (activeCurl != null) {
+                    R3CurlAnimatedPaper(
+                        state = activeCurl,
+                        today = today,
+                        metrics = metrics,
+                        paperWidthDp = paperWidthDp,
+                        grain = grainRef,
+                        resolveImageUrl = resolveImageUrl,
+                        accessToken = accessToken,
+                        cacheScopeTag = cacheScopeTag,
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().height(metrics.paperHeightDp.dp)) {
+                        R3BackingSheetsStack(
+                            paperCornerDp = metrics.paperCornerDp.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        R3CalendarPaperFace(
+                            snapshot = currentSnapshot,
+                            selectedYear = selectedYear,
+                            selectedMonth = selectedMonth,
+                            selectedDay = selectedDay,
+                            today = today,
+                            metrics = metrics,
+                            paperHeightDp = metrics.paperHeightDp.dp,
+                            grain = grainRef,
+                            resolveImageUrl = resolveImageUrl,
+                            accessToken = accessToken,
+                            cacheScopeTag = cacheScopeTag,
+                            interactive = !isSettling && !galleryOpen,
+                            entryElapsedMs = entryElapsedMs,
+                            onPrevious = { stepPeriod(-1) },
+                            onNext = { stepPeriod(+1) },
+                            onModeChange = { handleModeChange(it) },
+                            onDayTap = { y, m, d, inM, count -> handleDayTap(y, m, d, inM, count) },
+                            onYearMonthTap = { m -> handleYearMonthTap(m) },
+                            onReportDayPileBounds = { key, rect -> pileBoundsMap[key] = rect },
+                        )
+                        R3BindingRingsOverlay(paperWidthDp = paperWidthDp)
+                    }
+                }
+            }
+
+            // Bottom frosted overview capsule (44:56)
+            Spacer(Modifier.height(metrics.capsuleGapDp.dp))
+            R3OverviewCapsule(
+                snapshot = currentSnapshot,
+                metrics = metrics,
+                revealElapsedMs = revealElapsedMs,
+                fanElapsedMs = fanElapsedMs,
+                resolveImageUrl = resolveImageUrl,
+                accessToken = accessToken,
+                cacheScopeTag = cacheScopeTag,
+                onPeakClick = { handlePeakClick() },
+                onReportPeakBounds = { peakBounds = it },
+                modifier = Modifier.padding(horizontal = metrics.horizontalMarginDp.dp),
+            )
+
+            if (scopedContext?.isFiltered == true) {
+                Text(
+                    text = "当前筛选范围 · ${dataset.totalUniqueRecords}条鱼获",
+                    color = R3Palette.InkSecondary,
+                    fontSize = 11.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 4.dp),
+                )
+            }
+            if (needVerticalScroll) {
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        // 3. Empty-day toast (~1400ms)
+        val msg = toastMessage
+        if (msg != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = safeInsets.calculateBottomPadding() + 26.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xE0073F42))
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                    .testTag("r3_empty_day_toast"),
+            ) {
+                Text(
+                    text = msg,
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        // 4. Day Gallery Modal Dialog
+        if (galleryOpen && activeGalleryRecords.isNotEmpty()) {
+            val anchorKey = "%04d-%02d-%02d".format(Locale.US, galleryYear, galleryMonth, galleryDay)
+            val anchor = pileBoundsMap[anchorKey] ?: peakBounds
+            R3DayGalleryDialog(
+                year = galleryYear,
+                month = galleryMonth,
+                day = galleryDay,
+                records = activeGalleryRecords,
+                selectedCatchId = galleryCatchId,
+                anchorBoundsInRoot = anchor,
+                animationsEnabled = animationsEnabled,
+                resolveImageUrl = resolveImageUrl,
+                accessToken = accessToken,
+                cacheScopeTag = cacheScopeTag,
+                onSelectCatchId = { galleryCatchId = it },
+                onOpenCatch = { catchId ->
+                    galleryCatchId = catchId
+                    onCatch(catchId)
+                },
+                onDismissComplete = {
+                    galleryOpen = false
+                },
             )
         }
     }
 }
 
 @Composable
-private fun MonthArchivePanel(
-    year: Int,
-    month: Int,
-    dayMap: Map<String, List<RemoteCatch>>,
-    onOpenDay: (String) -> Unit,
+private fun R3TopBar(
+    onBack: () -> Unit,
+    onToday: (() -> Unit)?,
 ) {
-    val monthKeyPrefix = "%04d-%02d".format(Locale.US, year, month)
-    val dayKeys = remember(monthKeyPrefix, dayMap) {
-        dayMap.keys.filter { it.startsWith(monthKeyPrefix) }.sortedDescending()
-    }
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(49.dp)
+            .padding(horizontal = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier.width(4.dp).height(18.dp)
-                    .background(YuJianColors.MorningGold, RoundedCornerShape(2.dp)),
-            )
-            Text(
-                text = "${month}月记录",
-                color = YuJianColors.TextPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .testTag("r3_back_button")
+                .semantics { contentDescription = "返回" }
+                .clickable(role = Role.Button, onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null,
+                tint = R3Palette.InkPrimary,
+                modifier = Modifier.size(23.dp),
             )
         }
-        if (dayKeys.isEmpty()) {
-            Text(
-                "这个月还没有鱼获记录",
-                color = YuJianColors.TextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-        } else {
-            dayKeys.forEach { key ->
-                MonthArchiveRow(dayKey = key, catches = dayMap.getValue(key), onOpenDay = { onOpenDay(key) })
+        Text(
+            text = "鱼获日历",
+            color = R3Palette.InkPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .testTag("r3_screen_title"),
+        )
+        if (onToday != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .height(48.dp)
+                    .widthIn(min = 56.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .testTag("r3_today_button")
+                    .semantics { contentDescription = "回到今天" }
+                    .clickable(role = Role.Button, onClick = onToday)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "今天",
+                    color = R3Palette.AccentTeal,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MonthArchiveRow(dayKey: String, catches: List<RemoteCatch>, onOpenDay: () -> Unit) {
-    val day = remember(dayKey) { dayKey.split('-')[2].toInt() }
-    val speciesNames = remember(catches) {
-        catches.map { it.speciesName.ifBlank { "确认中的鱼" } }.distinct().take(3).joinToString("、")
-    }
+private fun R3TopStatsBar(
+    mode: RecordCalendarViewMode,
+    stats: R3PeriodStats,
+    metrics: RecordCalendarR3Math.Metrics,
+    revealElapsedMs: Double?,
+    modifier: Modifier = Modifier,
+) {
+    val firstLabel = if (mode == RecordCalendarViewMode.YEAR) "全年记录" else "本月记录"
     Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onOpenDay)
-            .padding(vertical = 6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(metrics.statsHeightDp.dp)
+            .testTag("r3_top_stats"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(58.dp)) {
-            Text(
-                text = "%d.%d".format(Locale.US, dayKey.split('-')[1].toInt(), day),
-                color = YuJianColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "${weekdayLabel(dayKey.split('-')[0].toInt(), dayKey.split('-')[1].toInt(), day)} · ${catches.size}次",
-                color = YuJianColors.TextSecondary,
-                fontSize = 10.sp,
-            )
-        }
-        Text(
-            text = speciesNames,
-            color = YuJianColors.TextPrimary.copy(alpha = 0.86f),
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        R3StatColumn(
+            value = stats.days,
+            unit = "天",
+            label = firstLabel,
+            revealIndex = 0,
+            revealElapsedMs = revealElapsedMs,
+            tag = "r3_stat_days",
             modifier = Modifier.weight(1f),
         )
-        Icon(
-            Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = YuJianColors.TextPrimary.copy(alpha = 0.5f),
-            modifier = Modifier.size(16.dp),
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(26.dp)
+                .background(Color(0x362B706C)),
+        )
+        R3StatColumn(
+            value = stats.catches,
+            unit = "条",
+            label = "鱼获总数",
+            revealIndex = 1,
+            revealElapsedMs = revealElapsedMs,
+            tag = "r3_stat_catches",
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(26.dp)
+                .background(Color(0x362B706C)),
+        )
+        R3StatColumn(
+            value = stats.confirmedSpecies,
+            unit = "种",
+            label = "鱼种数",
+            revealIndex = 2,
+            revealElapsedMs = revealElapsedMs,
+            tag = "r3_stat_species",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun R3StatColumn(
+    value: Int,
+    unit: String,
+    label: String,
+    revealIndex: Int,
+    revealElapsedMs: Double?,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    val reveal = revealElapsedMs?.let { RecordCalendarR3Math.evaluateStatReveal(revealIndex, it) }
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                if (reveal != null) {
+                    alpha = reveal.alpha.toFloat().coerceIn(0f, 1f)
+                    translationY = reveal.dyDp.dp.toPx()
+                }
+            }
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value.toString(),
+                color = R3Palette.InkPrimary,
+                fontSize = 29.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = unit,
+                color = R3Palette.InkSecondary,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = R3Palette.InkSecondary,
+            fontSize = 12.5.sp,
+            lineHeight = 15.sp,
         )
     }
 }

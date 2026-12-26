@@ -3170,6 +3170,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     val active = session
                     val isScoped = entry.arguments?.getBoolean("scoped") == true
                     val scopedContext = if (isScoped) com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.current() else null
+                    val ownerKey = active?.userId?.let { "auth:$it" } ?: "guest:$guestId"
                     RecordCalendarScreen(
                         catches = catchesState.catches,
                         resolveImageUrl = { path ->
@@ -3179,6 +3180,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
                         onBack = { nav.popBackStack() },
                         scopedContext = scopedContext,
+                        isScopedMissing = isScoped && scopedContext == null,
+                        ownerKey = ownerKey,
                     )
                 }
                 composable("my_catches/day/{dayKey}", arguments = listOf(navArgument("dayKey") { type = NavType.StringType })) { entry ->
