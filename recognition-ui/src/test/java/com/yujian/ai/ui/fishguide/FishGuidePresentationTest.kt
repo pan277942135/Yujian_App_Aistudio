@@ -113,6 +113,19 @@ class FishGuidePresentationTest {
         assertEquals("https://cdn.example/catalog-cover.webp", item.imageUrl)
         assertNull(item.imageVersionId)
         assertTrue(item.imageCacheIdentity.orEmpty().contains("COVER_IMAGE"))
+        assertFalse(item.imageCacheIdentity.orEmpty().contains("303"))
+
+        val legacyFallback = source.copy(
+            coverImage = null,
+            coverHeroStatus = "DRAFT",
+            catalogImage = "https://cdn.example/legacy.webp",
+        )
+        val legacyItem = listOf(legacyFallback).toFishGuidePresentation { it }.single()
+        assertEquals("https://cdn.example/legacy.webp", legacyItem.imageUrl)
+        assertNull(legacyItem.imageVersionId)
+        assertTrue(legacyItem.imageCacheIdentity.orEmpty().contains("CATALOG_IMAGE"))
+        assertFalse(legacyItem.imageCacheIdentity.orEmpty().contains("COVER_HERO"))
+        assertFalse(legacyItem.imageCacheIdentity.orEmpty().contains("303"))
     }
 
     @Test

@@ -102,6 +102,8 @@ import com.yujian.ai.privacy.PrivacyPromptFrequencyStore
 import com.yujian.ai.privacy.canPrompt
 import com.yujian.ai.privacy.recordDismissal
 import com.yujian.ai.privacy.suppressAfterManualWithdrawal
+import com.yujian.ai.ui.fishguide.FishGuideTransitionCoordinator
+import com.yujian.ai.ui.fishguide.FishGuideTransitionPhase
 import com.yujian.ai.ui.screens.FishGuideHomeScreen
 import com.yujian.ai.ui.screens.FishSpeciesDetailScreen
 import com.yujian.ai.ui.screens.HomeScreen
@@ -956,6 +958,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var guideOfflinePreview by remember { mutableStateOf(false) }
     var guideError by remember { mutableStateOf<String?>(null) }
     var guideRetry by remember { mutableIntStateOf(0) }
+    val fishGuideTransition = remember { FishGuideTransitionCoordinator() }
     var comingSoon by remember { mutableStateOf<ComingSoonKind?>(null) }
     var promptFrequency by remember { mutableStateOf(promptFrequencyStore.load()) }
     var correctionPromptVisible by remember { mutableStateOf(false) }
@@ -2046,6 +2049,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         ownerScope = session?.userId?.let { "auth:$it" } ?: "guest:$guestId",
                         onOpenFishGuide = { record ->
                             if (record.speciesId.isNotBlank()) {
+                                fishGuideTransition.markDirectEntry()
                                 nav.navigate("species/${Uri.encode(record.speciesId)}")
                             } else {
                                 Toast.makeText(activityContext, "这条鱼获暂缺鱼鉴条目关联", Toast.LENGTH_SHORT).show()
@@ -3015,19 +3019,71 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         )
                     }
                 }
-                composable("guide") {
+                composable(
+                    route = "guide",
+                    exitTransition = {
+                        if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(220))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(220))
+                        }
+                    },
+                ) {
                     FishGuideHomeScreen(
                         species = guideSpecies.withSavedCatchState(catchesState.catches),
                         loading = guideLoading,
                         offlinePreview = guideOfflinePreview,
                         error = guideError,
                         resolveAssetUrl = fishKnowledgeRepository::resolveAssetUrl,
-                        onBack = { nav.popBackStack() },
+                        onBack = {
+                            fishGuideTransition.clearSession()
+                            nav.popBackStack()
+                        },
                         onRetry = { guideRetry++ },
-                        onSpeciesClick = { fish -> nav.navigate("species/${Uri.encode(fish.id)}") },
+                        onSpeciesClick = { fish ->
+                            fishGuideTransition.markDirectEntry()
+                            nav.navigate("species/${Uri.encode(fish.id)}")
+                        },
+                        transitionCoordinator = fishGuideTransition,
+                        onSpeciesClickWithOrigin = { fish, origin ->
+                            fishGuideTransition.beginEnter(
+                                flightOrigin = origin,
+                                reduceMotion = isReduceMotion,
+                                scope = scope,
+                                onNavigate = {
+                                    nav.navigate("species/${Uri.encode(fish.id)}") {
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        },
                     )
                 }
-                composable("species/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
+                composable(
+                    route = "species/{key}",
+                    arguments = listOf(navArgument("key") { type = NavType.StringType }),
+                    enterTransition = {
+                        if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(220))
+                        }
+                    },
+                    popExitTransition = {
+                        if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(220))
+                        }
+                    },
+                ) { entry ->
                     val key = entry.arguments?.getString("key") ?: "grass_carp"
                     val fallback = guideSpecies
                         .withSavedCatchState(catchesState.catches)
@@ -3048,6 +3104,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             }
                         detailLoading = false
                     }
+                    val requestSpeciesBack: () -> Unit = {
+                        if (fishGuideTransition.fromRing && fishGuideTransition.origin?.speciesId == key) {
+                            fishGuideTransition.beginReturn(
+                                speciesId = key,
+                                reduceMotion = isReduceMotion,
+                                scope = scope,
+                                onPopBack = { nav.popBackStack() },
+                            )
+                        } else {
+                            fishGuideTransition.cancelAndReset()
+                            nav.popBackStack()
+                        }
+                    }
+                    androidx.activity.compose.BackHandler(enabled = true) {
+                        requestSpeciesBack()
+                    }
                     FishSpeciesDetailScreen(
                         detail = detail,
                         fallback = fallback,
@@ -3060,10 +3132,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (path != null && File(path).exists()) "file://$path" else catchRepository.resolveUrl(path)
                         },
                         onRetry = { detailRetry++ },
-                        onBack = { nav.popBackStack() },
+                        onBack = requestSpeciesBack,
                         onRecordCatch = { nav.navigate("identify") },
                         onOpenCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
                         onOpenSpeciesCatches = { speciesId -> nav.navigate("my_catches?speciesId=${Uri.encode(speciesId)}") },
+                        savedCatchesResolved = catchesState.resolved,
+                        transitionCoordinator = fishGuideTransition,
                     )
                 }
                 composable("my") {
@@ -3305,8 +3379,25 @@ private fun localGuideItems(): List<FishGuideItem> = DemoData.species.map { fish
     )
 }
 
-private fun mergeGuideItems(remote: List<FishGuideItem>): List<FishGuideItem> =
-    remote.filter { it.catalogStatus == "ACTIVE" }.map { it.copy(discovered = false, catches = 0) }
+private fun mergeGuideItems(remote: List<FishGuideItem>): List<FishGuideItem> {
+    val seen = LinkedHashSet<String>()
+    val result = ArrayList<FishGuideItem>(remote.size)
+    var duplicateCount = 0
+    for (item in remote) {
+        if (item.catalogStatus != "ACTIVE") continue
+        val key = item.id.trim()
+        if (key.isEmpty()) continue
+        if (seen.add(key)) {
+            result.add(item.copy(discovered = false, catches = 0))
+        } else {
+            duplicateCount++
+        }
+    }
+    if (duplicateCount > 0) {
+        android.util.Log.w("YujianHome", "fish guide deduplicated $duplicateCount duplicate species entries")
+    }
+    return result
+}
 
 private fun List<FishGuideItem>.withSavedCatchState(catches: List<RemoteCatch>): List<FishGuideItem> {
     return map { species ->
