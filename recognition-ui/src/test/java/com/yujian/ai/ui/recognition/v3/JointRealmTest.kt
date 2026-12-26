@@ -47,6 +47,17 @@ class JointRealmTest {
         assertEquals(4, BodyRepair.contaminatedDepth({ if (it < 4) outer else inner },6))
     }
 
+    @Test fun alignedProfilesNeedAgreementAcrossTheOcclusion() {
+        val outside = 0xffdd8165.toInt()
+        val inside = 0xffb49549.toInt()
+        assertEquals(3, BodyRepair.fringeSupport({ _, k -> if (k < 3) outside else inside }, 6))
+        assertEquals(0, BodyRepair.fringeSupport({ u, k -> if (u == 0 && k < 3) outside else inside }, 6))
+        assertEquals(0, BodyRepair.fringeSupport({ _, k -> if (k < 3) 0xff666666.toInt() else 0xff222222.toInt() }, 6))
+        assertEquals(0, BodyRepair.fringeSupport({ _, _ -> outside }, 6))
+        assertEquals(0, BodyRepair.fringeSupport({ _, k -> if (k == 0) -1 else inside }, 6))
+        assertEquals(0, BodyRepair.fringeSupport({ _, k -> if (k < 8) outside else inside }, 6))
+    }
+
     @Test fun tappedPointDoesNotDriftDuringZoom() {
         val point = Offset(80f,90f)
         val size = IntSize(200,300)

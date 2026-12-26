@@ -1011,6 +1011,9 @@ fun RecognitionResultScreen(
                             viewportHeightPx = rootViewportRect?.height ?: 0f,
                             protectedSubject = resultProtectedSubject,
                             trustedContour = subjectResult.trustedContourGeometry,
+                            onTurn = if (owned?.master != null && owned.realm != null) ({
+                                if (active) scope.launch { face.show(face.turn.value == 0f) }
+                            }) else null,
                             onTapOriginal = {
                                 if (active) showOriginalViewer = true
                             },
@@ -1054,12 +1057,14 @@ fun RecognitionResultScreen(
                     owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
                     TextButton(
                         enabled = active,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 16.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color(0x99063542),
                             contentColor = androidx.compose.ui.graphics.Color.White),
                         onClick = { scope.launch { face.show(face.turn.value == 0f) } },
-                    ) { Text(if (face.turn.value == 0f) "看鱼境" else "看原图") }
+                    ) { Text(if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) {
+                        if (face.turn.value == 0f) "鱼境 ⇄" else "原照 ⇄"
+                    } else if (face.turn.value == 0f) "看鱼境" else "看原图") }
                 }
                 if (showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(

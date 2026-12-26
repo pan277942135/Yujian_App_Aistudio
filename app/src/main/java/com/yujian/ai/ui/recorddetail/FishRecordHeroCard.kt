@@ -1,4 +1,5 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.recognition.v3.realmGestures
 import com.yujian.ai.ui.recognition.v3.PageMatte
 import com.yujian.ai.ui.recognition.v3.pageMatte
 
@@ -157,6 +158,7 @@ fun FishRecordHeroCard(
     viewportHeightPx: Float = 0f,
     exifOrientation: Int = androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
     onOpenOriginal: (() -> Unit)? = null,
+    separateMetadata: Boolean = false,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -351,18 +353,18 @@ fun FishRecordHeroCard(
                         .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }
-                        .clickable(
+                        .then(if (PageMatte.enabled && canFlip && onOpenOriginal != null) {
+                            Modifier.realmGestures(!heroFlipRunning && !suppressPhoto, showBside, onFlip, onOpenOriginal)
+                        } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
                             onClick = {
                                 if (!showBside && !heroFlipRunning && onOpenOriginal != null) {
-                                    onOpenOriginal()
-                                } else if (showBside && PageMatte.enabled && master != null && !heroFlipRunning && onOpenOriginal != null) {
                                     onOpenOriginal()
                                 } else if (showBside && canFlip) {
                                     onFlip()
                                 }
                             },
-                        ),
+                        )),
                 ) {
             if (layeredFlipReady && pose != null && (master != null || verifiedRec != null) && cleanRealmBitmap != null && cutoutBitmap != null) {
                 fun androidx.compose.ui.graphics.drawscope.DrawScope.paintWater() {
@@ -853,7 +855,7 @@ fun FishRecordHeroCard(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                if (canFlip) {
+                if (canFlip && !PageMatte.enabled) {
                     HeroFlipPill(
                         label = if (showBLabel) "看原图" else "看鱼境",
                         contentDescription = if (showBLabel) "切回鱼获照片" else "查看水下鱼境",
@@ -864,7 +866,7 @@ fun FishRecordHeroCard(
                             .alpha(effectiveBtnAlpha),
                     )
                 }
-                if (!showBside && !heroFlipRunning && !suppressPhoto && onOpenOriginal != null &&
+                if (!PageMatte.enabled && !showBside && !heroFlipRunning && !suppressPhoto && onOpenOriginal != null &&
                     (original != null || !imageUrl.isNullOrBlank())
                 ) {
                     HeroOriginalPhotoPill(
@@ -878,105 +880,111 @@ fun FishRecordHeroCard(
             }
         }
 
-        Column(Modifier.fillMaxWidth().alpha(effectiveMetaAlpha).padding(horizontal=24.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    InkSpeciesTitle(
-                        text=metadata.speciesName,
-                        height=42.dp,
-                        maxWidthDp=(heroWidthDp-140).coerceAtLeast(100).toFloat(),
-                    )
-                }
-                HeroEditPill(onClick=onEdit,onMedia=false)
+        if (!separateMetadata) FishRecordMetadata(record, heroWidthDp, effectiveMetaAlpha, onEdit)
+    }
+}
+
+@Composable
+internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effectiveMetaAlpha: Float, onEdit: () -> Unit) {
+    val metadata = FishRecordDetailPresentation.heroMetadata(record)
+    Column(Modifier.fillMaxWidth().alpha(effectiveMetaAlpha).padding(horizontal=24.dp)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                InkSpeciesTitle(
+                    text=metadata.speciesName,
+                    height=42.dp,
+                    maxWidthDp=(heroWidthDp-140).coerceAtLeast(100).toFloat(),
+                )
             }
-            @Composable fun metricCell(value: String?, title: String, m: Modifier) {
-                Column(
-                    m.minimumInteractiveComponentSize()
-                        .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        value ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                        color = if (value == null) Color(0xFF54787C) else Color(0xFF064950),
-                        fontSize = if (value != null) 24.sp else 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
-                }
-            }
-            @Composable fun labelTopCell(value: String?, title: String, m: Modifier, testTag: String, maxLines: Int = 2) {
-                Column(
-                    m.minimumInteractiveComponentSize()
-                        .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
-                        .padding(vertical = 10.dp)
-                        .testTag(testTag),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        value?.takeIf(String::isNotBlank)
-                            ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                        color = if (value.isNullOrBlank()) Color(0xFF54787C) else Color(0xFF064950),
-                        fontSize = 14.sp,
-                        fontWeight = if (value.isNullOrBlank()) FontWeight.Medium else FontWeight.SemiBold,
-                        maxLines = maxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
-                }
-            }
-            fun number(x: Float?, unit: String): String? = x?.takeIf { it.isFinite() && it > 0f }?.let {
-                "%.3f".format(java.util.Locale.US, it).trimEnd('0').trimEnd('.') + " " + unit
-            }
-            Row(
-                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically,
+            HeroEditPill(onClick=onEdit,onMedia=false)
+        }
+        @Composable fun metricCell(value: String?, title: String, m: Modifier) {
+            Column(
+                m.minimumInteractiveComponentSize()
+                    .heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                metricCell(
-                    number(record.lengthCm, "cm"),
-                    com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LENGTH,
-                    Modifier.weight(1f).padding(end = 12.dp),
-                )
-                Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
-                metricCell(
-                    number(record.weightKg, "kg"),
-                    com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_WEIGHT,
-                    Modifier.weight(1f).padding(start = 12.dp),
-                )
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
-            Row(
-                Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-                verticalAlignment = Alignment.Top,
-            ) {
-                labelTopCell(
-                    metadata.location,
-                    com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LOCATION,
-                    Modifier.weight(1f).padding(end = 12.dp),
-                    testTag = "detail_location_cell",
-                    maxLines = 2,
-                )
-                Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
-                labelTopCell(
-                    FishRecordDetailPresentation.capturedAt(record),
-                    com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_TIME,
-                    Modifier.weight(1f).padding(start = 12.dp),
-                    testTag = "detail_time_cell",
+                Text(
+                    value ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                    color = if (value == null) Color(0xFF54787C) else Color(0xFF064950),
+                    fontSize = if (value != null) 24.sp else 16.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
             }
+        }
+        @Composable fun labelTopCell(value: String?, title: String, m: Modifier, testTag: String, maxLines: Int = 2) {
+            Column(
+                m.minimumInteractiveComponentSize()
+                    .heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
+                    .padding(vertical = 10.dp)
+                    .testTag(testTag),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    value?.takeIf(String::isNotBlank)
+                        ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                    color = if (value.isNullOrBlank()) Color(0xFF54787C) else Color(0xFF064950),
+                    fontSize = 14.sp,
+                    fontWeight = if (value.isNullOrBlank()) FontWeight.Medium else FontWeight.SemiBold,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        fun number(x: Float?, unit: String): String? = x?.takeIf { it.isFinite() && it > 0f }?.let {
+            "%.3f".format(java.util.Locale.US, it).trimEnd('0').trimEnd('.') + " " + unit
+        }
+        Row(
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            metricCell(
+                number(record.lengthCm, "cm"),
+                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LENGTH,
+                Modifier.weight(1f).padding(end = 12.dp),
+            )
+            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
+            metricCell(
+                number(record.weightKg, "kg"),
+                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_WEIGHT,
+                Modifier.weight(1f).padding(start = 12.dp),
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
+        Row(
+            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            verticalAlignment = Alignment.Top,
+        ) {
+            labelTopCell(
+                metadata.location,
+                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LOCATION,
+                Modifier.weight(1f).padding(end = 12.dp),
+                testTag = "detail_location_cell",
+                maxLines = 2,
+            )
+            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
+            labelTopCell(
+                FishRecordDetailPresentation.capturedAt(record),
+                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_TIME,
+                Modifier.weight(1f).padding(start = 12.dp),
+                testTag = "detail_time_cell",
+                maxLines = 1,
+            )
         }
     }
 }
 
 @Composable
-private fun HeroFlipPill(
+internal fun HeroFlipPill(
     label: String,
     contentDescription: String,
     onClick: () -> Unit,

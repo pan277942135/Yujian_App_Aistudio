@@ -5,7 +5,8 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 4
+    const val VERSION = 5
+    const val MAX_FRINGE = 10
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
                       val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0)
@@ -116,6 +117,20 @@ internal object BodyRepair {
         val baseline = (opponent(inner) + opponent(deeper))/2
         val sign = (opponent(outer) - baseline).sign
         fun response(k: Int) = sign*(opponent(edge(k))-baseline)
+        // JPEG and subpixel coverage often spread the transition across several
+        // depths. Measure a ramp against both flanks, then require spatial support.
+        if (limit >= 5 && abs(opponent(inner)-opponent(deeper)) <= 22 &&
+            min(response(-1),response(-4)) >= 28 && response(0) >= 22 &&
+            max(response(-1),response(-4)) <= 3 * response(0)) {
+            val cutoff = max(12, min(response(-1),response(-4)) / 4)
+            var k = 0
+            while (k <= limit && response(k) > cutoff) {
+                if (k > 0 && response(k) > response(k-1) + 12) return 0
+                k++
+            }
+            if (k in 1..limit && abs(response(k)) <= cutoff && abs(response(k+1)) <= cutoff &&
+                response(0) - response(k) >= 17) return k
+        }
         if (limit >= 4 && abs(opponent(inner)-opponent(deeper)) <= 16 &&
             min(response(-1),response(-4)) >= 22 && distance(inner,outer) > 50) {
             var count = 0
@@ -128,6 +143,25 @@ internal object BodyRepair {
         while (n < limit && distance(edge(n), outer) < 48 && distance(edge(n), inner) > 65) n++
         if (n == 0 || distance(edge(n), inner) > 48 || distance(edge(n), edge(n - 1)) < 55) return 0
         return n
+    }
+
+    // The edge may be a compressed, nearly neutral highlight. Compare adjacent
+    // *aligned* profiles at the same signed depth, never bridge a protected gap.
+    internal fun fringeSupport(sample: (Int,Int) -> Int, limit: Int): Int {
+        fun chroma(c: Int) = (c shr 16 and 255) + (c and 255) - 2*(c shr 8 and 255)
+        fun field(d: Int): Int = (-2..2).sumOf { chroma(sample(it,d)) } / 5
+        val core = (field(limit+2) + field(limit+4))/2
+        val sign = (field(-3)-core).sign
+        fun response(d:Int) = sign*(field(d)-core)
+        if (abs(field(limit+2)-field(limit+4))>16 ||
+            min(response(-3),response(-1)) < 24 || response(0) < 21) return 0
+        val threshold = max(10, response(-1)/4)
+        var k = 0
+        while (k <= limit && response(k) > threshold) k++
+        if (k !in 1..limit || abs(response(k+1))>threshold || response(0)-response(k)<15) return 0
+        val local = (chroma(sample(0,limit+2)) + chroma(sample(0,limit+4)))/2
+        if (abs(local-core)>24 || sign*(chroma(sample(0,0))-local)<12) return 0
+        return k
     }
 
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
@@ -244,9 +278,18 @@ internal object BodyRepair {
             val strip = IntArray(span)
             if (region.crossing >= 60) for (x in g.left+1 until g.right) {
                 val start = p.edge(s,x)
-                val limit = (p.thickness / 30).coerceIn(1,6)
+                val limit = (p.thickness / 20).coerceIn(1, MAX_FRINGE)
                 if ((p.target(g,x)-start)*s < 4 || (start - s*(limit+4)) !in 0 until p.cross) continue
                 strip[x-g.left] = contaminatedDepth({ k -> photo[p.index(x,start-s*k)] },limit)
+                if (x-2 > g.left && x+2 < g.right && (x-2..x+2).all { u ->
+                        val y = p.edge(s,u)
+                        !p.protected(u) && abs(y-start) <= 3 &&
+                            (p.target(g,u)-y)*s >= 4 && y in limit+4 until p.cross-limit-4
+                    }) {
+                    strip[x-g.left] = max(strip[x-g.left], fringeSupport({ u,k ->
+                        photo[p.index(x+u,p.edge(s,x+u)-s*k)]
+                    },limit))
+                }
             }
             fun visit(write: Boolean): Boolean {
                 for (x in g.left+1 until g.right) {
@@ -277,14 +320,15 @@ internal object BodyRepair {
                                 // A former antialiased boundary now lies inside the fish.
                                 val seam = p.index(x,start)
                                 val t = x - g.left
-                                val n = if (t+1 < span && strip[t-1] > 0 && strip[t+1] > 0) strip[t] else 0
+                                val n = if (t+1 < span && strip[t-1] > 0 && strip[t+1] > 0)
+                                    minOf(strip[t], max(strip[t-1],strip[t+1])+1) else 0
                                 if (n > 0 && withinBudget(p.area+restored-removed, unknown+cleaned+n, filled+pixels+cleaned+n)) {
                                     for (k in 0 until n) display[p.index(x,start-s*k)] =
-                                        mix(photo[p.index(x,start-s*n)], sampled, (n-k)*.5f/n)
+                                        mix(base, sampled, (n-k)*.78f/n)
                                     cleaned += n
                                 } else if (display[seam] ushr 24 < 255) display[seam] = near
                             }
-                            display[dst] = if (j<4) mix(near,sampled,j*.25f) else sampled
+                            display[dst] = if (j<4) mix(base,sampled,.78f+j*.055f) else sampled
                         }
                     }
                 }

@@ -399,7 +399,13 @@ class RealmMaster private constructor(
             if (s.cardHash.isNotEmpty() && s.cardHash != second?.scene?.sha256) return null
             val master=prepare(s,ready.image.asAndroidBitmap(),raw,true,second)
             if (BuildConfig.R22) runCatching {
-                val bytes=archive(context).layer(entry,UnderwaterFinish.variant) ?: return@runCatching
+                // A saved display is immutable. Previous renderers have the same
+                // attachment format, binding and dimensions. Never recompute an old catch.
+                val store = archive(context)
+                val flags = UnderwaterFinish.variant and 3
+                val bytes = store.layer(entry,UnderwaterFinish.variant)
+                    ?: (4 downTo 2).firstNotNullOfOrNull { version -> store.layer(entry,version*4+flags) }
+                    ?: return@runCatching
                 val info=BitmapFactory.Options().apply { inJustDecodeBounds=true }
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,info)
                 require(info.outWidth==raw.width && info.outHeight==raw.height)

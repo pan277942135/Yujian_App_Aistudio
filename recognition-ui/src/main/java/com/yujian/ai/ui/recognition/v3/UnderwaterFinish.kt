@@ -68,7 +68,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 // through the same environment sampler exactly once.
                 if (y!=old) {
                     // Include decontaminated samples just inside the former seam.
-                    val innerEdge = if (changes.cleaned > 0) (old-side*6).coerceIn(0,profile.cross-1) else old
+                    val innerEdge = if (changes.cleaned > 0) (old-side*BodyRepair.MAX_FRINGE).coerceIn(0,profile.cross-1) else old
                     for (k in minOf(y,old,innerEdge)..maxOf(y,old,innerEdge)) {
                         val i=profile.index(x,k)
                         if (pixels[i] ushr 24==0) { out[i]=0; continue }

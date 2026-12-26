@@ -1,4 +1,5 @@
 package com.yujian.ai.ui.screens
+import com.yujian.ai.ui.recognition.v3.realmGestures
 import com.yujian.ai.ui.recognition.v3.PageMatte
 import com.yujian.ai.ui.recognition.v3.pageMatte
 
@@ -60,6 +61,7 @@ fun ResultHeroABFace(
         com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry(),
     trustedContour: com.yujian.ai.ai.subject.FishSubjectContourGeometry? = null,
     onTapOriginal: (() -> Unit)? = null,
+    onTurn: (() -> Unit)? = null,
     onBounds: (Rect) -> Unit,
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
@@ -89,7 +91,9 @@ fun ResultHeroABFace(
         .clipToBounds()
         .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f })
         .then(
-            if (onTapOriginal != null) {
+            if (PageMatte.enabled && onTurn != null && onTapOriginal != null) {
+                Modifier.realmGestures(!state.busy, state.turn.value == 1f, onTurn, onTapOriginal)
+            } else if (onTapOriginal != null) {
                 Modifier
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

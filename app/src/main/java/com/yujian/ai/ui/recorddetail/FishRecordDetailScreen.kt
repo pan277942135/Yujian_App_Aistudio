@@ -1,4 +1,5 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.recognition.v3.PageMatte
 
 import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
@@ -632,23 +633,15 @@ fun FishRecordDetailScreen(
                     val heroHeightDp = with(density) { detailDisplayPlan.heroRect.height.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         Box(Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
-                                    .fillMaxWidth()
-                                    .align(Alignment.TopCenter)
-                                    .padding(start = safeInsets.start, end = safeInsets.end),
-                                state = listState,
-                                contentPadding = PaddingValues(
-                                    top = 0.dp,
-                                    bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
-                            ) {
-                                item {
+                            val pinned = PageMatte.enabled && rootH - detailDisplayPlan.heroRect.height >= 196f * density.density
+                            val toggleFace: () -> Unit = {
+                                if (!flipMoving && !returningFromBside && !activeTransition && !showOriginalViewer)
+                                    showingBside = !showingBside
+                            }
+                            @Composable fun heroMedia() {
                                     FishRecordHeroCard(
                                         record = record,
+                                        separateMetadata = pinned,
                                         imageUrl = resolvedSourceUrl,
                                         bsideUrl = bsideUrl,
                                         showBside = showingBside && !bsideUnavailable,
@@ -683,7 +676,7 @@ fun FishRecordDetailScreen(
                                                 popTarget()
                                             }
                                         },
-                                        onFlip = { if (!flipMoving && !returningFromBside && !activeTransition) showingBside = !showingBside },
+                                        onFlip = toggleFace,
                                         onBsideLoadResult = { loaded ->
                                             if (showingBside) {
                                                 if (loaded) {
@@ -745,6 +738,30 @@ fun FishRecordDetailScreen(
                                         },
                                     )
                                 }
+                            if (pinned) Box(
+                                Modifier.widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
+                                    .fillMaxWidth().align(Alignment.TopCenter)
+                                    .padding(start = safeInsets.start, end = safeInsets.end),
+                            ) { heroMedia() }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .padding(top = if (pinned) heroHeightDp else 0.dp)
+                                    .fillMaxHeight()
+                                    .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(start = safeInsets.start, end = safeInsets.end),
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    top = 0.dp,
+                                    bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
+                            ) {
+                                item {
+                                    if (pinned) FishRecordMetadata(record, fullWidth, metaAlpha * fallbackFadeAlpha) { onEditRecord(record) }
+                                    else heroMedia()
+                                }
                                 item {
                                     Box(
                                         modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
@@ -776,11 +793,18 @@ fun FishRecordDetailScreen(
                                     }
                                 }
                             }
-                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * 420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
+                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * 420f) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
                                 FishRecordDetailTopBar(
                                     onBack = handleBack,
                                     onOpenFishGuide = { onOpenFishGuide(record) },
                                     onShare = { onShare(record) },
+                                    recordId = record.id,
+                                    backFace = showingBside,
+                                    onToggle = toggleFace.takeIf { bsideReady && !bsideUnavailable &&
+                                        (master != null || !bsideUrl.isNullOrBlank()) },
+                                    onFull = if (!flipMoving && !activeTransition &&
+                                        (if (showingBside) master != null else original != null || !resolvedSourceUrl.isNullOrBlank()))
+                                        ({ showOriginalViewer = true }) else null,
                                 )
                             }
                         }
@@ -892,7 +916,7 @@ private fun AboutCatchSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("关于这次鱼获", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
+                Text(if (PageMatte.enabled) "鱼获手记" else "关于这次鱼获", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
                 YuJianIconAction(
                     icon = Icons.Rounded.Edit,
                     contentDescription = "编辑鱼获信息",
@@ -902,7 +926,7 @@ private fun AboutCatchSection(
                     tone = YuJianIconActionTone.ON_LIGHT,
                 )
             }
-            capturedAt?.takeIf(String::isNotBlank)?.let { ts ->
+            if (!PageMatte.enabled) capturedAt?.takeIf(String::isNotBlank)?.let { ts ->
                 Text(
                     text = ts,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -955,11 +979,43 @@ private fun FishRecordDetailTopBar(
     onBack: () -> Unit,
     onOpenFishGuide: () -> Unit,
     onShare: () -> Unit,
+    onToggle: (() -> Unit)?,
+    onFull: (() -> Unit)?,
+    backFace: Boolean,
+    recordId: String,
 ) {
+    var menu by remember(recordId) { mutableStateOf(false) }
     YuJianPinnedCenterTitleTopBar(
         title = "鱼获详情",
         onBack = onBack,
+        titleStyle = if (PageMatte.enabled) YuJianTypography.sectionTitle.copy(color = androidx.compose.ui.graphics.Color.White)
+            else YuJianTypography.sectionTitle,
         actions = {
+            if (PageMatte.enabled) {
+                if (onToggle != null) HeroFlipPill(
+                    label = if (backFace) "原照" else "鱼境",
+                    contentDescription = if (backFace) "切回鱼获照片" else "查看水下鱼境",
+                    onClick = onToggle,
+                )
+                Box {
+                    androidx.compose.material3.IconButton(onClick = { menu = true },
+                        modifier = Modifier.testTag("detail_more_button")) {
+                        Box(Modifier.size(32.dp).background(androidx.compose.ui.graphics.Color(0x74051E2C),
+                            androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                            Text("•••", color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.semantics { contentDescription = "更多" })
+                        }
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (onFull != null) androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("全屏查看") }, onClick = { menu = false; onFull() })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("鱼鉴") },
+                            modifier = Modifier.testTag("detail_guide_button"), onClick = { menu = false; onOpenFishGuide() })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("分享") },
+                            modifier = Modifier.testTag("detail_share_button"), onClick = { menu = false; onShare() })
+                    }
+                }
+            } else {
             FishRecordDetailTopAction(
                 icon = Icons.Rounded.MenuBook,
                 label = "鱼鉴",
@@ -972,6 +1028,7 @@ private fun FishRecordDetailTopBar(
                 testTag = "detail_share_button",
                 onClick = onShare,
             )
+            }
         },
     )
 }
