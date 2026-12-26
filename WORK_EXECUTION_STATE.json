@@ -6,23 +6,23 @@
   "branch": "main",
   "control_plane_revision": "50c6de3f1d2be21a2b7df7a3df672731a013760b",
   "base_branch": "main",
-  "base_sha": "aa7683a4d15c945cc6e693f3907cbecc0a1a52f8",
+  "base_sha": "2fde534e5590f5b74962e0c78df244c02fa3331d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING",
+  "stage": "MAIN_FISH_V91_V10_INTEGRATED_DEVICE_PENDING",
   "status": "VALIDATING",
-  "source_sha": "50c6de3f1d2be21a2b7df7a3df672731a013760b",
-  "checkpoint_updated_at": "2026-12-26T16:21:10Z",
-  "next_action": "Maintain main UI/UX. Permit joint V9.1 and V10 R26.2 development and QA on the authorized fish branch after admission. Keep hardware, blind and performance evidence, integration review and N009 pending.",
+  "source_sha": "65f01892bce062a68c1497f80648930c75be6fb2",
+  "checkpoint_updated_at": "2026-12-26T16:56:33Z",
+  "next_action": "Verify exact main admission and CI after PR #13. Continue Main-only recognition glow, Home R3 and shutter handoff A, app-wide R2. Keep device, independent blind, performance, and N009 gates pending.",
   "dependencies": [],
   "blockers": [],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "50c6de3f1d2be21a2b7df7a3df672731a013760b",
+    "exact_head": "65f01892bce062a68c1497f80648930c75be6fb2",
     "status": "VALIDATING",
-    "stage": "UI_MAIN_FISH_FLOW_V91_V10_DEV_DEVICE_PENDING"
+    "stage": "MAIN_FISH_V91_V10_INTEGRATED_DEVICE_PENDING"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3124,6 +3124,31 @@
     }
   ],
   "evidence": {
+    "fish_flow_pr13_main": {
+      "source_sha": "65f01892bce062a68c1497f80648930c75be6fb2",
+      "base_sha": "2fde534e5590f5b74962e0c78df244c02fa3331d",
+      "pr": 13,
+      "head_sha": "759796a0c32536f1a5fb37816c782671da5d539e",
+      "tree_sha": "7268573d03ab27afde44ec682e4f130e7797e4aa",
+      "scope": "History-preserving integration into main for development only. Journal R4 retained. No release.",
+      "checks": {
+        "pr_android": 51976513237,
+        "pr_admission": 51976513259,
+        "ready_admission": 51977076244,
+        "branch_admission": 51976508149,
+        "branch_android": 51976508264
+      },
+      "verification": "PR checks passed on the synchronized candidate. Merge tree matches the checked candidate tree. Exact main CI is distinct and not claimed here.",
+      "V9_RELEASE_READY": "NO",
+      "V10_RELEASE_READY": "NO",
+      "pending": [
+        "direction and swim coverage",
+        "real occlusion blind validation",
+        "frame receipts, flip and motion matrices",
+        "device performance and Huawei",
+        "N009"
+      ]
+    },
     "fast_development_policy": {
       "source_sha": "50c6de3f1d2be21a2b7df7a3df672731a013760b",
       "base_sha": "aa7683a4d15c945cc6e693f3907cbecc0a1a52f8",
