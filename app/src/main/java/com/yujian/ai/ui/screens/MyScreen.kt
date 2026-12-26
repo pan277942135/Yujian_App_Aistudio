@@ -2,7 +2,13 @@ package com.yujian.ai.ui.screens
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -257,6 +263,7 @@ fun MyScreen(
     val filtered = remember(catches, query, filter) { filterAndSortCatches(catches, query, filter) }
     var oldestFirst by rememberSaveable(calendarOwner) { mutableStateOf(false) }
     val groups = remember(filtered) { groupCatchesByMonthAndDay(filtered) }
+    val liveRows = remember(catches, calendarOwner) { catches.associateBy { it.id } }
     val monthGroups = remember(groups, oldestFirst) { displayMonths(groups, oldestFirst) }
     val visibleMonthGroups = monthGroups.take(visibleMonthCount)
     val activeFilterCount = remember(filter) { FilterIndex.activeDimensionCount(filter) }
@@ -611,6 +618,9 @@ fun MyScreen(
                                             ) else Modifier,
                                             day = day,
                                             records = visibleRecords,
+                                            owner = calendarOwner,
+                                            liveRows = liveRows,
+                                            animateRows = animationsEnabled,
                                             growthMarks = growthMarks,
                                             compositionStore = compositionStore,
                                             accessToken = accessToken,
@@ -864,10 +874,23 @@ private fun MainHeader(
     )
 }
 
+// Retain only IDs for the short exit. Deleted and other-account data never enter the overlay.
+internal fun <T> timelineSlots(target: List<T>, previous: List<T>, live: Set<T>): List<T> {
+    if (previous == target) return target
+    val combined = target.toMutableList()
+    previous.forEachIndexed { index, id ->
+        if (id in live && id !in target) combined.add(index.coerceAtMost(combined.size), id)
+    }
+    return combined
+}
+
 @Composable
 private fun DayTimelineGroup(
     day: MyCatchesDayGroup,
     records: List<RemoteCatch>,
+    owner: String,
+    liveRows: Map<String, RemoteCatch>,
+    animateRows: Boolean,
     growthMarks: Map<String, List<GrowthMark>>,
     compositionStore: CatchCompositionStore,
     accessToken: String,
@@ -921,7 +944,6 @@ private fun DayTimelineGroup(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = metrics.cardEndInset),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 DaySummaryRow(
                     day = day,
@@ -930,39 +952,67 @@ private fun DayTimelineGroup(
                         if (size.height > 0) summaryCenterYPx = size.height / 2f
                     },
                 )
-                records.forEach { record ->
-                    key(record.id) {
-                        val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
-                        val imageUrl = resolveImageUrl(record.imageUrl)
-                        val hint = remember(record.id, imageUrl, record.compositionHint) {
-                            record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
+                key(owner, day.key) {
+                    val target = records.map { it.id }
+                    var previous by remember { mutableStateOf(target) }
+                    val slots = if (animateRows) timelineSlots(target, previous, liveRows.keys) else target
+                    LaunchedEffect(target, animateRows) {
+                        if (previous != target && animateRows) {
+                            previous = slots
+                            kotlinx.coroutines.delay(320)
                         }
-                        YuJianFishRecordRowCard(
-                            photoModifier = LocalArchivePhotoModifier.current(record),
-                            record = record,
-                            presentation = record.toFishRecordPresentation(
-                                imageUrl = imageUrl,
-                                annotations = listOfNotNull(annotation),
-                            ),
-                            accessToken = accessToken,
-                            onClick = { onRecordClick(record) },
-                            archiveR3Style = true,
-                            thumbnailWidth = metrics.photoWidth,
-                            thumbnailHeight = metrics.photoHeight,
-                            isCompactLayout = metrics.isCompact,
-                            nameFontSizeSp = metrics.nameFontSizeSp,
-                            measureFontSizeSp = metrics.measureFontSizeSp,
-                            unitFontSizeSp = metrics.unitFontSizeSp,
-                            hideDate = true,
-                            sharedDayLocation = sharedLoc,
-                            timeFallbackLabel = trustedCatchTimeLabel(record),
-                            fishBoundingBox = remember(hint) { hint?.toFishPhotoBoundingBox() },
-                            fishSubjectAmbiguous = hint?.ambiguous == true,
-                            cacheIdentity = "${record.id}:${imageUrl.orEmpty()}",
-                        )
+                        previous = target
+                    }
+                    slots.forEach { id ->
+                        val record = liveRows[id] ?: return@forEach
+                        if (id !in target && com.yujian.ai.ui.mycatches.resolveCatchTimestamp(record).dayKey != day.key) return@forEach
+                        key(id) {
+                            val present = id in target
+                            val visibility = remember(animateRows) {
+                                MutableTransitionState(!animateRows || id in previous)
+                            }
+                            visibility.targetState = present
+                            AnimatedVisibility(
+                                visibleState = visibility,
+                                enter = fadeIn(tween(250)) + expandVertically(tween(320), Alignment.Top),
+                                exit = fadeOut(tween(145)) + shrinkVertically(tween(320), Alignment.Top),
+                            ) {
+                                Box(Modifier.padding(top = 9.dp)) {
+                                    val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
+                                    val imageUrl = resolveImageUrl(record.imageUrl)
+                                    val hint = remember(record.id, imageUrl, record.compositionHint) {
+                                        record.compositionHint ?: compositionStore.hintFor(record.clientRecordId ?: record.id, imageUrl)
+                                    }
+                                    YuJianFishRecordRowCard(
+                                        photoModifier = if (present) LocalArchivePhotoModifier.current(record) else Modifier,
+                                        record = record,
+                                        presentation = record.toFishRecordPresentation(
+                                            imageUrl = imageUrl,
+                                            annotations = listOfNotNull(annotation),
+                                        ),
+                                        accessToken = accessToken,
+                                        onClick = { if (present) onRecordClick(record) },
+                                        archiveR3Style = true,
+                                        thumbnailWidth = metrics.photoWidth,
+                                        thumbnailHeight = metrics.photoHeight,
+                                        isCompactLayout = metrics.isCompact,
+                                        nameFontSizeSp = metrics.nameFontSizeSp,
+                                        measureFontSizeSp = metrics.measureFontSizeSp,
+                                        unitFontSizeSp = metrics.unitFontSizeSp,
+                                        hideDate = true,
+                                        sharedDayLocation = sharedLoc,
+                                        timeFallbackLabel = trustedCatchTimeLabel(record),
+                                        fishBoundingBox = remember(hint) { hint?.toFishPhotoBoundingBox() },
+                                        fishSubjectAmbiguous = hint?.ambiguous == true,
+                                        cacheIdentity = "${record.id}:${imageUrl.orEmpty()}",
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 if (foldCount != null) {
+                    Spacer(Modifier.height(9.dp))
                     DayFoldAction(
                         count = foldCount,
                         expanded = expanded,

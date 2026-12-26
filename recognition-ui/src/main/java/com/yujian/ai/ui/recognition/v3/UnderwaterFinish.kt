@@ -32,7 +32,8 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             if (w.toLong()*h > 380000) return rejected("RESOURCE_PIXEL_CAP")
             if (min(w,h)<24) return rejected("POSE_TOO_SMALL")
             if (photo.width!=spec.uprightWidth ||
-                photo.height!=spec.uprightHeight || photo.config==Bitmap.Config.HARDWARE) return rejected("PHOTO_INACCESSIBLE")
+                photo.height!=spec.uprightHeight ||
+                (android.os.Build.VERSION.SDK_INT >= 26 && photo.config == Bitmap.Config.HARDWARE)) return rejected("PHOTO_INACCESSIBLE")
             val blur=ceil(24*spec.unit/spec.rawScale).toInt()
             if ((w+blur.toLong())*(h+blur.toLong()) > 600000) return rejected("RESOURCE_BLUR_CAP")
             val pixels=IntArray(w*h)

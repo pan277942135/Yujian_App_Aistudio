@@ -14,6 +14,18 @@ import org.junit.Test
 
 class AppR2InteractionTest {
     @Test
+    fun sameDayReflowRetainsOnlyLiveRowsAndRestoresWithoutDuplicates() {
+        val all = (1..17).toList()
+        val filtered = listOf(1, 3, 6, 9, 12, 14, 17)
+        val exiting = timelineSlots(filtered, all, all.toSet())
+        assertEquals(all, exiting)
+        assertEquals(all, timelineSlots(all, exiting, all.toSet()))
+        assertEquals(filtered, timelineSlots(filtered, filtered, all.toSet()))
+        assertEquals(filtered, timelineSlots(filtered, all, filtered.toSet()))
+        assertEquals(listOf(3, 2, 1), timelineSlots(listOf(3, 1), listOf(1, 2, 3), setOf(1, 2, 3)))
+    }
+
+    @Test
     fun registrationAndProfileCountUnicodeCodePointsAfterTrimming() {
         for (count in listOf(0, 1, 19, 20, 21)) {
             val input = "  ${"🐟".repeat(count)} "

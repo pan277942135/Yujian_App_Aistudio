@@ -155,6 +155,7 @@ half4 main(float2 xy) {
         sceneOffsetX: Float,
         sceneOffsetY: Float,
     ): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || shaderBroken) return false
         val rs = shader ?: return false
         if (scene == null || spec.gain <= 0f) return false
         val ok = runCatching {

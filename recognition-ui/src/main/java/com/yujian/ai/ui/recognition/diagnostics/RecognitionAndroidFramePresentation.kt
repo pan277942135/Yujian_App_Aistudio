@@ -52,6 +52,7 @@ object RecognitionAndroidFramePresentation {
         }
     }
 
+    @androidx.annotation.RequiresApi(35)
     private object Api35 {
         fun request(
             view: View,

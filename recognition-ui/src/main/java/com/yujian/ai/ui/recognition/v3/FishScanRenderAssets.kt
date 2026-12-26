@@ -400,7 +400,7 @@ object FishScanRenderAssetFactory {
     }
 
     private fun resolveSampler(photo: Bitmap, path: String?, rotationDegrees: Int): PhotoSampler {
-        if (photo.config != Bitmap.Config.HARDWARE) return PhotoSampler(photo, false, "PHOTO")
+        if (android.os.Build.VERSION.SDK_INT < 26 || photo.config != Bitmap.Config.HARDWARE) return PhotoSampler(photo, false, "PHOTO")
         runCatching { photo.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { copy ->
             if (copy !== photo && copy.config != Bitmap.Config.HARDWARE) {
                 return PhotoSampler(copy, true, "PHOTO_COPY")
