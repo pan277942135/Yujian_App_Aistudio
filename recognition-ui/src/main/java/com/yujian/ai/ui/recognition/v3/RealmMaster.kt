@@ -62,10 +62,15 @@ class RealmMaster private constructor(
         raw.getPixels(values,0,raw.width,0,0,raw.width,raw.height)
         val shape = BodyProfile(raw.width,raw.height,values)
         val gaps = shape.gaps()
+        // Do not spend the lock window testing eyes on an unsafe silhouette.
+        if (!complete || gaps.isNotEmpty()) {
+            Log.i("FishV10","attempt=${spec.owner.attempt} size=${raw.width}x${raw.height} " +
+                "complete=$complete gaps=$gaps head=SKIPPED reason=BODY_UNSAFE")
+            return null to "BODY_UNSAFE"
+        }
         val decision = SwimEvidence.inspect(shape,values)
         Log.i("FishV10","attempt=${spec.owner.attempt} size=${raw.width}x${raw.height} " +
             "complete=$complete gaps=$gaps head=${decision.axis} reason=${decision.reason} ${decision.detail}")
-        if (!complete || gaps.isNotEmpty()) return null to "BODY_UNSAFE"
         val heading = decision.axis ?: return null to decision.reason
         return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,
             (pendingTrim?.pad ?: 0)*spec.rawScale)

@@ -104,4 +104,22 @@ class SwimTest {
             assertEquals(body.center,path.point(Offset(.5f,.5f),body,7540f,220f))
         }
     }
+    @Test fun upwardTurnsNeedTimeAndRemainForward() {
+        val src = Rect(295f,360f,425f,800f)
+        for (route in listOf("left","right")) {
+            val axis = Offset(0f,-1f)
+            val result = Swim.evaluate(src,720f,1150f,route,7280f,axis,0f)
+            val path = requireNotNull(result.first) { result.second }
+            var last = src.center
+            for(i in 1..96) {
+                val pose = path.frame(src,3980f+3170f*i/96,0f)
+                val v = pose.center-last
+                assertTrue(pose.s*v.x-pose.c*v.y>.82f*v.getDistance())
+                if(i==1) assertTrue(v.y<0f)
+                last=pose.center
+            }
+            assertEquals(360f,last.x,.1f)
+            assertNull(Swim.evaluate(src,720f,1150f,route,5680f,axis,0f).first)
+        }
+    }
 }

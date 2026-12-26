@@ -62,6 +62,36 @@ internal class Swim private constructor(
         private fun angle(v: Offset) = atan2(v.y,v.x)
         private fun delta(a: Float) = atan2(sin(a),cos(a))
 
+        // For an upward head the target lies behind the subject. A cubic
+        // with collinear controls has a cusp there. Join a directed circular
+        // arc to its forward tangent instead. A radius that cannot fit or
+        // finish at a safe angular speed is never rendered.
+        private fun returnArc(start: Offset, finish: Offset, axis: Offset, side: Float,
+                              radius: Float, duration: Float): ((Float) -> Offset)? {
+            val sign = if (side==0f) (if (start.x<finish.x) 1f else -1f) else side
+            val center = start+Offset(-axis.y,axis.x)*(sign*radius)
+            val target = finish-center
+            val dist = target.getDistance()
+            if (dist <= radius) return null
+            val initial = angle(axis)
+            val tangent = angle(target)+sign*asin(radius/dist)
+            var sweep = sign*delta(tangent-initial)
+            if (sweep < 0f) sweep += 2*PI.toFloat()
+            val length = sweep*radius
+            val total = length+sqrt(dist*dist-radius*radius)
+            if (total*1.5f > radius*duration*3.7f) return null
+            val vector = Offset(cos(tangent),sin(tangent))
+            return { t ->
+                val distance = t*total
+                val a = initial+sign*(distance/radius)
+                when {
+                    t<=0f -> start
+                    distance>=length -> finish-vector*(total-distance)
+                    else -> center+Offset(sin(a),-cos(a))*(sign*radius)
+                }
+            }
+        }
+
         fun plan(source:Rect,width:Float,titleTop:Float,route:String,handoff:Float):Swim? =
             evaluate(source,width,titleTop,route,handoff,Offset(0f,1f),0f).first
 
@@ -87,10 +117,18 @@ internal class Swim private constructor(
             // Cubic tangent follows the observed head. A zero-slope lateral lobe
             // separates the banks without changing either terminal tangent.
             for (lead in floatArrayOf(.35f,.24f,.48f,.16f)) {
+                val reversing = axis.y < -.55f
+                val arcTurn = if (reversing) returnArc(start,finish,axis,side,
+                    width*(.085f+lead*.19f),duration) else null
+                if (reversing && arcTurn==null) {
+                    reason="ROUTE_TURN_RATE"
+                    continue
+                }
                 val control = start+axis*min(width*.37f,dy*lead)
                 val approach = finish-Offset(0f,dy*.32f)
                 val bend = side*min(width*.13f,dy*.21f)
                 fun position(t: Float): Offset {
+                    if (arcTurn != null) return arcTurn(t)
                     val v = 1-t
                     return start*(v*v*v)+control*(3*v*v*t)+approach*(3*v*t*t)+finish*(t*t*t)+
                         Offset(16*bend*t*t*v*v,0f)
