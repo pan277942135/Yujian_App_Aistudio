@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 296b66c969ea9404f9f5265b3666536d85946eb7
+  execution_baseline_sha: 23eec90e3db9b3f7a7a2d989a7f5f338283dbc80
   current_branch: main
   current_pr: null
   base_sha: bb613358b135dda9e43dc0111a2016498a84149d
@@ -134,8 +134,8 @@ runtime_gates:
       - 48719203274
 
   exact_head:
-    sha: 296b66c969ea9404f9f5265b3666536d85946eb7
-    api36: NOT_RUN
+    sha: 23eec90e3db9b3f7a7a2d989a7f5f338283dbc80
+    api36: IN_PROGRESS
     huawei: DEVICE_PENDING
   historical_pre_r8:
     sha: e7efe426b3cc166b490fb09c11d72227722820a7
@@ -383,18 +383,18 @@ current_work:
   id: YUJIAN_V24_R8
   phase: P6
   task_id: YUJIAN_V24_R8
-  exact_head: 296b66c969ea9404f9f5265b3666536d85946eb7
+  exact_head: 23eec90e3db9b3f7a7a2d989a7f5f338283dbc80
   status: VALIDATING
-  stage: MAIN_GLOW_HOME_R2_SOFTWARE_DEVICE_PENDING
+  stage: MAIN_GLOW_HOME_R2_DEVICE_VALIDATION
 blockers:
-- id: API36_RUNTIME_NOT_RUN_INFRA_UNAVAILABLE
-  severity: INFRASTRUCTURE
-  status: NOT_RUN
+- id: API36_FUNCTIONAL_VALIDATION_PENDING
+  severity: VERIFICATION
+  status: VALIDATING
   area: API36_DEVICE_RUNTIME
-  condition: /dev/kvm is absent in the selected Cloud environment; no TCG emulator or physical Android Runtime was run.
+  condition: API36 ran on Flow36. Some functional and visual assertions remain unverified.
   affected_gate: API36_RUNTIME
   independent_work_may_continue: true
-  resolution: Use supported Android runtime infrastructure or review the user-owned Huawei CMS-AL20 evidence.
+  resolution: Complete frozen ledger and device-specific checks.
 - id: ENVIRONMENT_PUBLISH_PENDING_USER_ACTION
   severity: ENVIRONMENT_CONFIGURATION
   status: WAITING

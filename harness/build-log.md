@@ -1143,3 +1143,7 @@ Next action is to exercise the measured reveal, two bursts and realm combination
 ## 2026-12-26T17:46:09Z · MAIN_GLOW_HOME_R2_SOFTWARE_DEVICE_PENDING
 
 296b66c969ea9404f9f5265b3666536d85946eb7 · Local main candidate, PR #13 already merged. Wait glow R1, populated Home R3, handoff A and native app R2. Camera press B held. Direct K2 compiled nine main modules and three Android test source sets. JUnit 1288 passed locally. SDK diagnostics only. Gradle socket denied, standalone lint findings retained, no API36 execution or push. Revalidate on a socket-enabled host with KVM. Refresh main, run the Gradle gates including lint, verify both ABIs, then sweep all 157 frozen cases on one candidate before normal push and CI. Keep Huawei, independent V9/V10 and N009 pending.
+
+## 2026-12-26T23:58:51Z Main R2
+
+Source `23eec90e3db9b3f7a7a2d989a7f5f338283dbc80` on main. API36 IN_PROGRESS, Gradle PENDING. Frozen plan retained, 1 recorded device rounds. Prior socket restrictions resolved. Huawei, independent review, CI and N009 pending. No release.

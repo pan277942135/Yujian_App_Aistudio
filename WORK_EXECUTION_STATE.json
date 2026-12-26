@@ -9,24 +9,24 @@
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "MAIN_GLOW_HOME_R2_SOFTWARE_DEVICE_PENDING",
+  "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION",
   "status": "VALIDATING",
-  "source_sha": "296b66c969ea9404f9f5265b3666536d85946eb7",
-  "checkpoint_updated_at": "2026-12-26T17:46:09Z",
-  "next_action": "Revalidate on a socket-enabled host with KVM. Refresh main, run the Gradle gates including lint, verify both ABIs, then sweep all 157 frozen cases on one candidate before normal push and CI. Keep Huawei, independent V9/V10 and N009 pending.",
+  "source_sha": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
+  "checkpoint_updated_at": "2026-12-26T23:58:51Z",
+  "next_action": "Verify this exact source and complete the frozen device sweep. Retain all first failures. No release.",
   "dependencies": [],
   "blockers": [
-    "Gradle socket creation denied, full build and lint unverified",
-    "API36 NOT_RUN_INFRA_UNAVAILABLE, Huawei DEVICE_PENDING",
-    "Candidate not pushed, exact-source CI pending"
+    "API36 acceptance remains incomplete. See frozen round results.",
+    "Huawei CMS-AL20, independent review and N009 remain pending.",
+    "Exact-source CI not yet observed."
   ],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "296b66c969ea9404f9f5265b3666536d85946eb7",
+    "exact_head": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
     "status": "VALIDATING",
-    "stage": "MAIN_GLOW_HOME_R2_SOFTWARE_DEVICE_PENDING"
+    "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3986,22 +3986,30 @@
       "scope": "Main UI/UX remains under existing product work. Recognition V9 is a separate development lane. V10 pending explicit handoff."
     },
     "main_glow_home_all_r2": {
-      "source_sha": "296b66c969ea9404f9f5265b3666536d85946eb7",
+      "source_sha": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
       "plan_sha256": "b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef",
       "functional_cases": 157,
-      "device_rounds": 0,
+      "device_rounds": 1,
       "offline_junit": 1288,
       "offline_k2_main_modules": 9,
       "offline_android_test_compilation_only": 3,
-      "gradle": "BLOCKED",
-      "api36": "NOT_RUN_INFRA_UNAVAILABLE",
+      "gradle": "PENDING",
+      "api36": "IN_PROGRESS",
       "huawei": "DEVICE_PENDING",
       "debug_sdk_diagnostic_sha256": {
         "arm64-v8a": "42d91d9fc7be9b254016626396d13286d8fb47551c0837eabf26a2f851580e8c",
         "x86_64": "12018eaddc497dca935aaf185e75543448542c1b86c51f147f7f8d2af11f4e49"
       },
       "ci": "NOT_PUSHED",
-      "release": "NOT_AUTHORIZED"
+      "release": "NOT_AUTHORIZED",
+      "previous_candidates": [
+        {
+          "source_sha": "296b66c969ea9404f9f5265b3666536d85946eb7",
+          "gradle": "PASS",
+          "result": "BATCH_FIX_RETEST_ALL",
+          "x86_64": "44be924a96a0fe162806d4c1eebe16a55920f65656128ae86b37d1e1b9ec2180"
+        }
+      ]
     }
   },
   "round_01_compile_fix_02": {
