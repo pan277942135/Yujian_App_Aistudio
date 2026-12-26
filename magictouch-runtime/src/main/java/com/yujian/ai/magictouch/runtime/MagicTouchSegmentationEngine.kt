@@ -41,6 +41,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import java.io.File
+import java.io.InputStream
+import kotlinx.coroutines.NonCancellable
 import java.security.MessageDigest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -125,12 +128,28 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
                 record("MODEL_ASSET_VERIFY", "MODEL_ASSET_VERIFIED", verifyStartNs, SystemClock.elapsedRealtimeNanos(), detail = assetSha)
 
                 val loadStartNs = SystemClock.elapsedRealtimeNanos()
-                val created = withContext(Dispatchers.IO) {
-                    val base = BaseOptions.builder().setModelAssetPath(MODEL_ASSET_PATH).build()
-                    val options = InteractiveSegmenterOptions.builder().setBaseOptions(base).build()
-                    InteractiveSegmenter.createFromOptions(appContext, options)
+                // MediaPipe extracts assets into a process-shared cache during native
+                // creation. Instance-local lifecycle locks cannot serialize that step.
+                // Keep the verified model path and never run two initializers at once.
+                var pending: InteractiveSegmenter? = null
+                val created = try {
+                    withContext(Dispatchers.IO) {
+                        nativeCreation.withLock {
+                            val base = BaseOptions.builder().setModelAssetPath(verifiedModelFile().absolutePath).build()
+                            val options = InteractiveSegmenterOptions.builder().setBaseOptions(base).build()
+                            InteractiveSegmenter.createFromOptions(appContext, options).also {
+                                pending = it
+                                runtimeInstancesCreated.incrementAndGet()
+                            }
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    // Cancellation can win during dispatch back to the caller.
+                    pending?.let { engine ->
+                        try { engine.close() } finally { runtimeInstancesReleased.incrementAndGet() }
+                    }
+                    throw failure
                 }
-                runtimeInstancesCreated.incrementAndGet()
                 modelLoadMs = elapsedMs(loadStartNs)
                 val activated = synchronized(stateLock) {
                     if (stateValue != SegmentationEngineState.INITIALIZING) false
@@ -424,10 +443,10 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
         return true
     }
 
-    override suspend fun release() {
+    override suspend fun release(): Unit = withContext(NonCancellable) {
         if (!releaseStarted.compareAndSet(false, true)) {
             releaseCompleted.await()
-            return
+            return@withContext
         }
         synchronized(stateLock) {
             if (stateValue != SegmentationEngineState.RELEASED) stateValue = SegmentationEngineState.RELEASING
@@ -477,10 +496,34 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
         events = synchronized(events) { events.toList() },
     )
 
-    private fun hashModelAsset(): Pair<Long, String> {
+    // A native worker can still be reading the model after createFromOptions
+    // returns. Another asset extraction must never truncate its mapped inode.
+    // Publish a verified, immutable file by rename, including across processes.
+    private fun verifiedModelFile(): File {
+        val dir = appContext.noBackupFilesDir
+        val model = File(dir, "magic-touch-$MODEL_SHA256.task")
+        fun valid(file: File): Boolean = file.length() == MODEL_BYTES &&
+            hashModelAsset(file.inputStream()) == (MODEL_BYTES to MODEL_SHA256)
+        if (valid(model)) return model
+        val temp = File.createTempFile("magic-touch-", ".tmp", dir)
+        try {
+            appContext.assets.open(MODEL_ASSET_PATH).use { input ->
+                temp.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+            }
+            check(valid(temp)) { "MAGICTOUCH_CACHE_VERIFY_FAILED" }
+            check(temp.setReadOnly() && temp.renameTo(model)) { "MAGICTOUCH_CACHE_PUBLISH_FAILED" }
+            return model
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun hashModelAsset(
+        stream: InputStream = appContext.assets.open(MODEL_ASSET_PATH),
+    ): Pair<Long, String> {
         val digest = MessageDigest.getInstance("SHA-256")
         var count = 0L
-        appContext.assets.open(MODEL_ASSET_PATH).use { raw ->
+        stream.use { raw ->
             BufferedInputStream(raw).use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
@@ -537,6 +580,7 @@ class MagicTouchSegmentationEngine(context: Context) : FishSegmentationEngine {
     private data class ActiveRequest(val identity: SegmentationRequestIdentity, val job: Job?)
 
     companion object {
+        private val nativeCreation = Mutex()
         const val MODEL_ASSET_PATH = MagicTouchModelSpec.MODEL_ASSET_PATH
         const val MODEL_VERSION = MagicTouchModelSpec.MODEL_VERSION
         const val MODEL_SHA256 = MagicTouchModelSpec.MODEL_SHA256

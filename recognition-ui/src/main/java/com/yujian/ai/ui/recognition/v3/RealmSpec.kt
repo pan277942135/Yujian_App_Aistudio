@@ -10,10 +10,13 @@ data class RealmSpec(
     val width: Float, val height: Float, val crop: Rect, val photo: Rect,
     val uprightWidth: Int, val uprightHeight: Int, val cut: Rect, val bounds: Rect,
     val centroid: Offset, val side: Int,
+    val material: String = "A", val cardHash: String = "",
 ) {
     init {
         require(owner.attempt.isNotBlank() && owner.session.isNotBlank() && owner.image.isNotBlank())
         require(listOf(maskSha,owner.sha,sceneSha).all { it.matches(Regex("[a-fA-F0-9]{64}")) })
+        require(material in setOf("A","B","C"))
+        require(cardHash.isEmpty() || cardHash.matches(Regex("[a-f0-9]{64}")))
         require(side==1 || side == -1)
         require(width in 1f..16384f && height in 1f..16384f && uprightWidth>0 && uprightHeight>0)
         require(listOf(crop,photo,cut,bounds).all { it.isFinite && !it.isEmpty })
@@ -54,6 +57,28 @@ data class RealmSpec(
     }
 
     fun card(w:Float,h:Float,radius:Float=0f): RealmPlan {
+        if (cardHash.isNotEmpty() && w > 0f && h > 0f) {
+            val plate = com.yujian.ai.ui.recognition.realm.RealmPairs.scenes.firstOrNull {
+                it.first.id == scene && it.first.version == revision && it.second.sha256 == cardHash
+            }?.second
+            if (plate != null) {
+                val surface = when (scene) {
+                    "r262_valley" -> .28f
+                    "r262_alpine" -> .27f
+                    "r262_moon" -> .295f
+                    else -> .30f
+                }
+                val extent = max(w,h)
+                val water = (h - extent) * plate.anchorY + extent * surface
+                // Keep the entire source crop including the optional outside rim below the toolbar.
+                val top = maxOf(min(.26f*h,.235f*w),min(.38f*h,.345f*w),water+.022f*w).coerceAtMost(.62f*h)
+                val bottom = .075f*h
+                val pad = rawScale * (if (material == "A") 1f else 17f)
+                val box = fish.inflate(pad)
+                val fit = min(w/(1.18f*box.width),(h-top-bottom)/box.height)
+                return RealmPlan(fit,Offset(w/2,(h+top-bottom)/2)-box.center*fit)
+            }
+        }
         val k = min(w/(1.18f*bounds.width),h/(1.18f*bounds.height))
         val center = Offset(w/2,h/2)
         val r = radius.coerceIn(0f,min(w,h)/2)
@@ -79,7 +104,7 @@ data class RealmSpec(
         val unit=w/334
         val lift=sin(PI.toFloat()*b)
         val origin=from.map(bounds.center)
-        val center=origin*(1-b)+Offset(w/2,h/2)*b
+        val center=origin*(1-b)+to.map(bounds.center)*b
         val base=from.scale*(1-b)+to.scale*b
         val shift=min(22*unit*lift,max(0f,center.y-base*bounds.height/2))
         val y=center.y-shift
@@ -91,8 +116,8 @@ data class RealmSpec(
     companion object {
         // Fixed coefficients and projection convention. A change requires a new reader version.
         const val VERSION = "R14.1/P0.1/sRGB/edge.78.12/env.05/wave.06/side7y9r11a08/light04fall027/fit1.18"
-        fun wet(s:Float) = if (s<5680) R13.ease(2500f,3600f,s) else
-            1-R13.ease(220f,315f,(s-5680)*440/520)
+        fun wet(s:Float, handoff:Float = 5680f) = if (s<handoff) R13.ease(2500f,3600f,s) else
+            1-R13.ease(220f,315f,(s-handoff)*440/520)
         fun worldAlpha(h:Float) = 1-R13.ease(215f,335f,h)
         fun band(position:Float,limit:Float,extent:Float,unit:Float):Float =
             if (position<0) min(8*unit,limit)*(-position/extent).coerceIn(0f,1f)

@@ -34,6 +34,10 @@ object FishRealmRuntime {
         val seedUnit: Float,
         val lockedAtMs: Long,
         val forced: Boolean,
+        val back: FishRealmAssetResult.Ready? = null,
+        val material: String = "A",
+        val route: String = "center",
+        val duration: Int = 6200,
     ) {
         val binding: FishRealmBinding
             get() = FishRealmBinding(
@@ -147,11 +151,16 @@ object FishRealmRuntime {
             Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=CATALOG_UNAVAILABLE attempt=$attemptId")
             return@withLock null
         }
-        val forcedId = forcedSceneId(context)
+        val option = forcedSceneId(context)
+        val options = option.orEmpty().split(':')
+        val request = if (RealmPairs.active) option?.substringBefore(':') else option
+        val paired = RealmPairs.active && request !in setOf("shallows", "deep")
+        val pool = if (paired) RealmPairs.scenes.map { it.first } else catalog.scenes
+        val forcedId = if (paired) (request ?: "r262_valley").takeUnless { it == "auto" } else request
         val candidates = if (forcedId != null) {
-            catalog.scenes.filter { it.id == forcedId }.ifEmpty { FishRealmSelector.candidates(catalog.scenes) }
+            pool.filter { it.id == forcedId }
         } else {
-            FishRealmSelector.candidates(catalog.scenes)
+            FishRealmSelector.candidates(pool)
         }
         val seedUnit = if (forcedId != null) 0f else FishRealmSelector.unitFraction(attemptId)
         val scene = FishRealmSelector.pick(candidates, seedUnit) ?: run {
@@ -161,11 +170,20 @@ object FishRealmRuntime {
         // A broken first choice retries the remaining valid entries instead of dropping the reveal.
         val ordered = (listOf(scene) + candidates.filter { it.key != scene.key })
         val activeLoader = loaderFor(context)
+        var back: FishRealmAssetResult.Ready? = null
         var ready: FishRealmAssetResult.Ready? = null
         var lastReason = "NO_ASSET"
         for (candidate in ordered) {
             when (val asset = activeLoader.load(candidate)) {
                 is FishRealmAssetResult.Ready -> {
+                    if (paired) {
+                        val second = RealmPairs.back(candidate) ?: continue
+                        back = FishRealmAssetLoader(context).load(second) as? FishRealmAssetResult.Ready
+                        if (back == null) {
+                            lastReason = "BFACE_INVALID"
+                            continue
+                        }
+                    }
                     ready = asset
                     break
                 }
@@ -191,10 +209,15 @@ object FishRealmRuntime {
             attemptId = attemptId,
             scene = resolved.scene,
             image = resolved.image,
-            crop = drained,
+            crop = if (paired) RealmPairs.crop(resolved.scene, resolved.sourceWidth, resolved.sourceHeight,
+                referenceWidth.toFloat(), referenceHeight.toFloat()) else drained,
+            back = back,
+            route = options.getOrNull(2)?.takeIf { paired && it in setOf("left","center","right") } ?: "center",
+            duration = options.getOrNull(3)?.toIntOrNull()?.takeIf { paired && it in setOf(6200,7000,7800,8600) } ?: 6200,
+            material = if (paired) options.getOrNull(1)?.takeIf { it == "B" || it == "C" } ?: "A" else "A",
             sourceWidth = resolved.sourceWidth,
             sourceHeight = resolved.sourceHeight,
-            poolVersion = catalog.poolVersion,
+            poolVersion = if (paired) 2 else catalog.poolVersion,
             seedUnit = seedUnit,
             lockedAtMs = nowMs,
             forced = forcedId != null,

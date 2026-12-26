@@ -9,6 +9,14 @@ import org.junit.rules.TemporaryFolder
 import kotlin.math.*
 
 class RealmSpecTest {
+    @Test fun enhancementBudgetIncludesQueueAndAcceptsUpToTwelveHundredMillis() {
+        assertFalse(withinEnhancementBudget(-1L))
+        assertTrue(withinEnhancementBudget(0L))
+        assertTrue(withinEnhancementBudget(300_000_000L))
+        assertTrue(withinEnhancementBudget(1_200_000_000L))
+        assertFalse(withinEnhancementBudget(1_200_000_001L))
+    }
+
     @get:Rule val temp=TemporaryFolder()
     private val identity=ScanOwner("s","attempt","image","a".repeat(64),2L)
     private val shape=Rect(15f,205f,365f,388f)
@@ -149,6 +157,32 @@ class RealmSpecTest {
             { spec.copy(maskSha="") }, { spec.copy(centroid=Offset.Zero) }, { spec.copy(side=0) },
             { spec.copy(cut=Rect.Zero) }, { spec.copy(photo=Rect(0f,0f,12f,44f)) })) {
             assertTrue(runCatching(bad).isFailure)
+        }
+    }
+
+    @Test fun optionalRepairIsBoundToRecordAndFailsIndependently() {
+        val root=temp.newFolder()
+        val store=RealmArchive(root)
+        val raw=byteArrayOf(7,8)
+        val layer=byteArrayOf(1,2,3)
+        store.prepare("guest","a",identity,spec,raw)
+        store.attach("guest","a",spec,7,layer)
+        val record=store.resolve("guest","one","a","img")!!
+        if (com.yujian.ai.recognition.ui.BuildConfig.R22) {
+            assertArrayEquals(layer,store.layer(record,7))
+            assertNull(store.layer(record,6))
+            store.migrate("guest","one","img","auth","two","server","a","b")
+            val moved=store.resolve("auth","two","b","server")!!
+            assertArrayEquals(layer,store.layer(moved,7))
+            assertNull(store.layer(record,7))
+            root.listFiles()!!.single { it.name.endsWith(".wet") }.appendBytes(byteArrayOf(5))
+            assertNull(store.layer(moved,7))
+            assertArrayEquals(raw,store.resolve("auth","two","b","server")!!.png)
+            store.remove("auth","two","b")
+            assertTrue(root.listFiles()!!.isEmpty())
+        } else {
+            assertNull(store.layer(record,7))
+            assertArrayEquals(raw,record.png)
         }
     }
 }

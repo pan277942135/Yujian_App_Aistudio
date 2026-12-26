@@ -320,19 +320,6 @@ fun RecognitionResultScreen(
     val compactResultActions = geometry.heroWidthDp <= 340
     val candidateFontScale = LocalDensity.current.fontScale
     val candidates = remember(prediction) { prediction.candidates.distinctBy { it.speciesKey }.take(3) }
-    val selectorSpecies = remember(prediction, availableSpecies) {
-        val localCatalog = DemoData.species.map { fish ->
-            FishGuideItem(
-                id = fish.key,
-                nameCn = fish.name,
-                aliases = fish.aliases.split("、").map(String::trim).filter(String::isNotBlank),
-            )
-        }
-        val predictionSpecies = prediction.candidates.map { candidate ->
-            FishGuideItem(id = candidate.speciesKey, nameCn = candidate.speciesName)
-        }
-        (availableSpecies + localCatalog + predictionSpecies).distinctBy { it.id }
-    }
     val speciesImages = remember(availableSpecies, speciesCoverUrlFor) {
         availableSpecies.associate { it.id to speciesCoverUrlFor(it.coverImage) }
     }
@@ -344,7 +331,9 @@ fun RecognitionResultScreen(
     }
     val owned = remember(attempt, image?.photoSha256) {
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
-            attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L) else null
+            attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L)?.also {
+                Log.i("FishScan", "V91_CLAIM attempt=${attempt.recognitionAttemptId} uptime=${SystemClock.uptimeMillis()}")
+            } else null
     }
     LaunchedEffect(attempt, owned) {
         if (owned != null) Log.i("FishScan", "V3_RESULT_HANDOFF_CLAIMED sourceEnd=${owned.handedOffAtMs} " +
@@ -1022,6 +1011,9 @@ fun RecognitionResultScreen(
                             viewportHeightPx = rootViewportRect?.height ?: 0f,
                             protectedSubject = resultProtectedSubject,
                             trustedContour = subjectResult.trustedContourGeometry,
+                            onTurn = if (owned?.master != null && owned.realm != null) ({
+                                if (active) scope.launch { face.show(face.turn.value == 0f) }
+                            }) else null,
                             onTapOriginal = {
                                 if (active) showOriginalViewer = true
                             },
@@ -1061,9 +1053,23 @@ fun RecognitionResultScreen(
                                 fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))
                         }
                     })
+                if (com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
+                    owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
+                    TextButton(
+                        enabled = active,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            containerColor = androidx.compose.ui.graphics.Color(0x99063542),
+                            contentColor = androidx.compose.ui.graphics.Color.White),
+                        onClick = { scope.launch { face.show(face.turn.value == 0f) } },
+                    ) { Text(if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) {
+                        if (face.turn.value == 0f) "鱼境 ⇄" else "原照 ⇄"
+                    } else if (face.turn.value == 0f) "看鱼境" else "看原图") }
+                }
                 if (showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
                         bitmap = heroImageBitmap,
+                        realm = owned?.master?.takeIf { face.turn.value == 1f },
                         contentDescription = "$selectedName 原照",
                         onDismiss = { showOriginalViewer = false },
                     )
@@ -1252,6 +1258,20 @@ fun RecognitionResultScreen(
     }
 
     if (selectorVisible) {
+        // The catalogue is only used by the picker. Keep its allocation off the first result frame.
+        val selectorSpecies = remember(prediction, availableSpecies) {
+            val localCatalog = DemoData.species.map { fish ->
+                FishGuideItem(
+                    id = fish.key,
+                    nameCn = fish.name,
+                    aliases = fish.aliases.split("、").map(String::trim).filter(String::isNotBlank),
+                )
+            }
+            val predictionSpecies = prediction.candidates.map { candidate ->
+                FishGuideItem(id = candidate.speciesKey, nameCn = candidate.speciesName)
+            }
+            (availableSpecies + localCatalog + predictionSpecies).distinctBy { it.id }
+        }
         RecognitionSpeciesSelectorScreen(
             species = selectorSpecies,
             resolveCoverUrl = speciesCoverUrlFor,
