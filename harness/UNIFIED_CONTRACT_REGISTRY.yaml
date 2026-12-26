@@ -2566,7 +2566,7 @@ page_contract_sets:
     authority_rule: Only the named source owns the declared contract dimension; absence is not inherited silently.
 gate_contracts:
   G-FISH-RECOGNITION-FLOW:
-    purpose: Per-stage exact candidate, independent emulator, device, blind and performance evidence. Integrate only on fresh Main.
+    purpose: Joint V9.1 and V10 QA under the fish contract. Separate DEV and RELEASE verdicts. Require per-stage exact candidate, emulator, device, blind and performance evidence for signoff. Integrate only on fresh Main with review.
     contract_refs: [FISH-RECOGNITION-FLOW, FC-home_normal_v1, FC-recognition_flow_v1_2, FC-recognition_result_v1, FC-fish_record_detail_v2, MODEL-RECOGNITION, STATE-EVIDENCE-PROVENANCE]
     acceptance_domains: [source_lock, admission, exact_head_ci, debug_apk, motion_and_persistence_tests, device_pending_ledger]
     exact_sha_required: true
