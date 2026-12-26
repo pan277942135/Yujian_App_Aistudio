@@ -402,3 +402,13 @@ persist checkpoints at its already approved private or safe location and
 apply the usual Project Master/log/evidence transaction. A locally verified
 fix does not close a release or Runtime Evidence Gate. Never make a new
 dynamic-state file into a parallel master or upload restricted metadata.
+
+## Android functional rounds
+
+Follow `harness/FAST_DEVELOPMENT.md`. Checkpoint the frozen plan digest, effective N, task,
+artifact identity, round number, open and changed issue IDs, coverage, evidence reference,
+decision and remaining budgets after each sweep and before interruption. Keep the cumulative
+ledger with the original private evidence. Use the existing Main evidence transaction for a
+sanitized summary. An authorized product branch never writes Main state. Resume from the same
+plan and ledger, including previous failure budgets. JOINT_DIAGNOSIS sets human_required=true
+and halts autonomous repair pending the user's decision. A functional pass grants no release.

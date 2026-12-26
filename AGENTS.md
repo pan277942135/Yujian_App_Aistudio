@@ -27,6 +27,16 @@ Product work is Mainline-only by default. The only branch exception is an exact 
 - Keep the Detector, Classifier, SlimSAM model weights/specification, Mask quality gates, Photo/Session/Attempt identity contract, real-mask geometry and FishPath invariants, frozen Orb/waterlight effects, and existing Timing/Evidence system authority intact. Do not claim a reproduced device failure, performance value, runtime, or evidence result without observing it.
 - Do not resume the prior R2.3 closure as a separate active Work; carry forward its exact Aistudio code, reports, tests, and unresolved verification into the registered R2.4 Goal.
 
+## Fast Android development (default for each product task)
+
+Read `harness/FAST_DEVELOPMENT.md` before planning and on resume. Freeze all in-scope functional
+cases and adjacent regressions. Run every case on the emulator, log all defects, repair in batches
+and rerun the entire suite on each new candidate. Run `scripts/check_functional_rounds.py` on the
+cumulative private ledger before each repair and handoff. A smoke test alone is insufficient.
+Stop when clear or return to the user for joint diagnosis at the configured limit or earlier
+failure gate. Never reset budgets, claim skipped checks, or start optional visual loops.
+Preserve stricter task, software, integration and release requirements.
+
 ## Android environment and verification
 
 Use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Platform Tools / ADB, and the Gradle Wrapper version declared by this checkout. Set `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_USER_HOME`, `GRADLE_USER_HOME`, and `PATH` from the saved Cloud setup instructions. Do not reinstall components that are already present.

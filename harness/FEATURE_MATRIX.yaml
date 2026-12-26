@@ -8,6 +8,7 @@ source_of_truth_rule: Feature Matrix is the canonical static feature/journey/rou
   live Work status, branch acceptance, blockers, next actions or release progress.
 dynamic_state_rule: Live execution state belongs to PROJECT_MASTER_STATE.yaml and WORK_EXECUTION_STATE.json on the
   active Work branch.
+functional_regression_policy: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
 project:
   repository: pan277942135/Yujian_App_Aistudio
   control_branch: main

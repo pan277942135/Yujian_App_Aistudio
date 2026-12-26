@@ -86,6 +86,7 @@ layers:
     authority:
       state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
       contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+      functional_regression: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
       runtime_gate: scripts/run_android_runtime_gate.sh
       recognition_runtime_gate: scripts/run_recognition_frozen_emulator_gate.sh
       state_protocol: harness/STATE_UPDATE_PROTOCOL.md
@@ -98,6 +99,7 @@ layers:
     authority:
       state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
       protocol: harness/STATE_UPDATE_PROTOCOL.md
+      functional_regression: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
       agent_bootstrap: AGENTS.md
       work_checkpoint: main:WORK_EXECUTION_STATE.json
       canonical_branch: main
@@ -147,6 +149,9 @@ canonical_static_control_plane:
   - harness/UNIFIED_CONTRACT_SCHEMA_V1.md
   - harness/CONTRACT_RESOLUTION_PROTOCOL.md
   - harness/STATE_UPDATE_PROTOCOL.md
+  - harness/FAST_DEVELOPMENT.md
+  - scripts/check_functional_rounds.py
+  - tests/test_functional_rounds.py
   - harness/CODEX_PROGRESSIVE_DEVELOPMENT_ACCEPTANCE_STANDARD_V1.md
   - harness/WORK_EXECUTION_STATE_SCHEMA_V1.json
   - harness/WORK_EXECUTION_STATE_TEMPLATE_V1.json
