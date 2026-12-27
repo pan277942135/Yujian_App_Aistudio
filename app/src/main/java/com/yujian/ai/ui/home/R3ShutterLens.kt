@@ -38,7 +38,7 @@ private fun disableLens(cause: Throwable) {
 
 private fun Offset.usableAnchor(): Boolean = isSpecified && x.isFinite() && y.isFinite()
 
-/** Preflight before the tap. Empty-home navigation, gallery and model wait retain R24. */
+/** Preflight before the tap. Empty and populated homes share the 540ms refractive lens; gallery/model wait retain R24. */
 @Composable
 internal fun r3WaterOwner(): Owner {
     val view = LocalView.current

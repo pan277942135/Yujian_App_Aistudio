@@ -46,7 +46,7 @@ internal object FishScanHandoffTrack {
     val inkCenter = 0f to 390f
     val corner = 0f to 340f
     val photo = 0f to 340f
-    val header = 148f to 250f
+    val header = 95f to 215f
     val edit = 254f to 360f
     val metrics = 224f to 354f
     val location = 224f to 354f
