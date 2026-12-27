@@ -146,7 +146,8 @@ class P1ContractsTest {
     fun passwordPolicy_andUnverifiedCapabilityGates() {
         assertFalse(isValidRegisterPassword("12345"))
         assertTrue(isValidRegisterPassword("123456"))
-        assertTrue(isValidRegisterPassword("      ")) // raw length 6, no trim
+        assertFalse(isValidRegisterPassword("      ")) // R3 §2.2: reject whitespace-only passwords
+        assertTrue(isValidRegisterPassword(" a123 ")) // raw length 6, no silent trim
         assertFalse(isValidRegisterPassword("a".repeat(73)))
 
         val email = EmailBindingState(email = "user@example.com")

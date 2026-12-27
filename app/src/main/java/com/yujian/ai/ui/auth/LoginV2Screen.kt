@@ -1,49 +1,50 @@
 package com.yujian.ai.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yujian.ai.ui.designsystem.color.YuJianColors
-import com.yujian.ai.ui.designsystem.components.YuJianActionButtonVariant
-import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
-import com.yujian.ai.ui.designsystem.components.YuJianTextAction
-import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.yujian.ai.R
 import com.yujian.ai.ui.p1.AuthEntryContext
 import com.yujian.ai.ui.p1.AuthMode
+import com.yujian.ai.ui.p1.P1Colors
+import com.yujian.ai.ui.p1.R3PrimaryButton
 import com.yujian.ai.ui.screens.isValidAuthUsername
 
 @Composable
@@ -75,8 +76,14 @@ fun LoginV2Screen(
     val focusManager = LocalFocusManager.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val canSubmit = isValidAuthUsername(username) && password.isNotBlank()
-    val submit = {
-        if (canSubmit && !loading) onLogin(username.trim(), password) else submitAttempted = true
+    val submit: () -> Unit = {
+        if (canSubmit && !loading) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onLogin(username.trim(), password)
+        } else {
+            submitAttempted = true
+        }
     }
 
     BackHandler {
@@ -106,9 +113,9 @@ fun LoginV2Screen(
             label = "账号",
             value = username,
             onValueChange = { username = it; usernameTouched = true; onFieldEdited() },
-            placeholder = "请输入账号",
+            placeholder = "输入账号",
+            iconRes = R.drawable.p1_ic_person,
             enabled = !loading,
-            leadingIcon = Icons.Rounded.PersonOutline,
             focusRequester = usernameFocus,
             autofillType = AutofillType.Username,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
@@ -119,23 +126,19 @@ fun LoginV2Screen(
             modifier = Modifier.testTag("login_username"),
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         AuthV2Field(
             label = "密码",
             value = password,
             onValueChange = { password = it; passwordTouched = true; onFieldEdited() },
-            placeholder = "请输入密码",
+            placeholder = "输入密码",
+            iconRes = R.drawable.p1_ic_lock,
             enabled = !loading,
-            leadingIcon = Icons.Rounded.Lock,
             focusRequester = passwordFocus,
             autofillType = AutofillType.Password,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                keyboardController?.hide()
-                focusManager.clearFocus()
-                submit()
-            }),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             errorText = if ((passwordTouched || submitAttempted) && password.isBlank()) "请输入密码" else null,
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
@@ -150,50 +153,61 @@ fun LoginV2Screen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 1.dp),
+                .padding(top = 4.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            YuJianTextAction(
+            Text(
                 text = "忘记密码？",
-                onClick = onForgotPassword,
-                role = YuJianTextActionRole.MUTED,
-                enabled = !loading,
+                color = P1Colors.ActionTeal,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !loading, role = Role.Button, onClick = onForgotPassword)
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .testTag("login_forgot_password"),
             )
         }
 
         AuthV2ErrorMessage(
             error = error,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
         )
 
-        YuJianPrimaryButton(
+        R3PrimaryButton(
             text = entryContext.primaryCta(AuthMode.LOGIN),
-            onClick = { submit() },
+            onClick = submit,
+            enabled = canSubmit,
+            loading = loading,
+            dimWhenDisabled = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("login_submit"),
-            variant = YuJianActionButtonVariant.PRIMARY,
-            enabled = canSubmit,
-            loading = loading,
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 7.dp),
+                .heightIn(min = 48.dp)
+                .padding(top = 4.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "还没有账号？",
-                color = YuJianColors.MistBlueGray,
-                fontSize = 14.sp,
+                color = P1Colors.InkSecondary,
+                fontSize = 13.8.sp,
             )
-            YuJianTextAction(
+            Text(
                 text = "创建账号",
-                onClick = onRegister,
-                role = YuJianTextActionRole.STRONG,
-                enabled = !loading,
+                color = P1Colors.ActionTeal,
+                fontSize = 13.8.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !loading, role = Role.Button, onClick = onRegister)
+                    .padding(horizontal = 6.dp, vertical = 12.dp)
+                    .testTag("login_go_register"),
             )
         }
     }

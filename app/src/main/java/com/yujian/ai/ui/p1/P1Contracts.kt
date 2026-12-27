@@ -119,13 +119,13 @@ data class AuthEntryContext(
 
     fun subtitle(mode: AuthMode): String = when {
         autoLoginFailedUsername != null && mode == AuthMode.LOGIN ->
-            "账号已创建，自动登录未完成，请直接登录"
+            "账号已创建，自动登录未完成，请使用刚才设置的密码登录"
         !hasLocalCatches && mode == AuthMode.LOGIN -> "登录后，随时查看你的鱼获"
         !hasLocalCatches && mode == AuthMode.REGISTER -> "注册后，留住你的钓鱼轨迹"
         localCatchCount == 1 && mode == AuthMode.LOGIN -> "将这条鱼获同步到已有账号"
         localCatchCount == 1 && mode == AuthMode.REGISTER -> "将这条鱼获同步到新账号"
-        mode == AuthMode.LOGIN -> "将本机的 $localCatchCount 条鱼获同步到已有账号"
-        else -> "将本机的 $localCatchCount 条鱼获同步到新账号"
+        mode == AuthMode.LOGIN -> "将本机 $localCatchCount 条鱼获同步到已有账号"
+        else -> "将本机 $localCatchCount 条鱼获同步到新账号"
     }
 
     fun primaryCta(mode: AuthMode): String = when {
@@ -170,8 +170,94 @@ data class ProfileSaveOutcome(
     }
 }
 
-/** Strict auth password policy aligned with P1 §05: raw length 6..72 (no trim) on register/change. */
-fun isValidRegisterPassword(raw: String): Boolean = raw.length in 6..72
+/**
+ * Strict auth password policy aligned with P1.1 §2.2:
+ * raw length 6..72 (no silent trim), rejecting whitespace-only passwords.
+ */
+fun isValidRegisterPassword(raw: String): Boolean = raw.length in 6..72 && raw.isNotBlank()
+
+/** R3 portrait geometry rules: only NH07 gets transparent-margin zoom (120/88). */
+object R3PortraitDefaults {
+    const val NH07_INNER_SCALE = 120f / 88f
+    const val USER_PHOTO_SCALE = 1f
+    const val AUTH_SUCCESS_TOAST_MS = 1490L
+    const val LOGIN_PLATE_TOP_REF_DP = 415f
+    const val REGISTER_PLATE_TOP_REF_DP = 347f
+    const val PLATE_BOTTOM_REF_DP = 831f
+    const val EMPTY_AVATAR_TO_LOGIN_MS = 480
+    const val FORM_SWITCH_MS = 330
+    const val MINE_TRANSITION_MS = 380
+    const val PHOTO_TO_AUTH_MS = 480
+    const val PHOTO_RETURN_MS = 460
+}
+
+/** Honest privacy toggle representation: unknown/loading/error MUST NOT render as an OFF Switch. */
+enum class PrivacyToggleState {
+    LOADING,
+    UNAVAILABLE,
+    AUTH_EXPIRED,
+    ERROR,
+    ENABLED,
+    DISABLED,
+}
+
+fun resolvePrivacyToggleState(
+    loading: Boolean,
+    enabledValue: Boolean?,
+    readStatusCode: Int?,
+): PrivacyToggleState = when {
+    loading && enabledValue == null -> PrivacyToggleState.LOADING
+    enabledValue == true -> PrivacyToggleState.ENABLED
+    enabledValue == false -> PrivacyToggleState.DISABLED
+    readStatusCode == 401 -> PrivacyToggleState.AUTH_EXPIRED
+    readStatusCode == 404 || readStatusCode == 501 -> PrivacyToggleState.UNAVAILABLE
+    else -> PrivacyToggleState.ERROR
+}
+
+fun PrivacyToggleState.showsInteractiveSwitch(): Boolean =
+    this == PrivacyToggleState.ENABLED || this == PrivacyToggleState.DISABLED
+
+/** Guest empty-home avatar display rule (A16): never fake isLoggedIn, never show login pill. */
+enum class EmptyHomeAvatarMode {
+    HIDDEN_RESOLVING,
+    GUEST_NH07,
+    MEMBER_PROFILE,
+}
+
+fun resolveEmptyHomeAvatarMode(
+    isLoggedIn: Boolean,
+    isResolving: Boolean,
+    allowGuestEntry: Boolean,
+): EmptyHomeAvatarMode = when {
+    isLoggedIn -> EmptyHomeAvatarMode.MEMBER_PROFILE
+    isResolving -> EmptyHomeAvatarMode.HIDDEN_RESOLVING
+    allowGuestEntry -> EmptyHomeAvatarMode.GUEST_NH07
+    else -> EmptyHomeAvatarMode.HIDDEN_RESOLVING
+}
+
+/** One-shot auth success receipt displayed on the target screen (~1490ms), separate from sync status. */
+data class AuthSuccessReceipt(
+    val eventId: Long,
+    val message: String,
+    val durationMs: Long = R3PortraitDefaults.AUTH_SUCCESS_TOAST_MS,
+) {
+    companion object {
+        fun loggedIn(eventId: Long) = AuthSuccessReceipt(eventId = eventId, message = "已登录")
+        fun registered(eventId: Long) = AuthSuccessReceipt(eventId = eventId, message = "账号已创建")
+    }
+}
+
+/** Scoped migration unlock guard so stale callbacks cannot unlock a different owner or session generation. */
+data class MigrationLockToken(
+    val ownerScope: String,
+    val sessionGeneration: Long,
+    val requestId: Long,
+) {
+    fun matches(otherOwnerScope: String, otherGeneration: Long, otherRequestId: Long): Boolean =
+        ownerScope == otherOwnerScope &&
+            sessionGeneration == otherGeneration &&
+            requestId == otherRequestId
+}
 
 /** Legal copy registry — never renders LEGAL COPY REVIEW REQUIRED to end users. */
 enum class LegalTab(val label: String) {
