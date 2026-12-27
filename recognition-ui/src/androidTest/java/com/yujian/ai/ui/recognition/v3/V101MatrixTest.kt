@@ -1,4 +1,4 @@
-package com.yujian.ai
+package com.yujian.ai.ui.recognition.v3
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,41 +7,38 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.os.SystemClock
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.platform.app.InstrumentationRegistry
-import com.yujian.ai.ui.recognition.realm.*
-import com.yujian.ai.ui.recognition.v3.*
+import com.yujian.ai.recognition.ui.BuildConfig
+import com.yujian.ai.ui.recognition.realm.FishRealmAssetLoader
+import com.yujian.ai.ui.recognition.realm.FishRealmAssetResult
+import com.yujian.ai.ui.recognition.realm.FishRealmCropRect
+import com.yujian.ai.ui.recognition.realm.FishRealmScene
+import com.yujian.ai.ui.recognition.realm.RealmPairs
 import java.io.DataOutputStream
 import java.io.File
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlin.math.*
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
  * Opt-in, synthetic component replays. No user files, navigation, model overrides or success flags.
- * Access internal renderer functions only from the test APK, without adding a production test switch.
+ * Install the matching v101Qa app and recognition-ui debug androidTest APK on the QA device.
+ * Run this class via com.yujian.ai.recognition.ui.test/androidx.test.runner.AndroidJUnitRunner
+ * with -e v101_matrix <uniqueId>. Pull cache/matrix_<uniqueId> from the test package.
  */
 class V101MatrixTest {
-    private val pairs by lazy {
-        val c=Class.forName("com.yujian.ai.ui.recognition.realm.RealmPairs")
-        c.getField("INSTANCE").get(null)
-    }
-    private val renderer=RealmMaster::class.java
-    private fun method(name:String)=renderer.declaredMethods.single {
-        java.lang.reflect.Modifier.isPublic(it.modifiers) && !java.lang.reflect.Modifier.isStatic(it.modifiers) && it.name.substringBefore('$')==name
-    }.apply { isAccessible=true }
-    private val prepare=RealmMaster.Companion::class.java.declaredMethods.single { it.name=="prepare" }
-        .apply { isAccessible=true }
-    private val enhance=method("enhance")
-    private val lock=method("lockPresentation")
-    private val subject=method("revealSubject")
-    private val shadow=method("revealShadow")
-    private fun field(name:String)=renderer.getDeclaredField(name).apply { isAccessible=true }
+    // Only the synthetic fixture constructor and private state require reflection.
+    private val prepare = RealmMaster.Companion::class.java.getDeclaredMethod(
+        "prepare", RealmSpec::class.java, Bitmap::class.java, Bitmap::class.java,
+        Boolean::class.javaPrimitiveType, FishRealmAssetResult.Ready::class.java
+    ).apply { isAccessible = true }
+    private fun field(name: String) = RealmMaster::class.java.getDeclaredField(name).apply { isAccessible = true }
     private fun bitmap(w:Int,h:Int)=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
     private lateinit var dir:File
     private lateinit var front:FishRealmAssetResult.Ready
@@ -49,9 +46,7 @@ class V101MatrixTest {
     private val sourceW=420f
     private val sourceH=935f
     private fun crop(a:FishRealmScene,w:Float,h:Float):FishRealmCropRect =
-        pairs.javaClass.getMethod("crop",FishRealmScene::class.java,Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType,Float::class.javaPrimitiveType,Float::class.javaPrimitiveType)
-            .invoke(pairs,a,a.width,a.height,w,h) as FishRealmCropRect
+        RealmPairs.crop(a, a.width, a.height, w, h)
 
     private fun geometry() {
         val log=File(dir,"geometry.csv")
@@ -126,9 +121,9 @@ class V101MatrixTest {
         field("route").set(master,route)
         field("handoffMs").setFloat(master,total-520f)
         field("ceiling").setFloat(master,680f)
-        method("markEligibility").invoke(master,"PREPARING")
-        enhance.invoke(master,photo,SystemClock.elapsedRealtimeNanos(),{ false })
-        lock.invoke(master,total)
+        master.markEligibility("PREPARING")
+        master.enhance(photo, SystemClock.elapsedRealtimeNanos()) { false }
+        master.lockPresentation(total)
         return master
     }
 
@@ -140,22 +135,18 @@ class V101MatrixTest {
         c.scale(.5f,.5f)
         val plan=master.world(sourceW)
         val h=total-520f
-        val path=field("swim").get(master)
-        val pose=path?.javaClass?.declaredMethods?.single { it.name=="frame" }
+        val path = field("swim").get(master) as Swim?
         val samples=StringBuilder()
         for (i in 0..128) {
             val t=if (i<=120) 3860f+(h-3860f)*i/120 else h+(i-120)*65f
             val register=max(0f,(t-h)*440/520)
             bitmap.eraseColor(Color.TRANSPARENT)
-            shadow.invoke(master,c,plan,t,register)
-            subject.invoke(master,c,plan,t,register)
-            if (path!=null && pose!=null) {
-                val f=pose.invoke(path,master.spec.fish,t,register)
-                val center=f.javaClass.getDeclaredField("center").apply { isAccessible=true }.getLong(f)
-                val deflection=path.javaClass.getMethod("tailResidual",f.javaClass).invoke(path,f)
-                samples.append(listOf(t,Float.fromBits((center shr 32).toInt()),Float.fromBits(center.toInt()),
-                    f.javaClass.getMethod("getAngle").invoke(f),f.javaClass.getMethod("getScale").invoke(f),
-                    deflection).joinToString(",")).append('\n')
+            master.revealShadow(c, plan, t, register)
+            master.revealSubject(c, plan, t, register)
+            if (path != null) {
+                val frame = path.frame(master.spec.fish, t, register)
+                samples.append(listOf(t, frame.center.x, frame.center.y, frame.angle, frame.scale,
+                    path.tailResidual(frame)).joinToString(",")).append('\n')
             }
         }
         val id="${front.scene.id}_${material}_${route}_$total"
@@ -239,12 +230,27 @@ class V101MatrixTest {
         dir=File(ctx.cacheDir,"matrix_$job")
         check(dir.mkdir())
         val smoke=args.getString("smoke")=="true"
-        @Suppress("UNCHECKED_CAST")
-        val scenes=pairs.javaClass.getMethod("getScenes").invoke(pairs) as List<Pair<FishRealmScene,FishRealmScene>>
-        for ((a,b) in scenes) {
-            val loader=FishRealmAssetLoader(ctx,1254)
+        // The library instrumentation owns the cache. Read only the QA APK's packaged assets.
+        val qaPackage = "com.yujian.ai.uiv2.v101qa"
+        val qa = ctx.createPackageContext(qaPackage, 0)
+        val receipt = qa.assets.open("v101/receipt.json").bufferedReader().use { JSONObject(it.readText()) }
+        check(receipt.getString("applicationId") == qaPackage && receipt.getBoolean("V101_QA"))
+        check(receipt.getString("source") == BuildConfig.SOURCE_REVISION)
+        val flags = receipt.getJSONObject("flags")
+        val required = mapOf(
+            "R14_REALM" to BuildConfig.R14_REALM, "R161_REVEAL" to BuildConfig.R161_REVEAL,
+            "R22" to BuildConfig.R22, "R22_OBSERVE" to BuildConfig.R22_OBSERVE,
+            "R22_RIM" to BuildConfig.R22_RIM, "R22_TEXTURE" to BuildConfig.R22_TEXTURE,
+            "R22_GLINT" to BuildConfig.R22_GLINT, "R262" to BuildConfig.R262,
+            "R262_SCENES" to BuildConfig.R262_SCENES
+        )
+        check(required.all { (key, enabled) -> enabled && flags.getBoolean(key) })
+        check(RealmPairs.scenes.size == 5)
+        for ((a,b) in RealmPairs.scenes) {
+            val loader=FishRealmAssetLoader(qa,1254)
             front=loader.load(a) as FishRealmAssetResult.Ready
             back=loader.load(b) as FishRealmAssetResult.Ready
+            check(front.shaVerified && back.shaVerified)
             geometry()
             for (material in listOf("A","B","C")) {
                 for (route in listOf("left","center","right")) for (ms in listOf(6200,7000,7800,8600)) {
@@ -261,5 +267,8 @@ class V101MatrixTest {
                 }
             }
         }
+        check(File(dir, "flip.csv").readLines().size == 360)
+        check(File(dir, "motion.csv").readLines().size == 180)
+        check(File(dir, "geometry.csv").readLines().size == 90)
     }
 }
