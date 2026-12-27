@@ -151,7 +151,9 @@ object FishRealmRuntime {
             Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=CATALOG_UNAVAILABLE attempt=$attemptId")
             return@withLock null
         }
-        val option = forcedSceneId(context)
+        val option = if (com.yujian.ai.recognition.ui.BuildConfig.V101_QA)
+            com.yujian.ai.ui.recognition.v3.V101Receipt.option(attemptId)?.selected
+        else forcedSceneId(context)
         val options = option.orEmpty().split(':')
         val request = if (RealmPairs.active) option?.substringBefore(':') else option
         val paired = RealmPairs.active && request !in setOf("shallows", "deep")

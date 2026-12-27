@@ -1,4 +1,5 @@
 package com.yujian.ai
+import com.yujian.ai.visualdiagnostics.V101Panel
 
 import com.yujian.ai.catches.canSubmitCatch
 import com.yujian.ai.ui.recognition.v3.RealmMaster
@@ -3506,6 +3507,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     },
                 )
             }
+            if (BuildConfig.V101_QA) V101Panel(currentRoute == "home")
         }
     }
 }

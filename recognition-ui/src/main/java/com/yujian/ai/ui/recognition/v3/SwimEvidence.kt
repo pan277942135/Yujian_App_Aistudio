@@ -180,7 +180,8 @@ internal object SwimEvidence {
         }
         val plus = end(1)
         val minus = end(-1)
-        val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus"
+        fun score(e: End) = (if (e.eye) 1 else 0) + (if (e.shape) 1 else 0)
+        val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus scores=${score(plus)}/${score(minus)} mouth=NOT_RUN gill=NOT_RUN"
         if (plus.shape==minus.shape) return reject("TAIL_AMBIGUOUS",detail)
         if (narrowEnd!=0 && (narrowEnd>0)!=plus.shape) return reject("TAIL_CONFLICT",detail)
         if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT_OR_MISSING",detail)

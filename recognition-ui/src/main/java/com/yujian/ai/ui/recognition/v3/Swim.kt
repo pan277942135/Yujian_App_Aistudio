@@ -25,7 +25,7 @@ internal class Swim private constructor(
     }
 
     fun frame(base: Rect, time: Float, register: Float): Frame {
-        val step = ((time-3980f)/(handoff-4110f)).coerceIn(0f,1f)*STEPS
+        val step = ((time-3920f)/(handoff-4050f)).coerceIn(0f,1f)*STEPS
         val i = min(step.toInt(),STEPS-1)
         val f = step-i
         val a = path[i]
@@ -35,9 +35,12 @@ internal class Swim private constructor(
         val home = smooth(register/220f)
         return Frame(pos+(base.center-pos)*home,depth+(base.width/source.width-depth)*home,
             (a.angle+(b.angle-a.angle)*f)*(1-home),
-            .022f*length*sin(PI.toFloat()*step/STEPS).coerceAtLeast(0f)*(1-home),
+            .033f*length*sin(PI.toFloat()*step/STEPS).coerceAtLeast(0f)*(1-home),
             (time-3860f)/165f + smooth(step/STEPS)*3f)
     }
+
+    // Transverse displacement in the unscaled frame at the tail station.
+    fun tailResidual(frame: Frame) = frame.wave*sin(frame.phase-6.535f)
 
     fun point(uv: Offset, base: Rect, time: Float, register: Float) =
         if (register >= 220f) base.topLeft+Offset(uv.x*base.width,uv.y*base.height)
@@ -112,8 +115,9 @@ internal class Swim private constructor(
                 "right" -> 1f
                 else -> return null to "ROUTE_UNKNOWN"
             }
-            val duration = (handoff-4110f)/1000f
+            val duration = (handoff-4050f)/1000f
             var reason = "ROUTE_BOUNDS"
+            var firstUnsafe:String?=null
             // Cubic tangent follows the observed head. A zero-slope lateral lobe
             // separates the banks without changing either terminal tangent.
             for (lead in floatArrayOf(.35f,.24f,.48f,.16f)) {
@@ -140,12 +144,24 @@ internal class Swim private constructor(
                     reason="ROUTE_TIME"
                     continue
                 }
+                // Give tight bends more clock time. The subsequent independent numerical
+                // envelope checks still reject every infeasible turn and every swept bound.
+                val effort=FloatArray(STEPS+1)
+                var prev=angle(axis)
+                for (j in 1..STEPS) {
+                    val deltaPos=position(j.toFloat()/STEPS)-position((j-1f)/STEPS)
+                    val tangent=angle(deltaPos)
+                    val ds=arc[j]-arc[j-1]
+                    val turnCost=abs(delta(tangent-prev))*arc.last()/(3.7f*duration)
+                    effort[j]=effort[j-1]+hypot(ds,turnCost)
+                    prev=tangent
+                }
                 var k = 1
                 val path = Array(STEPS+1) { i ->
                     val t = i.toFloat()/STEPS
-                    val d = arc.last()*smooth(t)
-                    while (k<STEPS && arc[k]<d) k++
-                    val f = ((k-1)+(d-arc[k-1])/(arc[k]-arc[k-1]).coerceAtLeast(.00001f))/STEPS
+                    val d = effort.last()*smooth(t)
+                    while (k<STEPS && effort[k]<d) k++
+                    val f = ((k-1)+(d-effort[k-1])/(effort[k]-effort[k-1]).coerceAtLeast(.00001f))/STEPS
                     Pose(position(f),0f)
                 }
                 var turn = 0f
@@ -157,6 +173,7 @@ internal class Swim private constructor(
                     if (drift.getDistance()<.0001f || abs(change)*STEPS>3.7f*duration || cos(change)<.82f) {
                         safe=false
                         reason="ROUTE_TURN_RATE"
+                        if (firstUnsafe==null) firstUnsafe="segment=$i angle=$heading rad_s=${abs(change)*STEPS/duration} d=$drift"
                         break
                     }
                     turn += change
@@ -166,8 +183,8 @@ internal class Swim private constructor(
                 val plan = Swim(source,axis,ratio,route,handoff,path)
                 // Rotated bounding box plus the full analytic tail envelope and
                 // material padding bounds all 539 (or denser) mesh vertices.
-                for (i in -1..STEPS) {
-                    val frame = plan.frame(source,if(i<0) 3860f else 3980f+i*duration*1000/STEPS,0f)
+                for (i in -1..STEPS*2) {
+                    val frame = plan.frame(source,if(i<0) 3860f else 3920f+i*duration*500/STEPS,0f)
                     val w = source.width/2+margin
                     val h = source.height/2+margin
                     val rx = (abs(frame.c)*w+abs(frame.s)*h+frame.wave)*frame.scale
@@ -175,13 +192,14 @@ internal class Swim private constructor(
                     if (frame.center.x-rx<width*.025f || frame.center.x+rx>width*.975f ||
                         frame.center.y-ry<width*.08f || frame.center.y+ry>titleTop-width*.04f) {
                         reason="ROUTE_BOUNDS"
+                        if (firstUnsafe==null) firstUnsafe="halfStep=$i center=${frame.center} angle=${frame.angle} rx=$rx ry=$ry"
                         safe=false
                         break
                     }
                 }
                 if (safe) return plan to "NONE"
             }
-            return null to reason
+            return null to (firstUnsafe?.let { "$reason first=$it seconds=$duration" } ?: reason)
         }
     }
 }

@@ -5,11 +5,12 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 6
+    const val VERSION = 7
     const val MAX_FRINGE = 10
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
-                      val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0)
+                      val agreement: Int, val continuation: Int, val contrast: Int, val crossing: Int = 0, val donorShift: Int = 0, val donorInset: Int = 0,
+                      val searched: Int = 0, val supported: Int = 0)
 
     fun distance(a: Int, b: Int): Int =
         abs((a shr 16 and 255)-(b shr 16 and 255)) +
@@ -247,30 +248,47 @@ internal object BodyRepair {
             var dx = 0
             var offset = 0
             val span = g.right-g.left
-            // Search a bounded set of translations. Donor depth follows the local contour.
+            // Cache the target arc once. Reject coarse candidates using actual kernel taps.
+            // Full-width refinement is compulsory even if every coarse probe succeeded.
+            val depths = IntArray(span) { t ->
+                val x=g.left+t
+                ((p.target(g,x)-p.edge(s,x))*s).coerceAtLeast(0)
+            }
+            var searches = 0
+            var validDonors = 0
+            val slopeLimit=max(3,p.thickness/30)
+            fun legal(x:Int, u:Int, extra:Int):Boolean {
+                if (p.protected(u) || avoid[u] || abs(p.edge(s,u+1)-p.edge(s,u-1))>slopeLimit) return false
+                val d=depths[x-g.left]
+                if (d==0) return true
+                val edge=p.edge(s,u)
+                if (2*(d+6+extra) >= abs(p.edge(-s,u)-edge)) return false
+                var pos=p.index(u,edge-s*(2+extra))
+                val stride=if(p.vertical) s else s*p.width
+                for (j in 0..d+4) {
+                    val c=photo[pos]
+                    if (display[pos] ushr 24 != 255 ||
+                        ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4 !in 22..235) return false
+                    pos-=stride
+                }
+                return true
+            }
             for (sign in intArrayOf(-1,1)) for (step in 0..31) for (layer in 0..3) {
                 val extra = layer*max(2,p.thickness/32)
                 val shift = sign*(span+3+(step/2)*max(2,p.thickness/10)+(step%2)*max(1,p.thickness/20))
                 if (abs(shift)>p.thickness*2 || g.left+shift<1 || g.right+shift>=p.length-1) continue
+                searches++
+                val mid=g.left+span/2
+                if (!legal(mid,mid+shift,extra) || !legal(g.right-1,g.right-1+shift,extra)) continue
                 var cost = 0
                 var count = 0
                 var outliers = 0
                 for (x in g.left+1 until g.right) {
                     val u = x+shift
-                    if (p.protected(u) || avoid[u] || abs(p.edge(s,u+1)-p.edge(s,u-1))>max(3,p.thickness/30)) { cost=Int.MAX_VALUE; break }
-                    val end = p.target(g,x)
-                    val d = (end-p.edge(s,x))*s
-                    val inside = p.edge(s,u)-s*(d+4+extra)
+                    if (!legal(x,u,extra)) { cost=Int.MAX_VALUE; break }
+                    val d=depths[x-g.left]
                     if (d<1) continue
-                    if (2*(d+6+extra) >= abs(p.edge(-s,u)-p.edge(s,u))) { cost=Int.MAX_VALUE; break }
-                    if ((2+extra..d+6+extra).any { display[p.index(u,p.edge(s,u)-s*it)] ushr 24 != 255 }) {
-                        cost=Int.MAX_VALUE; break
-                    }
-                    // Reject saturated donors during ranking, so the next safe candidate can win.
-                    if ((4+extra until d+4+extra).any {
-                            val c = photo[p.index(u,p.edge(s,u)-s*it)]
-                            ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4 !in 22..235
-                        }) { cost=Int.MAX_VALUE; break }
+                    val inside = p.edge(s,u)-s*(d+4+extra)
                     val ref = photo[p.index(x,p.edge(s,x)-3*s)]
                     val src = photo[p.index(u,inside)]
                     // Compare chromatic residuals after removing the common lighting offset.
@@ -291,9 +309,11 @@ internal object BodyRepair {
                     count++
                 }
                 if (cost==Int.MAX_VALUE || count<3 || outliers*10>count) continue
+                validDonors++
                 val score = cost/count + 12*abs(shift)/p.thickness
                 if (score<best && cost/count<92) { best=score; dx=shift; offset=extra }
             }
+            regions[regionIndex] = region.copy(searched=searches, supported=validDonors)
             if (dx==0) continue
             // Validate every pixel before committing this region, including the seam.
             val strip = IntArray(span)
@@ -417,7 +437,7 @@ internal object BodyRepair {
             }
             if (visit(false)) {
                 visit(true)
-                regions[regionIndex] = region.copy(donorShift=dx, donorInset=4+offset)
+                regions[regionIndex] = regions[regionIndex].copy(donorShift=dx, donorInset=4+offset)
                 filled += pixels
                 avoid.fill(true,g.left+dx,g.right+dx+1)
                 donors.add((g.left+dx) to (g.right+dx))
