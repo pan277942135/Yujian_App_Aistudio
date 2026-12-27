@@ -70,7 +70,7 @@ internal class Swim private constructor(
         // arc to its forward tangent instead. A radius that cannot fit or
         // finish at a safe angular speed is never rendered.
         private fun returnArc(start: Offset, finish: Offset, axis: Offset, side: Float,
-                              radius: Float, duration: Float): ((Float) -> Offset)? {
+                              radius: Float, duration: Float, bodyLength: Float): ((Float) -> Offset)? {
             val sign = if (side==0f) (if (start.x<finish.x) 1f else -1f) else side
             val center = start+Offset(-axis.y,axis.x)*(sign*radius)
             val target = finish-center
@@ -82,15 +82,28 @@ internal class Swim private constructor(
             if (sweep < 0f) sweep += 2*PI.toFloat()
             val length = sweep*radius
             val total = length+sqrt(dist*dist-radius*radius)
-            if (total*1.5f > radius*duration*3.7f) return null
+            // A uniform speed capped by the tightest radius wastes time on the
+            // straight exit. Ease up to cruise, then match position and speed at
+            // the tangent with a Hermite stop. Both budgets include the lead-in.
+            if (total>bodyLength*duration) return null
+            val ramp=.10f
+            val rate=min(3.48f,max(2f,sweep/(duration*.55f)))
+            val arcTime=sweep/rate+ramp/2
+            val coast=duration-arcTime
+            val exit=total-length
+            val velocity=radius*rate
+            if (coast<=0f || velocity*coast>2*exit || exit>bodyLength*coast*1.6f) return null
             val vector = Offset(cos(tangent),sin(tangent))
             return { t ->
-                val distance = t*total
-                val a = initial+sign*(distance/radius)
-                when {
-                    t<=0f -> start
-                    distance>=length -> finish-vector*(total-distance)
-                    else -> center+Offset(sin(a),-cos(a))*(sign*radius)
+                val seconds=t*duration
+                if (seconds<arcTime) {
+                    val elapsed=if(seconds<ramp) seconds*seconds/(2*ramp) else seconds-ramp/2
+                    val a=initial+sign*rate*elapsed
+                    if (t==0f) start else center+Offset(sin(a),-cos(a))*(sign*radius)
+                } else {
+                    val f=((seconds-arcTime)/coast).coerceIn(0f,1f)
+                    val remaining=exit*(1-smooth(f))-velocity*coast*f*(1-f)*(1-f)
+                    finish-vector*remaining
                 }
             }
         }
@@ -120,10 +133,15 @@ internal class Swim private constructor(
             var firstUnsafe:String?=null
             // Cubic tangent follows the observed head. A zero-slope lateral lobe
             // separates the banks without changing either terminal tangent.
-            for (lead in floatArrayOf(.35f,.24f,.48f,.16f)) {
-                val reversing = axis.y < -.55f
+            val reversing = axis.y < -.55f
+            val leads=when {
+                !reversing -> floatArrayOf(.35f,.24f,.48f,.16f)
+                side==0f -> floatArrayOf(.044f)
+                else -> floatArrayOf(.11f,.10f,.094f,.085f,.075f,.066f,.062f)
+            }
+            for (lead in leads) {
                 val arcTurn = if (reversing) returnArc(start,finish,axis,side,
-                    width*(.085f+lead*.19f),duration) else null
+                    width*lead,duration,length*ratio) else null
                 if (reversing && arcTurn==null) {
                     reason="ROUTE_TURN_RATE"
                     continue
@@ -137,9 +155,9 @@ internal class Swim private constructor(
                     return start*(v*v*v)+control*(3*v*v*t)+approach*(3*v*t*t)+finish*(t*t*t)+
                         Offset(16*bend*t*t*v*v,0f)
                 }
+                val points=Array(STEPS+1) { position(it.toFloat()/STEPS) }
                 val arc = FloatArray(STEPS+1)
-                for (i in 1..STEPS) arc[i] = arc[i-1]+
-                    (position(i.toFloat()/STEPS)-position((i-1f)/STEPS)).getDistance()
+                for (i in 1..STEPS) arc[i] = arc[i-1]+(points[i]-points[i-1]).getDistance()
                 if (arc.last()>length*ratio*duration) {
                     reason="ROUTE_TIME"
                     continue
@@ -148,8 +166,8 @@ internal class Swim private constructor(
                 // envelope checks still reject every infeasible turn and every swept bound.
                 val effort=FloatArray(STEPS+1)
                 var prev=angle(axis)
-                for (j in 1..STEPS) {
-                    val deltaPos=position(j.toFloat()/STEPS)-position((j-1f)/STEPS)
+                if (arcTurn==null) for (j in 1..STEPS) {
+                    val deltaPos=points[j]-points[j-1]
                     val tangent=angle(deltaPos)
                     val ds=arc[j]-arc[j-1]
                     val turnCost=abs(delta(tangent-prev))*arc.last()/(3.7f*duration)
@@ -158,6 +176,7 @@ internal class Swim private constructor(
                 }
                 var k = 1
                 val path = Array(STEPS+1) { i ->
+                    if (arcTurn!=null) return@Array Pose(points[i],0f)
                     val t = i.toFloat()/STEPS
                     val d = effort.last()*smooth(t)
                     while (k<STEPS && effort[k]<d) k++

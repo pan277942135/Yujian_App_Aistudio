@@ -395,7 +395,14 @@ fun FishScanRevealScene(
                         " ready=${result.ready}",
                 )
                 speciesName = null
-                finishWait("UNTRUSTED_CLASSIFIER")
+                val cause=when {
+                    result.detectorRun.detections.isEmpty() -> "NO_DETECTION"
+                    prediction==null -> "NO_PREDICTION"
+                    else -> "UNTRUSTED_CLASSIFIER"
+                }
+                V101Receipt.note(attemptKey,"检测" to result.detectorRun.detections.size,
+                    "分类" to prediction?.let { resolveRecognitionResultState(it).name })
+                finishWait(cause)
                 onFinished(result)
                 return@LaunchedEffect
             }
@@ -816,6 +823,12 @@ fun FishScanRevealScene(
                 )
             }
             val sealedAt = SystemClock.uptimeMillis()
+            // Preserve actual Canvas observations even when the handoff fails.
+            wave?.master?.reportDraw()
+            V101Receipt.note(attemptKey,"末幅提交ms" to committed?.minus(controller.sAtMs),
+                "描边" to (sealedReceipt?.let { "SEALED ${it.pass1.frameCount}/${it.pass2.frameCount}" }
+                    ?: activeCollector?.lastRejectReason ?: "NO_COLLECTOR"),
+                "证据" to "Canvas，屏幕未证实")
             if (committed == null || sealedReceipt == null || nameSeenAt < 0L || !onV3RevealEvidence(evidence)) {
                 V101Receipt.complete(attemptKey,"HANDOFF_REJECTED")
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=$attemptKey")
@@ -908,9 +921,7 @@ fun FishScanRevealScene(
                     "budget=${controller.timeline.sToOrderBudgetMs} " +
                     "maskSha=${subject.maskSha256.take(12)} species=${prediction.top1.speciesName}",
             )
-            wave?.master?.reportDraw()
-            V101Receipt.note(attemptKey,"末幅提交ms" to committed?.minus(controller.sAtMs),
-                "交接ms" to publishedAt?.minus(controller.sAtMs),"证据" to "Canvas，屏幕未证实")
+            V101Receipt.note(attemptKey,"交接ms" to publishedAt?.minus(controller.sAtMs))
             V101Receipt.complete(attemptKey,"交接")
             onFinished(result)
         } catch (cancelled: CancellationException) {

@@ -81,6 +81,8 @@ class RealmMaster private constructor(
         if (!layer.complete) return null to "BODY_UNSAFE"
         val decision = layer.direction ?: return null to "NO_DIRECTION"
         val heading = decision.axis ?: return null to decision.reason
+        V101Receipt.note(spec.owner.attempt,"鱼框" to spec.fish,"路线顶界" to ceiling,
+            "路线边距" to pad*spec.rawScale,"头向分量" to "${heading.x},${heading.y}")
         return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,pad*spec.rawScale)
     }
 

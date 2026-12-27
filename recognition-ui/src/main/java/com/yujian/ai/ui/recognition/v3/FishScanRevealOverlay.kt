@@ -112,6 +112,29 @@ internal fun FishScanRevealOverlay(
     val glow = if (waitElapsedMs != null && restore < 1f) rememberWaitGlow(original) else null
     val painter = remember { CatchSpray.Renderer() }
     val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
+    // The upright photo and its edge gradients are stationary between wait
+    // restoration and the wave. Cache at exact viewport resolution for this
+    // owner only. A late build, hardware photo or large viewport draws directly.
+    val stationary = remember(original, photo) { androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null) }
+    androidx.compose.runtime.LaunchedEffect(original, photo) {
+        val view=original.stage.viewport
+        val w=view.width.toInt()
+        val h=view.height.toInt()
+        if (!com.yujian.ai.recognition.ui.BuildConfig.V101_QA || !RealmMaster.enhancementEnabled || w<=0 || h<=0 || w.toLong()*h>1_200_000L ||
+            view.width!=w.toFloat() || view.height!=h.toFloat()) return@LaunchedEffect
+        val source=photo.asAndroidBitmap()
+        if (android.os.Build.VERSION.SDK_INT>=26 && source.config==android.graphics.Bitmap.Config.HARDWARE)
+            return@LaunchedEffect
+        stationary.value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888).also {
+                    original.draw(android.graphics.Canvas(it),source)
+                    it.prepareToDraw()
+                }
+            } catch (_: OutOfMemoryError) { null }
+              catch (_: IllegalArgumentException) { null }
+        }
+    }
     // The projection is stationary through the last glint. A resize or different
     // attempt rebuilds it. Later stages draw their own moving cutout.
     val arc = remember(drawReceiptKey, assets, original) {
@@ -271,8 +294,13 @@ internal fun FishScanRevealOverlay(
         if (!frame.sceneVisible || sEl <= 2300f) {
             drawIntoCanvas { canvas ->
                 val bitmap = photo.asAndroidBitmap()
-                if (glow == null) original.draw(canvas.nativeCanvas, bitmap)
-                else glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
+                val ready=stationary.value
+                when {
+                    glow!=null -> glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
+                    ready!=null && ready.width.toFloat()==w && ready.height.toFloat()==h ->
+                        canvas.nativeCanvas.drawBitmap(ready,null,android.graphics.RectF(0f,0f,w,h),null)
+                    else -> original.draw(canvas.nativeCanvas, bitmap)
+                }
             }
             onPhotoDrawn()
             if (glow != null && waitActive && waitElapsedMs != null) {
