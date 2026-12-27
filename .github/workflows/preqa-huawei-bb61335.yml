@@ -1,0 +1,84 @@
+name: Huawei pre-main QA bb61335
+on:
+  push:
+    branches: ['ci/preqa-bb61335-huawei']
+permissions:
+  contents: read
+concurrency:
+  group: yujian-preqa-bb61335-only
+  cancel-in-progress: false
+jobs:
+  apk:
+    if: github.repository == 'pan277942135/Yujian_App_Aistudio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BASE: bb613358b135dda9e43dc0111a2016498a84149d
+      SOURCE_SHA: bb613358b135dda9e43dc0111a2016498a84149d
+      BUILD_SHA: bb613358b135dda9e43dc0111a2016498a84149d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check base and CI-only delta
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          git diff --name-only "$BASE" HEAD | tee /tmp/qa-inputs
+          if grep -vE '^(\.github/workflows/preqa-huawei-bb61335\.yml|preqa-ci/[^/]+)$' /tmp/qa-inputs; then exit 1; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+          cache-read-only: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare and verify authentic model assets
+        run: |
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          python scripts/materialize_magictouch_model_asset.py
+          python scripts/verify_magictouch_model_asset.py
+          python scripts/bootstrap_android_recognition_assets.py
+          python scripts/verify_classifier_tensor_binding.py
+          python scripts/verify_production_model.py
+      - name: Apply disposable QA overlay
+        run: |
+          python preqa-ci/overlay.py
+          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Yujian PreQA,O=Android,C=US'
+      - name: Assemble all-on arm64 Debug
+        run: |
+          gradle --no-daemon --max-workers=2 --console=plain \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2" \
+            -PyujianAcceptanceAbi=arm64-v8a -Pyujian.r14=true -Pyujian.r161=true \
+            -Pyujian.r22=true -Pyujian.r22.observe=true -Pyujian.r22.texture=true \
+            -Pyujian.r22.rim=true -Pyujian.r22.glint=true \
+            -Pyujian.r262=true -Pyujian.r262.scenes=true :app:assembleDebug
+      - name: Verify APK, models, signature, switches and 5 scene pairs
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python scripts/verify_magictouch_model_asset.py --apk "$apk"
+          python preqa-ci/verify.py "$apk"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          "$bt/aapt2" dump badging "$apk" > /tmp/qa-badging
+          grep "^package: name='com.yujian.ai.uiv2.preqa'" /tmp/qa-badging
+          grep '^launchable-activity:' /tmp/qa-badging
+          grep -F '渔见·全效验收' /tmp/qa-badging
+          mkdir -p delivery
+          cp "$apk" delivery/Yujian_PreMain_bb61335_ALL_ON_Huawei.apk
+          sha256sum delivery/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          stat --printf='%s bytes\n' delivery/*.apk >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload only one APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yujian_PreMain_bb61335_ALL_ON_Huawei
+          path: delivery/*.apk
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
