@@ -112,7 +112,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 "供体拒绝" to changes.regions.sumOf { it.searched - it.supported },
                 "候选" to changes.regions.size,"分区" to reviewed.blocks,
                 "M1" to reviewed.m1, "U" to reviewed.unknown, "R" to reviewed.texture,
-                "原像素" to reviewed.source,"移除" to changes.removed,
+                "原像素" to reviewed.source,"移除" to changes.removed,"去污染候选px" to changes.cleaned,
                 "候选证据" to changes.regions,
                 "撤回px" to reviewed.blocks.sumOf { it.reverted },"剩余风险" to reviewed.remaining,
                 "修补" to when {
@@ -121,6 +121,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     reviewed.remaining>0 || reviewed.unknown>0 -> "REJECTED"
                     else -> "NOT_NEEDED"
                 })
+            val finishStart=android.os.SystemClock.elapsedRealtimeNanos()
             val out=IntArray(w*h)
             wet.getPixels(out,0,w,0,0,w,h)
             val profile = reviewed.profile ?: shape
@@ -217,6 +218,8 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 }
             }
             if (expired()) return rejected("PREP_BUDGET")
+            val uploadStart=android.os.SystemClock.elapsedRealtimeNanos()
+            V101Receipt.note(key,"光边us" to (uploadStart-finishStart)/1000)
             val fast = edges+reviewed.source+reviewed.texture+changes.removed==0
             V101Receipt.note(key,"边缘px" to edges,"RIM" to (edges>0 && BuildConfig.R22_RIM),
                 "GLINT" to hasLight,"快路" to fast)
@@ -231,6 +234,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     raw,Bitmap.createBitmap(overlay,w,h,Bitmap.Config.ARGB_8888),image))
             }
             val shadow = from(image,spec,glint,complete).shadow
+            V101Receipt.note(key,"贴图阴影us" to (android.os.SystemClock.elapsedRealtimeNanos()-uploadStart)/1000)
             return UnderwaterFinish(image,shadow,glint,complete,reviewed.copy(overlay=null,profile=null),direction)
         }
     }

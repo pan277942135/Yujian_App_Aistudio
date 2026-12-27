@@ -48,6 +48,11 @@ class RealmMaster private constructor(
     private var tailLo = Float.POSITIVE_INFINITY
     private var tailHi = Float.NEGATIVE_INFINITY
     private val vertices = FloatArray(49*49*2)
+    private var bodyGrid: Swim.Grid? = null
+    private var trimGrid: Swim.Grid? = null
+    private var maxDrawGap = 0f
+    private var maxTurnStep = 0f
+    private var lastAngle = 0f
     internal var handoffMs = 5680f
         private set
 
@@ -91,6 +96,9 @@ class RealmMaster private constructor(
         V101Receipt.note(spec.owner.attempt,"采用px" to (layer?.review?.texture ?: 0),
             "静态层" to when { painted -> "DRAWN"; layer!=null -> "ADOPTED"; else -> "NOT_RUN" },
             "网格" to if (samples>0) "DRAWN" else "NOT_RUN", "主体时刻数" to samples,
+            "网格最大间隔ms" to maxDrawGap.takeIf { samples>1 },
+            "网格最大转角rad" to maxTurnStep.takeIf { samples>1 },
+            "原位保护" to if (swim!=null) "SOFT_UNTIL_REGISTERED" else "ALIGNED",
             "首帧ms" to firstMesh.takeIf { it.isFinite() }, "末帧ms" to lastMesh.takeIf { it.isFinite() },
             "中心位移px" to displacement.takeIf { samples>0 }, "网格相对尾幅px" to (tailHi-tailLo).takeIf { samples>1 })
         if ((layer?.review?.texture ?: 0)>0)
@@ -98,16 +106,9 @@ class RealmMaster private constructor(
     }
 
     private fun mesh(c: Canvas, bitmap: Bitmap, path: Swim, base: Rect, time: Float, register: Float, pad: Float) {
-        val xPad=pad/raw.width
-        val yPad=pad/raw.height
-        var n=0
-        val pose = path.frame(base,time,register)
-        for (j in 0..path.rows) for (i in 0..path.columns) {
-            val uv=Offset(i.toFloat()/path.columns*(1+2*xPad)-xPad,j.toFloat()/path.rows*(1+2*yPad)-yPad)
-            val q=path.point(uv,pose)
-            vertices[n++]=q.x
-            vertices[n++]=q.y
-        }
+        val grid = if (pad == 0f) bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
+            else trimGrid ?: path.Grid(pad/raw.width,pad/raw.height).also { trimGrid=it }
+        grid.write(path.frame(base,time,register),vertices)
         c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen())
     }
 
@@ -125,6 +126,11 @@ class RealmMaster private constructor(
         if (register <= 0 && time != lastMesh) {
             val pose = path.frame(base,time,register)
             if (samples++ == 0) firstMesh = time
+            if (lastMesh.isFinite()) {
+                maxDrawGap = max(maxDrawGap,time-lastMesh)
+                maxTurnStep = max(maxTurnStep,abs(pose.angle-lastAngle))
+            }
+            lastAngle = pose.angle
             lastMesh = time
             displacement = max(displacement,(pose.center-spec.fish.center).getDistance())
             val tip = path.tailResidual(pose)
@@ -434,7 +440,30 @@ class RealmMaster private constructor(
         soften(box.left,box.bottom,0f,-1f,windowHeight-box.bottom)
         paint.shader=null
         paint.xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-        c.drawBitmap(raw,null,p.map(spec.fish).android(),paint)
+        val home = p.map(spec.fish)
+        // Until registration, revealing the photo minus the exact mask would
+        // show a second, fish-shaped window into the scene. Hold back a broad
+        // feathered field instead. Its opaque ellipse contains all four corners
+        // of the source rectangle, including the filtering footprint.
+        val moving = swim != null
+        val protection = if (moving) ReturnField.coverage(h) else 0f
+        if (protection > 0f) {
+            val save = c.save()
+            c.translate(home.center.x, home.center.y)
+            val rx = ReturnField.extent(home.width)
+            val ry = ReturnField.extent(home.height)
+            c.scale(rx, ry)
+            paint.alpha = (255*protection).roundToInt()
+            paint.shader = RadialGradient(0f,0f,1.55f,
+                intArrayOf(Color.BLACK,Color.BLACK,0),floatArrayOf(0f,1f/1.55f,1f),Shader.TileMode.CLAMP)
+            c.drawRect(-1.55f,-1.55f,1.55f,1.55f,paint)
+            c.restoreToCount(save)
+            paint.shader = null
+            paint.alpha = 255
+        }
+        // At h=220 the mesh is registered. Keep its raw pixels out of the
+        // photo until the independent wet-to-original blend is complete.
+        if (!moving || h >= 220f) c.drawBitmap(raw,null,home.android(),paint)
         c.restore()
     }
 

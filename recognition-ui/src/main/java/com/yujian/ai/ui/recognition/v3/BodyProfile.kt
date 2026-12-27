@@ -47,6 +47,9 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray,
         thickness = mass.sortedArray()[length * 2 / 3]
     }
 
+    fun solid(station: Int): Boolean =
+        high[station] >= low[station] && high[station]-low[station]+1 == mass[station]
+
     fun index(x: Int, y: Int) = if (vertical) y + x * width else x + y * width
     fun protected(x: Int): Boolean = x < length / 6 || x >= length - length / 6 ||
         mass[x] < thickness * .48 || high[x] - low[x] + 1 > mass[x] * 1.12

@@ -100,6 +100,8 @@ internal fun FishScanRevealOverlay(
     waitElapsedMs: androidx.compose.runtime.LongState? = null,
     waitActive: Boolean = false,
     reduceMotion: Boolean = false,
+    liveFrame: (() -> FishScanFrame)? = null,
+    liveSequence: (() -> Long)? = null,
 ) {
     val density = LocalDensity.current
     val dp = density.density
@@ -108,8 +110,8 @@ internal fun FishScanRevealOverlay(
     val light = timeline ?: remember { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
     val tick = crystalTime(light)
     val batch = light.bloom
-    val restore = WaitGlow.restore(frame.sElapsedMs, reduceMotion)
-    val glow = if (waitElapsedMs != null && restore < 1f) rememberWaitGlow(original) else null
+    val waitRenderer = if (waitElapsedMs != null &&
+        (liveFrame != null || WaitGlow.restore(frame.sElapsedMs,reduceMotion)<1f)) rememberWaitGlow(original) else null
     val painter = remember { CatchSpray.Renderer() }
     val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
     // The upright photo and its edge gradients are stationary between wait
@@ -155,6 +157,11 @@ internal fun FishScanRevealOverlay(
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
 
     Canvas(modifier = modifier.fillMaxSize()) {
+        // Take both observations from this draw snapshot, including skipped ticks.
+        val frame = liveFrame?.invoke() ?: frame
+        val drawFrameSeq = liveSequence?.invoke() ?: drawFrameSeq
+        val restore = WaitGlow.restore(frame.sElapsedMs,reduceMotion)
+        val glow = waitRenderer.takeIf { restore < 1f }
         val _waterPlatesToken = platesVersion
         val w = size.width
         val h = size.height

@@ -39,6 +39,39 @@ internal class Swim private constructor(
             (time-3860f)/165f + smooth(step/STEPS)*3f)
     }
 
+    // UV coordinates, amplitude profile and phase lag never change over
+    // one plan. Expand sin(phase-lag) once per frame for both optical layers.
+    inner class Grid(xPad: Float, yPad: Float) {
+        private val coefficients = FloatArray((columns+1)*(rows+1)*4)
+        init {
+            var n = 0
+            for (j in 0..rows) for (i in 0..columns) {
+                val x=(i.toFloat()/columns*(1+2*xPad)-xPad-.5f)*source.width
+                val y=(j.toFloat()/rows*(1+2*yPad)-yPad-.5f)*source.height
+                val u=((.5f-(x*axis.x+y*axis.y)/length-.11f)/.89f).coerceIn(0f,1f)
+                coefficients[n++]=x
+                coefficients[n++]=y
+                coefficients[n++]=u*u*cos(6.535f*u)
+                coefficients[n++]=u*u*sin(6.535f*u)
+            }
+        }
+        fun write(frame: Frame, dst: FloatArray) {
+            val a=frame.wave*sin(frame.phase)
+            val b=frame.wave*cos(frame.phase)
+            var n=0
+            var k=0
+            while (n<coefficients.size) {
+                val x=coefficients[n++]
+                val y=coefficients[n++]
+                val wave=a*coefficients[n++]-b*coefficients[n++]
+                val dx=x+normal.x*wave
+                val dy=y+normal.y*wave
+                dst[k++]=frame.center.x+(frame.c*dx-frame.s*dy)*frame.scale
+                dst[k++]=frame.center.y+(frame.s*dx+frame.c*dy)*frame.scale
+            }
+        }
+    }
+
     // Transverse displacement in the unscaled frame at the tail station.
     fun tailResidual(frame: Frame) = frame.wave*sin(frame.phase-6.535f)
 
@@ -220,5 +253,13 @@ internal class Swim private constructor(
             }
             return null to (firstUnsafe?.let { "$reason first=$it seconds=$duration" } ?: reason)
         }
+    }
+}
+
+internal object ReturnField {
+    fun extent(size: Float) = (size*.5f+2f)*1.415f
+    fun coverage(h: Float): Float {
+        val t=((h-220f)/32f).coerceIn(0f,1f)
+        return 1f-t*t*(3f-2f*t)
     }
 }

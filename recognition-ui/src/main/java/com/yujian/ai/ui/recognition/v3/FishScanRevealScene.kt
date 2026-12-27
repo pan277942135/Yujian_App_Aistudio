@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -941,11 +942,16 @@ fun FishScanRevealScene(
 
         if (selected != null) {
             val visible = original
+            val directDraw = BuildConfig.V101_QA && PageMatte.enabled
+            val initialFrame = remember(scanKey) { FishScanFrame(FishScanStage.PHOTO_STABLE, 0f) }
+            val handoff by remember(scanKey) { androidx.compose.runtime.derivedStateOf { frame.h440Ms } }
             if (visible == null) PendingCrystal(timeline,view) else FishScanRevealOverlay(
                 photo = remember(selected.bitmap) { selected.bitmap.asImageBitmap() },
                 environment = environment,
                 assets = assets,
-                frame = frame,
+                frame = if (directDraw) initialFrame else frame,
+                liveFrame = if (directDraw) ({ frame }) else null,
+                liveSequence = if (directDraw) ({ drawFrameSeq }) else null,
                 speciesName = speciesName,
                 typeface = inkTypeface ?: Typeface.DEFAULT_BOLD,
                 modifier = Modifier.fillMaxSize(),
@@ -964,7 +970,7 @@ fun FishScanRevealScene(
                 targetPhotoPlan = activeTargetPlan,
                 drawReceiptCollector = drawReceiptCollector,
                 drawReceiptKey = drawReceiptKey,
-                drawFrameSeq = drawFrameSeq,
+                drawFrameSeq = if (directDraw) -1L else drawFrameSeq,
                 timeline = timeline,
                 original = visible,
                 waitElapsedMs = waitMs,
@@ -987,7 +993,10 @@ fun FishScanRevealScene(
                 onInkDrawn = { if (!inkDraw.isCompleted) inkDraw.complete(SystemClock.uptimeMillis() to it) },
                 onFinalDrawn = { if (!finalDraw.isCompleted) finalDraw.complete(SystemClock.uptimeMillis()) },
             )
-            if (frame.h440Ms > 0f) {
+            // Measure the read-only form with the correct photo and bounds before
+            // the final transition. Do not expose it to the screen or accessibility
+            // until the actual handoff. The interactive Result still owns edits.
+            if (handoff > 0f || (directDraw && assets != null && activeMaskBounds != null)) {
                 val fields = remember(
                     captureTime,
                     heightOverWidth,
@@ -1016,14 +1025,18 @@ fun FishScanRevealScene(
                         protectedSubject = activeProtectedSubject,
                     )
                 }
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithContent {
-                    drawContent()
-                    if (frame.transition >= 1f && !formDraw.isCompleted) formDraw.complete(SystemClock.uptimeMillis())
+                val visibleForm = handoff > 0f
+                val form = if (visibleForm) Modifier else Modifier.clearAndSetSemantics {}
+                androidx.compose.foundation.layout.Box(form.fillMaxSize().drawWithContent {
+                    if (visibleForm) {
+                        drawContent()
+                        if (frame.transition >= 1f && !formDraw.isCompleted) formDraw.complete(SystemClock.uptimeMillis())
+                    }
                 }) {
                     ResultSurface(
                         fields = fields,
                         actions = null,
-                        h = frame.h440Ms,
+                        h = handoff,
                         onHeroPlanResolved = { resultHeroPlan = it },
                     )
                 }

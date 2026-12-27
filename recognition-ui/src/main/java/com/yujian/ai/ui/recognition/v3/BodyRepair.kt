@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Classification uses the upright photograph at the same grid as the cutout.
  * No species, filenames, absolute image positions or attempt state are inputs. */
 internal object BodyRepair {
-    const val VERSION = 8
+    const val VERSION = 9
     const val MAX_FRINGE = 10
     enum class Action { PROTECT, SOURCE, OCCLUSION, UNCERTAIN }
     data class Region(val gap: BodyProfile.Gap, val pixels: Int, val action: Action,
@@ -168,6 +168,50 @@ internal object BodyRepair {
         return k
     }
 
+    // A warm reflection on the occluder may have nearly zero curvature in
+    // R+B-2G. Test the full chroma vector instead, but only inside the
+    // donor-backed arc and with independent support on both flanks.
+    internal fun edgeRamp(sample: (Int,Int)->Int, limit: Int): Int {
+        if (limit < 5) return 0
+        fun rg(c: Int) = (c shr 16 and 255) - (c shr 8 and 255)
+        fun bg(c: Int) = (c and 255) - (c shr 8 and 255)
+        fun delta(a: Int,b: Int) = abs(rg(a)-rg(b))+abs(bg(a)-bg(b))
+        val outside=sample(0,-3)
+        val inside=sample(0,limit+2)
+        val red=rg(outside)-rg(inside)
+        val blue=bg(outside)-bg(inside)
+        if (red*red+blue*blue < 40*40 || distance(inside,outside)<90) return 0
+        var depth=0
+        for (x in -1..1) {
+            val a=sample(x,-3)
+            val b=sample(x,limit+2)
+            if (delta(a,outside)>16 || delta(b,inside)>16 ||
+                delta(a,sample(x,-1))>15 || delta(b,sample(x,limit+4))>14) return 0
+            val dr=rg(a)-rg(b)
+            val db=bg(a)-bg(b)
+            val norm=dr*dr+db*db
+            if (norm<32*32) return 0
+            var prev=120
+            var k=0
+            while (k<=limit) {
+                val c=sample(x,k)
+                val r=rg(c)-rg(b)
+                val u=bg(c)-bg(b)
+                val fraction=100*(r*dr+u*db)/norm
+                if (abs(r*db-u*dr)>12*(abs(dr)+abs(db)) ||
+                    fraction>prev+7 || fraction< -12 || (k==0 && fraction<65)) return 0
+                if (fraction<=16) break
+                prev=fraction
+                k++
+            }
+            if (k !in 1..limit || delta(sample(x,k),b)>12 || delta(sample(x,k+1),b)>12) return 0
+            if (x==-1) depth=k
+            if (abs(k-depth)>1) return 0
+            if (x==0) depth=k
+        }
+        return depth
+    }
+
     // A reflective rim can sit just inside a confirmed foreign surface. It
     // must be continuous with that surface and end on stable fish colour.
     internal fun specularDepth(edge: (Int) -> Int, depth: Int, limit: Int): Int {
@@ -260,11 +304,17 @@ internal object BodyRepair {
             // Support for a fixed column and inset is a prefix. Grow it lazily
             // and remember the first forbidden tap. The cache is per candidate:
             // the next region has a new avoid mask and may not reuse a donor.
+            // A single forbidden station invalidates all four donor depths.
+            // Prefix counts avoid scanning the same forbidden interval again.
+            val forbidden=IntArray(p.length+1)
+            for (u in 1 until p.length-1) {
+                val bad=p.protected(u) || avoid[u] || abs(p.edge(s,u+1)-p.edge(s,u-1))>slopeLimit
+                forbidden[u+1]=forbidden[u]+if (bad) 1 else 0
+            }
             val seenDepth=IntArray(p.length*4)
             val stepIn=max(2,p.thickness/32)
             val stride=if(p.vertical) s else s*p.width
             fun legal(x:Int, u:Int, extra:Int):Boolean {
-                if (p.protected(u) || avoid[u] || abs(p.edge(s,u+1)-p.edge(s,u-1))>slopeLimit) return false
                 val d=depths[x-g.left]
                 if (d==0) return true
                 val edge=p.edge(s,u)
@@ -292,6 +342,7 @@ internal object BodyRepair {
                 val shift = sign*(span+3+(step/2)*max(2,p.thickness/10)+(step%2)*max(1,p.thickness/20))
                 if (abs(shift)>p.thickness*2 || g.left+shift<1 || g.right+shift>=p.length-1) continue
                 searches++
+                if (forbidden[g.right+shift]!=forbidden[g.left+1+shift]) continue
                 val mid=g.left+span/2
                 if (!legal(mid,mid+shift,extra) || !legal(g.right-1,g.right-1+shift,extra)) continue
                 var cost = 0
@@ -341,9 +392,9 @@ internal object BodyRepair {
                         !p.protected(u) && abs(y-start) <= 3 &&
                             depths[u-g.left] >= 4 && y in limit+4 until p.cross-limit-4
                     }) {
-                    strip[x-g.left] = max(strip[x-g.left], fringeSupport({ u,k ->
-                        photo[p.index(x+u,p.edge(s,x+u)-s*k)]
-                    },limit))
+                    val aligned = { u:Int,k:Int -> photo[p.index(x+u,p.edge(s,x+u)-s*k)] }
+                    val n = max(strip[x-g.left], fringeSupport(aligned,limit))
+                    strip[x-g.left] = if (n==0) edgeRamp(aligned,limit) else n
                 }
             }
             // A slow JPEG ramp can fall between two independently certified

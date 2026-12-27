@@ -7,6 +7,55 @@ import org.junit.Test
 import kotlin.math.*
 
 class FinEvidenceTest {
+    @Test fun recoveryCoversAllSourceCornersUntilRegistration() {
+        for (size in listOf(1f,40f,173.3f,752f)) {
+            val bound=(size*.5f+2f)/ReturnField.extent(size)
+            assertTrue(2f*bound*bound<1f)
+        }
+        assertEquals(1f,ReturnField.coverage(0f),0f)
+        assertEquals(1f,ReturnField.coverage(220f),0f)
+        for (h in 220..251) assertTrue(ReturnField.coverage(h.toFloat())>ReturnField.coverage(h+1f))
+        assertEquals(0f,ReturnField.coverage(252f),0f)
+        assertEquals(0f,ReturnField.coverage(315f),0f)
+    }
+
+    @Test fun cachedVerticesMatchDirectMappingIncludingTrimAndReturn() {
+        val box=Rect(240f,520f,460f,1020f)
+        val head=Offset(.16f,-sqrt(1f-.16f*.16f))
+        for (route in listOf("left","center","right")) {
+            val path=requireNotNull(Swim.evaluate(box,720f,1220f,route,5680f,head,8f).first)
+            val points=FloatArray((path.columns+1)*(path.rows+1)*2)
+            for (pad in listOf(0f,.024f)) {
+                val grid=path.Grid(pad,pad*.5f)
+                for (i in 0..118) {
+                    val time=3860f+i*17.8f
+                    val frame=path.frame(box,time,((time-5680f)*440f/520f).coerceAtLeast(0f))
+                    grid.write(frame,points)
+                    var n=0
+                    for (y in 0..path.rows) for (x in 0..path.columns) {
+                        val uv=Offset(x.toFloat()/path.columns*(1+2*pad)-pad,
+                            y.toFloat()/path.rows*(1+pad)-pad*.5f)
+                        val exact=path.point(uv,frame)
+                        assertEquals(exact.x,points[n++],.0003f)
+                        assertEquals(exact.y,points[n++],.0003f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun colourRampRequiresTwoContinuousShouldersAndAStableInterior() {
+        fun ramp(k:Int)=when {
+            k<=0 -> 0xffec9050.toInt()
+            k==1 -> 0xffbc9167.toInt()
+            else -> 0xff8c917c.toInt()
+        }
+        assertEquals(2,BodyRepair.edgeRamp({ _,k -> ramp(k) },8))
+        assertEquals(0,BodyRepair.edgeRamp({ x,k -> ramp(if(x==1) 3 else k) },8))
+        assertEquals(0,BodyRepair.edgeRamp({ _,k -> ramp(if(k==12) 0 else k) },8))
+        assertEquals(0,BodyRepair.edgeRamp({ _,_ -> ramp(1) },8))
+    }
+
     @Test fun projectedFinsNeedAnIntactTrunkRealIrisAndASeparateFan() {
         fun inspect(reverse: Boolean, fault: String): SwimEvidence.Decision {
             val w=500
