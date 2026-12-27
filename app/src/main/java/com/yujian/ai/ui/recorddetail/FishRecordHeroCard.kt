@@ -351,9 +351,18 @@ fun FishRecordHeroCard(
                             )
                         }
                         .clip(heroShape)
-                        .then(if (layeredFlipReady && showBside) Modifier.semantics {
-                            contentDescription = "${metadata.speciesName} 鱼获记忆"
-                        } else Modifier)
+                        // Both the shared bitmap and the planned crop use Canvas. Label the
+                        // visible A face here, without announcing its hidden copy behind B.
+                        .then(when {
+                            layeredFlipReady && showBside -> Modifier.semantics {
+                                contentDescription = "${metadata.speciesName} 鱼获记忆"
+                            }
+                            !suppressPhoto && !showBside && !renderSimpleBside && !heroFlipRunning &&
+                                (original != null || (aPhotoLoaded && reportedFirstFrameFor)) -> Modifier.semantics {
+                                    contentDescription = "${metadata.speciesName} 鱼获照片"
+                                }
+                            else -> Modifier
+                        })
                         .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }
@@ -529,7 +538,7 @@ fun FishRecordHeroCard(
                                         imageDrawRectHeroPx = resolveRemoteHeroImageRect(w, h),
                                     )
                                 },
-                            contentDescription = "${metadata.speciesName} 鱼获照片",
+                            contentDescription = null,
                             contentScale = ContentScale.Crop,
                             smartFishPhoto = false,
                             fishPhotoSourceVersion = record.id,
@@ -745,11 +754,7 @@ fun FishRecordHeroCard(
                                     imageDrawRectHeroPx = resolveRemoteHeroImageRect(w, h),
                                 )
                             },
-                        contentDescription = if (renderSimpleBside) {
-                            "${metadata.speciesName} 鱼获记忆"
-                        } else {
-                            "${metadata.speciesName} 鱼获照片"
-                        },
+                        contentDescription = if (renderSimpleBside) "${metadata.speciesName} 鱼获记忆" else null,
                         contentScale = if (renderSimpleBside && mediaMode == FishRecordHeroImageMode.EVIDENCE_FIT) {
                             ContentScale.Fit
                         } else {

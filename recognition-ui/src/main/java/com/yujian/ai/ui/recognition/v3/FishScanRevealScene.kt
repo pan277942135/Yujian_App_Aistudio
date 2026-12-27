@@ -944,12 +944,14 @@ fun FishScanRevealScene(
                     if (!photoDraw.isCompleted) {
                         val at = SystemClock.uptimeMillis()
                         timeline.mark("firstPhotoDraw", at)
+                        // A still held by the camera can already own the first original.draw.
+                        val originalDraw = timeline.snapshot()["firstPhotoDraw"] ?: at
                         if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG) {
                             val key = recognitionAttemptId?.takeIf(String::isNotBlank) ?: "image:${selected.imageId}"
-                            Log.d("YJWaitGlow", "attempt=${key.hashCode().toUInt().toString(16)} firstPhotoDraw=$at")
+                            Log.d("YJWaitGlow", "attempt=${key.hashCode().toUInt().toString(16)} firstPhotoDraw=$originalDraw overlayCallback=$at")
                         }
                         timeline.submitted(renderHost, photo = true)
-                        photoDraw.complete(timeline.snapshot()["firstPhotoDraw"] ?: at)
+                        photoDraw.complete(originalDraw)
                     }
                 },
                 onInkDrawn = { if (!inkDraw.isCompleted) inkDraw.complete(SystemClock.uptimeMillis() to it) },

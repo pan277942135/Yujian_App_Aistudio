@@ -145,6 +145,10 @@ class AccountPrivacyRuntimeTest {
         FileOutputStream(File(root, name)).use { output ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         }
+        // The secondary Android user cannot export via the owner's shared storage.
+        val local = File(instrumentation.targetContext.filesDir, "qa_login_v2")
+        check(local.exists() || local.mkdirs())
+        File(root, name).copyTo(File(local, name), overwrite = true)
         bitmap.recycle()
     }
 }

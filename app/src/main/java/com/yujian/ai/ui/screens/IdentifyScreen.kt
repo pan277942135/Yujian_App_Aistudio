@@ -265,6 +265,11 @@ internal fun IdentifyScreen(
     LaunchedEffect(previewAlpha) {
         if (previewAlpha >= .999f && previewStreaming) CaptureNavigationTransition.log("CAMERA_READY", "first_frame_visible_ms=${android.os.SystemClock.uptimeMillis()} zoom_ratio=$zoomRatio")
     }
+    // Do not contend with CameraX binding or hold the gallery launch for texture preparation.
+    val canWarmWaitGlow = autoOpenGallery || (previewStreaming && previewAlpha >= .999f)
+    LaunchedEffect(canWarmWaitGlow) {
+        if (canWarmWaitGlow) com.yujian.ai.ui.recognition.v3.prepareWaitGlowTextures()
+    }
     var galleryAutoOpenPending by rememberSaveable(autoOpenGallery, captureResetToken) {
         mutableStateOf(autoOpenGallery)
     }

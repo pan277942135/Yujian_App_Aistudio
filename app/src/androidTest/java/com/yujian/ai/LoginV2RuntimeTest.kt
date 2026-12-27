@@ -194,9 +194,9 @@ class LoginV2RuntimeTest {
         }
         composeRule.onNodeWithTag("login_username").performTextInput("fisher001")
         composeRule.onNodeWithTag("login_password").performTextInput("123456")
-        primaryButton("登录").assertIsEnabled()
+        primaryButton("登录").performScrollTo().assertIsDisplayed().assertIsEnabled()
         saveScreenshot("login_v2_filled.png")
-        primaryButton("登录").performClick()
+        primaryButton("登录").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle {
             assertEquals("fisher001", username)
             assertEquals("123456", password)
@@ -546,13 +546,13 @@ class LoginV2RuntimeTest {
         composeRule.onNodeWithTag("register_username").performTextInput("fisher002")
         composeRule.onNodeWithTag("register_password").performTextInput("123456")
         composeRule.onNodeWithTag("register_nickname").performTextInput("angler")
-        primaryButton("注册并登录").assertIsEnabled()
+        primaryButton("注册并登录").performScrollTo().assertIsDisplayed().assertIsEnabled()
         saveScreenshot("register_v2_filled.png")
-        primaryButton("注册并登录").performClick()
+        primaryButton("注册并登录").performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals("", username) }
         composeRule.onNodeWithText("暂不注册").performClick()
         composeRule.runOnIdle { assertEquals("", username) }
-        primaryButton("注册并登录").performClick()
+        primaryButton("注册并登录").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("同意并注册").performClick()
         composeRule.runOnIdle {
             assertEquals("fisher002", username)
@@ -611,6 +611,10 @@ class LoginV2RuntimeTest {
         FileOutputStream(File(root, name)).use { output ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
         }
+        // The secondary Android user cannot export via the owner's shared storage.
+        val local = File(instrumentation.targetContext.filesDir, "qa_login_v2")
+        check(local.exists() || local.mkdirs())
+        File(root, name).copyTo(File(local, name), overwrite = true)
         bitmap.recycle()
     }
 }

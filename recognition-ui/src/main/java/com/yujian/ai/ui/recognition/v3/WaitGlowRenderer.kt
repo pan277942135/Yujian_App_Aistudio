@@ -9,9 +9,11 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -22,6 +24,7 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -84,7 +87,7 @@ internal class GlowStrips(val hot: Bitmap, val cold: Bitmap) {
             return GlowStrips(bitmap(hot), bitmap(cold))
         }
 
-        val cached by lazy {
+        private val textures = lazy {
             try {
                 build()
             } catch (failure: RuntimeException) {
@@ -95,6 +98,9 @@ internal class GlowStrips(val hot: Bitmap, val cold: Bitmap) {
                 null
             }
         }
+
+        val cached: GlowStrips? get() = textures.value
+        val ready: GlowStrips? get() = if (textures.isInitialized()) textures.value else null
     }
 }
 
@@ -117,12 +123,32 @@ private fun palette(x: Double): DoubleArray {
     return DoubleArray(4) { j -> a[j + 1] + (b[j + 1] - a[j + 1]) * t }.also { it[3] /= 100 }
 }
 
-private val fallbackPalette = Array(COLUMNS / 4 + 1) { palette(it * 16.0 - 483) }
+// Keep the mesh palette and both envelopes in arc coordinates. The shader uses
+// the projected sample angles only to interpolate the colours between stops.
+private const val STOP_STEP = 4
+private const val LAST_STOP = COLUMNS / STOP_STEP
+private val pathHot = IntArray(LAST_STOP + 1) { i ->
+    val tone = palette(i * 16.0 - 475)
+    Color.argb((255 * tone[3]).roundToInt(), tone[0].roundToInt(), tone[1].roundToInt(), tone[2].roundToInt())
+}
+private val pathCold = IntArray(LAST_STOP + 1) { i ->
+    val x = (i * 16.0 - 475 + 35) / 158
+    Color.argb((255 * exp(-x * x)).roundToInt(), 41, 205, 247)
+}
+private val pearlTint = PorterDuffColorFilter(0x70ffffff, PorterDuff.Mode.SRC_ATOP)
+
+/** Prepare only immutable light strips. Never start an attempt, clock or photo load here. */
+suspend fun prepareWaitGlowTextures() {
+    if (BuildConfig.WAIT_GLOW) withContext(Dispatchers.Default) {
+        GlowStrips.cached
+        Unit
+    }
+}
 
 @Composable
 internal fun rememberWaitGlow(plate: ScanPlate): WaitGlowRenderer? {
     if (!BuildConfig.WAIT_GLOW) return null
-    val strips = produceState<GlowStrips?>(null) {
+    val strips = produceState<GlowStrips?>(GlowStrips.ready) {
         value = withContext(Dispatchers.Default) { GlowStrips.cached }
     }
     return remember(plate, strips) { WaitGlowRenderer(plate) { strips.value } }
@@ -139,6 +165,14 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     private val screen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         strokeCap = Paint.Cap.ROUND
+    }
+    private val ribbon = Path()
+    private val rotation = Matrix()
+    private val stops = FloatArray(LAST_STOP + 1)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     }
     private val clip = Path()
     private val view = stage.viewport
@@ -215,28 +249,64 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         canvas.drawBitmapMesh(image, COLUMNS, 2, vertices, 0, null, 0, screen)
     }
 
-    // Before the strips finish preparing, and on resource pressure, keep the same clock.
+    // Render each band as one continuous path. Independent round-capped line
+    // segments accumulate SCREEN at every join and leave a row of bright dots.
     private fun path(canvas: Canvas, center: Int, alpha: Int, secondary: Boolean) {
         if (alpha == 0) return
-        for (i in 0..COLUMNS step 4) {
+        val cx = card.center.x
+        val cy = card.center.y
+        var start = 0.0
+        val stride = (COLUMNS + 1) * 2
+        for (i in 0..COLUMNS step 2) {
             point(i, center * .5 - 475 + i * 4)
-            if (i == 0) continue
-            val x = i * 4.0 - 483
-            val color = fallbackPalette[i / 4]
-            val strength = if (secondary) .72 * exp(-((x + 35) * (x + 35)) / (158 * 158)) else color[3]
-            if (strength * alpha < 1) continue
-            screen.color = if (secondary) 0xff37dbff.toInt() else Color.rgb(color[0].toInt(), color[1].toInt(), color[2].toInt())
-            val p = (COLUMNS + 1 + i) * 2
-            screen.strokeWidth = unit * 13
-            screen.alpha = (strength * alpha * .26).roundToInt()
-            canvas.drawLine(vertices[p-8], vertices[p-7], vertices[p], vertices[p+1], screen)
-            screen.strokeWidth = unit * 2
-            screen.alpha = (strength * alpha).roundToInt()
-            val dx = (vertices[p] - vertices[2*i]) * .5f
-            val dy = (vertices[p+1] - vertices[2*i+1]) * .5f
-            canvas.drawLine(vertices[p-8]-dx, vertices[p-7]-dy, vertices[p]-dx, vertices[p+1]-dy, screen)
+            if (i % STOP_STEP != 0) continue
+            val p = i * 2
+            // Interpolate the two mesh rows at z=-6 and +8 to the real edge.
+            val x = vertices[p] + (vertices[p + stride] - vertices[p]) * (6f / 14)
+            val y = vertices[p+1] + (vertices[p + stride + 1] - vertices[p+1]) * (6f / 14)
+            val angle = atan2((y - cy).toDouble(), (x - cx).toDouble())
+            if (i == 0) start = angle
+            val delta = angle - start
+            stops[i / STOP_STEP] = ((if (delta < 0) delta + 2 * PI else delta) / (2 * PI)).toFloat()
         }
-        screen.color = Color.WHITE
+        // A convex, centrally symmetric card subtends less than half a turn
+        // over 1232 art px. Both transparent ends stay clear of the sweep seam.
+        rotation.setRotate(Math.toDegrees(start).toFloat(), cx, cy)
+        stroke.shader = SweepGradient(cx, cy, if (secondary) pathCold else pathHot, stops).apply {
+            setLocalMatrix(rotation)
+        }
+        try {
+            // Depths in artwork pixels, positive outwards. Keep the spill out
+            // of the image and use the same scaled normals as the full mesh.
+            if (!secondary) band(canvas, alpha, 0f, 83f, .02f)
+            band(canvas, alpha, 0f, 46f, if (secondary) .035f else .08f)
+            band(canvas, alpha, 0f, 27f, if (secondary) .09f else .15f)
+            band(canvas, alpha, 0f, 16f, if (secondary) .15f else .28f)
+            band(canvas, alpha, -.25f, 8f, if (secondary) .34f else .50f)
+            band(canvas, alpha, -1.25f, 3f, if (secondary) .52f else .69f)
+            stroke.colorFilter = pearlTint
+            band(canvas, alpha, -.75f, 1.65f, .86f)
+        } finally {
+            stroke.shader = null
+            stroke.colorFilter = null
+        }
+    }
+
+    private fun band(canvas: Canvas, alpha: Int, inner: Float, outer: Float, gain: Float) {
+        val strength = (alpha * gain).roundToInt()
+        if (strength == 0) return
+        stroke.alpha = strength
+        stroke.strokeWidth = unit * (outer - inner)
+        val mix = (6f + (inner + outer) * .5f) / 14f
+        val stride = (COLUMNS + 1) * 2
+        ribbon.rewind()
+        for (i in 0..COLUMNS step 2) {
+            val p = i * 2
+            val x = vertices[p] + (vertices[p + stride] - vertices[p]) * mix
+            val y = vertices[p+1] + (vertices[p + stride + 1] - vertices[p+1]) * mix
+            if (i == 0) ribbon.moveTo(x, y) else ribbon.lineTo(x, y)
+        }
+        canvas.drawPath(ribbon, stroke)
     }
 
     /** Inverse arc projection. Each column follows the local outward normal. */

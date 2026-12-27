@@ -14,7 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -76,11 +82,16 @@ class FishRecordDetailRuntimeTest {
         composeRule.onNodeWithContentDescription("分享").performClick()
         composeRule.runOnIdle { assertEquals(listOf("guide", "share"), navigationCalls) }
         assertTrue(composeRule.onAllNodesWithContentDescription("切换鱼获记忆").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithText("添加照片/视频").performClick()
-        composeRule.onNodeWithText("继续拍照").performClick()
-        composeRule.onNodeWithText("录制视频").performClick()
-        // There is no generator callback. The three media actions must remain reachable.
-        composeRule.onNodeWithText("录制视频").performScrollTo().assertIsDisplayed()
+        // Only the section header is guaranteed above the fold. Exercise physical taps
+        // on the actual buttons after scrolling each one into the viewport.
+        fun tapAction(tag: String, text: String) {
+            composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+                .assertTextEquals(text).assertIsEnabled().assertHasClickAction()
+                .performTouchInput { click(center) }
+        }
+        tapAction("detail_add_media_button", "添加照片/视频")
+        tapAction("detail_continue_photo_button", "继续拍照")
+        tapAction("detail_record_video_button", "录制视频")
         composeRule.onNodeWithText("为这次相遇生成一份鱼获记忆").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("查看水下鱼境").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(listOf("add", "photo", "video"), calls) }
@@ -142,15 +153,20 @@ class FishRecordDetailRuntimeTest {
         val preferences = context.getSharedPreferences("fish_record_detail_v1", 0)
         preferences.edit().remove("first_b_reveal_done:$id").commit()
         val laterEntry = mutableStateOf(false)
+        val reopenedPhotoDrawn = java.util.concurrent.atomic.AtomicBoolean(false)
 
         composeRule.setContent {
             YujianTheme {
-                key(laterEntry.value) {
+                val reopened = laterEntry.value
+                key(reopened) {
                     Box(Modifier.size(360.dp, 640.dp)) {
                         FishRecordDetailScreen(
                             ownerScope = "guest:isolated-test",
                             uiState = FishRecordDetailUiState.Success(record),
                             imageUrlFor = { Uri.fromFile(original).toString() },
+                            onFirstPhotoDrawn = { drawnId ->
+                                if (reopened && drawnId == id) reopenedPhotoDrawn.set(true)
+                            },
                             bsideUrlFor = { Uri.fromFile(memory).toString() },
                             accessToken = "",
                             onBack = {},
@@ -178,10 +194,17 @@ class FishRecordDetailRuntimeTest {
 
         composeRule.runOnIdle { laterEntry.value = true }
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithContentDescription("草鱼 鱼获照片")
+            reopenedPhotoDrawn.get() && composeRule.onAllNodesWithContentDescription("草鱼 鱼获照片")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("草鱼 鱼获照片").assertIsDisplayed()
+        // Wait for the restored B asset too. A transient A while B is loading is not sufficient.
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithContentDescription("查看水下鱼境").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("查看水下鱼境").assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithContentDescription("草鱼 鱼获照片").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("草鱼 鱼获记忆").assertDoesNotExist()
         RealmMaster.archive(context).remove(owner, id, id)
         preferences.edit().remove("first_b_reveal_done:$id").commit()
         memory.delete()

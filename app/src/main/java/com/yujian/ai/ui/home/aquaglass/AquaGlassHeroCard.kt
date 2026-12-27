@@ -230,6 +230,9 @@ internal fun AquaGlassHeroCard(
     }
     val fills = decision?.fillsCard == true
     val renderPlan = decision?.renderPlan
+    var planDecodeFailed by remember(owner, item.recordId, catch.imageUrl, accessToken, renderPlan?.planHash) {
+        mutableStateOf(false)
+    }
 
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
     // the immutable plan. The planner is never invoked a second time in production.
@@ -245,6 +248,7 @@ internal fun AquaGlassHeroCard(
         val th = with(density) { layout.heroHeightDp.dp.toPx() }.toInt().coerceAtLeast(1)
         // F01: request-level arbitration for the decoded source Bitmap. A slow decode for an old
         // url/size must not overwrite the Bitmap a newer request already published.
+        planDecodeFailed = false
         val decodeToken = newAquaGlassRenderToken()
         val sourceScope = "source:${item.recordId}"
         val decoded = try {
@@ -264,6 +268,7 @@ internal fun AquaGlassHeroCard(
             )
             return@LaunchedEffect
         }
+        planDecodeFailed = decoded == null
         decodedSource = decoded
         if (decoded != null) {
             val mapping = aquaGlassSourceMapping(
@@ -524,9 +529,26 @@ internal fun AquaGlassHeroCard(
                     }
                     SideEffect { photoReady = true }
                 } else {
+                    // RemoteImage supplies intrinsic size before the planned bitmap arrives.
+                    // Keep it composed but never flash the bare Fit image through the bands.
+                    // An invalid plan or failed decode exposes the existing preview immediately.
+                    // A stalled second load must not leave a usable first decode hidden forever.
+                    var previewTimedOut by remember(owner, item.recordId, catch.imageUrl, accessToken) {
+                        mutableStateOf(false)
+                    }
+                    LaunchedEffect(owner, item.recordId, catch.imageUrl, accessToken, intrinsic) {
+                        if (intrinsic != null) {
+                            kotlinx.coroutines.delay(900L)
+                            previewTimedOut = true
+                        }
+                    }
+                    val noPlan = intrinsic != null && planNow == null
                     RemoteImage(
                         url = resolveImageUrl(catch.imageUrl),
-                        modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo"),
+                        modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo")
+                            .drawWithContent {
+                                if (fills || noPlan || planDecodeFailed || previewTimedOut) drawContent()
+                            },
                         contentDescription = catch.speciesName,
                         contentScale = if (fills) ContentScale.Crop else ContentScale.Fit,
                         preservePortraitWithFitBackdrop = false,
