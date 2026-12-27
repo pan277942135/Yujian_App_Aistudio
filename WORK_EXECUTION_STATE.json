@@ -4,27 +4,27 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "9b572ab8ce4f995f90f5b2a1f222e5884dab9517",
+  "control_plane_revision": "fd2611affbc79135f68445dc97b3094b6ad70eab",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION",
   "status": "VALIDATING",
-  "source_sha": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
-  "checkpoint_updated_at": "2026-12-27T00:42:12Z",
-  "next_action": "Verify this exact source and complete the frozen device sweep. Retain all first failures. No release.",
+  "source_sha": "fd2611affbc79135f68445dc97b3094b6ad70eab",
+  "checkpoint_updated_at": "2026-12-27T00:56:57Z",
+  "next_action": "Finish only the third sweep, observe Main CI and hand remaining issues to the owner for joint diagnosis. Never start round four or release.",
   "dependencies": [],
   "blockers": [
-    "API36 acceptance remains incomplete. See frozen round results.",
-    "Huawei CMS-AL20, independent review and N009 remain pending.",
-    "Exact-source CI not yet observed."
+    "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
+    "Third API36 sweep in progress. Huawei, older Android, independent review and N009 pending.",
+    "Matching Main CI pending."
   ],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
+    "exact_head": "fd2611affbc79135f68445dc97b3094b6ad70eab",
     "status": "VALIDATING",
     "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION"
   },
@@ -3986,21 +3986,21 @@
       "scope": "Main UI/UX remains under existing product work. Recognition V9 is a separate development lane. V10 pending explicit handoff."
     },
     "main_glow_home_all_r2": {
-      "source_sha": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
+      "source_sha": "fd2611affbc79135f68445dc97b3094b6ad70eab",
       "plan_sha256": "b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef",
       "functional_cases": 157,
-      "device_rounds": 2,
+      "device_rounds": 3,
       "offline_junit": 1288,
       "offline_k2_main_modules": 9,
       "offline_android_test_compilation_only": 3,
-      "gradle": "PENDING",
-      "api36": "IN_PROGRESS",
+      "gradle": "PASS",
+      "api36": "PARTIAL",
       "huawei": "DEVICE_PENDING",
       "debug_sdk_diagnostic_sha256": {
         "arm64-v8a": "42d91d9fc7be9b254016626396d13286d8fb47551c0837eabf26a2f851580e8c",
         "x86_64": "12018eaddc497dca935aaf185e75543448542c1b86c51f147f7f8d2af11f4e49"
       },
-      "ci": "NOT_PUSHED",
+      "ci": "PENDING",
       "release": "NOT_AUTHORIZED",
       "previous_candidates": [
         {
@@ -4015,7 +4015,15 @@
           "result": "BATCH_FIX_RETEST_ALL",
           "x86_64": "ec85a4b2d0cd0be2d7e81f1a1c776d9d0485bc838564ac0f1b73f745d758dde1"
         }
-      ]
+      ],
+      "android_source_sha": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
+      "normal_debug_arm64_sha256": "bb7835a6f5c2bc54d12caded1e3bac272261b0f7c2450a1885edf1b89c6e7f12",
+      "normal_debug_x86_64_sha256": "d8a9b2bc7b014b7fc803c4335cad06cae9b93ded72e68204971f435e0b4fe672",
+      "completed_rounds": 2,
+      "round_cap": 3,
+      "remaining_new_rounds": 0,
+      "stop_on_unresolved": "JOINT_DIAGNOSIS",
+      "control_tests": 12
     }
   },
   "round_01_compile_fix_02": {

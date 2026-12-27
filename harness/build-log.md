@@ -1155,3 +1155,9 @@ Source `23eec90e3db9b3f7a7a2d989a7f5f338283dbc80` on main. API36 IN_PROGRESS, Gr
 ## 2026-12-27T00:42:12Z Main R2
 
 Source `7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7` on main. API36 IN_PROGRESS, Gradle PENDING. Frozen plan retained, 2 recorded device rounds. Prior socket restrictions resolved. Huawei, independent review, CI and N009 pending. No release.
+
+## 2026-12-27T00:56:57Z Main three-round limit
+
+The owner capped the existing 157-case plan at three sweeps, including the initial integration. The policy revision `fd2611affbc79135f68445dc97b3094b6ad70eab` preserves the historical plan digest and rejects a fourth sweep. All 12 evaluator tests passed. The Android tree is unchanged from `7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7`. Its 1,288 JVM tests, lint and device-specific debug builds passed. Two sweeps were sealed (29/15/113/0 and 53/3/101/0 in pass/fail/blocked/unrun order). Sweep three is installed on API 36 with 25 initial instrumentation passes. No new candidate is authorized.
+
+An isolated branch reproduction showed guest records selected for a signed-in account after migration failure (GUEST-OWNER). Live migration is suspended. Finish independent checks on the same candidate, then refer unresolved issues to joint diagnosis. Pending Main CI, device evidence and external gates. No release.
