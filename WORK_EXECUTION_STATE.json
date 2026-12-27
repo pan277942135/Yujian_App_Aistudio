@@ -11,7 +11,7 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION",
   "status": "VALIDATING",
-  "source_sha": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
+  "source_sha": "bbf20ecf166b2854d1aaa379bc482b5222901007",
   "checkpoint_updated_at": "2026-12-26T23:58:51Z",
   "next_action": "Verify this exact source and complete the frozen device sweep. Retain all first failures. No release.",
   "dependencies": [],
@@ -24,7 +24,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
+    "exact_head": "bbf20ecf166b2854d1aaa379bc482b5222901007",
     "status": "VALIDATING",
     "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION"
   },
@@ -3986,7 +3986,7 @@
       "scope": "Main UI/UX remains under existing product work. Recognition V9 is a separate development lane. V10 pending explicit handoff."
     },
     "main_glow_home_all_r2": {
-      "source_sha": "23eec90e3db9b3f7a7a2d989a7f5f338283dbc80",
+      "source_sha": "bbf20ecf166b2854d1aaa379bc482b5222901007",
       "plan_sha256": "b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef",
       "functional_cases": 157,
       "device_rounds": 1,

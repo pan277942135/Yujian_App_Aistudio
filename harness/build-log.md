@@ -1147,3 +1147,7 @@ Next action is to exercise the measured reveal, two bursts and realm combination
 ## 2026-12-26T23:58:51Z Main R2
 
 Source `23eec90e3db9b3f7a7a2d989a7f5f338283dbc80` on main. API36 IN_PROGRESS, Gradle PENDING. Frozen plan retained, 1 recorded device rounds. Prior socket restrictions resolved. Huawei, independent review, CI and N009 pending. No release.
+
+## 2026-12-27T00:02:09+00:00 Device candidate build repair
+
+23eec90e3db9b3f7a7a2d989a7f5f338283dbc80 stopped before device installation. Build repair bbf20ecf166b2854d1aaa379bc482b5222901007 keeps the same 157-case ledger and device round.
