@@ -55,6 +55,11 @@ internal fun HomeScreen(
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    firstSavePromptVisible: Boolean = false,
+    onFirstSaveRegister: (() -> Unit)? = null,
+    onFirstSaveDismiss: (() -> Unit)? = null,
+    syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
+    onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     val homeMotionState = motionStateOverride ?: rememberHomeMotionState()
@@ -135,6 +140,11 @@ internal fun HomeScreen(
                 onCatchOpen = onCatchOpen,
                 ownerScope = ownerScope,
                 onFirstPhotoDrawn = onFirstPhotoDrawn,
+                firstSavePromptVisible = firstSavePromptVisible,
+                onFirstSaveRegister = onFirstSaveRegister,
+                onFirstSaveDismiss = onFirstSaveDismiss,
+                syncSummary = syncSummary,
+                onRetryUnconfirmed = onRetryUnconfirmed,
             )
         }
     }

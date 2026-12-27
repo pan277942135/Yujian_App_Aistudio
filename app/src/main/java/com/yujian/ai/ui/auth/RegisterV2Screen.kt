@@ -51,6 +51,14 @@ import com.yujian.ai.ui.designsystem.components.YuJianActionButtonVariant
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.TextButton
+import com.yujian.ai.ui.p1.AuthEntryContext
+import com.yujian.ai.ui.p1.AuthMode
+import com.yujian.ai.ui.p1.LegalTab
+import com.yujian.ai.ui.p1.P1Colors
+import com.yujian.ai.ui.p1.isValidRegisterPassword
 import com.yujian.ai.ui.screens.isValidRegisterForm
 import com.yujian.ai.ui.screens.isValidAuthUsername
 
@@ -62,11 +70,13 @@ fun RegisterV2Screen(
     onRegister: (username: String, password: String, nickname: String) -> Unit,
     onBackToLogin: () -> Unit,
     onFieldEdited: () -> Unit = {},
+    entryContext: AuthEntryContext = AuthEntryContext(initialMode = AuthMode.REGISTER),
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var agreementAccepted by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         onPauseOrDispose { passwordVisible = false }
     }
@@ -80,50 +90,34 @@ fun RegisterV2Screen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val canSubmit = isValidRegisterForm(username, password, nickname)
-    var awaitingConsent by remember { mutableStateOf(false) }
-    var document by remember { mutableStateOf<String?>(null) }
+    val formValid = isValidRegisterForm(username, password, nickname) && isValidRegisterPassword(password)
+    val canSubmit = formValid && agreementAccepted
+    var openLegalTab by remember { mutableStateOf<LegalTab?>(null) }
+    val leaveToLogin: () -> Unit = {
+        agreementAccepted = false
+        passwordVisible = false
+        onBackToLogin()
+    }
     val submit: () -> Unit = {
         if (canSubmit && !loading) {
             keyboardController?.hide()
             focusManager.clearFocus()
-            awaitingConsent = true
-        } else submitAttempted = true
+            onRegister(username.trim(), password, nickname.trim())
+        } else {
+            submitAttempted = true
+        }
     }
     // Keep the password in this composition only. Reviewing a document or cancelling
     // cannot invoke the service, and accepting never grants model training consent.
-    document?.let { title ->
-        BackHandler { document = null }
-        com.yujian.ai.ui.screens.LegalDocumentScreen(title, title == "隐私政策") { document = null }
+    openLegalTab?.let { tab ->
+        BackHandler { openLegalTab = null }
+        com.yujian.ai.ui.screens.LegalDocumentScreen(
+            title = tab.label,
+            isPrivacyPolicy = tab == LegalTab.PRIVACY,
+            initialTab = tab,
+            onBack = { openLegalTab = null },
+        )
         return
-    }
-    if (awaitingConsent) {
-        com.yujian.ai.ui.designsystem.components.WaterSheet(onDismissRequest = { awaitingConsent = false }) {
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("注册前请阅读并同意", fontSize = 18.sp, color = YuJianColors.DeepLakeBlue)
-                Row {
-                    for (title in listOf("用户协议", "隐私政策")) {
-                        androidx.compose.material3.TextButton(onClick = { document = title }) { Text(title) }
-                    }
-                }
-                YuJianPrimaryButton(
-                    text = "同意并注册",
-                    enabled = canSubmit && !loading,
-                    onClick = {
-                        if (awaitingConsent && canSubmit && !loading) {
-                            awaitingConsent = false
-                            onRegister(username.trim(), password, nickname.trim())
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                androidx.compose.material3.TextButton(onClick = { awaitingConsent = false }) { Text("暂不注册") }
-            }
-        }
     }
 
     BackHandler {
@@ -131,14 +125,15 @@ fun RegisterV2Screen(
             keyboardController?.hide()
             focusManager.clearFocus()
         } else {
-            onBackToLogin()
+            leaveToLogin()
         }
     }
 
     AuthV2Scaffold(
-        title = "创建账号",
-        subtitle = "用一个账号，留住你的钓鱼轨迹",
-        onBack = onBackToLogin,
+        title = entryContext.title(AuthMode.REGISTER),
+        subtitle = entryContext.subtitle(AuthMode.REGISTER),
+        previewPhotoRef = if (entryContext.hasLocalCatches) entryContext.previewPhotoRef else null,
+        onBack = leaveToLogin,
     ) {
         AuthV2Field(
             label = "账号",
@@ -210,13 +205,56 @@ fun RegisterV2Screen(
             )
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = agreementAccepted,
+                onCheckedChange = { agreementAccepted = it },
+                enabled = !loading,
+                colors = CheckboxDefaults.colors(checkedColor = P1Colors.ActionTeal),
+                modifier = Modifier.testTag("register_agreement_checkbox"),
+            )
+            Text(
+                text = "已阅读并同意",
+                color = P1Colors.InkSecondary,
+                fontSize = 13.sp,
+            )
+            TextButton(
+                onClick = { openLegalTab = LegalTab.TERMS },
+                enabled = !loading,
+                modifier = Modifier.testTag("register_terms_link"),
+            ) {
+                Text("用户协议", color = P1Colors.ActionTeal, fontSize = 13.sp)
+            }
+            Text("与", color = P1Colors.InkSecondary, fontSize = 13.sp)
+            TextButton(
+                onClick = { openLegalTab = LegalTab.PRIVACY },
+                enabled = !loading,
+                modifier = Modifier.testTag("register_privacy_link"),
+            ) {
+                Text("隐私政策", color = P1Colors.ActionTeal, fontSize = 13.sp)
+            }
+        }
+        if (submitAttempted && !agreementAccepted) {
+            Text(
+                text = "请先阅读并勾选用户协议与隐私政策",
+                color = AuthError,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+            )
+        }
+
         AuthV2ErrorMessage(
             error = error,
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 8.dp),
         )
 
         YuJianPrimaryButton(
-            text = "注册并登录",
+            text = entryContext.primaryCta(AuthMode.REGISTER),
             onClick = { submit() },
             modifier = Modifier
                 .fillMaxWidth()
@@ -235,12 +273,12 @@ fun RegisterV2Screen(
         ) {
             Text(
                 text = "已有账号？",
-                color = YuJianColors.MistBlueGray,
+                color = P1Colors.InkSecondary,
                 fontSize = 14.sp,
             )
             YuJianTextAction(
                 text = "去登录",
-                onClick = onBackToLogin,
+                onClick = leaveToLogin,
                 role = YuJianTextActionRole.STRONG,
                 enabled = !loading,
             )

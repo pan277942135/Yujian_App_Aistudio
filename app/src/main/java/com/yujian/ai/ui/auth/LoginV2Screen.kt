@@ -42,6 +42,8 @@ import com.yujian.ai.ui.designsystem.components.YuJianActionButtonVariant
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
+import com.yujian.ai.ui.p1.AuthEntryContext
+import com.yujian.ai.ui.p1.AuthMode
 import com.yujian.ai.ui.screens.isValidAuthUsername
 
 @Composable
@@ -54,8 +56,11 @@ fun LoginV2Screen(
     onForgotPassword: () -> Unit,
     onBack: () -> Unit,
     onFieldEdited: () -> Unit = {},
+    entryContext: AuthEntryContext = AuthEntryContext(initialMode = AuthMode.LOGIN),
 ) {
-    var username by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable(entryContext.autoLoginFailedUsername) {
+        mutableStateOf(entryContext.autoLoginFailedUsername.orEmpty())
+    }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
@@ -83,9 +88,18 @@ fun LoginV2Screen(
         }
     }
 
+    val banner = entryContext.sessionExpiredNotice
+        ?: if (entryContext.autoLoginFailedUsername != null) {
+            "账号已创建，自动登录未完成，请使用刚才设置的密码登录"
+        } else {
+            null
+        }
+
     AuthV2Scaffold(
-        title = "欢迎回来",
-        subtitle = "继续记录你的每一次渔获",
+        title = entryContext.title(AuthMode.LOGIN),
+        subtitle = entryContext.subtitle(AuthMode.LOGIN),
+        previewPhotoRef = if (entryContext.hasLocalCatches) entryContext.previewPhotoRef else null,
+        statusBanner = banner,
         onBack = onBack,
     ) {
         AuthV2Field(
@@ -153,7 +167,7 @@ fun LoginV2Screen(
         )
 
         YuJianPrimaryButton(
-            text = "登录",
+            text = entryContext.primaryCta(AuthMode.LOGIN),
             onClick = { submit() },
             modifier = Modifier
                 .fillMaxWidth()

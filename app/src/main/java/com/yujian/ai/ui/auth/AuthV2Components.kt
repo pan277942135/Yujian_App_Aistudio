@@ -72,91 +72,169 @@ import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.designsystem.lakeglass.LakeGlassBackgroundHost
 import kotlinx.coroutines.delay
 
-internal val AuthActiveAccent = YuJianColors.ActiveAccent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
+import com.yujian.ai.ui.components.RemoteImage
+import com.yujian.ai.ui.p1.P1Colors
+import com.yujian.ai.ui.p1.P1MorningLakeBackdrop
+import com.yujian.ai.ui.p1.P1Motion
+
+internal val AuthActiveAccent = P1Colors.ActionTeal
 internal val AuthBorder = Color(0xFFD5DFE6)
-internal val AuthError = Color(0xFF9B3026)
+internal val AuthError = P1Colors.WarningCoral
 
 @Composable
 internal fun AuthV2Scaffold(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    previewPhotoRef: String? = null,
+    statusBanner: String? = null,
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF9FBFA)),
+            .background(Color(0xFFE5F6F5)),
     ) {
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val compact = maxHeight < 640.dp
         val topSpace = when {
             imeVisible -> 68.dp
-            compact -> 100.dp
-            else -> (maxHeight * 0.35f).coerceIn(168.dp, 324.dp)
+            compact -> 96.dp
+            else -> (maxHeight * 0.30f).coerceIn(156.dp, 290.dp)
         }
-        // A fixed full-viewport lake prevents the horizon from moving when a field gains focus.
-        LakeGlassBackgroundHost(modifier = Modifier.fillMaxSize())
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.43f to Color.Transparent,
-                    0.98f to Color(0x776BD6D6),
-                ),
-            ),
-        )
+        // P1 R3 frozen morning-lake backdrop keeps the horizon stable when IME opens.
+        P1MorningLakeBackdrop(modifier = Modifier.fillMaxSize())
         if (!imeVisible && !compact) {
-            Image(
-                painter = painterResource(R.drawable.kf00_ag22_brand_wordmark),
-                contentDescription = null,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
-                    .padding(top = 54.dp).size(width = 96.dp, height = 48.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.kf00_ag22_brand_wordmark),
+                    contentDescription = "渔见",
+                    modifier = Modifier.size(width = 91.dp, height = 41.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Image(
+                    painter = painterResource(R.drawable.kf00_ag22_brand_stroke),
+                    contentDescription = null,
+                    modifier = Modifier.size(width = 96.dp, height = 11.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            }
         }
-        val shape = RoundedCornerShape(28.dp)
+        val shape = RoundedCornerShape(32.dp)
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.BottomCenter)
                 .widthIn(max = 500.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
-                .padding(top = topSpace, bottom = 24.dp)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xEDF1FCFC), Color(0xDFD4F6F4))))
-                .border(1.dp, Color.White.copy(alpha = 0.86f), shape)
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .padding(top = topSpace, bottom = 20.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                YuJianTitleOnlyTopBar(
-                    title = title,
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalPadding = 0.dp,
-                    minHeight = 0.dp,
-                    statusBarInset = false,
-                    titleStyle = YuJianTypography.pageTitle.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 36.sp,
-                        color = YuJianColors.DeepLakeBlue,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                Text(
-                    text = subtitle,
-                    color = YuJianColors.MistBlueGray,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 13.dp),
-                )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(
+                            animationSpec = tween(
+                                durationMillis = P1Motion.FORM_SWITCH_MS,
+                                easing = P1Motion.FormEase,
+                            ),
+                        )
+                        .clip(shape)
+                        .background(P1Colors.FormMilkBrush)
+                        .border(1.4.dp, Color.White.copy(alpha = 0.95f), shape)
+                        .padding(horizontal = 22.dp, vertical = 22.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = if (!previewPhotoRef.isNullOrBlank()) 88.dp else 0.dp),
+                    ) {
+                        YuJianTitleOnlyTopBar(
+                            title = title,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalPadding = 0.dp,
+                            minHeight = 0.dp,
+                            statusBarInset = false,
+                            titleStyle = YuJianTypography.pageTitle.copy(
+                                fontSize = 28.sp,
+                                lineHeight = 36.sp,
+                                color = P1Colors.InkPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                        Text(
+                            text = subtitle,
+                            color = P1Colors.InkSecondary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+                        )
+                    }
+                    if (!statusBanner.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x229E432D))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = statusBanner,
+                                color = P1Colors.WarningCoral,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    content()
+                }
+                if (!previewPhotoRef.isNullOrBlank() && !imeVisible) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 10.dp)
+                            .size(width = 85.dp, height = 89.dp)
+                            .rotate(6f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .padding(3.dp),
+                    ) {
+                        RemoteImage(
+                            url = previewPhotoRef,
+                            authToken = "",
+                            contentDescription = "待同步的本机鱼获照片",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(11.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
             }
-            content()
         }
         YuJianBackAction(
             onClick = onBack,
-            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 4.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 10.dp, top = 4.dp),
         )
     }
 }

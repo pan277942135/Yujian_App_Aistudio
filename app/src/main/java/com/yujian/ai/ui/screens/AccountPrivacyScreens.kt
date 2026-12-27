@@ -124,6 +124,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import com.yujian.ai.ui.p1.LegalDocumentCatalog
+import com.yujian.ai.ui.p1.LegalTab
+import com.yujian.ai.ui.p1.P1BadgeHalf
+import com.yujian.ai.ui.p1.P1BadgeHalfIcon
+import com.yujian.ai.ui.p1.P1Colors
+import com.yujian.ai.ui.p1.P1WaterBackdrop
+import com.yujian.ai.ui.p1.ProfileSaveOutcome
 
 enum class ComingSoonKind {
     FORGOT_PASSWORD,
@@ -140,7 +150,7 @@ internal fun AccountPrivacyPageScaffold(
     content: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        BgContentSurface()
+        P1WaterBackdrop()
         if (whiteContentTransition) {
             Box(
                 Modifier.fillMaxSize().background(
@@ -400,6 +410,7 @@ fun EditProfileScreen(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
+    var lastOutcome by remember(profile.userId) { mutableStateOf<ProfileSaveOutcome?>(null) }
     val nicknameValidation = validateNicknameDraft(nickname)
     val nicknameChanged = nicknameValidation.normalized != profile.nickname.trim()
     val saveEnabled = isProfileSaveEnabled(
@@ -416,40 +427,64 @@ fun EditProfileScreen(
             error = null
             saved = false
             var serverProfile: AccountProfile? = null
+            var nickSaved = false
+            var nickErr: String? = null
+            var avatarSaved = false
+            var avatarErr: String? = null
+            var authExpired = false
+            val attemptedNick = nicknameChanged
+            val pendingAvatar = selectedAvatarUri
+            val attemptedAvatar = pendingAvatar != null
             try {
-                if (nicknameChanged) {
-                    serverProfile = authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized)
-                }
-                val pendingAvatar = selectedAvatarUri
-                if (pendingAvatar != null) {
-                    val avatarProfile = try {
-                        authRepository.updateAvatar(context, profile.accessToken, pendingAvatar)
+                if (attemptedNick) {
+                    try {
+                        serverProfile = authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized)
+                        nickSaved = true
                     } catch (failure: Throwable) {
                         if (failure is CancellationException) throw failure
-                        if (serverProfile != null) onProfileUpdated(serverProfile!!)
-                        if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
-                        error = when {
-                            (failure as? ApiException)?.statusCode == 401 -> "登录状态已失效，请重新登录"
-                            serverProfile != null -> "昵称已保存，头像上传失败，请重试"
-                            else -> "头像上传失败，请重试"
+                        if ((failure as? ApiException)?.statusCode == 401) {
+                            authExpired = true
+                            onAuthenticationExpired()
+                        } else {
+                            nickErr = failure.userMessage("昵称保存失败，请重试")
                         }
-                        return@launch
                     }
-                    serverProfile = avatarProfile
-                    deletePendingAvatar(pendingAvatar)
-                    selectedAvatarUri = null
+                }
+                if (pendingAvatar != null && !authExpired) {
+                    try {
+                        val avatarProfile = authRepository.updateAvatar(context, profile.accessToken, pendingAvatar)
+                        serverProfile = avatarProfile
+                        avatarSaved = true
+                        deletePendingAvatar(pendingAvatar)
+                        selectedAvatarUri = null
+                    } catch (failure: Throwable) {
+                        if (failure is CancellationException) throw failure
+                        if ((failure as? ApiException)?.statusCode == 401) {
+                            authExpired = true
+                            onAuthenticationExpired()
+                        } else {
+                            avatarErr = failure.userMessage("头像上传失败，请重试")
+                        }
+                    }
                 }
                 serverProfile?.let(onProfileUpdated)
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                saved = true
-                scope.launch { delay(1_700); saved = false }
-            } catch (failure: Throwable) {
-                if (failure is CancellationException) throw failure
-                if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
-                error = if ((failure as? ApiException)?.statusCode == 401) {
-                    "登录状态已失效，请重新登录"
+                val outcome = ProfileSaveOutcome(
+                    nicknameAttempted = attemptedNick,
+                    nicknameSaved = nickSaved,
+                    avatarAttempted = attemptedAvatar,
+                    avatarSaved = avatarSaved,
+                    authExpired = authExpired,
+                    nicknameError = nickErr,
+                    avatarError = avatarErr,
+                )
+                lastOutcome = outcome
+                if (outcome.hasAnyFailure || authExpired) {
+                    error = outcome.summaryMessage()
                 } else {
-                    failure.userMessage("保存资料失败，请重试")
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    saved = true
+                    lastOutcome = null
+                    scope.launch { delay(1_700); saved = false }
                 }
             } finally {
                 saving = false
@@ -674,8 +709,12 @@ fun EditProfileScreen(
                 Text("已保存", color = WaterTeal, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp).semantics { stateDescription = "已保存" })
             }
             item {
+                val primaryLabel = when {
+                    saving -> "正在保存"
+                    else -> lastOutcome?.retryActionLabel() ?: "保存修改"
+                }
                 YuJianPrimaryButton(
-                    text = if (saving) "正在保存" else "保存修改",
+                    text = primaryLabel,
                     onClick = ::saveProfile,
                     enabled = saveEnabled,
                     loading = saving,
@@ -801,11 +840,10 @@ fun AccountLoginScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.Security,
-                        contentDescription = null,
-                        tint = WaterTeal,
-                        modifier = Modifier.size(84.dp).background(Color(0x8CE2F7F7), CircleShape).padding(12.dp),
+                    P1BadgeHalfIcon(
+                        half = P1BadgeHalf.SECURITY_SHIELD,
+                        contentDescription = "账号安全徽章",
+                        size = 92.dp,
                     )
                     Text(profile.username, color = DeepInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text("当前账号", color = MutedInk, fontSize = 14.sp)
@@ -1020,6 +1058,20 @@ fun DataPrivacyScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp, 4.dp, 18.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    P1BadgeHalfIcon(
+                        half = P1BadgeHalf.PRIVACY_DROP,
+                        contentDescription = "数据与隐私徽章",
+                        size = 86.dp,
+                    )
+                    Text("数据使用由你掌控", color = P1Colors.InkSecondary, fontSize = 14.sp)
+                }
+            }
             item { Text("数据使用", color = MutedInk, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
             item {
                 SettingsCard {
@@ -1200,20 +1252,82 @@ fun AboutYujianScreen(onUserAgreement: () -> Unit, onPrivacyPolicy: () -> Unit, 
 const val LEGAL_COPY_REVIEW_REQUIRED = "LEGAL COPY REVIEW REQUIRED"
 
 @Composable
-fun LegalDocumentScreen(title: String, isPrivacyPolicy: Boolean, onBack: () -> Unit) {
-    val body = if (isPrivacyPolicy) {
-        "渔见用于帮助你拍照识鱼并保存鱼获记录。\n\n数据使用\n我们会根据你主动使用的功能处理账号、鱼获和必要的服务数据。AI 模型改进仅在你明确同意后开启，并优先使用照片中框选出的鱼体部分和你确认的鱼种。\n\n位置权限\n只有当你主动选择“使用当前位置”时，应用才会请求系统位置权限，用于为当前鱼获添加地点。\n\n你的选择\n你可以在“数据与隐私”中查看并修改 AI 模型改进授权。\n\n$LEGAL_COPY_REVIEW_REQUIRED"
-    } else {
-        "欢迎使用渔见。请在使用服务前阅读并理解本用户协议。\n\n你可以使用拍照识鱼和鱼获记录功能，并应当确保上传内容和填写信息合法、真实。\n\n$LEGAL_COPY_REVIEW_REQUIRED"
+fun LegalDocumentScreen(
+    title: String,
+    isPrivacyPolicy: Boolean,
+    onBack: () -> Unit,
+    initialTab: LegalTab = if (isPrivacyPolicy) LegalTab.PRIVACY else LegalTab.TERMS,
+) {
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val termsScroll = rememberLazyListState()
+    val privacyScroll = rememberLazyListState()
+    val rightsScroll = rememberLazyListState()
+    val activeDoc = LegalDocumentCatalog.documentFor(selectedTab)
+    val activeListState = when (selectedTab) {
+        LegalTab.TERMS -> termsScroll
+        LegalTab.PRIVACY -> privacyScroll
+        LegalTab.RIGHTS -> rightsScroll
     }
-    AccountPrivacyPageScaffold(title = title, onBack = onBack) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp, 4.dp, 18.dp, 32.dp),
-        ) {
-            item {
-                Surface(shape = RoundedCornerShape(22.dp), color = CardWhite, tonalElevation = 1.dp) {
-                    Text(body, color = DeepInk, fontSize = 16.sp, lineHeight = 26.sp, modifier = Modifier.padding(20.dp))
+    AccountPrivacyPageScaffold(title = activeDoc.title, onBack = onBack) {
+        Column(Modifier.fillMaxSize()) {
+            ScrollableTabRow(
+                selectedTabIndex = LegalTab.entries.indexOf(selectedTab),
+                containerColor = Color.Transparent,
+                contentColor = P1Colors.ActionTeal,
+                edgePadding = 16.dp,
+            ) {
+                LegalTab.entries.forEach { tab ->
+                    Tab(
+                        selected = tab == selectedTab,
+                        onClick = { selectedTab = tab },
+                        text = {
+                            Text(
+                                text = tab.label,
+                                color = if (tab == selectedTab) P1Colors.ActionTeal else P1Colors.InkSecondary,
+                                fontWeight = if (tab == selectedTab) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("legal_tab_${tab.name.lowercase()}"),
+                    )
+                }
+            }
+            LazyColumn(
+                state = activeListState,
+                modifier = Modifier.fillMaxSize().testTag("legal_document_list"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp, 12.dp, 18.dp, 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "notice_${selectedTab.name}") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = P1Colors.GlassCardFill,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Text(
+                            text = activeDoc.notice,
+                            color = P1Colors.InkSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+                item(key = "body_${selectedTab.name}") {
+                    Surface(shape = RoundedCornerShape(22.dp), color = P1Colors.GlassCardFillStrong, tonalElevation = 0.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            activeDoc.paragraphs.forEach { paragraph ->
+                                Text(
+                                    text = paragraph,
+                                    color = P1Colors.InkPrimary,
+                                    fontSize = 15.sp,
+                                    lineHeight = 25.sp,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -118,6 +118,11 @@ internal fun AquaGlassHomeContent(
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    firstSavePromptVisible: Boolean = false,
+    onFirstSaveRegister: (() -> Unit)? = null,
+    onFirstSaveDismiss: (() -> Unit)? = null,
+    syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
+    onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
     val saving = LocalSaveFlight.current
     androidx.compose.runtime.LaunchedEffect(saving, ownerScope) {
@@ -299,6 +304,11 @@ internal fun AquaGlassHomeContent(
                     onCatchOpen = onCatchOpen,
                     ownerScope = ownerScope,
                     onFirstPhotoDrawn = onFirstPhotoDrawn,
+                    firstSavePromptVisible = firstSavePromptVisible,
+                    onFirstSaveRegister = onFirstSaveRegister,
+                    onFirstSaveDismiss = onFirstSaveDismiss,
+                    syncSummary = syncSummary,
+                    onRetryUnconfirmed = onRetryUnconfirmed,
                 )
             }
         }
@@ -355,6 +365,11 @@ private fun AquaGlassAnchoredContent(
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    firstSavePromptVisible: Boolean = false,
+    onFirstSaveRegister: (() -> Unit)? = null,
+    onFirstSaveDismiss: (() -> Unit)? = null,
+    syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
+    onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
     val chromeExit = if (transitionController != null &&
         (transitionController.phase == CatchDetailTransitionPhase.SHARED ||
@@ -573,6 +588,34 @@ private fun AquaGlassAnchoredContent(
             ownerScope = ownerScope,
             onFirstPhotoDrawn = onFirstPhotoDrawn,
         )
+    }
+
+    // ---- P1 First-Save R2 inline prompt / sync retry slot --------------------
+    if (firstSavePromptVisible || syncSummary != null) {
+        val bannerTopDp = (layout.heroTopDp + layout.heroHeightDp + 18f)
+            .coerceAtMost((layout.ctaArt.top - 96f).coerceAtLeast(layout.heroTopDp))
+        Column(
+            modifier = Modifier
+                .offset(16.dp, bannerTopDp.dp)
+                .width((layout.viewportWidthDp - 32f).coerceAtLeast(200f).dp)
+                .zIndex(8f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (firstSavePromptVisible && onFirstSaveRegister != null && onFirstSaveDismiss != null) {
+                com.yujian.ai.ui.home.FirstSavePromptBanner(
+                    visible = true,
+                    reduceMotion = motionState.reduceMotion,
+                    onRegisterClick = onFirstSaveRegister,
+                    onDismiss = onFirstSaveDismiss,
+                )
+            }
+            if (syncSummary != null) {
+                com.yujian.ai.ui.home.CatchSyncStatusBar(
+                    summary = syncSummary,
+                    onRetryUnconfirmed = onRetryUnconfirmed,
+                )
+            }
+        }
     }
 
     // ---- capture entry -------------------------------------------------------
