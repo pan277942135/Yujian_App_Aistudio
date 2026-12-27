@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION",
   "status": "VALIDATING",
-  "source_sha": "bbf20ecf166b2854d1aaa379bc482b5222901007",
-  "checkpoint_updated_at": "2026-12-26T23:58:51Z",
+  "source_sha": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
+  "checkpoint_updated_at": "2026-12-27T00:42:12Z",
   "next_action": "Verify this exact source and complete the frozen device sweep. Retain all first failures. No release.",
   "dependencies": [],
   "blockers": [
@@ -24,7 +24,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "bbf20ecf166b2854d1aaa379bc482b5222901007",
+    "exact_head": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
     "status": "VALIDATING",
     "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION"
   },
@@ -3986,10 +3986,10 @@
       "scope": "Main UI/UX remains under existing product work. Recognition V9 is a separate development lane. V10 pending explicit handoff."
     },
     "main_glow_home_all_r2": {
-      "source_sha": "bbf20ecf166b2854d1aaa379bc482b5222901007",
+      "source_sha": "7e4e4c1c0438f022fcaf4cd8b0dc5d01878d15c7",
       "plan_sha256": "b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef",
       "functional_cases": 157,
-      "device_rounds": 1,
+      "device_rounds": 2,
       "offline_junit": 1288,
       "offline_k2_main_modules": 9,
       "offline_android_test_compilation_only": 3,
@@ -4008,6 +4008,12 @@
           "gradle": "PASS",
           "result": "BATCH_FIX_RETEST_ALL",
           "x86_64": "44be924a96a0fe162806d4c1eebe16a55920f65656128ae86b37d1e1b9ec2180"
+        },
+        {
+          "source_sha": "bbf20ecf166b2854d1aaa379bc482b5222901007",
+          "gradle": "PASS",
+          "result": "BATCH_FIX_RETEST_ALL",
+          "x86_64": "ec85a4b2d0cd0be2d7e81f1a1c776d9d0485bc838564ac0f1b73f745d758dde1"
         }
       ]
     }
