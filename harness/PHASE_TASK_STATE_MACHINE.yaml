@@ -27,7 +27,9 @@ execution_policy:
       scope: MAIN_GLOW_R1_HOME_R3_SHUTTER_A_APP_R2
       reference: OWNER_20261227_FULL_RETEST
       parallel: [GLOW_ONLY, HOME_ONLY, APP_REVIEW_AND_OWNED_SCREENS]
-      rule: UNLIMITED_DISTINCT_FIX_BATCHES
+      rule: THREE_ROUND_STOP
+      max_rounds: 3
+      frozen_plan_sha256: b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef
     max_stagnant_comparisons: 2
     emulator_required: true
     full_retest_after_batch: true

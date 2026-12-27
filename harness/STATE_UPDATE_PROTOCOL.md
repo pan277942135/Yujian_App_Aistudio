@@ -413,7 +413,8 @@ sanitized summary. An authorized product branch never writes Main state. Resume 
 plan and ledger, including previous failure budgets. JOINT_DIAGNOSIS sets human_required=true
 and halts autonomous repair pending the user's decision. A functional pass grants no release.
 
-For the single registered fast_development.task_sweep_override, record the named
-rule in place of N. Preserve the original plan, all first failures and gate
+For the single registered fast_development.task_sweep_override, apply the separate
+three-round limit to the full history, including work before recovery. The
+frozen plan retains its original digest. Its historical budget is inactive. Preserve the original plan, all first failures and gate
 budgets. Each subsequent full sweep requires distinct source and package hashes,
 a diagnosis, a new repair hypothesis and evidence. Resume partial runs in place.
