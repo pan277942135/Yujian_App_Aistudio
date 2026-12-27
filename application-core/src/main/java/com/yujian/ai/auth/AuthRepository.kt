@@ -127,7 +127,7 @@ class AuthRepository(
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) throw ApiException(code, readableError(text, "头像上传失败 ($code)"))
-            profileFrom(JSONObject(text))
+            profileFrom(unwrapEnvelope(JSONObject(text), code))
         } finally {
             connection.disconnect()
         }
@@ -155,16 +155,7 @@ class AuthRepository(
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) throw ApiException(code, readableError(text, "请求失败 ($code)"))
-            JSONObject(text).let { body ->
-                val data = body.optJSONObject("data")
-                if (data != null && body.has("code")) {
-                    val bizCode = body.optString("code")
-                    if (bizCode.isNotBlank() && bizCode != "00000") {
-                        throw ApiException(code, body.optString("msg").ifBlank { "请求失败 ($bizCode)" })
-                    }
-                    data
-                } else body
-            }
+            unwrapEnvelope(JSONObject(text), code)
         } finally {
             connection.disconnect()
         }
@@ -174,26 +165,55 @@ class AuthRepository(
         ?: throw IOException("用户服务未配置或地址格式无效")
 
     private fun profileFrom(response: JSONObject): AccountProfile = AccountProfile(
-        id = response.optString("id").takeIf(String::isNotBlank)
-            ?: response.optString("userId").takeIf(String::isNotBlank)
+        id = response.optNonNullString("id")
+            ?: response.optNonNullString("userId")
             ?: throw IOException("用户响应缺少 ID"),
-        username = response.optString("username"),
-        nickname = response.optString("nickname"),
-        avatarUrl = response.optString("avatar_url").takeIf(String::isNotBlank)
-            ?: response.optString("avatar").takeIf(String::isNotBlank),
+        username = response.optNonNullString("username").orEmpty(),
+        nickname = response.optNonNullString("nickname").orEmpty(),
+        avatarUrl = response.optNonNullString("avatar_url")
+            ?: response.optNonNullString("avatar"),
     )
 
-    private fun privacyFrom(response: JSONObject): AiModelImprovementSettings {
-        val value = response.optJSONObject("ai_model_improvement") ?: throw IOException("隐私响应缺少授权状态")
-        return AiModelImprovementSettings(
-            enabled = value.optBoolean("enabled", false),
-            updatedAt = value.optString("updated_at").takeIf(String::isNotBlank),
-            consentVersion = value.optString("consent_version").takeIf(String::isNotBlank),
-        )
+    internal companion object {
+        fun unwrapEnvelope(body: JSONObject, httpCode: Int = 200): JSONObject {
+            if (!body.has("code") || body.isNull("code")) return body
+            val bizCode = body.optNonNullString("code").orEmpty()
+            if (bizCode.isNotBlank() && bizCode != "00000") {
+                val message = body.optNonNullString("msg")
+                    ?: body.optNonNullString("detail")
+                    ?: "请求失败 ($bizCode)"
+                throw ApiException(httpCode, message)
+            }
+            return if (body.has("data") && !body.isNull("data")) {
+                body.optJSONObject("data") ?: body
+            } else {
+                body
+            }
+        }
+
+        fun privacyFrom(response: JSONObject): AiModelImprovementSettings {
+            val value = response.optJSONObject("ai_model_improvement")
+                ?: throw IOException("隐私响应缺少授权状态")
+            if (!value.has("enabled") || value.isNull("enabled")) {
+                throw IOException("隐私响应缺少授权开关状态")
+            }
+            val enabled = value.opt("enabled") as? Boolean
+                ?: throw IOException("隐私响应授权开关状态无效")
+            return AiModelImprovementSettings(
+                enabled = enabled,
+                updatedAt = value.optNonNullString("updated_at"),
+                consentVersion = value.optNonNullString("consent_version"),
+            )
+        }
+
+        private fun JSONObject.optNonNullString(key: String): String? {
+            if (!has(key) || isNull(key)) return null
+            return optString(key).takeIf(String::isNotBlank)
+        }
     }
 
     private fun readableError(raw: String, fallback: String): String = runCatching {
         val json = JSONObject(raw)
-        json.optString("detail").ifBlank { json.optString("msg") }.ifBlank { fallback }
+        json.optNonNullString("detail") ?: json.optNonNullString("msg") ?: fallback
     }.getOrDefault(fallback)
 }

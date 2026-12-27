@@ -14,11 +14,8 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
-import android.graphics.RuntimeShader
 import android.graphics.Shader
-import android.os.Build
 import android.util.LruCache
-import androidx.annotation.RequiresApi
 import com.yujian.ai.R
 import com.yujian.ai.ui.recognition.v3.FishVisualGeometrySnapshot
 import kotlin.math.cos
@@ -117,7 +114,7 @@ object FishContourMaskBuilder {
  *   (no displacement/blur, preserves mask confinement, direction, and pacing).
  */
 object FishFilmRenderer {
-    private const val FISH_FILM_AGSL = """
+    internal const val FISH_FILM_AGSL = """
 uniform shader photo;
 uniform shader mask;
 uniform shader caustics;
@@ -235,11 +232,6 @@ half4 main(float2 p) {
 
         canvas.restoreToCount(save)
     }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun buildShaderOrNull(): RuntimeShader? = runCatching {
-        RuntimeShader(FISH_FILM_AGSL)
-    }.getOrNull()
 
     /** Computes the highlight pool center (local px) for unit tests and overlay inspection. */
     fun poolCenter(

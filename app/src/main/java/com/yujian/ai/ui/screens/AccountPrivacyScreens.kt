@@ -428,10 +428,10 @@ fun EditProfileScreen(
                         if (failure is CancellationException) throw failure
                         if (serverProfile != null) onProfileUpdated(serverProfile!!)
                         if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
-                        error = if ((failure as? ApiException)?.statusCode == 401) {
-                            "登录状态已失效，请重新登录"
-                        } else {
-                            "头像上传失败，请重试"
+                        error = when {
+                            (failure as? ApiException)?.statusCode == 401 -> "登录状态已失效，请重新登录"
+                            serverProfile != null -> "昵称已保存，头像上传失败，请重试"
+                            else -> "头像上传失败，请重试"
                         }
                         return@launch
                     }
@@ -777,7 +777,7 @@ fun AccountLoginScreen(
         AlertDialog(
             onDismissRequest = { confirmExit = false },
             title = { Text("退出当前账号？") },
-            text = { Text("下次查看账号中的鱼获时需要重新登录。") },
+            text = { Text("下次查看账号中的鱼获时需要重新登录；本机游客记录会继续保留。") },
             dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("取消") } },
             confirmButton = {
                 TextButton(onClick = {
@@ -860,6 +860,13 @@ fun ChangePasswordScreen(
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    LifecycleResumeEffect(accessToken) {
+        onPauseOrDispose {
+            currentVisible = false
+            newVisible = false
+            confirmationVisible = false
+        }
+    }
     BackHandler(enabled = saving) {}
     AccountPrivacyPageScaffold(title = "修改密码", onBack = onBack, backEnabled = !saving) {
         LazyColumn(
@@ -896,6 +903,9 @@ fun ChangePasswordScreen(
                                 current = ""
                                 newPassword = ""
                                 confirmation = ""
+                                currentVisible = false
+                                newVisible = false
+                                confirmationVisible = false
                                 scope.launch { delay(1_700); message = null }
                             } catch (failure: Throwable) {
                                 if (failure is CancellationException) throw failure
@@ -969,28 +979,42 @@ fun DataPrivacyScreen(
     val scope = rememberCoroutineScope()
     var settings by remember(accessToken) { mutableStateOf<com.yujian.ai.auth.AiModelImprovementSettings?>(null) }
     var loading by remember(accessToken) { mutableStateOf(true) }
+    var saving by remember(accessToken) { mutableStateOf(false) }
+    var readStatusCode by remember(accessToken) { mutableStateOf<Int?>(null) }
     var error by remember(accessToken) { mutableStateOf<String?>(null) }
+    var saveError by remember(accessToken) { mutableStateOf<String?>(null) }
     var consentSheet by remember(accessToken) { mutableStateOf<Boolean?>(null) }
     var locationInfo by remember(accessToken) { mutableStateOf(false) }
     var reload by remember(accessToken) { mutableStateOf(0) }
     LaunchedEffect(accessToken, reload) {
         loading = true
         error = null
+        readStatusCode = null
         runCatching { authRepository.getPrivacySettings(accessToken) }
-            .onSuccess { settings = it }
+            .onSuccess {
+                settings = it
+                readStatusCode = null
+            }
             .onFailure {
                 if (it is CancellationException) throw it
-                if ((it as? ApiException)?.statusCode == 401) onAuthenticationExpired()
-                error = it.userMessage("隐私设置加载失败，请重试")
+                val status = (it as? ApiException)?.statusCode
+                readStatusCode = status
+                if (status == 401) onAuthenticationExpired()
+                error = when (status) {
+                    401 -> "登录状态已失效，请重新登录"
+                    404, 501 -> "当前服务暂未开放隐私授权设置"
+                    else -> it.userMessage("隐私设置加载失败，请重试")
+                }
             }
         loading = false
     }
+    val busy = loading || saving
     var locationLabel by remember(context) { mutableStateOf(locationPermissionLabel(context)) }
     LifecycleResumeEffect(context) {
         locationLabel = locationPermissionLabel(context)
         onPauseOrDispose {}
     }
-    AccountPrivacyPageScaffold(title = "数据与隐私", onBack = onBack, backEnabled = !loading) {
+    AccountPrivacyPageScaffold(title = "数据与隐私", onBack = onBack, backEnabled = !busy) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp, 4.dp, 18.dp, 32.dp),
@@ -1003,17 +1027,19 @@ fun DataPrivacyScreen(
                         "AI 模型改进",
                         subtitle = when {
                             loading && settings == null -> "读取中…"
-                            loading -> "正在保存…"
-                            settings == null -> "暂时无法读取授权状态"
+                            saving -> "正在保存…"
+                            settings == null && readStatusCode == 401 -> "登录状态已失效"
+                            settings == null && (readStatusCode == 404 || readStatusCode == 501) -> "当前服务暂不可用"
+                            settings == null -> "读取失败，请重试"
                             settings?.enabled == true -> "已开启"
                             else -> "已关闭"
                         },
-                        onClick = if (!loading && settings != null) ({ error = null; consentSheet = settings?.enabled != true }) else null,
+                        onClick = if (!busy && settings != null) ({ saveError = null; consentSheet = settings?.enabled != true }) else null,
                         trailing = {
                             Switch(
                                 checked = settings?.enabled == true,
-                                onCheckedChange = { if (!loading && settings != null) { error = null; consentSheet = it } },
-                                enabled = !loading && settings != null,
+                                onCheckedChange = { if (!busy && settings != null) { saveError = null; consentSheet = it } },
+                                enabled = !busy && settings != null,
                             )
                         },
                     )
@@ -1049,8 +1075,8 @@ fun DataPrivacyScreen(
             if (!error.isNullOrBlank() && consentSheet == null) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ErrorMessage(error!!)
-                    if (settings == null) {
-                        TextButton(onClick = { if (!loading) reload++ }, enabled = !loading) {
+                    if (settings == null && readStatusCode != 401 && readStatusCode != 404 && readStatusCode != 501) {
+                        TextButton(onClick = { if (!busy) reload++ }, enabled = !busy) {
                             Text(if (loading) "正在重试…" else "重试读取隐私设置", color = YuJianColors.ActionPrimary)
                         }
                     }
@@ -1060,7 +1086,7 @@ fun DataPrivacyScreen(
     }
     if (consentSheet != null) {
         val enabling = consentSheet == true
-        WaterSheet(busy = loading, onDismissRequest = { if (!loading) consentSheet = null }) {
+        WaterSheet(busy = saving, onDismissRequest = { if (!saving) { saveError = null; consentSheet = null } }) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(if (enabling) "帮助改善鱼种识别" else "关闭模型改进？", color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
@@ -1069,13 +1095,13 @@ fun DataPrivacyScreen(
                     color = MutedInk,
                     fontSize = 14.sp,
                 )
-                error?.let { ErrorMessage(it) }
+                saveError?.let { ErrorMessage(it) }
                 YuJianPrimaryButton(
-                    text = if (loading) "正在保存" else if (error != null) "重试保存" else if (enabling) "允许用于模型改进" else "关闭",
+                    text = if (saving) "正在保存" else if (saveError != null) "重试保存" else if (enabling) "允许用于模型改进" else "关闭",
                     onClick = {
-                        if (settings != null && !loading) {
-                            loading = true
-                            error = null
+                        if (settings != null && !saving) {
+                            saving = true
+                            saveError = null
                             scope.launch {
                                 try {
                                     val confirmed = authRepository.setAiModelImprovementConsent(accessToken, enabling, "settings")
@@ -1084,22 +1110,27 @@ fun DataPrivacyScreen(
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     if (!enabling) onManualWithdrawal()
                                     consentSheet = null
-                                    error = null
+                                    saveError = null
                                 } catch (failure: Throwable) {
                                     if (failure is CancellationException) throw failure
-                                    if ((failure as? ApiException)?.statusCode == 401) onAuthenticationExpired()
-                                    error = failure.userMessage("隐私设置保存失败，请重试")
+                                    val status = (failure as? ApiException)?.statusCode
+                                    if (status == 401) onAuthenticationExpired()
+                                    saveError = when (status) {
+                                        401 -> "登录状态已失效，请重新登录"
+                                        404, 501 -> "当前服务暂不支持修改此设置"
+                                        else -> failure.userMessage("隐私设置保存失败，请重试")
+                                    }
                                 } finally {
-                                    loading = false
+                                    saving = false
                                 }
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = settings != null && !loading,
-                    loading = loading,
+                    enabled = settings != null && !saving,
+                    loading = saving,
                 )
-                TextButton(onClick = { if (!loading) consentSheet = null }, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
+                TextButton(onClick = { if (!saving) { saveError = null; consentSheet = null } }, modifier = Modifier.fillMaxWidth(), enabled = !saving) {
                     Text(if (enabling) "暂不开启" else "保持开启", color = WaterTeal)
                 }
             }

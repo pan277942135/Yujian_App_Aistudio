@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import com.yujian.ai.ui.designsystem.components.WaterSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -584,7 +585,9 @@ private fun StoryEditor(
                 color = YuJianColors.DeepLakeBlue,
             )
             Row(
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Button, onClick = onShowVoiceHint)
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -658,7 +661,9 @@ private fun EditSheetActionButton(
         else -> Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xE6FFFFFF)))
     }
     Box(
-        modifier = modifier.height(42.dp)
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(42.dp)
             .clip(shape)
             .background(background, shape)
             .then(if (primary) Modifier else Modifier.border(1.dp, CancelBorder, shape))
