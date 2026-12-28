@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "fd2611affbc79135f68445dc97b3094b6ad70eab",
+  "control_plane_revision": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "MAIN_QA_R1_REPAIR",
   "status": "VALIDATING",
-  "source_sha": "8456b9f78258fabe228071e7a4e880903a415f6b",
-  "checkpoint_updated_at": "2026-12-28T03:55:18Z",
-  "next_action": "Verify admission, receive RC2 and diagnose R256. Preserve GUEST-OWNER and prior sweep stop. No release.",
+  "source_sha": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
+  "checkpoint_updated_at": "2026-12-28T06:39:10Z",
+  "next_action": "Owner authorized PHOTO durability fixes and targeted fault injection after ROUND01 stop. Recovery tests passed. Retain all 26 cases and prior attempts. Two rounds remain. No release.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,7 +24,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8456b9f78258fabe228071e7a4e880903a415f6b",
+    "exact_head": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
     "status": "VALIDATING",
     "stage": "MAIN_QA_R1_REPAIR"
   },
@@ -4077,6 +4077,14 @@
       ],
       "review": "Retain shutter press/curve, owner-scoped permission state, Unicode edit limits and P3 resources. Exact baseline CI unit, lint and assembly succeeded. No runtime credit.",
       "functional_plan": "d05886f3393c387d0593328243846f3864926df4e7e9b391f371019c4968b921"
+    },
+    "r1_joint_decision": {
+      "decision": "OWNER_R1_ROUND02_FINAL_20261228",
+      "task": "YJ_R1_FIX_VERIFICATION",
+      "stop_reason": "P0_GUEST_PHOTO_ZERO_BYTES",
+      "remaining": 2,
+      "ledger_sha256": "7846082ffae48cd6f0a2729518608d8f6924acc9156abc46e26943a17d94c1aa",
+      "report": "Yujian_Visual_QA@e03bb2894b44da8d00483c5705d16612557b2e77/MAIN_QA_R1/ROUND01"
     }
   },
   "round_01_compile_fix_02": {

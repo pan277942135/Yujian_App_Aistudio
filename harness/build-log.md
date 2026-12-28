@@ -1173,3 +1173,7 @@ Integrated the V10.1 branch under the normal build defaults. Application source 
 ## Main QA R1 recovery 2026-12-28
 
 Reviewed 8456b9f78258fabe228071e7a4e880903a415f6b after stale admission 52206294277. Android CI 52206294290 passed unit, lint and APK builds. R1 observations 52203673979 and 52204866149 require repair. R256 failed twice in 52213656103 and 52214070872. No candidate runtime or release approval.
+
+## Main QA R1 · 11b4ee25294c0eb5be418dbb7a445ac24baca716
+
+Owner authorized PHOTO durability fixes and targeted fault injection after ROUND01 stop. Recovery tests passed. Retain all 26 cases and prior attempts. Two rounds remain. No release.
