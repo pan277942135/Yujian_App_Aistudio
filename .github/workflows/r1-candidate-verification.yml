@@ -1,4 +1,4 @@
-name: R1 probe candidate
+name: R1 rc1 candidate
 on:
   push:
     branches: ['ci/yujian-r1-candidate-20261228']
@@ -46,14 +46,14 @@ jobs:
       - name: Test unpromoted product sources over the verified base
         run: |
           set -euo pipefail
-          git fetch --no-tags origin 7c14818129e8b58c9c1b49a1fa2a24dc02b75972
-          test "$(git rev-parse 7c14818129e8b58c9c1b49a1fa2a24dc02b75972^)" = "$STAGE"
-          git diff --name-status "$STAGE" 7c14818129e8b58c9c1b49a1fa2a24dc02b75972
-          git diff --quiet "$STAGE" 7c14818129e8b58c9c1b49a1fa2a24dc02b75972 -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
-          git merge --ff-only 7c14818129e8b58c9c1b49a1fa2a24dc02b75972
-          test "$(git rev-parse HEAD)" = "7c14818129e8b58c9c1b49a1fa2a24dc02b75972"
+          git fetch --no-tags origin ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          test "$(git rev-parse ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11^)" = "$STAGE"
+          git diff --name-status "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          git diff --quiet "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11 -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
+          git merge --ff-only ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          test "$(git rev-parse HEAD)" = "ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11"
           git diff --check "$STAGE" HEAD
-          echo "SOURCE_SHA=7c14818129e8b58c9c1b49a1fa2a24dc02b75972" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11" >> "$GITHUB_ENV"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -146,6 +146,151 @@ jobs:
           gradle "${opts[@]}" test
       - name: Android lint
         run: gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" --console=plain --max-workers=2 :app:lintDebug
+      - name: Count tests and capture failing cases
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, pathlib
+          tests=[ET.parse(p).getroot() for p in pathlib.Path('.').glob('*/build/test-results/*/TEST-*.xml')]
+          print("JVM totals",{k:sum(int(t.get(k,0)) for t in tests) for k in ['tests','failures','errors','skipped']})
+          for t in tests:
+              for f in t.findall('.//failure'):print('FAILED-JVM',t.get('name'),f.get('message','')[:420])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-rc1-reports
+          path: |
+            */build/test-results/*/*.xml
+            app/build/reports/lint-results-debug.*
+          retention-days: 7
+  packaging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BASE: '8456b9f78258fabe228071e7a4e880903a415f6b'
+      STAGE: '2f5202a1bca9095059999620c2ac80234a6c84ae'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate Main source and pending state update in an isolated local Main worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Orchestration ref $GITHUB_REF_NAME. Preflight only. No push or promotion."
+          test "$(git branch --show-current)" = main
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git fetch --no-tags origin "$STAGE"
+          test "$(git rev-parse "$STAGE^")" = "$BASE"
+          git diff --quiet "$BASE" "$STAGE" -- . ':(exclude)WORK_EXECUTION_STATE.json' ':(exclude)PROJECT_MASTER_STATE.yaml' ':(exclude)harness/build-log.md'
+          git merge --ff-only "$STAGE"
+          git log -2 --format='%H %s'
+          python3 -m pip install PyYAML
+          # CI orchestration and the checked out Main worktree are different refs.
+          # Run as a local preflight on the actual Main branch. The protected
+          # remote checks must run independently after a user-authorized push.
+          env -i PATH="$PATH" HOME="$HOME" python3 scripts/validate_control_plane_admission.py --base-main-sha "$BASE" --head-sha "$STAGE"
+          for t in main_promotion task_branch_admission; do
+            python3 -m unittest discover -s tests -p "test_control_plane_$t.py" -v
+          done
+          python3 -m unittest discover -s tests -p test_fish_flow_admission.py -v
+          python3 -m unittest discover -s tests -p test_work_execution_state_provenance.py -v
+          test -e /dev/kvm
+          ls -l /dev/kvm
+          df -h .
+      - name: Test unpromoted product sources over the verified base
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          test "$(git rev-parse ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11^)" = "$STAGE"
+          git diff --name-status "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          git diff --quiet "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11 -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
+          git merge --ff-only ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
+          test "$(git rev-parse HEAD)" = "ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11"
+          git diff --check "$STAGE" HEAD
+          echo "SOURCE_SHA=ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11" >> "$GITHUB_ENV"
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+          cache-read-only: true
+
+      - name: Resolve stable SDK AAPT2
+        shell: bash
+        run: |
+          YUJIAN_AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          test -x "$YUJIAN_AAPT2"
+          echo "YUJIAN_AAPT2=$YUJIAN_AAPT2" >> "$GITHUB_ENV"
+
+      - name: Provision CI-only debug signing keystore
+        run: |
+          set -euo pipefail
+          if [[ ! -s debug.keystore ]]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
+
+      - name: Set up Python image verification dependency
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Pillow for asset verification
+        run: python -m pip install --disable-pip-version-check Pillow==11.3.0
+
+      - name: Materialize pinned MagicTouch V2 model bundle
+        run: python3 scripts/materialize_magictouch_model_asset.py
+
+      - name: Verify Android runtime asset contracts
+        run: |
+          python3 scripts/verify_lake_glass_android_packaging.py
+          python3 scripts/verify_empty_home_runtime_v2.py
+          python3 scripts/verify_v32_production_slim.py
+          python3 scripts/verify_recognition_design_closure_v1_1.py
+          python3 scripts/verify_recognition_runtime_contract.py
+          python3 scripts/verify_magictouch_model_asset.py
+          python3 scripts/test_bootstrap_android_recognition_assets.py
+          python3 -m unittest discover -s scripts -p 'test_runtime_evidence_source_closure.py'
+
+      - name: Verify 26KF runtime trace matrix
+        run: python3 -m unittest discover -s scripts/android_runtime/tests -p 'test_26kf_runtime_trace_matrix_v2.py' -v
+
+      - name: Verify KF00 frozen visual comparator
+        run: python3 -m unittest discover -s scripts/android_runtime/tests -p 'test_compare_kf00_frozen_visual.py' -v
+
+      - name: Bootstrap verified recognition assets
+        run: python3 scripts/bootstrap_android_recognition_assets.py
+
+      - name: CLASSIFIER_REAL_TFLITE_TENSOR_BINDING_GATE
+        run: python3 scripts/verify_classifier_tensor_binding.py
+
+      - name: Verify capture and Processing raster decoding
+        run: python3 scripts/verify_capture_presentation_assets.py
+
+      - name: Verify Android module boundaries
+        run: python3 scripts/ci/verify_android_module_boundaries.py
+
+      - name: Verify V3.2 Fish Scan production ownership and handoff
+        run: python3 scripts/verify_v32_fish_scan.py
+
+      - name: Acceptance APK contract gate self-tests
+        run: python3 scripts/ci/tests/test_acceptance_apk_contract.py
+
       - name: Build default app and instrumentation APKs
         run: |
           set -euo pipefail
@@ -160,24 +305,6 @@ jobs:
           cd pair && sha256sum app-debug*.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: r1-probe-apk-pair
+          name: r1-rc1-apk-pair
           path: pair
-          retention-days: 7
-      - name: Count tests and capture failing cases
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET, pathlib
-          tests=[ET.parse(p).getroot() for p in pathlib.Path('.').glob('*/build/test-results/*/TEST-*.xml')]
-          print("JVM totals",{k:sum(int(t.get(k,0)) for t in tests) for k in ['tests','failures','errors','skipped']})
-          for t in tests:
-              for f in t.findall('.//failure'):print('FAILED-JVM',t.get('name'),f.get('message','')[:420])
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: r1-probe-reports
-          path: |
-            */build/test-results/*/*.xml
-            app/build/reports/lint-results-debug.*
           retention-days: 7
