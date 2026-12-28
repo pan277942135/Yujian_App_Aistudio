@@ -1289,9 +1289,9 @@ internal fun IdentifyScreen(
         val cameraRippleState = com.yujian.ai.ui.home.ShutterWaterWaveController.state.value
         val cameraRippleWaiting = com.yujian.ai.ui.home.ShutterWaterWaveController.waitingMode.value
         val lens = com.yujian.ai.ui.home.r3WaterOwner(allowCameraPress = true)
-    val showCameraRipple = !reduceMotion && !captureHandoffActive &&
-        com.yujian.ai.ui.home.R3ShutterPulse.legacyAllowed(lens,
-            com.yujian.ai.ui.home.ShutterWaterWaveController.elapsedMs.longValue, cameraRippleWaiting) &&
+        val showCameraRipple = !reduceMotion && !captureHandoffActive &&
+            com.yujian.ai.ui.home.R3ShutterPulse.legacyAllowed(lens,
+                com.yujian.ai.ui.home.ShutterWaterWaveController.elapsedMs.longValue, cameraRippleWaiting) &&
             shutterDiameterPx > 1f &&
             (cameraRippleState != com.yujian.ai.ui.home.ShutterWaterWaveState.IDLE ||
                 cameraRippleWaiting ||

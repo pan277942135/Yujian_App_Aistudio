@@ -113,7 +113,7 @@ internal fun FishScanRevealOverlay(
     val waitRenderer = if (waitElapsedMs != null &&
         (liveFrame != null || WaitGlow.restore(frame.sElapsedMs,reduceMotion)<1f)) rememberWaitGlow(original) else null
     val painter = remember { CatchSpray.Renderer() }
-    val optics = remember(drawReceiptKey, original) { TailLight() }
+    val optics = remember(drawReceiptKey, original, wave?.master) { TailLight() }
     val pieces = remember { ShutterCells() }
     val inkSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
     val finalSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
@@ -319,6 +319,9 @@ internal fun FishScanRevealOverlay(
             }
         } else if (frame.wave < 1f && wave != null) {
             wave.draw(this, sEl)
+            if (master?.water!=null && plan!=null) {
+                master.shadow(drawContext.canvas.nativeCanvas,plan,TailWater.ease(3080f,3420f,sEl))
+            }
         } else {
             // Post-K06 (>=3420ms): old scene dissolved to zero; fish realm fills background until K11 glass out.
             val realmAlpha = (1f - realmOut).coerceIn(0f, 1f)
@@ -326,6 +329,21 @@ internal fun FishScanRevealOverlay(
                 val alpha = RealmSpec.worldAlpha(hMs)
                 val canvas = drawContext.canvas.nativeCanvas
                 master.backdrop(canvas,master.world(w),w,h,alpha)
+                if (!reduceMotion && master.water?.scene?.id=="r262_lotus" && sEl<master.handoffMs) {
+                    val u=w/420f
+                    for (j in 0 until 12) {
+                        val p=((sEl-3420)*.001f*(.7f+.09f*(j%5))+.713f*j)%1f
+                        val x=(30+360*((.37f+j*.618f)%1f))*u
+                        val y=(190+580*((j*.437f)%1f))*h/935f
+                        for (i in 0..1) {
+                            val r=(2+29*p+3*i)*u
+                            val opacity=.32f*kotlin.math.sin(p*Math.PI.toFloat())*(1-p)*(1f-.52f*i)
+                            drawOval(Color(0xffd4fffe),Offset(x-r,y-r*.41f),
+                                androidx.compose.ui.geometry.Size(2*r,.82f*r),opacity,
+                                androidx.compose.ui.graphics.drawscope.Stroke(.55f*u))
+                        }
+                    }
+                }
                 master.revealShadow(canvas,plan,sEl,hMs)
             } else if (realmAlpha > 0.005f) {
                 if (plate != null) {
@@ -393,9 +411,9 @@ internal fun FishScanRevealOverlay(
             if (hMs < 315f) clipPath(stagePath) {
                 val native=drawContext.canvas.nativeCanvas
                 if (frame.wave<1f && wave!=null && master.derivedOnly) {
-                    wave.composite(native) { master.revealSubject(native,plan,sEl,hMs) }
-                } else master.revealSubject(native,plan,sEl,hMs)
-                if (com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
+                    wave.composite(native) { master.revealSubject(native,plan,sEl,hMs,if (reduceMotion) null else wave) }
+                } else master.revealSubject(native,plan,sEl,hMs,if (reduceMotion) null else wave)
+                if (master.water==null && com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
             }
         } else if (cutout != null && frame.sceneVisible && sEl > 2300f) {
@@ -604,7 +622,7 @@ internal fun FishScanRevealOverlay(
             if (inkAsset != null && inkAsset.text.isNotBlank()) {
                 val center = Offset(pose.centerX,pose.centerY)
                 if (!reduceMotion && !hidden.value && resolvedShutter != null) {
-                    optics.draw(this,master,plan,local,sEl,opticalCenter,shutterRadius,master?.spec?.owner?.attempt)
+                    optics.draw(this,master,plan,local,sEl,opticalCenter,shutterRadius,master?.spec?.owner?.attempt,stage.protection!=null || stage.photo.height>=h)
                     pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
                         opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)
                     FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)

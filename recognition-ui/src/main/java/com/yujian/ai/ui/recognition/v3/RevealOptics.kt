@@ -77,12 +77,33 @@ internal object RevealOptics {
         }
     }
 
-    fun tip(start: Offset, end: Offset, p: Float, k: Float): Offset {
+    fun bend(start: Offset, end: Offset, k: Float, full: Boolean, avoid: Offset?): Float {
         val d = end - start
         val x = start.x/k
-        val bend = when { x > 530 -> -57; x > 392 -> 79; x < 168 -> 58; else -> -104 } *
+        var bend = when { full && x<350 -> 134; x > 530 -> -57; x > 392 -> 79; x < 168 -> 58; else -> -104 } *
             k * min(1f, d.getDistance()/(355*k))
-        val u = p*p*(1.18f-.18f*p)
+        if (avoid!=null) {
+            // Compare distance to the heading segment, with a bias for the original bend.
+            fun clearance(b:Float):Float {
+                var clearance=Float.MAX_VALUE
+                val axis=avoid-start
+                for (i in 1..16) {
+                    val f=i/16f
+                    val r=Offset(d.x*f+b*sin(PI.toFloat()*f),d.y*f*(.74f+.26f*f))
+                    val dot=(r.x*axis.x+r.y*axis.y)/axis.getDistanceSquared().coerceAtLeast(1f)
+                    clearance=min(clearance,(r-axis*dot.coerceIn(.22f,1f)).getDistanceSquared())
+                }
+                return clearance
+            }
+            if (clearance(-bend)>clearance(bend)*1.1f) bend = -bend
+        }
+        return bend
+    }
+    fun tip(start: Offset, end: Offset, p: Float, k: Float, full: Boolean=false): Offset =
+        point(start,end,TailWater.travel(p),bend(start,end,k,full,null))
+
+    fun point(start: Offset, end: Offset, u: Float, bend: Float): Offset {
+        val d=end-start
         return start + Offset(d.x*u + bend*sin(PI.toFloat()*u), d.y*u*(.74f+.26f*u))
     }
     fun opacity(t: Float) = FishLeapR1.smooth(3375f,3477f,t)*(1-FishLeapR1.smooth(3990f,4090f,t))
@@ -194,10 +215,15 @@ internal class TailLight {
     }
 
     fun draw(scope: DrawScope, master: RealmMaster?, plan: RealmPlan?, t: Float, elapsed: Float,
-             center: Offset, radius: Float, key: String?) = with(scope) {
+             center: Offset, radius: Float, key: String?, full: Boolean=false) = with(scope) {
         if (rejected || t <= 3375f || t >= 4090f) return@with
-        val origin = locked ?: if (master != null && plan != null && t <= 3500f)
-            project(master, plan, elapsed - max(0f, t-3448f)) else null
+        val modern = master?.water != null
+        val origin = locked ?: when {
+            master==null || plan==null -> null
+            modern -> master.anchor(plan, elapsed)
+            t<=3500f -> project(master,plan,elapsed-max(0f,t-3448f))
+            else -> null
+        }
         if (origin == null || origin.x !in 0f..size.width || origin.y !in 0f..size.height) {
             rejected = true
             key?.let { V131.note(it, "lead" to "NO_TRUSTED_VISIBLE_TAIL") }
@@ -209,8 +235,41 @@ internal class TailLight {
         }
         val goal = center - Offset(0f,.978f*radius)
         val k = size.width/694
-        val p = ((t-3448)/565).coerceIn(0f,1f)
+        val p = TailWater.progress(t)
         val gain = RevealOptics.opacity(t)
+        if (modern) {
+            val bend=RevealOptics.bend(origin,goal,k,full,master?.headAtLock)
+            val u=TailWater.travel(p)
+            val head=RevealOptics.point(origin,goal,u,bend)
+            for (j in 17 downTo 0) {
+                val end=u-j*.019f
+                if (end<=0) continue
+                val a=RevealOptics.point(origin,goal,max(0f,end-.0192f),bend)
+                val b=RevealOptics.point(origin,goal,end,bend)
+                val strength=1-j/18f
+                drawLine(Color(0xff146770),a,b,8*k,alpha=gain*.6f*strength)
+                drawLine(Color(0xff36e7dc),a,b,(1+14*strength)*k,alpha=gain*.21f*strength,blendMode=BlendMode.Screen)
+                drawLine(Color(0xffffeb9f),a,b,(.5f+3*strength)*k,alpha=gain*.91f*strength*strength,blendMode=BlendMode.Screen)
+            }
+            for (j in 1..10) {
+                val f=u-j*.024f
+                if (f<0f) break
+                val pt=RevealOptics.point(origin,goal,f,bend)+Offset(cos(j*1.9f)*j*2.6f,j*.45f)*k
+                drawCircle(Color(0xfffff2a6),k*(2.8f-j*.16f),pt,gain*.88f,blendMode=BlendMode.Screen)
+            }
+            val tailGain=gain*(1-TailWater.ease(3475f,3635f,t))
+            val charge=gain*TailWater.ease(.86f,.99f,p)
+            for (i in 10 downTo 1) {
+                val r=k*i*.1f
+                val alpha=gain*(11-i)*.009f
+                drawCircle(Color(0xff5cf2d7),49*r,head,alpha,blendMode=BlendMode.Screen)
+                drawCircle(Color(0xffffd56d),25*r,head,alpha*1.6f,blendMode=BlendMode.Screen)
+                if (tailGain>0) drawCircle(Color(0xffffd268),66*r,origin,tailGain*(11-i)*.01f,blendMode=BlendMode.Screen)
+                if (charge>0) drawCircle(Color(0xffffe395),91*r,goal,charge*(11-i)*.012f,blendMode=BlendMode.Screen)
+            }
+            drawCircle(Color(0xffffffe8),5.8f*k,head,gain)
+            return@with
+        }
         var a = RevealOptics.tip(origin,goal,max(0f,p-.45f),k)
         for (i in 1..18) {
             val b = RevealOptics.tip(origin,goal,max(0f,p-.45f+i*.025f),k)

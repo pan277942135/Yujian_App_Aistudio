@@ -38,7 +38,34 @@ internal object RealmPairs {
             0.5f, 0.19f, "upper_left", "dark"),
 
     )
-    fun back(scene: FishRealmScene) = scenes.singleOrNull { it.first == scene }?.second
+    data class Water(val scene: FishRealmScene, val warm: Int, val cool: Int)
+    private fun water(id: String, name: String, file: String, hash: String, warm: Int, cool: Int) =
+        Water(FishRealmScene(id, 2, name, file, hash, 370, 836, 1, .5f, .5f,
+            "upper_right", if (id == "r262_moon") "dark" else "light"), warm, cool)
+
+    val water = listOf(
+        water("r262_valley", "溪谷天光", "r24/valley.png",
+            "9900a7a18173dfb264e9d1a83e820a3cf7317a4575063dbf8752703ef62f767c", 0xfffff1bd.toInt(), 0xff064d49.toInt()),
+        water("r262_alpine", "雪峰蓝湖", "r24/alpine.png",
+            "31077aee443050b863045026f351b9035d7832147f05a30c5d975ca19d4ef59d", 0xffc5eeff.toInt(), 0xff093f66.toInt()),
+        water("r262_reeds", "芦湾落金", "r24/reeds.png",
+            "c4fa3e7d869c9f936d57f1fb6bce51ef914777966793bac1770c2d629bfc74db", 0xffffcd7b.toInt(), 0xff614224.toInt()),
+        water("r262_lotus", "荷塘听雨", "r24/lotus.png",
+            "58e5c236338f2cd6ead23e4b04d6ad700de3c48c1909a95882e28a7e1992c1a7", 0xffdaf2cd.toInt(), 0xff18433d.toInt()),
+        water("r262_moon", "月照石潭", "r24/moon.png",
+            "37d8ea59f45767d6e9ea789b5cc2f66b91ddf23fb56c85c29849f9cf6b49e86d", 0xffcbdbff.toInt(), 0xff102b57.toInt()),
+    )
+    val current = water.map { it.scene }
+    val readable = scenes + current.map { it to it.copy(id = it.id + "_b", anchorY = .19f) }
+    fun duration(explicit: Int?, paired: Boolean, ordinary: Boolean): Int {
+        if (!paired) return 6200
+        return when (explicit) {
+            6200, 7000, 7800, 8600 -> explicit
+            else -> if (ordinary) 7800 else 6200
+        }
+    }
+
+    fun back(scene: FishRealmScene) = readable.singleOrNull { it.first == scene }?.second
 
     fun crop(scene: FishRealmScene, width: Int, height: Int, w: Float, h: Float): FishRealmCropRect {
         val scale = maxOf(w / width, h / height)

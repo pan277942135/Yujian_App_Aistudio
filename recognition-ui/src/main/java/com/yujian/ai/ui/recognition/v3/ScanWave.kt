@@ -27,7 +27,8 @@ class ScanWave internal constructor(
     val w = edges.width
     val h = edges.height
     private val n = w * h
-    private val unit = stage.unit
+    private val modern = master?.water!=null
+    private val unit = if (modern) viewportW/420f else stage.unit
     private val dx = viewportW / unit / w
     private val dy = viewportH / unit / h
     private val ox = pivot.x / unit
@@ -59,6 +60,9 @@ class ScanWave internal constructor(
     private val ny = FloatArray(n)
     private val light = FloatArray(n)
     private val diagonal = hypot(w * dx, h * dy)
+    private val moon = master?.spec?.scene=="r262_moon"
+    private val inside = edges.inside
+    private val stars: TailStars?
     private val distance = FloatArray(n) { edges.distanceNorm[it] * diagonal }
     private val flecks = ArrayList<WaveFleck>()
     val fleckCount get() = flecks.size
@@ -72,10 +76,39 @@ class ScanWave internal constructor(
         if (master != null) {
             val p = master.world(w.toFloat())
             master.backdrop(canvas,p,w.toFloat(),h.toFloat())
-            master.shadow(canvas,p)
+            if (!modern) master.shadow(canvas,p)
         } else canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
             (crop.left + crop.width).roundToInt(), (crop.top + crop.height).roundToInt()), RectF(0f,0f,w.toFloat(),h.toFloat()), paint)
         surface.getPixels(next, 0, w, 0, 0, w, h)
+        if (modern) {
+            // EDT stores distance divided by grid diagonal. Restore grid distance and
+            // convert its local gradient to the physical pitch on non-square samples.
+            val diag=hypot(w.toFloat(),h.toFloat())
+            for (i in distance.indices) {
+                if (inside[i]) continue
+                val normal=TailWater.normal(edges.distanceNorm,i,w,dx,dy)
+                nx[i]=normal.x
+                ny[i]=normal.y
+                val pitch=hypot(normal.x*dx,normal.y*dy)
+                val d=edges.distanceNorm[i]*diag*if(pitch>0f) pitch else diagonal/diag
+                distance[i]=d
+                field[i]=d
+                extent=max(extent,d)
+                val x=i%w*dx
+                val y=i/w*dy
+                val v=y*(4.25f-1.34f*(i/w)/h)
+                coverage[i]=.065f*x+.017f*v
+                light[i]=.027f*x-.053f*v
+            }
+            extent=min(1020f,extent)
+            stars=try { TailStars(w,h,dx,dy,distance,nx,ny,unit) } catch (_:OutOfMemoryError) { null }
+        } else {
+            stars=null
+            prepareLegacy()
+        }
+    }
+
+    private fun prepareLegacy() {
         val rng = Random(172923)
         val noise = FloatArray(n) { 2 * rng.nextFloat() - 1 }
         for (i in field.indices) {
@@ -111,10 +144,11 @@ class ScanWave internal constructor(
 
     fun draw(scope: DrawScope, s: Float) = with(scope) {
         val p = ((s - 2300) / 1120f).coerceIn(0f, 1f)
-        val front = (extent + 142) * FishContourDistanceField.waveCurveQ(p)
+        val front = if (modern) (extent+59)*TailWater.front(s) else
+            (extent + 142) * FishContourDistanceField.waveCurveQ(p)
         val gain = FishScanWaveProfile.r4Gain(p)
         val width = 4 + min(9f, front * .017f)
-        for (i in out.indices) {
+        if (modern) contour(front,p) else for (i in out.indices) {
             val diff = front - field[i]
             if (diff < -40) { retired?.set(i,0); out[i] = old[i]; continue }
             if (diff > 150) { retired?.set(i,-1); out[i] = next[i]; continue }
@@ -139,6 +173,7 @@ class ScanWave internal constructor(
         if(retired!=null) alphaMap?.setPixels(retired,0,w,0,0,w,h)
         surface.setPixels(out,0,w,0,0,w,h)
         drawImage(image, dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(),size.height.roundToInt()))
+        if (modern) return@with
         scale(unit, unit, Offset.Zero) {
             for (j in 0..2) {
                 val a = ((s-2340-66*j)/(570f-2*j)).coerceIn(0f,1f)
@@ -163,5 +198,66 @@ class ScanWave internal constructor(
             }
         }
     }
+    internal fun glints(canvas: Canvas, plan: RealmPlan, s: Float) {
+        val body=master ?: return
+        if (body.approved && s in 2300f..5110f)
+            stars?.draw(canvas,body,plan,s,(extent+59)*TailWater.front(s),moon)
+    }
+
+    private fun peak(x:Float):Float = 1/sq(1+x*x)
+    private fun ripple(x:Float) = sine[(x*651.8986f).toInt() and 4095]
+
+    // CPU S variant. Keep the expensive facet calculation confined to moving water.
+    private fun contour(front:Float,t:Float) {
+        val env=ease(0f,.11f,t)*(1-ease(.81f,1f,t))
+        val width=2.25f+min(6f,front*.026f)
+        val flutter=ease(0f,90f,front)
+        val onset=ease(0f,.16f,t)
+        for (y in 0 until h) {
+            val near=y.toFloat()/h
+            val py=y*dy
+            val v=py*(4.25f-1.34f*near)
+            val laneX=322-115*near-14*ripple(py*.024f+t*1.7f)
+            for (i in y*w until y*w+w) {
+                var q=front-field[i]
+                if (inside[i] || q < -38) { retired?.set(i,0); out[i]=old[i]; continue }
+                if (q>210) { retired?.set(i,-1); out[i]=next[i]; continue }
+                val gain=env*ease(.3f,4f,distance[i])
+                val x=i%w*dx
+                val a=ripple(coverage[i]+3*t)
+                val b=ripple(light[i]-5*t)
+                val u=x+5*a+2*b
+                val f=ripple(.148f*u+.23f*v+8*t)
+                val g=ripple(-.227f*u+.31f*v-10*t)
+                val z=ripple(.32f*u-.423f*v+12*t)
+                q+=(a+1.3f*b+.6f*f)*flutter*2.3f+gain*z*.86f
+                val area=ease(-12f,12f,q)*(1-ease(45f,205f,q))
+                val mix=ease(-width,4.6f*width,q+area*g*1.8f)*onset
+                retired?.set(i,(255*mix).roundToInt() shl 24)
+                val j=q/width
+                val p0=peak(j)
+                val p1=peak(j-3.55f)
+                val p2=peak(j-7)
+                val wave=p0-.52f*peak(j-1.5f)+.56f*p1-.25f*peak(j-5)+.18f*p2
+                val bend=23*(j*p0-.65f*(j-3.55f)*p1+.26f*(j-7)*p2)
+                val sx=i%w+((nx[i]*bend+area*(b+f)*.77f)*gain/dx).roundToInt()
+                val sy=y+((ny[i]*bend+area*(a+z)*.77f)*gain/dy).roundToInt()
+                val k=if(sx in 0 until w && sy in 0 until h && distance[sy*w+sx]>=3) sy*w+sx else i
+                val lane=peak((x-laneX+a*9)/(47+near*58))
+                val spec=sq(.49f*a-.33f*b+.32f*f+.22f*z-(.69f-x/420)*.87f)+
+                    sq(.48f*b+.45f*f+.36f*g-.23f*z+.19f-.15f*wave)
+                val facets=2.55f/sq(1+26.01f*spec)+.46f/sq(1+5.29f*spec)
+                val sun=facets*(.028f+lane*(.42f+1.14f*ease(-1.4f,1f,z*.79f+b*.52f+f*.24f)))
+                val l=gain*(.76f*wave+1.15f*sun*area)*if(moon) .42f else 1f
+                out[i]=-0x1000000 or channel(old[k],next[k],16,mix,l) or
+                    channel(old[k],next[k],8,mix,l*.974f) or channel(old[k],next[k],0,mix,l*.867f)
+            }
+        }
+    }
+
+    private companion object {
+        val sine=FloatArray(4096) { sin(it*2*PI/4096).toFloat() }
+    }
+
     private val arcs = listOf(Triple(4f,Color(0x40003D58),3.6f),Triple(1f,Color(0xB8E2FFFE),2.4f),Triple(-3f,Color(0x76D7FFFF),1.4f))
 }

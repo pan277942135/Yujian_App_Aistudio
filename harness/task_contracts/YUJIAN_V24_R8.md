@@ -35,3 +35,8 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 
 用户为[本次冻结合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/3bab61188e100b15d38ffa0e43da8b2ccbad04f6/RF-01/Yujian_Result_Feedback_Contract.md)授权 BASIC_PUSH。基线 6b3fa8f。范围为四个结果状态、选种交接、11 组反馈与确认的可达入口，以及 V101MatrixTest 的挂起调用编译修复。保持识别判定、V13.1、账号与存储协议及未开放能力边界。对不确定保存回执只读复核原 ID。
 完成主仓准入、差异、模块边界、资源、实际调用方和 AndroidTest 源码编译、相关 JVM 检查与仓外交接表结构核对。通过后正常推送 main，确认 Android CI 触发即结束。Q01–Q08、设备、视觉、完整场景实测和 APK 留给独立 QA。长期门禁及历史预算不变。
+
+## YJ_TL24_R1 · 2026-12-28 · BASIC_PUSH
+
+用户本轮单独授权 [鱼尾聚光与五套新鱼境 R2.4](https://github.com/pan277942135/Yujian_Visual_QA/blob/9704a21acd838442629d4324ce26da42488a39b1/YJ_TL24_R1/Yujian_TL24_R1_Contract.md) 使用 BASIC_PUSH。基线 19e1f8a，限 T1–T8。普通 Debug 的 V13.1 成功路径对新版水面使用已有 S→O 7800 ms 档，H 在 7280 ms，保留 520 ms 接管。保留原时长回退、旧档及发布策略，不改变识别超时、身份和回执条件。
+本单执行准入、源码与资产、模块、Gradle 软件检查和 537 个计算采样点核对。推送后核实精确 Main SHA 对应的 Android CI 已触发即止。45 项中的设备、性能和视觉证据留待独立 QA 与真机，不改长期门禁、轮次与历史记录。

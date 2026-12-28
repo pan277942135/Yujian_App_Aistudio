@@ -9,6 +9,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
+    "fish_realm/r24/valley.png": "9900a7a18173dfb264e9d1a83e820a3cf7317a4575063dbf8752703ef62f767c",
+    "fish_realm/r24/alpine.png": "31077aee443050b863045026f351b9035d7832147f05a30c5d975ca19d4ef59d",
+    "fish_realm/r24/reeds.png": "c4fa3e7d869c9f936d57f1fb6bce51ef914777966793bac1770c2d629bfc74db",
+    "fish_realm/r24/lotus.png": "58e5c236338f2cd6ead23e4b04d6ad700de3c48c1909a95882e28a7e1992c1a7",
+    "fish_realm/r24/moon.png": "37d8ea59f45767d6e9ea789b5cc2f66b91ddf23fb56c85c29849f9cf6b49e86d",
     "fish_realm/fish_realm.json": "0c92833e29cba4dd659130cb36177fa11a98d5300fc0146cbc3c61f8cd670e56",
     "fish_realm/assets/deep_v1.webp": "4bf193a7d7223c3a6e8cacec337f845bb7588664832b3127dc3677c92bcd4c2d",
     "fish_realm/assets/shallows_v1.webp": "b101869495d4e939399c7841e27b82dbd4caa54d1a804257a881d708544ba348",

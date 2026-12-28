@@ -351,8 +351,8 @@ fun FishMemoryCaptureScreen(
                             cameraReady = cameraReady,
                         )
                     }
-            } else {
-                if (isRecording) Text("%02d:%02d".format(recordedSeconds / 60, recordedSeconds % 60), color = Color.White)
+                    } else {
+                        if (isRecording) Text("%02d:%02d".format(recordedSeconds / 60, recordedSeconds % 60), color = Color.White)
 
                         Box(
                             Modifier.size(76.dp).clip(CircleShape)
@@ -373,7 +373,7 @@ fun FishMemoryCaptureScreen(
                                             ) { event ->
                                                 when (event) {
                                                     is VideoRecordEvent.Start -> { isRecording = true; recordedSeconds = 0L }
-                                    is VideoRecordEvent.Status -> recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
+                                                    is VideoRecordEvent.Status -> recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
                                                     is VideoRecordEvent.Finalize -> {
                                                         isRecording = false
                                                         recording = null

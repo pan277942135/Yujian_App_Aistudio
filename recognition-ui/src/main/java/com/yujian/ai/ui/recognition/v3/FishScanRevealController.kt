@@ -415,14 +415,14 @@ class FishScanRevealController(
     }
 }
 
-/** Diagnostic deadlines aligned with the frozen R4 6200ms S→O timeline. */
-fun FishScanRevealController.oDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else t0AtMs + 8920L
+/** Diagnostic deadlines include the locked hold only after R. Inference deadlines remain unchanged. */
+fun FishScanRevealController.oDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else sDeadlineAtMs() + timeline.sToOrderBudgetMs
 
 fun FishScanRevealController.sDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else t0AtMs + 2720L
 
 fun FishScanRevealController.rDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else t0AtMs + 6580L
 
-fun FishScanRevealController.hDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else t0AtMs + 8400L
+fun FishScanRevealController.hDeadlineAtMs(): Long = if (t0AtMs < 0L) -1L else oDeadlineAtMs() - timeline.resultTransitionMs
 
 @Suppress("unused")
 private fun clamp(v: Float, lo: Float, hi: Float): Float = min(max(v, lo), hi)

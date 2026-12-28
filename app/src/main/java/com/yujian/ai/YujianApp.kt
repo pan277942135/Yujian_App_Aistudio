@@ -3848,15 +3848,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 )
             }
             if (currentRoute == "home" && !catchesState.loading && catchesState.error != null && !correctionPromptVisible) {
-        RfBar(rfTitle(75),rfAction(75),{ catchReload++ },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
-    } else if (!correctionPromptVisible && session != null && session?.userId == receiptOwner &&
+                RfBar(rfTitle(75),rfAction(75),{ catchReload++ },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
+            } else if (!correctionPromptVisible && session != null && session?.userId == receiptOwner &&
                 currentRoute !in setOf("register", "auth/login", "login")) {
                 val message = receipt
                 val sync = if (migrationToken?.ownerScope == receiptOwner) {
-                val remaining = remember(migrationToken) { guestCatchRepository.listCatchesDirect().size }
-                if (remaining > 0) activityContext.rfTitle(71,remaining) else "正在核对同步结果"
-            } else syncLabel
-            val retrySync = sync != null && migrationToken == null && sync != activityContext.rfTitle(72)
+                    val remaining = remember(migrationToken) { guestCatchRepository.listCatchesDirect().size }
+                    if (remaining > 0) activityContext.rfTitle(71,remaining) else "正在核对同步结果"
+                } else syncLabel
+                val retrySync = sync != null && migrationToken == null && sync != activityContext.rfTitle(72)
                 LaunchedEffect(message?.eventId, sync) {
                     if (message != null) {
                         kotlinx.coroutines.delay(message.durationMs)
@@ -3867,10 +3867,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     }
                 }
                 if (retrySync && currentRoute == "home") {
-                RfBar(sync,rfAction(if (sync == rfTitle(74)) 74 else 73),{
-                    session?.takeIf { it.userId == receiptOwner }?.let { adoptGuestArchive(it) }
-                },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
-            } else if (!retrySync) (sync ?: message?.message)?.let {
+                    RfBar(sync,rfAction(if (sync == rfTitle(74)) 74 else 73),{
+                        session?.takeIf { it.userId == receiptOwner }?.let { adoptGuestArchive(it) }
+                    },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
+                } else if (!retrySync) (sync ?: message?.message)?.let {
                     androidx.compose.material3.Text(it, color = Color.White,
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                             .padding(bottom = 96.dp).background(Color(0xEE174D58), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))

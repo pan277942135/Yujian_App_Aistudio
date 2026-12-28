@@ -284,9 +284,15 @@ fun FishScanRevealScene(
             val locked = sceneLocked
             if (prepared != null && locked != null && wave != null) {
                 val resized = locked.forViewport(view)
-                val replacement = withContext(Dispatchers.Default) { makeWave(rebuilt,prepared,resized,wave?.master?.spec?.maskSha.orEmpty()) }
+                val previous = wave?.master
+                val replacement = withContext(Dispatchers.Default) {
+                    makeWave(rebuilt,prepared,resized,previous?.spec?.maskSha.orEmpty())?.also {
+                        if (previous!=null) it.master?.reprojectFrom(previous)
+                    }
+                }
                 ensureActive()
-                if (replacement == null) return@LaunchedEffect
+                if (replacement == null || currentView!=view || wave?.master!==previous) return@LaunchedEffect
+                if (previous?.water!=null) replacement.master?.lockPresentation(resized.duration)
                 val limit = rebuilt.stage.bounce(prepared.fishBounds,prepared.centroid)
                 controller.setSafeScalePeak(limit.peak)
                 timeline.projection(rebuilt.stage,limit)
@@ -308,7 +314,7 @@ fun FishScanRevealScene(
         val sceneJob = launch {
             val locked = withContext(Dispatchers.IO) {
                 FishRealmRuntime.lockForAttempt(appContext, attemptKey, SystemClock.uptimeMillis(),
-                    latestViewport.first.toInt(),latestViewport.second.toInt())
+                    latestViewport.first.toInt(),latestViewport.second.toInt(),reduceMotion)
             }
             if (locked != null) {
                 sceneLocked = locked

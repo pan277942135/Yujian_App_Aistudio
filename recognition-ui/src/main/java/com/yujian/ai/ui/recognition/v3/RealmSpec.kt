@@ -58,7 +58,7 @@ data class RealmSpec(
 
     fun card(w:Float,h:Float,radius:Float=0f): RealmPlan {
         if (cardHash.isNotEmpty() && w > 0f && h > 0f) {
-            val plate = com.yujian.ai.ui.recognition.realm.RealmPairs.scenes.firstOrNull {
+            val plate = com.yujian.ai.ui.recognition.realm.RealmPairs.readable.firstOrNull {
                 it.first.id == scene && it.first.version == revision && it.second.sha256 == cardHash
             }?.second
             if (plate != null) {
@@ -68,7 +68,7 @@ data class RealmSpec(
                     "r262_moon" -> .295f
                     else -> .30f
                 }
-                val extent = max(w,h)
+                val extent = max(w * plate.height / plate.width, h)
                 val water = (h - extent) * plate.anchorY + extent * surface
                 // Keep the entire source crop including the optional outside rim below the toolbar.
                 val top = maxOf(min(.26f*h,.235f*w),min(.38f*h,.345f*w),water+.022f*w).coerceAtMost(.62f*h)
