@@ -30,6 +30,13 @@ execution_policy:
       rule: THREE_ROUND_STOP
       max_rounds: 3
       frozen_plan_sha256: b7e81a3b07c15ce1d83267d57d21795a494e855fa250b2010100c0b8fdb5afef
+    # Owner reviewed PHOTO and approved only the original R1 scope and remaining rounds.
+    approved_recovery:
+      decision: OWNER_R1_ROUND02_FINAL_20261228
+      task: YJ_R1_FIX_VERIFICATION
+      stop_reason: P0_GUEST_PHOTO_ZERO_BYTES
+      remaining: 2
+      ledger_sha256: 7846082ffae48cd6f0a2729518608d8f6924acc9156abc46e26943a17d94c1aa
     max_stagnant_comparisons: 2
     emulator_required: true
     full_retest_after_batch: true

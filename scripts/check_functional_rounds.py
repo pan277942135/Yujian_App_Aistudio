@@ -65,6 +65,20 @@ def evaluate(data, policy):
     key = digest(plan) if scoped else digest(dict(plan, max_rounds=limit))
     report = dict(task=plan["task"], plan_sha256=key, max_rounds=limit, history=[],
                   decision="RUN_FULL", human_required=False, remaining=limit)
+    recovery = data.get("recovery")
+    if recovery is not None:
+        approved = policy.get("approved_recovery")
+        require(isinstance(approved, dict) and recovery == approved and rounds
+                and plan["task"] == approved["task"] and limit == approved["remaining"] + 1,
+                "unregistered recovery or changed budget")
+        # Reconstruct the immutable first ledger, including every original issue.
+        first_ids = {issue for result in rounds[0]["results"].values()
+                     for issue in result.get("issues", [])}
+        original = dict(plan=plan, issues={i: v for i, v in data["issues"].items() if i in first_ids},
+                        rounds=rounds[:1])
+        encoded = (json.dumps(original, ensure_ascii=False, indent=2) + "\n").encode()
+        require(hashlib.sha256(encoded).hexdigest() == approved["ledger_sha256"],
+                "recovery history changed")
     # Keep each issue open against each affected case until the case runs again.
     pending = {cid: set() for cid in cases}
     attempts, seen, previous, fingerprints = {}, set(), set(), {}
@@ -152,6 +166,12 @@ def evaluate(data, policy):
             persistent=sorted(current & previous), stagnant_comparisons=stalled))
         report.update(decision=decision, reasons=reasons, human_required=bool(reasons),
                       remaining=limit-index)
+        if recovery is not None and index == 1:
+            require(decision == "JOINT_DIAGNOSIS" and reasons == [recovery["stop_reason"]]
+                    and report["remaining"] == recovery["remaining"], "other stop remains")
+            report["history"][-1].update(stop_reasons=reasons, decision=decision)
+            report.update(decision="BATCH_FIX_RETEST_ALL", reasons=[], human_required=False,
+                          recovery=recovery)
         seen.update(current)
         previous = current
     return report
