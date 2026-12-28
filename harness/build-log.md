@@ -1189,3 +1189,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-28 · YJ_P123_DELTA_R1 · BASIC_PUSH
 
 源码 `81dbd389f55c8e9cd491951204c84ae5781a929b`。20 项增量覆盖认证、结果、地点、详情、记忆和揭晓。保留 V13.1 鱼体和调度，复用既有字体。五模块 Debug Kotlin 编译通过，四模块 Debug JVM 测试 1198 项通过，失败、错误、跳过均为 0。模块边界和资源等 10 项检查通过。修正时钟边界和落墨双调用点后同树重验。原编号、调用链、命令和专项依赖见 WORK_EXECUTION_STATE.json 的 YJ_P123_DELTA_R1。375 条为原始索引，设备、视觉及 V13.1 的 47 项仍待独立 QA。X1–X6 仅隔离与软件核对，未执行真实迁移、注册或删除。APK 未核验。
+
+## 2026-12-28 · RF-01 · BASIC_PUSH
+
+源码 `f324f2f9553b18d300516b8fdee5c991b92a8f16`。接通中低置信选种、未发现鱼及照片不清晰四页，保留高置信和 V13.1。11 组 162 项中改动 119、接通 26、专页独占 4、保留 4、隐藏 4、未启用 5。修正 V101MatrixTest 挂起调用。五模块 Debug Kotlin 和两个 AndroidTest 源集编译通过，四模块 Debug JVM 测试 1367 项通过，失败、错误、跳过均为 0。模块边界及资源等 10 项检查通过。仓外交接表仅验证结构，命令和摘要见 WORK_EXECUTION_STATE.json 的 RF-01。未运行设备测试，APK、视觉、实际服务和 Q01–Q08 待独立 QA。
