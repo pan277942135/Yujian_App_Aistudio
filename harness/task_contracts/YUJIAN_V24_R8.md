@@ -50,3 +50,8 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 
 按用户授权在 AG_R1 交付基线 9653f1b 接续[放鱼入境 R2 合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/97c5ef1d82d0738564e511291c4958185441b0d5/POND_R2/Contract.md)。保留 K01–K04，限定 P01–P12 的两页共用显示、交互和山溪资源增量。保留模型、数据、账户、原照片和服务边界。
 执行当前准入、模块、资源、差异、Kotlin 编译、相关 JVM 测试、原型数值对照与 T01–T14 软件核查。普通推送后确认精确 SHA 对应的 Android CI 已触发即止。Q01–Q06、APK、设备视觉和性能留待独立 QA。长期门禁和历史预算不变。
+
+## HG22 · 2026-12-28 · BASIC_PUSH
+
+本轮用户授权按[鱼鳞流金 R2.2 合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/f17d29691260d080946ab772ff2abe9648d18122/HG22/Contract.md)接续 ac91117e，仅改普通有记录首页 G1–G8。保留 K1–K4，原始媒体、存储、模型及快门所有权不变。
+执行本单准入、模块与资源、差异、受影响 Kotlin 编译、相关 JVM 回归、771 时刻曲线校验和 T01–T18 软件验证。通过后正常推送 main，确认对应 APK CI 触发即止。D01–D08、设备证据及 APK 验证交独立 QA。本授权限本单，长期策略、历史台账及旧专项验收状态不变。

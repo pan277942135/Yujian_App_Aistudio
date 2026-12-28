@@ -360,4 +360,26 @@ class FishFilmV22Test {
         assertTrue("Horizontal pool should sweep primarily in X", abs(h.first - 500f) > abs(h.second - 400f))
         assertTrue("Vertical pool should sweep primarily in Y", abs(v.second - 400f) > abs(v.first - 500f))
     }
+
+    @Test fun homeGoldBindsBothEligibleDecisionsToExactDecodedMediaOrSameFlight() {
+        val sha="a".repeat(64)
+        val page=GoldPage("auth:u1","rec-1","cli-1","remote-image",301)
+        for(standalone in listOf(false,true)) {
+            val record=validRecord(sourceSha=sha,standaloneOk=standalone)
+            val (decision,reason)=FishFilmDecisionEngine.decide(
+                page.owner,page.record,sha,record,true,true,false)
+            val verification=FishFilmVerification(decision,reason,record,byteArrayOf(1))
+            assertTrue(goldBound(page,verification,sha,null,false))
+            assertFalse(goldBound(page,verification,null,null,false))
+            assertFalse(goldBound(page,verification,"b".repeat(64),null,false))
+            assertFalse(goldBound(page.copy(owner="guest"),verification,sha,null,false))
+            assertFalse(goldBound(page.copy(client="different"),verification,sha,null,false))
+            assertFalse(goldBound(page,verification,sha,null,true))
+            assertFalse(goldBound(page,verification.copy(pathBytes=byteArrayOf()),sha,null,false))
+            assertFalse(goldBound(page,verification.copy(decision=FishFilmDecision.OFF),sha,null,false))
+            val flight=SaveDestinationKey("flight",page.owner,page.record,page.version,true,record.attemptId,page.client)
+            assertTrue(goldBound(page,verification,null,flight,false))
+            assertFalse(goldBound(page,verification,null,flight.copy(attempt="other"),false))
+        }
+    }
 }

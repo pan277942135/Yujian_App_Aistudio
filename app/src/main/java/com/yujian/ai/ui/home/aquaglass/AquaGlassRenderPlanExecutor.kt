@@ -108,18 +108,43 @@ internal fun drawAquaGlassPlan(
 ): AquaGlassPlanDrawResult {
     aquaGlassDrawBlocker(plan, bitmap.width, bitmap.height, density)?.let { return it }
     if (bitmap.isRecycled) return AquaGlassPlanDrawResult.Rejected("BITMAP_RECYCLED")
+    val slot = homePhotoSlot(plan, bitmap.width, bitmap.height, density)
+        ?: return AquaGlassPlanDrawResult.Rejected("CROP_MAPPING_FAILED")
+    val src = with(slot.src) { Rect(left,top,right,bottom) }
+    val viewport=slot.viewport
+    val dstLeft=slot.x
+    val dstTop=slot.y
+    val dstW=slot.width
+    val dstH=slot.height
+    return drawPlannedPhoto(canvas, bitmap, src, viewport, dstLeft, dstTop, dstW, dstH,
+        density, plan.fillMode != AquaGlassPhotoMode.FULL_BLEED.name)
+}
+
+internal data class GoldRect(val left:Int,val top:Int,val right:Int,val bottom:Int) {
+    val width get()=right-left
+    val height get()=bottom-top
+}
+
+internal data class HomePhotoSlot(val src:GoldRect,val viewport:androidx.compose.ui.geometry.Rect,
+                                 val x:Float,val y:Float,val width:Float,val height:Float) {
+    val dst=GoldRect(x.roundToInt(),y.roundToInt(),(x+width).roundToInt(),(y+height).roundToInt())
+    fun mapX(px:Float)=dst.left+(px-src.left)*dst.width/src.width
+    fun mapY(py:Float)=dst.top+(py-src.top)*dst.height/src.height
+}
+
+internal fun homePhotoSlot(plan:AquaGlassRenderPlan,width:Int,height:Int,density:Float):HomePhotoSlot? {
     val d = aquaGlassPlanDraw(plan, density)
-        ?: return AquaGlassPlanDrawResult.Rejected("PLAN_DRAW_MATH_UNAVAILABLE")
+        ?: return null
     // F02: the plan crop lives in source pixels, the decoded bitmap is the sampled source. Mapping
     // replaces the old "clamp the crop into the bitmap" shortcut, which silently changed the visible
     // region and stretched FULL_BLEED photos whenever decode size != plan source size.
-    val mapped = aquaGlassMapCrop(plan, bitmap.width, bitmap.height)
-        ?: return AquaGlassPlanDrawResult.Rejected("CROP_MAPPING_FAILED")
+    val mapped = aquaGlassMapCrop(plan, width, height)
+        ?: return null
     val srcW = mapped.width
     val srcH = mapped.height
     val srcLeft = mapped.left
     val srcTop = mapped.top
-    val src = Rect(
+    val src = GoldRect(
         srcLeft.roundToInt(),
         srcTop.roundToInt(),
         (srcLeft + srcW).roundToInt(),
@@ -146,8 +171,8 @@ internal fun drawAquaGlassPlan(
     val viewport = androidx.compose.ui.geometry.Rect(
         d.dstLeftPx, d.dstTopPx, d.dstLeftPx + d.dstWidthPx, d.dstTopPx + d.dstHeightPx,
     )
-    return drawPlannedPhoto(canvas, bitmap, src, viewport, dstLeft, dstTop, dstW, dstH,
-        density, plan.fillMode != AquaGlassPhotoMode.FULL_BLEED.name)
+    if(src.width<=0 || src.height<=0 || dstW<=0f || dstH<=0f) return null
+    return HomePhotoSlot(src,viewport,dstLeft,dstTop,dstW,dstH)
 }
 
 /** Use the same band material at an interpolated pose and on the receiving card. */

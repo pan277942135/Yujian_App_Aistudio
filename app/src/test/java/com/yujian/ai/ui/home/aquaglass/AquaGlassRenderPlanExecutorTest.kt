@@ -107,4 +107,31 @@ class AquaGlassRenderPlanExecutorTest {
         assertTrue(rp.reason.isNotBlank())
         assertTrue(rp.assetVersion == AquaGlassReference.FROZEN_PACK_SHA256)
     }
+
+    @Test fun homeGoldUsesTheSameIntegerSamplingWindowAfterUprightDecode() {
+        for((w,h) in listOf(3000 to 4000,4000 to 3000)) {
+            val original=decide(w,h,bbox(.24f,.19f,.74f,.83f)).renderPlan!!
+            for(rotation in listOf(0,90,180,270)) for(mode in AquaGlassPhotoMode.values()) {
+                val plan=original.copy(exifRotationDeg=rotation,fillMode=mode.name,
+                    offsetXDp=4.1f,offsetYDp=-3.4f)
+                val density=2.625f
+                val frame=requireNotNull(homePhotoSlot(plan,w/4,h/4,density))
+                val crop=requireNotNull(aquaGlassMapCrop(plan,w/4,h/4))
+                val full=mode==AquaGlassPhotoMode.FULL_BLEED
+                val width=if(full) plan.mediaWidthDp*density else plan.cropWidthPx*plan.scale*density
+                val height=if(full) plan.mediaHeightDp*density else plan.cropHeightPx*plan.scale*density
+                val left=plan.mediaLeftDp*density+(if(full) 0f else
+                    (plan.mediaWidthDp*density-width)/2+plan.offsetXDp*density)
+                val top=plan.mediaTopDp*density+(if(full) 0f else
+                    (plan.mediaHeightDp*density-height)/2+plan.offsetYDp*density)
+                for(k in listOf(0f,.15f,.5f,.81f,1f)) {
+                    assertEquals(left+k*width,frame.mapX(crop.left+crop.width*k),1f)
+                    assertEquals(top+k*height,frame.mapY(crop.top+crop.height*k),1f)
+                }
+                assertEquals(plan.mediaWidthDp*density,frame.viewport.width,.01f)
+                assertEquals(plan.mediaHeightDp*density,frame.viewport.height,.01f)
+            }
+            assertTrue(homePhotoSlot(original,0,0,1f)==null)
+        }
+    }
 }

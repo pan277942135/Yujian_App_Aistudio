@@ -502,12 +502,14 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
  * plan's media-viewport size and draw it through its immutable RenderPlan (same decoder as the
  * normal RemoteImage path, no second decode strategy).
  */
-fun loadAquaGlassPlanSourceBitmap(url: String?, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? {
+fun loadAquaGlassPlanSourceBitmap(url: String?, authToken: String?, targetWidth: Int, targetHeight: Int,
+                                 onSourceDigest: ((String) -> Unit)? = null): Bitmap? {
     val target = url?.takeIf(String::isNotBlank) ?: return null
-    return loadSampledOrientedBitmap(target, authToken, targetWidth, targetHeight)
+    return loadSampledOrientedBitmap(target, authToken, targetWidth, targetHeight, onSourceDigest)
 }
 
-private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWidth: Int, targetHeight: Int): Bitmap? = try {
+private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWidth: Int, targetHeight: Int,
+                                      onSourceDigest: ((String) -> Unit)? = null): Bitmap? = try {
     val bytes = when {
         url.startsWith("file://") -> File(requireNotNull(Uri.parse(url).path)).readBytes()
         url.startsWith("/") -> File(url).readBytes()
@@ -526,6 +528,8 @@ private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWid
             }
         }
     }
+    // The digest belongs to the exact bytes decoded, including authenticated remote responses.
+    onSourceDigest?.invoke(com.yujian.ai.ui.recognition.v3.FishVisualGeometrySnapshot.sha256Hex(bytes))
     decodeOrientedEvidenceSampled(bytes, targetWidth, targetHeight)
 } catch (cancelled: CancellationException) {
     // The source load is keyed by measured photo bounds. A size change may

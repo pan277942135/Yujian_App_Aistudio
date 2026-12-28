@@ -84,7 +84,10 @@ internal fun AquaGlassHeroCard(
     onPhotoSlotUpdated: ((rectRootPx: Rect, cornerPx: Float, plan: AquaGlassRenderPlan?, bitmap: Bitmap?) -> Unit)? = null,
     onCardTap: (() -> Unit)? = null,
     handleClickDirectly: Boolean = true,
-    fishFilmState: FishFilmMotion.FishLightState? = null,
+    gold: HomeGoldMotion,
+    goldPage: GoldPage,
+    goldEnabled: Boolean,
+    clock: com.yujian.ai.ui.home.HomeMotionState,
     verifiedGeometry: FishFilmVerification? = null,
     angle: Float = 0f,
     physicalPage: Int = -1,
@@ -191,14 +194,16 @@ internal fun AquaGlassHeroCard(
     }
     // A pager page may exist before the matching flight. Adopt the actual pixels on
     // that composition and retain them through handoff, only within this owner/version.
-    var retained by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var retained by remember(goldPage,accessToken) { mutableStateOf<Bitmap?>(null) }
+    var retainedKey by remember(goldPage,accessToken) { mutableStateOf<SaveDestinationKey?>(null) }
     val local = trip?.bitmap ?: retained?.takeUnless { it.isRecycled }
-    if (trip != null && retained !== trip.bitmap) SideEffect { retained = trip.bitmap }
+    if (trip != null && retained !== trip.bitmap) SideEffect { retained = trip.bitmap; retainedKey = trip.key }
     var photoReady by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
     var firstDrawnNotified by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
     var intrinsic by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
     val sourceSize = remember(local, intrinsic) { local?.let { it.width to it.height } ?: intrinsic }
-    var decodedSource by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
+    var decodedSource by remember(goldPage,accessToken) { mutableStateOf<Bitmap?>(null) }
+    var decodedDigest by remember(goldPage,accessToken) { mutableStateOf<String?>(null) }
     val planBitmap = local ?: decodedSource
     var c0Bitmap by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
     var c0BitmapKey by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<String?>(null) }
@@ -208,7 +213,9 @@ internal fun AquaGlassHeroCard(
     val bbox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
     val ambiguous = compositionHint?.ambiguous == true
 
-    val homePath = verifiedGeometry?.takeIf { it.decision != FishFilmDecision.OFF }?.pathBytes
+    val flightKey = if (local!=null) trip?.key ?: retainedKey else null
+    val matched = goldBound(goldPage,verifiedGeometry,decodedDigest,flightKey,ambiguous)
+    val homePath = verifiedGeometry?.pathBytes?.takeIf { matched }
     val decision = remember(homePath, sourceSize, layout.heroWidthDp, layout.heroHeightDp, layout.heroPhotoInsetDp, bbox, ambiguous, panelRect) {
         val size = sourceSize
         if (size == null) {
@@ -236,7 +243,7 @@ internal fun AquaGlassHeroCard(
 
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
     // the immutable plan. The planner is never invoked a second time in production.
-    LaunchedEffect(local, owner, renderPlan?.planHash, item.recordId, accessToken, catch.imageUrl, density.density, layout.heroWidthDp, layout.heroHeightDp) {
+    LaunchedEffect(local, goldPage, renderPlan!=null, accessToken, density.density, layout.heroWidthDp, layout.heroHeightDp) {
         if (local != null) return@LaunchedEffect
         val plan = renderPlan
         val url = resolveImageUrl(catch.imageUrl)
@@ -250,10 +257,11 @@ internal fun AquaGlassHeroCard(
         // url/size must not overwrite the Bitmap a newer request already published.
         planDecodeFailed = false
         val decodeToken = newAquaGlassRenderToken()
-        val sourceScope = "source:${item.recordId}"
+        val sourceScope = "source:$owner:$physicalPage:${item.recordId}"
+        var digest:String?=null
         val decoded = try {
             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap(url, accessToken, tw, th)
+                com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap(url, accessToken, tw, th) { digest=it }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             // Structured concurrency: a cancelled decode must not be swallowed into a null publish.
@@ -269,6 +277,7 @@ internal fun AquaGlassHeroCard(
             return@LaunchedEffect
         }
         planDecodeFailed = decoded == null
+        decodedDigest = digest
         decodedSource = decoded
         if (decoded != null) {
             val mapping = aquaGlassSourceMapping(
@@ -297,6 +306,19 @@ internal fun AquaGlassHeroCard(
     val finalPhotoReceipt = remember(owner, item.recordId, catch.imageUrl) {
         java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null)
     }
+    val sourceStamp = remember(planBitmap,renderPlan,stamp,decodedDigest,verifiedGeometry,flightKey,matched) {
+        val source=planBitmap
+        val rec=verifiedGeometry?.record?.takeIf { matched }
+        if(source==null || source.isRecycled || renderPlan==null) null else GoldStamp(
+            System.identityHashCode(source),source.generationId,renderPlan.planHash,stamp.layout,
+            rec?.attemptId,rec?.generation,rec?.pathSha256,if(local!=null) flightKey?.token else decodedDigest)
+    }
+    val goldSlot=remember(sourceStamp,density.density) {
+        if(sourceStamp!=null && renderPlan!=null && planBitmap!=null && !planBitmap.isRecycled)
+            homePhotoSlot(renderPlan,planBitmap.width,planBitmap.height,density.density) else null
+    }
+    val glint=rememberGoldLayer(sourceStamp.takeIf { goldEnabled && matched && !suppressPhoto && !inFlight },
+        goldSlot,planBitmap,homePath,clock)
     val cardDescription = buildString {
         append(item.title)
         item.dateText?.takeIf { it.isNotBlank() }?.let { append("，").append(it) }
@@ -470,8 +492,47 @@ internal fun AquaGlassHeroCard(
                         onPhotoSlotUpdated?.invoke(rect, cornerPx, renderPlan, planBitmap)
                     }
                     .drawWithContent {
+                        finalPhotoReceipt.set(null)
                         underLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(underLayer)
+                        // Never bake the fish layer into the optical material or shared photo.
+                        val change=gold.ticket
+                        if(change!=null && change.page==goldPage) {
+                            val photo=planBitmap
+                            val proof=finalPhotoReceipt.get()
+                            when {
+                                !goldEnabled || suppressPhoto || inFlight || flash?.completed==false || !clock.running ||
+                                    com.yujian.ai.ui.home.CaptureNavigationTransition.active.value -> gold.cancel("INTERRUPTED")
+                                !centered || pressScale!=1f || kotlin.math.abs(angle)>.0001f -> Unit
+                                planDecodeFailed || photo?.isRecycled==true -> gold.cancel("BITMAP_REJECTED")
+                                photo==null || sourceStamp==null -> Unit
+                                photo.generationId!=sourceStamp.generation ||
+                                    proof?.matches(item.recordId,sourceStamp.plan,photo,stamp.layout)!=true ->
+                                    gold.cancel("DRAW_REJECTED")
+                                else -> {
+                                    val pose=gold.frame(change,sourceStamp,clock.sceneTimeNanos,glint?.stamp==sourceStamp,glint?.preparedNs ?: 0L)
+                                    if(pose!=null && glint!=null) {
+                                        try {
+                                            glint.draw(drawContext.canvas.nativeCanvas,pose)
+                                        } catch(_:RuntimeException) {
+                                            gold.cancel("DRAW_ERROR")
+                                        } catch(_:OutOfMemoryError) {
+                                            gold.cancel("LOW_MEMORY")
+                                        }
+                                    }
+                                    if(gold.reason=="PREPARATION_MISSED") {
+                                        val why=when {
+                                            verifiedGeometry==null -> "VERIFY_LATE"
+                                            verifiedGeometry.decision==FishFilmDecision.OFF -> verifiedGeometry.reason.name
+                                            ambiguous -> "AMBIGUOUS"
+                                            !matched -> "UNBOUND_SOURCE"
+                                            else -> gold.reason
+                                        }
+                                        android.util.Log.i("HG22","Skipped: "+why)
+                                    }
+                                }
+                            }
+                        }
                     },
             ) {
                 val planNow = renderPlan
@@ -564,88 +625,6 @@ internal fun AquaGlassHeroCard(
                         },
                         onIntrinsicSize = { w, h -> intrinsic = w to h },
                     )
-                }
-            }
-
-            // V2.2 Fish Film («鱼影浮生»): rendered STRICTLY when verified decision != OFF
-            // and clipped to the real persisted cubic contour (never bbox, never fake glint).
-            val filmRec = verifiedGeometry?.record
-            val filmPathBytes = verifiedGeometry?.pathBytes
-            if (fishFilmState != null && fishFilmState.gain > 0.002f &&
-                !suppressPhoto &&
-                verifiedGeometry != null &&
-                verifiedGeometry.decision != FishFilmDecision.OFF &&
-                filmRec != null &&
-                filmPathBytes != null
-            ) {
-                val contextForTex = androidx.compose.ui.platform.LocalContext.current
-                val caustics = remember(contextForTex) { FishFilmCausticsTexture.get(contextForTex) }
-                val planNow = renderPlan
-                val planBitmapNow = planBitmap
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val drawW: Float
-                    val drawH: Float
-                    val offX: Float
-                    val offY: Float
-                    val planDraw = if (planNow != null) aquaGlassPlanDraw(planNow, density.density) else null
-                    val mappedCrop = if (planNow != null && planBitmapNow != null && !planBitmapNow.isRecycled) {
-                        aquaGlassMapCrop(planNow, planBitmapNow.width, planBitmapNow.height)
-                    } else null
-                    if (planNow != null && planBitmapNow != null && planDraw != null && mappedCrop != null &&
-                        mappedCrop.width > 0f && mappedCrop.height > 0f
-                    ) {
-                        val dstLeft: Float
-                        val dstTop: Float
-                        val dstW: Float
-                        val dstH: Float
-                        if (planNow.fillMode == AquaGlassPhotoMode.FULL_BLEED.name) {
-                            dstLeft = planDraw.dstLeftPx
-                            dstTop = planDraw.dstTopPx
-                            dstW = planDraw.dstWidthPx
-                            dstH = planDraw.dstHeightPx
-                        } else {
-                            val sourceScale = planNow.scale * density.density
-                            dstW = planNow.cropWidthPx * sourceScale
-                            dstH = planNow.cropHeightPx * sourceScale
-                            dstLeft = planDraw.dstLeftPx + (planDraw.dstWidthPx - dstW) / 2f + planNow.offsetXDp * density.density
-                            dstTop = planDraw.dstTopPx + (planDraw.dstHeightPx - dstH) / 2f + planNow.offsetYDp * density.density
-                        }
-                        val sx = dstW / mappedCrop.width
-                        val sy = dstH / mappedCrop.height
-                        drawW = planBitmapNow.width * sx
-                        drawH = planBitmapNow.height * sy
-                        offX = dstLeft - mappedCrop.left * sx
-                        offY = dstTop - mappedCrop.top * sy
-                    } else {
-                        val coverScale = maxOf(
-                            size.width / filmRec.uprightWidthPx.coerceAtLeast(1).toFloat(),
-                            size.height / filmRec.uprightHeightPx.coerceAtLeast(1).toFloat(),
-                        )
-                        drawW = filmRec.uprightWidthPx * coverScale
-                        drawH = filmRec.uprightHeightPx * coverScale
-                        offX = (size.width - drawW) * 0.5f
-                        offY = (size.height - drawH) * 0.5f
-                    }
-                    val path = FishContourMaskBuilder.buildPath(filmPathBytes, drawW, drawH, offX, offY)
-                    if (path != null) {
-                        val cx = offX + drawW * filmRec.centroidX
-                        val cy = offY + drawH * filmRec.centroidY
-                        drawIntoCanvas { canvas ->
-                            FishFilmRenderer.drawFallbackFilm(
-                                canvas = canvas.nativeCanvas,
-                                maskPath = path,
-                                caustics = caustics,
-                                widthPx = size.width,
-                                heightPx = size.height,
-                                centerX = cx,
-                                centerY = cy,
-                                isVertical = filmRec.isVerticalFish,
-                                strength = fishFilmState.gain,
-                                phase = fishFilmState.phase,
-                                direction = fishFilmState.direction,
-                            )
-                        }
-                    }
                 }
             }
 
