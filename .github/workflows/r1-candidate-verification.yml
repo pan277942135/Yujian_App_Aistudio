@@ -1,4 +1,4 @@
-name: R1 compile candidate
+name: R1 pre2 candidate
 on:
   push:
     branches: ['ci/yujian-r1-candidate-20261228']
@@ -46,14 +46,14 @@ jobs:
       - name: Test unpromoted product sources over the verified base
         run: |
           set -euo pipefail
-          git fetch --no-tags origin 7a74df8e7d678be516063daf4b2d52f500bcce6b
-          test "$(git rev-parse 7a74df8e7d678be516063daf4b2d52f500bcce6b^)" = "$STAGE"
-          git diff --name-status "$STAGE" 7a74df8e7d678be516063daf4b2d52f500bcce6b
-          git diff --quiet "$STAGE" 7a74df8e7d678be516063daf4b2d52f500bcce6b -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
-          git merge --ff-only 7a74df8e7d678be516063daf4b2d52f500bcce6b
-          test "$(git rev-parse HEAD)" = "7a74df8e7d678be516063daf4b2d52f500bcce6b"
+          git fetch --no-tags origin 614705042dc456bd8ddf0e8d9a76c3b59f5dffde
+          test "$(git rev-parse 614705042dc456bd8ddf0e8d9a76c3b59f5dffde^)" = "$STAGE"
+          git diff --name-status "$STAGE" 614705042dc456bd8ddf0e8d9a76c3b59f5dffde
+          git diff --quiet "$STAGE" 614705042dc456bd8ddf0e8d9a76c3b59f5dffde -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
+          git merge --ff-only 614705042dc456bd8ddf0e8d9a76c3b59f5dffde
+          test "$(git rev-parse HEAD)" = "614705042dc456bd8ddf0e8d9a76c3b59f5dffde"
           git diff --check "$STAGE" HEAD
-          echo "SOURCE_SHA=7a74df8e7d678be516063daf4b2d52f500bcce6b" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=614705042dc456bd8ddf0e8d9a76c3b59f5dffde" >> "$GITHUB_ENV"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
