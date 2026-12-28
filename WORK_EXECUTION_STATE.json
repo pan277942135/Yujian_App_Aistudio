@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
+  "control_plane_revision": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "MAIN_QA_R1_REPAIR",
+  "stage": "YJ_V131_ANDROID_BASIC_PUSH",
   "status": "VALIDATING",
-  "source_sha": "92bc98fe615762609640f81c1b49a45ba5948a7f",
-  "checkpoint_updated_at": "2026-12-28T07:56:50Z",
-  "next_action": "QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner cancelled further device testing and ROUND03 completion. Independent QA to run all 26 cases, visual and device acceptance. No functional sign-off or release. End development at CI trigger.",
+  "source_sha": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
+  "checkpoint_updated_at": "2026-12-28T08:33:11Z",
+  "next_action": "Confirm main push and matching Android CI trigger only. Independent QA pending for all 47 V13.1 cases and affected existing cases. No release sign-off.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "92bc98fe615762609640f81c1b49a45ba5948a7f",
+    "exact_head": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
     "status": "VALIDATING",
-    "stage": "MAIN_QA_R1_REPAIR"
+    "stage": "YJ_V131_ANDROID_BASIC_PUSH"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4131,6 +4131,51 @@
       ],
       "independent_qa": "PENDING",
       "functional_pass": false
+    },
+    "YJ_V131_ANDROID": {
+      "mode": "BASIC_PUSH",
+      "authority": "User request and Yujian_Visual_QA@07450703fc562f3f894798f3edef6a2900925f4e V13_1 R2 sections 01 and 07",
+      "contract_sha256": "7d49b4f6973848b6159f174364ff6ca21c60065fb8fb3b8461e2eb4394db86b8",
+      "base": "da667dcdb7737223532117efad4ce63f54cdc1a7",
+      "source_sha": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
+      "tree": "46239bf58dda01abebf021e738a4e5b2641e2abd",
+      "scope": "Recognition display and derived cache only. No change to original photo storage or account ownership.",
+      "gradle": "bash gradlew --max-workers=5 :recognition-ui:compileDebugKotlin :recognition-result-ui:compileDebugKotlin :app:compileDebugKotlin :app:compileReleaseKotlin :recognition-ui:testDebugUnitTest --rerun :recognition-result-ui:testDebugUnitTest --rerun :app:testDebugUnitTest --rerun --continue",
+      "tests": {
+        "recognition-ui": {
+          "tests": 536,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "recognition-result-ui": {
+          "tests": 22,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "app": {
+          "tests": 510,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      },
+      "checks": [
+        "OK scripts/ci/verify_android_module_boundaries.py",
+        "OK scripts/verify_lake_glass_android_packaging.py",
+        "OK scripts/verify_v32_production_slim.py",
+        "OK scripts/verify_recognition_design_closure_v1_1.py",
+        "OK scripts/verify_recognition_runtime_contract.py",
+        "OK scripts/verify_magictouch_model_asset.py",
+        "OK scripts/verify_classifier_tensor_binding.py",
+        "OK scripts/verify_production_model.py",
+        "OK scripts/verify_capture_presentation_assets.py",
+        "OK scripts/verify_v32_fish_scan.py"
+      ],
+      "device_visual_performance_blind": "PENDING_QA",
+      "apk": "NOT_VERIFIED",
+      "release": false
     }
   },
   "round_01_compile_fix_02": {

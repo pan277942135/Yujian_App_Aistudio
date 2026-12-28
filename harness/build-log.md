@@ -1181,3 +1181,7 @@ Owner authorized PHOTO durability fixes and targeted fault injection after ROUND
 ## Main QA R1 · 92bc98fe615762609640f81c1b49a45ba5948a7f
 
 QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner cancelled further device testing and ROUND03 completion. Independent QA to run all 26 cases, visual and device acceptance. No functional sign-off or release. End development at CI trigger.
+
+## 2026-12-28 · YJ_V131_ANDROID · BASIC_PUSH
+
+源码 `720ef6824c6921013d22031a8fe1dbfbe5c257c3`。识鱼显示与派生缓存、Debug 分步诊断。三个模块 Debug 及 app Release Kotlin 编译通过，三个模块 Debug JVM 测试 1068 项通过，失败、错误及跳过均为 0。模块边界和资源等 10 项检查通过。命令及分模块统计见 WORK_EXECUTION_STATE.json 中的 YJ_V131_ANDROID。串行运行时跳过辅助分割。设备、视觉、性能、盲测及 47 项用例待独立 QA，APK 未核验。
