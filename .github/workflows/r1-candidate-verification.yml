@@ -1,4 +1,4 @@
-name: R1 candidate verification
+name: R1 device evidence
 on:
   push:
     branches: ['ci/yujian-r1-candidate-20261228']
@@ -6,40 +6,84 @@ permissions:
   contents: read
   actions: read
 jobs:
-  verify:
+  device:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 26
     env:
-      BASE: '8456b9f78258fabe228071e7a4e880903a415f6b'
-      STAGE: '2f5202a1bca9095059999620c2ac80234a6c84ae'
+      SOURCE_SHA: '8456b9f78258fabe228071e7a4e880903a415f6b'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
-          fetch-depth: 0
+          sparse-checkout: r1-tools
           persist-credentials: false
-      - name: Validate Main source and pending state update in an isolated local Main worktree
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52206294290
+          artifact-ids: '18016065265'
+          path: pair
+          merge-multiple: true
+      - name: Check APK pair
+        run: |
+          mkdir -p out
+          (cd pair && sha256sum -c SHA256SUMS && sha256sum app-debug*.apk) | tee out/checks.txt
+      - name: Dedicated virtual device
         shell: bash
         run: |
           set -euo pipefail
-          echo "Orchestration ref $GITHUB_REF_NAME. Preflight only. No push or promotion."
-          test "$(git branch --show-current)" = main
-          test "$(git rev-parse HEAD)" = "$BASE"
-          git fetch --no-tags origin "$STAGE"
-          test "$(git rev-parse "$STAGE^")" = "$BASE"
-          git diff --quiet "$BASE" "$STAGE" -- . ':(exclude)WORK_EXECUTION_STATE.json' ':(exclude)PROJECT_MASTER_STATE.yaml' ':(exclude)harness/build-log.md'
-          git merge --ff-only "$STAGE"
-          git log -2 --format='%H %s'
-          python3 -m pip install PyYAML
-          # CI orchestration and the checked out Main worktree are different refs.
-          # Run as a local preflight on the actual Main branch. The protected
-          # remote checks must run independently after a user-authorized push.
-          env -i PATH="$PATH" HOME="$HOME" python3 scripts/validate_control_plane_admission.py --base-main-sha "$BASE" --head-sha "$STAGE"
-          for t in main_promotion task_branch_admission; do
-            python3 -m unittest discover -s tests -p "test_control_plane_$t.py" -v
-          done
-          python3 -m unittest discover -s tests -p test_fish_flow_admission.py -v
-          python3 -m unittest discover -s tests -p test_work_execution_state_provenance.py -v
           test -e /dev/kvm
-          ls -l /dev/kvm
-          df -h .
+          if ! test -w /dev/kvm; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
+          image='system-images;android-36;google_apis;x86_64'
+          sdkmanager --install 'platform-tools' 'emulator' "$image" > "$RUNNER_TEMP/sdk-qa.log"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/r1qa.avd"
+          echo no | avdmanager create avd --name r1qa --path "$avd" --package "$image" --device pixel_2 --force
+          test -s "$avd/config.ini" || { avdmanager list avd; exit 1; }
+          printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/r1qa.avd\ntarget=android-36\n' "$avd" > "$ANDROID_AVD_HOME/r1qa.ini"
+          emulator -list-avds | tee "$RUNNER_TEMP/avd-ls.txt"
+          grep -Fxq r1qa "$RUNNER_TEMP/avd-ls.txt"
+          ulimit -c 0
+          nproc
+          free -h
+          df -h /home
+          sed -i -E '/^(hw.cpu.ncore|hw.ramSize|vm.heapSize|hw.heapSize|hw.gpu.mode|hw.gpu.enabled)[ ]*=/d' "$avd/config.ini"
+          printf 'hw.cpu.ncore=4\nhw.ramSize=4096M\nvm.heapSize=512\nhw.gpu.enabled=yes\nhw.gpu.mode=lavapipe\n' >> "$avd/config.ini"
+          emulator -avd r1qa -no-snapshot -no-window -noaudio -no-boot-anim -gpu lavapipe -cores 4 -memory 4096 -camera-back emulated -camera-front none -skin 720x1600 -timezone Asia/Shanghai > "$RUNNER_TEMP/r1emu.log" 2>&1 &
+          pid=$!
+          cleanup() {
+            grep -Ei "error|failure|crash|graphics|renderer|lavapipe|boot completed|warning" "$RUNNER_TEMP/r1emu.log" | tail -40 || true
+            free -h
+            df -h /home
+            timeout 5 adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          export ANDROID_SERIAL=emulator-5554
+          for i in $(seq 1 120); do
+            kill -0 "$pid" 2>/dev/null || { tail -45 "$RUNNER_TEMP/r1emu.log"; exit 1; }
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(timeout 8 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 || { tail -45 "$RUNNER_TEMP/r1emu.log"; exit 1; }
+          adb shell input keyevent 82
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
+          adb shell getprop ro.hardware.egl
+          adb shell getprop dalvik.vm.heapsize
+          sleep 8
+          python3 -u r1-tools/device.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-baseline-checks
+          path: out
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r1-baseline-clips
+          path: video
+          retention-days: 7
