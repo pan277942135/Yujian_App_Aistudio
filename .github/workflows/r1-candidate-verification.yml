@@ -1,0 +1,45 @@
+name: R1 candidate verification
+on:
+  push:
+    branches: ['ci/yujian-r1-candidate-20261228']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BASE: '8456b9f78258fabe228071e7a4e880903a415f6b'
+      STAGE: '2f5202a1bca9095059999620c2ac80234a6c84ae'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate Main source and pending state update in an isolated local Main worktree
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Orchestration ref $GITHUB_REF_NAME. Preflight only. No push or promotion."
+          test "$(git branch --show-current)" = main
+          test "$(git rev-parse HEAD)" = "$BASE"
+          git fetch --no-tags origin "$STAGE"
+          test "$(git rev-parse "$STAGE^")" = "$BASE"
+          git diff --quiet "$BASE" "$STAGE" -- . ':(exclude)WORK_EXECUTION_STATE.json' ':(exclude)PROJECT_MASTER_STATE.yaml' ':(exclude)harness/build-log.md'
+          git merge --ff-only "$STAGE"
+          git log -2 --format='%H %s'
+          python3 -m pip install PyYAML
+          # CI orchestration and the checked out Main worktree are different refs.
+          # Run as a local preflight on the actual Main branch. The protected
+          # remote checks must run independently after a user-authorized push.
+          env -i PATH="$PATH" HOME="$HOME" python3 scripts/validate_control_plane_admission.py --base-main-sha "$BASE" --head-sha "$STAGE"
+          for t in main_promotion task_branch_admission; do
+            python3 -m unittest discover -s tests -p "test_control_plane_$t.py" -v
+          done
+          python3 -m unittest discover -s tests -p test_fish_flow_admission.py -v
+          python3 -m unittest discover -s tests -p test_work_execution_state_provenance.py -v
+          test -e /dev/kvm
+          ls -l /dev/kvm
+          df -h .
