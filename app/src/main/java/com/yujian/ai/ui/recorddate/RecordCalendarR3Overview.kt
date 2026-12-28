@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddate
 
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recorddate.journal.*
 
 import androidx.compose.foundation.Canvas
@@ -175,7 +176,7 @@ private fun R3SpeciesRankPane(
         if (topSpecies.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                 Text(
-                    text = "暂无确认鱼种",
+                    text = rfTitle(148),
                     color = Color(0xFF42625F),
                     fontSize = 12.5.sp,
                 )
@@ -436,7 +437,11 @@ private fun R3PeakEnvelopePane(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = peak.subtitle,
+                        text = when (peak.subtitle) {
+                    "本月暂无鱼获" -> rfTitle(146)
+                    "全年暂无鱼获" -> rfTitle(147)
+                    else -> peak.subtitle
+                },
                         color = Color(0xFF446762),
                         fontSize = 11.5.sp,
                         maxLines = 1,

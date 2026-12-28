@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.mycatches.filter
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -263,7 +264,7 @@ fun DateRangeEditor(
                 }
                 hasPartialEndpoint -> {
                     Text(
-                        text = "请选择结束日期",
+                        text = rfTitle(140),
                         color = R4Tokens.ActiveEnd,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -271,7 +272,7 @@ fun DateRangeEditor(
                 }
                 else -> {
                     Text(
-                        text = "请选择起止日期",
+                        text = rfTitle(141),
                         color = R4Tokens.MutedInk,
                         fontSize = 14.sp,
                     )

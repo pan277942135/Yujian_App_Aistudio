@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -335,7 +336,7 @@ private fun SpeciesDetailContent(
 
             if (offlinePreview && !loading) {
                 YuJianTextAction(
-                    text = "离线内容 · 重试",
+                    text = rfTitle(150) + " · " + rfAction(150),
                     onClick = onRetry,
                     role = YuJianTextActionRole.NORMAL,
                     showChevron = true,
@@ -699,7 +700,7 @@ private fun DetailPosterCard(
                     )
                 } else {
                     DetailSlotPlaceholder(
-                        text = detailUnavailableCopy(card.imageStatus),
+                        text = rfTitle(155),
                         showRetry = false,
                         onRetry = {},
                     )
@@ -716,7 +717,7 @@ private fun DetailPosterCard(
             }
             imageState.failed -> {
                 DetailSlotPlaceholder(
-                    text = "知识卡图片加载失败",
+                    text = rfTitle(154),
                     showRetry = true,
                     onRetry = onRetrySlot,
                 )
@@ -889,7 +890,7 @@ private fun SpeciesDetailUnavailable(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "该鱼种资料暂不可用",
+                    text = rfTitle(156),
                     style = YuJianTypography.sectionTitle,
                     textAlign = TextAlign.Center,
                 )

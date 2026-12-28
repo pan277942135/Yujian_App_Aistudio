@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
+import androidx.compose.ui.zIndex
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
@@ -200,9 +202,11 @@ fun MyScreen(
     onRetry: () -> Unit,
     onDayDetail: (MyCatchesDayGroup) -> Unit,
     onOpenCalendar: ((MyCatchesCalendarScope) -> Unit)? = null,
+    onFirstPhoto: (() -> Unit)? = null,
     calendarOwner: String = "",
 ) {
     val view = LocalView.current
+    var clearedFeedback by remember { mutableStateOf(false) }
     val calendarReturn = viewModel(key = "calendar-return:$calendarOwner") { CalendarReturn() }
     val restored = remember(calendarReturn) { calendarReturn.pending }
     LaunchedEffect(calendarReturn) { calendarReturn.pending = null }
@@ -456,6 +460,9 @@ fun MyScreen(
 
     var panelProgress by remember { mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
+        if (clearedFeedback) RfNotice(143, { clearedFeedback=false },
+            Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).zIndex(5f))
+
         AquaGlassStaticArchiveBackdrop()
 
         Column(Modifier.fillMaxSize().graphicsLayer {
@@ -493,7 +500,7 @@ fun MyScreen(
                 onChipClick = { dim -> openFilterSheet(initialFocus = dim) },
                 onRemoveDimension = { dim -> filter = FilterIndex.clearDimension(filter, dim) },
                 onOverflowClick = { openFilterSheet() },
-                onClearAll = { filter = filter.cleared() },
+                onClearAll = { filter = filter.cleared(); clearedFeedback = true },
             )
 
             val occlusionFadePx = with(density) { 82.dp.toPx() }.coerceAtLeast(1f)
@@ -549,7 +556,7 @@ fun MyScreen(
                         }
                     } else when (emptyState) {
                         MyCatchesEmptyState.Archive -> item(key = "archive-empty") {
-                            Box(Modifier.padding(horizontal = 20.dp)) { ArchiveEmpty() }
+                            Box(Modifier.padding(horizontal = 20.dp)) { ArchiveEmpty(onFirstPhoto) }
                         }
                         MyCatchesEmptyState.Search -> item(key = "search-empty") {
                             Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -559,7 +566,7 @@ fun MyScreen(
                         MyCatchesEmptyState.Filter -> item(key = "filter-empty") {
                             Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                                 FilterEmpty(
-                                    onClear = { filter = filter.cleared() },
+                                    onClear = { filter = filter.cleared(); clearedFeedback = true },
                                     onModify = { openFilterSheet() },
                                 )
                             }
@@ -1410,20 +1417,21 @@ private fun ArchiveLoading() {
 private fun ArchiveError(onRetry: () -> Unit) {
     Surface(color = CardWhite.copy(alpha = 0.78f), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text("鱼获档案暂时无法加载", color = R3HeadlineInk, fontWeight = FontWeight.SemiBold)
-            Text("请检查网络后重试。", color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
-            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) { Text("重新加载", color = WaterTeal) }
+            Text(rfTitle(129), color = R3HeadlineInk, fontWeight = FontWeight.SemiBold)
+            Text(rfBody(129), color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
+            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) { Text(rfAction(129), color = WaterTeal) }
         }
     }
 }
 
 @Composable
-private fun ArchiveEmpty() {
+private fun ArchiveEmpty(onFirstPhoto: (() -> Unit)?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 45.dp)) {
         Surface(color = CardWhite.copy(alpha = 0.76f), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("还没有鱼获记录", color = R3HeadlineInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("拍下第一条鱼，开始你的鱼获时间线", color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(rfTitle(130), color = R3HeadlineInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                if (onFirstPhoto != null) androidx.compose.material3.TextButton(onClick = onFirstPhoto) { Text(rfAction(130)) }
+                Text(rfBody(130), color = R3SecondaryInk, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -1431,15 +1439,15 @@ private fun ArchiveEmpty() {
 
 @Composable
 private fun SearchEmpty(onClear: () -> Unit) = EmptyMessage(
-    title = "没有找到相关鱼获",
-    subtitle = "你可以搜索：鱼种、地点、日期",
+    title = rfTitle(131),
+    subtitle = rfBody(131),
     actions = listOf("清除搜索" to onClear),
 )
 
 @Composable
 private fun FilterEmpty(onClear: () -> Unit, onModify: () -> Unit) = EmptyMessage(
-    title = "没有找到符合条件的鱼获",
-    subtitle = "试试调整筛选条件",
+    title = rfTitle(132),
+    subtitle = rfBody(132),
     actions = listOf("清除筛选" to onClear, "修改筛选" to onModify),
 )
 

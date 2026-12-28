@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.v3.PreparedStill
 import com.yujian.ai.ui.recognition.v3.scanViewport
 import androidx.camera.view.transform.CoordinateTransform
@@ -186,6 +187,7 @@ internal fun IdentifyScreen(
     currentEntry: Boolean,
     image: SelectedImage?,
     autoOpenGallery: Boolean = false,
+    replacement: Boolean = false,
     captureResetToken: Int = 0,
     onBack: () -> Unit,
     onImageReady: (SelectedImage) -> Unit,
@@ -522,6 +524,7 @@ internal fun IdentifyScreen(
         earlyPhoto = null
         if (uri == null) {
             GalleryLight.abandon()
+            if (replacement && autoOpenGallery && currentEntry) onBack()
             com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
             galleryBusy = false
             return@rememberLauncherForActivityResult
@@ -1115,7 +1118,9 @@ internal fun IdentifyScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = error ?: CameraPermissionHint,
+                        text = if (error == GalleryUnavailableHint || error == GalleryImageFailureHint) rfTitle(20)
+                    else if (cameraSettingsRequired) rfTitle(15) + " · " + rfBody(15)
+                    else rfTitle(14) + " · " + rfBody(14),
                         color = panelInk,
                         textAlign = TextAlign.Center,
                         fontSize = 14.sp,
@@ -1135,7 +1140,7 @@ internal fun IdentifyScreen(
                             permissionRequested = true
                             permissionLauncher.launch(Manifest.permission.CAMERA)
                         }
-                    }) { Text(if (cameraSettingsRequired) "前往设置" else "开启相机") }
+                    }) { Text(rfAction(if (cameraSettingsRequired) 15 else 14)) }
                 }
             } else if (captureState == RecognitionCameraCaptureState.ERROR) {
                 Button(
@@ -1144,13 +1149,24 @@ internal fun IdentifyScreen(
                         cameraRetry += 1
                     },
                     modifier = Modifier.align(Alignment.Center),
-                ) { Text("重试打开相机") }
+                ) { Text(rfAction(16)) }
             }
         }
 
+        if (hasCameraPermission && cameraControlsVisible && !galleryBusy && error == null &&
+            captureState == RecognitionCameraCaptureState.INITIALIZING) {
+            Text(rfTitle(17),Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = safeInsets.calculateBottomPadding() + 132.dp),color=Color.White)
+        }
         error?.takeIf { hasCameraPermission && cameraControlsVisible }?.let {
+            val scene = when(it) {
+                CameraCaptureFailureHint -> 18
+                GalleryImageFailureHint, GalleryUnavailableHint -> 20
+                CameraUnavailableHint, CameraStartFailureHint -> 16
+                else -> 19
+            }
             Text(
-                text = it,
+                text = rfTitle(scene) + " · " + rfBody(scene),
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

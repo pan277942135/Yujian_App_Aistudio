@@ -1,4 +1,5 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.v3.PageMatte
 
 import com.yujian.ai.ui.recognition.v3.RealmMaster
@@ -179,6 +180,7 @@ fun FishRecordDetailScreen(
     onRequestBack: (() -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    mediaMessage: @Composable () -> Unit = {},
     onRemoveMedia: (suspend (RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
     onQuickEdit: (RemoteCatch, CatchEditTarget) -> Unit = { record, _ -> onEditRecord(record) },
     inlineEditor: (@Composable (Int) -> Unit)? = null,
@@ -285,15 +287,15 @@ fun FishRecordDetailScreen(
             }
             FishRecordDetailUiState.Empty -> DetailStateFrame(onRequestBack ?: onBack) {
                 DetailMessage(
-                    message = "这条鱼获记录已不可用",
+                    message = rfTitle(133) + " · " + rfBody(133),
                     actionLabel = "返回我的鱼获",
                     onAction = onRequestBack ?: onBack,
                 )
             }
             is FishRecordDetailUiState.Error -> DetailStateFrame(onRequestBack ?: onBack) {
                 DetailMessage(
-                    message = "暂时无法打开这条鱼获",
-                    actionLabel = "重新加载",
+                    message = rfTitle(134),
+                    actionLabel = rfAction(134),
                     onAction = onRetry,
                     secondaryLabel = "返回我的鱼获",
                     onSecondary = onRequestBack ?: onBack,
@@ -894,10 +896,11 @@ fun FishRecordDetailScreen(
                                             },
                                         ) {
                                             androidx.compose.foundation.layout.Column {
-                            hidden.keys.toList().forEachIndexed { index, id ->
+                            mediaMessage()
+                        hidden.keys.toList().forEachIndexed { index, id ->
                                 androidx.compose.material3.TextButton(enabled = id !in unlinking, onClick = { if (id !in unlinking) hidden.remove(id) },
                                     modifier = Modifier.testTag("memory_undo_remove_button")) {
-                                    Text("已移除影像 " + (index + 1) + " · 撤回")
+                                    Text("待移除影像 " + (index + 1) + " · 撤回")
                                 }
                             }
                             FishMediaPicker(
@@ -914,7 +917,14 @@ fun FishRecordDetailScreen(
                                 }
                             }
                             Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * CatchDetailTransitionTimings.OPEN_TOTAL_MS) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
-                                FishRecordDetailTopBar(
+                                if (bsideUnavailable && master == null && record.bsideStatus == BsideStatus.READY &&
+                    !bsideUrl.isNullOrBlank() && inlineEditor == null && !activeTransition) {
+                    RfBar(rfTitle(160),rfAction(160),{
+                        bsideUnavailable = false
+                        showingBside = true
+                    },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=88.dp,start=16.dp,end=16.dp))
+                }
+                FishRecordDetailTopBar(
                                     onBack = if (inlineEditor == null) handleBack else ({ dismissRequests += 1 }),
                                     editing = inlineEditor != null,
                                     onOpenFishGuide = { onOpenFishGuide(record) },

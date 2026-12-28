@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -180,8 +181,8 @@ fun FishGuideHomeScreen(
                     YuJianTextAction(
                         text = when {
                             loading -> "正在更新鱼种资料…"
-                            offlinePreview -> "离线内容 · 重试"
-                            else -> "鱼种资料暂时无法更新 · 重试"
+                            offlinePreview -> rfTitle(150) + " · " + rfAction(150)
+                            else -> rfTitle(151) + " · " + rfAction(151)
                         },
                         enabled = !loading,
                         onClick = onRetry,
@@ -430,9 +431,9 @@ private fun FishGuideEmptyState(
         ) {
             Text(
                 text = when {
-                    failed -> "当前无法加载鱼种资料"
+                    failed -> rfTitle(151)
                     loading -> "正在加载鱼种资料"
-                    else -> "暂无可用鱼种资料"
+                    else -> rfTitle(152)
                 },
                 style = YuJianTypography.sectionTitle,
                 textAlign = TextAlign.Center,

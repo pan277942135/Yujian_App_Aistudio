@@ -334,6 +334,7 @@ data class HeroEdgeBlendBand(
             height: Float,
             band: HeroEdgeBlendBand,
             protection: HeroSubjectProtection = HeroSubjectProtection.None,
+            choiceEdge: Boolean = false,
             drawPhoto: (Canvas) -> Unit,
         ) {
             if (width <= 0f || height <= 0f) return
@@ -342,7 +343,7 @@ data class HeroEdgeBlendBand(
                 return
             }
             val fullRect = RectF(0f, 0f, width, height)
-            val fadeTop = (band.fadeStartNorm * height).coerceIn(0f, height)
+            val fadeTop = if (choiceEdge) 0f else (band.fadeStartNorm * height).coerceIn(0f, height)
             val photoSave = canvas.saveLayer(fullRect, null)
             try {
                 drawPhoto(canvas)
@@ -360,8 +361,8 @@ data class HeroEdgeBlendBand(
                         val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             shader = LinearGradient(
                                 0f, fadeTop, 0f, height,
-                                band.dstInMaskColors(33),
-                                null,
+                                if (choiceEdge) intArrayOf(-1,-1,0xEDFFFFFF.toInt(),0x91FFFFFF.toInt(),0x17FFFFFF,0) else band.dstInMaskColors(33),
+                            if (choiceEdge) floatArrayOf(0f,.70f,.81f,.89f,.97f,1f) else null,
                                 Shader.TileMode.CLAMP,
                             )
                         }

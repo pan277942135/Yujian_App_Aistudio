@@ -1,5 +1,11 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
+import androidx.compose.runtime.remember
+import com.yujian.ai.ui.recognition.v3.ResultFaceState
+import com.yujian.ai.ui.recognition.v3.ResultFields
+import com.yujian.ai.ui.recognition.v3.ResultSurface
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,22 +92,31 @@ fun RecognitionIssueContent(
         configuration.screenWidthDp.dp,
         configuration.screenHeightDp.dp,
     )
-    val isNoFish = !technicalFailure && state == RecognitionUiState.ERROR_NO_FISH
-    val technical = technicalFailure || state == RecognitionUiState.TECHNICAL_FAILURE
-    val visualState = if (technical) RecognitionResultVisualState.TECHNICAL else if (isNoFish) {
-        RecognitionResultVisualState.NO_FISH
-    } else {
-        RecognitionResultVisualState.IMAGE_QUALITY
+    BackHandler(onBack = onBack)
+    val valid = image != null && !image.bitmap.isRecycled && image.bitmap.width > 0
+    val scene = Issue.resolve(valid, image?.source == "gallery",
+        technicalFailure || state == RecognitionUiState.TECHNICAL_FAILURE,
+        state == RecognitionUiState.ERROR_NO_FISH, state == RecognitionUiState.ERROR_IMAGE_QUALITY).scene
+    if (image != null && scene in 25..26) {
+        val photo = remember(image) { image.bitmap.asImageBitmap() }
+        val face = remember(image) { ResultFaceState() }
+        Box(Modifier.fillMaxSize()) {
+            BgContentSurface()
+            ResultSurface(
+                fields = ResultFields("",false,uprightWidthPx=photo.width,uprightHeightPx=photo.height,
+                    photoIdentity=image.imageId, photoVersion=image.photoIdentity?.photoContentVersion ?: 0L,
+                    exifOrientation=image.sourceExifOrientation ?: 1),
+                actions=null, h=440f, fixedPhoto=true, pendingBack=onBack,
+                hero = { modifier ->
+                    ResultHeroABFace(photo,null,face,modifier,choiceEdge=true,onBounds={})
+                },
+                pending = { ResultChoices(scene,true,primary=onChooseAnother,secondary=onChooseGallery) },
+            )
+        }
+        return
     }
-    val geometry = RecognitionResultGeometryResolver.resolve(adaptiveProfile, visualState)
-    val copy = when {
-        technicalFailure || state == RecognitionUiState.TECHNICAL_FAILURE ->
-            "识别没有完成" to "请重试，或从相册选择其他照片。"
-        state == RecognitionUiState.ERROR_NO_FISH ->
-            "没有找到可识别的鱼" to "请让鱼完整出现在画面中，再试一次。"
-        else ->
-            "照片不够清晰，无法识别" to "请拍摄更清晰的照片，确保鱼的整体轮廓清晰、没有遮挡。"
-    }
+    val geometry = RecognitionResultGeometryResolver.resolve(adaptiveProfile, RecognitionResultVisualState.TECHNICAL)
+    val copy = rfTitle(scene) to rfBody(scene)
     Box(Modifier.fillMaxSize()) {
         BgContentSurface()
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -117,7 +132,7 @@ fun RecognitionIssueContent(
                 verticalArrangement = Arrangement.Top,
             ) {
                 Spacer(Modifier.height(8.dp))
-                image?.let {
+                image?.takeIf { valid }?.let {
                     ResultHeroViewport(
                         bitmap = it.bitmap.asImageBitmap(), bbox = null,
                         widthDp = geometry.heroWidthDp, heightDp = geometry.heroHeightDp,
@@ -127,8 +142,8 @@ fun RecognitionIssueContent(
                 Spacer(Modifier.height(16.dp))
                 ResultRecoverySurface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = geometry.horizontalMarginDp.dp),
-                    fillAlpha = if (isNoFish) 0.89f else 0.91f,
-                    borderAlpha = if (isNoFish) 0.80f else 0.84f,
+                    fillAlpha = 0.91f,
+                    borderAlpha = 0.84f,
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(16.dp),
@@ -169,21 +184,8 @@ fun RecognitionIssueContent(
                         }
                         Spacer(Modifier.height(4.dp))
                         // RR04 draws these actions directly on its Result surface, avoiding the shared Material button's extra surface/elevation layer.
-                        if (isNoFish) {
-                            ResultSurfaceActionButton(
-                                text = if (technical) "重试识别" else "重新拍摄",
-                                icon = Icons.Rounded.CameraAlt,
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = true,
-                                loading = false,
-                                compactLayout = geometry.heroWidthDp <= 322,
-                                emphasized = true,
-                                testTag = "recognition-no-fish-retake",
-                                onClick = onChooseAnother,
-                            )
-                        } else {
-                            YuJianPrimaryButton(
-                                text = if (technical) "重试识别" else "重新拍摄", onClick = onChooseAnother,
+                        YuJianPrimaryButton(
+                                text = if (scene == 24) rfAction(23) else rfAction(19), onClick = onChooseAnother,
                                 modifier = Modifier.fillMaxWidth(),
                                 variant = YuJianActionButtonVariant.PRIMARY,
                                 leadingIcon = {
@@ -194,22 +196,8 @@ fun RecognitionIssueContent(
                                     )
                                 },
                             )
-                        }
-                        if (isNoFish) {
-                            ResultSurfaceActionButton(
-                                text = "从相册选择",
-                                icon = Icons.Rounded.PhotoLibrary,
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = true,
-                                loading = false,
-                                compactLayout = geometry.heroWidthDp <= 322,
-                                emphasized = false,
-                                testTag = "recognition-no-fish-gallery",
-                                onClick = onChooseGallery,
-                            )
-                        } else {
-                            YuJianPrimaryButton(
-                                text = "从相册选择", onClick = onChooseGallery,
+                        YuJianPrimaryButton(
+                                text = if (scene == 20) rfAction(20) else rfAction(25,true), onClick = onChooseGallery,
                                 modifier = Modifier.fillMaxWidth(),
                                 variant = YuJianActionButtonVariant.SECONDARY_STRONG,
                                 leadingIcon = {
@@ -220,7 +208,6 @@ fun RecognitionIssueContent(
                                     )
                                 },
                             )
-                        }
                     }
                 }
             }

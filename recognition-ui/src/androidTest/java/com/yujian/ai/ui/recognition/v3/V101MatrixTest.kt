@@ -88,7 +88,7 @@ class V101MatrixTest {
             cut.width.toInt(),cut.height.toInt(),cut,box,box.center,1,material,back.scene.sha256)
     }
 
-    private fun replay(angle:Double, material:String,route:String="center",total:Int=6200):RealmMaster {
+    private suspend fun replay(angle:Double, material:String,route:String="center",total:Int=6200):RealmMaster {
         val w=if(angle==0.0) 216 else if(angle>1.5) 72 else 200
         val h=if(angle==0.0) 72 else if(angle>1.5) 216 else 184
         val raw=bitmap(w,h)
@@ -127,7 +127,7 @@ class V101MatrixTest {
         return master
     }
 
-    private fun motion(material:String,route:String,total:Int) {
+    private suspend fun motion(material:String,route:String,total:Int) {
         val master=replay(PI/2,material,route,total)
         val stamp=SystemClock.elapsedRealtimeNanos()
         val bitmap=bitmap(210,468)

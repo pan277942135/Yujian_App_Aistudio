@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.p1
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,7 +95,7 @@ fun GuestMineScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (localCatchCount > 0) {
-                            "本机已存 $localCatchCount 条鱼获 · 尚未登录同步"
+                            androidx.compose.ui.platform.LocalContext.current.rfTitle(70,localCatchCount) + " · " + rfBody(70)
                         } else {
                             "登录后可将鱼获同步到云端"
                         },

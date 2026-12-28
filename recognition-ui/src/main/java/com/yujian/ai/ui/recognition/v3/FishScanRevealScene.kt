@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.realm.FishRealmCrop
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
@@ -149,6 +150,7 @@ fun FishScanRevealScene(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    var acknowledgedWait by remember(scanKey) { mutableStateOf(false) }
     var cancelled by remember(scanKey) { mutableStateOf(false) }
     var waiting by remember(scanKey) { mutableStateOf(true) }
     // Read the frame clock only in DrawScope. Recompose the controls only at a change of message.
@@ -1107,13 +1109,14 @@ fun FishScanRevealScene(
                     )
                 }
             }
-            WaitControls(waitControls, cancelled,visible?.stage?.viewport ?: view, onLeft = {
+            WaitControls(if (acknowledgedWait && !cancelled && waitControls.message != null)
+                ScanWait(rfTitle(21),false) else waitControls, cancelled,visible?.stage?.viewport ?: view, onLeft = {
                 if (waiting && cancelled) onRetryScan()
                 else if (waiting) {
                     cancelled = true
                     onCancelScan()
                 }
-            }, onRight = { if (waiting) { cancelled = true; onReselect() } })
+            }, onRight = { if (waiting && cancelled) onReselect() else acknowledgedWait = true })
         }
     }
 }

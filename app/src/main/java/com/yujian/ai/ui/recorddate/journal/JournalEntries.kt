@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddate.journal
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -149,7 +150,7 @@ private fun Entry(
                 }
                 when {
                     sticker && image != null -> Image(image,null,Modifier.fillMaxSize(),contentScale = ContentScale.Fit)
-                    !row.hasValidImage || failed -> Text(if (failed) "照片暂不可用" else "未留影",
+                    !row.hasValidImage || failed -> Text(if (failed) rfTitle(149) else "未留影",
                         Modifier.align(Alignment.Center),color=Subtle,fontSize=14.sp)
                     else -> TapedPhoto(image,solo)
                 }

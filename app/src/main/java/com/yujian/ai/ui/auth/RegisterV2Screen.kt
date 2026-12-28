@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.auth
 
+import com.yujian.ai.ui.feedback.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -153,7 +154,7 @@ fun RegisterV2Screen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
             errorText = if ((usernameTouched || submitAttempted) && !isValidAuthUsername(username)) {
-                "请输入 3–32 位字母、数字、_ 或 - 组成的账号"
+                rfTitle(if(username.isBlank()) 77 else 78)
             } else null,
             modifier = Modifier.testTag("register_username"),
         )
@@ -174,7 +175,7 @@ fun RegisterV2Screen(
             keyboardActions = KeyboardActions(onNext = { nicknameFocus.requestFocus() }),
             errorText = if ((passwordTouched || submitAttempted) && !isValidRegisterPassword(password)) {
                 if (password.isNotEmpty() && password.isBlank()) "密码不能全部为空白字符"
-                else "密码长度需要为 6–72 位"
+                else rfTitle(81)
             } else null,
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
@@ -207,7 +208,7 @@ fun RegisterV2Screen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 errorText = if ((nicknameTouched || submitAttempted) && !validateNicknameDraft(nickname).isValid) {
-                    "请输入 1–20 个字符的昵称"
+                    rfTitle(82)
                 } else null,
                 modifier = Modifier.testTag("register_nickname"),
             )
@@ -225,10 +226,10 @@ fun RegisterV2Screen(
         if (!published) {
             Text("正式用户协议和隐私政策尚未发布，暂不能注册。已有账号可登录。", color = AuthError, fontSize = 13.sp)
         } else if (draft.created != null && username.trim().equals(draft.created, true)) {
-            Text("账号已创建，请直接登录", color = AuthError)
+            Text(rfTitle(84) + " · " + rfBody(84), color = AuthError)
         } else if (submitAttempted && !agreementAccepted) {
             Text(
-                text = "请先阅读并勾选用户协议与隐私政策",
+                text = rfTitle(83),
                 color = AuthError,
                 fontSize = 12.5.sp,
                 lineHeight = 16.sp,

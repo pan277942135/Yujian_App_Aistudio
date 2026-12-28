@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddate
 
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recorddate.journal.*
 
 import android.animation.ValueAnimator
@@ -136,13 +137,13 @@ fun RecordCalendarScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "筛选范围已失效",
+                        text = rfTitle(144),
                         color = R3Palette.InkPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "请返回「我的鱼获」重新进入日历以保持原有筛选范围。",
+                        text = rfBody(144),
                         color = R3Palette.InkSecondary,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
@@ -153,7 +154,7 @@ fun RecordCalendarScreen(
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.testTag("r3_scoped_missing_back_button"),
                     ) {
-                        Text("返回重选", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(rfAction(144), color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.weight(1.3f))
@@ -274,6 +275,8 @@ fun RecordCalendarScreen(
         }
     }
 
+    val emptyDay = rfTitle(145)
+    val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
     var toastMessage by remember { mutableStateOf<String?>(null) }
     var toastJob by remember { mutableStateOf<Job?>(null) }
 
@@ -281,7 +284,7 @@ fun RecordCalendarScreen(
         toastJob?.cancel()
         toastMessage = message
         toastJob = scope.launch {
-            delay(1400L)
+            delay(accessibility?.calculateRecommendedTimeoutMillis(2000L,containsText=true) ?: 2000L)
             toastMessage = null
         }
     }
@@ -507,7 +510,7 @@ fun RecordCalendarScreen(
     fun openJournal(year: Int, month: Int, day: Int, envelope: Boolean = false) {
         val recs = dataset.recordsForDay(year, month, day)
         if (recs.isEmpty()) {
-            showToast("${month}月${day}日 · 暂无鱼获")
+            showToast(emptyDay)
             return
         }
         selectedYear = year
@@ -544,7 +547,7 @@ fun RecordCalendarScreen(
         if (pileCount > 0) {
             openJournal(year, month, day)
         } else {
-            showToast("${month}月${day}日 · 暂无鱼获")
+            showToast(emptyDay)
         }
     }
 

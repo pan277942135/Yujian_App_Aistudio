@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.mycatches.filter
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -200,7 +201,8 @@ fun SpeciesEditor(
             if (visibleCandidates.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (candidates.isEmpty()) "还没有可筛选的鱼种记录" else "没有匹配的鱼种",
+                        text = if (candidates.isEmpty()) "还没有可筛选的鱼种记录" else rfTitle(136) + " · " + rfAction(136),
+                        modifier = if (candidates.isEmpty()) Modifier else Modifier.clickable(role=Role.Button) { onQueryChange("") }.padding(16.dp),
                         color = R4Tokens.MutedInk,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,

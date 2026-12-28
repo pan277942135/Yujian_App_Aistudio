@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -197,6 +198,12 @@ fun ResultSurface(
     fields: ResultFields,
     actions: ResultEdits?,
     h: Float,
+    errorLabel: String? = null,
+    verifyOnly: Boolean = false,
+    selection: PickClock? = null,
+    fixedPhoto: Boolean = false,
+    pending: (@Composable () -> Unit)? = null,
+    pendingBack: (() -> Unit)? = null,
     hero: (@Composable (Modifier) -> Unit)? = null,
     name: (@Composable (Modifier) -> Unit)? = null,
     onHeroPlanResolved: ((PhotoDisplayPlan) -> Unit)? = null,
@@ -213,7 +220,7 @@ fun ResultSurface(
     val weightBringIntoView = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val enabled = actions != null
+    val enabled = actions != null && !verifyOnly
     val t = FishScanHandoffTrack
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -244,7 +251,8 @@ fun ResultSurface(
         fun Modifier.tap(onClickLabel: String? = null, action: () -> Unit) =
             if (enabled) clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = action) else this
 
-        fun Modifier.track(window: Pair<Float, Float>) = graphicsLayer {
+        fun Modifier.track(window: Pair<Float, Float>, row: Int = -1) =
+            if (selection != null && row >= 0) rfRow(selection,row) else graphicsLayer {
             alpha = FishScanHandoffTrack.ease(window, h)
             if (window != FishScanHandoffTrack.header && window != FishScanHandoffTrack.flip) {
                 translationY = (26 * u).dp.toPx() * (1f - R13.ease(230f, 428f, h))
@@ -255,7 +263,7 @@ fun ResultSurface(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .verticalScroll(scroll, enabled = enabled),
+                .verticalScroll(scroll, enabled = actions != null || pending != null),
         ) {
             SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { subConstraints ->
                 val formConstraints = subConstraints.copy(
@@ -264,6 +272,9 @@ fun ResultSurface(
                     maxHeight = Constraints.Infinity,
                 )
                 val formPlaceables = subcompose("form") {
+                if (pending != null) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().rfOutgoing(selection,false)) { pending() }
+                } else
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -287,7 +298,7 @@ fun ResultSurface(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 48.dp)
-                                    .track(t.edit)
+                                    .track(t.edit, 0)
                                     .clip(RoundedCornerShape(12.dp))
                                     .tap("修改鱼种") { actions?.species?.invoke() }
                                     .padding(horizontal = 8.dp),
@@ -306,7 +317,7 @@ fun ResultSurface(
                         if (fields.alias.isNotBlank()) {
                             Text(
                                 text = fields.alias,
-                                modifier = Modifier.fillMaxWidth().track(t.edit).padding(bottom = 8.dp),
+                                modifier = Modifier.fillMaxWidth().track(t.edit, 0).padding(bottom = 8.dp),
                                 color = labelInk,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -318,7 +329,7 @@ fun ResultSurface(
 
                         // Equal 2-column metrics row (length | weight) with hairline center divider.
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.metrics),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.metrics, 2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             @Composable
@@ -339,7 +350,10 @@ fun ResultSurface(
                                 val request = if (first) lengthFocus else weightFocus
                                 val bringRequester = if (first) lengthBringIntoView else weightBringIntoView
                                 val title = if (first) "长度" else "重量"
-                                val failed = fields.error?.startsWith(title) == true
+                                val failed = fields.error?.contains(title) == true
+                            LaunchedEffect(failed,enabled) {
+                                if (failed && enabled) request.requestFocus()
+                            }
                                 val valueFontSize = when {
                                     displayedValue.length > 6 -> 19.sp
                                     displayedValue.length > 4 -> 25.sp
@@ -429,14 +443,14 @@ fun ResultSurface(
                             metricCell(false, Modifier.weight(1f).padding(start = 12.dp))
                         }
 
-                        Box(Modifier.fillMaxWidth().height(1.dp).track(t.metrics).background(line))
+                        Box(Modifier.fillMaxWidth().height(1.dp).track(t.metrics, 2).background(line))
 
                         // R25.2-02: unified info grammar — value on top, label below (matching length/weight).
                         val hasPlace = fields.place.isNotBlank()
                         val locationValue = ResultSurfaceInfoPolicy.locationDisplay(fields.place)
                         val showTime = ResultSurfaceInfoPolicy.showsResultTimeField(fields.fromGallery)
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.location),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.location, 3),
                             verticalAlignment = Alignment.Top,
                         ) {
                             Column(
@@ -499,14 +513,14 @@ fun ResultSurface(
                             }
                         }
 
-                        Box(Modifier.fillMaxWidth().height(1.dp).track(t.location).background(line))
-                        if (locationPrompt != null) Box(Modifier.fillMaxWidth().track(t.location)) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).track(t.location, 3).background(line))
+                        if (locationPrompt != null) Box(Modifier.fillMaxWidth().track(t.location, 3)) {
                             locationPrompt()
                         }
 
                         // Story note section.
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).track(t.note),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).track(t.note, 4),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -533,7 +547,7 @@ fun ResultSurface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 84.dp)
-                                .track(t.note)
+                                .track(t.note, 5)
                                 .background(Color(0x76FFFFFF), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             contentAlignment = Alignment.TopStart,
@@ -559,31 +573,19 @@ fun ResultSurface(
                         }
 
                         // Inline error flows naturally above the save buttons (never overlaps story or buttons).
-                        fields.error?.let { msg ->
-                            Text(
-                                text = msg,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp)
-                                    .tap { actions?.error?.invoke() },
-                                color = Color(0xFF912C20),
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                            )
-                        }
-
+                        RfBar(fields.error, errorLabel, actions?.error)
                         Spacer(Modifier.height(16.dp))
 
                         // Dual save actions flow dynamically at the bottom.
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).track(t.buttons),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp).track(t.buttons, 6),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            for (home in listOf(false, true)) {
+                            if (!verifyOnly) for (home in listOf(false, true)) {
                                 val shape = RoundedCornerShape(28.dp)
                                 val isSaving = fields.savingHome == home
                                 val label = when {
-                                    isSaving -> "保存中…"
+                                    isSaving -> rfTitle(6)
                                     home -> "保存鱼获"
                                     else -> "保存并补充"
                                 }
@@ -629,7 +631,8 @@ fun ResultSurface(
                         )
                     }
                 val minHeroPx = ResultFormBudgetSpec.MIN_HERO_HEIGHT_DP * density.density
-                val maxHeroPx = (lockedStableHeightPx - baselineFormHeightPx).coerceAtLeast(minHeroPx)
+                val maxHeroPx = if (fixedPhoto) (lockedStableHeightPx * (370f/872f)).coerceAtLeast(minHeroPx)
+                    else (lockedStableHeightPx - baselineFormHeightPx).coerceAtLeast(minHeroPx)
                 val subject = fields.protectedSubject ?: ProtectedSubjectGeometry(
                     normalizedEnvelope = fields.protectedBoundsNorm,
                     source = fields.protectedSource,
@@ -644,7 +647,7 @@ fun ResultSurface(
                         stage = PhotoDisplayStage.RESULT_A,
                         availableWidthPx = subConstraints.maxWidth.toFloat().coerceAtLeast(1f),
                         maxAvailableHeightPx = maxHeroPx,
-                        minHeroHeightPx = minHeroPx,
+                        minHeroHeightPx = if (fixedPhoto) maxHeroPx else minHeroPx,
                         protectedSubject = subject,
                     ),
                 )
@@ -663,11 +666,12 @@ fun ResultSurface(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height((136 * u).dp)
+                                    .height(if (fixedPhoto) (149 * stableWidthPx/density.density/393f).dp else (136 * u).dp)
                                     .track(t.header)
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(Color(0x99052938), Color.Transparent),
+                                            if (fixedPhoto) listOf(Color(0x8C022129), Color(0x5203262B), Color(0x0000222D))
+                                        else listOf(Color(0x99052938), Color.Transparent),
                                         ),
                                     ),
                             )
@@ -686,7 +690,8 @@ fun ResultSurface(
                                         .widthIn(min = 48.dp)
                                         .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(24.dp))
-                                        .tap("返回") { actions?.back?.invoke() }
+                                        .then(if (pendingBack != null) Modifier.clickable(onClick = pendingBack)
+                                    else if (actions != null) Modifier.clickable { actions.back() } else Modifier)
                                         .semantics { contentDescription = "返回" },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -780,16 +785,16 @@ fun ResultPlaceConsent(enabled: Boolean, onSkip: () -> Unit, onEnable: () -> Uni
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
         .background(Color(0xCEFFFFFF), RoundedCornerShape(20.dp))
         .padding(horizontal = 16.dp, vertical = 10.dp).testTag("result-location-prompt")) {
-        Text("自动填写钓获地点？", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("同意后，每次新增鱼获都会填入当前位置，可能与拍摄地不同。可随时关闭。", color = Color(0xFF375D61), fontSize = 13.sp, lineHeight = 18.sp)
+        Text(rfTitle(31), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(rfBody(31), color = Color(0xFF375D61), fontSize = 13.sp, lineHeight = 18.sp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.TextButton(onClick = onSkip, enabled = enabled, modifier = Modifier.weight(1f)) {
-                Text("暂不开启", color = ink)
+                Text(rfAction(31,true), color = ink)
             }
             androidx.compose.material3.TextButton(onClick = onEnable, enabled = enabled, modifier = Modifier.weight(1.4f),
                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                     containerColor = Color(0xFF007871), disabledContainerColor = Color(0xFF007871),
-                )) { Text("同意并开启", color = Color.White) }
+                )) { Text(rfAction(31), color = Color.White) }
         }
     }
 }

@@ -2,6 +2,7 @@
 
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.feedback.*
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -193,11 +194,15 @@ fun FishRecordEditSheet(
     val current = listOf(speciesId, speciesName, length, weight, capturedAt, location, story)
     val dirty = current != initial
     val dateError = !FishRecordEditTime.isValid(capturedAt)
-    val lengthInvalid = length.isNotBlank() && (length.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
-    val weightInvalid = weight.isNotBlank() && (weight.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
+    // Preserve legacy measurements unless the user edits that field.
+    val placeOverflow = location != record.location.orEmpty() && location.codePointCount(0,location.length) > 512
+    val lengthOverflow = length != record.lengthCm?.toString().orEmpty() && (length.toDoubleOrNull() ?: 0.0) > 1000
+    val weightOverflow = weight != record.weightKg?.toString().orEmpty() && (weight.toDoubleOrNull() ?: 0.0) > 1000
+    val lengthInvalid = lengthOverflow || length.isNotBlank() && (length.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
+    val weightInvalid = weightOverflow || weight.isNotBlank() && (weight.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
     val speciesInvalid = speciesName.isBlank() ||
         (speciesId != ManualSpeciesId && speciesOptions.none { it.id == speciesId })
-    val saveEnabled = !saving && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
+    val saveEnabled = !saving && !placeOverflow && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
     val timePresentation = FishRecordEditTime.presentation(capturedAt)
     val requestDismiss = {
         if (pad != null) pad = null else if (dirty) discardConfirm = true else onDismiss()
@@ -317,7 +322,7 @@ fun FishRecordEditSheet(
             }
             if (lengthInvalid || weightInvalid) {
                     Text(
-                        "长度和重量需为正数，或留空",
+                        if (lengthOverflow || weightOverflow) rfTitle(47) else rfTitle(42) + " · " + rfBody(42),
                         // Negative padding is illegal in Compose; offset achieves the same visual lift.
                         modifier = Modifier.padding(start = 2.dp).offset(y = (-4).dp),
                         style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
@@ -329,7 +334,7 @@ fun FishRecordEditSheet(
                     icon = Icons.Rounded.CalendarMonth,
                     label = "时间",
                     value = timePresentation?.dateTime ?: "请选择日期和时间",
-                    supporting = timePresentation?.timeZoneLabel ?: if (dateError) "原时间格式无效，请重新选择" else null,
+                    supporting = timePresentation?.timeZoneLabel ?: if (dateError) rfTitle(43) + " · " + rfAction(43) else null,
                     onClick = openTimePicker,
                     error = dateError,
                 )
@@ -360,7 +365,9 @@ fun FishRecordEditSheet(
                 )
             }
 
-            saveError?.let { message ->
+            if (placeOverflow) RfBar(rfTitle(45),rfAction(45),{ locationDialog=true })
+        if (story.codePointCount(0,story.length) >= 300) RfBar(rfTitle(46),modifier=Modifier.padding(horizontal=20.dp))
+        if (!discardConfirm) saveError?.let { message ->
                 Text(
                     text = message,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
@@ -380,7 +387,7 @@ fun FishRecordEditSheet(
                     onClick = requestDismiss,
                 )
                 EditSheetActionButton(
-                    label = "保存修改",
+                    label = if (saveError != null) rfAction(41) else "保存修改",
                     primary = true,
                     enabled = saveEnabled,
                     saving = saving,
@@ -406,7 +413,7 @@ fun FishRecordEditSheet(
                             saving = false
                             if (saved) {
                                 onDismiss()
-                            } else saveError = "保存失败，修改仍保留在这里，请重试。"
+                            } else saveError = context.rfTitle(41)
                         }
                     },
                 )
@@ -446,15 +453,10 @@ fun FishRecordEditSheet(
     }
 
     if (discardConfirm) {
-        AlertDialog(
-            onDismissRequest = { discardConfirm = false },
-            title = { Text("放弃未保存的修改？") },
-            text = { Text("尚未保存的鱼获信息将被丢弃。") },
-            confirmButton = {
-                TextButton(onClick = { discardConfirm = false; onDismiss() }) { Text("放弃修改") }
-            },
-            dismissButton = { TextButton(onClick = { discardConfirm = false }) { Text("继续编辑") } },
-        )
+        RfConfirm(Risk.Edit, { discardConfirm = false }) {
+            discardConfirm = false
+            onDismiss()
+        }
     }
 }
 

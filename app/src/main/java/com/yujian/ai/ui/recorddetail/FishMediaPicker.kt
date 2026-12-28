@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.feedback.*
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.widget.MediaController
@@ -515,7 +516,10 @@ internal fun MemoryPreview(
     val change = remember(media.id) { Animatable(0f) }
     LaunchedEffect(Unit) { transition.animateTo(1f, tween(if (capture) 195 else 355)) }
     LaunchedEffect(media.id) { change.animateTo(1f, tween(173)) }
-    Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
+    fun closePreview() {
+        if (!saving) { if (capture) confirm = true else onDismiss() }
+    }
+    Dialog(onDismissRequest = ::closePreview) {
         Column(
             Modifier.fillMaxWidth().graphicsLayer {
                 alpha = transition.value
@@ -566,7 +570,7 @@ internal fun MemoryPreview(
                                 if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                                     if (dx > 28.dp.toPx()) onPrevious?.invoke()
                                     if (dx < -28.dp.toPx()) onNext?.invoke()
-                                } else if (dy > 80.dp.toPx()) onDismiss()
+                                } else if (dy > 80.dp.toPx()) closePreview()
                             }
                         }) { _, d -> dx += d.x; dy += d.y }
                     }
@@ -575,9 +579,9 @@ internal fun MemoryPreview(
             ) {
                 if (failed) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("影像暂时无法读取", color = Color.White)
+                        Text(if (media.isVideo) "视频暂时打不开" else rfTitle(55), color = Color.White)
                         TextButton(onClick = { attempt++; failed = false }) {
-                            Text("重试", color = Color.White)
+                            Text(rfAction(55), color = Color.White)
                         }
                     }
                 } else key(media.id, attempt) {
@@ -614,9 +618,9 @@ internal fun MemoryPreview(
                     }
                 }
             }
-            message?.let { Text(it, color = Color(0xFF8F3529), modifier = Modifier.padding(12.dp)) }
+            if (capture && !confirm) RfBar(message ?: rfTitle(64) + " " + rfBody(64))
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(enabled = !saving, onClick = onDismiss) { Text(if (capture) "重拍" else "关闭") }
+                TextButton(enabled = !saving, onClick = ::closePreview) { Text(if (capture) "重拍" else "关闭") }
                 if (action != null) {
                     TextButton(
                         enabled = !saving && (!failed || !capture),
@@ -626,18 +630,13 @@ internal fun MemoryPreview(
             }
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("从鱼获中移除这段影像？") },
-        text = { Text("仅解除这条鱼获的关联，原文件仍会保留。") },
-        confirmButton = {
-            TextButton(onClick = {
-                if (confirm) {
-                    confirm = false
-                    onAction()
-                }
-            }) { Text("确认移除") }
-        },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },
-    )
+    if (confirm) {
+        val risk = FeedbackPolicy.mediaRisk(capture, media.isVideo)
+        androidx.compose.runtime.key(media.id) {
+            RfConfirm(risk, { confirm = false }, video = media.isVideo) {
+                confirm = false
+                if (capture) onDismiss() else onAction()
+            }
+        }
+    }
 }

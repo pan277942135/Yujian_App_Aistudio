@@ -157,6 +157,11 @@ class CatchRepository(
         )
     }
 
+    /** Read-only reconciliation after an uncertain acknowledgement. No upload on a miss. */
+    suspend fun verifyPhoto(token: String, draft: CatchSaveDraft): RemoteCatch? = withContext(Dispatchers.IO) {
+        findVerifiedByClientRecordId(token, draft, draft.metadata ?: CatchSaveMetadata(null, null, null, null))
+    }
+
     suspend fun savePhoto(token: String, file: File, draft: CatchSaveDraft): RemoteCatch = withContext(Dispatchers.IO) {
         require(draft.clientRecordId.isNotBlank() && draft.clientRecordId.length <= 128)
         val metadata = draft.metadata ?: CatchSaveMetadata(null, null, null, null)

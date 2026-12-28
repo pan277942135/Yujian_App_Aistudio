@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -41,16 +42,16 @@ internal fun WaitControls(state: ScanWait, cancelled: Boolean, view: ScanViewpor
                 child.place(0, (center - child.height / 2).roundToInt().coerceIn(0, limits.maxHeight - child.height))
             }
         }
-        Text(text, color = ink, fontSize = if (water) 14.sp else 13.sp, modifier = Modifier.align(Alignment.TopCenter)
+        Text(if (cancelled) rfTitle(23) else if (state.actions) rfTitle(22) else if (text == "识别还需要一点时间") rfTitle(21) else text, color = ink, fontSize = if (water) 14.sp else 13.sp, modifier = Modifier.align(Alignment.TopCenter)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .at(view.promptY).background(glass, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
         if (state.actions) {
             Row(Modifier.fillMaxWidth().at(y).padding(horizontal = maxWidth * .04f), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onLeft, Modifier.width(this@BoxWithConstraints.maxWidth * (if (water) .31f else .26f)).heightIn(min = 48.dp).background(glass, CircleShape)) {
-                    Text(if (cancelled) "重试识别" else "取消识别", color = ink, fontSize = 12.sp)
+                    Text(if (cancelled) rfAction(23) else rfAction(22,true), color = ink, fontSize = 12.sp)
                 }
                 TextButton(onRight, Modifier.width(this@BoxWithConstraints.maxWidth * (if (water) .31f else .26f)).heightIn(min = 48.dp).background(glass, CircleShape)) {
-                    Text("重新选图", color = ink, fontSize = 12.sp)
+                    Text(if(cancelled) rfAction(23,true) else rfAction(22), color = ink, fontSize = 12.sp)
                 }
             }
         }

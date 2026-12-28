@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.mycatches.filter
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -248,7 +249,13 @@ fun MeasureEditor(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = parsed.error ?: "可只填一项",
+                    text = when {
+                    parsed.error == null -> "可只填一项"
+                    editor.minText.startsWith("-") -> rfTitle(138)
+                    editor.maxText.substringAfter('.', "").length > 2 -> rfTitle(139)
+                    parsed.error == "最小值不能大于最大值" -> rfTitle(137)
+                    else -> parsed.error.orEmpty()
+                },
                     color = if (parsed.error != null) R4Tokens.ErrorInk else R4Tokens.SubInk,
                     fontSize = 13.sp,
                     fontWeight = if (parsed.error != null) FontWeight.Medium else FontWeight.Normal,

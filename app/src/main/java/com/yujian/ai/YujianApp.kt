@@ -1,4 +1,5 @@
 package com.yujian.ai
+import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.v3.V131Panel
 import com.yujian.ai.visualdiagnostics.V101Panel
 
@@ -964,8 +965,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var captureResetToken by remember { mutableIntStateOf(0) }
     val preparing = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
     var catchSaving by remember { mutableStateOf(false) }
-    var catchSaveError by remember { mutableStateOf<String?>(null) }
-    var catchSaveRequiresLogin by remember { mutableStateOf(false) }
+    var uncertainRecord by rememberSaveable { mutableStateOf<Pair<String,String>?>(null) }
+    var catchSaveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var catchSaveRequiresLogin by rememberSaveable { mutableStateOf(false) }
     var pendingRecognitionLoginReturn by remember { mutableStateOf(false) }
     var navigatingFromResult by remember { mutableStateOf(false) }
     var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
@@ -1030,6 +1032,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             else -> 380
         }
     }
+    val mediaFeedback = remember(backStackEntry, flightOwner) { mutableStateOf<MediaFeedback?>(null) }
+    fun tell(scene: Int, count: Int? = null, retry: (() -> Unit)? = null) {
+        val prior = mediaFeedback.value
+        if (FeedbackPolicy.canShow(prior?.scene,scene))
+            mediaFeedback.value = MediaFeedback(scene,count,retry)
+    }
     var mediaTarget by remember(flightOwner) {
         mutableStateOf<Pair<androidx.navigation.NavBackStackEntry, String>?>(null)
     }
@@ -1070,7 +1078,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 if (!mediaTargetActive(entry, id, owner)) return@launch
                 refreshLocalCatch(id)
                 val failed = selectedUris.distinct().size - successes
-                if (failed > 0) Toast.makeText(activityContext, "有 ${failed} 项影像未保存，请重新选择", Toast.LENGTH_SHORT).show()
+                FeedbackPolicy.importIssue(selectedUris.distinct().size,successes)?.let { tell(it,failed) }
             }
         }
     }
@@ -1121,6 +1129,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         subjectResult = FishSubjectResult(SubjectStatus.IDLE)
         prediction = null
         inferenceAsset = null
+        uncertainRecord = null
         catchSaveError = null
         catchSaveRequiresLogin = false
         if (!preserveSession) recognitionSessionId = null
@@ -1153,6 +1162,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
             launchSingleTop = true
         }
+    }
+
+    // Keep the previous entry and its image alive until normalization accepts a replacement.
+    fun replaceCapture(gallery: Boolean = false) {
+        if (nav.currentDestination?.route !in setOf("result","recognition_issue","recognizing")) return
+        nav.navigate(if (gallery) "identify?openGallery=true" else "identify") { launchSingleTop = true }
     }
 
     fun enterCapture(
@@ -1200,7 +1215,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
 
-    fun handleIdentifyImageReady(selected: SelectedImage) {
+    fun handleIdentifyImageReady(selected: SelectedImage, replacing: Boolean = false) {
+        val caller = nav.currentBackStackEntry
         subjectAttemptRunner.cancel()
         scope.launch { WaterPlatesPreloader.preload(activityContext, source = "identify_ready") }
         val prepared = com.yujian.ai.ui.recognition.v3.GalleryLight.current?.preparedOwnerFor(
@@ -1226,7 +1242,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 if (error is CancellationException) throw error
                 Log.e("FishScan","ATTEMPT_DIAGNOSTICS_INIT_FAILED",error)
             }
-            if (!preparing.compareAndSet(aid,null)) return@launch
+            if (!preparing.compareAndSet(aid,null) || !canRecoverRecognitionEntry(caller ?: return@launch,nav.currentBackStackEntry)) return@launch
+            if (replacing) activeRecognitionAttemptId?.let { FishScanResultHandoff.clearAttempt(it) }
             recognitionSessionId = sid
             activeRecognitionAttemptId = aid
             sessionImage = selected
@@ -1259,9 +1276,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             subjectResult = FishSubjectResult(SubjectStatus.IDLE)
             prediction = null
             inferenceAsset = null
-            catchSaveError = null
+            uncertainRecord = null
+        catchSaveError = null
             catchSaveRequiresLogin = false
-            nav.navigate("recognizing") { launchSingleTop = true }
+            nav.navigate("recognizing") {
+                if (replacing) popUpTo("home") { inclusive = false }
+                launchSingleTop = true
+            }
         }
     }
 
@@ -1287,7 +1308,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     }
 
     fun adoptGuestArchive(loggedIn: com.yujian.ai.session.UserSession) {
-        if (!guestCatchRepository.hasRecords()) return
+        if (migrationToken != null || !guestCatchRepository.hasRecords()) return
+        syncLabel = null
         val token = com.yujian.ai.ui.p1.MigrationLockToken(loggedIn.userId, sessionManager.currentGeneration(), ++migrationId)
         migrationToken = token
         fun current() = migrationToken == token && sessionManager.isGenerationCurrent(token.sessionGeneration) &&
@@ -1315,21 +1337,19 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     }
                     if (!current()) return@onSuccess
                 migrationToken = null
-                syncLabel = if (guestCatchRepository.hasRecords()) "部分记录待核对" else "已核对本机记录"
+                    val left = guestCatchRepository.listCatchesDirect().size
+                    syncLabel = when {
+                        left > 0 -> activityContext.rfTitle(73,left)
+                        guestCatchRepository.hasRecords() -> activityContext.rfTitle(74)
+                        else -> activityContext.rfTitle(72)
+                    }
                     catchReload++
                 }
                 .onFailure {
                     if (!current()) return@onFailure
-                migrationToken = null
-                syncLabel = "部分记录未同步，本机照片已保留"
-                catchReload++
-                // Each verified record is removed individually. Failed rows and
-                    // their photos stay local; the server client key makes retries safe.
-                    Toast.makeText(
-                        activityContext,
-                        "部分游客鱼获尚未完成迁移；未验证的本机记录和照片仍保留，可稍后重试。",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    migrationToken = null
+                    syncLabel = activityContext.rfTitle(74)
+                    catchReload++
                 }
         }
     }
@@ -1423,7 +1443,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 if ((error as? ApiException)?.statusCode == 401) {
                     logoutToHome()
                 } else {
-                    catchesState = catchesState.failLoad(error.message ?: "鱼获数据加载失败")
+                    catchesState = catchesState.failLoad(activityContext.rfTitle(129))
                     if (!catchesState.resolved) {
                         catchesState = catchesState.copy(resolved = true)
                     }
@@ -1973,7 +1993,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     throw error
                                 } catch (error: Exception) {
                                     if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry) return@launch
-                                    authError = authErrorMessage(error, "登录遇到暂未识别的问题，请稍后重试")
+                                    authError = authErrorMessage(activityContext,error)
                                 } finally {
                                     authLoading = false
                                 }
@@ -2050,13 +2070,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 } catch (error: Exception) {
                                     if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry) return@launch
                                     if (accountCreated) {
-                                        authError = "账号已创建，自动登录未完成，请使用刚才设置的账号登录"
+                                        authError = null // Login banner owns the created-account receipt.
                                         nav.navigate("auth/login") {
                                             popUpTo("register") { inclusive = true }
                                             launchSingleTop = true
                                         }
                                     } else {
-                                        authError = authErrorMessage(error, "注册遇到暂未识别的问题，请稍后重试")
+                                        authError = authErrorMessage(activityContext,error)
                                     }
                                 } finally {
                                     authLoading = false
@@ -2320,6 +2340,29 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         )
                     }
                     CompositionLocalProvider(LocalArchivePhotoModifier provides archivePhoto) {
+                    fun pickForDetail(id: String) {
+                        if (mediaTarget != null || !mediaTargetActive(entry,id,flightOwner)) return
+                        mediaFeedback.value = null
+                        mediaTarget = entry to id
+                        try {
+                            memoryMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            mediaTarget = null
+                            tell(52)
+                        }
+                    }
+                    suspend fun unlink(record: RemoteCatch, media: com.yujian.ai.catches.CatchMemoryMedia) {
+                        if (!mediaTargetActive(entry,record.id,flightOwner) ||
+                            catchesState.catches.none { it.id == record.id && media in it.memoryMedia }) return
+                        val removed = withContext(Dispatchers.IO) {
+                            runCatching { localCatchOverlays.removeMedia(record.id,media) }.getOrDefault(false)
+                        }
+                        if (!mediaTargetActive(entry,record.id,flightOwner)) return
+                        if (removed) {
+                            refreshLocalCatch(record.id)
+                            tell(51)
+                        } else tell(50) { scope.launch { unlink(record,media) } }
+                    }
                     FishRecordDetailScreen(
                         uiState = detailState,
                         initialSection = initialSection,
@@ -2352,7 +2395,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 fishGuideTransition.markDirectEntry()
                                 nav.navigate("species/${Uri.encode(record.speciesId)}")
                             } else {
-                                Toast.makeText(activityContext, "这条鱼获暂缺鱼鉴条目关联", Toast.LENGTH_SHORT).show()
+                                tell(67)
                             }
                         },
                         onShare = { record ->
@@ -2372,7 +2415,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     ),
                                 )
                             }.onFailure {
-                                Toast.makeText(activityContext, "暂时无法分享这条鱼获", Toast.LENGTH_SHORT).show()
+                                tell(66)
                             }
                         },
                         onEditRecord = { record ->
@@ -2405,26 +2448,30 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 )
                             }
                         }),
-                        onAddMedia = { record ->
-                            if (mediaTarget == null && mediaTargetActive(entry, record.id, flightOwner)) {
-                                mediaTarget = entry to record.id
-                                try {
-                                    memoryMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                                } catch (_: android.content.ActivityNotFoundException) {
-                                    mediaTarget = null
-                                    Toast.makeText(activityContext, "未找到可用的相册", Toast.LENGTH_SHORT).show()
+                        onAddMedia = { record -> pickForDetail(record.id) },
+                        onRemoveMedia = { record, media -> unlink(record, media) },
+                        mediaMessage = {
+                            mediaFeedback.value?.let { event ->
+                                val code = event.scene
+                                androidx.compose.runtime.key(event) {
+                                    if (FeedbackScenes[code].priority == 1) {
+                                        RfNotice(code, { if (mediaFeedback.value === event) mediaFeedback.value = null })
+                                    } else {
+                                        val retry = {
+                                            if (mediaFeedback.value === event) {
+                                                mediaFeedback.value = null
+                                                when (code) {
+                                                    52 -> nav.navigate("memory_capture/${Uri.encode(catchId)}/${FishMemoryCaptureMode.PHOTO.routeValue}")
+                                                    53,54 -> pickForDetail(catchId)
+                                                    else -> event.retry?.invoke()
+                                                }
+                                            }
+                                            Unit
+                                        }
+                                        RfBar(activityContext.rfTitle(code,event.count) + " " + rfBody(code), rfAction(code), retry)
+                                    }
                                 }
                             }
-                        },
-                        onRemoveMedia = remove@{ record, media ->
-                            if (!mediaTargetActive(entry,record.id,flightOwner) ||
-                                catchesState.catches.none { it.id == record.id && media in it.memoryMedia }) return@remove
-                            val removed = withContext(Dispatchers.IO) {
-                                runCatching { localCatchOverlays.removeMedia(record.id,media) }.getOrDefault(false)
-                            }
-                            if (!mediaTargetActive(entry,record.id,flightOwner)) return@remove
-                            if (removed) refreshLocalCatch(record.id)
-                            else Toast.makeText(activityContext, "未能移除影像，请重试", Toast.LENGTH_SHORT).show()
                         },
                         onContinuePhoto = { record ->
                             nav.navigate("memory_capture/${Uri.encode(record.id)}/${FishMemoryCaptureMode.PHOTO.routeValue}")
@@ -2454,18 +2501,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         else ExitTransition.None
                     },
                 ) { entry ->
+                    val replacing = remember(entry) {
+                        nav.previousBackStackEntry?.destination?.route in setOf("result", "recognition_issue", "recognizing")
+                    }
                     IdentifyScreen(
+                        replacement = replacing,
                         cameraBindings = cameraBindings,
                         currentEntry = backStackEntry === entry && nav.currentBackStackEntry === entry,
                         image = sessionImage,
                         autoOpenGallery = entry.arguments?.getBoolean("openGallery") == true,
                         captureResetToken = captureResetToken,
                         onBack = {
-                            if (entry.arguments?.getBoolean("openGallery") != true) CaptureNavigationTransition.reverse()
-                            clearRecognitionSession()
+                            if (!replacing && entry.arguments?.getBoolean("openGallery") != true) CaptureNavigationTransition.reverse()
+                            if (!replacing) clearRecognitionSession()
                             nav.popBackStack()
                         },
-                        onImageReady = { selected -> handleIdentifyImageReady(selected) },
+                        onImageReady = { selected -> if (nav.currentBackStackEntry === entry) handleIdentifyImageReady(selected, replacing) },
                     )
                 }
                 composable(
@@ -2533,7 +2584,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 handleIdentifyImageReady(selectedImage)
                             }
                         },
-                        onReselect = { if (attemptId == activeRecognitionAttemptId) startCapture(openGallery = true) },
+                        onReselect = { if (attemptId == activeRecognitionAttemptId) replaceCapture(true) },
                         recognize = { onProgress ->
                             if (attemptId == null || activeRecognitionAttemptId != attemptId) {
                                 throw CancellationException("recognition attempt was superseded")
@@ -2793,11 +2844,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             onBack = { startCapture(preserveSession = true) },
                             onChooseAnother = {
                             val same = sessionImage
-                            if (recognitionTechnicalFailure && same != null && nav.currentBackStackEntry === issueEntry)
+                            if (recognitionTechnicalFailure && same != null && !same.bitmap.isRecycled && nav.currentBackStackEntry === issueEntry)
                                 handleIdentifyImageReady(same)
-                            else startCapture(preserveSession = true)
+                            else replaceCapture()
                         },
-                            onChooseGallery = { startCapture(openGallery = true, preserveSession = true) },
+                            onChooseGallery = { replaceCapture(true) },
                         )
                     }
                 }
@@ -2950,9 +3001,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 }
                             },
                             onBack = { startCapture(preserveSession = true) },
-                            onRetry = { startCapture(preserveSession = true) },
+                            onRetry = { replaceCapture() },
                             saving = catchSaving,
                             saveError = catchSaveError,
+                        saveUnknown = uncertainRecord != null,
                             saveRequiresLogin = catchSaveRequiresLogin,
                             onLoginRequired = {
                                 pendingRecognitionLoginReturn = true
@@ -3084,8 +3136,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 val sourceFile = File(selected.filePath)
                                 fun stillCurrent() = session?.userId == active?.userId &&
                                     activeRecognitionAttemptId == saveAttemptId && recognitionSessionId == resultSnapshot.key.recognitionSessionId &&
-                                    sessionImage?.photoSha256 == selected.photoSha256
+                                    sessionImage?.imageId == selected.imageId && sessionImage?.photoSha256 == selected.photoSha256 &&
+                                    sessionImage?.photoIdentity?.photoContentVersion == selected.photoIdentity?.photoContentVersion
                                 if (!stillCurrent()) return@save
+                                val verification = uncertainRecord
+                                if (verification != null && verification != (saveOwnerScope to draft.clientRecordId)) {
+                                    catchSaveError = activityContext.rfTitle(7)
+                                    catchSaveRequiresLogin = true
+                                    return@save
+                                }
                                 catchSaving = true
                                 markSave("accepted")
                                 scope.launch {
@@ -3108,19 +3167,22 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }
                                         markSave("stageStart")
-                                        val staged = if (master?.derivedOnly==true) false else prepareB()
+                                        val staged = if (verification != null || master?.derivedOnly==true) false else prepareB()
                                         if (!stillCurrent()) return@launch
                                         markSave("repositoryStart")
                                         val saveResult = runCatching {
                                             if (active == null) {
                                                 guestCatchRepository.saveCatch(sourceFile, draft)
                                             } else {
-                                                catchRepository.savePhoto(active.accessToken, sourceFile, draft)
+                                                if (verification == null) catchRepository.savePhoto(active.accessToken, sourceFile, draft)
+                                                else catchRepository.verifyPhoto(active.accessToken, draft)
+                                                    ?: throw java.io.IOException("Unconfirmed record")
                                             }
                                         }
                                         if (!stillCurrent()) return@launch
                                         markSave(if (saveResult.isSuccess) "repositoryOK" else "repositoryError")
                                         if (saveResult.isSuccess) {
+                                            uncertainRecord = null
                                             val createdRecord = saveResult.getOrThrow()
                                             val committedAt = SystemClock.uptimeMillis()
                                             if (master?.derivedOnly==true) {
@@ -3368,11 +3430,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             )
                                             catchSaving = false
                                             if ((error as? ApiException)?.statusCode == 401) {
+                                                uncertainRecord = verification
                                                 catchSaveRequiresLogin = true
-                                                catchSaveError = "登录已过期，请重新登录后继续保存。当前鱼获草稿仍保留。"
+                                                catchSaveError = activityContext.rfTitle(7)
                                             } else {
                                                 catchSaveRequiresLogin = false
-                                                catchSaveError = "保存鱼获失败，请重试"
+                                                val status = (error as? ApiException)?.statusCode
+                                                val rejected = status != null && status in 400..499 && status !in setOf(408,409,425,429)
+                                                uncertainRecord = if (active != null && (verification != null || !rejected))
+                                                    saveOwnerScope to draft.clientRecordId else null
+                                                catchSaveError = activityContext.rfTitle(if (uncertainRecord == null) 2 else 5)
                                             }
                                         }
                                 }
@@ -3607,6 +3674,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     }
                     CompositionLocalProvider(LocalArchivePhotoModifier provides archivePhoto) {
                     MyScreen(
+                        onFirstPhoto = { enterCapture() },
                         calendarOwner = flightOwner,
                         catches = catchesState.catches,
                         loading = catchesState.loading,
@@ -3759,11 +3827,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 if (response.enabled) {
                                     correctionPromptVisible = false
                                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                } else consentError = "尚未开启，请重试"
+                                } else consentError = activityContext.rfTitle(126)
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (_: Exception) {
-                                if (session?.accessToken == active.accessToken) consentError = "未能确认授权状态，请重试"
+                                if (session?.accessToken == active.accessToken) consentError = activityContext.rfTitle(125)
                             } finally {
                                 consentLoading = false
                             }
@@ -3779,20 +3847,30 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     },
                 )
             }
-            if (session != null && session?.userId == receiptOwner &&
+            if (currentRoute == "home" && !catchesState.loading && catchesState.error != null && !correctionPromptVisible) {
+        RfBar(rfTitle(75),rfAction(75),{ catchReload++ },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
+    } else if (!correctionPromptVisible && session != null && session?.userId == receiptOwner &&
                 currentRoute !in setOf("register", "auth/login", "login")) {
                 val message = receipt
-                val sync = if (migrationToken?.ownerScope == receiptOwner) "正在同步本机记录" else syncLabel
+                val sync = if (migrationToken?.ownerScope == receiptOwner) {
+                val remaining = remember(migrationToken) { guestCatchRepository.listCatchesDirect().size }
+                if (remaining > 0) activityContext.rfTitle(71,remaining) else "正在核对同步结果"
+            } else syncLabel
+            val retrySync = sync != null && migrationToken == null && sync != activityContext.rfTitle(72)
                 LaunchedEffect(message?.eventId, sync) {
                     if (message != null) {
                         kotlinx.coroutines.delay(message.durationMs)
                         if (receipt?.eventId == message.eventId) receipt = null
-                    } else if (sync != null && migrationToken == null) {
+                    } else if (sync != null && migrationToken == null && !retrySync) {
                         kotlinx.coroutines.delay(2600)
                         syncLabel = null
                     }
                 }
-                (sync ?: message?.message)?.let {
+                if (retrySync && currentRoute == "home") {
+                RfBar(sync,rfAction(if (sync == rfTitle(74)) 74 else 73),{
+                    session?.takeIf { it.userId == receiptOwner }?.let { adoptGuestArchive(it) }
+                },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=72.dp,start=20.dp,end=20.dp))
+            } else if (!retrySync) (sync ?: message?.message)?.let {
                     androidx.compose.material3.Text(it, color = Color.White,
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                             .padding(bottom = 96.dp).background(Color(0xEE174D58), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
@@ -3851,26 +3929,19 @@ private fun List<FishGuideItem>.withSavedCatchState(catches: List<RemoteCatch>):
     }
 }
 
-private fun authErrorMessage(error: Throwable, fallback: String): String {
-    val apiError = error as? ApiException
-    return when {
-        apiError?.statusCode == 401 -> "账号或密码错误"
-        apiError?.statusCode == 409 -> "账号已存在"
-        apiError?.statusCode == 400 || apiError?.statusCode == 422 -> "账号、密码或昵称格式不符合要求"
-        apiError?.statusCode == 408 -> "网络响应超时，请检查网络后重试"
-        apiError?.statusCode == 429 -> "请求过于频繁，请稍后重试"
-        apiError != null && apiError.statusCode >= 500 -> "服务暂时不可用，请稍后重试"
-        apiError != null -> "提交的信息暂时无法处理，请检查后重试"
-        error.causes().any {
-            it is java.net.UnknownHostException ||
-                it is java.net.SocketTimeoutException ||
-                it is java.net.ConnectException ||
-                it is java.net.SocketException ||
-                it is javax.net.ssl.SSLException
-        } ->
-            "网络连接失败，请检查网络后重试"
-        else -> fallback
+private fun authErrorMessage(context: android.content.Context, error: Throwable): String {
+    val status = (error as? ApiException)?.statusCode
+    val code = when {
+        status == 401 -> 76
+        status == 409 -> 80
+        status == 400 || status == 422 -> 85
+        status == 408 || error.causes().any { it is java.net.SocketTimeoutException } -> 89
+        status == 429 -> 87
+        status == null && error.causes().any { it is java.io.IOException } -> 86
+        else -> 88
     }
+    val detail = FeedbackScenes[code].detail
+    return context.rfTitle(code) + if (detail == 0) "" else " · " + context.getString(detail)
 }
 
 private fun Throwable.causes(): Sequence<Throwable> = generateSequence(this) { current ->
@@ -3906,3 +3977,5 @@ private fun debugRecognitionAttemptTimeoutMs(context: android.content.Context): 
 
 
 internal fun savedDetailRoute(encodedId: String) = "catch/$encodedId?section=memory"
+
+private class MediaFeedback(val scene: Int, val count: Int?, val retry: (() -> Unit)?)

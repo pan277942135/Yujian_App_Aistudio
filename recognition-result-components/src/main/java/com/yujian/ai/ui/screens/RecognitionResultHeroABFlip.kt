@@ -51,6 +51,7 @@ fun ResultHeroABFace(
     handoff: FishScanResultHandoff.Frame?,
     state: ResultFaceState,
     modifier: Modifier,
+    choiceEdge: Boolean = false,
     waterPhase: () -> Float = { 0f },
     waterFrame: WaterFrame? = null,
     displayPlan: PhotoDisplayPlan? = null,
@@ -186,7 +187,7 @@ fun ResultHeroABFace(
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
-            if (!PageMatte.enabled && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
+            if ((choiceEdge || !PageMatte.enabled) && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
                 val protection = com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.resolve(
                     heroWidthPx = w,
                     heroHeightPx = h,
@@ -213,6 +214,7 @@ fun ResultHeroABFace(
                     height = h,
                     band = blendBand,
                     protection = protection,
+                    choiceEdge = choiceEdge,
                 ) { nc ->
                     nc.drawBitmap(androidBmp, null, dstRectF, paint)
                 }

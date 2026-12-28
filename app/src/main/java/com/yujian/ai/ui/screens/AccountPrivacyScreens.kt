@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -629,7 +630,7 @@ fun EditProfileScreen(
                             authExpired = true
                             onAuthenticationExpired()
                         } else {
-                            nickErr = failure.userMessage("昵称保存失败，请重试")
+                            nickErr = context.rfTitle(95)
                         }
                     }
                 }
@@ -646,7 +647,7 @@ fun EditProfileScreen(
                             authExpired = true
                             onAuthenticationExpired()
                         } else {
-                            avatarErr = failure.userMessage("头像上传失败，请重试")
+                            avatarErr = context.rfTitle(96)
                         }
                     }
                 }
@@ -662,7 +663,12 @@ fun EditProfileScreen(
                 )
                 lastOutcome = outcome
                 if (outcome.hasAnyFailure || authExpired) {
-                    error = outcome.summaryMessage()
+                    error = when {
+                    authExpired -> context.rfTitle(113)
+                    nickSaved && !avatarSaved && attemptedAvatar -> context.rfTitle(97) + " · " + context.getString(FeedbackScenes[97].detail)
+                    avatarSaved && !nickSaved && attemptedNick -> context.rfTitle(98) + " · " + context.getString(FeedbackScenes[98].detail)
+                    else -> listOfNotNull(nickErr,avatarErr).joinToString(" · ")
+                }
                 } else {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     saved = true
@@ -719,12 +725,12 @@ fun EditProfileScreen(
             takePictureLauncher.launch(target.uri)
         }.onFailure {
             clearCameraTarget()
-            error = "暂时无法打开相机，请重试或从相册选择"
+            error = context.rfTitle(100)
         }
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) openCamera() else error = "需要相机权限才能拍照更换头像"
+        if (granted) openCamera() else error = context.rfTitle(99)
     }
     LaunchedEffect(cropSourceUri) {
         val uri = cropSourceUri ?: return@LaunchedEffect
@@ -737,7 +743,7 @@ fun EditProfileScreen(
             throw cancelled
         } catch (failure: Exception) {
             if (cropSourceUri == uri) {
-                cropError = (failure as? AvatarImageException)?.message ?: "无法读取这张图片，请重新选择"
+                cropError = context.rfTitle(102)
             }
         } finally {
             if (cropSourceUri == uri) cropLoading = false
@@ -757,21 +763,13 @@ fun EditProfileScreen(
     }
     BackHandler(onBack = ::requestExit)
     if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text("放弃本次修改？") },
-            text = { Text("头像预览和昵称都将恢复到上次保存的状态。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDiscard = false
-                    deletePendingAvatar(selectedAvatarUri)
-                    selectedAvatarUri = null
-                    nickname = profile.nickname
-                    onBack()
-                }) { Text("放弃修改") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } },
-        )
+        RfConfirm(Risk.Profile, { confirmDiscard = false }) {
+            confirmDiscard = false
+            deletePendingAvatar(selectedAvatarUri)
+            selectedAvatarUri = null
+            nickname = profile.nickname
+            onBack()
+        }
     }
 
     AccountPrivacyPageScaffold(
@@ -963,7 +961,7 @@ fun EditProfileScreen(
                             }
                             if (nicknameTouched && !nicknameValidation.isValid) {
                                 Text(
-                                    text = nicknameValidation.error.orEmpty(),
+                                    text = rfTitle(if (nicknameValidation.normalized.isBlank()) 92 else 93),
                                     color = P1Colors.WarningCoral,
                                     fontSize = 12.5.sp,
                                 )
@@ -1010,7 +1008,7 @@ fun EditProfileScreen(
             if (selectedAvatarUri != null) {
                 item(key = "pending_avatar_hint") {
                     Text(
-                        text = "头像预览已暂存，点击保存修改后才会上传",
+                        text = rfTitle(104),
                         color = P1Colors.InkSecondary,
                         fontSize = 13.5.sp,
                         modifier = Modifier
@@ -1026,13 +1024,13 @@ fun EditProfileScreen(
             if (saved) {
                 item(key = "edit_saved") {
                     Text(
-                        text = "已保存",
+                        text = rfTitle(94),
                         color = P1Colors.ActionTeal,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .padding(horizontal = 6.dp)
-                            .semantics { stateDescription = "已保存" },
+                            .semantics { stateDescription = context.rfTitle(94) },
                     )
                 }
             }
@@ -1085,7 +1083,7 @@ fun EditProfileScreen(
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     } catch (failure: Throwable) {
                         if (failure is CancellationException) throw failure
-                        cropError = (failure as? AvatarImageException)?.message ?: "无法保存这张图片，请重新选择"
+                        cropError = context.rfTitle(103)
                         cropProcessing = false
                     }
                 }
@@ -1126,7 +1124,7 @@ fun EditProfileScreen(
                         showAvatarSheet = false
                         runCatching {
                             galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }.onFailure { error = "暂时无法打开相册，请重试" }
+                        }.onFailure { error = context.rfTitle(101) }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
@@ -1189,22 +1187,10 @@ fun AccountLoginScreen(
 ) {
     var confirmExit by remember(profile.userId) { mutableStateOf(false) }
     if (confirmExit) {
-        AlertDialog(
-            onDismissRequest = { confirmExit = false },
-            title = { Text("退出当前账号？") },
-            text = { Text("下次查看账号中的鱼获时需要重新登录；本机游客记录会继续保留。") },
-            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("取消") } },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (confirmExit) {
-                            confirmExit = false
-                            onLogout()
-                        }
-                    },
-                ) { Text("退出账号", color = P1Colors.WarningCoral) }
-            },
-        )
+        RfConfirm(Risk.Logout, { confirmExit = false }) {
+            confirmExit = false
+            onLogout()
+        }
     }
     AccountPrivacyPageScaffold(
         title = "账号与安全",
@@ -1402,7 +1388,13 @@ fun ChangePasswordScreen(
             }
             val validation = validateChangePassword(current, newPassword, confirmation)
             if (confirmation.isNotEmpty() && validation != null && !saving) {
-                item(key = "pw_validation") { ErrorMessage(validation) }
+                item(key = "pw_validation") { ErrorMessage(when {
+                    current.isEmpty() -> rfTitle(106)
+                    newPassword.length !in 6..72 -> rfTitle(108)
+                    confirmation != newPassword -> rfTitle(109)
+                    newPassword == current -> rfTitle(110)
+                    else -> validation
+                }) }
             }
             if (!error.isNullOrBlank()) {
                 item(key = "pw_error") { ErrorMessage(error!!) }
@@ -1429,7 +1421,7 @@ fun ChangePasswordScreen(
                             try {
                                 authRepository.changePassword(accessToken, current, newPassword)
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                message = "密码已修改"
+                                message = view.context.rfTitle(111)
                                 current = ""
                                 newPassword = ""
                                 confirmation = ""
@@ -1442,10 +1434,10 @@ fun ChangePasswordScreen(
                                 val status = (failure as? ApiException)?.statusCode
                                 if (status == 401) onAuthenticationExpired()
                                 error = when (status) {
-                                    403 -> "当前密码错误"
+                                    403 -> view.context.rfTitle(107)
                                     401 -> "登录状态已失效，请重新登录"
                                     400, 422 -> "新密码不符合要求"
-                                    else -> failure.userMessage("修改密码失败，请重试")
+                                    else -> view.context.rfTitle(112)
                                 }
                             } finally {
                                 saving = false
@@ -1627,7 +1619,7 @@ fun DataPrivacyScreen(
                 error = when (status) {
                     401 -> "登录状态已失效，请重新登录"
                     404, 501 -> "当前服务暂未开放隐私授权设置"
-                    else -> it.userMessage("隐私设置加载失败，请重试")
+                    else -> context.rfTitle(123)
                 }
             }
         loading = false
@@ -1677,10 +1669,10 @@ fun DataPrivacyScreen(
                             title = "AI 模型改进",
                             subtitle = when {
                                 saving -> "正在保存…"
-                                toggleState == PrivacyToggleState.LOADING -> "读取中…"
-                                toggleState == PrivacyToggleState.AUTH_EXPIRED -> "登录状态已失效"
-                                toggleState == PrivacyToggleState.UNAVAILABLE -> "当前服务暂不可用"
-                                toggleState == PrivacyToggleState.ERROR -> "读取失败，请重试"
+                                toggleState == PrivacyToggleState.LOADING -> rfTitle(122)
+                                toggleState == PrivacyToggleState.AUTH_EXPIRED -> rfTitle(128)
+                                toggleState == PrivacyToggleState.UNAVAILABLE -> rfTitle(127)
+                                toggleState == PrivacyToggleState.ERROR -> rfTitle(123)
                                 toggleState == PrivacyToggleState.ENABLED -> "已开启"
                                 else -> "已关闭"
                             },
@@ -1871,20 +1863,6 @@ fun DataPrivacyScreen(
                         },
                         testTag = "privacy_row_export_soon",
                     )
-                    SettingsHairline()
-                    SettingsRow(
-                        title = "注销账号",
-                        iconRes = R.drawable.p1_ic_person,
-                        onClick = null,
-                        trailing = {
-                            Text(
-                                text = "即将推出",
-                                color = P1Colors.InkMuted,
-                                fontSize = 13.5.sp,
-                            )
-                        },
-                        testTag = "privacy_row_delete_soon",
-                    )
                 }
             }
 
@@ -1922,20 +1900,19 @@ fun DataPrivacyScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    if (enabling) "帮助改善鱼种识别" else "关闭模型改进？",
+                    rfTitle(if (enabling) 120 else 121),
                     color = DeepInk,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    if (enabling) "仅会使用照片中框选出的鱼体部分和你确认的鱼种，用于训练和改进鱼种识别模型。"
-                    else "关闭后，新的纠错鱼体和你确认的鱼种将不再用于训练鱼种识别模型。\n\n不会影响：\n拍照识鱼\n保存鱼获\n修改识别结果",
+                    rfBody(if (enabling) 120 else 121),
                     color = MutedInk,
                     fontSize = 14.sp,
                 )
                 saveError?.let { ErrorMessage(it) }
                 YuJianPrimaryButton(
-                    text = if (saving) "正在保存" else if (saveError != null) "重试保存" else if (enabling) "允许用于模型改进" else "关闭",
+                    text = if (saving) "正在保存" else if (saveError != null) "重试保存" else rfAction(if (enabling) 120 else 121),
                     onClick = {
                         if (settings != null && !saving) {
                             saving = true
@@ -1954,7 +1931,7 @@ fun DataPrivacyScreen(
                                 if (!sameSession()) return@launch
                                 settings = actual
                                 if (actual.enabled != enabling) {
-                                    error = "回读与请求不一致，请确认后重试"
+                                    error = context.rfTitle(124)
                                     consentSheet = null
                                     return@launch
                                 }
@@ -1970,7 +1947,7 @@ fun DataPrivacyScreen(
                                     saveError = when (status) {
                                         401 -> "登录状态已失效，请重新登录"
                                         404, 501 -> "当前服务暂不支持修改此设置"
-                                        else -> { consentSheet = null; error = "状态尚未核实，请重新读取隐私设置"; error }
+                                        else -> { consentSheet = null; error = context.rfTitle(125); error }
                                     }
                                 } finally {
                                     saving = false
@@ -1982,39 +1959,35 @@ fun DataPrivacyScreen(
                     enabled = settings != null && !saving,
                     loading = saving,
                 )
-                TextButton(
+                YuJianPrimaryButton(
+                    text = rfAction(if (enabling) 120 else 121,true),
                     onClick = { if (!saving) { saveError = null; consentSheet = null } },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     enabled = !saving,
-                ) {
-                    Text(if (enabling) "暂不开启" else "保持开启", color = WaterTeal)
-                }
+                )
             }
         }
     }
 
     if (locationInfo) {
-        AlertDialog(
-            onDismissRequest = { locationInfo = false },
-            title = { Text("位置权限") },
-            text = {
-                Text(
-                    "${locationSnap.detailExplanation}\n\n当前状态：${locationSnap.settingsLabel}",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val intent = android.content.Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null),
-                    )
+        val scene = if (locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) 117 else 116
+        WaterSheet(onDismissRequest = { locationInfo = false }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (locationSnap.hasAnyGrant && scene == 116) locationSnap.settingsLabel else rfTitle(scene),
+                    color=DeepInk,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Text(if (locationSnap.hasAnyGrant && scene == 116) locationSnap.detailExplanation else rfBody(scene),color=MutedInk)
+                YuJianPrimaryButton(text = rfAction(scene), onClick = {
                     locationInfo = false
-                    runCatching { context.startActivity(intent) }
-                        .onFailure { error = "无法打开设置，请从系统设置查看位置权限" }
-                }) { Text("打开设置") }
-            },
-            dismissButton = { TextButton(onClick = { locationInfo = false }) { Text("知道了") } },
-        )
+                    if (scene == 116) {
+                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null))
+                        runCatching { context.startActivity(intent) }.onFailure { error=context.rfTitle(118) }
+                    }
+                })
+                TextButton(onClick={locationInfo=false},modifier=Modifier.fillMaxWidth()) { Text(rfAction(scene,true)) }
+            }
+        }
     }
 }
 
@@ -2251,17 +2224,17 @@ fun CorrectionConsentPromptSheet(
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("帮助改善鱼种识别", color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("仅会使用照片中框选出的鱼体部分和你确认的鱼种，用于训练和改进鱼种识别模型。", color = MutedInk, fontSize = 14.sp)
+            Text(rfTitle(119), color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(rfBody(119), color = MutedInk, fontSize = 14.sp)
             error?.let { ErrorMessage(it) }
             YuJianPrimaryButton(
-                text = if (loading) "正在保存" else if (error == null) "允许用于模型改进" else "重试授权",
+                text = if (loading) "正在保存" else if (error == null) rfAction(119) else rfAction(126),
                 onClick = onEnable,
                 loading = loading,
                 enabled = !loading,
             )
-            YuJianTextAction(
-                text = "暂不开启",
+            YuJianPrimaryButton(
+                text = rfAction(119,true),
                 enabled = !loading,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
@@ -2283,9 +2256,4 @@ private fun ErrorMessage(message: String) {
             .background(Color(0x189E432D))
             .padding(12.dp),
     )
-}
-
-private fun Throwable.userMessage(fallback: String): String = when (this) {
-    is ApiException -> message ?: fallback
-    else -> message?.takeIf(String::isNotBlank) ?: fallback
 }

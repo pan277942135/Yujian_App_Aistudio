@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,7 +149,7 @@ fun ResultLocationPickerSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("鱼获地点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+                Text(rfTitle(if(editingHistory) 38 else 37), modifier = Modifier.weight(1f), color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
                 YuJianTextAction(text = "取消", onClick = onDismiss, role = YuJianTextActionRole.MUTED)
             }
             OutlinedTextField(
@@ -183,11 +184,11 @@ fun ResultLocationPickerSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (invalidChoice || (query.isNotBlank() && !valid && input.composition == null)) {
-                    Text("地点最多 40 个字符，请缩短后再选择", color = Color(0xFF963E27))
+                    Text(rfTitle(39), color = Color(0xFF963E27))
                 }
                 if (valid) {
                     val entry = RecognitionPlace(query.trim())
-                    PlaceRow(entry.copy(secondaryAddress = "使用手动输入的地点"), "recognition-location-manual") {
+                    PlaceRow(entry.copy(secondaryAddress = if (providerError) rfAction(35) else rfAction(36)), "recognition-location-manual") {
                         choose(entry)
                     }
                 }
@@ -209,7 +210,7 @@ fun ResultLocationPickerSheet(
                         }
                     }
                     if (recent.isEmpty()) {
-                        Text("暂无最近使用地点", color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 4.dp))
+                        Text(rfBody(37), color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 4.dp))
                     } else {
                         recent.forEachIndexed { index, place ->
                             PlaceRow(place, testTag = "recognition-location-recent-$index") {
@@ -222,9 +223,9 @@ fun ResultLocationPickerSheet(
                         CircularProgressIndicator(color = WaterTeal, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 } else if (providerError) {
-                    Text("地点搜索暂不可用，请稍后重试", color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    Text(rfTitle(35) + " · " + rfBody(35), color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 12.dp))
                 } else if (results.isEmpty()) {
-                    Text("没有找到相关地点", color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    Text(rfTitle(36) + " · " + rfBody(36), color = MutedInk, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 12.dp))
                 } else {
                     results.forEachIndexed { index, place ->
                         PlaceRow(place, testTag = "recognition-location-result-$index") {

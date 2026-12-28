@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.feedback.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
@@ -235,7 +236,7 @@ fun FullScreenOriginalPhotoViewer(
             }
 
             if (controls) Text(
-                text = if (scale > 1f) "还原 · 双指缩放" else "放大 2× · 双击放大 · 下拉关闭",
+                text = if (scale > 1f) "还原 · 双指缩放" else rfTitle(135),
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 14.sp,
                 modifier = Modifier

@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.screens
 
+import com.yujian.ai.ui.feedback.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +95,7 @@ fun RecognitionSpeciesSelectorScreen(
     onBack: () -> Unit,
     onSelect: (FishGuideItem) -> Unit,
     onUnconfirmed: () -> Unit,
+    onSelectAt: ((FishGuideItem,Offset?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -121,15 +126,15 @@ fun RecognitionSpeciesSelectorScreen(
 
     val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
-    fun choose(item: FishGuideItem) {
+    fun choose(item: FishGuideItem, origin: Offset?) {
         if (committing) return
         committing = true
         choosingId = item.id
         scope.launch {
-            if (!reduced) delay(110L)
+            if (onSelectAt == null && !reduced) delay(110L)
             feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
             recentIds = recentStore.commit(item.id)
-            onSelect(item)
+            if (onSelectAt != null) onSelectAt(item,origin) else onSelect(item)
         }
     }
 
@@ -219,7 +224,7 @@ fun RecognitionSpeciesSelectorScreen(
                                     mediaVersionKey = media?.second,
                                     enabled = !committing,
                                     testTag = "recognition-species-item-${item.id}",
-                                    onClick = { choose(item) },
+                                    onClick = { choose(item,it) },
                                 )
                             }
                         }
@@ -240,9 +245,9 @@ fun RecognitionSpeciesSelectorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("没有找到相关鱼种", color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
+                        Text(rfTitle(29) + " · " + rfBody(29), color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
                         YuJianTextAction(
-                            text = "清除搜索",
+                            text = rfAction(29),
                             onClick = { query = "" },
                             role = YuJianTextActionRole.NORMAL,
                             enabled = !committing,
@@ -270,7 +275,7 @@ fun RecognitionSpeciesSelectorScreen(
                                 mediaVersionKey = media?.second,
                                 enabled = !committing,
                                 testTag = "recognition-species-result-${item.id}",
-                                onClick = { choose(item) },
+                                onClick = { choose(item,it) },
                             )
                         }
                     }
@@ -306,8 +311,9 @@ private fun SpeciesGridCard(
     mediaVersionKey: String?,
     enabled: Boolean,
     testTag: String,
-    onClick: () -> Unit,
+    onClick: (Offset?) -> Unit,
 ) {
+    var origin by remember(item.id) { mutableStateOf<Offset?>(null) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -323,7 +329,7 @@ private fun SpeciesGridCard(
                 this.selected = selected
                 if (selected) stateDescription = "已选择"
             }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) { onClick(origin) }
             .testTag(testTag)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -339,6 +345,7 @@ private fun SpeciesGridCard(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = item.nameCn,
+                modifier = Modifier.onGloballyPositioned { origin=it.boundsInWindow().center },
                 color = DeepInk,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,

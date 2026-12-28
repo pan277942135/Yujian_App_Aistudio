@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recorddetail
 
+import com.yujian.ai.ui.feedback.*
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
@@ -125,7 +126,7 @@ fun FishMemoryCaptureScreen(
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refreshPermissions()
-        error = if (!cameraGranted) "需要相机权限才能为这条鱼获拍摄影像" else null
+        error = if (!cameraGranted) context.rfTitle(56) else null
     }
     LifecycleResumeEffect(recordId) {
         refreshPermissions()
@@ -159,11 +160,11 @@ fun FishMemoryCaptureScreen(
                 initialization.addListener({
                     if (attached) {
                         cameraReady = runCatching { initialization.get(); cameraController.cameraInfo != null }.getOrDefault(false)
-                        if (!cameraReady) error = "相机暂时无法启动，请重试"
+                        if (!cameraReady) error = context.rfTitle(57)
                     }
                 }, executor)
             }.onFailure {
-                error = "相机暂时无法启动，请重试"
+                error = context.rfTitle(57)
             }
         }
         onDispose {
@@ -189,7 +190,7 @@ fun FishMemoryCaptureScreen(
                     error = null
                 }
             },
-            action = if (error == null) "添加到鱼获" else "重试添加",
+            action = if (error == null) rfAction(64) else rfAction(63),
             onAction = {
                 if (!saving && active) {
                     saving = true
@@ -203,7 +204,7 @@ fun FishMemoryCaptureScreen(
                             false
                         }
                         if (!saved) {
-                            error = "影像关联失败，请重试"
+                            error = context.rfTitle(63)
                             saving = false
                         }
                     }
@@ -260,13 +261,13 @@ fun FishMemoryCaptureScreen(
             ) {
                 error?.let { Text(it, color = Color.White) }
                 if (!cameraGranted) {
-                    Text("请允许相机权限后继续", color = Color.White)
+                    Text(rfBody(56), color = Color.White)
                     YuJianPrimaryButton(text = "允许相机", onClick = {
                         permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
                     })
                 } else {
                     if (!cameraReady && error != null) {
-                        OutlinedButton(onClick = { error = null; cameraRetry++ }) { Text("重试启动相机", color = Color.White) }
+                        OutlinedButton(onClick = { error = null; cameraRetry++ }) { Text(rfAction(57), color = Color.White) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = { mode = FishMemoryCaptureMode.PHOTO }, enabled = !isRecording && !shooting) {
@@ -282,7 +283,7 @@ fun FishMemoryCaptureScreen(
                         }
                     }
                     Text(
-                        if (mode == FishMemoryCaptureMode.VIDEO && !audioGranted) "未授权麦克风，将录制无声视频" else "拍摄后可预览，确认后添加到这条鱼获",
+                        if (mode == FishMemoryCaptureMode.VIDEO && !audioGranted) rfTitle(58) else "拍摄后可预览，确认后添加到这条鱼获",
                         color = Color.White.copy(alpha = 0.90f),
                     )
                     if (mode == FishMemoryCaptureMode.PHOTO) {
@@ -321,7 +322,7 @@ fun FishMemoryCaptureScreen(
                                                 override fun onError(exception: androidx.camera.core.ImageCaptureException) {
                                                     shooting = false
                                                     photo.delete()
-                                                    error = "照片没有保存成功，请重试"
+                                                    error = context.rfTitle(60)
                                                 }
                                             },
                                         )
@@ -333,7 +334,7 @@ fun FishMemoryCaptureScreen(
                                         throw e
                                     } catch (_: Exception) {
                                         shooting = false
-                                        error = "拍照失败，请重试"
+                                        error = context.rfTitle(59)
                                     } finally {
                                         photoPressElapsedMs = null
                                     }
@@ -378,7 +379,7 @@ fun FishMemoryCaptureScreen(
                                                         recording = null
                                                         if (event.hasError() || !active) {
                                                             video.delete()
-                                                            error = "视频没有保存成功，请重试"
+                                                            error = context.rfTitle(62)
                                                         } else {
                                                             pendingMime = FishMemoryCaptureMode.VIDEO.mimeType
                                                             pendingPath = video.absolutePath
@@ -389,7 +390,7 @@ fun FishMemoryCaptureScreen(
                                         }.onFailure {
                                             isRecording = false
                                             video.delete()
-                                            error = "视频暂时无法开始录制"
+                                            error = context.rfTitle(61)
                                         }
                                     }
                                 },

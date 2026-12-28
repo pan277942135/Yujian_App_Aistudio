@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.fishguide
 
+import com.yujian.ai.ui.feedback.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SetMeal
+import androidx.compose.foundation.layout.size
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -125,16 +129,13 @@ internal fun FishGuideRingPhotoCard(
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = item.name.take(2),
-                    color = if (item.discovered) RingDeepInk.copy(alpha = 0.58f) else Color(0xFF5D6B6B),
-                    fontSize = (13f * scaleFactor).coerceIn(10f, 16f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.Icon(Icons.Rounded.SetMeal,rfTitle(153),Modifier.size((32*scaleFactor).dp),
+                    tint=RingDeepInk.copy(alpha=.58f))
+                Text(item.name, color = RingDeepInk, fontSize = (13f * scaleFactor).coerceIn(10f,16f).sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,modifier=Modifier.padding(horizontal=4.dp))
+            }
             }
         }
     }

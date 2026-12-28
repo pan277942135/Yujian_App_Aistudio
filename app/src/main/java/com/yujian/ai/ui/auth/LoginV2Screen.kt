@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.auth
 
+import com.yujian.ai.ui.feedback.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +101,7 @@ fun LoginV2Screen(
 
     val banner = entryContext.sessionExpiredNotice
         ?: if (entryContext.autoLoginFailedUsername != null) {
-            "账号已创建，自动登录未完成，请使用刚才设置的密码登录"
+            rfTitle(84) + " · " + rfBody(84)
         } else {
             null
         }
@@ -125,7 +126,7 @@ fun LoginV2Screen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
             errorText = if ((usernameTouched || submitAttempted) && !isValidAuthUsername(username)) {
-                "请输入 3–32 位字母、数字、_ 或 - 组成的账号"
+                rfTitle(if(username.isBlank()) 77 else 78)
             } else null,
             modifier = Modifier.testTag("login_username"),
         )
@@ -144,7 +145,7 @@ fun LoginV2Screen(
             autofillType = AutofillType.Password,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            errorText = if ((passwordTouched || submitAttempted) && password.isBlank()) "请输入密码" else null,
+            errorText = if ((passwordTouched || submitAttempted) && password.isBlank()) rfTitle(79) else null,
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
             } else {
@@ -154,25 +155,6 @@ fun LoginV2Screen(
             onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
             modifier = Modifier.testTag("login_password"),
         )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            Text(
-                text = "忘记密码？",
-                color = P1Colors.ActionTeal,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !loading, role = Role.Button, onClick = onForgotPassword)
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                    .testTag("login_forgot_password"),
-            )
-        }
 
         AuthV2ErrorMessage(
             error = error,

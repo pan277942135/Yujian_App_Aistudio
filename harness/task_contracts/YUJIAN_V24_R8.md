@@ -30,3 +30,8 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 
 用户对[本次增量合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/615d81eab1c85097a4cc313989b414862b597a4d/P123_DELTA_R1/CONTRACT.md)单独指定 BASIC_PUSH，基线 3218dc7。范围为 R1–2、S1、L1–3、A1–5、D1–3、M1–2、H1、Y1–3 的界面、调度及显示消费端。沿用 V13.1 鱼体、身份绑定和缓存。X1–6 仅做界面防护、脱敏复现与依赖记录。迁移、正式协议、整条删除、存储协议、权限策略、凭据持久化仍需专项，不启动旧任务。
 按第 07 节完成差异与模块边界检查、资源合同、受影响调用链编译、JVM 回归及原型数值比对。通过后仅快进一次，确认本次 Android CI 已触发即结束。设备、视觉、服务实测、独立 QA 和发布资格均不在此次授权内。
+
+## RF-01 · 2026-12-28 · BASIC_PUSH
+
+用户为[本次冻结合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/3bab61188e100b15d38ffa0e43da8b2ccbad04f6/RF-01/Yujian_Result_Feedback_Contract.md)授权 BASIC_PUSH。基线 6b3fa8f。范围为四个结果状态、选种交接、11 组反馈与确认的可达入口，以及 V101MatrixTest 的挂起调用编译修复。保持识别判定、V13.1、账号与存储协议及未开放能力边界。对不确定保存回执只读复核原 ID。
+完成主仓准入、差异、模块边界、资源、实际调用方和 AndroidTest 源码编译、相关 JVM 检查与仓外交接表结构核对。通过后正常推送 main，确认 Android CI 触发即结束。Q01–Q08、设备、视觉、完整场景实测和 APK 留给独立 QA。长期门禁及历史预算不变。
