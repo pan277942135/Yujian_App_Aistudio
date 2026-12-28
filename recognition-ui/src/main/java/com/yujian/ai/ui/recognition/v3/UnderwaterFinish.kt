@@ -7,7 +7,7 @@ import kotlin.math.*
 
 /** A single immutable wet endpoint. The scan, the photo and the stored R14 cutout stay raw. */
 internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean,
-    val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null) {
+    val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null, val turn:Float? = null) {
     companion object {
         val variant: Int get() = BodyRepair.VERSION*4 +
             (if (BuildConfig.R22_TEXTURE) 2 else 0) + (if (BuildConfig.R22_RIM) 1 else 0)
@@ -61,16 +61,41 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val begin=android.os.SystemClock.elapsedRealtimeNanos()
             val pixels=IntArray(w*h)
             raw.getPixels(pixels,0,w,0,0,w,h)
-            val shape=BodyProfile(w,h,pixels)
+            val key=spec.owner.attempt
+            val config=V131.options(key)?.takeIf { it.enabled }
+            val shape=BodyProfile(w,h,pixels,robust=config!=null)
             if (shape.thickness<16 || shape.length<shape.thickness*1.6) return rejected("POSE_ASPECT")
             if (expired()) return null
             val source=IntArray(w*h)
             photo.getPixels(source,0,w,spec.cut.left.toInt(),spec.cut.top.toInt(),w,h)
             val before = pixels.clone()
-            val key = spec.owner.attempt
+            val contact=if(config==null) null else {
+                val left=spec.cut.left.toInt()
+                val top=spec.cut.top.toInt()
+                val box=V131.primary(key)?.box ?: return rejected("MISSING_DETECTION")
+                val prompts=V131.prompts(key,photo.width,photo.height).mapNotNull {
+                    val x=(it.x*photo.width).toInt()-left
+                    val y=(it.y*photo.height).toInt()-top
+                    if (x in 0 until w && y in 0 until h) y*w+x else null
+                }
+                Contact.inspect(shape,source,prompts) { x,y ->
+                    val dx=when(x) { 0 -> -1; w-1 -> 1; else -> 0 }
+                    val dy=when(y) { 0 -> -1; h-1 -> 1; else -> 0 }
+                    var connected=false
+                    for (i in 0..max(4,shape.thickness/2)) {
+                        val px=x+left+i*dx; val py=y+top+i*dy
+                        if (px !in 0 until photo.width || py !in 0 until photo.height ||
+                            !Contact.skin(photo.getPixel(px,py))) break
+                        if ((px+.5f)/photo.width !in box.x1..box.x2 || (py+.5f)/photo.height !in box.y1..box.y2) {
+                            connected=true; break
+                        }
+                    }
+                    connected
+                }.also { V131.note(key,"promptContact" to it.promptHit, "H" to it.mask.count { b -> b }) }
+            }
             val scanned=android.os.SystemClock.elapsedRealtimeNanos()
             V101Receipt.note(key,"提取us" to (scanned-begin)/1000)
-            val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE) { x,y ->
+            val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE || config!=null,contact,expired) { x,y ->
                 val px = spec.cut.left.toInt()+x
                 val py = spec.cut.top.toInt()+y
                 if (px in 0 until photo.width && py in 0 until photo.height) photo.getPixel(px,py) else null
@@ -101,6 +126,21 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             // Estimate heading on M0 independently. An unsafe display can never
             // consume an estimate, even when the raw anatomical votes agree.
             val direction=fins ?: SwimEvidence.inspect(shape,before)
+            val vote=if (config!=null) direction.axis?.let { DorsalVote.check(shape,before,it) } else null
+            if (config!=null) {
+                val replaced=before.indices.count { before[it]<0 && pixels[it]<0 && before[it]!=pixels[it] }
+                val overlap=changes.support?.let { d -> d.indices.any { d[it] && pixels[it]!=before[it] } } == true
+                V131.note(key,"M1" to reviewed.m1,"unknown" to reviewed.unknown,
+                    "replaced" to replaced,"removed" to changes.removed,"source" to reviewed.source,
+                    "texture" to reviewed.texture,"support" to changes.support?.count { it },
+                    "webArea" to reviewed.texture.toDouble()/max(1,reviewed.m1+reviewed.texture),
+                    "androidArea" to (reviewed.texture+replaced).toDouble()/max(1,reviewed.m1+reviewed.unknown),
+                    "reverted" to reviewed.blocks.sumOf { it.reverted }, "blocks" to reviewed.blocks,
+                    "heading" to direction.reason,"dorsal" to vote?.trace,"turn" to vote?.turn)
+                if (overlap) return rejected("DONOR_OVERLAP")
+                if (config.inspect) V131.review(key,shape,before,pixels,changes,vote)
+                if (!complete || contact?.promptHit==true) return rejected("BODY_UNSAFE")
+            }
             V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
                 "判向" to when {
                     direction.axis==null -> "REJECTED"
@@ -223,7 +263,9 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val fast = edges+reviewed.source+reviewed.texture+changes.removed==0
             V101Receipt.note(key,"边缘px" to edges,"RIM" to (edges>0 && BuildConfig.R22_RIM),
                 "GLINT" to hasLight,"快路" to fast)
-            val image=if (fast) wet else Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
+            val image=if (config!=null) {
+                V131Surface.body(pixels,w,h,config)
+            } else if (fast) wet else Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
             val glint=highlights?.takeIf { hasLight }?.let { Bitmap.createBitmap(it,w,h,Bitmap.Config.ARGB_8888) }
             image.prepareToDraw()
             glint?.prepareToDraw()
@@ -235,7 +277,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             }
             val shadow = from(image,spec,glint,complete).shadow
             V101Receipt.note(key,"贴图阴影us" to (android.os.SystemClock.elapsedRealtimeNanos()-uploadStart)/1000)
-            return UnderwaterFinish(image,shadow,glint,complete,reviewed.copy(overlay=null,profile=null),direction)
+            return UnderwaterFinish(image,shadow,glint,complete,reviewed.copy(overlay=null,profile=null),direction,vote?.turn)
         }
     }
 }

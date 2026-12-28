@@ -71,6 +71,11 @@ class RealmArchive(private val root:File) {
                 out.write(md.digest()); out.write(header); out.write(entry.png)
                 out.fd.sync()
             }
+            if (V131Options.parse(s.material)!=null) {
+                require(read(tmp)?.let { it.spec==s && it.owner==entry.owner &&
+                    it.client==entry.client && it.id==entry.id && it.imageVersion==entry.imageVersion }==true)
+                validateDisplay(entry.png,s)
+            }
             check(tmp.renameTo(file))
         } finally { if(tmp.exists()) tmp.delete() }
     }
@@ -80,6 +85,26 @@ class RealmArchive(private val root:File) {
     private fun attachment(file:File)=File(root,file.name+".wet")
     private fun binding(file:File):ByteArray = file.inputStream().use {
         ByteArray(32).also { bytes -> DataInputStream(it).readFully(bytes) }
+    }
+
+    private fun validateDisplay(bytes:ByteArray,s:RealmSpec) {
+        val w=s.cut.width.toInt()
+        val h=s.cut.height.toInt()
+        require(w.toLong()*h in 1..380000L)
+        val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        require(bounds.outWidth==w && bounds.outHeight==h)
+        val decoded=checkNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+        try { require(decoded.width==w && decoded.height==h) } finally { decoded.recycle() }
+    }
+
+    internal fun attachBound(entry:Entry,png:ByteArray) = synchronized(lock) {
+        val file=path(entry.owner,entry.id,false)
+        val current=read(file) ?: return@synchronized
+        require(V131Options.parse(entry.spec.material)!=null && current.spec==entry.spec &&
+            current.owner==entry.owner && current.client==entry.client && current.id==entry.id &&
+            current.imageVersion==entry.imageVersion)
+        saveLayer(file,DISPLAY_VERSION,png)
     }
 
     private fun saveLayer(file:File, variant:Int, png:ByteArray) {
@@ -92,12 +117,16 @@ class RealmArchive(private val root:File) {
                 it.write(digest(png))
                 it.write(png)
             }
+            if (variant==DISPLAY_VERSION) {
+                val payload=loadLayer(file,tmp)
+                require(payload!=null && payload.first==variant && png.contentEquals(payload.second))
+                validateDisplay(payload.second,checkNotNull(read(file)).spec)
+            }
             check(tmp.renameTo(attachment(file)))
         } finally { tmp.delete() }
     }
 
-    private fun loadLayer(file:File):Pair<Int,ByteArray>? {
-        val layer=attachment(file)
+    private fun loadLayer(file:File,layer:File=attachment(file)):Pair<Int,ByteArray>? {
         if (!layer.isFile || layer.length() !in 69L..MAX_LAYER+68L) return null
         return DataInputStream(layer.inputStream().buffered()).use {
             val variant=it.readInt()
@@ -219,6 +248,7 @@ class RealmArchive(private val root:File) {
         path(owner,client,true).delete()
     }
     companion object {
+        internal const val DISPLAY_VERSION=13101
         private val lock=Any()
         private const val MAX_LAYER=2*1024*1024
         private const val MAX=32*1024*1024

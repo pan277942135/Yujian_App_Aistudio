@@ -96,25 +96,25 @@ fun FishScanRevealScene(
 ) {
     val selected = image
     val appContext = LocalContext.current.applicationContext
-    var frame by remember(selected?.imageId) { mutableStateOf(FishScanFrame(FishScanStage.PHOTO_STABLE, 0f)) }
-    var assets by remember(selected?.imageId) { mutableStateOf<FishScanRenderAssets?>(null) }
+    var frame by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(FishScanFrame(FishScanStage.PHOTO_STABLE, 0f)) }
+    var assets by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<FishScanRenderAssets?>(null) }
     var alias by remember { mutableStateOf("") }
-    var speciesName by remember(selected?.imageId) { mutableStateOf<String?>(null) }
+    var speciesName by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<String?>(null) }
     // K02: the water world and the brush face are ready before the first reveal frame.
     var environment by remember { mutableStateOf<ImageBitmap?>(null) }
     // The one fish-realm scene this attempt locked (V3.2 R2 §05). Null = conservative photo path.
-    var sceneLocked by remember { mutableStateOf<FishRealmRuntime.LockedScene?>(null) }
+    var sceneLocked by remember(selected?.imageId,recognitionAttemptId) { mutableStateOf<FishRealmRuntime.LockedScene?>(null) }
     var inkTypeface by remember { mutableStateOf<Typeface?>(null) }
     var shutterImage by remember { mutableStateOf<ImageBitmap?>(null) }
-    var inkAsset by remember(selected?.imageId) { mutableStateOf<InkRankAsset?>(null) }
-    var shardSamples by remember(selected?.imageId) { mutableStateOf<List<ShutterParticleSample>>(emptyList()) }
-    var wave by remember(selected?.imageId) { mutableStateOf<ScanWave?>(null) }
-    var celebrationTier by remember(selected?.imageId) { mutableStateOf(FishScanCelebrationTier.NORMAL) }
+    var inkAsset by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<InkRankAsset?>(null) }
+    var shardSamples by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<List<ShutterParticleSample>>(emptyList()) }
+    var wave by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<ScanWave?>(null) }
+    var celebrationTier by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(FishScanCelebrationTier.NORMAL) }
     var drawReceiptCollector by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<FishDrawReceiptCollector?>(null) }
     var drawReceiptKey by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<String?>(null) }
     var drawFrameSeq by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(-1L) }
-    var targetCropRect by remember(selected?.imageId) { mutableStateOf<Rect?>(null) }
-    var resolvedProtectedSubject by remember(selected?.imageId) { mutableStateOf(ProtectedSubjectGeometry()) }
+    var targetCropRect by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<Rect?>(null) }
+    var resolvedProtectedSubject by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(ProtectedSubjectGeometry()) }
     var titleSlot by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<Rect?>(null) }
     val askForPlace = remember(selected?.imageId, recognitionAttemptId) {
         com.yujian.ai.privacy.OwnerLocationPreferences(appContext).getAutoFillMode() ==
@@ -123,7 +123,7 @@ fun FishScanRevealScene(
     val measuredTitleWidth = titleSlot?.let { slot ->
         resultInkWidth(inkAsset?.aspect ?: 2f, slot.width, slot.height).takeIf { it > 0f }
     }
-    var resultHeroPlan by remember(selected?.imageId) { mutableStateOf<PhotoDisplayPlan?>(null) }
+    var resultHeroPlan by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val scanKey = remember(selected,recognitionSessionId,recognitionAttemptId) {
         selected?.scanOwner(recognitionSessionId.orEmpty(),recognitionAttemptId.orEmpty())
@@ -131,24 +131,26 @@ fun FishScanRevealScene(
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
     val renderHost = androidx.compose.ui.platform.LocalView.current
     var original by remember(scanKey) { mutableStateOf(timeline.staged?.takeIf { it.stage.owner == scanKey }) }
-    val captureTime = remember(selected?.imageId) {
+    val captureTime = remember(selected?.imageId, recognitionAttemptId) {
         selected?.takeIf { it.source.contains("camera",true) }?.captureTimestampEpochMs ?: System.currentTimeMillis()
     }
-    val photoDraw = remember { CompletableDeferred<Long>() }
-    val inkDraw = remember { CompletableDeferred<Pair<Long, androidx.compose.ui.geometry.Offset>>() }
-    val formDraw = remember { CompletableDeferred<Long>() }
-    val finalDraw = remember { CompletableDeferred<Long>() }
+    val photoDraw = remember(scanKey) { CompletableDeferred<Long>() }
+    val inkDraw = remember(scanKey) { CompletableDeferred<Pair<Long, androidx.compose.ui.geometry.Offset>>() }
+    val formDraw = remember(scanKey) { CompletableDeferred<Long>() }
+    val finalDraw = remember(scanKey) { CompletableDeferred<Long>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val visibleClock = remember { ForegroundClock() }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ ->
+    val visibleClock = remember(scanKey) { ForegroundClock() }
+    val interruptions = remember(scanKey) { java.util.concurrent.atomic.AtomicLong() }
+    DisposableEffect(lifecycle,scanKey) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event==Lifecycle.Event.ON_PAUSE) interruptions.incrementAndGet()
             visibleClock.visibility(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), SystemClock.uptimeMillis())
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var cancelled by remember { mutableStateOf(false) }
-    var waiting by remember { mutableStateOf(true) }
+    var cancelled by remember(scanKey) { mutableStateOf(false) }
+    var waiting by remember(scanKey) { mutableStateOf(true) }
     // Read the frame clock only in DrawScope. Recompose the controls only at a change of message.
     val waitMs = remember(scanKey) {
         val drawn = timeline.snapshot()["firstPhotoDraw"]
@@ -294,10 +296,11 @@ fun FishScanRevealScene(
             timeline.projection(rebuilt.stage)
         }
 
-        if (!cancelled) androidx.compose.runtime.LaunchedEffect(selected?.imageId) {
+        if (!cancelled) androidx.compose.runtime.LaunchedEffect(selected?.imageId,recognitionAttemptId) {
         if (selected == null) return@LaunchedEffect
         val effectStartedAt = SystemClock.uptimeMillis()
         val attemptKey = recognitionAttemptId?.takeIf(String::isNotBlank) ?: "image:${selected.imageId}"
+        V131.begin(attemptKey, selected.bitmap, selected.sourceExifOrientation, selected.source)
         if (BuildConfig.V101_QA) V101Receipt.begin(attemptKey)
         var sceneReadyAtMs = -1L
         val sceneJob = launch {
@@ -333,6 +336,7 @@ fun FishScanRevealScene(
         val t0 = photoDraw.await()
         timeline.reportTiming("photo")
         controller.start(t0)
+        V131.mark(attemptKey,"T0",t0)
         val glowId = attemptKey.hashCode().toUInt().toString(16)
         val waitJob = launch {
             while (waiting) {
@@ -344,6 +348,7 @@ fun FishScanRevealScene(
             }
         }
         fun finishWait(reason: String) {
+            V131.note(attemptKey, "exit" to reason)
             if (reason != "REVEAL") V101Receipt.complete(attemptKey,reason)
             if (!waiting) return
             waiting = false
@@ -365,94 +370,11 @@ fun FishScanRevealScene(
         var maskStartedAt = -1L
         var maskCompletedAt = -1L
 
-        try {
-            val outcome = withTimeoutOrNull(deadline?.remainingMs(SystemClock.uptimeMillis()) ?: 60_000L) {
-                resolveRevealRecognitionAndMask(
-                selected = selected,
-                recognize = recognize,
-                generateSubject = generateSubject,
-                generateSubjectWithConfidence = generateSubjectWithConfidence,
-                prepareSubject = prepareSubject,
-                t0 = t0,
-                onClassifierReady = { at ->
-                    controller.onClassifierReady(at)
-                    timeline.mark("modelDone",at)
-                },
-                )
-            }
-            ensureActive()
-            if (cancelled) return@LaunchedEffect
-            if (outcome == null || deadline?.isExpired(SystemClock.uptimeMillis()) == true) {
-                throw java.util.concurrent.TimeoutException("Recognition attempt deadline")
-            }
-            val result = outcome.result
-            val subject = outcome.subject
-            maskStartedAt = outcome.maskStartedAtMs
-            maskCompletedAt = outcome.maskCompletedAtMs
-            if (maskCompletedAt >= 0) timeline.mark("maskDone",maskCompletedAt)
-
-            val prediction = result.prediction
-            if (prediction != null) {
-                speciesName = prediction.top1.speciesName
-                alias = scientificName(prediction.top1.speciesKey).orEmpty()
-            }
-            // Only a trusted classification may play the reveal; medium/low confidence keeps the
-            // real photo path + candidate correction and never shows a success glow.
-            if (prediction == null || resolveRecognitionResultState(prediction) != RecognitionUiState.RESULT_HIGH) {
-                Log.i(
-                    V3_TAG,
-                    "V3_NO_REVEAL reason=UNTRUSTED_CLASSIFIER state=" +
-                        (prediction?.let { resolveRecognitionResultState(it).name } ?: "NULL") +
-                        " ready=${result.ready}",
-                )
-                speciesName = null
-                val cause=when {
-                    result.detectorRun.detections.isEmpty() -> "NO_DETECTION"
-                    prediction==null -> "NO_PREDICTION"
-                    else -> "UNTRUSTED_CLASSIFIER"
-                }
-                V101Receipt.note(attemptKey,"检测" to result.detectorRun.detections.size,
-                    "分类" to prediction?.let { resolveRecognitionResultState(it).name })
-                finishWait(cause)
-                onFinished(result)
-                return@LaunchedEffect
-            }
-
-            val trusted = subject?.trustedContourGeometry?.takeIf { it.isComplete() }
-            if (subject == null || subject.status != SubjectStatus.READY || trusted == null) {
-                Log.i(
-                    V3_TAG,
-                    "V3_NO_REVEAL reason=MASK_UNTRUSTED subject=${subject?.status} " +
-                        "error=${subject?.errorCode} maskMs=${maskCompletedAt - maskStartedAt}",
-                )
-                finishWait("MASK_UNTRUSTED")
-                onFinished(result)
-                return@LaunchedEffect
-            }
-            val roiRect = subject.geometry?.normalizedRoi()?.let { Rect(it.x1, it.y1, it.x2, it.y2) }
-                ?: Rect(0f, 0f, 1f, 1f)
-            val capturedExif = selected.sourceExifOrientation
-            val capturedSnapshot = FishVisualGeometrySnapshot.capture(
-                contour = trusted,
-                attemptId = attemptKey,
-                imageId = selected.imageId,
-                sourceVersion = selected.photoSha256,
-                uprightWidthPx = selected.bitmap.width,
-                uprightHeightPx = selected.bitmap.height,
-                exifOrientation = capturedExif,
-                roiLeft = roiRect.left,
-                roiTop = roiRect.top,
-                roiRight = roiRect.right,
-                roiBottom = roiRect.bottom,
-            )
-            val activeBindingKey = capturedSnapshot?.let { snap ->
-                "$attemptKey|${selected.imageId}|${selected.photoSha256}|${snap.contourSha256}"
-            }
-            val activeCollector = activeBindingKey?.let { FishDrawReceiptCollector(it) }
-            drawReceiptKey = activeBindingKey
-            drawReceiptCollector = activeCollector
-            drawFrameSeq = 0L
-
+        suspend fun prepareAssets(subject: FishSubjectResult): FishScanRenderAssets? {
+            val trusted = subject.trustedContourGeometry?.takeIf { it.isComplete() } ?: return null
+            val roiRect = subject.geometry?.normalizedRoi()?.let { Rect(it.x1,it.y1,it.x2,it.y2) }
+                ?: Rect(0f,0f,1f,1f)
+            if (roiRect != Rect(0f,0f,1f,1f)) return null
             val maskBytes = subject.maskPngBytes?.copyToByteArray()
             val owner = selected.scanOwner(recognitionSessionId.orEmpty(), attemptKey)
             val started = SystemClock.uptimeMillis()
@@ -465,9 +387,8 @@ fun FishScanRevealScene(
                 Log.i(V3_TAG, "V3_ASSET $message uptime=$now ms=${now-started} thread=${Thread.currentThread().name} $labels")
             }
             audit("A0 trusted=true status=${subject.status} raw=${trusted.rawPointCount} " +
-                "snapshot=${capturedSnapshot != null} collector=${activeCollector != null} " +
                 "metadata=${subject.geometry != null} png=${maskBytes?.size} binary=${subject.immutableBinaryMask?.size}")
-            val prepared = try { withContext(Dispatchers.Default) {
+            return try { withContext(Dispatchers.Default) {
                 val metadata = subject.geometry
                 val binary = subject.immutableBinaryMask
                 val issue = ScanAssetLink.firstFailure(
@@ -504,6 +425,129 @@ fun FishScanRevealScene(
                 audit("prepare exception=${error.javaClass.simpleName}")
                 throw error
             } finally { maskBytes?.fill(0) }
+        }
+        val preparation = this
+        var maskAssets: kotlinx.coroutines.Deferred<FishScanRenderAssets?>? = null
+        suspend fun glyph(name: String) = withContext(Dispatchers.Default) {
+            InkRankBuilder.prepare(name, inkTypeface ?: InkGlyphFactory.typeface(appContext.assets))
+        }
+        var earlyInk: kotlinx.coroutines.Deferred<Pair<InkRankAsset?, List<ShutterParticleSample>>>? = null
+        suspend fun prepareText(name:String):Pair<InkRankAsset?,List<ShutterParticleSample>> {
+            val ink=glyph(name)
+            shutterJob.join()
+            return ink to withContext(Dispatchers.Default) { SharedShutterAsset.samples(ink,264) }
+        }
+        try {
+            val outcome = withTimeoutOrNull(deadline?.remainingMs(SystemClock.uptimeMillis()) ?: 60_000L) {
+                resolveRevealRecognitionAndMask(
+                selected = selected,
+                recognize = recognize,
+                generateSubject = generateSubject,
+                generateSubjectWithConfidence = generateSubjectWithConfidence,
+                prepareSubject = prepareSubject,
+                t0 = t0,
+                onMaskProduced = { ready ->
+                    if (ready?.status == SubjectStatus.READY && V131.enabled(attemptKey)) {
+                        V131.mark(attemptKey,"M0_READY")
+                        maskAssets = preparation.async { prepareAssets(ready) }
+                    }
+                },
+                onClassified = { classified ->
+                    classified.prediction?.takeIf { V131.enabled(attemptKey) &&
+                        resolveRecognitionResultState(it) == RecognitionUiState.RESULT_HIGH }?.let { prediction ->
+                        earlyInk = preparation.async { prepareText(prediction.top1.speciesName) }
+                    }
+                },
+                onClassifierReady = { at ->
+                    V131.mark(attemptKey,"classifier",at)
+                    controller.onClassifierReady(at)
+                    timeline.mark("modelDone",at)
+                },
+                )
+            }
+            ensureActive()
+            if (cancelled) return@LaunchedEffect
+            if (outcome == null || deadline?.isExpired(SystemClock.uptimeMillis()) == true) {
+                throw java.util.concurrent.TimeoutException("Recognition attempt deadline")
+            }
+            val result = outcome.result
+            val subject = outcome.subject
+            maskStartedAt = outcome.maskStartedAtMs
+            maskCompletedAt = outcome.maskCompletedAtMs
+            if (maskStartedAt>=0) V131.mark(attemptKey,"maskStart",maskStartedAt)
+            if (maskCompletedAt >= 0) timeline.mark("maskDone",maskCompletedAt)
+
+            V131.boxes(attemptKey, result.detectorRun.detections, result.assessment.primary)
+            subject?.productionEvidence?.let {
+                V131.note(attemptKey,"runtime" to it.timings,"qualityMs" to it.qualityGateMs,
+                    "postprocessMs" to it.postProcessingMs,"grid" to "${it.maskGridWidth}x${it.maskGridHeight}")
+            }
+            val prediction = result.prediction
+            if (prediction != null) {
+                speciesName = prediction.top1.speciesName
+                alias = scientificName(prediction.top1.speciesKey).orEmpty()
+            }
+            // Only a trusted classification may play the reveal; medium/low confidence keeps the
+            // real photo path + candidate correction and never shows a success glow.
+            if (prediction == null || resolveRecognitionResultState(prediction) != RecognitionUiState.RESULT_HIGH) {
+                Log.i(
+                    V3_TAG,
+                    "V3_NO_REVEAL reason=UNTRUSTED_CLASSIFIER state=" +
+                        (prediction?.let { resolveRecognitionResultState(it).name } ?: "NULL") +
+                        " ready=${result.ready}",
+                )
+                speciesName = null
+                val cause=when {
+                    result.detectorRun.detections.isEmpty() -> "NO_DETECTION"
+                    prediction==null -> "NO_PREDICTION"
+                    else -> "UNTRUSTED_CLASSIFIER"
+                }
+                V101Receipt.note(attemptKey,"检测" to result.detectorRun.detections.size,
+                    "分类" to prediction?.let { resolveRecognitionResultState(it).name })
+                maskAssets?.cancel()
+                finishWait(cause)
+                onFinished(result)
+                return@LaunchedEffect
+            }
+
+            val trusted = subject?.trustedContourGeometry?.takeIf { it.isComplete() }
+            if (subject == null || subject.status != SubjectStatus.READY || trusted == null) {
+                Log.i(
+                    V3_TAG,
+                    "V3_NO_REVEAL reason=MASK_UNTRUSTED subject=${subject?.status} " +
+                        "error=${subject?.errorCode} maskMs=${maskCompletedAt - maskStartedAt}",
+                )
+                earlyInk?.cancel()
+                finishWait("MASK_UNTRUSTED")
+                onFinished(result)
+                return@LaunchedEffect
+            }
+            val roiRect = subject.geometry?.normalizedRoi()?.let { Rect(it.x1, it.y1, it.x2, it.y2) }
+                ?: Rect(0f, 0f, 1f, 1f)
+            val capturedExif = selected.sourceExifOrientation
+            val capturedSnapshot = FishVisualGeometrySnapshot.capture(
+                contour = trusted,
+                attemptId = attemptKey,
+                imageId = selected.imageId,
+                sourceVersion = selected.photoSha256,
+                uprightWidthPx = selected.bitmap.width,
+                uprightHeightPx = selected.bitmap.height,
+                exifOrientation = capturedExif,
+                roiLeft = roiRect.left,
+                roiTop = roiRect.top,
+                roiRight = roiRect.right,
+                roiBottom = roiRect.bottom,
+            )
+            val activeBindingKey = capturedSnapshot?.let { snap ->
+                "$attemptKey|${selected.imageId}|${selected.photoSha256}|${snap.contourSha256}"
+            }
+            val activeCollector = activeBindingKey?.let { FishDrawReceiptCollector(it) }
+            drawReceiptKey = activeBindingKey
+            drawReceiptCollector = activeCollector
+            drawFrameSeq = 0L
+
+            val queuedAssets=maskAssets
+            val prepared = if(queuedAssets==null) prepareAssets(subject) else queuedAssets.await()
             if (prepared == null) {
                 activeCollector?.cancel("RENDER_ASSETS_UNAVAILABLE")
                 Log.i(V3_TAG, "V3_NO_REVEAL reason=RENDER_ASSETS_UNAVAILABLE")
@@ -520,8 +564,10 @@ fun FishScanRevealScene(
             val count = result.detectorRun.detections.count { it.confidence >= .5f }
             val near = integrity.reason.startsWith("EDGE_TOUCH_") && prepared.separated &&
                 !prepared.edgeCut && prepared.roi == Rect(0f,0f,1f,1f)
+            V131.note(attemptKey,"runtimeGeneration" to subject.runtimeGeneration,
+                "viewport" to "${view.width}x${view.height}","geometry" to "VERIFIED")
             val reason = when {
-                !BuildConfig.R22 || (BuildConfig.V101_QA && V101Receipt.option(attemptKey)?.off != false) -> "V9_DISABLED"
+                !(BuildConfig.R22 || V131.enabled(attemptKey)) || (BuildConfig.V101_QA && V101Receipt.option(attemptKey)?.off != false) -> "V9_DISABLED"
                 count != 1 -> "DETECTION_COUNT"
                 integrity.status != com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL && !near ->
                     "BODY_${integrity.status}"
@@ -543,10 +589,11 @@ fun FishScanRevealScene(
                 master.markEligibility(reason)
                 if (reason != "PREPARING") return
                 val begin = SystemClock.elapsedRealtimeNanos()
+                val epoch=interruptions.get()
                 outer.launch(Dispatchers.Default) {
                     val request = coroutineContext[Job]
                     master.enhance(selected.bitmap,begin) {
-                        request?.isActive != true || original !== plate || plate.stage.viewport != currentView ||
+                        request?.isActive != true || epoch!=interruptions.get() || original !== plate || plate.stage.viewport != currentView ||
                             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                     }
                 }
@@ -560,15 +607,8 @@ fun FishScanRevealScene(
             } else null
             assets = prepared
             // Prepare R4 off-main-thread assets: InkRank BFS map, 264 paired shutter samples, wave flecks.
-            val activeFace = inkTypeface ?: withContext(Dispatchers.IO) { InkGlyphFactory.typeface(appContext.assets) }
-            val r4Ink = withContext(Dispatchers.Default) {
-                InkRankBuilder.prepare(prediction.top1.speciesName, activeFace)
-            }
+            val (r4Ink,pairedSamples) = earlyInk?.await() ?: prepareText(prediction.top1.speciesName)
             inkAsset = r4Ink
-            shutterJob.join()
-            val pairedSamples = withContext(Dispatchers.Default) {
-                SharedShutterAsset.samples(r4Ink, 264)
-            }
             shardSamples = pairedSamples
             val primaryDet = result.assessment.primary
                 ?: result.detectorRun.detections.maxByOrNull { it.confidence }
@@ -594,7 +634,7 @@ fun FishScanRevealScene(
             onSubjectGeometry(subject)
             sceneJob.join()
             shutterJob.join()
-            audit("A4 standalone=${integrity.allowsStandaloneBFace} scene=${sceneLocked!=null} ink=${r4Ink!=null} " +
+            Log.i(V3_TAG,"A4 standalone=${integrity.allowsStandaloneBFace} scene=${sceneLocked!=null} ink=${r4Ink!=null} " +
                 "shutter=${shutterImage!=null} samples=${pairedSamples.size}")
             if (!integrity.allowsStandaloneBFace || sceneLocked == null || r4Ink == null || shutterImage == null) {
                 activeCollector?.cancel("UNSAFE_OR_INCOMPLETE_ASSETS")
@@ -652,7 +692,7 @@ fun FishScanRevealScene(
                 }
                 break
             }
-            audit("A4 wave=${wave!=null} r14Enabled=${RealmMaster.enabled} master=${wave?.master!=null}")
+            Log.i(V3_TAG,"A4 wave=${wave!=null} r14Enabled=${RealmMaster.enabled} master=${wave?.master!=null}")
             if (wave == null || (RealmMaster.enabled && wave?.master == null)) {
                 activeCollector?.cancel(if (wave == null) "MISSING_CONTOUR_FIELD" else "R14_PREPARATION_FAILED")
                 finishWait("WAVE_UNAVAILABLE")
@@ -672,6 +712,7 @@ fun FishScanRevealScene(
             }
             V101Receipt.note(attemptKey,"S0" to start,"等待ms" to start-t0,
                 "分割ms" to maskCompletedAt-maskStartedAt)
+            V131.mark(attemptKey,"S",start)
             timeline.mark("showStart", start)
             timeline.reportTiming("reveal")
             visibleClock.start(start)
@@ -836,11 +877,17 @@ fun FishScanRevealScene(
             val sealedAt = SystemClock.uptimeMillis()
             // Preserve actual Canvas observations even when the handoff fails.
             wave?.master?.reportDraw()
+            receipts?.let {
+                V131.mark(attemptKey,"finalDraw",it.first)
+                V131.mark(attemptKey,"formDraw",it.second)
+            }
+            V131.note(attemptKey,"sealed" to (sealedReceipt!=null),"ink" to (nameSeenAt>=0))
             V101Receipt.note(attemptKey,"末幅提交ms" to committed?.minus(controller.sAtMs),
                 "描边" to (sealedReceipt?.let { "SEALED ${it.pass1.frameCount}/${it.pass2.frameCount}" }
                     ?: activeCollector?.lastRejectReason ?: "NO_COLLECTOR"),
                 "证据" to "Canvas，屏幕未证实")
             if (committed == null || sealedReceipt == null || nameSeenAt < 0L || !onV3RevealEvidence(evidence)) {
+                V131.note(attemptKey,"exit" to "HANDOFF_REJECTED")
                 V101Receipt.complete(attemptKey,"HANDOFF_REJECTED")
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=$attemptKey")
                 onFinished(result)
@@ -875,8 +922,8 @@ fun FishScanRevealScene(
                         version = selected.photoIdentity?.photoContentVersion ?: 0L,
                         ink = r4Ink.inkImage,
                         soft = handoffAssets.flatBackground,
-                        realm = (realm.back?.image ?: realm.image).takeIf { !RealmMaster.enabled || wave?.master != null },
-                        master = wave?.master,
+                        realm = (realm.back?.image ?: realm.image).takeIf { !RealmMaster.enabled || wave?.master?.approved==true },
+                        master = wave?.master?.takeIf { it.approved },
                         verifiedMaskSha = subject.maskSha256,
                         captureTime = captureTime,
                         imageId = selected.imageId,
@@ -932,6 +979,7 @@ fun FishScanRevealScene(
                     "budget=${controller.timeline.sToOrderBudgetMs} " +
                     "maskSha=${subject.maskSha256.take(12)} species=${prediction.top1.speciesName}",
             )
+            publishedAt?.let { V131.mark(attemptKey,"publish",it) }
             V101Receipt.note(attemptKey,"交接ms" to publishedAt?.minus(controller.sAtMs))
             V101Receipt.complete(attemptKey,"交接")
             onFinished(result)
@@ -939,6 +987,7 @@ fun FishScanRevealScene(
             if (waiting && com.yujian.ai.recognition.ui.BuildConfig.DEBUG) {
                 Log.d("YJWaitGlow", "attempt=$glowId exit=CANCELLED elapsed=${SystemClock.uptimeMillis() - t0}")
             }
+            V131.cancel(attemptKey)
             V101Receipt.complete(attemptKey,"取消")
             drawReceiptCollector?.cancel("CANCELLED")
             throw cancelled
@@ -1113,23 +1162,26 @@ internal suspend fun resolveRevealRecognitionAndMask(
     prepareSubject: (suspend (SelectedImage) -> Unit)?,
     t0: Long,
     onClassifierReady: (Long) -> Unit = {},
+    onClassified: (ProductionRecognitionResult) -> Unit = {},
+    onMaskProduced: (FishSubjectResult?) -> Unit = {},
     uptimeMs: () -> Long = { SystemClock.uptimeMillis() },
     logInfo: (String) -> Unit = { msg -> Log.i(V3_TAG, msg) },
     logError: (String, Throwable) -> Unit = { msg, err -> Log.e(V3_TAG, msg, err) },
 ): RevealPipelineOutcome {
     var maskStartedAt = -1L
     var maskCompletedAt = -1L
-    var primaryRef: FishDetection? = null
+    val primaryRef = CompletableDeferred<FishDetection?>()
     val (result, subject) = coroutineScope {
-        val maskResult = CompletableDeferred<FishSubjectResult?>()
-        val maskProducer: Job = launch(start = CoroutineStart.LAZY) {
+        // complete() is the single admission point. The producer can be queued
+        // after the classifier finishes without triggering a second segment.
+        val maskProducer = async {
+            val primary = primaryRef.await() ?: return@async null
             maskStartedAt = uptimeMs()
-            val primary = primaryRef
             val resolved = try {
                 when {
-                    primary != null && generateSubjectWithConfidence != null ->
+                    generateSubjectWithConfidence != null ->
                         generateSubjectWithConfidence(selected, primary.box, primary.confidence)
-                    primary != null && generateSubject != null ->
+                    generateSubject != null ->
                         generateSubject(selected, primary.box)
                     else -> null
                 }
@@ -1139,61 +1191,37 @@ internal suspend fun resolveRevealRecognitionAndMask(
                 logError("V3_MASK_FAILED", error)
                 null
             }
+            ensureActive()
             maskCompletedAt = uptimeMs()
-            maskResult.complete(resolved)
+            onMaskProduced(resolved)
+            resolved
+        }
+        val warmup = prepareSubject?.let { prepare ->
+            launch {
+                try { prepare(selected) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { logInfo("V3_PREPARE_UNAVAILABLE") }
+            }
         }
         try {
-            if (prepareSubject != null) {
-                launch { runCatching { prepareSubject(selected) } }
-            }
-
             val recognition = async {
                 recognize { progress ->
                     val assessment = progress.assessment
                     val primary = assessment?.primary
-                    if (primary != null && primaryRef == null && assessment.isClassifierEligible) {
-                        primaryRef = primary
-                        if (!maskProducer.isCompleted && maskProducer.isActive.not()) {
-                            logInfo(
-                                "V3_PRIMARY_READY confidence=${primary.confidence} " +
-                                    "box=${primary.box} maskStart=${uptimeMs() - t0}ms",
-                            )
-                            maskProducer.start()
-                        }
+                    if (primary != null && assessment.isClassifierEligible && primaryRef.complete(primary)) {
+                        logInfo("V3_PRIMARY_READY confidence=${primary.confidence} queued=${uptimeMs() - t0}ms")
                     }
                 }
             }
-
             val finished = recognition.await()
             onClassifierReady(uptimeMs())
-
-            // Cancel any unstarted LAZY maskProducer before returning or falling back so coroutineScope
-            // never stalls on an orphaned lazy child Job when detections are empty (V24-09).
-            val mask = if (maskProducer.isCompleted || maskStartedAt >= 0L) {
-                maskResult.await()
-            } else {
-                maskProducer.cancel()
-                val primary = finished.assessment.primary
-                    ?: finished.detectorRun.detections.maxByOrNull { it.confidence }
-                if (primary == null) {
-                    maskResult.cancel()
-                    null
-                } else {
-                    maskStartedAt = uptimeMs()
-                    when {
-                        generateSubjectWithConfidence != null ->
-                            generateSubjectWithConfidence(selected, primary.box, primary.confidence)
-                        generateSubject != null -> generateSubject(selected, primary.box)
-                        else -> null
-                    }.also { maskCompletedAt = uptimeMs() }
-                }
-            }
-            finished to mask
+            onClassified(finished)
+            primaryRef.complete(finished.assessment.primary ?: finished.detectorRun.detections.maxByOrNull { it.confidence })
+            finished to maskProducer.await()
         } finally {
-            if (maskStartedAt < 0L && !maskProducer.isCompleted) {
-                maskProducer.cancel()
-                maskResult.cancel()
-            }
+            warmup?.cancel()
+            primaryRef.cancel()
+            maskProducer.cancel()
         }
     }
     return RevealPipelineOutcome(

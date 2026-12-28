@@ -145,8 +145,34 @@ object GalleryLight {
     ): Pair<SelectedImage, PreparedStill> = coroutineScope {
         val clock = requireNotNull(current)
         val initial = viewport()
-        val image = normalize { _ -> }
-        image to prepare(image,viewport(),null)
+        val pending = UprightWork(this, initial)
+        val image = normalize { pixels ->
+            pending.start(pixels) { border ->
+                if (current === clock && initial == viewport()) display(GalleryPreview(clock, border))
+            }
+        }
+        check(clock === current)
+        image to prepare(image, viewport(), pending.ready(image.bitmap))
+    }
+
+    // Each reader owns a strong reference. No recycle while the render thread or a
+    // cancelled native worker may still read the canonical bitmap.
+    class UprightWork(private val scope: kotlinx.coroutines.CoroutineScope, private val view: ScanViewport) {
+        private var job: Deferred<GalleryBorder?>? = null
+        fun start(bitmap: Bitmap) = start(bitmap) {}
+        internal fun start(bitmap: Bitmap, show: (GalleryBorder) -> Unit) {
+            if (!V131.available || view.width <= 0 || view.height <= 0) return
+            check(job == null)
+            job = scope.async(Dispatchers.Default) {
+                val border = try {
+                    measuredBorder(bitmap, ScanProjection.preserve(view, bitmap.width, bitmap.height), false)
+                } catch (_: OutOfMemoryError) { null } catch (_: IllegalArgumentException) { null }
+                if (border != null) withContext(Dispatchers.Main.immediate) { show(border) }
+                border
+            }
+        }
+        internal suspend fun ready(bitmap: Bitmap) = job?.await()?.takeIf { it.source === bitmap }
+        suspend fun finish(image: SelectedImage, viewport: ScanViewport) = prepare(image, viewport, ready(image.bitmap))
     }
 
     private fun measuredBorder(bitmap: Bitmap, plane: PhotoPlane, early: Boolean): GalleryBorder {

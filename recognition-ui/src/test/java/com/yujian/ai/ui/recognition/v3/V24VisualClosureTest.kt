@@ -15,8 +15,11 @@ import com.yujian.ai.ai.subject.SubjectStatus
 import com.yujian.ai.model.SelectedImage
 import com.yujian.ai.ui.imagery.FishPhotoDisplayMode
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,6 +63,58 @@ class V24VisualClosureTest {
     }
 
     @Test
+    fun cancellationReleasesReadersAndRejectsLateNativeReturn() = runBlocking {
+        val box = NormalizedFishBox(0.15f, 0.25f, 0.85f, 0.72f)
+        val det = FishDetection(box = box, confidence = 0.92f)
+        val assessment = FishInputAssessment(
+            status = FishInputStatus.READY,
+            primary = det,
+            cropBox = box,
+            strongDetections = listOf(det),
+            weakDetections = emptyList(),
+            reason = "ok",
+            qualityLevel = FishQualityLevel.GOOD,
+        )
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val input = stubSelectedImage()
+        var readers = 0
+        var published = false
+        withTimeout(2_000L) {
+            val job = launch {
+                resolveRevealRecognitionAndMask(
+                    selected = input,
+                    recognize = { progress ->
+                        progress(RecognitionProgress(RecognitionPhase.CLASSIFYING, assessment))
+                        kotlinx.coroutines.awaitCancellation()
+                    },
+                    generateSubject = null,
+                    generateSubjectWithConfidence = { selected, _, _ ->
+                        assertSame(input.bitmap, selected.bitmap)
+                        readers++
+                        entered.complete(Unit)
+                        try { kotlinx.coroutines.awaitCancellation() }
+                        catch (_: kotlinx.coroutines.CancellationException) { FishSubjectResult(status = SubjectStatus.READY) }
+                        finally { readers-- }
+                    },
+                    prepareSubject = { selected ->
+                        assertSame(input.bitmap, selected.bitmap)
+                        readers++
+                        try { kotlinx.coroutines.awaitCancellation() } finally { readers-- }
+                    },
+                    t0 = 0L, uptimeMs = { 1L }, logInfo = {}, logError = { _, _ -> },
+                    onMaskProduced = { published = true }
+                )
+            }
+            entered.await()
+            assertEquals(2, readers)
+            job.cancel()
+            job.join()
+        }
+        assertEquals(0, readers)
+        assertFalse(published)
+    }
+
+    @Test
     fun resolveRevealRecognitionAndMask_eligibleProgress_startsLazyMaskProducerAndReturnsSubject() = runBlocking {
         val box = NormalizedFishBox(0.15f, 0.25f, 0.85f, 0.72f)
         val det = FishDetection(box = box, confidence = 0.92f)
@@ -72,17 +127,18 @@ class V24VisualClosureTest {
             reason = "ok",
             qualityLevel = FishQualityLevel.GOOD,
         )
-        var maskCalled = false
+        var maskCalled = 0
         val outcome = withTimeout(1_000L) {
             resolveRevealRecognitionAndMask(
                 selected = stubSelectedImage(),
                 recognize = { onProgress ->
                     onProgress(RecognitionProgress(RecognitionPhase.CLASSIFYING, assessment))
+                    onProgress(RecognitionProgress(RecognitionPhase.CLASSIFYING, assessment))
                     dummyResult(detections = listOf(det), assessment = assessment)
                 },
                 generateSubject = null,
                 generateSubjectWithConfidence = { _, gotBox, gotConf ->
-                    maskCalled = true
+                    maskCalled++
                     assertEquals(box, gotBox)
                     assertEquals(0.92f, gotConf, 1e-4f)
                     FishSubjectResult(status = SubjectStatus.READY)
@@ -94,7 +150,7 @@ class V24VisualClosureTest {
                 logError = { _, _ -> },
             )
         }
-        assertTrue(maskCalled)
+        assertEquals(1,maskCalled)
         assertNotNull(outcome.subject)
         assertEquals(SubjectStatus.READY, outcome.subject?.status)
     }

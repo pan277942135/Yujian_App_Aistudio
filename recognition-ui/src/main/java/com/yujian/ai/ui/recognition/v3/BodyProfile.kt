@@ -4,7 +4,7 @@ import kotlin.math.*
 
 /** Local coordinates are pixel centres in the upright cutout. Never edits the source mask. */
 internal class BodyProfile(val width: Int, val height: Int, mask: IntArray,
-                           previous: BodyProfile? = null, changed: BooleanArray? = null) {
+                           previous: BodyProfile? = null, changed: BooleanArray? = null, private val robust: Boolean = false) {
     val vertical = height > width
     val length = max(width, height)
     val cross = min(width, height)
@@ -65,8 +65,13 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray,
         val delta=(b-a).toFloat()
         // Monotone cubic Hermite, with tangents measured outside the missing arc.
         fun slope(rise: Int) = (rise*span/(delta*support)).coerceIn(0f,2f)
-        val l=slope(a-edge(g.side,g.left-support))
-        val r=slope(edge(g.side,g.right+support)-b)
+        fun shoulder(x:Int,dir:Int):Int {
+            if (!robust || support<3) return edge(g.side,x+dir*support)
+            val mid=x+dir*(support-1)
+            return intArrayOf(edge(g.side,mid-1),edge(g.side,mid),edge(g.side,mid+1)).sorted()[1]
+        }
+        val l=slope(a-shoulder(g.left,-1))
+        val r=slope(shoulder(g.right,1)-b)
         val t=(x-g.left).toFloat()/span
         return a+(delta*t*(l+t*(3-2*l-r+t*(l+r-2)))).roundToInt()
     }

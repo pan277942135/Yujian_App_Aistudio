@@ -19,8 +19,8 @@ class ScanWave internal constructor(
     frozen: Bitmap,
     realm: Bitmap,
     crop: FishRealmCropRect,
-    viewportW: Float,
-    viewportH: Float,
+    private val viewportW: Float,
+    private val viewportH: Float,
     pivot: Offset,
     val master: RealmMaster? = null,
 ) {
@@ -34,6 +34,22 @@ class ScanWave internal constructor(
     private val oy = pivot.y / unit
     private val old = IntArray(n)
     private val next = IntArray(n)
+    // Gate synthetic pixels by the exact same per-cell retirement as the
+    // original photo. This surface is allocated once, never read back.
+    private val retired = if(master?.derivedOnly==true) IntArray(n) else null
+    private val alphaMap = retired?.let { Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888) }
+    private val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+    }
+    internal fun composite(c:Canvas, draw:()->Unit) {
+        val mask=alphaMap
+        if(mask==null || !requireNotNull(master).approved) { draw();return }
+        val save=c.saveLayer(0f,0f,viewportW,viewportH,null)
+        try {
+            draw()
+            c.drawBitmap(mask,null,RectF(0f,0f,viewportW,viewportH),keep)
+        } finally { c.restoreToCount(save) }
+    }
     private val out = IntArray(n)
     val surface = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val image = surface.asImageBitmap()
@@ -100,9 +116,10 @@ class ScanWave internal constructor(
         val width = 4 + min(9f, front * .017f)
         for (i in out.indices) {
             val diff = front - field[i]
-            if (diff < -40) { out[i] = old[i]; continue }
-            if (diff > 150) { out[i] = next[i]; continue }
+            if (diff < -40) { retired?.set(i,0); out[i] = old[i]; continue }
+            if (diff > 150) { retired?.set(i,-1); out[i] = next[i]; continue }
             val mix = ease(10f, 53 + min(40f, front*.044f), front - coverage[i]) * ease(34f,96f,front)
+            retired?.set(i,(255*mix).roundToInt().coerceIn(0,255) shl 24)
             val amp = gain * ease(0f,26f,front) * ease(0f,7f,distance[i])
             val u = diff/width
             val v = u-3.35f
@@ -119,6 +136,7 @@ class ScanWave internal constructor(
             val c = next[dest]
             out[i] = -0x1000000 or channel(a,c,16,mix,l) or channel(a,c,8,mix,l) or channel(a,c,0,mix,l)
         }
+        if(retired!=null) alphaMap?.setPixels(retired,0,w,0,0,w,h)
         surface.setPixels(out,0,w,0,0,w,h)
         drawImage(image, dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(),size.height.roundToInt()))
         scale(unit, unit, Offset.Zero) {

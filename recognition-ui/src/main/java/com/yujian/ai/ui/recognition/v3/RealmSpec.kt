@@ -15,7 +15,7 @@ data class RealmSpec(
     init {
         require(owner.attempt.isNotBlank() && owner.session.isNotBlank() && owner.image.isNotBlank())
         require(listOf(maskSha,owner.sha,sceneSha).all { it.matches(Regex("[a-fA-F0-9]{64}")) })
-        require(material in setOf("A","B","C"))
+        require(material in setOf("A","B","C") || V131Options.parse(material)!=null)
         require(cardHash.isEmpty() || cardHash.matches(Regex("[a-f0-9]{64}")))
         require(side==1 || side == -1)
         require(width in 1f..16384f && height in 1f..16384f && uprightWidth>0 && uprightHeight>0)

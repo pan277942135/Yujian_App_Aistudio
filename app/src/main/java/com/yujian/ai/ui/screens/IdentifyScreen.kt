@@ -533,6 +533,7 @@ internal fun IdentifyScreen(
             reduceMotion = reduceMotion,
         )
         com.yujian.ai.ui.home.ShutterWaterWaveController.setWaiting(true)
+        com.yujian.ai.ui.recognition.v3.V131.input("gallery")
         GalleryLight.returned(lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
         if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d(
             "YJImport", "stage=callback at=$galleryAt",
@@ -707,6 +708,8 @@ internal fun IdentifyScreen(
                             try {
                                 val fileExists = target.file.exists()
                                 val fileBytes = target.file.length()
+                                val upright = GalleryLight.UprightWork(this, currentView)
+                                com.yujian.ai.ui.recognition.v3.V131.input("camera")
                                 val normalized = runCatching {
                                     check(fileExists && fileBytes > 0L) {
                                         "没有读取到拍照内容，请重新拍摄"
@@ -717,7 +720,7 @@ internal fun IdentifyScreen(
                                     }
                                     RecognitionImageStore.normalizeCameraFileWithDetails(
                                         context, target.file,
-                                        captureTimestampEpochMs,
+                                        captureTimestampEpochMs, onUpright = upright::start,
                                     )
                                 }
                                 val details = normalized.getOrNull()
@@ -784,7 +787,7 @@ internal fun IdentifyScreen(
                                                 "source=${if (mapped == null) "preview_fallback" else "file_transform"}")
                                     }
                                     logCapture(requestId, "viewport", "fileCrop=$mapped rotation=${details.rotationDegrees} zoom=$shutterZoom")
-                                    still = GalleryLight.prepare(presentedImage,currentView)
+                                    still = upright.finish(presentedImage,currentView)
                                     handoffImage = presentedImage
                                     if (frozenPreview != null) {
                                         val start = android.os.SystemClock.uptimeMillis()

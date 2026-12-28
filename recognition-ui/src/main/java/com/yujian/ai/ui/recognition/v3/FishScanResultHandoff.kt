@@ -53,6 +53,7 @@ object FishScanResultHandoff {
     @Volatile
     private var frame: Frame? = null
 
+    private val consumed = mutableSetOf<String>()
     private val framesByAttempt = LinkedHashMap<String, Frame>()
     // A precomposed result may have attempted to claim its frame before the reveal published it.
     private val publication = androidx.compose.runtime.mutableStateOf(0L)
@@ -67,6 +68,7 @@ object FishScanResultHandoff {
                 while (framesByAttempt.size > MAX_ATTEMPT_FRAMES) {
                     val first = framesByAttempt.keys.firstOrNull() ?: break
                     framesByAttempt.remove(first)
+                    consumed.remove(first)
                 }
             }
         }
@@ -82,7 +84,14 @@ object FishScanResultHandoff {
             ?: frame?.takeIf { it.attemptId == attemptId }
     }
 
-    fun claim(session: String, attempt: String, image: String, sha: String, version: Long) =
+    /** Consumption is one-shot. Subsequent compositions and saves only read
+     * the immutable, identity-checked frame without consuming another event. */
+    fun claim(session:String,attempt:String,image:String,sha:String,version:Long):Frame? =
+        synchronized(framesByAttempt) {
+            lookup(session,attempt,image,sha,version)?.takeIf { consumed.add(attempt) }
+        }
+
+    fun lookup(session: String, attempt: String, image: String, sha: String, version: Long) =
         peekForAttempt(attempt)?.takeIf {
             it.session == session && it.imageId == image && it.photoSha == sha && it.version == version
         }
@@ -97,12 +106,12 @@ object FishScanResultHandoff {
     }
 
     fun clearAttempt(attemptId: String) {
-        synchronized(framesByAttempt) { framesByAttempt.remove(attemptId) }
+        synchronized(framesByAttempt) { framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
         if (frame?.attemptId == attemptId) frame = null
     }
 
     fun clear() {
         frame = null
-        synchronized(framesByAttempt) { framesByAttempt.clear() }
+        synchronized(framesByAttempt) { framesByAttempt.clear(); consumed.clear() }
     }
 }

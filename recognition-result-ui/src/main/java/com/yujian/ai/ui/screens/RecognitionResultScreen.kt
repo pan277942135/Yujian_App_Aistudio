@@ -336,8 +336,10 @@ fun RecognitionResultScreen(
         FishScanResultHandoff.publicationEpoch) {
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
             attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L)?.also {
+                com.yujian.ai.ui.recognition.v3.V131.mark(attempt.recognitionAttemptId,"claim")
                 Log.i("FishScan", "V91_CLAIM attempt=${attempt.recognitionAttemptId} uptime=${SystemClock.uptimeMillis()}")
-            } else null
+            } ?: FishScanResultHandoff.lookup(attempt.recognitionSessionId,attempt.recognitionAttemptId,
+                image.imageId,image.photoSha256,image.photoIdentity?.photoContentVersion ?: 0L) else null
     }
     LaunchedEffect(attempt, owned) {
         if (owned != null) Log.i("FishScan", "V3_RESULT_HANDOFF_CLAIMED sourceEnd=${owned.handedOffAtMs} " +
@@ -768,6 +770,9 @@ fun RecognitionResultScreen(
     Box(
         Modifier.fillMaxSize().drawWithContent {
             drawContent()
+            if (owned!=null && resultGeometryReady && resultInteractionsEnabled && !saveBusy && resultGeometryVersion>0L) {
+                attempt?.let { com.yujian.ai.ui.recognition.v3.V131.mark(it.recognitionAttemptId,"O") }
+            }
             if (resultSceneStableStatus?.ready == true && resultGeometryVersion > 0L &&
                 resultStableRenderReceipt?.geometryVersion != resultGeometryVersion &&
                 resultStableReceiptInFlight.compareAndSet(false, true)
@@ -929,6 +934,9 @@ fun RecognitionResultScreen(
                                     val sameHandoff = latestRevealKey.value == handoff.key
                                     val eligible = visualHandoff?.eligibility == RecognitionRevealEligibility.FULL_REVEAL ||
                                         visualHandoff?.eligibility == RecognitionRevealEligibility.TITLE_FADE_ONLY
+                                    if (sameHandoff && eligible && resultGeometryReady) {
+                                        com.yujian.ai.ui.recognition.v3.V131.mark(handoff.key.recognitionAttemptId,"formPresented",presentedAtMs)
+                                    }
                                     if (sameHandoff && eligible) {
                                         Log.i(
                                             "RecognitionReveal",

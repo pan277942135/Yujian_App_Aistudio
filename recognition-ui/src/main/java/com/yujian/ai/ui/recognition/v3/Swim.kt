@@ -8,7 +8,7 @@ import kotlin.math.*
  * transverse axis. The same pose is used for the subject, material and shadow. */
 internal class Swim private constructor(
     private val source: Rect, private val axis: Offset, private val ratio: Float,
-    val route: String, val handoff: Float, private val path: Array<Pose>
+    val route: String, val handoff: Float, private val path: Array<Pose>, private val upright:Boolean=false
 ) {
     private data class Pose(val center: Offset, val angle: Float)
     private val normal = Offset(-axis.y,axis.x)
@@ -25,13 +25,14 @@ internal class Swim private constructor(
     }
 
     fun frame(base: Rect, time: Float, register: Float): Frame {
-        val step = ((time-3920f)/(handoff-4050f)).coerceIn(0f,1f)*STEPS
+        val step = if (upright) ((time-3860f)/(handoff-3860f)).coerceIn(0f,1f)*STEPS
+            else ((time-3920f)/(handoff-4050f)).coerceIn(0f,1f)*STEPS
         val i = min(step.toInt(),STEPS-1)
         val f = step-i
         val a = path[i]
         val b = path[i+1]
         val pos = a.center + (b.center-a.center)*f
-        val depth = 1f+(ratio-1f)*smooth((time-3860f)/620f)
+        val depth = 1f+(ratio-1f)*smooth((time-3860f)/if(upright) 280f else 620f)
         val home = smooth(register/220f)
         return Frame(pos+(base.center-pos)*home,depth+(base.width/source.width-depth)*home,
             (a.angle+(b.angle-a.angle)*f)*(1-home),
@@ -73,6 +74,19 @@ internal class Swim private constructor(
     }
 
     // Transverse displacement in the unscaled frame at the tail station.
+    fun safeMesh(v:FloatArray,width:Float,top:Float):Boolean {
+        val stride=(columns+1)*2
+        for (j in 0..rows) for(i in 0..columns) {
+            val k=j*stride+i*2
+            if (v[k] !in width*.025f..width*.975f || v[k+1] !in width*.08f..top-width*.04f) return false
+            if (i<columns && j<rows) {
+                fun cross(a:Int,b:Int,c:Int)=(v[b]-v[a])*(v[c+1]-v[a+1])-(v[c]-v[a])*(v[b+1]-v[a+1])
+                if (cross(k,k+2,k+stride)<=0f || cross(k+stride+2,k+stride,k+2)<=0f) return false
+            }
+        }
+        return true
+    }
+
     fun tailResidual(frame: Frame) = frame.wave*sin(frame.phase-6.535f)
 
     fun point(uv: Offset, base: Rect, time: Float, register: Float) =
@@ -139,6 +153,46 @@ internal class Swim private constructor(
                     finish-vector*remaining
                 }
             }
+        }
+
+        fun forward(d:Offset, heading:Offset) = d.x*heading.x+d.y*heading.y > 0f
+
+        fun orient(source:Rect,width:Float,top:Float,route:String,handoff:Float,
+                   axis:Offset,margin:Float,turn:Float): Pair<Swim?,String> {
+            if (!turn.isFinite() || abs(turn)>3.7f*.64f || handoff<5680f ||
+                source.isEmpty || !source.isFinite || width<=0f || top<=0f) return null to "TURN_SPACE"
+            val heading=angle(axis)+turn
+            if(abs(sin(heading))>.01f) return null to "DORSAL_CONFLICT"
+            val sign=cos(heading).sign
+            val lane=when(route) { "left" -> -1f; "center" -> 0f; "right" -> 1f; else -> return null to "ROUTE_UNKNOWN" }
+            for (factor in floatArrayOf(1f,.8f,.6f)) {
+                val scale=min(.92f,width*.37f/max(source.width,source.height))*factor
+                val travel=(sign*(width*.5f-source.center.x)+width*.09f*factor).coerceIn(width*.055f,width*.22f)
+                val poses=Array(STEPS+1) { i ->
+                    val time=3860f+(handoff-3860f)*i/STEPS
+                    val progress=smooth((time-4720f)/(handoff-4720f))
+                    val bend=lane*.055f*sin(2*PI.toFloat()*progress)
+                    val offset=Offset(sign*progress, lane*.055f*progress*(1-progress))
+                    Pose(source.center+offset*travel, turn*smooth((time-4080f)/640f)+bend*sign)
+                }
+                val plan=Swim(source,axis,scale,route,handoff,poses,true)
+                var previous=plan.frame(source,3860f,0f)
+                var safe=true
+                val grid=plan.Grid(margin/source.width,margin/source.height)
+                val vertices=FloatArray((plan.rows+1)*(plan.columns+1)*2)
+                for(ms in 3860..handoff.toInt() step 10) {
+                    val frame=plan.frame(source,ms.toFloat(),0f)
+                    val drift=frame.center-previous.center
+                    val forward=Offset(axis.x*frame.c-axis.y*frame.s,axis.x*frame.s+axis.y*frame.c)
+                    if ((drift.getDistance()>.0001f && !forward(drift,forward)) ||
+                        abs(frame.angle-previous.angle)>.0371f) { safe=false;break }
+                    grid.write(frame,vertices)
+                    if (!plan.safeMesh(vertices,width,top)) { safe=false;break }
+                    previous=frame
+                }
+                if (safe) return plan to "NONE"
+            }
+            return null to "ROUTE_BOUNDS_OR_TURN"
         }
 
         fun plan(source:Rect,width:Float,titleTop:Float,route:String,handoff:Float):Swim? =

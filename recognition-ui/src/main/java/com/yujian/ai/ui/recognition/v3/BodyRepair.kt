@@ -107,7 +107,7 @@ internal object BodyRepair {
     }
 
     data class Changes(val source: Int, val removed: Int, val unknown: Int, val texture: Int,
-                       val regions: List<Region>, val donors: List<Pair<Int,Int>>, val cleaned: Int = 0)
+                       val regions: List<Region>, val donors: List<Pair<Int,Int>>, val cleaned: Int = 0, val support:BooleanArray? = null)
 
     // Only within a verified, donor-backed occlusion. The outer strip must belong to
     // the same material as the occluder and separate sharply from two inner samples.
@@ -231,9 +231,18 @@ internal object BodyRepair {
     }
 
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
-    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, exterior: ((Int,Int)->Int?)? = null): Changes {
+    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, contact:Contact? = null, expired:()->Boolean = { false }, exterior: ((Int,Int)->Int?)? = null): Changes {
         require(photo.size == p.width*p.height && photo.size == display.size && display !== photo)
-        val regions = p.gaps().mapTo(ArrayList()) { inspect(p,photo,it,exterior) }
+        val regions = p.gaps().mapTo(ArrayList()) { g ->
+            val region=inspect(p,photo,g,exterior)
+            if (contact!=null && region.action==Action.OCCLUSION &&
+                (g.left+1 until g.right).none { x ->
+                    val t=p.target(g,x)
+                    t in 0 until p.cross && contact.mask[p.index(x,t)]
+                }) region.copy(action=Action.UNCERTAIN) else region
+        }
+        val original=if(contact!=null) display.clone() else display
+        val donorPixels=if(contact!=null) BooleanArray(display.size) else null
         val unknown = regions.filter { it.action == Action.OCCLUSION }.sumOf { it.pixels }
         val donors = ArrayList<Pair<Int, Int>>()
         var restored = 0
@@ -260,7 +269,8 @@ internal object BodyRepair {
                 if (distance(before,inside)>48 || distance(after,inside)>48 || distance(inside,outside)<115) continue
                 var valid = true
                 for (i in 0 until depth) {
-                    if (distance(photo[p.index(x,y-i*s)],outside)>45) valid=false
+                    val at=p.index(x,y-i*s)
+                    if (distance(photo[at],outside)>45 || contact!=null && !contact.mask[at]) valid=false
                 }
                 if ((removed+depth)*100L <= p.area*3L && valid && distance(photo[p.index(x,y-depth*s)],inside)<52) {
                     for (i in 0 until depth) display[p.index(x,y-i*s)] = 0
@@ -270,19 +280,21 @@ internal object BodyRepair {
             }
         }
         for ((g, pixels, action) in regions) {
+            if (expired()) break
             if (action != Action.SOURCE || (restored+pixels)*100L > p.area*3L) continue
             for (x in g.left+1 until g.right) {
                 val start = p.edge(g.side,x)
                 val reference = photo[p.index(x,start-g.side*3)]
                 for (j in 1..(p.target(g,x)-start)*g.side) {
                     val i = p.index(x,start+j*g.side)
-                    if (distance(photo[i],reference)>72) break
+                    if (distance(photo[i],reference)>72 || contact?.mask?.get(i)==true) break
                     display[i] = photo[i]
                     restored++
                 }
             }
         }
         if (texture) for ((regionIndex,region) in regions.withIndex()) {
+            if (expired()) break
             val (g,pixels,action) = region
             if (unknown*100L <= p.area+unknown && (region.crossing<50 || g.depth*10<p.thickness)) continue
             if (action != Action.OCCLUSION ||
@@ -327,7 +339,7 @@ internal object BodyRepair {
                 var pos=p.index(u,edge-s*(2+extra+done))
                 for (j in done until needed) {
                     val c=photo[pos]
-                    if (display[pos] ushr 24 != 255 ||
+                    if (contact?.donor(pos,original)==false || display[pos] ushr 24 != 255 ||
                         ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4 !in 22..235) {
                         seenDepth[key]=j.inv()
                         return false
@@ -449,6 +461,31 @@ internal object BodyRepair {
                 if (light(n)>210 && light(n)-max(light(adj),light(adj+1))>40 &&
                     light(n-1)>200 && abs(light(adj)-light(adj+1))<20) strip[t] = adj
             }
+            // Refine rib phase with a bounded affine shift, then one local
+            // pixel either side. Validate the complete footprint, not its box.
+            val rowShift=IntArray(span) { dx }
+            if (contact!=null) {
+                var prev=dx
+                for (x in g.left+1 until g.right) {
+                    val d=depths[x-g.left]
+                    if (d<=0) continue
+                    val center=x-(g.left+g.right)/2
+                    val ref=photo[p.index(x,p.edge(s,x)-s*3)]
+                    var score=Int.MAX_VALUE
+                    for (scale in -1..1) for (fine in -1..1) {
+                        val shift=dx+(center*scale*.06f).roundToInt()+fine
+                        val u=x+shift
+                        if (u !in 1 until p.length-1 || avoid[u] || p.protected(u) ||
+                            abs(shift-prev)>1 || !legal(x,u,offset)) continue
+                        val at=p.index(u,p.edge(s,u)-s*(d+4+offset))
+                        val cost=distance(ref,photo[at])+9*abs(shift-prev)+3*abs(shift-dx)
+                        if (cost<score) { score=cost;rowShift[x-g.left]=shift }
+                    }
+                    if (score==Int.MAX_VALUE) { rowShift[x-g.left]=0; break }
+                    prev=rowShift[x-g.left]
+                }
+                if (rowShift.any { it==0 }) continue
+            }
             fun visit(write: Boolean): Boolean {
                 for (x in g.left+1 until g.right) {
                     val start = p.edge(s,x)
@@ -467,7 +504,13 @@ internal object BodyRepair {
                     val base = if (!write) 0 else if (x>g.left+1 && x<g.right-1)
                         mix(reference,mix(flank(x-1),flank(x+1),.5f),.48f) else reference
                     for (j in 1..depth) {
-                        val donor = p.index(x+dx,p.edge(s,x+dx)-s*(4+offset+depth-j))
+                        val u=x+rowShift[x-g.left]
+                        val donor = p.index(u,p.edge(s,u)-s*(4+offset+depth-j))
+                        if (contact!=null && !write) for (tap in -2..2) {
+                            val at=donor+normal*tap
+                            if (!contact.donor(at,original) || display[at]!=original[at]) return false
+                        }
+                        if(write && donorPixels!=null) for (tap in -2..2) donorPixels[donor+normal*tap]=true
                         val rgb = photo[donor]
                         val lum = ((rgb shr 16 and 255)+2*(rgb shr 8 and 255)+(rgb and 255))/4
                         if (display[donor] ushr 24 != 255 || lum !in 22..235) return false
@@ -501,15 +544,16 @@ internal object BodyRepair {
                 }
                 return true
             }
-            if (visit(false)) {
+            if (visit(false) && !expired()) {
                 visit(true)
                 regions[regionIndex] = regions[regionIndex].copy(donorShift=dx, donorInset=4+offset)
                 filled += pixels
                 avoid.fill(true,g.left+dx,g.right+dx+1)
+                for(t in rowShift.indices) avoid[g.left+t+rowShift[t]]=true
                 donors.add((g.left+dx) to (g.right+dx))
             }
         }
-        return Changes(restored,removed,unknown,filled,regions,donors,cleaned)
+        return Changes(restored,removed,unknown,filled,regions,donors,cleaned,donorPixels)
     }
 
     private val linear = FloatArray(256) {

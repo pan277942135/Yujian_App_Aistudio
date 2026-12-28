@@ -118,7 +118,7 @@ object FishScanRenderAssetFactory {
             shape = try {
                 mask.getPixels(pixels, 0, w, 0, 0, w, h)
                 val verified = MaskGuard.verify(pixels, w, h, canonicalMask, contour, diagnostic) ?: return null
-                if (com.yujian.ai.recognition.ui.BuildConfig.R22) review = EdgeReview.inspect(verified,pixels)
+                if (V131.available || com.yujian.ai.recognition.ui.BuildConfig.R22) review = EdgeReview.inspect(verified,pixels)
                 verified
             } finally {
                 pixels.fill(0)

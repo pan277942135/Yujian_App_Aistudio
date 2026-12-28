@@ -153,7 +153,7 @@ object FishRealmRuntime {
         }
         val option = if (com.yujian.ai.recognition.ui.BuildConfig.V101_QA)
             com.yujian.ai.ui.recognition.v3.V101Receipt.option(attemptId)?.selected
-        else forcedSceneId(context)
+        else forcedSceneId(context) ?: if (com.yujian.ai.ui.recognition.v3.V131.available) "auto" else null
         val options = option.orEmpty().split(':')
         val request = if (RealmPairs.active) option?.substringBefore(':') else option
         val paired = RealmPairs.active && request !in setOf("shallows", "deep")

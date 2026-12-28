@@ -130,6 +130,7 @@ object RecognitionImageStore {
         context: Context,
         file: File,
         captureTimestampEpochMs: Long? = null,
+        onUpright: ((Bitmap) -> Unit)? = null,
     ): CameraNormalizationResult = withContext(Dispatchers.IO) {
         require(file.exists() && file.length() > 0L) { "没有读取到拍照内容，请重新拍摄" }
         val sourceBytesSha256 = measureImport("source.hash") { sha256(file) }
@@ -158,6 +159,7 @@ object RecognitionImageStore {
             captureTimestampEpochMs = captureTimestampEpochMs ?: exifCaptureTime.first,
             captureTimestampSource = if (captureTimestampEpochMs != null) "CAMERA_CAPTURE_CALLBACK" else exifCaptureTime.second,
             rawExifOrientation = rawOrientation,
+            onUpright = onUpright,
         )
         CameraNormalizationResult(
             selectedImage = selected,

@@ -387,7 +387,10 @@ internal fun FishScanRevealOverlay(
         val cutout = assets?.fishCutout
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
             if (hMs < 315f) clipPath(stagePath) {
-                master.revealSubject(drawContext.canvas.nativeCanvas,plan,sEl,hMs)
+                val native=drawContext.canvas.nativeCanvas
+                if (frame.wave<1f && wave!=null && master.derivedOnly) {
+                    wave.composite(native) { master.revealSubject(native,plan,sEl,hMs) }
+                } else master.revealSubject(native,plan,sEl,hMs)
                 if (com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
             }

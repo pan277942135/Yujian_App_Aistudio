@@ -8,7 +8,7 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import kotlin.math.roundToInt
 
 object PageMatte {
-    val enabled get() = BuildConfig.DEBUG && BuildConfig.R262
+    val enabled get() = V131.available || (BuildConfig.DEBUG && BuildConfig.R262)
     internal fun retention(progress: Float): Float {
         val f = progress.coerceIn(0f, 1f)
         val a = f * f * (3f - 2f * f)

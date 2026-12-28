@@ -1,4 +1,5 @@
 package com.yujian.ai
+import com.yujian.ai.ui.recognition.v3.V131Panel
 import com.yujian.ai.visualdiagnostics.V101Panel
 
 import com.yujian.ai.catches.canSubmitCatch
@@ -2968,7 +2969,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 val active = session
                                 val selected = resultSnapshot.image
                                 val saveAttemptId = resultSnapshot.key.recognitionAttemptId
-                                val frameForAttempt = FishScanResultHandoff.claim(resultSnapshot.key.recognitionSessionId,
+                                val frameForAttempt = FishScanResultHandoff.lookup(resultSnapshot.key.recognitionSessionId,
                                     saveAttemptId, selected.imageId, selected.photoSha256, selected.photoIdentity?.photoContentVersion ?: 0L)
                                 val visualSnapshot = frameForAttempt?.visualSnapshot
                                 val saveOwnerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId"
@@ -3002,7 +3003,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }
                                         markSave("stageStart")
-                                        val staged = prepareB()
+                                        val staged = if (master?.derivedOnly==true) false else prepareB()
                                         if (!stillCurrent()) return@launch
                                         markSave("repositoryStart")
                                         val saveResult = runCatching {
@@ -3017,7 +3018,23 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                         if (saveResult.isSuccess) {
                                             val createdRecord = saveResult.getOrThrow()
                                             val committedAt = SystemClock.uptimeMillis()
-                                            if (master != null && (staged || prepareB())) {
+                                            if (master?.derivedOnly==true) {
+                                                // Derived only. Never delay the save receipt for image compression.
+                                                scope.launch derived@{
+                                                    if (session?.userId != active?.userId || !prepareB() ||
+                                                        session?.userId != active?.userId) return@derived
+                                                    withContext(Dispatchers.IO) {
+                                                        runCatching {
+                                                            require(createdRecord.clientRecordId==null ||
+                                                                createdRecord.clientRecordId==draft.clientRecordId)
+                                                            val store=RealmMaster.archive(activityContext)
+                                                            val bound=store.resolve(saveOwnerScope,createdRecord.id,
+                                                                draft.clientRecordId,createdRecord.imageUrl)
+                                                            if (bound!=null) master.attachDisplay(activityContext,bound)
+                                                        }.onFailure { Log.w("FishScan","V131_DISPLAY_SKIPPED") }
+                                                    }
+                                                }
+                                            } else if (master != null && (staged || prepareB())) {
                                                 withContext(Dispatchers.IO) {
                                                     runCatching {
                                                         require(createdRecord.clientRecordId == null ||
@@ -3653,6 +3670,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                 )
             }
             if (BuildConfig.V101_QA) V101Panel(currentRoute == "home")
+            else if (BuildConfig.DEBUG) V131Panel(currentRoute == "home",session?.userId ?: guestId)
         }
     }
 }

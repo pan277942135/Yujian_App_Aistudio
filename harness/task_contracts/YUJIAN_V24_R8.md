@@ -20,3 +20,8 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 ## Codex 自测入口
 
 后续自测按 [鱼获 R1–R16 合同](../../docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md) §00 执行。用 `python scripts/yujian_v24_selftest.py init ../qa-run/cases.csv` 生成本轮清单，填写后将 init 改为 check 核对证据。复跑使用新目录。P0 构图与 R13 冻结项优先，R14–R16 候选单列。台账检查不授予运行、视觉或发布通过。
+
+## YJ_V131_ANDROID · V13.1 R2 · 2026-12-28
+
+本次用户指定 BASIC_PUSH，仅适用于 [V13.1 R2](https://github.com/pan277942135/Yujian_Visual_QA/blob/07450703fc562f3f894798f3edef6a2900925f4e/V13_1/Yujian_V13_1_Android_Contract.md) W1–W10，按第 07 节与 Main 效率 V2.0 执行。范围限于识鱼输入调度、展示算法、派生显示缓存、交接、Debug 诊断及软件测试。沿用原照写入和归属校验，不改变权限、业务记录或迁移规则。
+基础项包括差异与静态准入、模块和资源合同、受影响调用链编译与 JVM 回归。通过后快进推送 main，确认同一 SHA 的 Android CI 已触发即结束。47 项与受影响旧用例、设备、视觉、性能和盲测由独立 QA 验证。保留此前任务全部记录和发布限制。
