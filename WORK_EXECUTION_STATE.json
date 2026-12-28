@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "f324f2f9553b18d300516b8fdee5c991b92a8f16",
+  "control_plane_revision": "687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "RF_01_BASIC_PUSH",
+  "stage": "YJ_TL24_R1_BASIC_PUSH",
   "status": "VALIDATING",
-  "source_sha": "f324f2f9553b18d300516b8fdee5c991b92a8f16",
-  "checkpoint_updated_at": "2026-12-28T09:53:38Z",
-  "next_action": "Confirm main push and Android CI trigger only. Independent QA pending for RF-01 Q01-Q08 and all applicable scenarios.",
+  "source_sha": "687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e",
+  "checkpoint_updated_at": "2026-12-28T11:29:54Z",
+  "next_action": "Confirm main push and Android CI trigger only. Device QA pending for YJ_TL24_R1 M11-M55 and R01-R19. Preserve RF-01 and earlier pending QA.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "f324f2f9553b18d300516b8fdee5c991b92a8f16",
+    "exact_head": "687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e",
     "status": "VALIDATING",
-    "stage": "RF_01_BASIC_PUSH"
+    "stage": "YJ_TL24_R1_BASIC_PUSH"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4448,6 +4448,66 @@
       "independent_qa": "PENDING_QA",
       "release": false,
       "apk": "NOT_VERIFIED"
+    },
+    "YJ_TL24_R1": {
+      "mode": "BASIC_PUSH",
+      "authority": "Direct user instruction for this task and Yujian_Visual_QA@9704a21acd838442629d4324ce26da42488a39b1 YJ_TL24_R1",
+      "kit_sha256": "e44772089b2f3cfd2f719704eb79c63c650ffdbf61abbf7e4696d1ab1eb9bd30",
+      "contract_sha256": "168c7c9dac602c995b68adf3df9c5d5167fc406efe0c322c30633c3fb7dabacc",
+      "base": "19e1f8a108005e7de9a0938d79962a608e34b7db",
+      "previous_source": "f324f2f9553b18d300516b8fdee5c991b92a8f16",
+      "source_sha": "687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e",
+      "tree": "e11c9fe4052a335db6491dd6fbda79ee80a44b4e",
+      "tests": {
+        "cached": 300,
+        "tests": 1556,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "executed": 1256
+      },
+      "lint": {
+        "Warning": 97
+      },
+      "gradle": "./gradlew --max-workers=5 test :recognition-ui:testDebugUnitTest --rerun :recognition-result-ui:testDebugUnitTest --rerun :app:testDebugUnitTest --rerun :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:compileReleaseKotlin :recognition-ui:compileDebugAndroidTestKotlin --continue",
+      "checks": [
+        "OK scripts/ci/verify_android_module_boundaries.py",
+        "OK scripts/verify_lake_glass_android_packaging.py",
+        "OK scripts/verify_v32_production_slim.py",
+        "OK scripts/verify_recognition_design_closure_v1_1.py",
+        "OK scripts/verify_recognition_runtime_contract.py",
+        "OK scripts/verify_magictouch_model_asset.py",
+        "OK scripts/verify_classifier_tensor_binding.py",
+        "OK scripts/verify_production_model.py",
+        "OK scripts/verify_capture_presentation_assets.py",
+        "OK scripts/verify_v32_fish_scan.py"
+      ],
+      "local_artifacts": {
+        "debug": {
+          "file": "app-debug.apk",
+          "bytes": 285501744,
+          "sha256": "62396228f9243802533f0fd3eb540d217ade8c77f134430b36c8e29248843219"
+        },
+        "test": {
+          "file": "app-debug-androidTest.apk",
+          "bytes": 8514906,
+          "sha256": "0a76bf5a0fbb181cfa7d4ebbb76e188f93e7dd89dc75a0a048ddb718dff09340"
+        },
+        "packagedScenePayload": 1632033
+      },
+      "timing": "S to O 7800 ms, H 7280 ms, no change to classifier deadline",
+      "vectors": 537,
+      "math": "MATCH_MATH_ONLY",
+      "max_abs_error": 2.0000000011677344e-07,
+      "export_sha256": "089b7ba8db068c530ebf728794156ad82b591cdc6ca8a375d7d75e0865d96e47",
+      "software_evidence_sha256": "89872f826d9b1e94ae11314348e3cf6120a440035277094110c41af48e85c9b8",
+      "baseline_lint": "3 SuspiciousIndentation in FishMemoryCaptureScreen, IdentifyScreen, YujianApp. Whitespace only verified by git diff -w.",
+      "diagnostic_regression": "7000 ms clock expected 9843, got 9043 before fix. All four duration tests passed after fix.",
+      "plan_sha256": "95cbd218f573114e8ff1747e76ae3788e27b94ea18e5325783ecbf661ae0237c",
+      "device": "NOT_RUN",
+      "independent_qa": "PENDING_QA",
+      "release": false,
+      "ci_apk": "NOT_VERIFIED"
     }
   },
   "round_01_compile_fix_02": {

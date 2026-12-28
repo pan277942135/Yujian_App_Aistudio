@@ -1193,3 +1193,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-28 · RF-01 · BASIC_PUSH
 
 源码 `f324f2f9553b18d300516b8fdee5c991b92a8f16`。接通中低置信选种、未发现鱼及照片不清晰四页，保留高置信和 V13.1。11 组 162 项中改动 119、接通 26、专页独占 4、保留 4、隐藏 4、未启用 5。修正 V101MatrixTest 挂起调用。五模块 Debug Kotlin 和两个 AndroidTest 源集编译通过，四模块 Debug JVM 测试 1367 项通过，失败、错误、跳过均为 0。模块边界及资源等 10 项检查通过。仓外交接表仅验证结构，命令和摘要见 WORK_EXECUTION_STATE.json 的 RF-01。未运行设备测试，APK、视觉、实际服务和 Q01–Q08 待独立 QA。
+
+## 2026-12-28 · YJ_TL24_R1 · BASIC_PUSH
+
+源码 `687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e`。五境 v2 与 v1 分开选取及恢复。普通 Debug 锁定 7800 ms 档，接通真实轮廓水波、鳞脊、星芒聚尾与单束引光。四档截止时间回归通过，537 个向量最大误差 2e-07。仅用缩进修复三处基线 Lint 错误。模块与资源等 10 项检查、Lint、Debug 双包和 Release Kotlin 编译通过。Gradle test 按变体报告 1556 项，实跑通过 1256，增量复用通过 300，跳过 0，失败、错误均为 0。命令和摘要见 WORK_EXECUTION_STATE.json。仅软件结论，设备矩阵、视觉与性能未运行，保留独立 QA、真机及此前专项待验状态。
