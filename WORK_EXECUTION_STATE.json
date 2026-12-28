@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "MAIN_QA_R1_REPAIR",
   "status": "VALIDATING",
-  "source_sha": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
-  "checkpoint_updated_at": "2026-12-28T06:39:10Z",
-  "next_action": "Owner authorized PHOTO durability fixes and targeted fault injection after ROUND01 stop. Recovery tests passed. Retain all 26 cases and prior attempts. Two rounds remain. No release.",
+  "source_sha": "92bc98fe615762609640f81c1b49a45ba5948a7f",
+  "checkpoint_updated_at": "2026-12-28T07:56:50Z",
+  "next_action": "QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner cancelled further device testing and ROUND03 completion. Independent QA to run all 26 cases, visual and device acceptance. No functional sign-off or release. End development at CI trigger.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,7 +24,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "11b4ee25294c0eb5be418dbb7a445ac24baca716",
+    "exact_head": "92bc98fe615762609640f81c1b49a45ba5948a7f",
     "status": "VALIDATING",
     "stage": "MAIN_QA_R1_REPAIR"
   },
@@ -4085,6 +4085,52 @@
       "remaining": 2,
       "ledger_sha256": "7846082ffae48cd6f0a2729518608d8f6924acc9156abc46e26943a17d94c1aa",
       "report": "Yujian_Visual_QA@e03bb2894b44da8d00483c5705d16612557b2e77/MAIN_QA_R1/ROUND01"
+    },
+    "main_qa_r1_basic_20261228": {
+      "scope": "YJ_R1_FIX_VERIFICATION only",
+      "authority": "Owner instruction 2026-12-28 QA R1 basic admission and push. No global exception.",
+      "source": "92bc98fe615762609640f81c1b49a45ba5948a7f",
+      "tree": "d57fb5f44c098168ee6c0dcce32c902f46c7e6ab",
+      "contracts": 16,
+      "unit_passed": 1357,
+      "unit_skipped": 0,
+      "lint_errors": 0,
+      "lint_warnings": 97,
+      "debug_and_test_apk": "assembled",
+      "round02": "Yujian_Visual_QA@d08bd872e403fd0c48aeddba1732735708866601/MAIN_QA_R1/ROUND02",
+      "round03": "STOPPED_BY_OWNER_INCOMPLETE",
+      "observed_pass": [
+        "G01",
+        "H01",
+        "L01",
+        "G02",
+        "G03",
+        "S01",
+        "D01",
+        "D02",
+        "D03",
+        "D05",
+        "L02",
+        "L03",
+        "L04",
+        "D04",
+        "D06",
+        "H02",
+        "S05",
+        "S06"
+      ],
+      "pending": [
+        "L05",
+        "L06",
+        "L07",
+        "S02",
+        "S03",
+        "S04",
+        "N01",
+        "N02"
+      ],
+      "independent_qa": "PENDING",
+      "functional_pass": false
     }
   },
   "round_01_compile_fix_02": {
@@ -4279,6 +4325,32 @@
         "symptom_key": "gallery_delay",
         "task_id": "YUJIAN_V24_R8"
       },
+      "08c54937aaf5ab17158d": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "With the small optical band, the remaining slow issue-to-swap event was 453 ms at 2538 in deep and 468 ms at 2600 in shallows. Both coincide with the first fractional subject blend starting at 2500. Only one strong reflection was present in deep.",
+            "hypothesis": "Check whether the cold saveLayer and additive raw to wet intermediate at the first fractional weight materialize a new offscreen render pass. Keep raw and wet immutable and compare a bounded blend in cutout coordinates against the existing path.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "subject_blend",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "1f4d29734bb786430ea0": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "In an aligned real recording, water and warm fragments were visible together from sample 539. A late particle persisted through sample 547 during the intended quiet interval.",
+            "hypothesis": "The existing flower sampler has one launch window. It needs a separate, independently selectable two-beat rendering strategy with the same ink and clock.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "two_bursts",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "1f6a62977ea9f695752f": {
         "closed": true,
         "failures": [
@@ -4313,6 +4385,32 @@
         "symptom_key": "detail_source_blank",
         "task_id": "YUJIAN_V24_R8"
       },
+      "3bb804dbbfefc18dd976": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "The controlled same-photo pair at 4720 and 5420 showed narrow flat strokes with very low contrast over deep water. The reference had a wider brush silhouette and local light on the strokes. Current glyph span is 178 stage units with a full-ink halo disabled during the hold.",
+            "hypothesis": "Compare the actual two-character outline and contrast at the read hold with the reference. Use the same real name source from first deposition through Result and keep long names in bounds.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "ink_visibility",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "40a71710cf0df3435a71": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "Observed publish at 6756 to 7157 ms and first result drawing at 7312 to 7554 ms on the software renderer. The nominal 6200 ms time alone does not measure this delay.",
+            "hypothesis": "Inspect rendering and submission on the final ownership switch. The first valid result must use the same photo and title as the overlay.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "handoff_latency",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "45302a2a9925c9414bd6": {
         "closed": true,
         "failures": [
@@ -4328,6 +4426,24 @@
         },
         "gate_id": "M2",
         "symptom_key": "arrival_callback",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "4e64b5cd6854a922a4c9": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "ROUND01/device-tests/JournalRuntimeTest#journalFlow",
+            "hypothesis": "原滑动未抵达末项，增加有界滑动并使用原标签验证",
+            "source_sha": "0a16c1c468baef4615cf95972ee1110ecc0c2f90"
+          },
+          {
+            "evidence": "ROUND02/formal/journal + History.mp4",
+            "hypothesis": "限定真实列表滚动区域，检查峰值日和八条汇总后执行容器滚动",
+            "source_sha": "d37326e1a3cc53bba7ef3c0a11b93a7b129c9bf5"
+          }
+        ],
+        "gate_id": "YJ_R1_FIX_VERIFICATION",
+        "symptom_key": "ROW7",
         "task_id": "YUJIAN_V24_R8"
       },
       "51bc4b0d5bff04fb7cfc": {
@@ -4347,6 +4463,32 @@
         "symptom_key": "camera_contrast",
         "task_id": "YUJIAN_V24_R8"
       },
+      "58f1bafee533e3c34823": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "Across five real selections the gate between segmentation and reveal cost 7809 to 10615 ms. Two serialized intervals after asset validation cost about three to five seconds and two to three seconds.",
+            "hypothesis": "Measure initial distance, master, wave setup and scheduling separately, then remove repeated or independent serial work without reducing resolution or changing the measured mask.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "wave_preparation",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "5d987d115380eded5a33": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "At 3578 ms after the reveal began the original shoreline was still visible. A separate traced capture recorded only five wave frames.",
+            "hypothesis": "Inspect the main-thread wave pass, retained background and CPU blending against the active front.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "wave_late",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "5f3079b4ebe91c4ffff4": {
         "closed": true,
         "failures": [
@@ -4362,6 +4504,19 @@
         },
         "gate_id": "M3",
         "symptom_key": "shutter_jump",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "652af85b3e3c94a18ceb": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "Real capture and gallery comparison against the frozen reference did not resolve any diagonal warm band near 3750 ms in the pre-breakup window. The existing code varies the fleck only.",
+            "hypothesis": "The crystal has a static fleck gain. Check for a distinct reflected band inside the crystal before its sectors break apart.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "crystal_reflection",
         "task_id": "YUJIAN_V24_R8"
       },
       "6edfac4715c3c2f24b33": {
@@ -4415,6 +4570,19 @@
         "symptom_key": "direct_result_identity",
         "task_id": "YUJIAN_V24_R8"
       },
+      "83c8729bcae04449cd3f": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "ROUND02 S05.mp4 frame index",
+            "hypothesis": "首帧路由正确但普通异步图像组件初始状态为空",
+            "source_sha": "d37326e1a3cc53bba7ef3c0a11b93a7b129c9bf5"
+          }
+        ],
+        "gate_id": "YJ_R1_FIX_VERIFICATION",
+        "symptom_key": "AUTH_PHOTO",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "89d198b2fa3f87b5ba1b": {
         "closed": true,
         "failures": [
@@ -4447,6 +4615,19 @@
         },
         "gate_id": "M3",
         "symptom_key": "jpeg_contract",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "a9814e7f589cc74d7c2a": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "An isolated native comparison on the local work in progress stopped at 3320 ms. Among 56091 sampled positions the mean absolute RGB difference was 0.597874 and the maximum channel difference reached 7, beyond the local regression limit of 6. The remaining three samples and the window captures were never reached.",
+            "hypothesis": "Compare source-grid preblend and the projected prior layer at matching subpixel geometry. Check alpha quantization and resampling order before any new attempt.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "blend_equivalence",
         "task_id": "YUJIAN_V24_R8"
       },
       "ab4e61b1eba9bf664efe": {
@@ -4483,6 +4664,19 @@
         "symptom_key": "background_pass_contract",
         "task_id": "YUJIAN_V24_R8"
       },
+      "b7f0b1de6c9c4131dcde": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "An actual gallery handoff at frames 567 and 568 changed the dark ink bounding width from 173 px to 141 px. End of scan used slot width alone but the receiver fit the same bitmap to both dimensions.",
+            "hypothesis": "Resolve the fit using the measured title slot and actual ink aspect before the last overlay draw. Keep the same bitmap through the transfer.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "ink_target",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "b88d250de0a642068e1f": {
         "closed": true,
         "failures": [
@@ -4500,6 +4694,19 @@
         "symptom_key": "orb_visible_size",
         "task_id": "YUJIAN_V24_R8"
       },
+      "ba4b64f77f8f2d4beac0": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "In one isolated live sample the first pre-scan host commit arrived 1537 ms after the clock started. On a second run the collector rejected the first lap when there was no submitted sample at the seam. The original raw video and rejection are preserved.",
+            "hypothesis": "Measure first host frame separately in the live isolated renderer. Do not change the production clock or relax early, middle and late paint requirements.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "replay_start",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "be8f40e1563143f4f307": {
         "closed": true,
         "failures": [
@@ -4515,6 +4722,19 @@
         },
         "gate_id": "M3",
         "symptom_key": "permission_reprompt",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "c12c0f5a75575024de3e": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "Only five ink samples in a system trace. In the untraced comparison the visible shell split at about 4876 ms, followed by an almost complete word around 5094 ms.",
+            "hypothesis": "Inspect the per-fragment drawing cost and the visual motion from actual crystal pixels to the species ink. Keep the real glyph and rank mapping.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "ink_cadence",
         "task_id": "YUJIAN_V24_R8"
       },
       "cf4f8a1477907a17f150": {
@@ -4549,6 +4769,19 @@
         },
         "gate_id": "M3",
         "symptom_key": "camera_reentry",
+        "task_id": "YUJIAN_V24_R8"
+      },
+      "e00b066a2c64d6f3c028": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "With commits armed before real drawing, a warm scene had three wave samples, two reflection samples and two facet samples. A separate frame metric showed 746 ms between issuing commands and swap on the first wave despite 49 ms pixel work.",
+            "hypothesis": "Separate the optical band and the crystal facets from expensive initial GPU command streams on a software renderer. Reuse limited native surfaces with identical coordinates and compositing. Verify wave, reflection, deposition and both bursts at speed.",
+            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
+          }
+        ],
+        "gate_id": "M4",
+        "symptom_key": "wave_submission",
         "task_id": "YUJIAN_V24_R8"
       },
       "e9ed9c3ba2175d907644": {
@@ -4613,162 +4846,6 @@
         },
         "gate_id": "M2",
         "symptom_key": "no_detail_draw",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "08c54937aaf5ab17158d": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "With the small optical band, the remaining slow issue-to-swap event was 453 ms at 2538 in deep and 468 ms at 2600 in shallows. Both coincide with the first fractional subject blend starting at 2500. Only one strong reflection was present in deep.",
-            "hypothesis": "Check whether the cold saveLayer and additive raw to wet intermediate at the first fractional weight materialize a new offscreen render pass. Keep raw and wet immutable and compare a bounded blend in cutout coordinates against the existing path.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "subject_blend",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "1f4d29734bb786430ea0": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "In an aligned real recording, water and warm fragments were visible together from sample 539. A late particle persisted through sample 547 during the intended quiet interval.",
-            "hypothesis": "The existing flower sampler has one launch window. It needs a separate, independently selectable two-beat rendering strategy with the same ink and clock.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "two_bursts",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "3bb804dbbfefc18dd976": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "The controlled same-photo pair at 4720 and 5420 showed narrow flat strokes with very low contrast over deep water. The reference had a wider brush silhouette and local light on the strokes. Current glyph span is 178 stage units with a full-ink halo disabled during the hold.",
-            "hypothesis": "Compare the actual two-character outline and contrast at the read hold with the reference. Use the same real name source from first deposition through Result and keep long names in bounds.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "ink_visibility",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "40a71710cf0df3435a71": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "Observed publish at 6756 to 7157 ms and first result drawing at 7312 to 7554 ms on the software renderer. The nominal 6200 ms time alone does not measure this delay.",
-            "hypothesis": "Inspect rendering and submission on the final ownership switch. The first valid result must use the same photo and title as the overlay.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "handoff_latency",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "58f1bafee533e3c34823": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "Across five real selections the gate between segmentation and reveal cost 7809 to 10615 ms. Two serialized intervals after asset validation cost about three to five seconds and two to three seconds.",
-            "hypothesis": "Measure initial distance, master, wave setup and scheduling separately, then remove repeated or independent serial work without reducing resolution or changing the measured mask.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "wave_preparation",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "5d987d115380eded5a33": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "At 3578 ms after the reveal began the original shoreline was still visible. A separate traced capture recorded only five wave frames.",
-            "hypothesis": "Inspect the main-thread wave pass, retained background and CPU blending against the active front.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "wave_late",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "652af85b3e3c94a18ceb": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "Real capture and gallery comparison against the frozen reference did not resolve any diagonal warm band near 3750 ms in the pre-breakup window. The existing code varies the fleck only.",
-            "hypothesis": "The crystal has a static fleck gain. Check for a distinct reflected band inside the crystal before its sectors break apart.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "crystal_reflection",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "a9814e7f589cc74d7c2a": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "An isolated native comparison on the local work in progress stopped at 3320 ms. Among 56091 sampled positions the mean absolute RGB difference was 0.597874 and the maximum channel difference reached 7, beyond the local regression limit of 6. The remaining three samples and the window captures were never reached.",
-            "hypothesis": "Compare source-grid preblend and the projected prior layer at matching subpixel geometry. Check alpha quantization and resampling order before any new attempt.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "blend_equivalence",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "b7f0b1de6c9c4131dcde": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "An actual gallery handoff at frames 567 and 568 changed the dark ink bounding width from 173 px to 141 px. End of scan used slot width alone but the receiver fit the same bitmap to both dimensions.",
-            "hypothesis": "Resolve the fit using the measured title slot and actual ink aspect before the last overlay draw. Keep the same bitmap through the transfer.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "ink_target",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "ba4b64f77f8f2d4beac0": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "In one isolated live sample the first pre-scan host commit arrived 1537 ms after the clock started. On a second run the collector rejected the first lap when there was no submitted sample at the seam. The original raw video and rejection are preserved.",
-            "hypothesis": "Measure first host frame separately in the live isolated renderer. Do not change the production clock or relax early, middle and late paint requirements.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "replay_start",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "c12c0f5a75575024de3e": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "Only five ink samples in a system trace. In the untraced comparison the visible shell split at about 4876 ms, followed by an almost complete word around 5094 ms.",
-            "hypothesis": "Inspect the per-fragment drawing cost and the visual motion from actual crystal pixels to the species ink. Keep the real glyph and rank mapping.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "ink_cadence",
-        "task_id": "YUJIAN_V24_R8"
-      },
-      "e00b066a2c64d6f3c028": {
-        "closed": false,
-        "failures": [
-          {
-            "evidence": "With commits armed before real drawing, a warm scene had three wave samples, two reflection samples and two facet samples. A separate frame metric showed 746 ms between issuing commands and swap on the first wave despite 49 ms pixel work.",
-            "hypothesis": "Separate the optical band and the crystal facets from expensive initial GPU command streams on a software renderer. Reuse limited native surfaces with identical coordinates and compositing. Verify wave, reflection, deposition and both bursts at speed.",
-            "source_sha": "249c60b97cb401c0bed61568eacc1c5246c3e041"
-          }
-        ],
-        "gate_id": "M4",
-        "symptom_key": "wave_submission",
         "task_id": "YUJIAN_V24_R8"
       },
       "fe54ea5d6a88b48e06e2": {

@@ -1177,3 +1177,7 @@ Reviewed 8456b9f78258fabe228071e7a4e880903a415f6b after stale admission 52206294
 ## Main QA R1 · 11b4ee25294c0eb5be418dbb7a445ac24baca716
 
 Owner authorized PHOTO durability fixes and targeted fault injection after ROUND01 stop. Recovery tests passed. Retain all 26 cases and prior attempts. Two rounds remain. No release.
+
+## Main QA R1 · 92bc98fe615762609640f81c1b49a45ba5948a7f
+
+QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner cancelled further device testing and ROUND03 completion. Independent QA to run all 26 cases, visual and device acceptance. No functional sign-off or release. End development at CI trigger.
