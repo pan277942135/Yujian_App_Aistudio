@@ -61,8 +61,8 @@ def xy(n):
         if 0<x<720 and 0<y<1600:return x,y
 def inspect(name,wait=0.0):
     sleep(wait)
-    photo(name)
     ns=nodes()
+    photo(name)
     fields=[dict(a=n.get('text','')[:75],d=n.get('content-desc','')[:85],r=n.get('resource-id','')[:90],b=n.get('bounds'),p=n.get('package'),c=n.get('clickable')) for n in ns if any(attrs(n))]
     (CASE/(name+'.json')).write_text(json.dumps(fields,ensure_ascii=False))
     return ns
@@ -215,124 +215,63 @@ def guest():
     if match(ns,'暂不使用|^暂不记录$|^先不记录$'):
         tap(ns,'暂不使用|^暂不记录$|^先不记录$','skip_position')
         ns=inspect('05b_result',.9)
-    if tap(ns,['^编辑钓获时间$','^钓获时间$'],'open_date'):
-        when=inspect('05c_date',.8)
-        if match(when,'android:id/datePicker|android:id/date_picker|android:id/button2|^Cancel$|^取消$'):
-            back()
-            ns=inspect('05d_close_date',.7)
-        else:ns=when
     if tap(ns,['^编辑钓获地点$','添加地点|未记录地点|选择地点|添加钓获地点|记录地点','钓获地点|修改地点|钓点|^地点$'],'edit_position'):
-        sub=inspect("06_places",1.2)
+        sub=inspect("06_places",3.5)
         if match(sub,'暂不使用'):tap(sub,'暂不使用','skip_purpose')
         elif match(sub,'^鱼获地点$|搜索地点|输入地点名称|^修改地点$'):back()
         ns=inspect('06b_close',1.2)
-    record('firstsave',32)
+    record('firstsave',56)
     if tap(ns,['^保存鱼获$|^保存本次鱼获$|^保存到首页$|^保存$|^保存到鱼获$|^保存这条鱼获$','^保存鱼获.*|^保存本次.*|^保存至.*|保存.*首页|保存.*返回'],'guest_save'):
-        ns=inspect("07_firstsave",2.0)
+        ns=inspect("07_firstsave",4.8)
         if not match(ns,'去注册|立即注册|注册账号|确认鱼种|选择鱼种|确认是它'):
             ns=inspect('07b_landing',2.4)
         if match(ns,'去注册|立即注册|注册账号'):
             tap(ns,'去注册|立即注册|^注册账号$','firstsave_register')
-            ns=inspect('08_target',1.6)
+            ns=inspect('08_target',5.0)
         elif match(ns,'确认鱼种|选择鱼种|确认是它|^黄颡鱼$'):
             emit('first_save_needs_confirmation',status='selection required, no automatic species substitution')
         stop()
-        if match(ns,'登录|注册|，重量|，长度|记录天数|累计鱼获|鱼获记忆'):
-            restart()
-            ns=inspect('08b_saved_home',1.4)
-            if match(ns,'^稍后$|^暂不注册$'):
-                tap(ns,'^稍后$|^暂不注册$','dismiss_prompt')
-                ns=inspect('08c_saved_home',1)
-            if match(ns,'，重量|，长度|记录天数|累计鱼获'):
-                record('saved',38)
-                tap(ns,['，重量|，长度|鱼获详情','^黄颡鱼$'],'open_saved_record',(540,1085))
-                ns=inspect('08d_saved_detail',3)
-                if tap(ns,'查看水下鱼境|切回鱼获照片|翻面','flip_saved'):
-                    ns=inspect('08e_saved_flip',1.7)
-                    if tap(ns,'查看水下鱼境|切回鱼获照片|翻面','flip_back'):
-                        inspect('08f_saved_return',1.7)
     stop()
 
-def camera():
+def saved():
     restart()
-    ns=inspect("09_camera_entry",.8)
-    record('camera',30)
-    if tap(ns,['^开始识鱼$','^拍照识鱼$','^拍照$|去识鱼|记录鱼获'],'camera_open',(540,2040)):
-        ns=inspect('10_camera',4.5)
-        if match(ns,'跳过首次拍照教学'):
-            tap(ns,'跳过首次拍照教学','tutorial')
-            ns=inspect('10b_camera_ready',3.5)
-        if tap(ns,['^拍摄$|^快门$|^拍摄照片$'],'camera_shutter'):
-            sleep(.85);photo('11_capture')
-            inspect('12_post_camera',5)
-    stop()
-
-def home():
-    sh('am','force-stop',PKG)
-    instrument('controlled_seed','HomeVisualEvidenceSeedTest#seedGeminiReferenceGuestHome',55)
-    restart()
-    ns=inspect('13_home_populated',2.1)
+    ns=inspect('24_after_save',2.6)
     if match(ns,'^稍后$|^暂不注册$'):
-        tap(ns,'^稍后$|^暂不注册$','later');ns=inspect('13b_populated',1)
-    record('card',42)
-    sh('input','swipe',542,728,143,728,485); sleep(.8);photo("14_slide")
-    sh('input','swipe',137,728,572,728,495);sleep(1.1)
-    ns=nodes()
-    if match(ns,'鱼获|草鱼|登录或注册|累计|最近钓获') or (not ns and sh('pidof',PKG)):
-        tap(ns,['^草鱼，','^草鱼$','，重量 |，长度 |鱼获详情'],'detail',(540,1085))
-        ns=inspect('15_detail',2)
-        if match(ns,'查看水下鱼境|切回鱼获照片|翻面'):
-            tap(ns,'查看水下鱼境|切回鱼获照片|翻面','flip')
-            ns=inspect('16_flip',1.8)
-        if tap(ns,['编辑鱼获信息','修改信息|编辑信息|^修改$|^编辑$'],'edit_detail'):
-            inspect('17_edit',1.1);back();sleep(.8)
-        stop()
+        tap(ns,'^稍后$|^暂不注册$','dismiss_prompt')
+        ns=inspect('24b_after_save',2.5)
+    if not match(ns,'^我的鱼获$|^全部$|^黄骨鱼'):return
+    record('detail',95)
+    tap(ns,['^黄骨鱼，','^黄骨鱼$','，重量|，长度|鱼获详情'],'open_real_record',(540,1170))
+    ns=inspect('25_saved_detail',5)
+    if tap(ns,'查看水下鱼境|切回鱼获照片|翻面|切换水境|^鱼境$|^水境$','flip_from_save'):
+        ns=inspect('26_flip',3.1)
+        if tap(ns,'查看水下鱼境|切回鱼获照片|翻面|切换水境|^鱼境$|^水境$|^原图$','flip_return'):
+            ns=inspect('26b_flip_return',3.1)
+    if tap(ns,['编辑鱼获信息','修改信息|编辑信息|^修改$|^编辑$|^编辑鱼获$'],'edit_saved_detail'):
+        inspect('27_edit',3.4)
+        back();sleep(2.4);ns=nodes()
+    if match(ns,'鱼获记忆|鱼获手记|鱼获详情|鱼获信息|钓获地点|鱼获笔记'):
         sh('input','swipe',465,1307,465,519,590)
-        inspect("18_memory",1.1)
+        inspect("28_memory",2.8)
     stop()
     restart()
     ns=nodes()
-    if tap(ns,['登录或注册|个人中心|访客头像|游客头像','^我的$|^未登录$|^登录$'],'profile',(983,143)):
-        ns=inspect('19_guest_profile',1.9)
-        if match(ns,'^我的鱼获$') and tap(ns,'登录或注册|个人中心|访客头像|游客头像','avatar_named'):
-            ns=inspect('19b_guest_profile',1.6)
-        register=['^创建账号$','^去注册$|^立即注册$|^注册账号$|^注册$']
-        if match(ns,register):
-            tap(ns,register,'register')
-            inspect('20_register',1.4)
-    for name,pat in [('21_archive',['^全部$|全部鱼获|全部记录|全部 >|查看全部','^累计鱼获$|^鱼获$']),('22_journal','出钓天数|记录天数|鱼获日历|出钓日|记录日|钓鱼天数|记录.*天'),('23_guide','点亮鱼种|解锁鱼种|已钓鱼种|鱼种数|^累计鱼种$|^鱼种$|^鱼鉴$')]:
+    if match(ns,'^我的鱼获$|^全部$|^黄骨鱼'):
+        tap(ns,['登录或注册|个人中心|访客头像|游客头像','^我的$|^未登录$|^登录$'],'profile_with_record',(948,195))
+        inspect('29_guest_with_record',4.5)
+    for name,pat,coord in [('30_archive','^全部$|全部鱼获|全部记录|查看全部',(956,585)),('31_calendar','出钓天数|记录天数|鱼获日历|出钓日|记录日|钓鱼天数|记录.*天',(880,395)),('32_guide','点亮鱼种|解锁鱼种|已钓鱼种|鱼种数|^累计鱼种$|^鱼种$|^鱼鉴$',(191,395))]:
         restart()
         ns=nodes()
-        if tap(ns,pat,name):
-            page=inspect(name,1.8)
-            if name=='22_journal' and match(page,'鱼获日历'):
+        if match(ns,'^我的鱼获$|^全部$|^黄骨鱼') and tap(ns,pat,name+'_entry',coord):
+            page=inspect(name,3.5)
+            if name=='31_calendar' and match(page,'鱼获日历'):
                 if tap(page,[r'^\d{1,2}月\d{1,2}日.*，\d+条鱼获','条鱼获，点击查看'],'day_with_records'):
-                    inspect('22b_journal_day',1.5)
-
-def components():
-    for key,sel,lim in [
-      ('login','LoginV2RuntimeTest#idle_matchesFrozenStructure',40),('registration','LoginV2RuntimeTest#register_idle_matchesFrozenStructure',40),
-      ('privacy','AccountPrivacyRuntimeTest#editProfileShowsReadOnlyAccountAndValidatesUnicodeNickname',42),
-      ('settings','AccountR2LocalRuntimeTest#profileBothEditTargetsStatsAndSettings',42),
-      ('journal','ui.recorddate.JournalRuntimeTest#journalFlow',65),
-      ('detail','ui.recorddetail.FishRecordDetailRuntimeTest#readyBsideAutoRevealsOnceAfterRealImageLoadsThenLaterEntryStartsOnA',46),
-      ('guide','FishGuideR2RuntimeTest#ringRotationAndTap',38)]:
-        if monotonic()-start>600:emit(key,status='not reached within time budget');continue
-        instrument(key,sel,lim)
-    for root in ['files/qa_login_v2','cache/samples','cache/captures','files/journal','cache/journal','files/qa_account_v2']:
-        files=sh('run-as',PKG,'find',root,'-type','f')
-        for f in files.splitlines()[:20]:
-            if not re.fullmatch(r'[a-zA-Z0-9/_.-]+\.png',f) or '..' in f or not f.startswith(root+'/'):continue
-            b=adb('exec-out','run-as',PKG,'cat',f,binary=True)
-            if b.startswith(b'\x89PNG'):(CASE/('component_'+Path(f).name)).write_bytes(b)
-    for f in ['login_v2_idle.png','register_v2_idle.png','account_profile_idle.png','account_avatar_source_sheet.png']:
-        b=adb('exec-out','cat','/sdcard/Android/data/'+PKG+'/files/login_v2/'+f,binary=True)
-        if b.startswith(b'\x89PNG'):(CASE/('component_'+f)).write_bytes(b)
+                    inspect('31b_journal_day',2.5)
 
 setup()
 osinfo=adb('exec-out','screencap','-p',binary=True,limit=25)
 if osinfo.startswith(b'\x89PNG'): (OUT/'emulator-before.png').write_bytes(osinfo)
-for task in (guest,camera,home,components):
+for task in (guest,saved):
     if adb('get-state',limit=6)!='device':raise SystemExit(3)
     try:task()
     except Exception as e:
