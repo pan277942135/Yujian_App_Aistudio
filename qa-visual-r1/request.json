@@ -2,5 +2,6 @@
   "sha": "f8c730999f13b91f63f1145df0d9e30e14843ae2",
   "run_id": 52199443396,
   "artifact_id": 18013235385,
-  "apk_sha256": "c4c778cb0bbec6bab186ca6f06411016c420e4605c2f7a76087fc6978545e40a"
+  "apk_sha256": "c4c778cb0bbec6bab186ca6f06411016c420e4605c2f7a76087fc6978545e40a",
+  "recovery": "Bind emulator directory before first launch"
 }
