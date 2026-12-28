@@ -7,9 +7,12 @@ import com.yujian.ai.ui.recognition.v3.PageMatte
 import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
-import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextButton
+import com.yujian.ai.ui.recognition.v3.RealmArchive
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.provider.Settings
@@ -29,7 +32,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,11 +53,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,7 +77,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -86,10 +84,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -111,14 +107,12 @@ import com.yujian.ai.ui.designsystem.components.YuJianGlassCard
 import com.yujian.ai.ui.designsystem.components.YuJianIconAction
 import com.yujian.ai.ui.designsystem.components.YuJianIconActionFamily
 import com.yujian.ai.ui.designsystem.components.YuJianIconActionTone
-import com.yujian.ai.ui.designsystem.components.YuJianPinnedCenterTitleTopBar
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.glass.YuJianGlassLevel
 import com.yujian.ai.ui.designsystem.radius.YuJianRadius
 import com.yujian.ai.ui.designsystem.spacing.YuJianSpacing
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
-import com.yujian.ai.ui.home.aquaglass.AquaGlassBackdrop
 import com.yujian.ai.ui.home.aquaglass.AquaGlassMapsLoadState
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionController
 import com.yujian.ai.ui.home.aquaglass.CatchDetailTransitionPhase
@@ -142,9 +136,7 @@ import com.yujian.ai.ui.recognition.v3.PhotoDisplayStage
 import com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource
 import com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry
 import com.yujian.ai.ui.recognition.v3.ResultFormBudgetSpec
-import com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy
 import com.yujian.ai.ui.recognition.v3.WaterFace
-import com.yujian.ai.ui.recognition.v3.WaterFrame
 import com.yujian.ai.ui.recognition.v3.WaterSeamGeometry
 import com.yujian.ai.ui.recognition.v3.WaterPage
 import com.yujian.ai.ui.screens.BgContentSurface
@@ -185,7 +177,7 @@ fun FishRecordDetailScreen(
     mediaMessage: @Composable () -> Unit = {},
     onRemoveMedia: (suspend (RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
     onQuickEdit: (RemoteCatch, CatchEditTarget) -> Unit = { record, _ -> onEditRecord(record) },
-    inlineEditor: (@Composable (Int) -> Unit)? = null,
+    recordEditor: (@Composable () -> RecordEditor)? = null,
 ) {
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -258,9 +250,7 @@ fun FishRecordDetailScreen(
         !detailHeroVisible -> -1f
         else -> detailWaterFrame.seamYPx
     }
-    if (detailImeBottomPx <= 0 && liveDetailSeamYPx != null) {
-        lockedDetailSeamYPx = liveDetailSeamYPx
-    } else if (lockedDetailSeamYPx == null && liveDetailSeamYPx != null) {
+    if (liveDetailSeamYPx != null) {
         lockedDetailSeamYPx = liveDetailSeamYPx
     }
     Box(
@@ -276,8 +266,7 @@ fun FishRecordDetailScreen(
                 )
             },
     ) {
-        // R255-06: Detail shares the exact same static r205_raised water-fold backdrop anchored
-        // to the live scroll-aligned (IME-locked) Hero seam, with zero dynamic wave or membrane.
+        // Follow the measured photo while the field keyboard compacts the hero.
         BgContentSurface(
             modifier = Modifier.testTag("detail-aqua-backdrop"),
             seamYPx = lockedDetailSeamYPx,
@@ -317,7 +306,10 @@ fun FishRecordDetailScreen(
                 var master by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
                     mutableStateOf<RealmMaster?>(null)
                 }
-                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                val attachmentRevision by remember(ownerScope, record.id, record.clientRecordId) {
+                    RealmArchive.attachmentRevision(ownerScope, record.id, record.clientRecordId)
+                }.collectAsState()
+                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,attachmentRevision) {
                     if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
                         runCatching {
                             RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
@@ -328,9 +320,19 @@ fun FishRecordDetailScreen(
                 val bsideUrl = if (master == null) bsideUrlFor(record) else null
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
                 val bsideReady = master != null || localBsideReady || (record.bsideStatus == BsideStatus.READY && !bsideUrl.isNullOrBlank())
-                val readState = rememberLazyListState()
-                val editState = rememberLazyListState()
-                val listState = if (inlineEditor == null) readState else editState
+                val listState = rememberLazyListState()
+                val editor = androidx.compose.runtime.key(ownerScope, record.id, record.clientRecordId, record.imageUrl) {
+                    recordEditor?.invoke()
+                }
+                val compact = editor != null && (editor.padOpen || detailImeBottomPx > 0)
+                val photoScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (compact) .68f else 1f,
+                    animationSpec = tween(if (reduceMotion) 0 else 291), label = "detail input",
+                )
+                val editProgress by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (editor == null) 0f else 1f,
+                    animationSpec = tween(if (reduceMotion) 0 else 365), label = "detail edit",
+                )
     var seekMemory by androidx.compose.runtime.saveable.rememberSaveable(ownerScope, record.id) {
         mutableStateOf(initialSection == "memory")
     }
@@ -340,12 +342,11 @@ fun FishRecordDetailScreen(
     val latestRecord by androidx.compose.runtime.rememberUpdatedState(record)
     val latestRemove by androidx.compose.runtime.rememberUpdatedState(onRemoveMedia)
     val memoryKey = "memory:" + record.id
-                var dismissRequests by remember(record.id, inlineEditor != null) { mutableStateOf(0) }
                 val revealPreferences = remember(context) {
                     context.getSharedPreferences(FishRecordDetailPreferences, Context.MODE_PRIVATE)
                 }
-                val revealKey = remember(record.id) { "first_b_reveal_done:${record.id}" }
-                var firstRevealDone by remember(record.id) {
+                val revealKey = remember(ownerScope, record.id) { "first_b_reveal_done:$ownerScope:${record.id}" }
+                var firstRevealDone by remember(revealKey) {
                     mutableStateOf(revealPreferences.getBoolean(revealKey, false))
                 }
                 var showingBside by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf(false) }
@@ -515,7 +516,7 @@ fun FishRecordDetailScreen(
                         } else popTarget()
                     }
                 }
-                PredictiveBackHandler(enabled = !showOriginalViewer && inlineEditor == null && (showingBside || flipMoving || returningFromBside)) { events ->
+                PredictiveBackHandler(enabled = !showOriginalViewer && editor == null && (showingBside || flipMoving || returningFromBside)) { events ->
                     try {
                         events.collect { }
                         handleBack()
@@ -591,7 +592,7 @@ fun FishRecordDetailScreen(
                     fromHome,
                 ) {
                     if (
-                        heroVisible &&
+                        heroVisible && editor == null &&
                         pageResumed &&
                         !bsideUnavailable &&
                         FishRecordDetailPresentation.shouldAutoRevealBside(
@@ -603,7 +604,7 @@ fun FishRecordDetailScreen(
                         !autoRevealStarted
                     ) {
                         autoRevealStarted = true
-                        showingBside = true
+                        pond.toggle(true, false) { showingBside = it }
                     }
                 }
 
@@ -629,7 +630,7 @@ fun FishRecordDetailScreen(
                 var pull by remember(record.id) { mutableFloatStateOf(0f) }
                 var springBack by remember(record.id) { mutableStateOf<Job?>(null) }
                 val allowPull by rememberUpdatedState(
-                    inlineEditor == null && pageResumed && !showingBside && !flipMoving && !returningFromBside &&
+                    editor == null && pageResumed && !showingBside && !flipMoving && !returningFromBside &&
                         !showOriginalViewer && !activeTransition && !reduceMotion,
                 )
                 val requestBack by rememberUpdatedState(handleBack)
@@ -640,8 +641,8 @@ fun FishRecordDetailScreen(
                     }
                 }
                 val flightPending = directPhoto != null && com.yujian.ai.ui.home.aquaglass.LocalSaveFlight.current === directPhoto
-    LaunchedEffect(seekMemory, listState, activeTransition, flightPending, inlineEditor == null) {
-        if (!seekMemory || inlineEditor != null || activeTransition || flightPending) return@LaunchedEffect
+    LaunchedEffect(seekMemory, listState, activeTransition, flightPending, editor == null) {
+        if (!seekMemory || editor != null || activeTransition || flightPending) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= 3 }
         listState.scrollToItem(2)
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { item ->
@@ -721,7 +722,6 @@ fun FishRecordDetailScreen(
                             record = record,
                             sectionGapDp = geometry.sectionGapDp,
                             horizontalMarginDp = geometry.horizontalMarginDp,
-                            fontScale = adaptiveProfile.fontScale,
                         )
                     }.map { it.measure(budgetConstraints) }
                     val reservedBelowHeroPx = (budgetPlaceables.maxOfOrNull { it.height } ?: 0).toFloat() +
@@ -740,7 +740,7 @@ fun FishRecordDetailScreen(
                         uprightHeightPx = dims.second,
                         exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
                         stage = PhotoDisplayStage.DETAIL_A,
-                        availableWidthPx = columnWidthPx,
+                        availableWidthPx = columnWidthPx * photoScale,
                         maxAvailableHeightPx = maxHeroPx,
                         minHeroHeightPx = minHeroPx,
                         protectedSubject = detailProtectedSubject,
@@ -755,21 +755,22 @@ fun FishRecordDetailScreen(
                     val contentPlaceables = subcompose("detail_content") {
                         Box(Modifier.fillMaxSize()) {
                             val toggleFace: () -> Unit = {
-                                if (inlineEditor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
+                                if (editor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
                             }
                             val openViewer: (() -> Unit)? =
-                                if (inlineEditor != null || returningFromBside || activeTransition) null
+                                if (editor != null || returningFromBside || activeTransition) null
                                 else ({ if (!flipMoving) showOriginalViewer = true })
                             @Composable fun heroMedia() {
                                     FishRecordHeroCard(
                                         record = record,
-                                        separateMetadata = inlineEditor != null,
+                                        separateMetadata = true,
+                                        onDismissInput = editor?.hideInput,
                                         onQuickEdit = { if (!flipMoving) onQuickEdit(record, it) },
                                         imageUrl = resolvedSourceUrl,
                                         bsideUrl = bsideUrl,
                                         showBside = showingBside && !bsideUnavailable,
-                                        canFlip = inlineEditor == null && bsideReady &&
+                                        canFlip = bsideReady &&
                                             (master != null || !bsideUrl.isNullOrBlank()) &&
                                             !bsideUnavailable,
                                         bsideReloadToken = bsideReloadToken,
@@ -866,7 +867,7 @@ fun FishRecordDetailScreen(
                                     .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .then(if (inlineEditor != null) Modifier.imePadding() else Modifier)
+                                    .imePadding()
                                     .padding(start = safeInsets.start, end = safeInsets.end),
                                 state = listState,
                                 contentPadding = PaddingValues(
@@ -875,26 +876,41 @@ fun FishRecordDetailScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
                             ) {
-                                // Keeping the editor with the photograph prevents its draft being recycled.
-                                item {
-                                    heroMedia()
-                                    inlineEditor?.invoke(dismissRequests)
+                                item(key = "hero") {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                        Box(Modifier.fillMaxWidth(photoScale)) { heroMedia() }
+                                    }
+                                    Column(
+                                        Modifier.fillMaxWidth().background(Color.White.copy(alpha = .18f * editProgress))
+                                            .animateContentSize(tween(if (reduceMotion) 0 else 365)),
+                                    ) {
+                                        FishRecordMetadata(
+                                            editor?.preview ?: record, fullWidth, metaAlpha, { onEditRecord(record) },
+                                            editor = editor,
+                                            onQuickEdit = { target ->
+                                                if (!flipMoving && !activeTransition) {
+                                                    if (editor == null) onQuickEdit(record, target) else editor.choose(target)
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
-                                if (inlineEditor == null) {
-                                    item {
-                                        Box(
-                                            modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
+                                item(key = "story") {
+                                    Box(
+                                        Modifier.padding(horizontal = geometry.horizontalMarginDp.dp)
+                                            .graphicsLayer {
                                                 alpha = noteAlpha
                                                 translationY = (1f - noteAlpha) * noteRisePx
-                                            },
-                                        ) {
-                                            AboutCatchSection(
-                                                capturedAt = FishRecordDetailPresentation.capturedAt(record),
-                                                story = FishRecordDetailPresentation.story(record),
-                                                onEdit = { if (!flipMoving) onEditRecord(record) },
-                                            )
-                                        }
+                                            }.animateContentSize(tween(if (reduceMotion) 0 else 365)),
+                                    ) {
+                                        if (editor != null) Column { editor.note() }
+                                        else AboutCatchSection(
+                                            story = FishRecordDetailPresentation.story(record),
+                                            onEdit = { if (!flipMoving) onQuickEdit(record, CatchEditTarget.STORY) },
+                                        )
                                     }
+                                }
+                                if (editor == null) {
                                     item(key = memoryKey) {
                                         Box(
                                             modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
@@ -925,20 +941,21 @@ fun FishRecordDetailScreen(
                             }
                             PondLayer(pond,showingBside && pondAtBack && !flipMoving,
                                 !showingBside && !flipMoving && !pondAtBack,
-                                inlineEditor==null && !showOriginalViewer && pageResumed && !activeTransition &&
+                                editor==null && !showOriginalViewer && pageResumed && !activeTransition &&
                                     !suppressHeroPhoto && !returningFromBside && heroVisible && !bsideUnavailable,
                                 detailHeroBoundsRoot,detailRootRect,detailDisplayPlan,toggleFace,{ openViewer?.invoke() })
                             Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * CatchDetailTransitionTimings.OPEN_TOTAL_MS) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
                                 if (bsideUnavailable && master == null && record.bsideStatus == BsideStatus.READY &&
-                    !bsideUrl.isNullOrBlank() && inlineEditor == null && !activeTransition) {
+                    !bsideUrl.isNullOrBlank() && editor == null && !activeTransition) {
                     RfBar(rfTitle(160),rfAction(160),{
                         bsideUnavailable = false
                         showingBside = true
                     },Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top=88.dp,start=16.dp,end=16.dp))
                 }
                 FishRecordDetailTopBar(
-                                    onBack = if (inlineEditor == null) handleBack else ({ dismissRequests += 1 }),
-                                    editing = inlineEditor != null,
+                                    onBack = editor?.close ?: handleBack,
+                                    editor = editor,
+                                    onEdit = { if (!flipMoving && !activeTransition) onEditRecord(record) },
                                     onOpenFishGuide = { onOpenFishGuide(record) },
                                     onShare = { onShare(record) },
                                     recordId = record.id,
@@ -1056,85 +1073,31 @@ private fun LoadingDetailState(heroHeight: Dp) {
 }
 
 @Composable
-private fun AboutCatchSection(
-    capturedAt: String?,
-    story: String?,
-    onEdit: () -> Unit,
-) {
-    var expanded by remember(story) { mutableStateOf(false) }
-    var hasOverflow by remember(story) { mutableStateOf(false) }
-
-    YuJianGlassCard(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
-        level = YuJianGlassLevel.Medium,
-        shape = RoundedCornerShape(24.dp),
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("鱼获手记", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
-                YuJianIconAction(
-                    icon = Icons.Rounded.Edit,
-                    contentDescription = "编辑鱼获信息",
-                    onClick = onEdit,
-                    modifier = Modifier.testTag("detail_note_edit_button"),
-                    family = YuJianIconActionFamily.UTILITY,
-                    tone = YuJianIconActionTone.ON_LIGHT,
-                )
-            }
-            if (!PageMatte.enabled) capturedAt?.takeIf(String::isNotBlank)?.let { ts ->
-                Text(
-                    text = ts,
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    style = YuJianTypography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                    color = YuJianColors.MistBlueGray,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            story?.takeIf(String::isNotBlank)?.let { note ->
-                Text(
-                    text = note,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    style = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                    color = YuJianColors.DeepInk,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { layoutResult ->
-                        if (!expanded) {
-                            hasOverflow = layoutResult.hasVisualOverflow
-                        }
-                    },
-                )
-                if (hasOverflow || expanded) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(role = Role.Button) { expanded = !expanded }
-                            .testTag("detail_note_expand_button"),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = if (expanded) "收起" else "展开全文",
-                            style = YuJianTypography.caption.copy(
-                                fontSize = 13.sp,
-                                color = YuJianColors.DeepLakeBlue,
-                            ),
-                        )
-                    }
-                }
-            }
+private fun AboutCatchSection(story: String?, onEdit: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("鱼获手记", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
+            YuJianIconAction(
+                icon = Icons.Rounded.Edit,
+                contentDescription = "编辑手记",
+                onClick = onEdit,
+                modifier = Modifier.testTag("detail_note_edit_button"),
+                family = YuJianIconActionFamily.UTILITY, tone = YuJianIconActionTone.ON_LIGHT,
+            )
         }
+        Text(
+            text = story ?: "记录这一刻的感受…",
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .background(Color(0x80FFFFFF), RoundedCornerShape(10.dp))
+                .clickable(onClick = onEdit).padding(horizontal = 14.dp, vertical = 10.dp),
+            style = YuJianTypography.body.copy(fontSize = 14.sp, lineHeight = 22.sp),
+            color = if (story == null) YuJianColors.MistBlueGray else YuJianColors.DeepInk,
+        )
     }
 }
 
 @Composable
-private fun FishRecordDetailTopBar(
+internal fun FishRecordDetailTopBar(
     onBack: () -> Unit,
     onOpenFishGuide: () -> Unit,
     onShare: () -> Unit,
@@ -1142,21 +1105,42 @@ private fun FishRecordDetailTopBar(
     onFull: (() -> Unit)?,
     backFace: Boolean,
     recordId: String,
-    editing: Boolean,
+    editor: RecordEditor?,
+    onEdit: () -> Unit,
 ) {
     var menu by remember(recordId) { mutableStateOf(false) }
-    YuJianPinnedCenterTitleTopBar(
-        title = if (editing) "编辑鱼获" else "鱼获详情",
-        onBack = onBack,
-        titleStyle = if (PageMatte.enabled) YuJianTypography.sectionTitle.copy(color = androidx.compose.ui.graphics.Color.White)
-            else YuJianTypography.sectionTitle,
-        actions = {
-            if (!editing) {
+    Column(Modifier.fillMaxWidth().background(Color(0x78052D38)).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (editor != null) {
+                TextButton(onClick = onBack, modifier = Modifier.testTag("fish_record_cancel_button")) {
+                    Text("取消", color = Color.White)
+                }
+            } else {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Text("‹", fontSize = 32.sp, color = Color.White,
+                        modifier = Modifier.semantics { contentDescription = "返回" })
+                }
+            }
+            Text(if (editor != null) "编辑鱼获" else "鱼获详情",
+                style = YuJianTypography.sectionTitle.copy(color = Color.White),
+                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (editor != null) {
+                TextButton(onClick = editor.save, enabled = editor.enabled,
+                    modifier = Modifier.testTag("fish_record_save_button")) {
+                    Text("保存", color = Color.White.copy(alpha = if (editor.enabled) 1f else .5f))
+                }
+            } else {
                 if (onToggle != null) HeroFlipPill(
                     label = if (backFace) "原照" else "鱼境",
                     contentDescription = if (backFace) "切回鱼获照片" else "查看水下鱼境",
                     onClick = onToggle,
                 )
+                androidx.compose.material3.IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_button")) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "编辑鱼获信息", tint = Color.White)
+                }
                 Box {
                     androidx.compose.material3.IconButton(onClick = { menu = true },
                         modifier = Modifier.testTag("detail_more_button")) {
@@ -1166,7 +1150,10 @@ private fun FishRecordDetailTopBar(
                                 modifier = Modifier.semantics { contentDescription = "更多" })
                         }
                     }
-                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                        modifier = Modifier.width(136.dp).clip(RoundedCornerShape(15.dp))) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("编辑") }, onClick = { menu = false; onEdit() })
                         if (onFull != null) androidx.compose.material3.DropdownMenuItem(
                             text = { Text("全屏查看") }, onClick = { menu = false; onFull() })
                         androidx.compose.material3.DropdownMenuItem(text = { Text("鱼鉴") },
@@ -1178,8 +1165,9 @@ private fun FishRecordDetailTopBar(
                     }
                 }
             }
-        },
-    )
+        }
+        editor?.error?.let { Text(it, color = Color.White, modifier = Modifier.padding(12.dp)) }
+    }
 }
 
 @Composable
@@ -1222,127 +1210,24 @@ private fun isSystemReduceMotionEnabled(context: Context): Boolean = runCatching
 }.getOrDefault(false)
 
 /**
- * Non-interactive, testTag-free exact height mirror of the Detail screen content below Hero
- * through the「鱼获记忆」header & action controls, ensuring `Hmax` keeps「鱼获记忆」above the fold.
+ * Measure the detail fields before laying out the photo. Include the first row of memory actions.
  */
 @Composable
 private fun DetailFirstScreenBudgetMeasurer(
     record: RemoteCatch,
     sectionGapDp: Int,
     horizontalMarginDp: Int,
-    fontScale: Float,
 ) {
-    val metadata = FishRecordDetailPresentation.heroMetadata(record)
-    val capturedAt = FishRecordDetailPresentation.capturedAt(record)
-    val story = FishRecordDetailPresentation.story(record)
-    val density = LocalDensity.current
     Column(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         verticalArrangement = Arrangement.spacedBy(sectionGapDp.dp),
     ) {
-        // 1. Hero metadata column below Hero photo (matches FishRecordHeroCard lines 623-716).
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f).height(42.dp))
-                Box(Modifier.height(48.dp))
-            }
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    Modifier.weight(1f).padding(end = 12.dp).heightIn(min = 56.dp).padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text("88 cm", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(ResultSurfaceInfoPolicy.LABEL_LENGTH, fontSize = 12.sp, maxLines = 1)
-                }
-                Box(Modifier.width(1.dp).fillMaxHeight())
-                Column(
-                    Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 56.dp).padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text("2.5 kg", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(ResultSurfaceInfoPolicy.LABEL_WEIGHT, fontSize = 12.sp, maxLines = 1)
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp))
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    Modifier.weight(1f).padding(end = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = metadata.location?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(ResultSurfaceInfoPolicy.LABEL_LOCATION, fontSize = 12.sp, maxLines = 1)
-                }
-                Box(Modifier.width(1.dp).fillMaxHeight())
-                Column(
-                    Modifier.weight(1f).padding(start = 12.dp).heightIn(min = 56.dp).padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = capturedAt?.takeIf(String::isNotBlank) ?: ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(ResultSurfaceInfoPolicy.LABEL_TIME, fontSize = 12.sp, maxLines = 1)
-                }
-            }
-        }
-
-        // 2.「关于这次鱼获」card capped to initial 3-line view.
+        // Measure the actual browsing components, including wrapped dates, notes and large type.
+        FishRecordMetadata(record, LocalConfiguration.current.screenWidthDp, 1f, {})
         Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
-            YuJianGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                level = YuJianGlassLevel.Medium,
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("鱼获手记", modifier = Modifier.weight(1f), style = YuJianTypography.sectionTitle)
-                    }
-                    capturedAt?.takeIf(String::isNotBlank)?.let { ts ->
-                        Text(
-                            text = ts,
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                            style = YuJianTypography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    story?.takeIf(String::isNotBlank)?.let { note ->
-                        Text(
-                            text = note,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            style = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            AboutCatchSection(FishRecordDetailPresentation.story(record), {})
         }
-
-        // 3.「鱼获记忆」header only (R25.2-01): the first screen must reveal the title, not reserve
-// the empty media card, media list or action area. Those scroll naturally below the fold.
+        // Reserve the first row of the actual memory controls along with the heading.
         Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
             YuJianGlassCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -1352,6 +1237,7 @@ private fun DetailFirstScreenBudgetMeasurer(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(text = FishMemoryEmptyStateCopy.title, style = YuJianTypography.sectionTitle)
+                    Spacer(Modifier.height(58.dp))
                 }
             }
         }

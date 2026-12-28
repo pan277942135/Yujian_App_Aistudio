@@ -229,84 +229,174 @@ class GuestCatchRepository internal constructor(
 
     suspend fun migrateToRemote(
         token: String,
+        account: String,
         remote: CatchRepository,
         overlays: CatchLocalOverlayStore,
-        onVerifiedMigration: (RemoteCatch, RemoteCatch) -> Unit = { _, _ -> },
-    ): Map<String, String> = withContext(Dispatchers.IO) {
-        remote.requireMetadataMigrationSupport(token)
-        val records = readCatches()
-        val migratedIds = linkedMapOf<String, String>()
-        val stored = JSONArray(preferences.getString(KEY_RECORDS, "[]"))
-        records.forEach { record ->
-            val item = (0 until stored.length()).map { stored.getJSONObject(it) }
-                .single { it.getString("id") == record.id }
-            checkPhoto(item, record)
-            val effective = overlays.apply(record)
-            val previousCatchId = readMigrationMappings().optString(record.id).takeIf(String::isNotBlank)
-            var saved = previousCatchId?.let { id ->
-                try {
-                    remote.getCatch(token, id)
-                } catch (error: com.yujian.ai.auth.ApiException) {
-                    if (error.statusCode == 404) null else throw error
-                }
-            } ?: remote.findByClientRecordId(token, record.id)
-            if (saved == null) {
-                val image = File(record.imageUrl)
-                require(image.exists() && image.length() > 0L) { "游客鱼获照片不存在：${record.id}" }
-                val upload = remote.uploadImage(token, image)
-                saved = remote.saveCatch(
-                    token,
-                    upload,
-                    guestMigrationDraft(record.id, effective),
-                )
+        readOnly: Boolean,
+        current: () -> Boolean,
+        onVerifiedMigration: (RemoteCatch, RemoteCatch) -> Unit,
+    ): GuestSyncResult = reconcile(account, readOnly, current, object : GuestSyncApi {
+        override suspend fun capabilities() = remote.requireMetadataMigrationSupport(token)
+        override suspend fun lookup(id: String) = remote.findByClientRecordId(token, id)
+        override suspend fun upload(record: RemoteCatch) = remote.uploadImage(token, File(record.imageUrl))
+        override suspend fun save(record: RemoteCatch, upload: UploadedCatchImage) =
+            remote.saveCatch(token, upload, guestMigrationDraft(record.id, record)) {
+                if (!current()) throw kotlinx.coroutines.CancellationException()
             }
-            require(guestMigrationMatches(effective, saved)) { "迁移后的鱼获数据、照片或映射不一致" }
-            val reread = remote.getCatch(token, saved.id)
-            require(guestMigrationMatches(effective, reread)) { "重新读取后的鱼获数据、照片或映射不一致" }
-            require(reread.id == saved.id) { "迁移后的鱼获标识不一致" }
+        override suspend fun detail(id: String) = remote.getCatch(token, id, account)
+        override suspend fun media(record: RemoteCatch) = remote.verifyMedia(token, record)
+    }, overlays::apply) { old, fresh ->
+        overlays.migrateMedia(old.id, fresh.id)
+        if (!current()) throw kotlinx.coroutines.CancellationException()
+        onVerifiedMigration(old, fresh)
+    }
 
-            // Store the source-to-server mapping before dropping this local row.
-            val mappings = readMigrationMappings().put(record.id, reread.id)
-            check(preferences.edit().putString(KEY_MIGRATIONS, mappings.toString()).commit()) {
-                "游客鱼获迁移映射保存失败"
-            }
-            migratedIds[record.id] = reread.id
-            onVerifiedMigration(record,reread)
-            removeMigratedRecord(record)
+    private fun journal() = JSONObject(preferences.getString(KEY_MIGRATIONS, "{}") ?: "{}")
+
+    internal suspend fun reconcile(
+        account: String, readOnly: Boolean, current: () -> Boolean, api: GuestSyncApi,
+        overlay: (RemoteCatch) -> RemoteCatch = { it },
+        attach: (RemoteCatch, RemoteCatch) -> Unit = { _, _ -> },
+    ): GuestSyncResult = withContext(Dispatchers.IO) {
+        val job = coroutineContext[kotlinx.coroutines.Job]!!
+        fun fence() {
+            if (!job.isActive || !current()) throw kotlinx.coroutines.CancellationException()
         }
-        migratedIds
+        fun persist(book: JSONObject) {
+            fence()
+            val previous = preferences.getString(KEY_MIGRATIONS, "{}")
+            val serialized = book.toString()
+            try {
+                check(preferences.edit().putString(KEY_MIGRATIONS, serialized).commit())
+                verifyMetadata(serialized, KEY_MIGRATIONS)
+                check(preferences.getString(KEY_MIGRATIONS, null) == serialized)
+            } catch (e: Exception) {
+                preferences.edit().putString(KEY_MIGRATIONS, previous).commit()
+                throw e
+            }
+        }
+        require(account.isNotBlank() && owner.isNotBlank())
+        var stage = SyncStage.CLAIM
+        var confirmed = 0
+        var missing = 0
+        var damaged = 0
+        try {
+            fence()
+            // Claim every source before the first network operation, including not-yet-uploaded rows.
+            val pending = synchronized(preferences) {
+                val book = journal()
+                val stored = JSONArray(preferences.getString(KEY_RECORDS, "[]"))
+                val records = (0 until stored.length()).map { stored.getJSONObject(it) }.filter {
+                    !it.has("archive_owner") || it.getString("archive_owner") == owner
+                }
+                require(records.map { it.getString("id") }.distinct().size == records.size)
+                val rows = records.filter { item ->
+                    val id = item.getString("id")
+                    val old = book.optJSONObject(id)
+                    if (old != null) {
+                        if (old.getString("source") != owner || old.getString("account") != account) return@filter false
+                        if (old.optString("stage") == SyncStage.DONE.name) {
+                            confirmed++
+                            return@filter false
+                        }
+                    } else {
+                        val row = JSONObject().put("source", owner).put("account", account)
+                            .put("id", id).put("stage", SyncStage.CLAIM.name)
+                        if (book.has(id)) row.put("legacy", book.getString(id))
+                        book.put(id, row)
+                    }
+                    true
+                }
+                if (rows.isNotEmpty()) persist(book)
+                rows
+            }
+            if (pending.isEmpty()) return@withContext GuestSyncResult()
+            stage = SyncStage.CAPABILITY
+            fence()
+            api.capabilities()
+            fence()
+            for (item in pending) {
+                val id = item.getString("id")
+                fun mark(next: SyncStage, change: (JSONObject) -> Unit = {}): JSONObject = synchronized(preferences) {
+                    stage = next
+                    fence()
+                    val book = journal()
+                    val row = book.getJSONObject(id)
+                    check(row.getString("source") == owner && row.getString("account") == account)
+                    check(row.optString("stage") != SyncStage.DONE.name)
+                    change(row)
+                    row.put("stage", next.name)
+                    persist(book)
+                    row
+                }
+                val row = mark(SyncStage.SOURCE)
+                val original = item.toCatch()
+                try { checkPhoto(item, original) } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    damaged++
+                    continue
+                }
+                val record = overlay(original)
+                mark(SyncStage.LOOKUP)
+                val known = row.optString("remote").ifBlank { row.optString("legacy") }
+                val found = api.lookup(id)
+                fence()
+                // Legacy mappings have no owner. Confirm both identities or leave them untouched.
+                if (known.isNotBlank()) check(found?.id == known)
+                val saved = found ?: run {
+                    if (readOnly) {
+                        missing++
+                        null
+                    } else {
+                        val upload = if (row.has("upload")) UploadedCatchImage(row.getString("upload"), "")
+                        else {
+                            mark(SyncStage.UPLOAD)
+                            fence()
+                            api.upload(record)
+                        }
+                        mark(SyncStage.SAVE) { it.put("upload", upload.uploadId) }
+                        fence()
+                        api.save(record, upload)
+                    }
+                } ?: continue
+                fence()
+                check(guestMigrationMatches(record, saved))
+                mark(SyncStage.DETAIL) { it.put("remote", saved.id) }
+                val reread = api.detail(saved.id)
+                fence()
+                check(reread.id == saved.id && guestMigrationMatches(record, reread))
+                mark(SyncStage.MEDIA)
+                api.media(reread)
+                mark(SyncStage.ATTACHMENTS)
+                check(overlay(original) == record)
+                fence()
+                attach(original, reread)
+                mark(SyncStage.MAPPING)
+                // Retain original bytes for recovery, including when the server transcodes.
+                mark(SyncStage.DONE) { it.remove("upload") }
+                confirmed++
+            }
+            GuestSyncResult(confirmed, missing, damaged)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fence()
+            GuestSyncResult(confirmed, missing, damaged, stage, (e as? com.yujian.ai.auth.ApiException)?.statusCode)
+        }
     }
 
     fun hasRecords(): Boolean = readCatches().isNotEmpty()
-
-    private fun removeMigratedRecord(record: RemoteCatch) {
-        val current = runCatching { JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]") }
-            .getOrDefault(JSONArray())
-        val retained = JSONArray()
-        for (index in 0 until current.length()) {
-            val item = runCatching { current.getJSONObject(index) }.getOrNull()
-            if (item == null || item.optString("id") != record.id) {
-                retained.put(item ?: current.opt(index))
-            }
-        }
-        check(preferences.edit().putString(KEY_RECORDS, retained.toString()).commit()) {
-            "游客鱼获源记录没有安全清理，请保留并重试"
-        }
-        File(record.imageUrl).delete()
-    }
-
-    private fun readMigrationMappings(): JSONObject = runCatching {
-        JSONObject(preferences.getString(KEY_MIGRATIONS, "{}") ?: "{}")
-    }.getOrDefault(JSONObject())
 
     fun statistics(records: List<RemoteCatch>) = archiveStatistics(records)
 
     private fun readCatches(): List<RemoteCatch> {
         val records = runCatching { JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrDefault(JSONArray())
+        val mappings = journal()
         return (0 until records.length()).mapNotNull { index ->
             runCatching { records.getJSONObject(index).takeIf {
-                !it.has("archive_owner") || it.optString("archive_owner") == owner
+                (!it.has("archive_owner") || it.optString("archive_owner") == owner) &&
+                    mappings.optJSONObject(it.optString("id"))?.optString("stage") != SyncStage.DONE.name
             }?.toCatch() }.getOrNull()
         }
     }

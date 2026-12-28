@@ -3,6 +3,9 @@ package com.yujian.ai.ui.recognition.v3
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import java.io.*
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.security.MessageDigest
 
 /** Private immutable lossless cutout + reconstruction parameters, keyed by account and real record ID.
@@ -90,7 +93,7 @@ class RealmArchive(private val root:File) {
     private fun validateDisplay(bytes:ByteArray,s:RealmSpec) {
         val w=s.cut.width.toInt()
         val h=s.cut.height.toInt()
-        require(w.toLong()*h in 1..380000L)
+        require(w.toLong()*h in 1L..FishWorkGrid.MAX_SOURCE && FishWorkGrid.forSpec(s)!=null)
         val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
         android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
         require(bounds.outWidth==w && bounds.outHeight==h)
@@ -100,22 +103,26 @@ class RealmArchive(private val root:File) {
 
     internal fun attachBound(entry:Entry,png:ByteArray) = synchronized(lock) {
         val file=path(entry.owner,entry.id,false)
-        val current=read(file) ?: return@synchronized
+        val current=checkNotNull(read(file)) { "MISSING_BINDING" }
         require(V131Options.parse(entry.spec.material)!=null && current.spec==entry.spec &&
             current.owner==entry.owner && current.client==entry.client && current.id==entry.id &&
             current.imageVersion==entry.imageVersion)
         saveLayer(file,DISPLAY_VERSION,png)
+        changed(current)
     }
 
     private fun saveLayer(file:File, variant:Int, png:ByteArray) {
         require(png.size in 1..MAX_LAYER)
         val tmp=File.createTempFile("wet-",".part",root)
         try {
-            DataOutputStream(tmp.outputStream().buffered()).use {
-                it.writeInt(variant)
-                it.write(binding(file))
-                it.write(digest(png))
-                it.write(png)
+            FileOutputStream(tmp).use { output ->
+                val data=DataOutputStream(output.buffered())
+                data.writeInt(variant)
+                data.write(binding(file))
+                data.write(digest(png))
+                data.write(png)
+                data.flush()
+                output.fd.sync()
             }
             if (variant==DISPLAY_VERSION) {
                 val payload=loadLayer(file,tmp)
@@ -150,15 +157,23 @@ class RealmArchive(private val root:File) {
     internal fun layer(entry:Entry,variant:Int):ByteArray? = synchronized(lock) {
         val file=path(entry.owner,entry.id,false)
         val pair=loadLayer(file) ?: return@synchronized null
-        if (pair.first==variant && read(file)?.spec==entry.spec) pair.second else null
+        val current=read(file) ?: return@synchronized null
+        if (pair.first==variant && current.spec==entry.spec && current.owner==entry.owner &&
+            current.id==entry.id && current.client==entry.client && current.imageVersion==entry.imageVersion)
+            pair.second else null
     }
 
-    private fun promoteLayer(staged:File,target:File) {
-        if (!com.yujian.ai.recognition.ui.BuildConfig.R22) return
-        runCatching {
-            loadLayer(staged)?.let { (variant,png) -> saveLayer(target,variant,png) }
-            attachment(staged).delete()
-        }
+    private fun promoteLayer(staged:File,target:File,entry:Entry,retainSource:Boolean=false) {
+        val display=V131Options.parse(entry.spec.material)!=null
+        if (!display && !com.yujian.ai.recognition.ui.BuildConfig.R22) return
+        val (variant,png)=loadLayer(staged) ?: return
+        if(display) require(variant==DISPLAY_VERSION)
+        // Migration is a rebind. Verify the destination before removing the guest copy.
+        saveLayer(target,variant,png)
+        val bound=checkNotNull(loadLayer(target))
+        check(bound.first==variant && bound.second.contentEquals(png))
+        if(!retainSource) attachment(staged).delete()
+        changed(entry)
     }
 
     private fun read(file:File):Entry? {
@@ -194,12 +209,18 @@ class RealmArchive(private val root:File) {
         }
     }
 
-    fun prepare(owner:String,client:String,source:ScanOwner,spec:RealmSpec,png:ByteArray,preparedVersion:String="") = synchronized(lock) {
+    fun prepare(owner:String,client:String,source:ScanOwner,spec:RealmSpec,png:ByteArray,
+                preparedVersion:String="",display:ByteArray?=null) = synchronized(lock) {
         require(spec.owner==source)
         val file=path(owner,client,true)
         val existing=read(file)
         if (existing==null) write(file,Entry(owner,"",client,preparedVersion,spec,png))
-        else require(existing.spec==spec && existing.imageVersion==preparedVersion && existing.client==client && existing.owner==owner)
+        else require(existing.spec==spec && existing.imageVersion==preparedVersion && existing.client==client &&
+            existing.owner==owner && existing.png.contentEquals(png))
+        if (display!=null) {
+            require(V131Options.parse(spec.material)!=null)
+            saveLayer(file,DISPLAY_VERSION,display)
+        }
     }
 
     fun resolve(owner:String,record:String,client:String?,image:String):Entry? = synchronized(lock) {
@@ -210,6 +231,19 @@ class RealmArchive(private val root:File) {
         if (existing!=null) {
             require(existing.owner==owner && existing.id==record && existing.imageVersion==version &&
                 (client.isNullOrBlank() || existing.client==client))
+            // Process death between binding the record and promoting the sidecar.
+            // Recover from the verified pending write without saving the business record again.
+            if(V131Options.parse(existing.spec.material)!=null && !client.isNullOrBlank()) {
+                val pending=path(owner,client,true)
+                val data=read(pending)
+                if(data!=null && data.owner==owner && data.client==client && data.id.isEmpty() &&
+                    data.spec==existing.spec && data.png.contentEquals(existing.png) &&
+                    (data.imageVersion.isEmpty() || data.imageVersion==version.substringAfterLast("#")) &&
+                    attachment(pending).isFile) {
+                    promoteLayer(pending,file,existing)
+                    if (!attachment(pending).exists()) pending.delete()
+                }
+            }
             return@synchronized existing
         }
         if(client.isNullOrBlank()) return@synchronized null
@@ -220,12 +254,13 @@ class RealmArchive(private val root:File) {
         write(file,data.copy(id=record,imageVersion=version))
         val result=checkNotNull(read(file))
         require(result.spec==data.spec && result.id==record && result.imageVersion==version)
-        promoteLayer(staged,file)
+        promoteLayer(staged,file,result)
+        if(V131Options.parse(result.spec.material)==null) changed(result)
         staged.delete()
         result
     }
 
-    fun migrate(from:String,oldId:String,oldVersion:String,to:String,newId:String,newVersion:String,client:String,newClient:String=client) =
+    fun migrate(from:String,oldId:String,oldVersion:String,to:String,newId:String,newVersion:String,client:String,newClient:String=client,retainSource:Boolean=false) =
         synchronized(lock) {
             require(from!=to)
             val saved=resolve(from,oldId,client,oldVersion) ?: return@synchronized
@@ -234,8 +269,8 @@ class RealmArchive(private val root:File) {
             if(existing==null) write(target,saved.copy(owner=to,id=newId,imageVersion=newVersion,client=newClient))
             val verified=checkNotNull(resolve(to,newId,newClient,newVersion))
             check(verified.spec==saved.spec && verified.png.contentEquals(saved.png))
-            promoteLayer(path(from,oldId,false),target)
-            remove(from,oldId,client)
+            promoteLayer(path(from,oldId,false),target,verified,retainSource)
+            if(!retainSource) remove(from,oldId,client)
         }
 
     fun remove(owner:String,id:String,client:String?) = synchronized(lock) {
@@ -250,7 +285,21 @@ class RealmArchive(private val root:File) {
     companion object {
         internal const val DISPLAY_VERSION=13101
         private val lock=Any()
-        private const val MAX_LAYER=2*1024*1024
+        // Keep subscriptions weak. A detail page never waits for the disk-write lock.
+        private data class RecordKey(val account:String,val id:String,val client:String?)
+        private val revisions=mutableMapOf<RecordKey,WeakReference<MutableStateFlow<Long>>>()
+        fun attachmentRevision(account:String,id:String,client:String?):StateFlow<Long> = synchronized(revisions) {
+            val key=RecordKey(account,id,client?.takeIf { it.isNotBlank() })
+            revisions.entries.removeAll { it.value.get()==null }
+            revisions[key]?.get() ?: MutableStateFlow(0L).also { revisions[key]=WeakReference(it) }
+        }
+        private fun changed(entry:Entry)=synchronized(revisions) {
+            for ((key,ref) in revisions) {
+                if (key.account!=entry.owner || key.id!=entry.id || key.client!=null && key.client!=entry.client) continue
+                ref.get()?.let { it.value=it.value+1 }
+            }
+        }
+        private const val MAX_LAYER=32*1024*1024
         private const val MAX=32*1024*1024
     }
 }

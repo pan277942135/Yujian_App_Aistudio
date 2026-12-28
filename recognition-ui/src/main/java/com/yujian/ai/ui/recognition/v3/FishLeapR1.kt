@@ -155,6 +155,7 @@ object FishLeapR1 {
         inkWidthPx: Float,
         inkHeightPx: Float,
         targets: List<Triple<Float,Float,Float>>,
+        observed: ((Boolean) -> Unit)? = null,
     ) {
         if (!isActive(formalMs) || shutterRadiusPx <= 1f) return
         val s = (scope.size.width / REF_WIDTH).coerceIn(0.6f, 2.2f)
@@ -328,35 +329,9 @@ object FishLeapR1 {
         // 6. Dual articulated fish leap (Cyan left at 4460..5090ms, Gold right at 4490..5260ms).
         val leftTarget = point(targets.first())
         val rightTarget = point(targets.last())
-        drawLeapingFish(scope, formalMs, opticalCenter, leftTarget, -1f, CYAN_FISH_START_MS, CYAN_FISH_END_MS, s)
-        drawLeapingFish(scope, formalMs, opticalCenter, rightTarget, 1f, GOLD_FISH_START_MS, GOLD_FISH_END_MS, s)
+        drawLeapingFish(scope, formalMs, opticalCenter, leftTarget, -1f, CYAN_FISH_START_MS, CYAN_FISH_END_MS, s, observed)
+        drawLeapingFish(scope, formalMs, opticalCenter, rightTarget, 1f, GOLD_FISH_START_MS, GOLD_FISH_END_MS, s, observed)
 
-        // 7. Final gold-rim glint and elliptical ring as ink settles (Formal 5190..5540ms).
-        val glint = bell(GLINT_START_MS, 5285f, 5310f, GLINT_END_MS, formalMs)
-        if (glint > 0.01f) {
-            val gp = Offset(inkCenter.x + halfInkW * 0.92f, inkCenter.y + halfInkH * 0.12f)
-            scope.drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xBBFFC447), Color.Transparent),
-                    center = gp,
-                    radius = 57f * s,
-                ),
-                radius = 57f * s,
-                center = gp,
-                alpha = 0.73f * glint,
-                blendMode = BlendMode.Screen,
-            )
-            drawStarFlare(scope, gp, glint * 23f * s, true, 0.12f, glint)
-            val rx = smooth(5230f, 5540f, formalMs) * 138f * s
-            if (rx > 1f) {
-                scope.drawOval(
-                    color = Color(0xCCFFFEE3).copy(alpha = glint),
-                    topLeft = Offset(gp.x - rx, gp.y + 5f * s - rx * 0.21f),
-                    size = Size(rx * 2f, rx * 0.42f),
-                    style = Stroke(width = 1.3f * s),
-                )
-            }
-        }
     }
 
     private fun drawLeapingFish(
@@ -368,6 +343,7 @@ object FishLeapR1 {
         fromMs: Float,
         toMs: Float,
         s: Float,
+        observed: ((Boolean) -> Unit)?,
     ) {
         val hot = side > 0f
         val p = range(fromMs, toMs, formalMs)
@@ -511,6 +487,7 @@ object FishLeapR1 {
                     )
                 }
             }
+            if (at.x in 0f..scope.size.width && at.y in 0f..scope.size.height) observed?.invoke(hot)
         }
         drawStarFlare(
             scope = scope,

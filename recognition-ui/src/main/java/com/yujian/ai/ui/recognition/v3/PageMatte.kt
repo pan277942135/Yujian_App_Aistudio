@@ -29,13 +29,12 @@ fun Modifier.pageMatte(
 
 /** Single page-space compositor for both live pages and deterministic bitmap rendering. */
 class PageTransfer(private val w:Float, private val h:Float, viewportWidth:Float, viewportHeight:Float) {
-    private val band = HeroEdgeBlendBand.resolve(w, h, viewportWidth, viewportHeight, true)
-    private val end = (h - 1f).coerceAtLeast(1f)
-    private val start = (h * band.fadeStartNorm).coerceIn(0f, end - 1f)
+    private val unit = minOf(viewportWidth/694f,viewportHeight/1536f).coerceAtLeast(.001f)
+    private val end = h.coerceAtLeast(1f)
+    private val start = (h - (h*.18f).coerceIn(68*unit,146*unit)).coerceIn(0f,end-1)
     private val fade = Paint().apply {
-        shader = LinearGradient(0f, start, 0f, end, IntArray(65) {
-            (255 * PageMatte.retention(it / 64f)).roundToInt() shl 24
-        }, null, Shader.TileMode.CLAMP)
+        shader = LinearGradient(0f,start,0f,end,intArrayOf(0xff000000.toInt(),0xed000000.toInt(),
+            0x4c000000,0),floatArrayOf(0f,.21f,.73f,1f),Shader.TileMode.CLAMP)
     }
     private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val subject = Paint(Paint.FILTER_BITMAP_FLAG)

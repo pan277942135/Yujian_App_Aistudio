@@ -51,6 +51,7 @@ class ScanProjection private constructor(
     val fadeStart: Float,
     val fadeEnd: Float,
     val protection: ScanProtection?,
+    val radius: Float = 0f,
 ) {
     internal val plane = PhotoPlane(viewport, photo, fadeStart, fadeEnd)
     val unit get() = viewport.unit
@@ -73,6 +74,28 @@ class ScanProjection private constructor(
     }
 
     companion object {
+        /** R26.2 operates on upright dimensions, independent of physical display density.
+         * Without an exposure proof retain the whole frame inside the full bleed field. */
+        fun flow(owner: ScanOwner, viewport: ScanViewport, width: Int, height: Int,
+                 subjectSafe: Boolean = true): ScanProjection {
+            require(width > 0 && height > 0)
+            val ratio = width.toDouble() * 704 / (height * 420.0)
+            val fill = subjectSafe && minOf(ratio,1/ratio) >= .925 && width >= 420 && height >= 704
+            val area = viewport.protection
+            val scale = minOf(viewport.width/694f,viewport.height/1536f)
+            val y = (viewport.height-1536*scale)/2 + 610*scale
+            val maxHeight = maxOf(1f,area.height)
+            val k = if (fill) minOf(area.width/width,maxHeight/height)
+                else minOf(584f/width,1046f/height,694f/420)*scale
+            val fit = minOf(k,area.width.coerceAtLeast(1f)/width,maxHeight/height)
+            val w=width*fit
+            val h=height*fit
+            val top=(y-h/2).coerceIn(area.top,maxOf(area.top,area.bottom-h))
+            val box=Rect(area.center.x-w/2,top,area.center.x+w/2,top+h)
+            val radius=if(fill) 0f else minOf(43f*scale,w*.109f,h*.112f)
+            return ScanProjection(owner,viewport,width,height,box,box.bottom,box.bottom+1f,null,radius)
+        }
+
         internal fun preserve(viewport: ScanViewport, width: Int, height: Int): PhotoPlane {
             require(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)
             // R25.4: restore 01046ee EXIF-upright full-photo safe-fit framing inside the

@@ -115,6 +115,18 @@ class RealmSpecTest {
         assertEquals(deep,store().resolve("guest","two","b","img")!!.spec)
     }
 
+    @Test fun pendingGuestMappingRetainsBothBindingsAcrossReadbackAndRetry() {
+        val root=temp.newFolder()
+        RealmArchive(root).prepare("guest","client",identity,spec,byteArrayOf(1,2))
+        repeat(2) {
+            val archive=RealmArchive(root)
+            archive.migrate("guest","old","image","account","fresh","server","client","old",retainSource=true)
+            assertEquals(spec,archive.resolve("guest","old","client","image")?.spec)
+            assertEquals(spec,archive.resolve("account","fresh","old","server")?.spec)
+            assertNull(archive.resolve("another","fresh","old","server"))
+        }
+    }
+
     @Test fun failureCompensationWrongOwnerVersionCorruptionAndRetry() {
         val path=temp.newFile()
         val store=RealmArchive(path)

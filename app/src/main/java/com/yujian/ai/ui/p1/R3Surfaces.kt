@@ -247,6 +247,7 @@ internal fun R3PrimaryButton(
     height: Dp = 53.dp,
     cornerRadius: Dp = 27.dp,
     dimWhenDisabled: Boolean = true,
+    highlightArc: Boolean = true,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val contentAlpha = if (!enabled && dimWhenDisabled) 0.55f else 1f
@@ -277,7 +278,7 @@ internal fun R3PrimaryButton(
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            if (w > 24f && h > 12f) {
+            if (highlightArc && w > 24f && h > 12f) {
                 val arc = Path().apply {
                     moveTo(10.dp.toPx(), h * 0.26f)
                     quadraticTo(w * 0.5f, -h * 0.09f, w - 8.dp.toPx(), h * 0.22f)

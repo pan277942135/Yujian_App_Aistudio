@@ -79,7 +79,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
@@ -163,7 +163,7 @@ object ResultSurfaceInfoPolicy {
     const val LABEL_TIME = "钓获时间"
     const val PLACEHOLDER_EMPTY = "待补充"
 
-    fun locationDisplay(raw: String?): String = raw?.trim().orEmpty().ifEmpty { PLACEHOLDER_EMPTY }
+    fun locationDisplay(raw: String?): String = raw?.trim().orEmpty().ifEmpty { "填写地点" }
 
     fun showsResultTimeField(fromGallery: Boolean): Boolean = fromGallery
 
@@ -266,7 +266,13 @@ fun ResultSurface(
                 .imePadding()
                 .verticalScroll(scroll, enabled = actions != null || pending != null),
         ) {
-            SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { subConstraints ->
+            SubcomposeLayout(modifier = Modifier.fillMaxWidth().onGloballyPositioned {
+                val plan=measureHolder.latestPlan
+                if(plan!=null && plan.planId!=lastReportedPlanId) {
+                    lastReportedPlanId=plan.planId
+                    onHeroPlanResolved?.invoke(plan)
+                }
+            }) { subConstraints ->
                 val formConstraints = subConstraints.copy(
                     minWidth = subConstraints.maxWidth,
                     minHeight = 0,
@@ -678,13 +684,6 @@ fun ResultSurface(
             }
         }
 
-        SideEffect {
-            val resolved = measureHolder.latestPlan
-            if (resolved != null && resolved.planId != lastReportedPlanId) {
-                lastReportedPlanId = resolved.planId
-                onHeroPlanResolved?.invoke(resolved)
-            }
-        }
     }
 }
 
@@ -694,19 +693,6 @@ fun ResultSurface(
 fun resultInkWidth(aspect: Float, slotWidth: Float, slotHeight: Float): Float =
     if (aspect.isFinite() && aspect > 0f && slotWidth > 0 && slotHeight > 0)
         minOf(slotWidth, slotHeight * aspect) else 0f
-
-internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawResultRule(
-    centerX: Float, centerY: Float, width: Float, height: Float,
-) {
-    if (width <= 0f || height <= 0f) return
-    val left = centerX - width * 0.5f
-    val bottom = centerY + height * .47f
-    drawLine(
-        Brush.horizontalGradient(listOf(Color(0xFFC4821D), Color(0xFFFFD168), Color(0xFFD78F1E)), left, left + width),
-        Offset(left, bottom), Offset(left + width, bottom - height * .035f),
-        strokeWidth = (height * .038f).coerceAtLeast(1f), cap = androidx.compose.ui.graphics.StrokeCap.Round,
-    )
-}
 
 @Composable
 fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
@@ -723,15 +709,13 @@ fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?,
                     drawContext.canvas.nativeCanvas.drawBitmap(
                         bitmap, null, android.graphics.RectF(0f, top, width, top + height), paint,
                     )
-                    drawResultRule(width / 2f, size.height / 2f, width, height)
+
                 }
             }
         } else {
             InkSpeciesTitle(
                 text = text, height = 40.dp, maxWidthDp = maxWidth.value,
-                modifier = Modifier.drawBehind {
-                    drawResultRule(size.width / 2f, size.height / 2f, size.width, size.height)
-                },
+                modifier = Modifier,
             )
         }
     }

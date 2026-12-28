@@ -162,6 +162,7 @@ fun FishRecordHeroCard(
     exifOrientation: Int = androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
     onOpenOriginal: (() -> Unit)? = null,
     separateMetadata: Boolean = false,
+    onDismissInput: (() -> Unit)? = null,
     onQuickEdit: (CatchEditTarget) -> Unit = { onEdit() },
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
@@ -371,7 +372,7 @@ fun FishRecordHeroCard(
                         .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }, {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }, pond)
-                        .then(if (canFlip && onOpenOriginal != null) {
+                        .then(if (onDismissInput != null) Modifier.clickable(onClick = onDismissInput) else if (canFlip && onOpenOriginal != null) {
                             Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal, pond)
                         } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
@@ -871,12 +872,13 @@ fun FishRecordHeroCard(
 
         }
 
-        if (!separateMetadata) FishRecordMetadata(record, heroWidthDp, effectiveMetaAlpha, onEdit, onQuickEdit)
+        if (!separateMetadata) FishRecordMetadata(record, heroWidthDp, effectiveMetaAlpha, onEdit, onQuickEdit = onQuickEdit)
     }
 }
 
 @Composable
 internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effectiveMetaAlpha: Float, onEdit: () -> Unit,
+    editor: RecordEditor? = null,
     onQuickEdit: (CatchEditTarget) -> Unit = { onEdit() },
 ) {
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -889,7 +891,7 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                     maxWidthDp=(heroWidthDp-140).coerceAtLeast(100).toFloat(),
                 )
             }
-            HeroEditPill(onClick=onEdit,onMedia=false)
+            HeroEditPill(onClick={ onQuickEdit(CatchEditTarget.SPECIES) },onMedia=false)
         }
         @Composable fun metricCell(value: String?, title: String, m: Modifier, target: CatchEditTarget) {
             Column(
@@ -901,7 +903,12 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    value ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                    when {
+                        editor == null -> value
+                        target == CatchEditTarget.LENGTH -> editor.length.takeIf { it.isNotBlank() }?.plus(" cm")
+                        else -> editor.weight.takeIf { it.isNotBlank() }?.plus(" kg")
+                    } ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                     color = if (value == null) Color(0xFF54787C) else Color(0xFF064950),
                     fontSize = if (value != null) 24.sp else 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -921,6 +928,7 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                     .testTag(testTag),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
                 Text(
                     value?.takeIf(String::isNotBlank)
                         ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
@@ -930,7 +938,6 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                     maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
             }
         }
         fun number(x: Float?, unit: String): String? = x?.takeIf { it.isFinite() && it > 0f }?.let {
@@ -942,18 +949,19 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
         ) {
             metricCell(
                 number(record.lengthCm, "cm"),
-                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LENGTH,
+                "鱼体长度",
                 Modifier.weight(1f).padding(end = 12.dp),
                 CatchEditTarget.LENGTH,
             )
             Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
             metricCell(
                 number(record.weightKg, "kg"),
-                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_WEIGHT,
+                "鱼体重量",
                 Modifier.weight(1f).padding(start = 12.dp),
                 CatchEditTarget.WEIGHT,
             )
         }
+        editor?.pad?.invoke()
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
         Row(
             Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
@@ -969,12 +977,14 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
             )
             Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
             labelTopCell(
-                FishRecordDetailPresentation.capturedAt(record),
+                FishRecordEditTime.presentation(record.capturedAt)?.let {
+                    if (editor == null) it.dateTime else it.dateTime + "\n" + it.timeZoneLabel
+                } ?: FishRecordDetailPresentation.capturedAt(record),
                 com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_TIME,
                 Modifier.weight(1f).padding(start = 12.dp),
                 CatchEditTarget.TIME,
                 testTag = "detail_time_cell",
-                maxLines = 1,
+                maxLines = 3,
             )
         }
     }
@@ -1051,8 +1061,8 @@ private fun HeroEditPill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics { contentDescription = "编辑鱼获信息" }
-            .testTag("detail_edit_button"),
+            .semantics { contentDescription = "修改鱼种" }
+            .testTag("detail_species_button"),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -1063,7 +1073,7 @@ private fun HeroEditPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "编辑",
+                text = "修改鱼种",
                 style = YuJianTypography.caption.copy(
                     fontSize = 13.sp,
                     lineHeight = 18.sp,

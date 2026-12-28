@@ -97,3 +97,69 @@ fun avatarCropSourceRect(
     val sourceTop = floor(-top / scale).toInt().coerceIn(0, bitmapHeight - side)
     return AvatarCropSourceRect(sourceLeft, sourceTop, side)
 }
+
+/** Reconcile against the submitted snapshot. A check never runs either mutation. */
+internal suspend fun saveProfileFields(
+    owner: String, nickname: String?, avatar: Boolean, checkOnly: Boolean,
+    current: () -> Boolean,
+    sendNickname: suspend () -> com.yujian.ai.auth.AccountProfile,
+    sendAvatar: suspend () -> com.yujian.ai.auth.AccountProfile,
+    read: suspend () -> com.yujian.ai.auth.AccountProfile,
+    avatarMatches: suspend (String) -> Boolean,
+    publish: (com.yujian.ai.auth.AccountProfile) -> Boolean,
+): com.yujian.ai.ui.p1.ProfileSaveOutcome {
+    var expired = false
+    var uncertain = false
+    var nickAccepted = checkOnly
+    var avatarAccepted = checkOnly
+    fun fence() { if (!current()) throw kotlinx.coroutines.CancellationException() }
+    suspend fun write(action: suspend () -> com.yujian.ai.auth.AccountProfile): Boolean {
+        fence()
+        return try {
+            val response = action()
+            fence()
+            if (response.id != owner) throw IllegalStateException("资料归属不匹配")
+            true
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            val status = (error as? com.yujian.ai.auth.ApiException)?.statusCode
+            expired = status == 401
+            // A missing receipt needs a read before the client may issue another write.
+            status == null && error !is IllegalArgumentException || status == 408 || (status ?: 0) >= 500
+        }
+    }
+    if (!checkOnly) {
+        if (nickname != null) nickAccepted = write(sendNickname)
+        if (avatar && !expired) avatarAccepted = write(sendAvatar)
+    }
+    var nickSaved = false
+    var avatarSaved = false
+    if (!expired && (nickAccepted || avatarAccepted)) {
+        try {
+            fence()
+            val actual = read()
+            fence()
+            check(actual.id == owner)
+            if (nickname != null && nickAccepted) nickSaved = actual.nickname.trim() == nickname
+            if (avatar && avatarAccepted && !actual.avatarUrl.isNullOrBlank()) {
+                avatarSaved = avatarMatches(requireNotNull(actual.avatarUrl))
+            }
+            fence()
+            val versioned = if (avatarSaved) actual.copy(
+                avatarUrl = actual.avatarUrl?.substringBefore('#') + "#avatar-" + java.util.UUID.randomUUID()
+            ) else actual
+            if (!publish(versioned)) throw kotlinx.coroutines.CancellationException()
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            expired = (error as? com.yujian.ai.auth.ApiException)?.statusCode == 401
+            uncertain = !expired
+        }
+    }
+    fence()
+    return com.yujian.ai.ui.p1.ProfileSaveOutcome(
+        nicknameAttempted = nickname != null, nicknameSaved = nickSaved,
+        avatarAttempted = avatar, avatarSaved = avatarSaved, authExpired = expired, uncertain = uncertain,
+    )
+}

@@ -1,6 +1,15 @@
 package com.yujian.ai
 
 import android.content.ClipData
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
@@ -21,12 +30,19 @@ import androidx.core.view.WindowCompat
 import com.yujian.ai.ui.theme.YujianTheme
 
 class MainActivity : ComponentActivity() {
+    private val started = android.os.SystemClock.elapsedRealtime()
+    private var interactive = false
+
+    internal fun homeInteractive() {
+        if (!interactive && BuildConfig.DEBUG) {
+            interactive = true
+            Log.i("Startup", "interactiveMs=${android.os.SystemClock.elapsedRealtime() - started}")
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (StartupCrashReporter.hasPendingReport(this)) {
-            showStartupRecovery()
-            return
-        }
+        if (BuildConfig.DEBUG) Log.i("Startup", "startMs=$started")
+        var recovered by mutableStateOf(false)
         Log.i("MainActivity", "YuJian MainActivity onCreate")
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
@@ -44,11 +60,20 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             YujianTheme {
-                YujianApp(
+                if (!recovered) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(R.drawable.startup_lake), null,
+                        Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                    )
+                } else YujianApp(
                     productionAutoPlayback = BuildConfig.DEBUG &&
                         intent.getBooleanExtra(EXTRA_PRODUCTION_AUTO_PLAYBACK, true),
                 )
             }
+        }
+        lifecycleScope.launch {
+            val pending = withContext(Dispatchers.IO) { StartupCrashReporter.hasPendingReport(applicationContext) }
+            if (pending) showStartupRecovery() else recovered = true
         }
         val decor = window.decorView
         val firstFrameListener = object : ViewTreeObserver.OnPreDrawListener {
@@ -56,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 if (decor.viewTreeObserver.isAlive) {
                     decor.viewTreeObserver.removeOnPreDrawListener(this)
                 }
+                if (BuildConfig.DEBUG) Log.i("Startup", "firstDrawMs=${android.os.SystemClock.elapsedRealtime() - started}")
                 return true
             }
         }

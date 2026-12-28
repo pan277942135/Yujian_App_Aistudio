@@ -92,6 +92,9 @@ internal fun FishScanRevealOverlay(
     drawReceiptCollector: FishDrawReceiptCollector? = null,
     drawReceiptKey: String? = null,
     drawFrameSeq: Long = -1L,
+    draws: FlowDraws? = null,
+    preludeMs: androidx.compose.runtime.LongState? = null,
+    edgeMs: androidx.compose.runtime.LongState? = null,
     onPhotoDrawn: () -> Unit = {},
     onInkDrawn: (Offset) -> Unit = {},
     timeline: CrystalTimeline? = null,
@@ -110,8 +113,15 @@ internal fun FishScanRevealOverlay(
     val light = timeline ?: remember { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
     val tick = crystalTime(light)
     val batch = light.bloom
-    val waitRenderer = if (waitElapsedMs != null &&
-        (liveFrame != null || WaitGlow.restore(frame.sElapsedMs,reduceMotion)<1f)) rememberWaitGlow(original) else null
+    val waitRenderer=if(waitElapsedMs!=null) rememberWaitGlow(original) else null
+    val transfer=remember(resultHeroRect,original) {
+        val view=original.stage.viewport
+        resultHeroRect?.let { PageTransfer(it.width,it.height,view.width,view.height) }
+    }
+    val returnPaint=remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val inkCoat=remember(wave?.master,environment) {
+        FlowInk.from(wave?.master?.background ?: environment?.asAndroidBitmap())
+    }
     val painter = remember { CatchSpray.Renderer() }
     val optics = remember(drawReceiptKey, original, wave?.master) { TailLight() }
     val pieces = remember { ShutterCells() }
@@ -153,6 +163,9 @@ internal fun FishScanRevealOverlay(
             )
         }
     }
+    val beams=remember(arc,original,waitRenderer) {
+        if(arc!=null && arc.length>0 && waitRenderer!=null) FlowBeams(original.stage,arc.measure) else null
+    }
     val hidden = androidx.compose.runtime.produceState(false,appContext) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FishScanDebugClock.waterIconHidden(appContext) }
     }
@@ -164,7 +177,7 @@ internal fun FishScanRevealOverlay(
         // Take both observations from this draw snapshot, including skipped ticks.
         val frame = liveFrame?.invoke() ?: frame
         val drawFrameSeq = liveSequence?.invoke() ?: drawFrameSeq
-        val restore = WaitGlow.restore(frame.sElapsedMs,reduceMotion)
+        val restore = if ((frame.sElapsedMs ?: 0L)<=2300L) 0f else 1f
         val glow = waitRenderer.takeIf { restore < 1f }
         val _waterPlatesToken = platesVersion
         val w = size.width
@@ -221,10 +234,11 @@ internal fun FishScanRevealOverlay(
         }
 
         val hMs = frame.h440Ms
-        val cardEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.photo, hMs)
+        val realH = frame.transition*520
+        val cardEase = R13.ease(0f,248f,realH)
         val waterEase = FishScanHandoffTrack.ease(FishScanHandoffTrack.waterOut, hMs)
         val waterExit = FishScanHandoffTrack.ease(0f to 36f, hMs)
-        val realmOut = FishScanHandoffTrack.ease(FishScanHandoffTrack.glass, hMs)
+        val realmOut = R13.ease(148f,419f,realH)
 
         val clipLeft = lerp(0f, stageCard.left, cardEase)
         val clipTop = lerp(0f, stageCard.top, cardEase)
@@ -240,33 +254,12 @@ internal fun FishScanRevealOverlay(
         fun mapX(nx: Float) = dstLeft + nx * dstW
         fun mapY(ny: Float) = dstTop + ny * dstH
 
-        val revealSeamAnchorT = R13.ease(260f, 340f, hMs)
-        val revealDefaultSeamY = AquaWater.row(6, cardEase) * h
-        val revealSettledSeamY = lerp(revealDefaultSeamY, stageCard.bottom, revealSeamAnchorT)
-        val revealStaticFade = R13.ease(260f, 440f, hMs)
-        val revealWaterAlpha = (1f - revealStaticFade).coerceIn(0f, 1f)
-        val revealBackdropFrame = WaterFrame.heroSeamFrame(
-            page = WaterPage.REVEAL,
-            face = WaterFace.FRONT,
-            viewportWidthPx = w,
-            viewportHeightPx = h,
-            heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
-            liftProgress = cardEase,
-            opacity = revealWaterAlpha,
-            masterReady = wave?.master != null,
-            ownerKey = "reveal_bg",
-        )
-        // 1. Base Aqua Glass frosted backdrop (ALWAYS underneath before K06 and after K11).
-        //    R25.4: smoothly hand off to the exact static Result Aqua Glass surface across 260..440ms.
-        drawAquaGlassBackdrop(w, h)
-        if (revealWaterAlpha > 0.004f) {
-            if (hMs >= 260f && cardEase > 0.5f && _waterPlatesToken >= 0) {
-                AquaWater.drawAnchored(this, revealBackdropFrame)
-            } else {
-                AquaWater.draw(this, cardEase)
-            }
+        drawAquaGlassBackdrop(w,h)
+        if (realH<419f && _waterPlatesToken>=0) {
+            val native=drawContext.canvas.nativeCanvas
+            val layer=if(realH>148f) native.saveLayerAlpha(0f,0f,w,h,(255*(1-realmOut)).roundToInt()) else -1
+            try { AquaWater.draw(this,cardEase) } finally { if(layer>=0) native.restoreToCount(layer) }
         }
-
         val stageRadius = CornerRadius(0f)
         val stagePath = Path().apply {
             addRoundRect(RoundRect(clipLeft, clipTop, clipRight, clipBottom, stageRadius))
@@ -286,6 +279,7 @@ internal fun FishScanRevealOverlay(
         val fishPivot = Offset(mapX(centroid.x), mapY(centroid.y))
 
         val master = wave?.master
+        val photoOnly=wave==null && frame.sceneVisible
         val plan = master?.let {
             val k = dstW / stage.photo.width
             RealmPlan(k,Offset(dstLeft,dstTop)-stage.photo.topLeft*k).bounce(it.spec.centroid,frame.fishScale)
@@ -302,9 +296,11 @@ internal fun FishScanRevealOverlay(
 
         var photoReturnShaderDrawn = false
         // 2. P0-03 STRICT GATE: Zero pixels of the new fish realm may draw before S+2300ms!
-        if (!frame.sceneVisible || sEl <= 2300f) {
+        if (!frame.sceneVisible || sEl <= 2300f || (photoOnly && returnAlphaForPhoto(realH)<1f)) {
             drawIntoCanvas { canvas ->
                 val bitmap = photo.asAndroidBitmap()
+                val fadeLayer=if(photoOnly && realH>0f) canvas.nativeCanvas.saveLayerAlpha(
+                    0f,0f,w,h,(255*(1-returnAlphaForPhoto(realH))).roundToInt()) else -1
                 val ready=stationary.value
                 when {
                     glow!=null -> glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
@@ -312,21 +308,35 @@ internal fun FishScanRevealOverlay(
                         canvas.nativeCanvas.drawBitmap(ready,null,android.graphics.RectF(0f,0f,w,h),null)
                     else -> original.draw(canvas.nativeCanvas, bitmap)
                 }
+                if(fadeLayer>=0) canvas.nativeCanvas.restoreToCount(fadeLayer)
             }
             onPhotoDrawn()
-            if (glow != null && waitActive && waitElapsedMs != null) {
-                glow.drawWait(drawContext.canvas.nativeCanvas, waitElapsedMs.longValue, reduceMotion)
+            draws?.record(0, sEl.toLong())
+            val lead=preludeMs?.longValue ?: -1L
+            val opticalMs=if(frame.sElapsedMs!=null) 1880L+sEl.toLong() else lead
+            if (glow!=null && !reduceMotion && opticalMs<1940L && (waitActive || lead>=0)) {
+                val canvas=drawContext.canvas.nativeCanvas
+                val alpha=1f-R13.ease(1410f,1940f,opticalMs.toFloat())
+                val layer=if(alpha<1f) canvas.saveLayerAlpha(0f,0f,w,h,(255*alpha).roundToInt()) else -1
+                try {
+                    glow.drawWait(canvas,if(lead<0) waitElapsedMs?.longValue ?: 0 else edgeMs?.longValue ?: 1470, false)
+                    draws?.record(1,if(lead<0) -(waitElapsedMs?.longValue ?: 0) else opticalMs)
+                } finally { if(layer>=0) canvas.restoreToCount(layer) }
             }
+            if(beams!=null && beams.draw(drawContext.canvas.nativeCanvas,opticalMs)>0)
+                draws?.record(2,opticalMs)
+            if(lead>=0) draws?.prelude=lead
         } else if (frame.wave < 1f && wave != null) {
             wave.draw(this, sEl)
+            draws?.record(7,sEl.toLong())
             if (master?.water!=null && plan!=null) {
                 master.shadow(drawContext.canvas.nativeCanvas,plan,TailWater.ease(3080f,3420f,sEl))
             }
-        } else {
+        } else if(!photoOnly) {
             // Post-K06 (>=3420ms): old scene dissolved to zero; fish realm fills background until K11 glass out.
             val realmAlpha = (1f - realmOut).coerceIn(0f, 1f)
             if (master != null && plan != null) {
-                val alpha = RealmSpec.worldAlpha(hMs)
+                val alpha = realmAlpha
                 val canvas = drawContext.canvas.nativeCanvas
                 master.backdrop(canvas,master.world(w),w,h,alpha)
                 if (!reduceMotion && master.water?.scene?.id=="r262_lotus" && sEl<master.handoffMs) {
@@ -344,7 +354,7 @@ internal fun FishScanRevealOverlay(
                         }
                     }
                 }
-                master.revealShadow(canvas,plan,sEl,hMs)
+                if(realH<370f) master.revealShadow(canvas,plan,sEl,hMs)
             } else if (realmAlpha > 0.005f) {
                 if (plate != null) {
                     val srcOff = sceneCrop?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset.Zero
@@ -362,61 +372,42 @@ internal fun FishScanRevealOverlay(
                     drawAquaGlassBackdrop(w, h)
                 }
             }
-            // K11 single-pass PhotoReturn (`alpha = M + (1 - M) * E`, fish stays 1.0).
-            if (cardEase > 0.001f) {
-                clipPath(stagePath) {
-                    val photoBmp = photo.asAndroidBitmap()
-                    val cutoutMaskBmp = assets?.fishCutout?.asAndroidBitmap()
-                    photoReturnShaderDrawn = if (master != null && plan != null && hMs < 315f) {
-                        master.cleanReturn(drawContext.canvas.nativeCanvas,photoBmp,
-                            Rect(dstLeft,dstTop,dstLeft+dstW,dstTop+dstH),hMs,plan,clipH,w/420f)
-                        true
-                    } else PhotoReturnShader.let { s ->
-                        var ok = false
-                        drawIntoCanvas { canvas ->
-                            ok = s.draw(
-                                canvas = canvas.nativeCanvas,
-                                photo = photoBmp,
-                                dstLeft = dstLeft,
-                                dstTop = dstTop,
-                                dstW = dstW,
-                                dstH = dstH,
-                                photoPhase = hMs / 440f,
-                                alphaMask = cutoutMaskBmp,
-                                alphaMaskSrcRect = assets?.cutoutSrcPx,
-                                clipTop = clipTop,
-                                clipH = clipH,
-                                unit = w / 420f,
-                            )
-                        }
-                        ok
-                    }
-                    if (!photoReturnShaderDrawn) {
-                        drawImage(
-                            image = photo,
-                            srcOffset = IntOffset.Zero,
-                            srcSize = IntSize(photo.width, photo.height),
-                            dstOffset = IntOffset(dstLeft.roundToInt(), dstTop.roundToInt()),
-                            dstSize = IntSize(dstW.roundToInt().coerceAtLeast(1), dstH.roundToInt().coerceAtLeast(1)),
-                            alpha = smoothRange(85f, 330f, hMs),
-                        )
-                    }
-                }
-            }
         }
-
+        // Return through the very same page-space mask used by Result face A.
+        val returnAlpha = returnAlphaForPhoto(realH)
+        if(returnAlpha>0f && transfer!=null) {
+            val native=drawContext.canvas.nativeCanvas
+            val saved=native.saveLayerAlpha(stageCard.left,stageCard.top,stageCard.right,stageCard.bottom,
+                (255*returnAlpha).roundToInt())
+            try {
+                native.translate(stageCard.left,stageCard.top)
+                transfer.draw(native,master,{targetPhotoPlan},{0f}) {
+                    native.drawBitmap(photo.asAndroidBitmap(),null,android.graphics.RectF(
+                        dstLeft-stageCard.left,dstTop-stageCard.top,
+                        dstLeft-stageCard.left+dstW,dstTop-stageCard.top+dstH),returnPaint)
+                }
+                photoReturnShaderDrawn=true
+                draws?.record(14,sEl.toLong())
+            } finally { native.restoreToCount(saved) }
+        }
         // 3. P0-04: Real fish cutout, pixel-locked to photo mapping. Bounce strictly by frame.fishScale.
         val cutout = assets?.fishCutout
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
-            if (hMs < 315f) clipPath(stagePath) {
+            if (realH < 370f) clipPath(stagePath) {
+                val scopeCanvas=drawContext.canvas.nativeCanvas
+                val opacity=1f-R13.ease(345f,370f,realH)
+                val group=if(opacity<1f) scopeCanvas.saveLayerAlpha(0f,0f,w,h,(opacity*255).roundToInt()) else -1
+                try {
                 val native=drawContext.canvas.nativeCanvas
                 if (frame.wave<1f && wave!=null && master.derivedOnly) {
                     wave.composite(native) { master.revealSubject(native,plan,sEl,hMs,if (reduceMotion) null else wave) }
                 } else master.revealSubject(native,plan,sEl,hMs,if (reduceMotion) null else wave)
                 if (master.water==null && com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
+                draws?.record(9,sEl.toLong())
+                } finally { if(group>=0) scopeCanvas.restoreToCount(group) }
             }
-        } else if (cutout != null && frame.sceneVisible && sEl > 2300f) {
+        } else if (!photoOnly && cutout != null && frame.sceneVisible && sEl > 2300f) {
             val cw = dstW * (assets.cutoutSrcPx.width / assets.photoWidth)
             val chh = dstH * (assets.cutoutSrcPx.height / assets.photoHeight)
             val cx = dstLeft + (assets.cutoutSrcPx.left / assets.photoWidth) * dstW
@@ -424,7 +415,7 @@ internal fun FishScanRevealOverlay(
             val s = frame.fishScale
             val dl = fishPivot.x + (cx - fishPivot.x) * s
             val dt = fishPivot.y + (cy - fishPivot.y) * s
-            val cutoutAlpha = if (photoReturnShaderDrawn || hMs >= 315f) 0f else 1f
+            val cutoutAlpha = if (photoReturnShaderDrawn || realH >= 370f) 0f else 1f
             if (cutoutAlpha > 0.01f) {
                 clipPath(stagePath) {
                     drawImage(
@@ -447,54 +438,27 @@ internal fun FishScanRevealOverlay(
             val k = waitBox.width / stage.photo.width
             withTransform({
                 if (glow != null) {
-                    val radius = WaitGlow.radius(glow.card) * (1f - restore)
+                    val radius = stage.radius
                     clipPath(Path().apply { addRoundRect(RoundRect(waitBox.left, waitBox.top, waitBox.right, waitBox.bottom, CornerRadius(radius))) })
                 }
                 translate(waitBox.left - stage.photo.left * k, waitBox.top - stage.photo.top * k)
                 scale(k, k, Offset.Zero)
             }) {
                 drawR4LongScan(fishPath = canvasContour, bounds = fishCanvasBounds, sMs = sEl)
+                if(FishScanWaveProfile.r4LongScanEnvelope(sEl)>.005f) draws?.record(3,sEl.toLong())
             }
         }
 
-        if (hMs > 0f && revealWaterAlpha > 0.004f) {
-            val fgOpacity = R13.ease(0f, 85f, hMs) * revealWaterAlpha
-            if (fgOpacity > 0.004f) {
-                if (master != null && plan != null && hMs < 260f) {
-                    // The foreground owns the entire page during initial K11 lift wave.
-                    AquaWater.foreground(this, cardEase, master, plan, h, fgOpacity)
-                } else {
-                    val fgFrame = WaterFrame.heroSeamFrame(
-                        page = WaterPage.REVEAL,
-                        face = WaterFace.FRONT,
-                        viewportWidthPx = w,
-                        viewportHeightPx = h,
-                        heroRectRootPx = stageCard.copy(bottom = revealSettledSeamY),
-                        liftProgress = cardEase.coerceAtLeast(0.01f),
-                        opacity = fgOpacity,
-                        masterReady = master != null && plan != null,
-                        ownerKey = "reveal_fg",
-                    )
-                    AquaWater.foregroundAnchored(
-                        scope = this,
-                        frame = fgFrame,
-                        localMinTopPx = 0f,
-                        localClipLeftPx = clipLeft,
-                        localClipRightPx = clipRight,
-                        protectSubject = if (master != null && plan != null) {
-                            { canvas -> AquaWater.protectMasterSubject(canvas, master, plan, w) }
-                        } else null,
-                    )
-                }
-            }
-        }
 
         // 5. P0-10 K04/K05: Strict 2-loop arc-length perimeter (720..1720 slow, 1720..2220 fast @ 2x).
         if (arc != null && canvasLength > 0f && frame.orbitPass > 0 && frame.orbitFade > 0.01f) {
             val effAlpha = frame.orbitFade * (1f - waterEase)
             val trace = R13.Trace(sEl, perimeter.sample(sEl))
             val didDraw = arc.issue(this, trace)
-            if (didDraw) perimeter.drawn(sEl, trace.head)
+            if (didDraw) {
+                perimeter.drawn(sEl, trace.head)
+                draws?.record(3+frame.orbitPass,sEl.toLong())
+            }
             if (didDraw && drawReceiptCollector != null && drawReceiptKey != null && drawFrameSeq >= 0L &&
                 canvasLength.isFinite() && canvasLength > 0f
             ) {
@@ -518,6 +482,7 @@ internal fun FishScanRevealOverlay(
 
         // 6. Glint (鳞光): 2220..2420ms, peak 2290ms, strictly inside fish mask.
         if (canvasContour != null && frame.glintAlpha > 0.01f) {
+            draws?.record(6,sEl.toLong())
             clipPath(canvasContour) {
                 val gx = lerp(
                     fishCanvasBounds.left - fishCanvasBounds.width * 0.25f,
@@ -549,7 +514,7 @@ internal fun FishScanRevealOverlay(
         val endWidth = resultTitleWidthPx ?: (w * 0.24f)
         val endCenter = resultTitleCenter ?: Offset(w * 0.072f + endWidth * 0.5f, h * 0.421f)
         val rawPose = FishScanHandoffTrack.inkPose(
-            hMs = hMs,
+            hMs = (realH * (390f/465f)).coerceAtMost(390f),
             startCenterX = opticalCenter.x,
             startCenterY = opticalCenter.y,
             endCenterX = endCenter.x,
@@ -623,9 +588,13 @@ internal fun FishScanRevealOverlay(
                 val center = Offset(pose.centerX,pose.centerY)
                 if (!reduceMotion && !hidden.value && resolvedShutter != null) {
                     optics.draw(this,master,plan,local,sEl,opticalCenter,shutterRadius,master?.spec?.owner?.attempt,stage.protection!=null || stage.photo.height>=h)
-                    pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
-                        opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)
-                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)
+                    if (local in 4090f..<4410f && shutterRadius > 1f) draws?.record(17,sEl.toLong())
+                    if (pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
+                        opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes))
+                        draws?.record(18,sEl.toLong())
+                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes) { gold ->
+                        draws?.record(if (gold) 16 else 10,sEl.toLong())
+                    }
                 }
             }
         } else {
@@ -682,20 +651,18 @@ internal fun FishScanRevealOverlay(
         val showInk = if (local != null) local >= 4850f else frame.rScaledMs >= 100f
         val center = Offset(pose.centerX, pose.centerY)
         val completeInk = showInk && inkAsset != null && inkAsset.text.isNotBlank() &&
-            drawInkName(
-                inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
-                haloAlpha = when {
-                    local != null -> FishLeapR1.bell(4840f, 5120f, 5430f, 5680f, local)
-                    batch.twoBeats && frame.rScaledMs >= 360f && master?.spec?.scene == "deep" ->
-                        1f - R13.ease(0f, 155f, hMs)
-                    batch.twoBeats && frame.rScaledMs >= 360f -> .95f * R13.glow(sEl)
-                    else -> 4f * cardEase * (1f - cardEase) * R13.glow(sEl)
-                },
-            ) && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
+            inkCoat.draw(drawContext.canvas.nativeCanvas,android.graphics.RectF(
+                center.x-inkDrawW/2,center.y-inkDrawH/2,center.x+inkDrawW/2,center.y+inkDrawH/2),
+                local ?: 0f,frame.transition) {
+                drawInkName(
+                    inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
+                    haloAlpha = if(local!=null) 0f else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
+                ).also { if(it) draws?.record(11,sEl.toLong()) }
+            } && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
         if (completeInk) {
-            drawResultRule(center.x, center.y, inkDrawW, inkDrawH)
+            draws?.record(12,sEl.toLong())
             if (inkSent.compareAndSet(false,true)) onInkDrawn(center)
-            if (frame.transition >= 1f && finalSent.compareAndSet(false,true)) onFinalDrawn()
+            if (photoReturnShaderDrawn && frame.transition >= 1f && finalSent.compareAndSet(false,true)) onFinalDrawn()
         }
 
         if (local == null) {
@@ -731,8 +698,16 @@ internal fun FishScanRevealOverlay(
                 }
             }
         }
+        if(w>1 && h>1 && frame.sElapsedMs!=null) {
+            if(frame.fishScale>1f && frame.sceneVisible) draws?.record(8,sEl.toLong())
+            if(frame.transition>0f && completeInk) draws?.record(13,sEl.toLong())
+            if(frame.transition>=1f && completeInk && photoReturnShaderDrawn) draws?.record(15,sEl.toLong())
+            draws?.submitted=sEl.toLong()
+        }
     }
 }
+
+private fun returnAlphaForPhoto(realH:Float) = R13.ease(248f,365f,realH)
 
 private fun DrawScope.drawAquaGlassBackdrop(w: Float, h: Float) {
     val plate = SharedAquaGlassPlate.current()
@@ -765,7 +740,7 @@ private fun DrawScope.drawR4LongScan(fishPath: Path, bounds: Rect, sMs: Float) {
     val horizontal = FishScanWaveProfile.r4LongScanAxis(bounds.left, bounds.top, bounds.right, bounds.bottom)
     val extent = if (horizontal) bounds.width else bounds.height
     val center = FishScanWaveProfile.r4LongScanCenter(bounds.left, bounds.top, bounds.right, bounds.bottom, sMs)
-    val half = extent * 0.16f
+    val half = extent * 0.14f
     val brush = if (horizontal) {
         Brush.horizontalGradient(
             0.00f to Color.Transparent,
@@ -807,7 +782,7 @@ private fun DrawScope.drawR4LongScan(fishPath: Path, bounds: Rect, sMs: Float) {
  * buffer and issue the composite once. No resizing, replay, or guessed mask.
  */
 private class ProjectedArc(val path: Path, viewport: Rect, private val unit: Float) {
-    private val measure = PathMeasure().apply { setPath(path, true) }
+    val measure = PathMeasure().apply { setPath(path, true) }
     val length = measure.length.takeIf { it.isFinite() && it > 0f } ?: 0f
     private val outside = Path().apply {
         addRect(viewport)

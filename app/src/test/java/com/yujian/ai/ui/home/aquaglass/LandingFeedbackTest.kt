@@ -109,7 +109,7 @@ class LandingFeedbackTest {
             val change=StatChange.verified(pre,post,true)!!
             for(i in 0..2) for(t in listOf(319L,339L,340L,440L,539L,540L,670L,855L,1040L)) {
                 val d=t-320
-                assertEquals((if(t<540) change.prior else change.updated)[i],change.value(i,d))
+                assertEquals(change.updated[i], change.value(i))
                 val different=change.prior[i]!=change.updated[i]
                 if (!different || d<=20 || d>=720) close(1f,change.scale(i,d))
                 else if (d in 220..350) close(1.2f,change.scale(i,d))

@@ -5,18 +5,22 @@ import kotlin.math.*
 
 internal object V131Surface {
     fun body(pixels:IntArray,w:Int,h:Int,options:V131Options):Bitmap {
+        illuminate(pixels,w,h,options,0)
+        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+    }
+
+    fun illuminate(pixels:IntArray,w:Int,h:Int,options:V131Options,firstRow:Int) {
         if (options.style==V131Style.SUN && options.strength>0) {
             for(i in pixels.indices) {
                 val c=pixels[i]
                 if(c ushr 24==0) continue
                 val u=(i%w+.5f)/w
-                val v=(i/w+.5f)/h
+                val v=(firstRow+i/w+.5f)/h
                 val caustic=(sin(23*u+4*sin(9*v))+cos(19*v+3*sin(14*u))).toFloat()
                 val light=(caustic*.5f).coerceAtLeast(0f).pow(3)*.22f*(1-v*.6f)*options.strength/100
                 pixels[i]=(c and -0x1000000) or (BodyRepair.mix(c,0xfffff4bc.toInt(),light) and 0xffffff)
             }
         }
-        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
     }
 
     fun edge(style:V131Style, normal:Float, depth:Float, along:Float, sample:Int):Int {

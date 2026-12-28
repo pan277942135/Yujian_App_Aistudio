@@ -6,13 +6,66 @@ import kotlin.math.*
 /** H is an exclusion mask, never a new segmentation. Only a connected exterior
  * intrusion with a local discontinuity can authorize removal by BodyRepair. */
 internal class Contact(val mask:BooleanArray, val promptHit:Boolean) {
+    /** Derive M1 from a connected intrusion, never from warm color alone. Require a
+     * contact spanning several solid stations, two real shoulders, and a stable,
+     * contrasting inner surface. The caller must audit the resulting gap and donor. */
+    fun clean(p:BodyProfile, source:IntArray, display:IntArray):Int {
+        var removed=0
+        val depth=IntArray(p.length)
+        for(side in intArrayOf(-1,1)) {
+            depth.fill(0)
+            for(x in 1 until p.length-1) {
+                if(p.protected(x) || !p.solid(x)) continue
+                val edge=p.edge(side,x)
+                val limit=min(p.thickness/3,abs(edge-p.edge(-side,x))/3)
+                if(limit<3) continue
+                fun at(d:Int)=p.index(x,edge-side*d)
+                var d=0
+                while(d<=limit && mask[at(d)]) d++
+                if(d !in 2..limit || mask[at(d+2)] || display[at(d+2)]>=0) continue
+                val inner=source[at(d+2)]
+                if(BodyRepair.distance(inner,source[at(d)])>50 ||
+                    BodyRepair.distance(inner,source[at(d-1)])<95) continue
+                depth[x]=d
+            }
+            var x=1
+            while(x<p.length-1) {
+                if(depth[x]==0) { x++;continue }
+                val left=x-1
+                while(x<p.length-1 && depth[x]>0) x++
+                val right=x
+                val span=right-left-1
+                if(span !in max(4,p.length/55)..min(p.thickness,p.length*19/100) ||
+                    p.protected(left) || p.protected(right) || !p.solid(left) || !p.solid(right)) continue
+                val a=p.edge(side,left)
+                val b=p.edge(side,right)
+                if(abs(a-b)>span*.48f || mask[p.index(left,a)] || mask[p.index(right,b)]) continue
+                val area=(left+1 until right).sumOf { depth[it] }
+                if((removed+area)*100L > p.area*8L) continue
+                val shoulder=source[p.index(left,a-2*side)]
+                if(BodyRepair.distance(shoulder,source[p.index(right,b-2*side)])>65) continue
+                if ((left+1 until right).any { u ->
+                        val edge=p.edge(side,u)
+                        abs(edge-(a+(b-a)*(u-left).toFloat()/(right-left)))>max(2f,p.thickness*.055f) ||
+                            BodyRepair.distance(shoulder,source[p.index(u,edge-(depth[u]+2)*side)])>75
+                    }) continue
+                for(u in left+1 until right) for(d in 0 until depth[u])
+                    display[p.index(u,p.edge(side,u)-d*side)]=0
+                removed+=area
+            }
+        }
+        return removed
+    }
+    fun residual(raw:IntArray,display:IntArray):Int = mask.indices.count {
+        mask[it] && raw[it]<0 && display[it]<0 && (raw[it]==display[it] || skin(display[it]))
+    }
     fun donor(i:Int, raw:IntArray) = i in mask.indices && !mask[i] && raw[i] ushr 24 >= 250
     companion object {
         fun skin(rgb:Int):Boolean {
             val r=rgb shr 16 and 255
             val g=rgb shr 8 and 255
             val b=rgb and 255
-            return r>90 && r-b>31 && r-b>1.28f*(g-b) && g-b > -18
+            return r>90 && r-b>31 && r-g>30 && r-g>1.28f*(g-b) && g-b > -18
         }
 
         fun inspect(p:BodyProfile, photo:IntArray, prompts:List<Int>, exterior:(Int,Int)->Boolean):Contact {
@@ -102,13 +155,30 @@ internal object DorsalVote {
         var best=0
         var eye:Offset?=null
         var offset=0f
+        val radius=max(2f,p.thickness*.06f)
+        fun inspectEye(q:Offset,fraction:Float) {
+            val pupil=lum(q) ?: return
+            val contrast=minOf(
+                lum(q+head*radius) ?: return,lum(q-head*radius) ?: return,
+                lum(q+normal*radius) ?: return,lum(q-normal*radius) ?: return
+            )-pupil
+            if(contrast>best) { best=contrast; eye=q; offset=fraction }
+        }
         for (j in 50..60) for (k in -8..8) {
-            val q=point(j,mid(j)+span(j)*k/24)
-            val pupil=lum(q) ?: continue
-            val radius=max(2f,p.thickness*.06f)
-            val surround=listOf(head,normal,-head,-normal).mapNotNull { lum(q+it*radius) }
-            val contrast=if(surround.size==4) surround.min()-pupil else 0
-            if(contrast>best) { best=contrast; eye=q; offset=k/24f }
+            inspectEye(point(j,mid(j)+span(j)*k/24),k/24f)
+        }
+        // A small pupil can lie between two of the 64 stations. Refine only inside
+        // the same eye region when the independent dorsal gradient is decisive.
+        if(best<=28 && abs(gradient)>18) {
+            for(i in raw.indices) {
+                val rgb=raw[i]
+                if(rgb ushr 24<250 || ((rgb shr 16 and 255)+2*(rgb shr 8 and 255)+(rgb and 255))/4>55) continue
+                val j=bin(i)
+                if(j !in 50..60) continue
+                val q=Offset(i%p.width+.5f,i/p.width+.5f)
+                val fraction=(q.x*normal.x+q.y*normal.y-mid(j))/span(j)
+                if(abs(fraction)<=1f/3) inspectEye(q,fraction)
+            }
         }
         val eyeScore=((best-20)/62f).coerceIn(0f,1f)
         val side=.62f*(gradient/45f).coerceIn(-1f,1f)+.38f*(offset*eyeScore/.13f).coerceIn(-1f,1f)

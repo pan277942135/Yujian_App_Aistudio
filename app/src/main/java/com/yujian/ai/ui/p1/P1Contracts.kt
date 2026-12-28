@@ -143,6 +143,7 @@ data class ProfileSaveOutcome(
     val avatarAttempted: Boolean = false,
     val avatarSaved: Boolean = false,
     val authExpired: Boolean = false,
+    val uncertain: Boolean = false,
     val nicknameError: String? = null,
     val avatarError: String? = null,
 ) {
@@ -152,20 +153,23 @@ data class ProfileSaveOutcome(
     val isAvatarSavedNicknameFailed: Boolean get() = avatarSaved && nicknameAttempted && !nicknameSaved
 
     fun summaryMessage(): String? = when {
-        authExpired -> "登录状态已失效，请重新登录"
-        isNicknameSavedAvatarFailed -> "昵称已保存，头像尚未更新"
-        isAvatarSavedNicknameFailed -> "头像已更新，昵称尚未保存"
-        avatarAttempted && !avatarSaved -> avatarError ?: "头像上传失败，请重试"
-        nicknameAttempted && !nicknameSaved -> nicknameError ?: "昵称保存失败，请重试"
+        authExpired -> "请重新登录。"
+        uncertain -> "暂时查不到保存结果。"
+        nicknameAttempted && avatarAttempted && !hasAnySuccess -> "头像和昵称都没保存成功。"
+        isNicknameSavedAvatarFailed -> "昵称已保存，头像没更新。"
+        isAvatarSavedNicknameFailed -> "头像已更新，昵称没保存。"
+        avatarAttempted && !avatarSaved -> avatarError ?: "头像没更新。"
+        nicknameAttempted && !nicknameSaved -> nicknameError ?: "昵称没保存。"
+        nicknameSaved && avatarSaved -> "头像和昵称已更新。"
         else -> null
     }
 
     fun retryActionLabel(): String? = when {
         authExpired -> null
-        isNicknameSavedAvatarFailed -> "重试上传头像"
-        isAvatarSavedNicknameFailed -> "重试保存昵称"
-        avatarAttempted && !avatarSaved -> "重试上传头像"
-        nicknameAttempted && !nicknameSaved -> "重试保存昵称"
+        uncertain -> "重新检查"
+        nicknameAttempted && avatarAttempted && !hasAnySuccess -> "重新保存"
+        avatarAttempted && !avatarSaved -> "重新上传头像"
+        nicknameAttempted && !nicknameSaved -> "重新保存昵称"
         else -> null
     }
 }
@@ -205,12 +209,13 @@ fun resolvePrivacyToggleState(
     loading: Boolean,
     enabledValue: Boolean?,
     readStatusCode: Int?,
+    unavailable: Boolean = false,
 ): PrivacyToggleState = when {
     loading && enabledValue == null -> PrivacyToggleState.LOADING
     enabledValue == true -> PrivacyToggleState.ENABLED
     enabledValue == false -> PrivacyToggleState.DISABLED
     readStatusCode == 401 -> PrivacyToggleState.AUTH_EXPIRED
-    readStatusCode == 404 || readStatusCode == 501 -> PrivacyToggleState.UNAVAILABLE
+    unavailable -> PrivacyToggleState.UNAVAILABLE
     else -> PrivacyToggleState.ERROR
 }
 
@@ -280,6 +285,10 @@ data class LegalDocumentContent(
 )
 
 object LegalDocumentCatalog {
+    val registrationAvailable: Boolean get() = listOf(LegalTab.TERMS, LegalTab.PRIVACY).all {
+        documentFor(it).status == LegalCopyStatus.PUBLISHED
+    }
+
     fun documentFor(tab: LegalTab): LegalDocumentContent = when (tab) {
         LegalTab.TERMS -> LegalDocumentContent(
             tab = tab,

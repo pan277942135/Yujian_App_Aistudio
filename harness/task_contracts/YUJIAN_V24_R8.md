@@ -55,3 +55,7 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 
 本轮用户授权按[鱼鳞流金 R2.2 合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/f17d29691260d080946ab772ff2abe9648d18122/HG22/Contract.md)接续 ac91117e，仅改普通有记录首页 G1–G8。保留 K1–K4，原始媒体、存储、模型及快门所有权不变。
 执行本单准入、模块与资源、差异、受影响 Kotlin 编译、相关 JVM 回归、771 时刻曲线校验和 T01–T18 软件验证。通过后正常推送 main，确认对应 APK CI 触发即止。D01–D08、设备证据及 APK 验证交独立 QA。本授权限本单，长期策略、历史台账及旧专项验收状态不变。
+
+## FLOW_R1 · 2026-12-28 · BASIC_PUSH
+
+本次用户授权在 00521173 上按[FLOW_R1 合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/fda4c658fff016ea91e951bb19fb6991e7bef3fc/FLOW_R1/Contract.md)增量处理 01–24、T01–T16，05 仅为参照。保留 HG22、POND 与已有身份、模型和发布边界。仅本任务采用软件准入，检查真实调用、模块、资源、差异、编译和 JVM 行为。源码及状态分别提交，回读 main 并确认精确 SHA 的 Android CI 触发后结束。无设备、线上写入、APK 或独立 QA 验收。既有预算、全局门禁和待验项不变。

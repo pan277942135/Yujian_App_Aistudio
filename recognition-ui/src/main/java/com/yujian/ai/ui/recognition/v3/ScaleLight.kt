@@ -54,7 +54,7 @@ internal class ScaleLight private constructor(
         fun prepare(raw: Bitmap, shown: Bitmap, axis: Offset, water: RealmPairs.Water, expired: ()->Boolean): ScaleLight? {
             val w = raw.width
             val h = raw.height
-            if (w*h>380000 || w!=shown.width || h!=shown.height || expired()) return null
+            if (w.toLong()*h>FishWorkGrid.PIXELS || w!=shown.width || h!=shown.height || expired()) return null
             val origin=IntArray(w*h)
             val pixels=IntArray(w*h)
             raw.getPixels(origin,0,w,0,0,w,h)

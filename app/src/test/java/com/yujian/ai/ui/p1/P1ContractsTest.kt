@@ -112,8 +112,8 @@ class P1ContractsTest {
             avatarAttempted = true,
             avatarSaved = false,
         )
-        assertEquals("昵称已保存，头像尚未更新", nickOnly.summaryMessage())
-        assertEquals("重试上传头像", nickOnly.retryActionLabel())
+        assertEquals("昵称已保存，头像没更新。", nickOnly.summaryMessage())
+        assertEquals("重新上传头像", nickOnly.retryActionLabel())
 
         val avatarOnly = ProfileSaveOutcome(
             nicknameAttempted = true,
@@ -121,8 +121,8 @@ class P1ContractsTest {
             avatarAttempted = true,
             avatarSaved = true,
         )
-        assertEquals("头像已更新，昵称尚未保存", avatarOnly.summaryMessage())
-        assertEquals("重试保存昵称", avatarOnly.retryActionLabel())
+        assertEquals("头像已更新，昵称没保存。", avatarOnly.summaryMessage())
+        assertEquals("重新保存昵称", avatarOnly.retryActionLabel())
 
         val clean = ProfileSaveOutcome(nicknameAttempted = true, nicknameSaved = true)
         assertNull(clean.summaryMessage())

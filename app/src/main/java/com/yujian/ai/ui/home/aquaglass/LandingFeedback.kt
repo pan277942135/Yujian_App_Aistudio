@@ -28,7 +28,7 @@ internal data class StatChange(val prior:StatTriple,val updated:StatTriple) {
             return StatChange(a,b)
         }
     }
-    fun value(i:Int,d:Long) = (if (d < 220) prior else updated)[i]
+    fun value(i:Int) = updated[i]
     fun scale(i:Int,d:Long) = if (prior[i]==updated[i]) 1f else
         1+.2f*ArrivalMotion.ease(20,220,d)*(1-ArrivalMotion.ease(350,720,d))
 }

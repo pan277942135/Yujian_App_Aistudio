@@ -36,24 +36,24 @@ class V131Test {
         assertEquals(0f,V131Style.FADE.opacity(4240f,92),0f)
     }
 
-    @Test fun dualClockFirstUseAndCancellation() {
-        fun commit(elapsed:Long, since:Long?, valid:Boolean=true, consumed:Boolean=false):Boolean {
+    @Test fun waitForBothLayersAndCommitOnlyAtS() {
+        for(ms in listOf(1199L,1200L,1201L,1601L,3500L)) {
             val gate=LayerWindow()
             var hits=0
-            if(since!=null) { gate.start(900);gate.start(990) }
-            if(consumed) gate.close()
-            val accepted=gate.commit(900+(since ?: 0),elapsed,valid) { hits++ }
-            assertFalse(gate.commit(900,0,true){ hits++ })
-            assertEquals(if(accepted) 1 else 0,hits)
-            return accepted
+            assertTrue(gate.stage(ms*1_000_000,true){hits++})
+            assertEquals(0,hits)
+            assertFalse(gate.stage(ms*1_000_000,true){fail("duplicate")})
+            gate.start(true)
+            gate.start(true)
+            assertEquals(1,hits)
+            assertFalse(gate.stage(ms*1_000_000,true){fail("late after S")})
         }
-        assertTrue(commit(1,null))
-        assertTrue(commit(1_200_000_000L,1600))
-        assertFalse(commit(1_200_000_001L,null))
-        assertFalse(commit(1,1601))
-        assertFalse(commit(0,999,false))
-        assertFalse(commit(0,0,consumed=true))
-        assertFalse(commit(-1,12))
+        val gate=LayerWindow()
+        assertFalse(gate.stage(-1,true){fail("invalid duration")})
+        assertFalse(gate.stage(1,false){fail("cancelled")})
+        assertTrue(gate.stage(1,true){fail("changed identity")})
+        gate.start(false)
+        gate.start(true)
     }
 
     @Test fun connectedContactAndCleanSupport() {

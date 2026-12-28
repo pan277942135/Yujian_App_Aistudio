@@ -154,7 +154,7 @@ fun RegisterV2Screen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
             errorText = if ((usernameTouched || submitAttempted) && !isValidAuthUsername(username)) {
-                rfTitle(if(username.isBlank()) 77 else 78)
+                if (username.isBlank()) rfTitle(77) else com.yujian.ai.ui.screens.ACCOUNT_FORMAT_HINT
             } else null,
             modifier = Modifier.testTag("register_username"),
         )
@@ -201,7 +201,7 @@ fun RegisterV2Screen(
                 value = nickname,
                 onValueChange = { nickname = it; nicknameTouched = true; onFieldEdited() },
                 placeholder = "输入昵称",
-                iconRes = R.drawable.p1_ic_pen,
+                iconRes = R.drawable.p1_ic_nametag,
                 enabled = !loading,
                 onBlur = { nicknameTouched = true },
             focusRequester = nicknameFocus,
@@ -251,6 +251,7 @@ fun RegisterV2Screen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)
+                .then(authSubmitBounds())
                 .testTag("register_submit"),
         )
 

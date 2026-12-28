@@ -126,7 +126,7 @@ fun LoginV2Screen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { passwordFocus.requestFocus() }),
             errorText = if ((usernameTouched || submitAttempted) && !isValidAuthUsername(username)) {
-                rfTitle(if(username.isBlank()) 77 else 78)
+                if (username.isBlank()) rfTitle(77) else com.yujian.ai.ui.screens.ACCOUNT_FORMAT_HINT
             } else null,
             modifier = Modifier.testTag("login_username"),
         )
@@ -156,6 +156,7 @@ fun LoginV2Screen(
             modifier = Modifier.testTag("login_password"),
         )
 
+        Spacer(Modifier.height(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 640) 12.dp else 16.dp))
         AuthV2ErrorMessage(
             error = error,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
@@ -169,10 +170,14 @@ fun LoginV2Screen(
             dimWhenDisabled = false,
             modifier = Modifier
                 .fillMaxWidth()
+                .then(authSubmitBounds())
                 .testTag("login_submit"),
         )
 
-        Row(
+        if (!com.yujian.ai.ui.p1.LegalDocumentCatalog.registrationAvailable) {
+            Text("暂未开放注册", color = P1Colors.InkSecondary, fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+        } else Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)

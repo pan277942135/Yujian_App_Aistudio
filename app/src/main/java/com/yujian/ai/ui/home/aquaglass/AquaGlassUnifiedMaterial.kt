@@ -197,7 +197,8 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
     private val crestBright = wavePath(0f)
     private val crestInner = wavePath(4f * s)
     private val photoRect = android.graphics.Rect(0, 0, g.width, g.height)
-    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 44 }
+    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 128 }
+    private val bottomStrip = android.graphics.Rect()
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
             0f, g.panelTop, 0f, g.height.toFloat(),
@@ -251,7 +252,7 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
     }
     private val edgeTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f, g.height.toFloat(), g.width.toFloat(), 0f,
-            intArrayOf(0x5CC0F2F2, 0x72DCF9F9, 0xADFFFFFF.toInt()),
+            intArrayOf(0x9E155562.toInt(), 0x72DCF9F9, 0xCAFFFFFF.toInt()),
             floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
     }
     private val innerGroovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -280,13 +281,19 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
         canvas.restore()
     }
 
+    private fun topOfPanel() = (g.minWaveY() - 8f * s).toInt()
+
     fun draw(canvas: Canvas, lowFrequency: Bitmap?, source: Bitmap?) {
         canvas.save()
         if (g.panelVisible) {
             canvas.clipPath(card)
             canvas.clipPath(panel)
             if (lowFrequency != null && !lowFrequency.isRecycled) {
-                canvas.drawBitmap(lowFrequency, null, photoRect, backdropPaint)
+                val h = lowFrequency.height
+                bottomStrip.set(0, (h * .84f).toInt(), lowFrequency.width, h)
+                photoRect.top = topOfPanel()
+                canvas.drawBitmap(lowFrequency, bottomStrip, photoRect, backdropPaint)
+                photoRect.top = 0
             }
             val topY = g.minWaveY() - 8f * s
             canvas.drawRect(0f, topY, g.width.toFloat(), g.height.toFloat(), panelPaint)

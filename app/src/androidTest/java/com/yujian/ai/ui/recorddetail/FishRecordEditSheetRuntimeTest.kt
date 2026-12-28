@@ -1,6 +1,10 @@
 package com.yujian.ai.ui.recorddetail
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -49,7 +53,7 @@ class FishRecordEditSheetRuntimeTest {
 
         composeRule.setContent {
             YujianTheme {
-                FishRecordEditSheet(
+                val editor = rememberRecordEditor(
                     record = record,
                     speciesCatalog = listOf(FishGuideItem(id = "grass_carp", nameCn = "草鱼")),
                     onDismiss = { dismissed.set(true) },
@@ -58,12 +62,19 @@ class FishRecordEditSheetRuntimeTest {
                         saveResult.get()
                     },
                 )
+                Column {
+                    FishRecordDetailTopBar(editor.close, {}, {}, null, null, false, record.id, editor, {})
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        FishRecordMetadata(editor.preview, 360, 1f, {}, editor, editor.choose)
+                        editor.note()
+                    }
+                }
             }
         }
 
-        composeRule.onNodeWithText("编辑鱼获信息").assertIsDisplayed()
-        composeRule.onNodeWithText("保存修改").assertIsDisplayed()
-        composeRule.onNodeWithText("2026年10月7日 12:34").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("编辑鱼获").assertIsDisplayed()
+        composeRule.onNodeWithText("保存").assertIsDisplayed()
+        composeRule.onNodeWithText("2026年10月7日 12:34", substring = true).performScrollTo().assertIsDisplayed()
         assertTrue(
             composeRule.onAllNodesWithText("2026-10-07T12:34:00+08:00").fetchSemanticsNodes().isEmpty()
         )

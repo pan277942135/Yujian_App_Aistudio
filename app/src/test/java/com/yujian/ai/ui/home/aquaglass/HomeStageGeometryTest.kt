@@ -12,7 +12,7 @@ class HomeStageGeometryTest {
                 assertTrue(brandWordmark.top >= inset && avatar.top >= inset)
                 assertTrue(brandStroke.bottom < statDividerTopDp)
                 assertEquals(218f, heroTopDp, .001f)
-                assertEquals(270f, heroWidthDp, .001f)
+                assertEquals(278f, heroWidthDp, .001f)
                 assertEquals(398f, heroHeightDp, .001f)
                 assertEquals(183f, ctaArt.centerX, .001f)
                 assertEquals(707f, ctaArt.centerY, .001f)

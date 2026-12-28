@@ -162,7 +162,7 @@ class R254AmbientExtensionAndStaticBgTest {
     }
 
     @Test
-    fun staticBackdropAndZeroSeparatorMembraneContractsHoldAcrossResultDetailAndFlights() {
+    fun staticPagesKeepOneBackdropAndOnlySaveFlightTransfersWater() {
         val root = locateRepoRoot()
         val bgSurface = File(root, "recognition-ui/src/main/java/com/yujian/ai/ui/screens/BgContentSurface.kt").readText()
         assertTrue(bgSurface.contains("SharedAquaGlassPlate.plateFlow.collectAsState()"))
@@ -182,11 +182,10 @@ class R254AmbientExtensionAndStaticBgTest {
         assertTrue(homeScreen.contains("if (detail)"))
 
         val saveFlight = File(root, "app/src/main/java/com/yujian/ai/ui/home/aquaglass/SavedPhotoFlight.kt").readText()
-        assertTrue(saveFlight.contains("membraneAlpha: Float = 0f"))
-        assertFalse(
-            "SavedPhotoOverlay must not draw flight water membrane",
-            saveFlight.substringAfter("fun SavedPhotoOverlay").contains("drawFlightWaterMembrane("),
-        )
+        // The saved photo departs with its own feathered edge. SavedPhotoFlightTest
+        // verifies the transfer envelope and FlowSaveMatrixTest exercises both destinations.
+        assertTrue(saveFlight.substringAfter("fun SavedPhotoOverlay").contains("drawWithBottomFade("))
+        assertTrue(saveFlight.substringAfter("fun SavedPhotoOverlay").contains("drawFlightWaterMembrane("))
 
         val catchFlight = File(root, "app/src/main/java/com/yujian/ai/ui/home/aquaglass/CatchDetailTransition.kt").readText()
         assertFalse(

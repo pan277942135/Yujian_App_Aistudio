@@ -127,6 +127,20 @@ class CatchLocalOverlayStore(context: Context) {
         }
     }
 
+    /** Copy only after owner-scoped remote identity has been confirmed. Keep all source files. */
+    @Synchronized
+    fun migrateMedia(source: String, target: String) {
+        val old = JSONArray(preferences.getString(mediaKey(source), "[]"))
+        if (old.length() == 0) return
+        val expected = readMedia(source)
+        check(expected.size == old.length() && expected.all { File(it.filePath).length() > 0 })
+        val existing = JSONArray(preferences.getString(mediaKey(target), "[]"))
+        if (existing.length() == 0) {
+            check(preferences.edit().putString(mediaKey(target), old.toString()).commit())
+        }
+        check(readMedia(target).containsAll(expected))
+    }
+
     private fun readEdits(): JSONObject = runCatching {
         JSONObject(preferences.getString(KEY_EDITS, "{}") ?: "{}")
     }.getOrDefault(JSONObject())

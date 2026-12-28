@@ -160,54 +160,22 @@ fun FishMediaPicker(
             }
 
             if (media.isEmpty()) {
-                Text(
-                    FishMemoryEmptyStateCopy.hint,
-                    style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = YuJianColors.MistBlueGray,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 6.dp)
-                        .heightIn(min = if (fontScale >= 1.3f) 116.dp else 100.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(Modifier.size(if (fontScale >= 1.3f) 60.dp else 52.dp)) {
-                            Icon(
-                                Icons.Outlined.Image,
-                                contentDescription = null,
-                                tint = YuJianColors.MistBlueGray,
-                                modifier = Modifier.fillMaxSize().padding(2.dp),
-                            )
-                            Icon(
-                                Icons.Outlined.PlayCircleOutline,
-                                contentDescription = null,
-                                tint = YuJianColors.MistBlueGray,
-                                modifier = Modifier.align(Alignment.BottomEnd).size(22.dp),
-                            )
-                        }
-                        Text(
-                            FishMemoryEmptyStateCopy.titleLine,
-                            style = YuJianTypography.sectionTitle.copy(fontSize = 18.sp, lineHeight = 24.sp),
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            FishMemoryEmptyStateCopy.helper,
-                            style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                            color = YuJianColors.MistBlueGray,
-                            textAlign = TextAlign.Center,
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    @Composable fun actions(modifier: Modifier) {
+                        MemoryMediaAction("添加影像", Icons.Outlined.Image, onAddPhotosOrVideos,
+                            modifier.testTag("detail_add_media_button"))
+                        MemoryMediaAction("继续拍照", Icons.Rounded.CameraAlt, onContinuePhoto,
+                            modifier.testTag("detail_continue_photo_button"))
+                        MemoryMediaAction("录制视频", Icons.Rounded.Videocam, onRecordVideo,
+                            modifier.testTag("detail_record_video_button"))
                     }
+                    if (FishMemoryActionLayout.resolve(maxWidth.value, fontScale) == FishMemoryActionsArrangement.STACKED)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { actions(Modifier.fillMaxWidth()) }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { actions(Modifier.weight(1f)) }
                 }
             }
-
             var present by remember { mutableStateOf(false) }
-            TextButton(onClick = { present = true }, modifier = Modifier.testTag("memory_add_button")) { Text("添加") }
+            if (media.isNotEmpty()) TextButton(onClick = { present = true }, modifier = Modifier.testTag("memory_add_button")) { Text("添加") }
             if (present) {
                 var dismiss by remember { mutableStateOf(false) }
                 val slide = remember { Animatable(0f) }

@@ -1,6 +1,9 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.Bitmap
+import com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand
+import com.yujian.ai.ui.recognition.v3.HeroSubjectProtection
+import com.yujian.ai.ui.recognition.v3.RealmMaster
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +15,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.*
 
@@ -43,7 +44,7 @@ data class PhotoEndpoint(
             box: Rect,
             radius: Float,
             plan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan,
-            membraneAlpha: Float = 0f,
+            membraneAlpha: Float = 1f,
         ): PhotoEndpoint {
             val sx = box.width / plan.heroRect.width.coerceAtLeast(1f)
             val sy = box.height / plan.heroRect.height.coerceAtLeast(1f)
@@ -137,13 +138,6 @@ internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Bo
             ) is AquaGlassPlanDrawResult.Success
         }
     }
-    if (painted && (pose.top > 0.5f || pose.bottom > 0.5f)) {
-        drawPath(
-            path = p,
-            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.38f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1f * density).coerceAtLeast(1f)),
-        )
-    }
     return painted
 }
 
@@ -161,9 +155,15 @@ internal object SaveMotion {
 
     fun elapsedProgress(elapsed: Long, durationMs: Float = NORMAL_DURATION_MS): Float =
         (elapsed / durationMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
-    fun position(p:Float) = ((1-((420*(1-p)-40)/290).coerceIn(0f,1f))).pow(3)
-    fun opacity(p:Float) = FishFilmMotion.smoothstep(40f,150f,420*(1-p))
-    fun destinationOpacity(p:Float) = 1f - opacity(p)
+    fun position(p: Float) = FishFilmMotion.smoothstep(0f, 1f, p)
+    fun opacity(p: Float) = 1f - FishFilmMotion.smoothstep(0f, .32f, p)
+    fun destinationOpacity(p: Float) = FishFilmMotion.smoothstep(.16f, .81f, p)
+    fun seam(p: Float, from: Float, to: Float) =
+        from + (to - from) * FishFilmMotion.smoothstep(.66f, 1f, p)
+    fun fadeStart(box: Rect, viewport: Size, trusted: Boolean, membrane: Float): Float {
+        val source = HeroEdgeBlendBand.resolve(box.width, box.height, viewport.width, viewport.height, trusted)
+        return .98f + (source.fadeStartNorm - .98f) * membrane
+    }
 }
 
 /** Geometry alone grants travel. Only a draw of the same photo in that exact slot grants arrival. */
@@ -214,6 +214,7 @@ class SavedPhotoFlight(
     val bitmap: Bitmap,
     val announce: Boolean,
     val isFirstCatch: Boolean = false,
+    val master: RealmMaster? = null,
 ) {
     internal val saveDurationMs: Float = SaveMotion.durationMs(isFirstCatch, key.home, key.owner)
     internal var changes: StatChange? = null
@@ -329,19 +330,48 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
     Canvas(Modifier.fillMaxSize()) {
         if (!flight.departing) return@Canvas
         val p = flight.progress.value
-        val box = flight.source.box
-        val alpha = SaveMotion.opacity(p)
-        if (alpha > 0f) {
-            // Expose the shared static backdrop around the moving rounded photo.
-            layer.alpha = alpha
-            clipRect(box.left, box.top, box.right, box.bottom, ClipOp.Difference) { drawLayer(layer) }
+        val source = flight.source
+        val target = flight.target ?: source
+        if (p == 0f && flight.sourceReady.isCompleted) {
+            // Retain the complete composited source for the first frame, including its matte.
+            layer.alpha = 1f
+            drawLayer(layer)
+            if (flight.target != null) flight.paintedOverlay(0f)
+            return@Canvas
         }
         val q = SaveMotion.position(p)
-        val pose = flight.source.toward(flight.target ?: flight.source, q)
-        if (drawSharedSource(flight.bitmap, pose)) {
-            if (flight.target != null) {
-                flight.paintedOverlay(q)
+        val pose = source.toward(target, q).copy(
+            membraneAlpha = SaveMotion.seam(p, source.membraneAlpha, target.membraneAlpha),
+        )
+        val trusted = flight.master != null || com.yujian.ai.ui.recognition.v3.PageMatte.enabled
+        val start = SaveMotion.fadeStart(source.box, size, trusted, source.membraneAlpha)
+        val end = SaveMotion.fadeStart(target.box, size, trusted, target.membraneAlpha)
+        val alpha = SaveMotion.opacity(p)
+        if (alpha > 0f && flight.sourceReady.isCompleted) {
+            val box = source.box
+            val mask = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
+                box.top + start * box.height, box.bottom)
+            val shape = Path().apply { addRoundRect(RoundRect(box, CornerRadius(source.top))) }
+            drawContext.canvas.withSaveLayer(Rect(Offset.Zero, size), Paint()) {
+                layer.alpha = alpha
+                drawLayer(layer)
+                drawPath(shape, mask, blendMode = BlendMode.DstOut)
             }
+        }
+        val box = pose.box
+        if (box.width <= 1f || box.height <= 1f || flight.bitmap.isRecycled) return@Canvas
+        val local = pose.copy(box = Rect(Offset.Zero, box.size), image = pose.image.translate(-box.topLeft))
+        val band = HeroEdgeBlendBand(start + (end - start) * q, 1f)
+        val protection = HeroSubjectProtection.resolve(box.width, box.height, local.image, flight.master)
+        var painted = false
+        translate(box.left, box.top) {
+            HeroEdgeBlendBand.drawWithBottomFade(
+                drawContext.canvas.nativeCanvas, box.width, box.height, band, protection,
+            ) { painted = drawSharedSource(flight.bitmap, local) }
+        }
+        if (painted) {
+            drawFlightWaterMembrane(pose, q, flight.key.token)
+            if (flight.target != null) flight.paintedOverlay(q)
         }
     }
 }

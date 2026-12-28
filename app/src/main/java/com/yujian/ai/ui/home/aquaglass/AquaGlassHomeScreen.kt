@@ -249,7 +249,7 @@ internal fun AquaGlassHomeContent(
                 viewportWidthDp = viewportWidthDp,
             )
         }
-        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, textMetrics, reserveFirstSavePrompt) {
+        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, textMetrics) {
             solveAquaGlassLayout(
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
@@ -264,9 +264,7 @@ internal fun AquaGlassHomeContent(
                 inheritedHeroWidthDp = null,
                 inheritedScrollRequired = false,
                 textMetrics = textMetrics,
-            ).homeComposition(density.fontScale).let { baseline ->
-                if (reserveFirstSavePrompt) baseline.withFirstSaveSpace(density.fontScale) else baseline
-            }
+            ).homeComposition(density.fontScale)
         }
         LaunchedEffect(layout.geometryEvidence?.geometryVersion) {
             layout.geometryEvidence?.let { evidence ->
@@ -336,6 +334,23 @@ internal fun AquaGlassHomeContent(
             Box(Modifier.fillMaxSize().captureHomeExit()) { content() }
         }
 
+        // Keep transient notices out of the scrolling album and its geometry budget.
+        val left = layout.brandWordmark.right + 4f
+        val width = (layout.avatar.left - left - 8f).coerceAtLeast(1f)
+        val noticeSlot = Modifier.offset(left.dp, maxOf(layout.safeTopDp, layout.avatar.centerY - 26f).dp)
+            .width(width.dp).zIndex(8f)
+        if (syncSummary != null) {
+            com.yujian.ai.ui.home.CatchSyncStatusBar(syncSummary, onRetryUnconfirmed, noticeSlot)
+        } else if (onFirstSaveDismiss != null) {
+            com.yujian.ai.ui.home.FirstSavePromptBanner(
+                visible = firstSavePromptVisible,
+                onDisplayed = onFirstSaveDisplayed,
+                reduceMotion = motionState.reduceMotion,
+                onRegisterClick = onFirstSaveRegister,
+                onDismiss = onFirstSaveDismiss,
+                modifier = noticeSlot,
+            )
+        }
         // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
         // 96dp bottom clearance keeps it clear of the central capture orb.
         val diagActivity = if (com.yujian.ai.BuildConfig.DEBUG) LocalContext.current.findActivity() else null
@@ -433,7 +448,12 @@ private fun AquaGlassAnchoredContent(
     )
 
     // ---- statistics ---------------------------------------------------------
-    val statValues = remember(statistics, recentCatches) { resolveHomeStatValues(statistics, recentCatches) }
+    val statisticsPending = LocalHomeStatisticsPending.current
+    val statValues = remember(statistics, recentCatches, isLoggedIn) {
+        if (isLoggedIn) com.yujian.ai.ui.home.HomeStatValues(
+            statistics.speciesCount, statistics.totalCatches, statistics.recordDays,
+        ) else resolveHomeStatValues(statistics, recentCatches)
+    }
     val anchoring = LocalSaveFlight.current
     LaunchedEffect(anchoring, ownerScope) {
         anchoring?.observe("anchor", "owner=${anchoring.key.owner == ownerScope} scoped=${':' in ownerScope}")
@@ -455,9 +475,9 @@ private fun AquaGlassAnchoredContent(
         val centerX = layout.statCentersXDp[index]
         val columnLeft = centerX - statColumnWidth / 2f
         BaselineText(
-            text = (delta?.value(index,d) ?: value).toString(),
+            text = if (statisticsPending) "待刷新" else (delta?.value(index) ?: value).toString(),
             numberScale = delta?.scale(index,d) ?: 1f,
-            style = AquaGlassType.statNumber.copy(fontFeatureSettings="tnum",fontSize = (24f * layout.heroWidthDp / 270f).sp),
+            style = AquaGlassType.statNumber.copy(fontFeatureSettings="tnum",fontSize = (if (statisticsPending) 13f else 24f * layout.heroWidthDp / 278f).sp),
             baselineDp = layout.statNumberBaselineYDp,
             modifier = Modifier.offset(columnLeft.dp, 0.dp),
             widthDp = statColumnWidth,
@@ -602,34 +622,6 @@ private fun AquaGlassAnchoredContent(
             ownerScope = ownerScope,
             onFirstPhotoDrawn = onFirstPhotoDrawn,
         )
-    }
-
-    // ---- P1 First-Save R2 inline prompt / sync retry slot --------------------
-    if (onFirstSaveRegister != null || syncSummary != null) {
-        val bannerTopDp = layout.heroTopDp + layout.heroHeightDp + 12f
-        Column(
-            modifier = Modifier
-                .offset(16.dp, bannerTopDp.dp)
-                .width((layout.viewportWidthDp - 32f).coerceAtLeast(200f).dp)
-                .zIndex(8f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (onFirstSaveRegister != null && onFirstSaveDismiss != null) {
-                com.yujian.ai.ui.home.FirstSavePromptBanner(
-                    visible = firstSavePromptVisible,
-                    onDisplayed = onFirstSaveDisplayed,
-                    reduceMotion = motionState.reduceMotion,
-                    onRegisterClick = onFirstSaveRegister,
-                    onDismiss = onFirstSaveDismiss,
-                )
-            }
-            if (syncSummary != null) {
-                com.yujian.ai.ui.home.CatchSyncStatusBar(
-                    summary = syncSummary,
-                    onRetryUnconfirmed = onRetryUnconfirmed,
-                )
-            }
-        }
     }
 
     // ---- capture entry -------------------------------------------------------
@@ -1404,3 +1396,5 @@ internal fun AquaGlassLayout.withFirstSaveSpace(fontScale: Float): AquaGlassLayo
         contentHeightDp = contentHeightDp + shift,
     )
 }
+
+internal val LocalHomeStatisticsPending = androidx.compose.runtime.staticCompositionLocalOf { false }

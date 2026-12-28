@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,22 +53,18 @@ import com.yujian.ai.ui.p1.CatchSyncSummary
 import com.yujian.ai.ui.p1.P1Colors
 import com.yujian.ai.ui.p1.P1Motion
 
-/**
- * Non-modal inline first-save prompt banner placed below the Home hero card (P1 First-Save R2 / F01).
- *
- * Visual spec: ~361×79 reference proportions, corner radius 24dp, frosted milk fill with white rim.
- * Both "去注册" and dismiss "×" enforce non-overlapping 48dp minimum touch targets.
- */
+/** Shows only after the centered photo is ready. The host supplies a registration action
+ * only when all required services and legal documents have been confirmed. */
 @Composable
 fun FirstSavePromptBanner(
     visible: Boolean,
     reduceMotion: Boolean,
-    onRegisterClick: () -> Unit,
+    onRegisterClick: (() -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "第一条鱼获已存到本机",
-    subtitle: String = "同步后，换手机也能查看",
-    actionLabel: String = "去注册",
+    title: String = "第一条鱼获已保存",
+    subtitle: String = "照片和记录都在这台手机上",
+    actionLabel: String = "注册并同步",
     onDisplayed: (() -> Unit)? = null,
 ) {
     val enter = if (reduceMotion) {
@@ -91,19 +88,30 @@ fun FirstSavePromptBanner(
         exit = exit,
         modifier = modifier,
     ) {
-        if (visible) androidx.compose.runtime.LaunchedEffect(Unit) {
+        val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
+        val drawn = androidx.compose.runtime.remember { kotlinx.coroutines.CompletableDeferred<Unit>() }
+        if (visible) androidx.compose.runtime.LaunchedEffect(drawn) {
+            drawn.await()
             androidx.compose.runtime.withFrameNanos { }
             onDisplayed?.invoke()
+            kotlinx.coroutines.delay(accessibility?.calculateRecommendedTimeoutMillis(
+                4000L, containsText = true, containsControls = true,
+            ) ?: 4000L)
+            onDismiss()
         }
         val shape = RoundedCornerShape(24.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 79.dp)
+                .heightIn(min = 48.dp)
+                .drawWithContent {
+                    drawContent()
+                    if (size.width > 0f && size.height > 0f && !drawn.isCompleted) drawn.complete(Unit)
+                }
                 .clip(shape)
                 .background(P1Colors.GlassCardFillStrong)
                 .border(1.2.dp, P1Colors.SoftWhiteRim, shape)
-                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
+                .padding(start = 10.dp, end = 0.dp, top = 2.dp, bottom = 2.dp)
                 .testTag("first_save_prompt_banner"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -114,7 +122,7 @@ fun FirstSavePromptBanner(
                 Text(
                     text = title,
                     color = P1Colors.InkPrimary,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp, lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -122,14 +130,12 @@ fun FirstSavePromptBanner(
                 Text(
                     text = subtitle,
                     color = P1Colors.InkSecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
+                    fontSize = 11.sp, lineHeight = 14.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            // >= 48dp touch area wrapping the compact 84×42 visual pill.
-            Box(
+            if (onRegisterClick != null) Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClick = onRegisterClick)
@@ -162,7 +168,7 @@ fun FirstSavePromptBanner(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "暂不注册，关闭提示",
+                    contentDescription = "关闭保存提示",
                     tint = P1Colors.InkMuted,
                     modifier = Modifier.size(18.dp),
                 )

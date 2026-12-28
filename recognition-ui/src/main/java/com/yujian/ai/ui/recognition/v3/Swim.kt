@@ -8,8 +8,10 @@ import kotlin.math.*
  * transverse axis. The same pose is used for the subject, material and shadow. */
 internal class Swim private constructor(
     private val source: Rect, private val axis: Offset, private val ratio: Float,
-    val route: String, val handoff: Float, private val path: Array<Pose>, private val upright:Boolean=false
+    val route: String, val handoff: Float, private val path: Array<Pose>, private val cruise:Cruise?=null
 ) {
+    private data class Cruise(val turn:Float,val lane:Float,val travel:Float,val sign:Float,val amplitude:Float)
+    val turnDurationMs = turnDuration(cruise?.turn ?: 0f)
     private data class Pose(val center: Offset, val angle: Float)
     private val normal = Offset(-axis.y,axis.x)
     private val length = abs(axis.x)*source.width + abs(axis.y)*source.height
@@ -25,19 +27,33 @@ internal class Swim private constructor(
     }
 
     fun frame(base: Rect, time: Float, register: Float): Frame {
-        val step = if (upright) ((time-3860f)/(handoff-3860f)).coerceIn(0f,1f)*STEPS
-            else ((time-3920f)/(handoff-4050f)).coerceIn(0f,1f)*STEPS
-        val i = min(step.toInt(),STEPS-1)
-        val f = step-i
-        val a = path[i]
-        val b = path[i+1]
-        val pos = a.center + (b.center-a.center)*f
-        val depth = 1f+(ratio-1f)*smooth((time-3860f)/if(upright) 280f else 620f)
-        val home = smooth(register/220f)
+        val pos:Offset
+        val angle:Float
+        val progress:Float
+        if (cruise!=null) {
+            // All consumers use S. Only its rate changes during the actual turn.
+            progress=((time-3860f)/(handoff-3860f)).coerceIn(0f,1f)
+            val t=smooth((time-TURN_END)/(handoff-TURN_END))
+            val bend=cruise.lane*.055f
+            pos=source.center+Offset(cruise.sign*t,bend*t*t*(1-t)*(1-t))*cruise.travel
+            val tangent=atan(2*bend*t*(1-t)*(1-2*t))
+            angle=cruise.turn*smooth((time-TURN_BEGIN)/TURN_SPAN)+tangent*cruise.sign
+        } else {
+            progress=((time-3920f)/(handoff-4050f)).coerceIn(0f,1f)
+            val step=progress*STEPS
+            val i=min(step.toInt(),STEPS-1)
+            val f=step-i
+            val a=path[i]
+            val b=path[i+1]
+            pos=a.center+(b.center-a.center)*f
+            angle=a.angle+(b.angle-a.angle)*f
+        }
+        val depth=1f+(ratio-1f)*smooth((time-3860f)/if(cruise!=null) TURN_BEGIN-3860f else 620f)
+        val home=smooth(register/220f)
+        val gain=if(cruise!=null) smooth((time-3860f)/220f)*cruise.amplitude else 1f
         return Frame(pos+(base.center-pos)*home,depth+(base.width/source.width-depth)*home,
-            (a.angle+(b.angle-a.angle)*f)*(1-home),
-            .033f*length*sin(PI.toFloat()*step/STEPS).coerceAtLeast(0f)*(1-home),
-            (time-3860f)/165f + smooth(step/STEPS)*3f)
+            angle*(1-home),.033f*length*sin(PI.toFloat()*progress).coerceAtLeast(0f)*gain*(1-home),
+            (time-3860f)/165f+smooth(progress)*3f)
     }
 
     // UV coordinates, amplitude profile and phase lag never change over
@@ -105,6 +121,20 @@ internal class Swim private constructor(
 
     companion object {
         private const val STEPS = 96
+        private const val TURN_BEGIN = 4080f
+        private const val TURN_END = 4720f
+        private const val TURN_SPAN = TURN_END-TURN_BEGIN
+        private const val ANGLE_STEP = .0371f
+        // Keep the 90 degree master timing. Longer turns reserve two extra 10ms checks.
+        fun turnDuration(turn:Float):Int {
+            val minimum=ceil(15*abs(turn)/ANGLE_STEP).toInt()
+            return if(minimum<=TURN_SPAN) TURN_SPAN.toInt() else minimum+20
+        }
+        fun logicalTime(elapsed:Float,duration:Int):Float = when {
+            elapsed<=TURN_BEGIN -> elapsed
+            elapsed<TURN_BEGIN+duration -> TURN_BEGIN+(elapsed-TURN_BEGIN)*TURN_SPAN/duration
+            else -> elapsed-duration+TURN_SPAN
+        }
         private fun smooth(x: Float): Float {
             val f = x.coerceIn(0f,1f)
             return f*f*(3-2*f)
@@ -158,36 +188,44 @@ internal class Swim private constructor(
         fun forward(d:Offset, heading:Offset) = d.x*heading.x+d.y*heading.y > 0f
 
         fun orient(source:Rect,width:Float,top:Float,route:String,handoff:Float,
-                   axis:Offset,margin:Float,turn:Float): Pair<Swim?,String> {
-            if (!turn.isFinite() || abs(turn)>3.7f*.64f || handoff<5680f ||
+                   axis:Offset,margin:Float,turn:Float,
+                   reject:(Float,Int,String)->Unit={_,_,_->}): Pair<Swim?,String> {
+            if (!turn.isFinite() || abs(turn)>PI.toFloat()+.001f || handoff<5680f ||
+                !handoff.isFinite() || !axis.x.isFinite() || !axis.y.isFinite() ||
+                abs(axis.getDistance()-1f)>.001f || margin<0f ||
                 source.isEmpty || !source.isFinite || width<=0f || top<=0f) return null to "TURN_SPACE"
             val heading=angle(axis)+turn
             if(abs(sin(heading))>.01f) return null to "DORSAL_CONFLICT"
             val sign=cos(heading).sign
             val lane=when(route) { "left" -> -1f; "center" -> 0f; "right" -> 1f; else -> return null to "ROUTE_UNKNOWN" }
-            for (factor in floatArrayOf(1f,.8f,.6f)) {
+            for (factor in floatArrayOf(1f,.8f,.6f,.48f)) {
                 val scale=min(.92f,width*.37f/max(source.width,source.height))*factor
-                val travel=(sign*(width*.5f-source.center.x)+width*.09f*factor).coerceIn(width*.055f,width*.22f)
-                val poses=Array(STEPS+1) { i ->
-                    val time=3860f+(handoff-3860f)*i/STEPS
-                    val progress=smooth((time-4720f)/(handoff-4720f))
-                    val bend=lane*.055f*sin(2*PI.toFloat()*progress)
-                    val offset=Offset(sign*progress, lane*.055f*progress*(1-progress))
-                    Pose(source.center+offset*travel, turn*smooth((time-4080f)/640f)+bend*sign)
-                }
-                val plan=Swim(source,axis,scale,route,handoff,poses,true)
+                val travel=(sign*(width*.5f-source.center.x)+width*.09f).coerceIn(width*.055f,width*.22f)*factor
+                val cruise=Cruise(turn,if(factor<.5f) 0f else lane,travel,sign,factor)
+                val plan=Swim(source,axis,scale,route,handoff,emptyArray(),cruise)
                 var previous=plan.frame(source,3860f,0f)
                 var safe=true
                 val grid=plan.Grid(margin/source.width,margin/source.height)
                 val vertices=FloatArray((plan.rows+1)*(plan.columns+1)*2)
-                for(ms in 3860..handoff.toInt() step 10) {
-                    val frame=plan.frame(source,ms.toFloat(),0f)
+                val end=handoff.toInt()+plan.turnDurationMs-TURN_SPAN.toInt()
+                for(ms in 3860..end+9 step 10) {
+                    val t=logicalTime(min(ms,end).toFloat(),plan.turnDurationMs)
+                    val frame=plan.frame(source,t,0f)
                     val drift=frame.center-previous.center
-                    val forward=Offset(axis.x*frame.c-axis.y*frame.s,axis.x*frame.s+axis.y*frame.c)
-                    if ((drift.getDistance()>.0001f && !forward(drift,forward)) ||
-                        abs(frame.angle-previous.angle)>.0371f) { safe=false;break }
+                    val direction=Offset(axis.x*frame.c-axis.y*frame.s,axis.x*frame.s+axis.y*frame.c)
                     grid.write(frame,vertices)
-                    if (!plan.safeMesh(vertices,width,top)) { safe=false;break }
+                    val reason=when {
+                        drift.getDistance()>.0001f && !forward(drift,direction) -> "BACKWARDS"
+                        abs(frame.angle-previous.angle)>ANGLE_STEP -> "TURN_RATE"
+                        t>=TURN_END && abs(direction.y)>sin(PI/15) -> "PITCH"
+                        !plan.safeMesh(vertices,width,top) -> "MESH_BOUNDS"
+                        else -> null
+                    }
+                    if(reason!=null) {
+                        reject(factor,ms,reason)
+                        safe=false
+                        break
+                    }
                     previous=frame
                 }
                 if (safe) return plan to "NONE"

@@ -41,6 +41,13 @@ data class LocationPermissionSnapshot(
     val detailExplanation: String,
 ) {
     val hasAnyGrant: Boolean get() = fineGranted || coarseGranted
+    val canLocateNow: Boolean get() = hasAnyGrant && servicesEnabled
+
+    fun autoFillExplanation(mode: LocationAutoFillMode): String = when {
+        mode != LocationAutoFillMode.ENABLED -> "你可以自己填，也可以点‘用当前位置’。"
+        canLocateNow -> "记录鱼获时，用当前位置填入钓点。你手动填的地点不会被改动。"
+        else -> "暂时无法定位，请手动填写钓点。"
+    }
 }
 
 data class LocationInputValidationResult(
@@ -303,7 +310,7 @@ object LocationPermissionInspector {
                 askedBefore = askedBefore,
                 permanentlyDenied = false,
                 status = LocationPermissionStatus.SERVICES_DISABLED,
-                settingsLabel = "系统定位服务已关闭",
+                settingsLabel = "已允许",
                 detailExplanation = "应用已有位置权限，但系统定位服务处于关闭状态；开启系统定位后即可自动获取当前位置。",
             )
         }
@@ -316,8 +323,8 @@ object LocationPermissionInspector {
                 askedBefore = askedBefore,
                 permanentlyDenied = false,
                 status = LocationPermissionStatus.GRANTED_ONE_TIME_AMBIGUOUS,
-                settingsLabel = "已授权（若选“仅这一次”，下次打开仍需授权）",
-                detailExplanation = "系统已允许位置权限。若刚才选择“仅这一次”，下次打开应用时仍可能需要重新授权。",
+                settingsLabel = "已允许",
+                detailExplanation = "填写钓点时，可以用当前位置。",
             )
         } else {
             LocationPermissionSnapshot(
@@ -327,8 +334,8 @@ object LocationPermissionInspector {
                 askedBefore = askedBefore,
                 permanentlyDenied = false,
                 status = LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION,
-                settingsLabel = "已授权（使用期间）",
-                detailExplanation = "已允许在应用使用期间获取当前位置，仅用于填写钓获地点。",
+                settingsLabel = "已允许",
+                detailExplanation = "填写钓点时，可以用当前位置。",
             )
         }
     }

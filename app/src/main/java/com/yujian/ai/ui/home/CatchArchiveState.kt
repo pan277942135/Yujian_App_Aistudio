@@ -13,6 +13,7 @@ internal data class CatchArchiveState(
     val ownerKey: String? = null,
     val sessionGeneration: Long = 0L,
     val dataPartial: Boolean = false,
+    val statisticsPending: Boolean = false,
 ) {
     fun beginLoad(nextOwnerKey: String, nextSessionGeneration: Long = sessionGeneration): CatchArchiveState =
         if (ownerKey == nextOwnerKey && sessionGeneration == nextSessionGeneration) {

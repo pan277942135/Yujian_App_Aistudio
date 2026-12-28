@@ -111,6 +111,8 @@ internal class HomeGoldMotion(initial:String?) {
     }
 
     private companion object {
-        val boundaries=doubleArrayOf(120.0,278.0,418.0,558.0,770.0)
+        // A long frame must still show an intermediate lift and settle, not jump from
+        // the original to maximum depth or from maximum depth to the original.
+        val boundaries=doubleArrayOf(120.0,181.0,278.0,418.0,558.0,646.0,770.0)
     }
 }

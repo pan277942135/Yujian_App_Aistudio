@@ -1,6 +1,7 @@
 package com.yujian.ai.catches
 
-import android.net.Uri
+import com.yujian.ai.auth.checkedPayload
+import com.yujian.ai.auth.apiFailure
 import com.yujian.ai.core.BuildConfig
 import com.yujian.ai.auth.ApiException
 import com.yujian.ai.network.normalizeHttpBaseUrl
@@ -140,6 +141,27 @@ internal fun catchStoryFromWire(value: String?): String? = value
 class CatchRepository(
     private val baseUrl: String = BuildConfig.USER_API_BASE_URL,
 ) {
+    private fun pathSegment(id: String) = java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+
+    /** A trusted authenticated GET must return decodable image bytes. The service may re-encode. */
+    internal suspend fun verifyMedia(token: String, record: RemoteCatch) = withContext(Dispatchers.IO) {
+        require(record.id.matches(Regex("[A-Za-z0-9_-]+")))
+        val path = "/api/v1/catches/${record.id}/media"
+        require(resolveUrl(record.imageUrl) == resolveUrl(path))
+        val stream = connection("GET", path, token, null)
+        try {
+            stream.setRequestProperty("Accept", "image/*")
+            stream.useCaches = false
+            if (stream.responseCode != 200) throw ApiException(stream.responseCode, "鱼获照片读取失败")
+            val sampled = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+            stream.inputStream.use {
+                val image = android.graphics.BitmapFactory.decodeStream(it, null, sampled)
+                    ?: throw IOException("鱼获照片无法解码")
+                image.recycle()
+            }
+        } finally { stream.disconnect() }
+    }
+
     suspend fun uploadImage(token: String, image: File): UploadedCatchImage = withContext(Dispatchers.IO) {
         require(image.exists() && image.length() > 0L) { "待保存的鱼获照片不存在" }
         val boundary = "YuJianCatchBoundary${System.currentTimeMillis()}"
@@ -151,7 +173,7 @@ class CatchRepository(
             out.writeBytes("\r\n--$boundary--\r\n")
         }
         UploadedCatchImage(
-            uploadId = response.optString("image_upload_id").takeIf(String::isNotBlank)
+            uploadId = (response.opt("image_upload_id") as? String)?.takeIf(String::isNotBlank)
                 ?: throw IOException("图片上传响应缺少 image_upload_id"),
             imageUrl = response.optString("image_url"),
         )
@@ -168,7 +190,7 @@ class CatchRepository(
         findVerifiedByClientRecordId(token, draft, metadata) ?: saveCatch(token, uploadImage(token, file), draft)
     }
 
-    suspend fun saveCatch(token: String, upload: UploadedCatchImage, draft: CatchSaveDraft): RemoteCatch = withContext(Dispatchers.IO) {
+    suspend fun saveCatch(token: String, upload: UploadedCatchImage, draft: CatchSaveDraft, beforePost: () -> Unit = {}): RemoteCatch = withContext(Dispatchers.IO) {
         val classifier = draft.classifierResult
         val metadata = draft.metadata ?: classifier?.toCatchSaveMetadata() ?: CatchSaveMetadata(null, null, null, null)
         require(draft.clientRecordId.isNotBlank() && draft.clientRecordId.length <= 128) { "鱼获记录标识无效" }
@@ -188,6 +210,7 @@ class CatchRepository(
             .put("captured_at", draft.capturedAt ?: JSONObject.NULL)
             .put("client_record_id", draft.clientRecordId)
         confirmCatchWrite(submit = {
+            beforePost()
             val response = json("POST", "/api/v1/catches", token, body)
             if (!response.optBoolean("saved", false)) throw IOException("服务端未确认鱼获保存成功")
             val catchId = response.optString("catch_id").takeIf(String::isNotBlank)
@@ -219,36 +242,49 @@ class CatchRepository(
 
     private fun Exception.isDefiniteSaveRejection(): Boolean {
         val status = (this as? ApiException)?.statusCode ?: return false
-        return status in 400..499 && status !in setOf(408, 409, 425, 429)
+        return status in 200..299 || status in 400..499 && status !in setOf(408, 409, 425, 429)
     }
 
     suspend fun listCatches(token: String, limit: Int = 100): List<RemoteCatch> = withContext(Dispatchers.IO) {
         val response = jsonArray("/api/v1/catches?limit=${limit.coerceIn(1, 100)}", token)
-        (0 until response.length()).map { parseCatch(response.getJSONObject(it)) }
+        (0 until response.length()).map {
+            val item = response.getJSONObject(it)
+            if (item.isNull("id") || item.optString("id").isBlank() ||
+                (item.isNull("species_id") && item.isNull("species_name"))) throw IOException("鱼获列表条目格式无效")
+            parseCatch(item)
+        }
     }
 
-    suspend fun getCatch(token: String, catchId: String): RemoteCatch = withContext(Dispatchers.IO) {
-        parseCatch(json("GET", "/api/v1/catches/${Uri.encode(catchId)}", token, null))
+    suspend fun getCatch(token: String, catchId: String, expectedOwner: String? = null): RemoteCatch = withContext(Dispatchers.IO) {
+        val item = json("GET", "/api/v1/catches/${pathSegment(catchId)}", token, null)
+        if (expectedOwner != null) {
+            for (field in listOf("owner_id", "user_id")) {
+                if (item.has(field)) require(item.optString(field) == expectedOwner)
+            }
+        }
+        parseCatch(item)
     }
 
     suspend fun requireMetadataMigrationSupport(token: String) = withContext(Dispatchers.IO) {
         val result = json("GET", "/api/v1/catches/capabilities", token, null)
         if (result.optInt("metadata_version") < 1 ||
-            !result.optBoolean("idempotency_keys") ||
-            !result.optBoolean("lookup_by_client_record_id")
+            result.opt("idempotency_keys") != true ||
+            result.opt("lookup_by_client_record_id") != true
         ) throw IOException("当前鱼获服务不支持安全迁移，请稍后重试")
     }
 
     suspend fun findByClientRecordId(token: String, clientRecordId: String): RemoteCatch? = withContext(Dispatchers.IO) {
         try {
-            parseCatch(json("GET", "/api/v1/catches/by-client-record/${Uri.encode(clientRecordId)}", token, null))
+            parseCatch(json("GET", "/api/v1/catches/by-client-record/${pathSegment(clientRecordId)}", token, null))
         } catch (error: ApiException) {
-            if (error.statusCode == 404) null else throw error
+            if (error.targetMissing) null else throw error
         }
     }
 
     suspend fun statistics(token: String): CatchStatistics = withContext(Dispatchers.IO) {
         val response = json("GET", "/api/v1/catches/statistics", token, null)
+        if (response.optInt("total_catches", -1) < 0 || response.optInt("species_count", -1) < 0)
+            throw IOException("统计响应缺少数量")
         val top = response.optJSONArray("top_species") ?: JSONArray()
         CatchStatistics(
             totalCatches = response.optInt("total_catches"),
@@ -370,22 +406,20 @@ class CatchRepository(
         return try {
             val trimmed = readResponse(connection).trim()
             if (trimmed.startsWith("[")) JSONArray(trimmed)
-            else JSONObject(trimmed).optJSONArray("data") ?: JSONArray(trimmed)
+            else checkedPayload(JSONObject(trimmed)) as? JSONArray ?: throw IOException("鱼获列表格式无效")
         } finally { connection.disconnect() }
     }
 
     /** 新后端把响应包在 {code, msg, data} 信封里；兼容旧的扁平格式。 */
     private fun unwrapEnvelope(body: JSONObject): JSONObject {
-        if (!body.has("code") || !body.has("data")) return body
-        val data = body.opt("data")
-        return if (data is JSONObject) data else JSONObject()
+        return checkedPayload(body) as? JSONObject ?: throw IOException("鱼获响应格式无效")
     }
 
     private fun multipart(path: String, token: String, boundary: String, write: (DataOutputStream) -> Unit): JSONObject {
         val connection = connection("POST", path, token, "multipart/form-data; boundary=$boundary")
         return try {
             DataOutputStream(connection.outputStream).use(write)
-            JSONObject(readResponse(connection))
+            unwrapEnvelope(JSONObject(readResponse(connection)))
         } finally { connection.disconnect() }
     }
 
@@ -393,6 +427,7 @@ class CatchRepository(
         val root = normalizeHttpBaseUrl(baseUrl)
             ?: throw IOException("用户服务未配置或地址格式无效")
         return (URL(root + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 30_000
@@ -407,11 +442,7 @@ class CatchRepository(
         val code = connection.responseCode
         val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
             ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-        if (code !in 200..299) throw ApiException(code, readableError(text, "请求失败 ($code)"))
+        if (code !in 200..299) throw apiFailure(code, text)
         return text
     }
-
-    private fun readableError(raw: String, fallback: String): String = runCatching {
-        JSONObject(raw).optString("detail").ifBlank { fallback }
-    }.getOrDefault(fallback)
 }

@@ -19,9 +19,31 @@ data class UserSessionState(
 )
 
 /** Persistent, app-private storage for the consumer App Bearer session. */
-class UserSessionManager(context: Context) {
-    private val lock = Any()
-    private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+class UserSessionManager internal constructor(private val preferences: android.content.SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE))
+
+    fun matches(expected: UserSession, generation: Long): Boolean = synchronized(lock) {
+        isGenerationCurrent(generation) && current()?.let {
+            expected.userId == it.userId && expected.accessToken == it.accessToken
+        } == true
+    }
+
+    /** Profile refresh and edit share an ordering fence, independent of login generation. */
+    fun beginProfileRequest(expected: UserSession, generation: Long): Long = synchronized(lock) {
+        if (!matches(expected, generation)) throw kotlinx.coroutines.CancellationException()
+        ++profileRequest
+    }
+
+    fun updateProfile(expected: UserSession, generation: Long, request: Long,
+                      profile: com.yujian.ai.auth.AccountProfile): UserSession? = synchronized(lock) {
+        if (!matches(expected, generation) || request != profileRequest || profile.id != expected.userId) return null
+        val previous = current()?.avatarUrl
+        val avatar = if (previous?.substringBefore("#avatar-") == profile.avatarUrl) previous else profile.avatarUrl
+        preferences.edit().putString(KEY_USERNAME, profile.username)
+            .putString(KEY_NICKNAME, profile.nickname)
+            .putString(KEY_AVATAR_URL, avatar).apply()
+        current()
+    }
 
     fun current(): UserSession? = synchronized(lock) {
         val token = preferences.getString(KEY_TOKEN, null)?.takeIf(String::isNotBlank) ?: return null
@@ -181,6 +203,8 @@ class UserSessionManager(context: Context) {
         "${KEY_GUEST_PROMPT_STATE_PREFIX}${targetGuestId.ifBlank { "default" }}"
 
     private companion object {
+        val lock = Any()
+        var profileRequest = 0L
         const val PREFERENCES = "yujian_user_session"
         const val KEY_TOKEN = "access_token"
         const val KEY_USER_ID = "user_id"

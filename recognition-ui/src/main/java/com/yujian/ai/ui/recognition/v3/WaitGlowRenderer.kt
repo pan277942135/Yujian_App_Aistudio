@@ -147,7 +147,7 @@ suspend fun prepareWaitGlowTextures() {
 
 @Composable
 internal fun rememberWaitGlow(plate: ScanPlate): WaitGlowRenderer? {
-    if (!BuildConfig.WAIT_GLOW) return null
+    if (!BuildConfig.WAIT_GLOW || plate.stage.radius<=0f) return null
     val strips = produceState<GlowStrips?>(GlowStrips.ready) {
         value = withContext(Dispatchers.Default) { GlowStrips.cached }
     }
@@ -156,8 +156,8 @@ internal fun rememberWaitGlow(plate: ScanPlate): WaitGlowRenderer? {
 
 internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> GlowStrips?) {
     private val stage = plate.stage
-    val card = WaitGlow.card(stage)
-    private val radius = WaitGlow.radius(card)
+    val card = stage.photo
+    private val radius = stage.radius
     private val track = WaitGlow(card.width.toDouble(), card.height.toDouble(), radius.toDouble())
     private val unit = track.scale.toFloat().coerceAtMost(radius / 7)
     private val token = stage.owner.attempt.hashCode().toUInt().toString(16)
@@ -205,18 +205,10 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     /** One draw of the same upright bitmap. The surround never covers the shutter. */
     fun drawPhoto(canvas: Canvas, original: ScanPlate, source: Bitmap, box: Rect, restore: Float) {
         original.draw(canvas, source, box)
-        if (restore >= 1f) return
-        val radiusPx = radius * (1 - restore)
-        clip.rewind()
-        clip.fillType = Path.FillType.EVEN_ODD
-        clip.addRect(bounds, Path.Direction.CW)
-        clip.addRoundRect(box.left, box.top, box.right, box.bottom, radiusPx, radiusPx, Path.Direction.CW)
-        washPaint.alpha = ((1 - restore) * 255).roundToInt()
-        canvas.drawPath(clip, washPaint)
     }
 
     fun drawWait(canvas: Canvas, elapsed: Long, reduced: Boolean) {
-        val light = track.lightAt(if (reduced) 0L else elapsed)
+        val light = track.lightAt(if (reduced) 0L else elapsed % 6000L)
         val strips = textures()
         val warm = strips?.hot
         val cool = strips?.cold

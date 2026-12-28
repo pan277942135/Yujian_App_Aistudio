@@ -23,17 +23,15 @@ class DeltaPlaceTest {
         assertFalse(DeltaPlace.fresh(1100L,1090L,1110L))
     }
     @Test fun legacyEnvelopeIsNotBusinessConfirmation() {
-        // Characterization only. The two wire responses are indistinguishable after
-        // the legacy unwrap, so neither a migration nor a retry may rely on this as proof.
-        val repo = com.yujian.ai.catches.CatchRepository("https://example.invalid")
-        val unwrap = repo.javaClass.getDeclaredMethod("unwrapEnvelope", org.json.JSONObject::class.java)
-        unwrap.isAccessible = true
-        fun decode(code: Int) = unwrap.invoke(repo, org.json.JSONObject().put("code",code)
-            .put("data",org.json.JSONObject().put("id","fixture"))) as org.json.JSONObject
-        assertEquals(decode(0).getString("id"),decode(409).getString("id"))
-        val flat = org.json.JSONObject().put("id","old")
-        assertSame(flat,unwrap.invoke(repo,flat))
-        val empty = org.json.JSONObject().put("code",409).put("data",org.json.JSONObject.NULL)
-        assertFalse((unwrap.invoke(repo,empty) as org.json.JSONObject).has("id"))
+        fun decode(code: Int, data: Any) = com.yujian.ai.auth.checkedPayload(
+            org.json.JSONObject().put("code", code).put("data", data))
+        val actual = org.json.JSONObject().put("id", "fixture")
+        assertSame(actual, decode(0, actual))
+        assertSame(actual, com.yujian.ai.auth.checkedPayload(actual))
+        for (body in listOf(actual, org.json.JSONObject.NULL, org.json.JSONArray())) {
+            val rejected = runCatching { decode(409, body) }.exceptionOrNull()
+            assertTrue(rejected is com.yujian.ai.auth.ApiException)
+            assertEquals("409", (rejected as com.yujian.ai.auth.ApiException).businessCode)
+        }
     }
 }

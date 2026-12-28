@@ -100,7 +100,7 @@ internal fun AquaGlassHeroCard(
     val cardW = layout.heroWidthDp
     val hasWeight = item.catch.weightKg?.let { it.isFinite() && it > 0f } == true
     val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
-    val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 25f / 270f else 0f
+    val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 18f / 278f else 0f
     val cardScale = (cardW / 237.6f).coerceIn(0.88f, 1.24f)
     val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (15.8f * cardScale).sp)
     val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (9.68f * cardScale).sp)
@@ -168,10 +168,12 @@ internal fun AquaGlassHeroCard(
         metricRowHeightPx = singleMetricHeightPx,
         extraWrapHeightPx = row1WrapExtraPx + metricWrapExtraPx,
     )
+    val measuredPanelDp = homePanelHeight(
+        cardH, refS, (maxOf(titleHeightPx, dateHeightPx) + row1WrapExtraPx) / density.density,
+        singleMetricHeightPx?.let { it / density.density }, stackMetrics,
+    )
     val geometry = measuredGeometry.copy(
-        panelTop = minOf(cardW * 328f / 270f * density.density,
-            measuredGeometry.height - maxOf(titleHeightPx, dateHeightPx) - row1WrapExtraPx -
-                (singleMetricHeightPx ?: 0) - metricWrapExtraPx - 16f * density.density),
+        panelTop = (cardH - measuredPanelDp) * density.density,
         waveAmplitude = 0f,
     )
     val cardLayout = layout.copy(
@@ -393,10 +395,15 @@ internal fun AquaGlassHeroCard(
     Box(
         modifier = modifier
             .size(cardW.dp, cardH.dp)
-            // Keep the glass surround and its photograph together. Layout remains
-            // measurable while the overlay travels. At the endpoint draw the entire
-            // destination under the shared bitmap before acknowledging the lease.
-            .graphicsLayer { alpha = if (suppressPhoto || inFlight) 0f else 1f }
+            // The glass catches the moving waterline. Only the incoming photograph
+            // remains suppressed until the shared layer reaches its measured slot.
+            .graphicsLayer {
+                alpha = when {
+                    suppressPhoto -> 0f
+                    inFlight && trip != null -> SaveMotion.seam(trip.progress.value, 0f, 1f)
+                    else -> 1f
+                }
+            }
 
             .graphicsLayer {
                 clip = false
@@ -484,6 +491,7 @@ internal fun AquaGlassHeroCard(
             Box(
                 modifier = Modifier
                     .size(cardW.dp, cardLayout.panelOffsetYDp.dp)
+                    .graphicsLayer { alpha = if (inFlight) 0f else 1f }
                 .then(if (centered && com.yujian.ai.ui.auth.LocalAuthRecord.current == item.recordId) com.yujian.ai.ui.auth.LocalAuthPhoto.current else Modifier)
                     .clip(RoundedCornerShape(topStart = (22 * cardW / 270).dp, topEnd = (22 * cardW / 270).dp))
                     .onGloballyPositioned { coords ->
@@ -710,14 +718,20 @@ private fun AquaGlassPanelText(
         dateBaseline + ((dateMeasured?.size?.height ?: 0) - (dateMeasured?.firstBaseline ?: 0f)) / density.density,
     )
 
-    val ruleShiftDp = if (row1Wraps) {
-        (row1BottomDp + 10f * refS - (panel.top + 79f * refS)).coerceAtLeast(0f)
-    } else 0f
+    val ruleShiftDp = (row1BottomDp + 8f * refS - (panel.top + 79f * refS)).coerceAtLeast(0f)
     val ruleYDp = panel.top + 79f * refS + ruleShiftDp
     val metricMeasured = measurer.measure("12.88", style = metricBaseStyle)
-    val metricHeightDp = metricMeasured.size.height / density.density
+    val metricHeightDp = maxOf(36f * refS, metricMeasured.size.height / density.density)
     val nominalMetricBaseline = panel.top + 127f * refS + ruleShiftDp
-    val metricBaseline = maxOf(nominalMetricBaseline, ruleYDp + 16f * refS + metricMeasured.firstBaseline / density.density)
+    val unitMeasured = measurer.measure("kg", style = unitBaseStyle)
+    val descent = maxOf(
+        (metricMeasured.size.height - metricMeasured.firstBaseline) / density.density,
+        (unitMeasured.size.height - unitMeasured.firstBaseline) / density.density,
+        18f * refS,
+    )
+    val bottomLimit = panel.bottom - 12f - descent - if (stackMetrics) metricHeightDp + 8f * refS else 0f
+    val metricBaseline = maxOf(nominalMetricBaseline, ruleYDp + 16f * refS +
+        metricMeasured.firstBaseline / density.density).coerceAtMost(bottomLimit)
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = textAlpha }) {
         // Row 1: species (left) + timestamp (right, no calendar icon).
@@ -1043,3 +1057,15 @@ private fun measureMetricWidth(
  * forever.
  */
 private const val CAPTURE_FRAME_BUDGET = 120
+
+/** Keep clearance below the final glyph descent and the icon, even for stacked metrics. */
+internal fun homePanelHeight(height: Float, scale: Float, title: Float, metric: Float?, stack: Boolean): Float {
+    val firstRow = maxOf(79f * scale, title + 30f * scale)
+    val measured = if (metric == null) maxOf(.15f * height, title + 28f * scale + 12f)
+    else {
+        val row = maxOf(36f * scale, metric)
+        firstRow + maxOf(48f * scale + row / 2f, 18f * scale + row) +
+            (if (stack) row + 8f * scale else 0f) + 12f
+    }
+    return measured.coerceAtMost(height * .85f)
+}

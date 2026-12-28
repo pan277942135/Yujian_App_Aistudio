@@ -165,7 +165,7 @@ object GalleryLight {
             check(job == null)
             job = scope.async(Dispatchers.Default) {
                 val border = try {
-                    measuredBorder(bitmap, ScanProjection.preserve(view, bitmap.width, bitmap.height), false)
+                    measuredBorder(bitmap, ScanProjection.flow(ScanOwner("","","","",0),view,bitmap.width,bitmap.height).plane, false)
                 } catch (_: OutOfMemoryError) { null } catch (_: IllegalArgumentException) { null }
                 if (border != null) withContext(Dispatchers.Main.immediate) { show(border) }
                 border
@@ -352,7 +352,12 @@ class GalleryPreview internal constructor(
             if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
-                val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
+                val previewPlan = ScanProjection.flow(ScanOwner("","","","",0),view,border.source.width,border.source.height)
+            if (previewPlan.radius>0f) {
+                drawFlowFrame(nc,border.source,dst,previewPlan.radius)
+                return@drawIntoCanvas
+            }
+            val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
                 if (hasEdges) {
                     nc.drawBitmap(border.edges, null, window, paint)
                 }
@@ -384,7 +389,7 @@ internal fun SelectedImage.scanOwner(session: String, attempt: String) =
 
 internal fun SelectedImage.preparePlate(
     key: ScanOwner, view: ScanViewport, border: GalleryBorder? = null,
-): ScanPlate = ScanPlate.prepare(ScanProjection.create(key,view,bitmap.width,bitmap.height),bitmap,border)
+): ScanPlate = ScanPlate.prepare(ScanProjection.flow(key,view,bitmap.width,bitmap.height),bitmap,border)
 
 @Composable
 fun scanViewport(width: Float, height: Float): ScanViewport {
@@ -411,13 +416,13 @@ fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measure
     Canvas(Modifier.fillMaxSize()) {
         val stage = still.plate.stage
         val target = glow?.card ?: stage.photo
-        val start = initialPhoto ?: target
+        val start = target
         val to = lerp(start, target, progress)
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             if (glow == null) still.plate.draw(nc, bitmap, to)
-            else glow.drawPhoto(nc, still.plate, bitmap, to, 1f - progress)
-            if (progress < 1f && preview != null && measured != null && !preview.isRecycled) {
+            else glow.drawPhoto(nc, still.plate, bitmap, to, 0f)
+            if (initialPhoto == target && progress < 1f && preview != null && measured != null && !preview.isRecycled) {
                 // The frozen preview and the saved file transform together over the common field of view.
                 val scale = to.width/start.width
                 val mapped = Rect(to.topLeft + (measured.topLeft-start.topLeft)*scale,

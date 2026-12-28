@@ -35,17 +35,23 @@ data class V131Options(val enabled: Boolean = true, val style: V131Style = V131S
     }
 }
 
+/** A candidate can be armed only before S. Elapsed queue time is diagnostic only.
+ * The screen calls start on the main thread after rechecking the final projection. */
 internal class LayerWindow {
-    private var start: Long? = null
+    private var pending: (() -> Unit)? = null
     private var closed = false
-    @Synchronized fun start(now:Long) { if (start==null) start=now }
-    @Synchronized fun close() { closed=true }
-    @Synchronized fun commit(now:Long, elapsedNs:Long, valid:Boolean, adopt:()->Unit):Boolean {
-        if (closed) return false
+    @Synchronized fun start(valid:Boolean) {
+        val action=pending
+        close()
+        if(valid) action?.invoke()
+    }
+    @Synchronized fun close() {
         closed=true
-        if (!valid || !withinEnhancementBudget(elapsedNs) ||
-            start?.let { now-it !in 0..1600L } == true) return false
-        adopt()
+        pending=null
+    }
+    @Synchronized fun stage(elapsedNs:Long, valid:Boolean, adopt:()->Unit):Boolean {
+        if (closed || pending!=null || !valid || elapsedNs<0) return false
+        pending=adopt
         return true
     }
 }
@@ -100,7 +106,10 @@ object V131 {
     }.orEmpty()
     @Synchronized internal fun note(key:String,vararg entries:Pair<String,Any?>) {
         val r=run?.takeIf { it.key==key && !it.cancelled } ?: return
-        for ((k,v) in entries) if (v!=null) r.facts[k]=v.toString().take(600)
+        for ((k,v) in entries) if (v!=null) {
+            if (k=="firstReject") r.facts.putIfAbsent(k,v.toString().take(600))
+            else r.facts[k]=v.toString().take(600)
+        }
     }
     @Synchronized fun mark(key:String,label:String,at:Long=SystemClock.uptimeMillis()) {
         val r=run?.takeIf { it.key==key && !it.cancelled } ?: return

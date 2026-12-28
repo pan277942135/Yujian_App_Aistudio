@@ -127,6 +127,8 @@ internal class TailStars(
         val power=ease(.02f,.25f,t)*(1-.27f*settle)*(1-.24f*pull)*if(moon) .62f else 1f
         val fade=1-ease(if(tip==null) 4170f else 4950f,5100f,s)
         val axis=body.visibleHeading
+        var tracked=false
+        var gathered=false
         for(i in points.indices) {
             val p=points[i]
             val q=front-p.d
@@ -153,12 +155,29 @@ internal class TailStars(
                 at+=delta*k+Offset(.096f*delta.y+sin(p.phase)*4*unit,-.106f*delta.x-cos(p.phase)*5*unit)*arc
             }
             val r=p.radius*(.44f+.64f*sqrt(f))*(1-.31f*settle)*(1-.42f*k)*unit
+            if (at.x+r>0 && at.x-r<body.spec.width && at.y+r>0 && at.y-r<body.spec.height) {
+                if (tip!=null && body.motion!=null) tracked=true
+                if (k>0f) gathered=true
+            }
             stamp(c,p.tier,at,r,f*if(p.tier==0) 1.42f else 1.86f)
         }
+        body.recordStars(s,tracked,gathered)
         val pulse=TailWater.pulse(s)
         if(tip!=null && pulse>0) {
             stamp(c,3,tip,(8+22*pulse)*unit,pulse)
             stamp(c,0,tip,14*unit,pulse*.73f)
         }
     }
+}
+
+internal class TailFrameStats {
+    private var frames=0
+    private var first=0f
+    private var last=Float.NaN
+    fun record(ms:Float) {
+        if(ms==last) return
+        if(frames++==0) first=ms
+        last=ms
+    }
+    fun summary()=if(frames==0) "NOT_DRAWN" else "$frames@$first..$last"
 }

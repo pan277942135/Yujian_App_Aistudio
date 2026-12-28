@@ -13,7 +13,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-class ApiException(val statusCode: Int, message: String) : IOException(message)
+
 
 data class AccountProfile(
     val id: String,
@@ -43,10 +43,12 @@ class AuthRepository(
             path = "/api/v1/auth/login",
             body = JSONObject().put("username", username).put("password", password),
         )
-        val accessToken = response.optString("access_token").takeIf(String::isNotBlank)
-            ?: response.optString("accessToken").takeIf(String::isNotBlank)
+        val accessToken = response.optNonNullString("access_token")
+            ?: response.optNonNullString("accessToken")
             ?: throw IOException("登录响应缺少 access token")
-        val profile = profileFrom(request(path = "/api/v1/users/me", method = "GET", accessToken = accessToken))
+        val profile = try { getProfile(accessToken) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { throw ProfileReadFailure(error) }
         UserSession(
             accessToken = accessToken,
             userId = profile.id,
@@ -57,7 +59,13 @@ class AuthRepository(
     }
 
     suspend fun getProfile(accessToken: String): AccountProfile = withContext(Dispatchers.IO) {
-        profileFrom(request(path = "/api/v1/users/me", method = "GET", accessToken = accessToken))
+        val response = try {
+            request("/api/v1/me", "GET", accessToken)
+        } catch (error: ApiException) {
+            if (error.statusCode != 404 || error.businessCode != null) throw error
+            request("/api/v1/users/me", "GET", accessToken)
+        }
+        profileFrom(response)
     }
 
     suspend fun updateProfile(accessToken: String, nickname: String): AccountProfile = withContext(Dispatchers.IO) {
@@ -101,13 +109,31 @@ class AuthRepository(
     suspend fun updateAvatar(context: Context, accessToken: String, uri: Uri): AccountProfile = withContext(Dispatchers.IO) {
         val root = requireBaseUrl()
         val resolver = context.contentResolver
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(16384)
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                require(output.size() + n <= 5 * 1024 * 1024)
+                output.write(chunk, 0, n)
+            }
+            output.toByteArray()
+        }
             ?: throw IOException("无法读取选择的头像")
-        val mime = resolver.getType(uri).orEmpty().ifBlank { "image/jpeg" }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val mime = bounds.outMimeType
+        require(mime in setOf("image/jpeg", "image/png", "image/webp"))
+        require(resolver.getType(uri)?.let { it == mime } != false)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 12_000_000)
+        requireNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })).recycle()
         val filename = "avatar-${UUID.randomUUID()}.${if (mime == "image/png") "png" else if (mime == "image/webp") "webp" else "jpg"}"
         val boundary = "YuJian-${UUID.randomUUID()}"
         val connection = (URL(root + "/api/v1/me/avatar").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = 12_000
             readTimeout = 30_000
             doOutput = true
@@ -126,7 +152,7 @@ class AuthRepository(
             val code = connection.responseCode
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-            if (code !in 200..299) throw ApiException(code, readableError(text, "头像上传失败 ($code)"))
+            if (code !in 200..299) throw apiFailure(code, text)
             profileFrom(unwrapEnvelope(JSONObject(text), code))
         } finally {
             connection.disconnect()
@@ -142,6 +168,7 @@ class AuthRepository(
         val root = requireBaseUrl()
         val connection = (URL(root + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = false
             connectTimeout = 12_000
             readTimeout = 20_000
             doOutput = body != null
@@ -154,7 +181,7 @@ class AuthRepository(
             val code = connection.responseCode
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-            if (code !in 200..299) throw ApiException(code, readableError(text, "请求失败 ($code)"))
+            if (code !in 200..299) throw apiFailure(code, text)
             unwrapEnvelope(JSONObject(text), code)
         } finally {
             connection.disconnect()
@@ -170,30 +197,23 @@ class AuthRepository(
             ?: throw IOException("用户响应缺少 ID"),
         username = response.optNonNullString("username").orEmpty(),
         nickname = response.optNonNullString("nickname").orEmpty(),
-        avatarUrl = response.optNonNullString("avatar_url")
-            ?: response.optNonNullString("avatar"),
+        avatarUrl = (response.optNonNullString("avatar_url")
+            ?: response.optNonNullString("avatar"))?.takeIf { path ->
+                val root = URL(requireBaseUrl())
+                val target = URL(root, path)
+                target.protocol == root.protocol && target.authority == root.authority
+            },
     )
 
     internal companion object {
         fun unwrapEnvelope(body: JSONObject, httpCode: Int = 200): JSONObject {
-            if (!body.has("code") || body.isNull("code")) return body
-            val bizCode = body.optNonNullString("code").orEmpty()
-            if (bizCode.isNotBlank() && bizCode != "00000") {
-                val message = body.optNonNullString("msg")
-                    ?: body.optNonNullString("detail")
-                    ?: "请求失败 ($bizCode)"
-                throw ApiException(httpCode, message)
-            }
-            return if (body.has("data") && !body.isNull("data")) {
-                body.optJSONObject("data") ?: body
-            } else {
-                body
-            }
+            return checkedPayload(body, httpCode) as? JSONObject ?: throw IOException("响应数据格式不正确")
         }
 
         fun privacyFrom(response: JSONObject): AiModelImprovementSettings {
             val value = response.optJSONObject("ai_model_improvement")
                 ?: throw IOException("隐私响应缺少授权状态")
+            if (value.opt("available") == false) throw ApiException(501, "暂未开放", "FEATURE_UNAVAILABLE")
             if (!value.has("enabled") || value.isNull("enabled")) {
                 throw IOException("隐私响应缺少授权开关状态")
             }
@@ -208,12 +228,9 @@ class AuthRepository(
 
         private fun JSONObject.optNonNullString(key: String): String? {
             if (!has(key) || isNull(key)) return null
+            if (opt(key) !is String && !(key in setOf("id", "userId") && opt(key) is Number)) return null
             return optString(key).takeIf(String::isNotBlank)
         }
     }
 
-    private fun readableError(raw: String, fallback: String): String = runCatching {
-        val json = JSONObject(raw)
-        json.optNonNullString("detail") ?: json.optNonNullString("msg") ?: fallback
-    }.getOrDefault(fallback)
 }

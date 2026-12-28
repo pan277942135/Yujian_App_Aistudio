@@ -26,10 +26,10 @@ class P11AccountR3ContractsTest {
         assertFalse(loading.showsInteractiveSwitch())
 
         val unavailable404 = resolvePrivacyToggleState(loading = false, enabledValue = null, readStatusCode = 404)
-        assertEquals(PrivacyToggleState.UNAVAILABLE, unavailable404)
+        assertEquals(PrivacyToggleState.ERROR, unavailable404)
         assertFalse(unavailable404.showsInteractiveSwitch())
 
-        val unavailable501 = resolvePrivacyToggleState(loading = false, enabledValue = null, readStatusCode = 501)
+        val unavailable501 = resolvePrivacyToggleState(loading = false, enabledValue = null, readStatusCode = 501, unavailable = true)
         assertEquals(PrivacyToggleState.UNAVAILABLE, unavailable501)
         assertFalse(unavailable501.showsInteractiveSwitch())
 

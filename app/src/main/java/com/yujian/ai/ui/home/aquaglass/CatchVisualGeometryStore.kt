@@ -499,31 +499,25 @@ object CatchVisualGeometryStore {
     ) {
         if (fromOwnerScope.isBlank() || toOwnerScope.isBlank() || fromOwnerScope == toOwnerScope) return
         synchronized(lock) {
-            runCatching {
-                val dir = rootDir(context)
-                val prefix = "rec_${sanitize(fromOwnerScope)}_"
-                val candidates = dir.listFiles { _, name -> name.startsWith(prefix) && name.endsWith(".json") } ?: return
-                for (file in candidates) {
-                    val json = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull() ?: continue
-                    val oldRec = CatchVisualGeometryRecord.fromJson(json) ?: continue
-                    val oldBin = File(dir, oldRec.pathFileName)
-                    if (!oldBin.exists()) continue
-                    val newRecordId = recordIdMap[oldRec.recordId] ?: oldRec.recordId
-                    val newBin = pathBinFile(dir, toOwnerScope, oldRec.clientRecordId, oldRec.generation)
-                    writeBytesAtomically(oldBin.readBytes(), newBin)
-                    val migrated = oldRec.copy(
-                        ownerScope = toOwnerScope,
-                        recordId = newRecordId,
-                        pathFileName = newBin.name,
-                    )
-                    writeBytesAtomically(
-                        migrated.toJson().toString().toByteArray(Charsets.UTF_8),
-                        recordJsonFile(dir, toOwnerScope, oldRec.clientRecordId),
-                    )
-                    updateIndexLocked(dir, toOwnerScope, newRecordId, oldRec.clientRecordId)
-                    oldBin.delete()
-                    file.delete()
-                }
+            val dir = rootDir(context)
+            for ((guestId, accountId) in recordIdMap) {
+                val client = lookupClientIdLocked(dir, fromOwnerScope, guestId) ?: continue
+                val old = checkNotNull(readJsonByClientLocked(dir, fromOwnerScope, client))
+                check(old.ownerScope == fromOwnerScope && old.recordId == guestId && old.clientRecordId == client)
+                val bytes = File(dir, old.pathFileName).readBytes()
+                check(bytes.isNotEmpty())
+                // Guest migration uses the source record id as the server client_record_id.
+                val target = pathBinFile(dir, toOwnerScope, guestId, old.generation)
+                val migrated = old.copy(ownerScope = toOwnerScope, recordId = accountId,
+                    clientRecordId = guestId, pathFileName = target.name)
+                writeBytesAtomically(bytes, target)
+                writeBytesAtomically(migrated.toJson().toString().toByteArray(Charsets.UTF_8),
+                    recordJsonFile(dir, toOwnerScope, guestId))
+                updateIndexLocked(dir, toOwnerScope, accountId, guestId)
+                check(lookupClientIdLocked(dir, toOwnerScope, accountId) == guestId)
+                check(readJsonByClientLocked(dir, toOwnerScope, guestId)?.recordId == accountId)
+                check(target.readBytes().contentEquals(bytes))
+                // Keep the source until the owner-bound archive journal is durable.
             }
         }
     }

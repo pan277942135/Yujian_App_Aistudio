@@ -35,14 +35,17 @@ internal object R13 {
         private val stop = (head*1000).roundToInt()
         fun mix(a: Float,b: Float) = a+(b-a)*warmth
         fun forTail(draw: (Float, Float, Float, Int) -> Unit) {
+            fun segment(a:Float,b:Float,z:Float,band:Int) {
+                if(second) draw(1f-b,1f-a,z,band) else draw(a,b,z,band)
+            }
             val extent = if (second) tail else minOf(stop,tail)
             for (i in 0 until extent step 4) {
                 val step = minOf(4,extent-i)
                 val hi = if (second) (stop-i+1000)%1000 else stop-i
                 val z = 1-i.toFloat()/tail
                 val band = i*4/tail
-                if (hi < step && second) draw((hi+1000-step)/1000f,1f,z,band)
-                if (hi > 0) draw(maxOf(0,hi-step)/1000f,hi/1000f,z,band)
+                if (hi < step && second) segment((hi+1000-step)/1000f,1f,z,band)
+                if (hi > 0) segment(maxOf(0,hi-step)/1000f,hi/1000f,z,band)
             }
         }
     }

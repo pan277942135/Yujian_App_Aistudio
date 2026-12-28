@@ -1,6 +1,6 @@
 package com.yujian.ai.privacy
 
-import android.content.SharedPreferences
+import com.yujian.ai.InMemorySharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,38 +9,19 @@ import org.junit.Test
 
 class LocationPrivacyStateTest {
 
-    private class InMemorySharedPreferences : SharedPreferences {
-        private val data = linkedMapOf<String, Any?>()
-
-        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
-        override fun getString(key: String?, defValue: String?): String? = data[key] as? String ?: defValue
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
-        override fun getInt(key: String?, defValue: Int): Int = data[key] as? Int ?: defValue
-        override fun getLong(key: String?, defValue: Long): Long = data[key] as? Long ?: defValue
-        override fun getFloat(key: String?, defValue: Float): Float = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean = data[key] as? Boolean ?: defValue
-        override fun contains(key: String?): Boolean = data.containsKey(key)
-        override fun edit(): SharedPreferences.Editor = EditorImpl()
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        private inner class EditorImpl : SharedPreferences.Editor {
-            private val pending = linkedMapOf<String, Any?>()
-            private var cleared = false
-            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
-            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
-            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
-            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
-            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
-            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
-            override fun remove(key: String?) = apply { if (key != null) pending[key] = null }
-            override fun clear() = apply { cleared = true }
-            override fun commit(): Boolean { apply(); return true }
-            override fun apply() {
-                if (cleared) data.clear()
-                pending.forEach { (k, v) -> if (v == null) data.remove(k) else data[k] = v }
-                pending.clear()
-            }
+    @Test fun preferenceGrantAndServiceAreIndependent() {
+        val states = listOf(
+            LocationPermissionInspector.evaluateStatus(true, false, true, true, false, 28),
+            LocationPermissionInspector.evaluateStatus(false, true, true, true, false, 34),
+            LocationPermissionInspector.evaluateStatus(false, false, true, true, false, 34),
+            LocationPermissionInspector.evaluateStatus(true, true, false, true, false, 34),
+        )
+        for ((index, state) in states.withIndex()) for (mode in LocationAutoFillMode.entries) {
+            val ticket = DraftLocationRequests("one", "draft").begin(true, mode, state)
+            assertEquals(mode == LocationAutoFillMode.ENABLED && index < 2, ticket != null)
+            assertEquals(index != 2, state.settingsLabel == "已允许")
+            assertEquals(mode == LocationAutoFillMode.ENABLED && index >= 2,
+                state.autoFillExplanation(mode).contains("暂时无法定位"))
         }
     }
 
@@ -126,7 +107,8 @@ class LocationPrivacyStateTest {
             apiLevel = 30,
         )
         assertEquals(LocationPermissionStatus.GRANTED_ONE_TIME_AMBIGUOUS, api30Granted.status)
-        assertTrue(api30Granted.settingsLabel.contains("仅这一次"))
+        assertEquals("已允许", api30Granted.settingsLabel)
+        assertTrue(api30Granted.canLocateNow)
         assertFalse(api30Granted.settingsLabel == "使用期间")
 
         val api28Granted = LocationPermissionInspector.evaluateStatus(

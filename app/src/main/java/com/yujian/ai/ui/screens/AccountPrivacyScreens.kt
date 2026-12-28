@@ -563,13 +563,16 @@ private fun SettingsHairline(insetStart: Dp = 66.dp) {
     )
 }
 
+// Private process memory only, isolated by account, consumed on next visit after reauthentication.
+private val interruptedDrafts = mutableMapOf<String, Pair<String, Uri?>>()
+
 /** A09 Edit Profile screen (Account R3). Preserves camera, gallery, crop, draft & partial-failure recovery. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditProfileScreen(
     profile: UserSession,
     authRepository: AuthRepository,
-    onProfileUpdated: (AccountProfile) -> Unit,
+    onProfileUpdated: (UserSession) -> Unit,
     onAuthenticationExpired: () -> Unit,
     onBack: () -> Unit,
     avatarModifier: Modifier = Modifier,
@@ -580,9 +583,12 @@ fun EditProfileScreen(
     val view = LocalView.current
     var confirmDiscard by remember(profile.userId) { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    var nickname by rememberSaveable(profile.userId, profile.nickname) { mutableStateOf(profile.nickname) }
+    val manager = remember(context) { com.yujian.ai.session.UserSessionManager(context) }
+    val generation = remember(profile.accessToken) { manager.currentGeneration() }
+    val recovered = remember(profile.userId) { interruptedDrafts.remove(profile.userId) }
+    var nickname by rememberSaveable(profile.userId) { mutableStateOf(recovered?.first ?: profile.nickname) }
     var nicknameTouched by remember { mutableStateOf(false) }
-    var selectedAvatarUri by rememberSaveable(profile.userId) { mutableStateOf<Uri?>(null) }
+    var selectedAvatarUri by rememberSaveable(profile.userId) { mutableStateOf(recovered?.second) }
     var cameraUri by rememberSaveable(profile.userId) { mutableStateOf<Uri?>(null) }
     var cameraFileName by rememberSaveable(profile.userId) { mutableStateOf<String?>(null) }
     var showAvatarSheet by remember { mutableStateOf(false) }
@@ -605,75 +611,51 @@ fun EditProfileScreen(
     )
 
     fun saveProfile() {
-        if (!saveEnabled || saving) return
+        if (!saveEnabled || saving || !manager.matches(profile, generation)) return
+        val order = manager.beginProfileRequest(profile, generation)
+        val submittedName = nickname
+        val pending = selectedAvatarUri
+        val checkOnly = lastOutcome?.uncertain == true
         saving = true
         scope.launch {
             error = null
             saved = false
-            var serverProfile: AccountProfile? = null
-            var nickSaved = false
-            var nickErr: String? = null
-            var avatarSaved = false
-            var avatarErr: String? = null
-            var authExpired = false
-            val attemptedNick = nicknameChanged
-            val pendingAvatar = selectedAvatarUri
-            val attemptedAvatar = pendingAvatar != null
             try {
-                if (attemptedNick) {
-                    try {
-                        serverProfile = authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized)
-                        nickSaved = true
-                    } catch (failure: Throwable) {
-                        if (failure is CancellationException) throw failure
-                        if ((failure as? ApiException)?.statusCode == 401) {
-                            authExpired = true
-                            onAuthenticationExpired()
-                        } else {
-                            nickErr = context.rfTitle(95)
-                        }
-                    }
-                }
-                if (pendingAvatar != null && !authExpired) {
-                    try {
-                        val avatarProfile = authRepository.updateAvatar(context, profile.accessToken, pendingAvatar)
-                        serverProfile = avatarProfile
-                        avatarSaved = true
-                        deletePendingAvatar(pendingAvatar)
-                        selectedAvatarUri = null
-                    } catch (failure: Throwable) {
-                        if (failure is CancellationException) throw failure
-                        if ((failure as? ApiException)?.statusCode == 401) {
-                            authExpired = true
-                            onAuthenticationExpired()
-                        } else {
-                            avatarErr = context.rfTitle(96)
-                        }
-                    }
-                }
-                serverProfile?.let(onProfileUpdated)
-                val outcome = ProfileSaveOutcome(
-                    nicknameAttempted = attemptedNick,
-                    nicknameSaved = nickSaved,
-                    avatarAttempted = attemptedAvatar,
-                    avatarSaved = avatarSaved,
-                    authExpired = authExpired,
-                    nicknameError = nickErr,
-                    avatarError = avatarErr,
+                val outcome = saveProfileFields(
+                    owner = profile.userId,
+                    nickname = nicknameValidation.normalized.takeIf { nicknameChanged },
+                    avatar = pending != null,
+                    checkOnly = checkOnly,
+                    current = { manager.matches(profile, generation) },
+                    sendNickname = { authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized) },
+                    sendAvatar = { authRepository.updateAvatar(context, profile.accessToken, requireNotNull(pending)) },
+                    read = { authRepository.getProfile(profile.accessToken) },
+                    avatarMatches = { avatarReadback(context, profile.accessToken, requireNotNull(pending), it) },
+                    publish = { fresh ->
+                        val updated = manager.updateProfile(profile, generation, order, fresh)
+                        if (updated != null) onProfileUpdated(updated)
+                        updated != null
+                    },
                 )
-                lastOutcome = outcome
-                if (outcome.hasAnyFailure || authExpired) {
-                    error = when {
-                    authExpired -> context.rfTitle(113)
-                    nickSaved && !avatarSaved && attemptedAvatar -> context.rfTitle(97) + " · " + context.getString(FeedbackScenes[97].detail)
-                    avatarSaved && !nickSaved && attemptedNick -> context.rfTitle(98) + " · " + context.getString(FeedbackScenes[98].detail)
-                    else -> listOfNotNull(nickErr,avatarErr).joinToString(" · ")
+                if (outcome.authExpired) {
+                    interruptedDrafts[profile.userId] = nickname to selectedAvatarUri
+                    android.widget.Toast.makeText(context, "请重新登录。", android.widget.Toast.LENGTH_SHORT).show()
+                    onAuthenticationExpired()
+                    return@launch
                 }
+                if (nickname != submittedName || pending != selectedAvatarUri) return@launch
+                if (outcome.avatarSaved && !outcome.uncertain) {
+                    deletePendingAvatar(pending)
+                    selectedAvatarUri = null
+                }
+                lastOutcome = outcome
+                if (outcome.hasAnyFailure || outcome.uncertain) {
+                    error = outcome.summaryMessage()
                 } else {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     saved = true
-                    lastOutcome = null
-                    scope.launch { delay(1_700); saved = false }
+                    delay(1700)
+                    saved = false
                 }
             } finally {
                 saving = false
@@ -806,7 +788,7 @@ fun EditProfileScreen(
                                         enabled = !saving,
                                         role = Role.Button,
                                         onClickLabel = "更换头像",
-                                    ) { showAvatarSheet = true },
+                                    ) { run { keyboard?.hide(); showAvatarSheet = true } },
                             ) {
                                 R3Portrait(
                                     radius = 61.dp,
@@ -832,7 +814,7 @@ fun EditProfileScreen(
                                     .clickable(
                                         enabled = !saving,
                                         role = Role.Button,
-                                    ) { if (!saving) showAvatarSheet = true }
+                                    ) { if (!saving) run { keyboard?.hide(); showAvatarSheet = true } }
                                     .semantics { contentDescription = "更换头像" },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -868,7 +850,7 @@ fun EditProfileScreen(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !saving, role = Role.Button) { showAvatarSheet = true }
+                            .clickable(enabled = !saving, role = Role.Button) { run { keyboard?.hide(); showAvatarSheet = true } }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
@@ -919,6 +901,7 @@ fun EditProfileScreen(
                                         value = nickname,
                                         onValueChange = {
                                             nickname = it
+                                            lastOutcome = null
                                             nicknameTouched = true
                                             saved = false
                                             error = null
@@ -1005,10 +988,10 @@ fun EditProfileScreen(
                 }
             }
 
-            if (selectedAvatarUri != null) {
+            if (selectedAvatarUri != null && error == null) {
                 item(key = "pending_avatar_hint") {
                     Text(
-                        text = rfTitle(104),
+                        text = "点保存后，头像才会更新。",
                         color = P1Colors.InkSecondary,
                         fontSize = 13.5.sp,
                         modifier = Modifier
@@ -1024,7 +1007,7 @@ fun EditProfileScreen(
             if (saved) {
                 item(key = "edit_saved") {
                     Text(
-                        text = rfTitle(94),
+                        text = lastOutcome?.summaryMessage() ?: rfTitle(94),
                         color = P1Colors.ActionTeal,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -1067,7 +1050,7 @@ fun EditProfileScreen(
             onReselect = {
                 if (!cropProcessing) {
                     releaseCropSource()
-                    showAvatarSheet = true
+                    run { keyboard?.hide(); showAvatarSheet = true }
                 }
             },
             onUseAvatar = { crop ->
@@ -1079,6 +1062,8 @@ fun EditProfileScreen(
                         val output = withContext(Dispatchers.IO) { writeAvatarCrop(context, source, crop) }
                         deletePendingAvatar(selectedAvatarUri)
                         selectedAvatarUri = output
+                        lastOutcome = null
+                        error = null
                         releaseCropSource()
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     } catch (failure: Throwable) {
@@ -1101,37 +1086,39 @@ fun EditProfileScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("更换头像", color = DeepInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                TextButton(
-                    onClick = {
-                        showAvatarSheet = false
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            openCamera()
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.CameraAlt, null)
-                        Spacer(Modifier.size(12.dp))
-                        Text("拍照")
-                    }
+                Text("更换头像", color = DeepInk, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+                val camera = {
+                    showAvatarSheet = false
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                        openCamera() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
-                TextButton(
-                    onClick = {
-                        showAvatarSheet = false
-                        runCatching {
-                            galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }.onFailure { error = context.rfTitle(101) }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PhotoLibrary, null)
-                        Spacer(Modifier.size(12.dp))
-                        Text("从相册选择")
+                val gallery: () -> Unit = {
+                    showAvatarSheet = false
+                    runCatching { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .onFailure { error = context.rfTitle(101) }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    @Composable
+                    fun choice(modifier: Modifier, photo: Boolean) {
+                        TextButton(onClick = if (photo) camera else gallery,
+                            modifier = modifier.heightIn(min = 84.dp)
+                                .background(Color(0xFFE5F6F5), RoundedCornerShape(18.dp))) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(if (photo) Icons.Rounded.CameraAlt else Icons.Rounded.PhotoLibrary, null)
+                                Spacer(Modifier.height(6.dp))
+                                Text(if (photo) "拍照" else "从相册选")
+                            }
+                        }
+                    }
+                    if (maxWidth < 230.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            choice(Modifier.fillMaxWidth(), true)
+                            choice(Modifier.fillMaxWidth(), false)
+                        }
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        choice(Modifier.weight(1f), true)
+                        choice(Modifier.weight(1f), false)
                     }
                 }
                 TextButton(
@@ -1573,18 +1560,11 @@ fun DataPrivacyScreen(
             ownerPrefs = ownerLocationPrefs,
         )
         locationSnap = updatedSnap
-        if (updatedSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) {
-            ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
-            autoFillMode = LocationAutoFillMode.ENABLED
-        } else {
-            ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
-            autoFillMode = LocationAutoFillMode.DISABLED
-            if (updatedSnap.permanentlyDenied) {
-                locationInfo = true
-            }
-        }
+        // Granting access does not change this owner's explicit auto-fill choice.
+        if (!updatedSnap.canLocateNow && sameSession()) locationInfo = true
     }
 
+    var unavailable by remember(accessToken) { mutableStateOf(false) }
     var settings by remember(accessToken) {
         mutableStateOf<com.yujian.ai.auth.AiModelImprovementSettings?>(null)
     }
@@ -1606,20 +1586,25 @@ fun DataPrivacyScreen(
         loading = true
         error = null
         readStatusCode = null
+        settings = null
+        unavailable = false
+        val request = reload
         runCatching { authRepository.getPrivacySettings(accessToken) }
             .onSuccess {
+                if (!sameSession() || request != reload) return@LaunchedEffect
                 settings = it
                 readStatusCode = null
             }
             .onFailure {
                 if (it is CancellationException) throw it
                 val status = (it as? ApiException)?.statusCode
+                if (!sameSession() || request != reload) return@LaunchedEffect
+                unavailable = (it as? ApiException)?.businessCode == "FEATURE_UNAVAILABLE"
                 readStatusCode = status
                 if (status == 401 && sameSession()) onAuthenticationExpired()
                 error = when (status) {
                     401 -> "登录状态已失效，请重新登录"
-                    404, 501 -> "当前服务暂未开放隐私授权设置"
-                    else -> context.rfTitle(123)
+                    else -> if (unavailable) null else "暂时无法查看"
                 }
             }
         loading = false
@@ -1638,6 +1623,7 @@ fun DataPrivacyScreen(
         loading = loading,
         enabledValue = settings?.enabled,
         readStatusCode = readStatusCode,
+        unavailable = unavailable,
     )
 
     AccountPrivacyPageScaffold(
@@ -1666,15 +1652,10 @@ fun DataPrivacyScreen(
                 item(key = "card_model_consent") {
                     SettingsCard {
                         SettingsRow(
-                            title = "AI 模型改进",
+                            title = "帮助提高识鱼准确率",
                             subtitle = when {
                                 saving -> "正在保存…"
-                                toggleState == PrivacyToggleState.LOADING -> rfTitle(122)
-                                toggleState == PrivacyToggleState.AUTH_EXPIRED -> rfTitle(128)
-                                toggleState == PrivacyToggleState.UNAVAILABLE -> rfTitle(127)
-                                toggleState == PrivacyToggleState.ERROR -> rfTitle(123)
-                                toggleState == PrivacyToggleState.ENABLED -> "已开启"
-                                else -> "已关闭"
+                                else -> null
                             },
                             onClick = if (!busy && toggleState.showsInteractiveSwitch()) {
                                 { saveError = null; consentSheet = toggleState != PrivacyToggleState.ENABLED }
@@ -1702,9 +1683,9 @@ fun DataPrivacyScreen(
                                         PrivacyToggleState.LOADING -> "读取中"
                                         PrivacyToggleState.UNAVAILABLE -> "暂未开放"
                                         PrivacyToggleState.AUTH_EXPIRED -> "已失效"
-                                        else -> "未获取"
+                                        else -> ""
                                     }
-                                    Text(
+                                    if (chipLabel.isNotEmpty()) Text(
                                         text = chipLabel,
                                         color = if (toggleState == PrivacyToggleState.ERROR || toggleState == PrivacyToggleState.AUTH_EXPIRED) {
                                             P1Colors.WarningCoral
@@ -1723,7 +1704,7 @@ fun DataPrivacyScreen(
                             },
                         )
                         Text(
-                            text = "由你决定是否允许使用纠错时的鱼体图片和鱼种信息。关闭不影响识鱼与保存。",
+                            text = "开启后，你纠正鱼种时提交的鱼体照片和正确鱼名，可用于改进识别。不开启也能识鱼、保存鱼获。",
                             color = P1Colors.InkMuted,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
@@ -1736,14 +1717,14 @@ fun DataPrivacyScreen(
                     item(key = "privacy_read_error") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ErrorMessage(error!!)
-                            if (settings == null && readStatusCode != 401 && readStatusCode != 404 && readStatusCode != 501) {
+                            if (settings == null && readStatusCode != 401 && !unavailable) {
                                 TextButton(
                                     onClick = { if (!busy) reload++ },
                                     enabled = !busy,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(
-                                        text = if (loading) "正在重试…" else "重试读取隐私设置",
+                                        text = if (loading) "正在重试…" else "重试",
                                         color = P1Colors.ActionTeal,
                                     )
                                 }
@@ -1764,18 +1745,13 @@ fun DataPrivacyScreen(
             }
             item(key = "card_location") {
                 SettingsCard {
-                    val autoFillSubtitle = when (autoFillMode) {
-                        LocationAutoFillMode.ENABLED -> if (locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION)
-                        "已开启 · 不覆盖手动输入" else "授权期限未核实，请在本条鱼获手动定位"
-                        LocationAutoFillMode.DISABLED -> "已关闭 · 仅在你手动点选当前位置时获取"
-                        LocationAutoFillMode.UNASKED -> "尚未开启 · 仅在你同意并授权后自动填写"
-                    }
+                    val autoFillSubtitle = locationSnap.autoFillExplanation(autoFillMode)
                     SettingsRow(
-                        title = "自动填写当前位置",
+                        title = "自动填写钓点",
                         subtitle = autoFillSubtitle,
                         trailing = {
                             Switch(
-                                checked = autoFillMode == LocationAutoFillMode.ENABLED && locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION,
+                                checked = autoFillMode == LocationAutoFillMode.ENABLED,
                                 onCheckedChange = { checked ->
                                     if (!checked) {
                                         ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
@@ -1787,7 +1763,7 @@ fun DataPrivacyScreen(
                                             ownerPrefs = ownerLocationPrefs,
                                         )
                                         locationSnap = latest
-                                        if (latest.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) {
+                                        if (latest.canLocateNow) {
                                             ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
                                             autoFillMode = LocationAutoFillMode.ENABLED
                                         } else if (latest.hasAnyGrant || latest.permanentlyDenied) {
@@ -1813,7 +1789,7 @@ fun DataPrivacyScreen(
                     )
                     HairlineDivider(horizontalPadding = 16.dp)
                     SettingsRow(
-                        title = "系统位置权限",
+                        title = "手机定位权限",
                         subtitle = locationSnap.settingsLabel,
                         onClick = { locationInfo = true },
                         trailing = {
@@ -1943,10 +1919,17 @@ fun DataPrivacyScreen(
                                 } catch (failure: Throwable) {
                                     if (failure is CancellationException) throw failure
                                     val status = (failure as? ApiException)?.statusCode
-                                    if (status == 401 && sameSession()) onAuthenticationExpired()
+                                    if (!sameSession()) return@launch
+                                    if (status == 401) onAuthenticationExpired()
                                     saveError = when (status) {
                                         401 -> "登录状态已失效，请重新登录"
-                                        404, 501 -> "当前服务暂不支持修改此设置"
+                                        404, 501 -> {
+                                            settings = null
+                                            consentSheet = null
+                                            unavailable = (failure as? ApiException)?.businessCode == "FEATURE_UNAVAILABLE"
+                                            error = if (unavailable) null else "暂时无法查看"
+                                            null
+                                        }
                                         else -> { consentSheet = null; error = context.rfTitle(125); error }
                                     }
                                 } finally {
@@ -1970,22 +1953,30 @@ fun DataPrivacyScreen(
     }
 
     if (locationInfo) {
-        val scene = if (locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) 117 else 116
+        fun openSettings() {
+            locationInfo = false
+            val intent = if (locationSnap.hasAnyGrant && !locationSnap.servicesEnabled)
+                android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null))
+            runCatching { context.startActivity(intent) }.onFailure { error = context.rfTitle(118) }
+        }
+        val allowed = locationSnap.canLocateNow
         WaterSheet(onDismissRequest = { locationInfo = false }) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (locationSnap.hasAnyGrant && scene == 116) locationSnap.settingsLabel else rfTitle(scene),
-                    color=DeepInk,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                Text(if (locationSnap.hasAnyGrant && scene == 116) locationSnap.detailExplanation else rfBody(scene),color=MutedInk)
-                YuJianPrimaryButton(text = rfAction(scene), onClick = {
-                    locationInfo = false
-                    if (scene == 116) {
-                        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null))
-                        runCatching { context.startActivity(intent) }.onFailure { error=context.rfTitle(118) }
-                    }
-                })
-                TextButton(onClick={locationInfo=false},modifier=Modifier.fillMaxWidth()) { Text(rfAction(scene,true)) }
+                Text(when {
+                    allowed -> "已允许定位"
+                    locationSnap.hasAnyGrant -> "系统定位服务已关闭"
+                    else -> "尚未允许定位"
+                }, color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (allowed) "填写钓点时，可以用当前位置。" else "暂时无法定位，请手动填写钓点。", color = MutedInk)
+                YuJianPrimaryButton(text = if (allowed) "知道了" else "去手机设置",
+                    onClick = { if (allowed) locationInfo = false else openSettings() })
+                TextButton(onClick = { if (allowed) openSettings() else locationInfo = false },
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (allowed) "去手机设置" else "返回手动填写")
+                }
             }
         }
     }

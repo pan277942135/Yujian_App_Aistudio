@@ -55,10 +55,9 @@ class TailWaterTest {
         assertEquals(6200,RealmPairs.duration(7800,false,true))
         for (d in listOf(6200,7000,7800,8600)) assertEquals(d,RealmPairs.duration(d,true,true))
         val gate=LayerWindow()
-        gate.start(100)
         gate.close()
-        assertFalse(gate.commit(120,1,true) { fail("cancelled projection") })
-        assertFalse(LayerWindow().commit(120,1,false) { fail("wrong attempt") })
+        assertFalse(gate.stage(1,true) { fail("cancelled projection") })
+        assertFalse(LayerWindow().stage(1,false) { fail("wrong attempt") })
     }
 
     @Test fun edtNormalsAndAlphaProtection() {

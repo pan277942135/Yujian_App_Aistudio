@@ -87,7 +87,17 @@ import com.yujian.ai.ui.p1.R3LoginLake
 import com.yujian.ai.ui.p1.R3Portrait
 import com.yujian.ai.ui.p1.r3FormPlate
 import com.yujian.ai.ui.p1.r3InputRow
-import kotlinx.coroutines.delay
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.horizontalScroll
+
+private val LocalSubmitBottom = androidx.compose.runtime.compositionLocalOf { mutableStateOf(0f) }
+
+@Composable
+internal fun authSubmitBounds(): Modifier {
+    val bottom = LocalSubmitBottom.current
+    return Modifier.onGloballyPositioned { bottom.value = it.positionInRoot().y + it.size.height }
+}
 
 internal val AuthActiveAccent = P1Colors.ActionTeal
 internal val AuthBorder = Color(0xFFD5DFE6)
@@ -117,7 +127,7 @@ internal fun AuthV2Scaffold(
         val density = LocalDensity.current
         val imePx = WindowInsets.ime.getBottom(density)
         val imeVisible = imePx > 0
-        val imeDp = with(density) { imePx.toDp() }
+        val submitBottom = remember { mutableStateOf(0f) }
         val compact = maxHeight < 640.dp
         val showBrand = !imeVisible && !compact
         val showShoulder = !imeVisible
@@ -153,13 +163,14 @@ internal fun AuthV2Scaffold(
 
         // Bottom-anchored frosted glass plate (no duplicate safeDrawing + 30% blank gap).
         val scrollState = rememberScrollState()
+        LaunchedEffect(imeVisible) { if (!imeVisible) scrollState.scrollTo(0) }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = 500.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = imeDp)
+                .imePadding()
                 .verticalScroll(scrollState)
                 .padding(start = 18.dp, end = 18.dp, top = if (imeVisible) 64.dp else 96.dp, bottom = 20.dp),
         ) {
@@ -213,7 +224,9 @@ internal fun AuthV2Scaffold(
                             )
                         }
                     }
-                    content()
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSubmitBottom provides submitBottom) {
+                        content()
+                    }
                 }
 
                 // Right-shoulder hero slot: real catch photo (tilted 6 deg) when present, NH07 orb when empty.
@@ -323,13 +336,20 @@ internal fun AuthV2Field(
         autofillNode?.let { autofillTree += it }
         onDispose { autofillNode?.let { node -> autofillTree.children.remove(node.id) } }
     }
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imePx = WindowInsets.ime.getBottom(density)
+    val rootHeight = androidx.compose.ui.platform.LocalView.current.height
+    val bottom = LocalSubmitBottom.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(imeVisible, focused, errorText) {
-        if (imeVisible && focused) {
-            delay(80)
-            bringIntoViewRequester.bringIntoView()
+    var fieldTop by remember { mutableStateOf(0f) }
+    var fieldHeight by remember { mutableStateOf(0f) }
+    val span = bottom.value - fieldTop + with(density) { 14.dp.toPx() }
+    LaunchedEffect(imePx, focused, errorText, span, fieldHeight, passwordVisible) {
+        if (imePx > 0 && focused) {
+            val available = rootHeight - imePx - with(density) { 66.dp.toPx() }
+            val reveal = if (span in fieldHeight..available) span else fieldHeight
+            bringIntoViewRequester.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, reveal))
         }
     }
     val hasError = !errorText.isNullOrBlank()
@@ -342,6 +362,10 @@ internal fun AuthV2Field(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned {
+                fieldTop = it.positionInRoot().y
+                fieldHeight = it.size.height.toFloat()
+            }
             .bringIntoViewRequester(bringIntoViewRequester),
     ) {
         Row(
@@ -356,7 +380,7 @@ internal fun AuthV2Field(
             Image(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(if (iconRes == R.drawable.p1_ic_nametag) 20.dp else 18.dp),
             )
             Spacer(Modifier.width(9.dp))
             Text(
@@ -448,7 +472,7 @@ internal fun AuthV2Field(
 
 /**
  * Segmented clickable agreement line (A02/A07).
- * Uses FlowRow so standard 393dp renders on one clean line while narrow/large-font wraps whole segments
+ * Measure the actual shaped text so two independent agreement links stay together where possible
  * — never orphan-wrapping a single character of《隐私政策》.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -468,7 +492,6 @@ internal fun AuthSegmentedAgreement(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .offset(x = (-10).dp)
                 .clip(CircleShape)
                 .clickable(
                     enabled = enabled,
@@ -503,51 +526,42 @@ internal fun AuthSegmentedAgreement(
                 }
             }
         }
-        FlowRow(
-            modifier = Modifier
-                .weight(1f)
-                .offset(x = (-14).dp),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "已阅读并同意",
-                color = P1Colors.InkSecondary,
-                fontSize = 12.8.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-            Text(
-                text = "《用户协议》",
-                color = P1Colors.ActionTeal,
-                fontSize = 12.8.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onOpenTerms)
-                    .padding(vertical = 4.dp)
-                    .testTag("register_terms_link"),
-            )
-            Text(
-                text = "和",
-                color = P1Colors.InkSecondary,
-                fontSize = 12.8.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-            Text(
-                text = "《隐私政策》",
-                color = P1Colors.ActionTeal,
-                fontSize = 12.8.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onOpenPrivacy)
-                    .padding(vertical = 4.dp)
-                    .testTag("register_privacy_link"),
-            )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val measure = androidx.compose.ui.text.rememberTextMeasurer()
+            val base = TextStyle(fontSize = 12.8.sp, lineHeight = 18.sp)
+            fun width(text: String, weight: FontWeight) = measure.measure(
+                androidx.compose.ui.text.AnnotatedString(text), base.copy(fontWeight = weight),
+                softWrap = false).size.width
+            val availableWidth = constraints.maxWidth
+            val pair = width("《用户协议》", FontWeight.Medium) + width("《隐私政策》", FontWeight.Medium) +
+                width("和", FontWeight.Normal)
+            val full = pair + width("已阅读并同意", FontWeight.Normal)
+            @Composable fun link(terms: Boolean) {
+                Text(if (terms) "《用户协议》" else "《隐私政策》", style = base,
+                    softWrap = false, color = P1Colors.ActionTeal, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = enabled, role = Role.Button, onClick = if (terms) onOpenTerms else onOpenPrivacy)
+                        .padding(vertical = 5.dp)
+                        .testTag(if (terms) "register_terms_link" else "register_privacy_link"))
+            }
+            @Composable fun prefix() {
+                Text("已阅读并同意", style = base, color = P1Colors.InkSecondary)
+            }
+            if (pair <= availableWidth) {
+                Column {
+                    if (full > availableWidth) prefix()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (full <= availableWidth) prefix()
+                        link(true)
+                        Text("和", style = base, color = P1Colors.InkSecondary)
+                        link(false)
+                    }
+                }
+            } else Column(Modifier.horizontalScroll(rememberScrollState())) {
+                prefix()
+                link(true)
+                link(false)
+            }
         }
     }
 }

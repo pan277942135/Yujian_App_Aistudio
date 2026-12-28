@@ -133,15 +133,23 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
             }
             val water=RealmPairs.playable.single { it.scene.id==s.scene }
             val layer=requireNotNull(master.pondFinish?.takeIf { it.complete }) { "NO_SAFE_DISPLAY" }
-            val raw=master.raw
-            require(raw.width==s.cut.width.toInt() && raw.height==s.cut.height.toInt())
+            require(master.raw.width==s.cut.width.toInt() && master.raw.height==s.cut.height.toInt())
+            val raw=master.workRaw
+            require(raw.width==layer.workImage.width && raw.height==layer.workImage.height)
+            require(raw.width.toLong()*raw.height<=FishWorkGrid.PIXELS)
             val m0=IntArray(raw.width*raw.height)
             raw.getPixels(m0,0,raw.width,0,0,raw.width,raw.height)
             val (head,side)=PondBody.heading(raw.width,raw.height,m0,layer.direction,layer.turn)
             val (image,pad)=master.pondTexture(layer)
             val data=IntArray(image.width*image.height)
             image.getPixels(data,0,image.width,0,0,image.width,image.height)
-            val body=PondBody.fit(image.width,image.height,data,pad,head,side)
+            val fitted=PondBody.fit(image.width,image.height,data,pad,head,side)
+            val sx=s.cut.width/raw.width
+            val sy=s.cut.height/raw.height
+            val body=if(sx==1f && sy==1f) fitted else PondBody(
+                Offset(fitted.center.x*sx,fitted.center.y*sy),
+                fitted.length*hypot(head.x*sx,head.y*sy),fitted.sign,fitted.rotation,
+                fitted.aspect,fitted.vertices,fitted.stations,fitted.indices)
             val pair=RealmPairs.scenes.singleOrNull { it.first.id==s.scene } ?: original
             val loader=FishRealmAssetLoader(context)
             suspend fun decode(scene:FishRealmScene):Bitmap {

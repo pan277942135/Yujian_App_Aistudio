@@ -7,7 +7,7 @@ import org.junit.Test
 class SavedPhotoFlightTest {
     @Test fun delayedFirstDrawDoesNotResetTheFlightClock() {
         assertEquals(.5f, SaveMotion.elapsedProgress(160), 0f)
-        assertEquals(1f, SaveMotion.position(SaveMotion.elapsedProgress(306)), 0f)
+        assertTrue(SaveMotion.position(SaveMotion.elapsedProgress(306)) < 1f)
         assertTrue(SaveMotion.elapsedProgress(319)<1f)
         assertEquals(1f, SaveMotion.elapsedProgress(320), 0f)
         assertEquals(1f, SaveMotion.elapsedProgress(539), 0f)
@@ -23,12 +23,17 @@ class SavedPhotoFlightTest {
         assertTrue(detail.accepts(detail,false))
     }
 
-    @Test fun departureAndDestinationHaveComplementaryOpacity() {
+    @Test fun departureAndDestinationUseIndependentWindows() {
         for (ms in 0..320) {
             val p = ms/320f
-            assertEquals(1f, SaveMotion.opacity(p)+SaveMotion.destinationOpacity(p), 1e-6f)
+            assertEquals(1f, SaveMotion.seam(p, 1f, 0f)+SaveMotion.seam(p, 0f, 1f), 1e-6f)
+            assertEquals(1f, SaveMotion.seam(p, 1f, 1f), 0f)
+            if (p <= .66f) assertEquals(1f, SaveMotion.seam(p, 1f, 0f), 0f)
+            if (p >= .32f) assertEquals(0f, SaveMotion.opacity(p), 0f)
+            if (p <= .16f) assertEquals(0f, SaveMotion.destinationOpacity(p), 0f)
+            if (p >= .81f) assertEquals(1f, SaveMotion.destinationOpacity(p), 0f)
         }
-        assertEquals(.5f, SaveMotion.opacity(1f - 95f/420f), 1e-5f)
+        assertEquals(.5f, SaveMotion.opacity(.16f), 1e-5f)
         assertEquals(0f, SaveMotion.destinationOpacity(0f), 0f)
         assertEquals(1f, SaveMotion.destinationOpacity(1f), 0f)
     }

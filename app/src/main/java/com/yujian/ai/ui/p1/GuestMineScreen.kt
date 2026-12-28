@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +61,15 @@ fun GuestMineScreen(
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val registration = LegalDocumentCatalog.registrationAvailable
+    val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
+    val entrance = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    val wave = remember { androidx.compose.animation.core.Animatable(0f) }
+    var active by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        active = true
+        onPauseOrDispose { active = false }
+    }
     AccountPrivacyPageScaffold(
         title = "我的设置",
         headerCenterY = 157.dp,
@@ -79,10 +90,30 @@ fun GuestMineScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(contentAlignment = Alignment.BottomCenter) {
-                        R3Reflection(
-                            factor = 0.94f,
-                            modifier = Modifier.offset(y = 14.dp),
-                        )
+                        LaunchedEffect(active, reduced) {
+                            if (active && !reduced) {
+                                if (entrance.value < 1f) entrance.animateTo(1f,
+                                    androidx.compose.animation.core.tween(370, delayMillis = if (entrance.value == 0f) 158 else 0))
+                                while (true) {
+                                    wave.animateTo(1f, androidx.compose.animation.core.tween(
+                                        ((1f - wave.value) * 4100).toInt().coerceAtLeast(1),
+                                        easing = androidx.compose.animation.core.LinearEasing))
+                                    wave.snapTo(0f)
+                                }
+                            }
+                        }
+                        R3Reflection(factor = .94f, modifier = Modifier.offset(y = 14.dp).graphicsLayer {
+                            val t = if (reduced) 1f else entrance.value
+                            alpha = t
+                            scaleX = .45f + t * .55f
+                            scaleY = .52f + t * .48f
+                        })
+                        if (!reduced) R3Reflection(factor = .94f, modifier = Modifier.offset(y = 14.dp).graphicsLayer {
+                            val t = wave.value
+                            scaleX = .74f + t * .55f
+                            scaleY = .74f + t * .85f
+                            alpha = entrance.value * t * (1f - t) * 1.3f
+                        })
                         R3Portrait(radius = 51.dp)
                     }
                     Spacer(Modifier.height(14.dp))
@@ -91,16 +122,6 @@ fun GuestMineScreen(
                         color = P1Colors.InkPrimary,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (localCatchCount > 0) {
-                            androidx.compose.ui.platform.LocalContext.current.rfTitle(70,localCatchCount) + " · " + rfBody(70)
-                        } else {
-                            "登录后可将鱼获同步到云端"
-                        },
-                        color = P1Colors.InkSecondary,
-                        fontSize = 13.5.sp,
                     )
                 }
             }
@@ -150,19 +171,13 @@ fun GuestMineScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = if (localCatchCount == 1) {
-                                        "将这条鱼获同步到账号"
-                                    } else {
-                                        "将本机 $localCatchCount 条鱼获同步到账号"
-                                    },
+                                    text = "$localCatchCount 条鱼获只存在这台手机上",
                                     color = P1Colors.InkPrimary,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "注册或登录后自动核对并同步，换手机也能查看",
+                                    text = "同步后，换手机登录同一账号就能看到。",
                                     color = P1Colors.InkSecondary,
                                     fontSize = 13.sp,
                                     lineHeight = 18.sp,
@@ -170,13 +185,16 @@ fun GuestMineScreen(
                             }
                         }
                         R3PrimaryButton(
-                            text = "注册并同步",
-                            onClick = onRegisterAndSync,
+                            text = if (registration) "注册并同步" else "登录已有账号",
+                            onClick = if (registration) onRegisterAndSync else onLoginAndSync,
+                            highlightArc = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("guest_mine_register"),
+                                .testTag(if (registration) "guest_mine_register" else "guest_mine_login"),
                         )
-                        Box(
+                        if (!registration) Text("暂未开放注册", color = P1Colors.InkSecondary,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+                        else Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -203,7 +221,7 @@ fun GuestMineScreen(
                         .r3SettingsGroup(corner = 25.dp),
                 ) {
                     GuestSettingsRow(
-                        title = "位置权限",
+                        title = "手机定位权限",
                         subtitle = locationPermissionLabel,
                         iconRes = R.drawable.p1_ic_water,
                         onClick = onOpenLocationInfo,

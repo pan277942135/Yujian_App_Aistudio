@@ -30,9 +30,32 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.*
 import kotlin.math.*
 
+/** The flip request and the background preparation have independent lifetimes.
+ * Cancelling the former leaves an already running same-record prefetch reusable. */
+internal class PondRequest(ready:Boolean) {
+    var terminal by mutableStateOf(ready)
+        private set
+    private var pending by mutableStateOf<(() -> Unit)?>(null)
+    val waiting get()=pending!=null
+    fun request(begin:()->Unit) {
+        if (waiting) cancel()
+        else if (terminal) begin()
+        else pending=begin
+    }
+    fun cancel() { pending=null }
+    fun complete() { terminal=true }
+    fun dispatch(enabled:Boolean) {
+        if (!terminal || !enabled) return
+        val begin=pending ?: return
+        pending=null
+        begin()
+    }
+}
+
 class PondSession internal constructor(internal val master:RealmMaster?, internal val reduced:Boolean) {
     internal var prepared:PondScene?=null
-    internal var requestedAt:Long?=null
+    internal val request=PondRequest(master==null || !PageMatte.enabled || reduced)
+    internal var leftFront=false
     internal var scene by mutableStateOf<PondScene?>(null)
     internal var time by mutableStateOf(PondTime(reduced))
     internal var presenting by mutableStateOf(false)
@@ -46,13 +69,23 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
     fun toggle(toBack:Boolean,stable:Boolean,change:(Boolean)->Unit) {
         if(closing) return
         if(toBack) {
-            if(!active) {
-                time=PondTime(reduced)
-                call=null
-                requestedAt=if(master!=null) android.os.SystemClock.uptimeMillis() else null
-                scene=prepared
+            request.request {
+                if(!active) {
+                    time=PondTime(reduced)
+                    call=null
+                    scene=prepared
+                    leftFront=false
+                    master?.let {
+                        V131.note(it.spec.owner.attempt,"pond" to when {
+                            reduced -> "REDUCED"
+                            active -> "DYNAMIC_REQUESTED"
+                            else -> "STATIC"
+                        })
+                        V131.mark(it.spec.owner.attempt,"pondT")
+                    }
+                }
+                change(true)
             }
-            change(true)
         } else if(active && stable && presenting && !reduced) {
             closing=true
             call=null
@@ -65,12 +98,13 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
         }
     }
     fun collapse():Boolean {
+        if(request.waiting) { request.cancel(); return true }
         if(!expanded && !immersive) return false
         expanded=false
         return true
     }
     fun stop() {
-        requestedAt=null
+        request.cancel()
         presenting=false
         expanded=false
         immersive=false
@@ -126,22 +160,27 @@ fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean):PondSession 
     val session=remember(master,identity,reduced) { PondSession(master,reduced) }
     val context=LocalContext.current.applicationContext
     LaunchedEffect(session) {
-        if(master==null || !PageMatte.enabled) return@LaunchedEffect
+        if(master==null || !PageMatte.enabled || reduced) return@LaunchedEffect
         try {
-            session.prepared=withContext(Dispatchers.Default) { PondScene.prepare(context,master) }
-            // Accept a late preparation only before the protected subject starts lifting.
-            session.requestedAt?.let {
-                if(!reduced && android.os.SystemClock.uptimeMillis()-it<110L) session.scene=session.prepared
+            session.prepared=withTimeoutOrNull(15_000L) {
+                withContext(Dispatchers.Default) { PondScene.prepare(context,master) }
             }
+            V131.note(master.spec.owner.attempt,"pondPreparation" to if(session.prepared==null) "TIMEOUT" else "READY")
         } catch(e:CancellationException) {
             throw e
         } catch(e:Throwable) {
-            Log.i("PondR2","Static fallback "+when(e.message) {
+            if(e !is Exception && e !is OutOfMemoryError) throw e
+            val reason=when(e.message) {
                 "DORSAL_CONFLICT","NO_SAFE_DISPLAY","DEGENERATE","BROKEN_CONTOUR" -> e.message
                 else -> e.javaClass.simpleName
-            })
+            }
+            V131.note(master.spec.owner.attempt,"pondPreparation" to reason)
+            Log.i("PondR2","Static fallback $reason")
         }
+        ensureActive()
+        session.request.complete()
     }
+    DisposableEffect(session) { onDispose { session.finish() } }
     return session
 }
 
@@ -149,8 +188,24 @@ fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean):PondSession 
 fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,hero:Rect?,root:Rect?,
               plan:PhotoDisplayPlan?,turn:()->Unit,viewer:()->Unit,resultFixed:Boolean=false,
               onResultBack:(()->Unit)?=null) {
+    if(session.request.waiting) {
+        val owner=LocalLifecycleOwner.current
+        if(enabled) {
+            Text("鱼境准备中 · 取消",color=Color.White,fontSize=14.sp,
+                modifier=Modifier.offset {
+                    IntOffset(16.dp.roundToPx(),((hero?.center?.y ?: 0f)-(root?.top ?: 0f)).roundToInt())
+                }.background(Color(0xcc063c4b),CircleShape)
+                    .clickable { session.request.cancel() }.padding(horizontal=16.dp,vertical=14.dp))
+        }
+        LaunchedEffect(owner,session,enabled,session.request.terminal) {
+            if(enabled && session.request.terminal) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                session.request.dispatch(true)
+            }
+        }
+    }
     val scene=session.scene ?: return
-    if(front) LaunchedEffect(session,front) { session.finish() }
+    if(!front) SideEffect { session.leftFront=true }
+    else if(session.leftFront) LaunchedEffect(session,front) { session.finish() }
     if(!stable || hero==null || root==null || hero.width<2 || hero.height<2 || root.height<2) {
         SideEffect { session.presenting=false; session.enabled=false }
         return

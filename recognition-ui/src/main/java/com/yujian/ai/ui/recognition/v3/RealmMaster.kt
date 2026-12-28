@@ -14,8 +14,7 @@ import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import java.io.*
 import kotlin.math.*
 
-// Measured from submission, including dispatcher queue time. Never await this
-// budget on the reveal thread. Cancellation and the scan deadline still win.
+// Legacy comparison builds only. V13.1 awaits the complete candidate before S.
 internal fun withinEnhancementBudget(elapsedNs: Long): Boolean =
     elapsedNs in 0L..1_200_000_000L
 
@@ -28,9 +27,34 @@ class RealmMaster private constructor(
     private val shade: Bitmap,
     private val shadowBox: Rect,
     private val back: FishRealmAssetResult.Ready?,
+    internal val workRaw: Bitmap,
 ) {
     private val options=V131Options.parse(spec.material)
+    private val workScale=max(spec.fish.width/workRaw.width,spec.fish.height/workRaw.height)
+    internal val turnDurationMs get() = motion?.turnDurationMs ?: 640
     private val window=LayerWindow()
+    private data class Prepared(
+        val layer:UnderwaterFinish, val material:RealmTrim?, val plan:Swim?, val reason:String,
+        val optics:ScaleLight?, val tip:Offset?,
+    )
+    @Volatile private var candidate:Prepared?=null
+
+    private fun stageCandidate(ready:Prepared,elapsed:Long):Boolean {
+        val key=spec.owner.attempt
+        val scratch=ready.plan?.let { FloatArray(2*(it.columns+1)*(it.rows+1)) }
+        val accepted=window.stage(elapsed,!locked && !consumed && V131.enabled(key)) {
+            trim=ready.material
+            swim=ready.plan
+            refusal=ready.reason
+            verifiedTip=ready.tip
+            scales=ready.optics
+            anchorVertices=scratch
+            finish=ready.layer
+            V131.note(key,"state" to "ADOPTED","adopted" to true,"route" to (swim?.route ?: "STATIC"))
+        }
+        if(accepted) candidate=ready
+        return accepted
+    }
     internal val water = RealmPairs.playable.singleOrNull {
         it.scene.id==spec.scene && it.scene.version==spec.revision && it.scene.sha256==spec.sceneSha
     }
@@ -47,21 +71,23 @@ class RealmMaster private constructor(
         else TailWater.project(vertices,path.columns,path.rows,uv)
     }
 
+    private var verifiedTip:Offset?=null
     internal fun anchor(plan: RealmPlan, s: Float): Offset? {
-        val uv=scales?.tip ?: return null
-        if (s>=TailWater.LOCK) lockedTip?.let { return it }
+        val uv=verifiedTip ?: return null
+        val lock=TailWater.lockAt(handoffMs)
+        if (s>=lock) lockedTip?.let { return it }
         val base=plan.map(spec.fish)
-        if (s<TailWater.LOCK) return surfacePoint(base,uv,s)
+        if (s<lock) return surfacePoint(base,uv,s)
         val path=motion
         val head=Offset(1-uv.x,1-uv.y)
-        val point=if (path==null) {
-            headAtLock=surfacePoint(base,head,s)
-            surfacePoint(base,uv,s)
+        val point=if (path==null || lock<=3860f) {
+            headAtLock=surfacePoint(base,head,lock)
+            surfacePoint(base,uv,lock)
         } else {
             // Even if the first visible frame skipped the lock, sample exactly that pose.
             val fixed=anchorVertices ?: return null
             val grid=bodyGrid ?: return null
-            grid.write(path.frame(base,TailWater.leadTime(s),0f),fixed)
+            grid.write(path.frame(base,lock,0f),fixed)
             if (!path.safeMesh(fixed,spec.width,ceiling)) return null
             headAtLock=TailWater.project(fixed,path.columns,path.rows,head)
             TailWater.project(fixed,path.columns,path.rows,uv)
@@ -71,15 +97,17 @@ class RealmMaster private constructor(
     }
     private var shadowGrid:Swim.Grid?=null
     private var motionRejected=false
+    private var reduced=false
+    private var lastSafePose:Swim.Frame?=null
     internal val approved get() = options==null || finish?.complete==true
     internal val motion get() = swim?.takeUnless { motionRejected }
     internal val pondFinish get() = finish
     internal fun pondTexture(layer: UnderwaterFinish): Pair<Bitmap, Int> {
-        val edge = trim ?: return layer.image to 0
+        val edge = trim ?: return layer.workImage to 0
         val image = Bitmap.createBitmap(edge.image.width, edge.image.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         canvas.drawBitmap(edge.image, 0f, 0f, pen(options?.let { it.style.opacity(5000f,it.strength) } ?: 1f))
-        canvas.drawBitmap(layer.image, edge.pad.toFloat(), edge.pad.toFloat(), pen())
+        canvas.drawBitmap(layer.workImage, edge.pad.toFloat(), edge.pad.toFloat(), pen())
         return image to edge.pad
     }
     internal val endpoint get() = finish?.image
@@ -118,7 +146,15 @@ class RealmMaster private constructor(
         lockedNs = android.os.SystemClock.elapsedRealtimeNanos()
         locked = true
         if (options!=null) {
-            window.start(android.os.SystemClock.uptimeMillis())
+            val valid=!consumed && options.token==V131.options(spec.owner.attempt)?.token && V131.enabled(spec.owner.attempt)
+            window.start(valid)
+            if(!valid) candidate=null
+            V131.note(spec.owner.attempt,"lock" to when {
+                !approved -> "PHOTO_ONLY"
+                motion==null -> "STATIC"
+                else -> "DYNAMIC"
+            },"turnDurationMs" to turnDurationMs,"logicalH" to handoffMs)
+            V131.mark(spec.owner.attempt,"commit")
             return
         }
         if (refusal == "PREPARING") refusal = "RESOURCE_NOT_READY_AT_LOCK"
@@ -139,20 +175,30 @@ class RealmMaster private constructor(
     }
 
     internal fun reprojectFrom(previous: RealmMaster) {
-        if (water==null || previous.water!=water || previous.spec.owner!=spec.owner ||
-            previous.spec.maskSha!=spec.maskSha || previous.spec.material!=spec.material ||
-            previous.raw!==raw || previous.handoffMs!=handoffMs) return
-        val layer=previous.finish?.takeIf { it.complete } ?: return
-        val checked=prepareSwim(layer,previous.trim?.pad ?: 0)
-        trim=previous.trim
-        swim=checked.first
-        refusal=checked.second
-        finish=layer
-        scales=previous.scales
-        anchorVertices=swim?.let { FloatArray(2*(it.columns+1)*(it.rows+1)) }
+        if (options==null || previous.spec.scene!=spec.scene || previous.spec.revision!=spec.revision ||
+            previous.spec.sceneSha!=spec.sceneSha || previous.spec.cardHash!=spec.cardHash ||
+            previous.spec.owner!=spec.owner || previous.spec.maskSha!=spec.maskSha ||
+            previous.spec.material!=spec.material || previous.raw!==raw || previous.handoffMs!=handoffMs) return
+        val ready=previous.candidate ?: return
+        val original=ready.layer.takeIf { it.complete } ?: return
+        val layer=UnderwaterFinish.from(original.image,spec).let {
+            UnderwaterFinish(original.image,it.shadow,null,true,original.review,original.direction,original.turn,it.workImage)
+        }
+        val changed=previous.workRaw.width!=workRaw.width || previous.workRaw.height!=workRaw.height
+        val material=if(changed) RealmTrim.create(layer.workImage,spec.material) else ready.material
+        reduced=previous.reduced
+        val checked=if(previous.locked && previous.motion==null) null to previous.refusal
+            else prepareSwim(layer,material?.pad ?: 0)
+        val axis=layer.direction?.axis
+        val optics=if(changed && axis!=null && water!=null && !reduced)
+            ScaleLight.prepare(workRaw,layer.workImage,axis,water){false} else ready.optics
+        val tip=if(changed && water!=null) optics?.tip else ready.tip
+        stageCandidate(Prepared(layer,material,checked.first,checked.second,optics,tip),0L)
     }
 
-    internal fun markEligibility(reason: String) {
+    internal fun markEligibility(reason: String, reduced: Boolean = false) {
+        this.reduced=reduced
+        if(reason!="PREPARING") V131.note(spec.owner.attempt,"firstReject" to reason)
         refusal = reason
         V131.note(spec.owner.attempt,"eligibility" to reason,"scene" to spec.scene)
         V131.layer(spec.owner.attempt,3,raw)
@@ -160,24 +206,31 @@ class RealmMaster private constructor(
 
     private fun prepareSwim(layer: UnderwaterFinish, pad: Int): Pair<Swim?,String> {
         if (!layer.complete) return null to "BODY_UNSAFE"
+        if (reduced) return null to "REDUCED_MOTION"
         val decision = layer.direction ?: return null to "NO_DIRECTION"
         val heading = decision.axis ?: return null to decision.reason
         V101Receipt.note(spec.owner.attempt,"鱼框" to spec.fish,"路线顶界" to ceiling,
-            "路线边距" to pad*spec.rawScale,"头向分量" to "${heading.x},${heading.y}")
+            "路线边距" to pad*workScale,"头向分量" to "${heading.x},${heading.y}")
         if(options!=null) {
             val turn=layer.turn ?: return null to "DORSAL_CONFLICT"
-            val margin=max(pad*spec.rawScale, max((shadowBox.width-spec.fish.width)/2+7*spec.unit,
+            val margin=max(pad*workScale, max((shadowBox.width-spec.fish.width)/2+7*spec.unit,
                 (shadowBox.height-spec.fish.height)/2+9*spec.unit))
-            return Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,margin,turn)
+            return Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,margin,turn) { factor,at,why ->
+                V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
+            }
         }
-        return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,pad*spec.rawScale)
+        return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,pad*workScale)
     }
 
     internal fun reportDraw() {
         val layer = finish
         if (options!=null) {
             V131.note(spec.owner.attempt,"meshFrames" to samples,"reason" to refusal,
-                "motion" to if (samples>0 && !motionRejected) "DRAWN" else "STATIC")
+                "motion" to if (samples>0 && !motionRejected) "DRAWN" else "STATIC",
+                "firstMeshMs" to firstMesh.takeIf { it.isFinite() },"lastMeshMs" to lastMesh.takeIf { it.isFinite() },
+                "maxGapMs" to maxDrawGap,"displacement" to displacement,
+                "tailRange" to (tailHi-tailLo).takeIf { samples>1 },
+                "follow" to follow.summary(),"gather" to gather.summary(),"leadFrames" to lead.summary())
             V131.replay(this)
         }
         V101Receipt.note(spec.owner.attempt,"采用px" to (layer?.review?.texture ?: 0),
@@ -192,18 +245,28 @@ class RealmMaster private constructor(
             V101Receipt.note(spec.owner.attempt,"修补" to if (painted) "DRAWN" else "ADOPTED")
     }
 
+    private val follow=TailFrameStats()
+    private val gather=TailFrameStats()
+    private val lead=TailFrameStats()
+    internal fun recordStars(s:Float,tracked:Boolean,gathered:Boolean) {
+        if(tracked && s>3860f) follow.record(s)
+        if(gathered && s>4170f) gather.record(s)
+    }
+    internal fun recordLead(s:Float) = lead.record(s)
+
     private fun mesh(c: Canvas, bitmap: Bitmap, path: Swim, base: Rect, time: Float, register: Float, pad: Float, alpha:Float=1f,
                      stars: ScanWave?=null, plan: RealmPlan?=null) {
         val grid = if (pad == 0f) bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
-            else trimGrid ?: path.Grid(pad/raw.width,pad/raw.height).also { trimGrid=it }
-        grid.write(path.frame(base,time,register),vertices)
+            else trimGrid ?: path.Grid(pad/workRaw.width,pad/workRaw.height).also { trimGrid=it }
+        val pose=if(options!=null && register==0f) lastSafePose else null
+        grid.write(pose ?: path.frame(base,time,register),vertices)
         // Draw behind the real body, with the very same unpadded vertices.
         if (plan!=null) stars?.glints(c,plan,time)
         c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen(alpha))
     }
 
     internal fun revealSubject(c: Canvas, plan: RealmPlan, time: Float, register: Float, stars: ScanWave?=null) {
-        if (options!=null) window.close()
+        if (options!=null && time>=2150f) window.close()
         if (time>=2150f) consumed=true
         val path = motion
         if (path == null || time <= 3860f || register >= 220f) {
@@ -222,7 +285,7 @@ class RealmMaster private constructor(
         painted = finish != null
         if (painted && options!=null && samples==0) V131.note(spec.owner.attempt,"state" to "DRAWN")
         if (register <= 0 && time != lastMesh) {
-            val pose = path.frame(base,time,register)
+            val pose = lastSafePose ?: path.frame(base,time,register)
             if (samples++ == 0) firstMesh = time
             if (lastMesh.isFinite()) {
                 maxDrawGap = max(maxDrawGap,time-lastMesh)
@@ -238,7 +301,7 @@ class RealmMaster private constructor(
     }
 
     internal fun revealShadow(c:Canvas,plan:RealmPlan,time:Float,register:Float) {
-        if (options!=null) window.close()
+        if (options!=null && time>=2150f) window.close()
         val path=motion
         if (path == null || time<=3860f || register>=220f) {
             shadow(c,plan,1f-R13.ease(85f,330f,register))
@@ -248,18 +311,36 @@ class RealmMaster private constructor(
         if(options!=null) {
             val grid=shadowGrid ?: path.Grid((shadowBox.width/spec.fish.width-1)/2,
                 (shadowBox.height/spec.fish.height-1)/2).also { shadowGrid=it }
-            grid.write(pose,vertices)
-            val dx=(shadowBox.center.x-spec.fish.center.x)*pose.scale
-            val dy=(shadowBox.center.y-spec.fish.center.y)*pose.scale
-            for(i in 0 until (path.rows+1)*(path.columns+1)*2 step 2) {
-                vertices[i]+=dx*pose.c-dy*pose.s
-                vertices[i+1]+=dx*pose.s+dy*pose.c
+            fun shadowVertices(frame:Swim.Frame) {
+                grid.write(frame,vertices)
+                val dx=(shadowBox.center.x-spec.fish.center.x)*frame.scale
+                val dy=(shadowBox.center.y-spec.fish.center.y)*frame.scale
+                for(i in 0 until (path.rows+1)*(path.columns+1)*2 step 2) {
+                    vertices[i]+=dx*frame.c-dy*frame.s
+                    vertices[i+1]+=dx*frame.s+dy*frame.c
+                }
             }
-            if(register==0f && !path.safeMesh(vertices,spec.width,ceiling)) {
-                motionRejected=true
-                refusal="FRAME_BOUNDS"
-                return
-            }
+            if(register==0f) {
+                // Validate all three real meshes before issuing the first canvas command.
+                val body=bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
+                body.write(pose,vertices)
+                var valid=path.safeMesh(vertices,spec.width,ceiling)
+                trim?.let {
+                    val pad=it.pad.toFloat()
+                    val edge=trimGrid ?: path.Grid(pad/workRaw.width,pad/workRaw.height).also { trimGrid=it }
+                    edge.write(pose,vertices)
+                    valid=valid && path.safeMesh(vertices,spec.width,ceiling)
+                }
+                shadowVertices(pose)
+                if(valid && path.safeMesh(vertices,spec.width,ceiling)) lastSafePose=pose
+                else {
+                    refusal="FRAME_BOUNDS"
+                    V131.note(spec.owner.attempt,"firstReject" to refusal,"frameBoundsMs" to time)
+                    val prior=lastSafePose
+                    if(prior==null) { motionRejected=true; return }
+                    shadowVertices(prior)
+                }
+            } else shadowVertices(pose)
             val paint=pen()
             paint.color=0x14063c4b
             c.drawBitmapMesh(finish?.shadow ?: shade,path.columns,path.rows,vertices,0,null,0,paint)
@@ -274,11 +355,13 @@ class RealmMaster private constructor(
 
     internal fun subjectMask(t: Float) = if (t >= 247f) finish?.image ?: wet else raw
 
-    internal suspend fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean) {
+    internal suspend fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean):String {
         fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
-        fun expired() = cancelled() || !withinEnhancementBudget(elapsed())
+        fun expired() = cancelled() || (options==null && !withinEnhancementBudget(elapsed()))
         var outcome = "BODY_PREPARATION_REJECTED"
-        try {
+        fun prepareCandidate() {
+            V131.note(spec.owner.attempt,"queueUs" to elapsed()/1000)
+            V131.mark(spec.owner.attempt,"bodyStart")
             V101Receipt.note(spec.owner.attempt,"队列us" to elapsed()/1000)
             if (expired()) return
             val result = UnderwaterFinish.build(raw,wet,photo,background,spec,::expired) { outcome = it }
@@ -291,36 +374,31 @@ class RealmMaster private constructor(
                 val key=spec.owner.attempt
                 if (!result.complete || back==null || expired()) return
                 val axis=result.direction?.axis
-                val tail=if(axis==null) 0f else -(if(raw.width>raw.height) axis.x else axis.y)
-                val material=RealmTrim.create(result.image,spec.material,tail)
+                val tail=if(axis==null) 0f else -(if(workRaw.width>workRaw.height) axis.x else axis.y)
+                val material=RealmTrim.create(result.workImage,spec.material,tail)
                 val checked=prepareSwim(result,material?.pad ?: 0)
                 outcome=checked.second
-                V131.note(key,"state" to "COMPUTED","plan" to outcome)
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                    val now=android.os.SystemClock.uptimeMillis()
-                    val ok=window.commit(now,elapsed(),!cancelled() && V131.enabled(key) && !consumed) {
-                        trim=material
-                        swim=checked.first
-                        refusal=outcome
-                        finish=result
-                        V131.note(key,"state" to "ADOPTED","route" to (swim?.route ?: "STATIC"))
-                    }
-                    if (!ok) outcome="WINDOW_CLOSED"
-                }
-                // Optional optics cannot consume the adoption budget of the V13.1 body.
-                if (water!=null && axis!=null && finish===result && !expired()) {
-                    val layer=ScaleLight.prepare(raw,result.image,axis,water,::expired) ?: return
-                    val scratch=checked.first?.let { FloatArray(2*(it.columns+1)*(it.rows+1)) }
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                        val now=android.os.SystemClock.elapsedRealtimeNanos()
-                        if (!expired() && !consumed && V131.enabled(key) &&
-                            (!locked || now-lockedNs in 0L..1_600_000_000L)) {
-                            scales=layer
-                            anchorVertices=scratch
-                            V131.note(key,"tail" to if (layer.tip==null) "UNAVAILABLE" else "PREPARED")
-                        }
-                    }
-                }
+                val optics=if(!reduced && water!=null && axis!=null && !expired()) try {
+                    ScaleLight.prepare(workRaw,result.workImage,axis,water,::expired)
+                } catch(_:OutOfMemoryError) {
+                    V131.note(key,"opticsFailure" to "RESOURCE_MEMORY")
+                    null
+                } catch(e:kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch(_:Exception) {
+                    V131.note(key,"opticsFailure" to "RESOURCE_ERROR")
+                    null
+                } else null
+                if(expired()) { outcome="PREP_CANCELLED"; return }
+                val tip=if(!reduced && axis!=null && water==null) {
+                    val grid=requireNotNull(FishWorkGrid.forSpec(spec))
+                    TailWater.tail(grid.sample(raw),grid.sample(result.image),workRaw.width,workRaw.height,axis)
+                } else optics?.tip
+                V131.note(key,"computed" to true,"state" to "COMPUTED","plan" to outcome,
+                    "tail" to if (tip==null) "UNAVAILABLE" else "PREPARED",
+                    "scales" to if(optics==null) "UNAVAILABLE" else "PREPARED")
+                val ok=stageCandidate(Prepared(result,material,checked.first,outcome,optics,tip),elapsed())
+                if(!ok) outcome="WINDOW_CLOSED"
                 return
             }
             synchronized(this) {
@@ -353,7 +431,11 @@ class RealmMaster private constructor(
                     }
                 }
             }
+        }
+        try {
+            prepareCandidate()
         } catch (cancel:kotlinx.coroutines.CancellationException) {
+            outcome=if(cancel is kotlinx.coroutines.TimeoutCancellationException) "TIMEOUT" else "PREP_CANCELLED"
             throw cancel
         } catch (error: Exception) {
             outcome = "RESOURCE_ERROR"
@@ -364,17 +446,22 @@ class RealmMaster private constructor(
         } finally {
             val ns = elapsed()
             val reason = when {
-                !withinEnhancementBudget(ns) -> "PREP_BUDGET"
+                outcome!="BODY_PREPARATION_REJECTED" -> outcome
                 cancelled() -> "PREP_CANCELLED"
+                options==null && !withinEnhancementBudget(ns) -> "PREP_BUDGET"
                 else -> outcome
             }
             synchronized(this) {
                 if (!locked && refusal=="PREPARING") refusal = reason
             }
+            outcome=reason
+            if (reason!="NONE") V131.note(spec.owner.attempt,"firstReject" to reason)
+            V131.mark(spec.owner.attempt,"bodyEnd")
             V131.note(spec.owner.attempt,"enhanceUs" to ns/1000,"outcome" to reason)
             V101Receipt.note(spec.owner.attempt,"T9us" to ns/1000,"就绪" to reason)
-            Log.i("FishV9","ready=${finish!=null} ns=$ns late=${expired()} attempt=${spec.owner.attempt} reason=$reason lock=$refusal")
+            if (BuildConfig.DEBUG) Log.i("FishV9","prepNs=$ns reason=$reason")
         }
+        return outcome
     }
 
     internal fun glint(c: Canvas,p: RealmPlan,time: Float) {
@@ -466,8 +553,7 @@ class RealmMaster private constructor(
         val dst=p.map(spec.fish).android()
         if (weight > 0f) trim?.let { edge ->
             val border = RectF(dst)
-            val pad = edge.pad * dst.width() / raw.width
-            border.inset(-pad, -pad)
+            border.inset(-edge.pad * dst.width() / workRaw.width, -edge.pad * dst.height() / workRaw.height)
             c.drawBitmap(edge.image, null, border, pen(weight*(options?.let { it.style.opacity(time,it.strength) } ?: 1f)))
         }
         // Once Paint quantizes either contribution to full opacity, avoid re-sampling
@@ -631,9 +717,11 @@ class RealmMaster private constructor(
     fun attachDisplay(context:Context, entry:RealmArchive.Entry) {
         val result=finish ?: return
         if (options==null || !result.complete || entry.spec!=spec) return
+        val db=archive(context)
+        if(db.layer(entry,RealmArchive.DISPLAY_VERSION)!=null) return
         val data=ByteArrayOutputStream()
         check(result.image.compress(Bitmap.CompressFormat.PNG,100,data))
-        archive(context).attachBound(entry,data.toByteArray())
+        db.attachBound(entry,data.toByteArray())
     }
 
     fun stage(context:Context,account:String,client:String,source:ScanOwner,normalized:File) {
@@ -643,8 +731,18 @@ class RealmMaster private constructor(
         val version=if (account.startsWith("guest:")) db.mediaVersion(account,normalized.absolutePath)
             .substringAfterLast("#") else ""
         val saved = if (trim == null && options==null) spec.copy(material="A") else spec
+        if (options!=null) {
+            val layer=requireNotNull(finish?.takeIf { it.complete })
+            val rawPng=png.toByteArray()
+            val display=if(layer.image===raw) rawPng else {
+                png.reset()
+                check(layer.image.compress(Bitmap.CompressFormat.PNG,100,png))
+                png.toByteArray()
+            }
+            db.prepare(account,client,source,saved,rawPng,version,display)
+            return
+        }
         db.prepare(account,client,source,saved,png.toByteArray(),version)
-        if (options!=null) return
         finish?.let { layer ->
             runCatching {
                 val data=ByteArrayOutputStream()
@@ -686,7 +784,7 @@ class RealmMaster private constructor(
                 val image=BitmapFactory.decodeByteArray(payload,0,payload.size) ?: return null
                 if (image.width!=raw.width || image.height!=raw.height) return null
                 master.finish=UnderwaterFinish.from(image,s)
-                master.trim=RealmTrim.create(image,s.material)
+                master.trim=RealmTrim.create(requireNotNull(master.finish).workImage,s.material)
             } else if (BuildConfig.R22) runCatching {
                 // A saved display is immutable. Previous renderers have the same
                 // attachment format, binding and dimensions. Never recompute an old catch.
@@ -724,6 +822,13 @@ class RealmMaster private constructor(
         }
 
         private fun prepare(seed:RealmSpec,source:Bitmap,raw:Bitmap,restore:Boolean,back:FishRealmAssetResult.Ready?):RealmMaster {
+            val modern=V131Options.parse(seed.material)!=null
+            val grid=if(modern) requireNotNull(FishWorkGrid.forSpec(seed)) { "GRID_PRECISION" } else null
+            if(grid!=null) {
+                val runtime=Runtime.getRuntime()
+                val available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory()
+                require(grid.peakBytes + 24_000_000L <= available) { "GRID_MEMORY" }
+            }
             val w=seed.width
             val h=seed.height
             val scale=minOf(1f,seed.crop.width/w,sqrt(3000000f/(w*h)))
@@ -747,10 +852,13 @@ class RealmMaster private constructor(
             paint.shader=LinearGradient(0f,0f,0f,935f,0x00052d39,0x07052d39,Shader.TileMode.CLAMP)
             canvas.drawRect(0f,0f,420f,935f,paint)
             canvas.restore()
-            val rw=raw.width
-            val rh=raw.height
+            val work=grid?.sampleBitmap(raw) ?: raw
+            val rw=work.width
+            val rh=work.height
             val read=IntArray(rw*rh)
-            raw.getPixels(read,0,rw,0,0,rw,rh)
+            work.getPixels(read,0,rw,0,0,rw,rh)
+            val sx=seed.rawScale*(grid?.xPitch ?: 1f)
+            val sy=seed.rawScale*(grid?.yPitch ?: 1f)
             val output=IntArray(read.size)
             val plate=IntArray(bw*bh)
             bg.getPixels(plate,0,bw,0,0,bw,bh)
@@ -761,11 +869,26 @@ class RealmMaster private constructor(
                 val u=i%rw
                 val v=i/rw
                 l=min(l,u);r=max(r,u+1);top=min(top,v);b=max(b,v+1)
-                val x=(fish.left+(u+.5f)*seed.rawScale)*420/w
-                val y=(fish.top+(v+.5f)*seed.rawScale)*935/h
+                val x=(fish.left+(u+.5f)*sx)*420/w
+                val y=(fish.top+(v+.5f)*sy)*935/h
                 val ex=((x+12*side)*bw/420).toInt().coerceIn(0,bw-1)
                 val ey=((y-8)*bh/935).toInt().coerceIn(0,bh-1)
                 output[i]=RealmColor.wet(read,rw,i,x,y,plate[ey*bw+ex])
+            }
+            // Bounds in the archive remain the exact upright source bounds, including
+            // thin fins which may fall between the working grid's pixel centers.
+            if(grid?.scaled==true) {
+                val row=IntArray(raw.width)
+                l=raw.width; top=raw.height; r=0; b=0
+                for(y in 0 until raw.height) {
+                    raw.getPixels(row,0,raw.width,0,y,raw.width,1)
+                    val first=row.indexOfFirst { it ushr 24 != 0 }
+                    if (first<0) continue
+                    l=min(l,first)
+                    r=max(r,row.indexOfLast { it ushr 24 != 0 }+1)
+                    top=min(top,y)
+                    b=y+1
+                }
             }
             check(r>l && b>top)
             val bounds=Rect(fish.topLeft+Offset(l.toFloat(),top.toFloat())*seed.rawScale,
@@ -774,13 +897,13 @@ class RealmMaster private constructor(
             if(restore) require(spec==seed)
             val wet=Bitmap.createBitmap(output,rw,rh,Bitmap.Config.ARGB_8888)
             val offsets=IntArray(2)
-            val blur=Paint().apply { maskFilter=BlurMaskFilter(11*spec.unit/spec.rawScale,BlurMaskFilter.Blur.NORMAL) }
-            val shadow=raw.extractAlpha(blur,offsets)
-            val at=fish.topLeft+Offset(offsets[0].toFloat(),offsets[1].toFloat())*spec.rawScale+
+            val blur=Paint().apply { maskFilter=BlurMaskFilter(11*spec.unit/spec.rawScale/(grid?.pitch ?: 1f),BlurMaskFilter.Blur.NORMAL) }
+            val shadow=work.extractAlpha(blur,offsets)
+            val at=fish.topLeft+Offset(offsets[0]*sx,offsets[1]*sy)+
                 Offset(-7f*side,9f)*spec.unit
-            val shade=Rect(at,at+Offset(shadow.width.toFloat(),shadow.height.toFloat())*spec.rawScale)
+            val shade=Rect(at,at+Offset(shadow.width*sx,shadow.height*sy))
             Log.i("YujianR14","master="+spec.scene+" side="+side+" restore="+restore)
-            return RealmMaster(spec,raw,bg,wet,shadow,shade,back)
+            return RealmMaster(spec,raw,bg,wet,shadow,shade,back,work)
         }
     }
 }

@@ -6,43 +6,25 @@ import com.yujian.ai.ui.feedback.*
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.Scale
-import androidx.compose.material.icons.rounded.SetMeal
-import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,34 +40,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.catches.CatchRecordEditDraft
 import com.yujian.ai.catches.RemoteCatch
 import com.yujian.ai.knowledge.FishGuideItem
-import com.yujian.ai.privacy.LocationInputValidator
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
@@ -112,34 +82,36 @@ internal object DeltaEdit {
         if (words.isBlank() || old.trimEnd().endsWith(words)) old else story(old, old + words)
 }
 
-// Frozen editing sheet palette (FishRecordDetail Editing V1 / RN parity).
-private val EditSheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-private val EditSheetBackground = Color(0xFFE2F7F7)
-private val FieldCardBorder = Color(0xFFD6E3F0)
-private val FieldCardBackground = Color(0xA6FFFFFF) // rgba(255,255,255,0.65)
-private val FieldInputBorder = Color(0x290B2D4B) // rgba(11,45,75,0.16)
-private val FieldInputInvalidBorder = Color(0x8CC25B4E) // rgba(194,91,78,0.55)
 private val FieldErrorColor = Color(0xFFC25B4E)
 private val VoiceActionColor = Color(0xFF09555B)
-private val SaveGradientStart = Color(0xFF16777A)
-private val SaveGradientEnd = Color(0xFF09555B)
-private val SaveDisabledBackground = Color(0x59748897) // rgba(116,136,151,0.35)
-private val CancelBorder = Color(0x240B2D4B) // rgba(11,45,75,0.14)
-private val StoryBoxBorder = Color(0x80748897) // rgba(116,136,151,0.5)
 
-enum class CatchEditTarget { ALL, LENGTH, WEIGHT, LOCATION, TIME }
+enum class CatchEditTarget { ALL, SPECIES, LENGTH, WEIGHT, LOCATION, TIME, STORY }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** One editing session lives above the lazy list, including while the photo or note is off screen. */
+class RecordEditor internal constructor(
+    val preview: RemoteCatch,
+    val close: () -> Unit,
+    val save: () -> Unit,
+    val enabled: Boolean,
+    val choose: (CatchEditTarget) -> Unit,
+    val padOpen: Boolean,
+    val hideInput: () -> Unit,
+    val pad: @Composable () -> Unit,
+    val note: @Composable () -> Unit,
+    val length: String,
+    val weight: String,
+    val error: String?,
+)
+
 @Composable
-fun FishRecordEditSheet(
+fun rememberRecordEditor(
     record: RemoteCatch,
     speciesCatalog: List<FishGuideItem>,
     onDismiss: () -> Unit,
     onSave: (CatchRecordEditDraft) -> Boolean,
     resolveCoverUrl: (String?) -> String? = { it },
     initialTarget: CatchEditTarget = CatchEditTarget.ALL,
-    dismissRequests: Int = 0,
-) {
+): RecordEditor {
     var speciesId by remember(record.id) { mutableStateOf(record.speciesId.ifBlank { ManualSpeciesId }) }
     var speciesName by remember(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
     var length by remember(record.id) { mutableStateOf(record.lengthCm?.toString().orEmpty()) }
@@ -170,8 +142,7 @@ fun FishRecordEditSheet(
         listening = false
     }
     fun selectPad(target: CatchEditTarget) {
-        focus.clearFocus()
-        keyboard?.hide()
+        if (pad == null) { focus.clearFocus(); keyboard?.hide() }
         pad = target
     }
     val speciesOptions = remember(record.id, record.speciesId, record.speciesName, speciesCatalog) {
@@ -182,7 +153,7 @@ fun FishRecordEditSheet(
             addAll(speciesCatalog)
         }.distinctBy { it.id }
     }
-    // species_selector_v1 EDIT_CONFIRMED: full-screen picker over the sheet, manual entry kept reachable.
+    // Keep manual selection reachable even if the species catalog is offline.
     val selectorSpecies = remember(speciesOptions) { speciesOptions + FishGuideItem(id = ManualSpeciesId, nameCn = ManualSpeciesName) }
     val initial = remember(record.id) {
         listOf(
@@ -203,12 +174,9 @@ fun FishRecordEditSheet(
     val speciesInvalid = speciesName.isBlank() ||
         (speciesId != ManualSpeciesId && speciesOptions.none { it.id == speciesId })
     val saveEnabled = !saving && !placeOverflow && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
-    val timePresentation = FishRecordEditTime.presentation(capturedAt)
-    val requestDismiss = {
+    val requestDismiss: () -> Unit = {
         if (pad != null) pad = null else if (dirty) discardConfirm = true else onDismiss()
     }
-
-
 
     val openTimePicker: () -> Unit = {
         pad = null
@@ -243,183 +211,20 @@ fun FishRecordEditSheet(
     BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog && !saving) {
         requestDismiss()
     }
-    LaunchedEffect(dismissRequests) {
-        if (dismissRequests > 0 && !saving) requestDismiss()
-    }
-    LaunchedEffect(record.id, initialTarget) {
-        androidx.compose.runtime.withFrameNanos { }
-        when (initialTarget) {
-            CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> selectPad(initialTarget)
+    val requester = remember { FocusRequester() }
+    var focusStory by remember { mutableStateOf(initialTarget == CatchEditTarget.STORY) }
+    val choose: (CatchEditTarget) -> Unit = { target ->
+        if (target != CatchEditTarget.LENGTH && target != CatchEditTarget.WEIGHT) pad = null
+        when (target) {
+            CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> selectPad(target)
             CatchEditTarget.TIME -> openTimePicker()
-            CatchEditTarget.LOCATION -> locationDialog = true
+            CatchEditTarget.LOCATION -> { keyboard?.hide(); locationDialog = true }
+            CatchEditTarget.SPECIES -> { keyboard?.hide(); speciesSelectorVisible = true }
+            CatchEditTarget.STORY -> Unit
             CatchEditTarget.ALL -> Unit
         }
     }
-    Column(Modifier.fillMaxWidth().testTag("detail_inline_editor")) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.fillMaxWidth()) {
-                    EditActionRow(
-                        icon = Icons.Rounded.SetMeal,
-                        label = "鱼种",
-                        value = speciesName.ifBlank { "选择鱼种" },
-                        onClick = { pad = null; keyboard?.hide(); speciesSelectorVisible = true },
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MeasurementEditor(
-                        label = "长度",
-                        value = length,
-                        unit = "cm",
-                        icon = Icons.Rounded.Straighten,
-                        invalid = lengthInvalid,
-                        onTap = { selectPad(CatchEditTarget.LENGTH) },
-                        modifier = Modifier.weight(1f),
-                        onValueChange = {},
-                    )
-                    MeasurementEditor(
-                        label = "重量",
-                        value = weight,
-                        unit = "kg",
-                        icon = Icons.Rounded.Scale,
-                        invalid = weightInvalid,
-                        onTap = { selectPad(CatchEditTarget.WEIGHT) },
-                        modifier = Modifier.weight(1f),
-                        onValueChange = {},
-                    )
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                visible = pad != null,
-                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(291)),
-                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(291)),
-            ) {
-                val bring = remember { BringIntoViewRequester() }
-                LaunchedEffect(pad) {
-                    kotlinx.coroutines.delay(291)
-                    bring.bringIntoView()
-                }
-                Column(Modifier.bringIntoViewRequester(bring)) {
-                    TextButton(onClick = { pad = null }) {
-                        Text(if (pad == CatchEditTarget.LENGTH) "长度 · 完成" else "重量 · 完成")
-                    }
-                    listOf("123", "456", "789", ".0⌫").forEach { row ->
-                        Row {
-                            row.forEach { digit ->
-                                TextButton(modifier = Modifier.weight(1f), onClick = {
-                                    when (pad) {
-                                        CatchEditTarget.LENGTH -> length = DeltaEdit.digit(length, digit.toString())
-                                        CatchEditTarget.WEIGHT -> weight = DeltaEdit.digit(weight, digit.toString())
-                                        else -> Unit
-                                    }
-                                }) { Text(digit.toString()) }
-                            }
-                        }
-                    }
-                }
-            }
-            if (lengthInvalid || weightInvalid) {
-                    Text(
-                        if (lengthOverflow || weightOverflow) rfTitle(47) else rfTitle(42) + " · " + rfBody(42),
-                        // Negative padding is illegal in Compose; offset achieves the same visual lift.
-                        modifier = Modifier.padding(start = 2.dp).offset(y = (-4).dp),
-                        style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                        color = FieldErrorColor,
-                    )
-                }
-
-                EditActionRow(
-                    icon = Icons.Rounded.CalendarMonth,
-                    label = "时间",
-                    value = timePresentation?.dateTime ?: "请选择日期和时间",
-                    supporting = timePresentation?.timeZoneLabel ?: if (dateError) rfTitle(43) + " · " + rfAction(43) else null,
-                    onClick = openTimePicker,
-                    error = dateError,
-                )
-                EditActionRow(
-                    icon = Icons.Rounded.Place,
-                    label = "地点",
-                    value = location.ifBlank { "添加地点" },
-                    onClick = {
-                pad = null
-                        locationDialog = true
-                    },
-                )
-
-                StoryEditor(
-                    value = story,
-                    voiceHint = voiceHint,
-                    onShowVoiceHint = {
-                    pad = null
-                    if (!listening) {
-                        listening = true
-                        voiceHint = false
-                        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
-                            .onFailure { listening = false; voiceHint = true }
-                    }
-                },
-                    onValueChange = { pad = null; story = DeltaEdit.story(story, it) },
-                )
-            }
-
-            if (placeOverflow) RfBar(rfTitle(45),rfAction(45),{ locationDialog=true })
-        if (story.codePointCount(0,story.length) >= 300) RfBar(rfTitle(46),modifier=Modifier.padding(horizontal=20.dp))
-        if (!discardConfirm) saveError?.let { message ->
-                Text(
-                    text = message,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                    style = YuJianTypography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = Color(0xFF9E4035),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                EditSheetActionButton(
-                    label = "取消",
-                    primary = false,
-                    modifier = Modifier.weight(1f).testTag("fish_record_cancel_button"),
-                    onClick = requestDismiss,
-                )
-                EditSheetActionButton(
-                    label = if (saveError != null) rfAction(41) else "保存修改",
-                    primary = true,
-                    enabled = saveEnabled,
-                    saving = saving,
-                    modifier = Modifier.weight(1f).testTag("fish_record_save_button"),
-                    onClick = {
-                        if (!saving && saveEnabled) {
-                            saving = true
-                            saveError = null
-                            val id = when {
-                                speciesId == record.speciesId && speciesName == record.speciesName -> record.speciesId
-                                else -> speciesOptions.firstOrNull { it.id == speciesId }?.id ?: ManualSpeciesId
-                            }
-                            val draft = CatchRecordEditDraft(
-                                speciesId = id,
-                                speciesName = speciesName.trim(),
-                                capturedAt = capturedAt,
-                                lengthCm = length.toFloatOrNull(),
-                                weightKg = weight.toFloatOrNull(),
-                                location = location,
-                                story = story,
-                            )
-                            val saved = runCatching { onSave(draft) }.getOrDefault(false)
-                            saving = false
-                            if (saved) {
-                                onDismiss()
-                            } else saveError = context.rfTitle(41)
-                        }
-                    },
-                )
-            }
-    }
-
+    LaunchedEffect(record.id, initialTarget) { choose(initialTarget) }
     if (speciesSelectorVisible) {
         Dialog(
             onDismissRequest = { speciesSelectorVisible = false },
@@ -458,149 +263,108 @@ fun FishRecordEditSheet(
             onDismiss()
         }
     }
-}
-
-@Composable
-private fun EditActionRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-    supporting: String? = null,
-    error: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(FieldCardBackground)
-            .border(1.dp, FieldCardBorder, RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = YuJianColors.MorningGold, modifier = Modifier.size(17.dp))
-        Text(
-            label,
-            style = YuJianTypography.body.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 1.sp),
-            color = YuJianColors.MistBlueGray,
-        )
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                value,
-                style = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-                color = if (error) FieldErrorColor else YuJianColors.DeepLakeBlue,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-            )
-            supporting?.let {
-                Text(
-                    it,
-                    style = YuJianTypography.caption.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                    color = if (error) FieldErrorColor else YuJianColors.MistBlueGray,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
+    val preview = record.copy(
+        speciesId = speciesId, speciesName = speciesName, capturedAt = capturedAt, location = location,
+        lengthCm = length.toFloatOrNull(), weightKg = weight.toFloatOrNull(), story = story,
+    )
+    return RecordEditor(
+        preview = preview,
+        close = requestDismiss,
+        save = {
+            if (!saving && saveEnabled && places.currentOwnerKey() == placeOwner) {
+                saving = true
+                saveError = null
+                val id = if (speciesId == record.speciesId && speciesName == record.speciesName) record.speciesId
+                    else speciesOptions.firstOrNull { it.id == speciesId }?.id ?: ManualSpeciesId
+                val draft = CatchRecordEditDraft(
+                    id, speciesName.trim(), capturedAt, length.toFloatOrNull(), weight.toFloatOrNull(), location, story,
                 )
+                if (runCatching { onSave(draft) }.getOrDefault(false)) {
+                    keyboard?.hide()
+                    onDismiss()
+                } else {
+                    saving = false
+                    saveError = context.rfTitle(41)
+                }
             }
-        }
-        Icon(
-            Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = YuJianColors.MistBlueGray,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MeasurementEditor(
-    label: String,
-    value: String,
-    unit: String,
-    icon: ImageVector,
-    invalid: Boolean,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier,
-    onValueChange: (String) -> Unit,
-) {
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(
-        modifier = modifier.clickable(onClick = onTap)
-            .clip(RoundedCornerShape(12.dp))
-            .background(FieldCardBackground)
-            .border(1.dp, FieldCardBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, contentDescription = null, tint = YuJianColors.MorningGold, modifier = Modifier.size(15.dp))
-            Text(
-                label,
-                style = YuJianTypography.body.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 1.sp),
-                color = YuJianColors.MistBlueGray,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .height(41.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White)
-                .border(
-                    1.dp,
-                    if (invalid) FieldInputInvalidBorder else FieldInputBorder,
-                    RoundedCornerShape(10.dp),
-                )
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                readOnly = true,
-                enabled = false,
-                modifier = Modifier.weight(1f)
-                    .bringIntoViewRequester(bringIntoViewRequester)
-                    .onFocusChanged { focus ->
-                        if (focus.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }
+        },
+        enabled = saveEnabled, choose = choose,
+        padOpen = pad != null,
+        hideInput = { pad = null; focus.clearFocus(); keyboard?.hide() },
+        length = length, weight = weight,
+        error = saveError ?: when {
+            dateError -> context.rfTitle(43)
+            placeOverflow -> context.rfTitle(45)
+            else -> null
+        },
+        pad = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = pad != null,
+                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(291)),
+                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(291)),
+            ) {
+                val bring = remember { BringIntoViewRequester() }
+                LaunchedEffect(pad) {
+                    kotlinx.coroutines.delay(291)
+                    bring.bringIntoView()
+                }
+                Column(Modifier.bringIntoViewRequester(bring)) {
+                    TextButton(onClick = { pad = null }) {
+                        Text(if (pad == CatchEditTarget.LENGTH) "长度 · 完成" else "重量 · 完成")
                     }
-                    .testTag(if (label == "长度") "fish_record_length_input" else "fish_record_weight_input"),
-                textStyle = YuJianTypography.body.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = YuJianColors.DeepLakeBlue,
-                ),
-                cursorBrush = SolidColor(YuJianColors.DeepLakeBlue),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                singleLine = true,
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (value.isEmpty()) {
-                            Text(
-                                "—",
-                                style = YuJianTypography.body.copy(fontSize = 16.sp),
-                                color = YuJianColors.MistBlueGray,
-                            )
+                    listOf("123", "456", "789", ".0⌫").forEach { row ->
+                        Row {
+                            row.forEach { digit ->
+                                TextButton(modifier = Modifier.weight(1f), onClick = {
+                                    when (pad) {
+                                        CatchEditTarget.LENGTH -> length = DeltaEdit.digit(length, digit.toString())
+                                        CatchEditTarget.WEIGHT -> weight = DeltaEdit.digit(weight, digit.toString())
+                                        else -> Unit
+                                    }
+                                }) { Text(digit.toString()) }
+                            }
                         }
-                        innerTextField()
                     }
+                }
+            }
+            if (lengthInvalid || weightInvalid) {
+                    Text(
+                        if (lengthOverflow || weightOverflow) rfTitle(47) else rfTitle(42) + " · " + rfBody(42),
+                        // Negative padding is illegal in Compose; offset achieves the same visual lift.
+                        modifier = Modifier.padding(start = 2.dp).offset(y = (-4).dp),
+                        style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = FieldErrorColor,
+                    )
+                }
+
+        },
+        note = {
+            LaunchedEffect(initialTarget) {
+                if (focusStory) { requester.requestFocus(); focusStory = false }
+            }
+            StoryEditor(
+                requester = requester, value = story, voiceHint = voiceHint,
+                onShowVoiceHint = {
+                    pad = null
+                    if (!listening) {
+                        listening = true
+                        voiceHint = false
+                        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
+                            .onFailure { listening = false; voiceHint = true }
+                    }
+
                 },
+                onValueChange = { pad = null; story = DeltaEdit.story(story, it) },
             )
-            Text(
-                unit,
-                modifier = Modifier.padding(start = 4.dp),
-                style = YuJianTypography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = YuJianColors.MistBlueGray,
-            )
-        }
-    }
+            if (story.codePointCount(0, story.length) >= 300) RfBar(rfTitle(46))
+        },
+    )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StoryEditor(
+    requester: FocusRequester,
     value: String,
     voiceHint: Boolean,
     onShowVoiceHint: () -> Unit,
@@ -617,7 +381,7 @@ private fun StoryEditor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "写下这次鱼获的故事",
+                "鱼获手记",
                 modifier = Modifier.weight(1f),
                 style = YuJianTypography.body.copy(
                     fontSize = 14.sp,
@@ -647,8 +411,8 @@ private fun StoryEditor(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
-                .dashedBorder(StoryBoxBorder, 1.dp, 10.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .focusRequester(requester)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0x80FFFFFF))
                 .bringIntoViewRequester(bringIntoViewRequester)
@@ -660,9 +424,9 @@ private fun StoryEditor(
             textStyle = YuJianTypography.body.copy(fontSize = 13.5.sp, lineHeight = 22.sp, color = YuJianColors.DeepLakeBlue),
             cursorBrush = SolidColor(YuJianColors.DeepLakeBlue),
             keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Default),
-            minLines = 4,
+            minLines = 2,
             decorationBox = { innerTextField ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 96.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                     if (value.isEmpty()) {
                         Text(
                             "记录这一刻的感受…",
@@ -683,71 +447,3 @@ private fun StoryEditor(
         }
     }
 }
-
-@Composable
-private fun EditSheetActionButton(
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    saving: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(21.dp)
-    val background = when {
-        primary && enabled -> Brush.linearGradient(
-            colors = listOf(SaveGradientStart, SaveGradientEnd),
-            start = Offset.Zero,
-            end = Offset.Infinite,
-        )
-        primary -> Brush.linearGradient(listOf(SaveDisabledBackground, SaveDisabledBackground))
-        else -> Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xE6FFFFFF)))
-    }
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .height(42.dp)
-            .clip(shape)
-            .background(background, shape)
-            .then(if (primary) Modifier else Modifier.border(1.dp, CancelBorder, shape))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (primary && saving) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
-            )
-        } else {
-            Text(
-                label,
-                style = YuJianTypography.buttonText.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                ),
-                color = if (primary) Color.White else YuJianColors.DeepLakeBlue,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-/** Frozen story box border: 1px dashed hairline around a 10dp rounded rect. */
-private fun Modifier.dashedBorder(color: Color, strokeWidth: Dp, cornerRadius: Dp): Modifier =
-    drawBehind {
-        val stroke = strokeWidth.toPx()
-        val radius = cornerRadius.toPx()
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(stroke / 2f, stroke / 2f),
-            size = Size(size.width - stroke, size.height - stroke),
-            cornerRadius = CornerRadius(radius, radius),
-            style = Stroke(
-                width = stroke,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
-            ),
-        )
-    }

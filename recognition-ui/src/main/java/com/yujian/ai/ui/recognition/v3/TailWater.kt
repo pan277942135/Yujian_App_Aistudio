@@ -6,6 +6,8 @@ import kotlin.math.*
 /** S clock in logical milliseconds. No player intro or separate animation time. */
 internal object TailWater {
     const val LOCK = 5048f
+    // 3448 is the reveal-local instant. Translate once for explicit comparison clocks.
+    fun lockAt(handoff:Float) = LOCK + (handoff-7280f)
     fun ease(a: Float, b: Float, s: Float): Float {
         val t = ((s-a)/(b-a)).coerceIn(0f,1f)
         return t*t*(3-2*t)
@@ -53,7 +55,7 @@ internal object TailWater {
     }
 
     fun tail(raw: IntArray, shown: IntArray, w: Int, h: Int, axis: Offset?): Offset? {
-        if (axis == null || w*h !in 1..380000 || raw.size!=w*h || shown.size!=w*h) return null
+        if (axis == null || w<=0 || h<=0 || w.toLong()*h !in 1L..FishWorkGrid.PIXELS || raw.size!=w*h || shown.size!=w*h) return null
         var best = Float.POSITIVE_INFINITY
         var index = -1
         for (i in raw.indices) {

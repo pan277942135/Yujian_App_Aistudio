@@ -121,8 +121,9 @@ internal class ShutterCells {
     private val image = RectF(-81f,-81f,81f,81f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     fun draw(canvas: Canvas, texture: Bitmap, t: Float, center: Offset, radius: Float,
-             glyph: Offset, width: Float, height: Float, targets: List<Triple<Float,Float,Float>>) {
-        if (t !in 4330f..5400f || targets.isEmpty() || texture.isRecycled) return
+             glyph: Offset, width: Float, height: Float, targets: List<Triple<Float,Float,Float>>): Boolean {
+        if (t !in 4330f..5400f || targets.isEmpty() || texture.isRecycled) return false
+        var moving = false
         val scale = radius/81f
         RevealOptics.cells.forEachIndexed { i, cell ->
             val local = cell.center
@@ -155,6 +156,7 @@ internal class ShutterCells {
                     paint.style = Paint.Style.FILL
                     paint.alpha = 255
                     canvas.drawBitmap(texture,null,image,paint)
+                    if (u > 0f && !moving && !canvas.clipBounds.isEmpty) moving = true
                 }
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.4f
@@ -163,6 +165,7 @@ internal class ShutterCells {
                 canvas.drawPath(path,paint)
             } finally { canvas.restoreToCount(token) }
         }
+        return moving
     }
 }
 
@@ -220,7 +223,7 @@ internal class TailLight {
         val modern = master?.water != null
         val origin = locked ?: when {
             master==null || plan==null -> null
-            modern -> master.anchor(plan, elapsed)
+            master.derivedOnly || modern -> master.anchor(plan, elapsed)
             t<=3500f -> project(master,plan,elapsed-max(0f,t-3448f))
             else -> null
         }
@@ -268,6 +271,8 @@ internal class TailLight {
                 if (charge>0) drawCircle(Color(0xffffe395),91*r,goal,charge*(11-i)*.012f,blendMode=BlendMode.Screen)
             }
             drawCircle(Color(0xffffffe8),5.8f*k,head,gain)
+            if (gain>.004f && head.x in 0f..size.width && head.y in 0f..size.height)
+                master?.recordLead(elapsed)
             return@with
         }
         var a = RevealOptics.tip(origin,goal,max(0f,p-.45f),k)

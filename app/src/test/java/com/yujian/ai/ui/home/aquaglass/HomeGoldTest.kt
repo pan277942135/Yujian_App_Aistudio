@@ -39,7 +39,7 @@ class HomeGoldTest {
                 if(pose!=null && pose.gain>0) assertEquals(1.0,pose.tail,0.0)
                 if(player.ticket==null) break
             }
-            assertEquals(listOf(0,120,278,418,558,770),seen.filter { it in listOf(0,120,278,418,558,770) })
+            assertEquals(listOf(0,120,181,278,418,558,646,770),seen.filter { it in listOf(0,120,181,278,418,558,646,770) })
             assertNull(player.ticket)
             assertNull(player.frame(token,source,dt*170,true))
         }
@@ -66,7 +66,7 @@ class HomeGoldTest {
             assertNull(player.frame(token,source,0,true))
             assertNull(player.frame(token,source,120_000_000,true))
             assertNotNull(player.frame(token,source,181_000_000,true))
-            for(n in 1..4) player.frame(token,source,n*1_000_000_000L,true)
+            for(n in 1..5) player.frame(token,source,n*1_000_000_000L,true)
             assertNull(player.ticket)
             player.settled(token,page,true)
             assertNull(player.ticket)
