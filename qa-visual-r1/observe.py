@@ -58,7 +58,7 @@ def xy(n):
     b=list(map(int,re.findall(r'-?\d+',n.get("bounds",""))))
     if len(b)==4 and b[2]>b[0] and b[3]>b[1]:
         x,y=(b[0]+b[2])//2,(b[1]+b[3])//2
-        if 0<x<1080 and 0<y<2400:return x,y
+        if 0<x<720 and 0<y<1600:return x,y
 def inspect(name,wait=0.0):
     sleep(wait)
     photo(name)
@@ -69,7 +69,7 @@ def inspect(name,wait=0.0):
 def tap(ns,pats,action,fallback=None):
     n=match(ns,pats)
     if n:point=xy(n)
-    elif fallback:point=fallback
+    elif fallback:point=tuple(round(v*2/3) for v in fallback)
     else:
         emit(action,status='target not found')
         return False
@@ -126,8 +126,8 @@ def setup():
     sh('svc','wifi','disable')
     sh('svc','data','disable')
     sh('cmd','connectivity','airplane-mode','enable')
-    sh('wm','size','1080x2400')
-    sh('wm','density','420')
+    sh('wm','size','720x1600')
+    sh('wm','density','280')
     sh('settings','put','system','font_scale','1.0')
     for key in ['window_animation_scale','transition_animation_scale','animator_duration_scale']:
         sh('settings','put','global',key,'1.0')
@@ -187,7 +187,7 @@ def guest():
         for n in pickernodes:
             if n.get('clickable')!='true' or not xy(n):continue
             l,t,r,b=map(int,re.findall(r'-?\d+',n['bounds']))
-            if 180<=r-l<=675 and 180<=b-t<=675:cells.append((t,l,n))
+            if 120<=r-l<=450 and 120<=b-t<=450:cells.append((t,l,n))
         if cells:target=min(cells,key=lambda c:c[:2])[-1]
     if not target:
         emit('photo_picker',status='no selectable image')
@@ -275,8 +275,8 @@ def home():
     if match(ns,'^稍后$|^暂不注册$'):
         tap(ns,'^稍后$|^暂不注册$','later');ns=inspect('13b_populated',1)
     record('card',42)
-    sh('input','swipe',813,1092,214,1092,485); sleep(.8);photo("14_slide")
-    sh('input','swipe',206,1092,858,1092,495);sleep(1.1)
+    sh('input','swipe',542,728,143,728,485); sleep(.8);photo("14_slide")
+    sh('input','swipe',137,728,572,728,495);sleep(1.1)
     ns=nodes()
     if match(ns,'鱼获|草鱼|登录或注册|累计|最近钓获') or (not ns and sh('pidof',PKG)):
         tap(ns,['^草鱼，','^草鱼$','，重量 |，长度 |鱼获详情'],'detail',(540,1085))
@@ -287,7 +287,7 @@ def home():
         if tap(ns,['编辑鱼获信息','修改信息|编辑信息|^修改$|^编辑$'],'edit_detail'):
             inspect('17_edit',1.1);back();sleep(.8)
         stop()
-        sh('input','swipe',698,1960,698,778,590)
+        sh('input','swipe',465,1307,465,519,590)
         inspect("18_memory",1.1)
     stop()
     restart()
