@@ -1,4 +1,4 @@
-name: R1 rc1 candidate
+name: R1 rc2 candidate
 on:
   push:
     branches: ['ci/yujian-r1-candidate-20261228']
@@ -46,14 +46,14 @@ jobs:
       - name: Test unpromoted product sources over the verified base
         run: |
           set -euo pipefail
-          git fetch --no-tags origin ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          test "$(git rev-parse ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11^)" = "$STAGE"
-          git diff --name-status "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          git diff --quiet "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11 -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
-          git merge --ff-only ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          test "$(git rev-parse HEAD)" = "ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11"
+          git fetch --no-tags origin 863942e66fe51ab0f641ca835d144387925beeaa
+          test "$(git rev-parse 863942e66fe51ab0f641ca835d144387925beeaa^)" = "$STAGE"
+          git diff --name-status "$STAGE" 863942e66fe51ab0f641ca835d144387925beeaa
+          git diff --quiet "$STAGE" 863942e66fe51ab0f641ca835d144387925beeaa -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
+          git merge --ff-only 863942e66fe51ab0f641ca835d144387925beeaa
+          test "$(git rev-parse HEAD)" = "863942e66fe51ab0f641ca835d144387925beeaa"
           git diff --check "$STAGE" HEAD
-          echo "SOURCE_SHA=ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=863942e66fe51ab0f641ca835d144387925beeaa" >> "$GITHUB_ENV"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -159,7 +159,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: r1-rc1-reports
+          name: r1-rc2-reports
           path: |
             */build/test-results/*/*.xml
             app/build/reports/lint-results-debug.*
@@ -204,14 +204,14 @@ jobs:
       - name: Test unpromoted product sources over the verified base
         run: |
           set -euo pipefail
-          git fetch --no-tags origin ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          test "$(git rev-parse ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11^)" = "$STAGE"
-          git diff --name-status "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          git diff --quiet "$STAGE" ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11 -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
-          git merge --ff-only ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11
-          test "$(git rev-parse HEAD)" = "ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11"
+          git fetch --no-tags origin 863942e66fe51ab0f641ca835d144387925beeaa
+          test "$(git rev-parse 863942e66fe51ab0f641ca835d144387925beeaa^)" = "$STAGE"
+          git diff --name-status "$STAGE" 863942e66fe51ab0f641ca835d144387925beeaa
+          git diff --quiet "$STAGE" 863942e66fe51ab0f641ca835d144387925beeaa -- . ':(exclude)app/src/**' ':(exclude)recognition-ui/src/**' ':(exclude)recognition-result-ui/src/**' ':(exclude)recognition-result-components/src/**' ':(exclude)application-core/src/**'
+          git merge --ff-only 863942e66fe51ab0f641ca835d144387925beeaa
+          test "$(git rev-parse HEAD)" = "863942e66fe51ab0f641ca835d144387925beeaa"
           git diff --check "$STAGE" HEAD
-          echo "SOURCE_SHA=ad0f7acdcb7e8b5bcd0bd013b157f155c3a01a11" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=863942e66fe51ab0f641ca835d144387925beeaa" >> "$GITHUB_ENV"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -305,6 +305,6 @@ jobs:
           cd pair && sha256sum app-debug*.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: r1-rc1-apk-pair
+          name: r1-rc2-apk-pair
           path: pair
           retention-days: 7
