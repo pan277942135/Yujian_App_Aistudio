@@ -27,11 +27,15 @@ def adb(*args,limit=16,strict=False,binary=False):
         return b"" if binary else ""
 def sh(*a,**kw):return adb("shell",*a,**kw)
 def photo(name):
-    b=adb("exec-out","screencap","-p",binary=True)
+    b=adb("exec-out","screencap","-p",binary=True,limit=24)
     if b.startswith(b"\x89PNG") and b.find(b"IEND")>0:
         (CASE/(name+".png")).write_bytes(b)
         emit(name,status="captured")
-    else: emit(name,status="no screenshot")
+    else:
+        if adb('get-state',limit=5)!='device':
+            emit(name,status="device lost")
+            raise SystemExit(3)
+        emit(name,status="no screenshot")
 def nodes():
     raw=adb("exec-out","uiautomator","dump","/dev/tty",limit=10)
     if '<?xml' not in raw or '</hierarchy>' not in raw:
@@ -75,7 +79,8 @@ def tap(ns,pats,action,fallback=None):
 def back():sh('input','keyevent',4)
 def restart():
     sh('am','force-stop',PKG)
-    sh('am','start','-W','-n',PKG+'/com.yujian.ai.MainActivity',limit=35)
+    result=sh('am','start','-W','-n',PKG+'/com.yujian.ai.MainActivity',limit=40)
+    emit('launch',status=result[:350])
     sleep(3.3)
 def instrument(key,selector,seconds=50):
     cmd=['adb','shell','am','instrument','-w','-e','class','com.yujian.ai.'+selector,'-e','source_sha',SHA,TEST]
@@ -325,7 +330,10 @@ def components():
         if b.startswith(b'\x89PNG'):(CASE/('component_'+f)).write_bytes(b)
 
 setup()
+osinfo=adb('exec-out','screencap','-p',binary=True,limit=25)
+if osinfo.startswith(b'\x89PNG'): (OUT/'emulator-before.png').write_bytes(osinfo)
 for task in (guest,camera,home,components):
+    if adb('get-state',limit=6)!='device':raise SystemExit(3)
     try:task()
     except Exception as e:
         emit(task.__name__,status='incomplete',reason=type(e).__name__)

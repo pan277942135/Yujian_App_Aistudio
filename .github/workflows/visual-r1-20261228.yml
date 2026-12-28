@@ -65,9 +65,20 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/r1qa.avd\ntarget=android-36\n' "$avd" > "$ANDROID_AVD_HOME/r1qa.ini"
           emulator -list-avds | tee "$RUNNER_TEMP/avd-ls.txt"
           grep -Fxq r1qa "$RUNNER_TEMP/avd-ls.txt"
-          emulator -avd r1qa -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -cores 2 -memory 3072 -camera-back emulated -camera-front none -partition-size 4096 -skin 1080x2400 -timezone Asia/Shanghai > "$RUNNER_TEMP/r1emu.log" 2>&1 &
+          nproc
+          free -h
+          df -h /home
+          sed -i -E '/^(hw.cpu.ncore|hw.ramSize|vm.heapSize|hw.heapSize|hw.gpu.mode|hw.gpu.enabled)[ ]*=/d' "$avd/config.ini"
+          printf 'hw.cpu.ncore=4\nhw.ramSize=4096M\nvm.heapSize=512\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n' >> "$avd/config.ini"
+          emulator -avd r1qa -no-snapshot -no-window -noaudio -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -cores 4 -memory 4096 -camera-back emulated -camera-front none -skin 1080x2400 -timezone Asia/Shanghai > "$RUNNER_TEMP/r1emu.log" 2>&1 &
           pid=$!
-          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true' EXIT
+          cleanup() {
+            tail -45 "$RUNNER_TEMP/r1emu.log" || true
+            free -h
+            df -h /home
+            timeout 5 adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
           export ANDROID_SERIAL=emulator-5554
           for i in $(seq 1 120); do
             kill -0 "$pid" 2>/dev/null || { tail -45 "$RUNNER_TEMP/r1emu.log"; exit 1; }
@@ -78,7 +89,12 @@ jobs:
           adb shell input keyevent 82
           test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
+          adb shell setprop debug.hwui.renderer skiagl
+          adb shell getprop dalvik.vm.heapsize
+          sleep 8
           python3 qa-visual-r1/observe.py
+          test "$(adb get-state)" = device
+          test -n "$(find out/screens -name '[0-9]*.png' -size +4k -print -quit)"
       - name: Collect captures and observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
