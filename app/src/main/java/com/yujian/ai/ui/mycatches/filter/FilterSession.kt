@@ -146,11 +146,8 @@ fun applyKeypadKey(current: String, key: String, maxDecimals: Int = 2): String {
 fun resolveInitialSliderMax(dimension: MeasureDimension, minVal: Float?, maxVal: Float?): Float {
     val largest = max(minVal ?: 0f, maxVal ?: 0f)
     if (largest <= dimension.defaultMax) return dimension.defaultMax
-    return if (dimension == MeasureDimension.LENGTH) {
-        (((largest / 20f).toInt() + 1) * 20f)
-    } else {
-        (((largest / 1f).toInt() + 1) * 1f)
-    }
+    val unit = if (dimension == MeasureDimension.LENGTH) 20.0 else 1.0
+    return ((kotlin.math.floor(largest / unit) + 1) * unit).toFloat().coerceAtLeast(largest)
 }
 
 fun formatMeasureInputText(value: Float?): String =

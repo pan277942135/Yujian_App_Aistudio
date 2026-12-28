@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -106,9 +107,9 @@ object R4Tokens {
         listOf(Color(0xEBEDFDFB), Color(0xE0D4F2F0)),
     )
 
-    const val OpenDurationMs = 315
+    const val OpenDurationMs = 320
     const val ScrimDurationMs = 220
-    const val CloseDurationMs = 225
+    const val CloseDurationMs = 240
     const val PushDurationMs = 250
     const val PopDurationMs = 220
     const val PressDurationMs = 100
@@ -203,7 +204,7 @@ fun R4ChoicePill(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(visualHeight)
+                .heightIn(min = visualHeight)
                 .shadow(
                     elevation = if (style == R4PillStyle.ACTIVE) 3.dp else 1.dp,
                     shape = shape,
@@ -240,8 +241,8 @@ fun R4ChoicePill(
                     color = contentColor,
                     fontSize = 14.sp,
                     fontWeight = if (style == R4PillStyle.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 if (countBadge != null) {
                     Spacer(Modifier.width(4.dp))
@@ -332,7 +333,7 @@ fun R4SegmentedControl(
     val trackShape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
-            .height(38.dp)
+            .heightIn(min = 38.dp)
             .clip(trackShape)
             .background(Color(0xB8D8F0EE))
             .border(1.dp, Color.White.copy(alpha = 0.72f), trackShape)
@@ -347,6 +348,7 @@ fun R4SegmentedControl(
                 val pillShape = RoundedCornerShape(16.dp)
                 Box(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 32.dp)
                         .clip(pillShape)
@@ -370,7 +372,7 @@ fun R4SegmentedControl(
                         color = if (isSelected) R4Tokens.Ink else R4Tokens.SubInk,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -388,6 +390,7 @@ fun R4FooterBar(
     resetEnabled: Boolean = true,
     primaryEnabled: Boolean = true,
     resetTestTag: String = "mc4_reset",
+    animateCount: Boolean = false,
     primaryTestTag: String = "mc4_apply",
     animationsEnabled: Boolean = true,
 ) {
@@ -419,7 +422,7 @@ fun R4FooterBar(
         Box(
             modifier = Modifier
                 .weight(0.28f)
-                .height(R4Tokens.FooterHeight)
+                .heightIn(min = R4Tokens.FooterHeight)
                 .graphicsLayer {
                     scaleX = resetScale
                     scaleY = resetScale
@@ -451,7 +454,7 @@ fun R4FooterBar(
         Box(
             modifier = Modifier
                 .weight(0.72f)
-                .height(R4Tokens.FooterHeight)
+                .heightIn(min = R4Tokens.FooterHeight)
                 .graphicsLayer {
                     scaleX = primaryScale
                     scaleY = primaryScale
@@ -484,15 +487,24 @@ fun R4FooterBar(
                 .testTag(primaryTestTag),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = primaryLabel,
-                color = if (primaryEnabled) Color.White else Color.White.copy(alpha = 0.72f),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
+            val duration = if (animationsEnabled && animateCount) R4Tokens.CountDurationMs else 0
+            androidx.compose.animation.AnimatedContent(
+                targetState = primaryLabel,
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(tween(duration)) togetherWith
+                        androidx.compose.animation.fadeOut(tween(duration))
+                },
+                label = "filterCount",
+            ) { label ->
+                Text(
+                    text = label,
+                    color = if (primaryEnabled) Color.White else Color.White.copy(alpha = 0.72f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
         }
     }
 }

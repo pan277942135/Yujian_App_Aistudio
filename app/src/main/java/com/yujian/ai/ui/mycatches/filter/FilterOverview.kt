@@ -7,7 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -65,7 +64,10 @@ import com.yujian.ai.ui.mycatches.SpecialCatchMark
 fun FilterOverview(
     session: FilterSessionState,
     index: FilterIndex,
-    previewCount: Int,
+    previewCount: Int?,
+    previewUnavailable: String,
+    scrollState: androidx.compose.foundation.ScrollState,
+    triggers: Map<FilterDimension, androidx.compose.ui.focus.FocusRequester>,
     animationsEnabled: Boolean,
     bottomInsetPadding: PaddingValues,
     onClose: () -> Unit,
@@ -84,8 +86,6 @@ fun FilterOverview(
     onClearMarks: () -> Unit,
 ) {
     val draft = session.draft
-    val fontScale = LocalDensity.current.fontScale
-    val scrollState = rememberScrollState()
 
     val quickCandidates = remember(index.speciesCandidates, session.quickPickOrder) {
         val byKey = index.speciesCandidates.associateBy { it.key }
@@ -142,44 +142,37 @@ fun FilterOverview(
                         text = if (hiddenSelectedCount > 0) "全部鱼种 (+$hiddenSelectedCount)" else "全部鱼种",
                         emphasized = hiddenSelectedCount > 0,
                         onClick = onOpenSpeciesEditor,
-                        modifier = Modifier.testTag("mc4_species"),
+                        modifier = Modifier.focusRequester(triggers.getValue(FilterDimension.SPECIES)).testTag("mc4_species"),
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    R4ChoicePill(
-                        label = "不限",
-                        style = if (draft.speciesIds.isEmpty()) R4PillStyle.NEUTRAL_SELECTED else R4PillStyle.REST,
-                        onClick = onClearSpecies,
-                        horizontalPadding = 14.dp,
-                        animationsEnabled = animationsEnabled,
-                    )
-                    quickCandidates.forEach { sp ->
-                        val selected = sp.key in draft.speciesIds
+                val minimum = quickCandidates.maxOfOrNull {
+                    (it.name.length * 14 + it.count.toString().length * 8 + 36).toFloat()
+                } ?: 80f
+                OptionGrid(1 + quickCandidates.size, minimum) { i, slot ->
+                    val sp = quickCandidates.getOrNull(i - 1)
+                    if (sp == null) {
+                        R4ChoicePill(
+                            label = "不限",
+                            style = if (draft.speciesIds.isEmpty()) R4PillStyle.NEUTRAL_SELECTED else R4PillStyle.REST,
+                            onClick = onClearSpecies,
+                            horizontalPadding = 4.dp,
+                            modifier = slot,
+                            animationsEnabled = animationsEnabled,
+                        )
+                    } else {
                         R4ChoicePill(
                             label = sp.name,
                             countBadge = sp.count,
-                            style = if (selected) R4PillStyle.ACTIVE else R4PillStyle.REST,
+                            style = if (sp.key in draft.speciesIds) R4PillStyle.ACTIVE else R4PillStyle.REST,
                             onClick = { onToggleQuickSpecies(sp.key) },
-                            horizontalPadding = 12.dp,
+                            horizontalPadding = 4.dp,
+                            modifier = slot,
                             animationsEnabled = animationsEnabled,
                             contentDescriptionOverride = "${sp.name} ${sp.count}条",
                         )
                     }
-                    if (quickCandidates.isEmpty()) {
-                        Text(
-                            text = "暂无鱼种记录",
-                            color = R4Tokens.MutedInk,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
-                    }
                 }
+                if (quickCandidates.isEmpty()) Text("暂无鱼种记录", color = R4Tokens.MutedInk, fontSize = 13.sp)
             }
 
             // Section 2: 时间
@@ -189,7 +182,7 @@ fun FilterOverview(
                         text = customTimeLabel,
                         emphasized = isCustomTime,
                         onClick = onOpenDateEditor,
-                        modifier = Modifier.testTag("mc4_date"),
+                        modifier = Modifier.focusRequester(triggers.getValue(FilterDimension.TIME)).testTag("mc4_date"),
                     )
                 }
                 val timePresets = listOf(
@@ -198,32 +191,8 @@ fun FilterOverview(
                     CatchTimeRange.Last3Months,
                     CatchTimeRange.ThisYear,
                 )
-                if (fontScale >= 1.25f) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        timePresets.forEach { range ->
-                            TimePresetPill(range, draft, animationsEnabled, onSelectTimePreset)
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        timePresets.forEach { range ->
-                            TimePresetPill(
-                                range = range,
-                                draft = draft,
-                                animationsEnabled = animationsEnabled,
-                                onSelectTimePreset = onSelectTimePreset,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                OptionGrid(timePresets.size, 80f) { i, slot ->
+                    TimePresetPill(timePresets[i], draft, animationsEnabled, onSelectTimePreset, slot)
                 }
             }
 
@@ -303,7 +272,7 @@ fun FilterOverview(
                                 showCheck = false,
                                 trailingChevron = true,
                                 onClick = { onOpenMeasureEditor(MeasureDimension.LENGTH) },
-                                modifier = Modifier.weight(1f).testTag("mc4_length"),
+                                modifier = Modifier.weight(1f).focusRequester(triggers.getValue(FilterDimension.LENGTH)).testTag("mc4_length"),
                                 horizontalPadding = 6.dp,
                                 animationsEnabled = animationsEnabled,
                             )
@@ -372,7 +341,7 @@ fun FilterOverview(
                                 showCheck = false,
                                 trailingChevron = true,
                                 onClick = { onOpenMeasureEditor(MeasureDimension.WEIGHT) },
-                                modifier = Modifier.weight(1f).testTag("mc4_weight"),
+                                modifier = Modifier.weight(1f).focusRequester(triggers.getValue(FilterDimension.WEIGHT)).testTag("mc4_weight"),
                                 horizontalPadding = 6.dp,
                                 animationsEnabled = animationsEnabled,
                             )
@@ -384,43 +353,40 @@ fun FilterOverview(
             // Section 4: 珍藏记录
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 R4SectionHeader(title = "珍藏记录")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
+                OptionGrid(5, 58f) { i, slot ->
+                    val mark = SpecialCatchMark.entries.getOrNull(i - 1)
                     MarkTile(
-                        label = "不限",
-                        drawableRes = null,
-                        style = if (draft.specialMarks.isEmpty()) R4PillStyle.NEUTRAL_SELECTED else R4PillStyle.REST,
-                        onClick = onClearMarks,
+                        label = mark?.let(FilterAssets::markDisplayLabel) ?: "不限",
+                        drawableRes = mark?.let(FilterAssets::markDrawableRes),
+                        style = when {
+                            mark == null && draft.specialMarks.isEmpty() -> R4PillStyle.NEUTRAL_SELECTED
+                            mark in draft.specialMarks -> R4PillStyle.ACTIVE
+                            else -> R4PillStyle.REST
+                        },
+                        onClick = { if (mark != null) onToggleMark(mark) else onClearMarks() },
                         animationsEnabled = animationsEnabled,
-                        modifier = Modifier.weight(1.06f),
+                        modifier = slot,
                     )
-                    SpecialCatchMark.entries.forEach { mark ->
-                        val isSelected = mark in draft.specialMarks
-                        MarkTile(
-                            label = FilterAssets.markDisplayLabel(mark),
-                            drawableRes = FilterAssets.markDrawableRes(mark),
-                            style = if (isSelected) R4PillStyle.ACTIVE else R4PillStyle.REST,
-                            onClick = { onToggleMark(mark) },
-                            animationsEnabled = animationsEnabled,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
 
             Spacer(Modifier.height(6.dp))
         }
 
+        if (previewCount == 0) Text("请调整筛选条件", color = R4Tokens.SubInk, modifier = Modifier.padding(horizontal = 20.dp))
         // Fixed footer bar (never scrolls away)
         R4FooterBar(
             resetLabel = "重置",
-            primaryLabel = "查看 $previewCount 条鱼获",
+            primaryLabel = when (previewCount) {
+                null -> previewUnavailable
+                0 -> "暂无匹配鱼获"
+                else -> "查看 $previewCount 条鱼获"
+            },
+            animateCount = true,
             onReset = onResetDraft,
             onPrimary = onApplyDraft,
             resetEnabled = draft.isActive,
-            primaryEnabled = true, // Always allow user to commit even at 0 so FilterEmpty renders honestly
+            primaryEnabled = (previewCount ?: 0) > 0,
             animationsEnabled = animationsEnabled,
             modifier = Modifier.padding(
                 top = 8.dp,
@@ -449,7 +415,7 @@ private fun TimePresetPill(
         style = style,
         onClick = { onSelectTimePreset(range) },
         modifier = modifier,
-        horizontalPadding = 8.dp,
+        horizontalPadding = 3.dp,
         animationsEnabled = animationsEnabled,
     )
 }
@@ -535,7 +501,7 @@ private fun MarkTile(
                     color = ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         } else {
@@ -554,9 +520,26 @@ private fun MarkTile(
                     color = ink,
                     fontSize = 12.sp,
                     fontWeight = if (style == R4PillStyle.ACTIVE) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+internal fun optionColumns(width: Float, scale: Float, size: Int, minimum: Float): Int =
+    ((width + 8f) / (minimum * scale + 8f)).toInt().coerceIn(1, size)
+
+@Composable
+private fun OptionGrid(size: Int, minimum: Float, cell: @Composable (Int, Modifier) -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = optionColumns(maxWidth.value, LocalDensity.current.fontScale, size, minimum)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            (0 until size).chunked(columns).forEach { indices ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    indices.forEach { cell(it, Modifier.weight(1f)) }
+                }
             }
         }
     }

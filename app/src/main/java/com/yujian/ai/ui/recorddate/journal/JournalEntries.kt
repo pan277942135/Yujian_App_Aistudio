@@ -214,7 +214,10 @@ private fun landValue(u: Float, a: Float,b: Float,c: Float,d: Float,e: Float) = 
 private fun BoxScope.TapedPhoto(image: ImageBitmap?, solo: Boolean) {
     Box(Modifier.fillMaxSize().padding(horizontal=if (solo) 0.dp else 7.dp,vertical=if (solo) 0.dp else 3.dp)
         .shadow(2.dp,RoundedCornerShape(1.dp)).background(Color.White).padding(5.dp)) {
-        if (image != null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        if (image != null) Image(
+            image, null, Modifier.fillMaxSize().background(Color(0xfff2eee6)),
+            contentScale = com.yujian.ai.ui.recorddate.paperPhotoScale,
+        )
         else Box(Modifier.fillMaxSize().background(Color(0xfff2eee6)))
     }
     Canvas(Modifier.fillMaxWidth(.4f).height(18.dp).align(Alignment.TopCenter).offset(y = (-5).dp).rotate(-6f)) {

@@ -32,6 +32,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -52,9 +55,9 @@ import androidx.compose.ui.unit.sp
 fun AppliedSummary(
     chips: List<AppliedSummaryChip>,
     animationsEnabled: Boolean,
-    onChipClick: (FilterDimension) -> Unit,
+    onChipClick: (FilterDimension, FocusRequester) -> Unit,
     onRemoveDimension: (FilterDimension) -> Unit,
-    onOverflowClick: () -> Unit,
+    onOverflowClick: (FocusRequester) -> Unit,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,17 +96,21 @@ fun AppliedSummary(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     visibleChips.forEach { chip ->
+                        val trigger = remember(chip.dimension) { FocusRequester() }
                         SummaryChipPill(
                             chip = chip,
-                            onBodyClick = { onChipClick(chip.dimension) },
+                            trigger = trigger,
+                            onBodyClick = { onChipClick(chip.dimension, trigger) },
                             onRemoveClick = { onRemoveDimension(chip.dimension) },
                         )
                     }
                     if (overflowCount > 0) {
+                        val trigger = remember { FocusRequester() }
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clickable(role = Role.Button, onClick = onOverflowClick)
+                                .focusRequester(trigger)
+                                .clickable(role = Role.Button) { onOverflowClick(trigger) }
                                 .semantics { contentDescription = "还有 $overflowCount 项筛选条件" },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -155,6 +162,7 @@ fun AppliedSummary(
 @Composable
 private fun SummaryChipPill(
     chip: AppliedSummaryChip,
+    trigger: FocusRequester,
     onBodyClick: () -> Unit,
     onRemoveClick: () -> Unit,
 ) {
@@ -175,6 +183,7 @@ private fun SummaryChipPill(
         ) {
             Box(
                 modifier = Modifier
+                    .focusRequester(trigger)
                     .clickable(role = Role.Button, onClick = onBodyClick)
                     .semantics { contentDescription = "编辑${chip.accessibilityLabel}" }
                     .padding(start = 11.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),

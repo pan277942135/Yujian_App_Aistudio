@@ -123,14 +123,10 @@ fun FishGuideHomeScreen(
     val density = LocalDensity.current
 
     // Non-flying chrome fade during ring -> detail shared-element transition.
-    val flightP = coordinator.progress.value
-    val isFlyingFromRing = coordinator.fromRing && coordinator.phase != FishGuideTransitionPhase.IDLE
-    val chromeAlpha = if (isFlyingFromRing) {
-        (1f - flightP / (340f / 490f)).coerceIn(0f, 1f)
-    } else 1f
-    val chromeScale = 1f - 0.16f * (1f - chromeAlpha)
-
-    val handleOpen = { item: FishGuideItem, origin: FishGuideFlightOrigin? ->
+    val chromeAlpha = if (coordinator.fromRing) coordinator.tracks.ring else 1f
+    val chromeScale = 0.8f + 0.2f * chromeAlpha
+    val handleOpen = open@{ item: FishGuideItem, origin: FishGuideFlightOrigin? ->
+        if (coordinator.locked) return@open
         coordinator.savedSelectedSpeciesId = item.id
         if (origin != null && onSpeciesClickWithOrigin != null) {
             onSpeciesClickWithOrigin(item, origin)
@@ -235,7 +231,7 @@ fun FishGuideHomeScreen(
                         onAngleChanged = { coordinator.savedRingAngleDeg = it },
                         onFocusChanged = { item ->
                             focusedSpeciesId = item.id
-                            coordinator.savedSelectedSpeciesId = item.id
+                            if (!coordinator.locked) coordinator.savedSelectedSpeciesId = item.id
                         },
                         onCardTap = { item, origin ->
                             handleOpen(item.source, origin)
@@ -274,7 +270,7 @@ fun FishGuideHomeScreen(
                             },
                             modifier = Modifier
                                 .padding(bottom = (if (layout.needsVerticalScroll) 20 else 28).dp)
-                                .testTag("fish_species_action"),
+                                .graphicsLayer { alpha = chromeAlpha }.testTag("fish_species_action"),
                         )
                     }
                 }

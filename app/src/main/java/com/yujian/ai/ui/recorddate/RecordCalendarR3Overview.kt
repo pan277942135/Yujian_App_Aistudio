@@ -370,8 +370,8 @@ private fun R3PeakEnvelopePane(
                                     onLoadResult = { anchor?.ready = it },
                                     cacheIdentity = "$cacheScopeTag:fan:${rec.id}",
                                     contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = paperPhotoScale,
+                                    modifier = Modifier.fillMaxSize().padding(printCorner * 0.65f * 0.30f),
                                     placeholder = {
                                         FishIllustration(size = printW * 0.5f, bodyColor = Color(0xFF4E838A))
                                     },

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +49,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.pasteText
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.setText
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -103,27 +117,58 @@ fun MeasureEditor(
     val sliderMinVal = (parsed.min ?: 0f).coerceIn(0f, maxBound)
     val sliderMaxVal = (parsed.max ?: maxBound).coerceIn(sliderMinVal, maxBound)
 
+    val fields = remember { MeasureFieldFocus.entries.associateWith { FocusRequester() } }
+    val clipboard = LocalClipboardManager.current
+    fun input(field: MeasureFieldFocus, raw: String) {
+        val updated = if (field == MeasureFieldFocus.MIN) editor.copy(minText = raw)
+            else editor.copy(maxText = raw)
+        val range = validateMeasureInput(updated.minText, updated.maxText)
+        onEditorChange(updated.copy(focus = field, sliderMaxBound = maxOf(maxBound,
+            resolveInitialSliderMax(dim, range.min, range.max))))
+    }
+    fun paste(field: MeasureFieldFocus): Boolean {
+        val text = clipboard.getText()?.text ?: return false
+        input(field, text)
+        return true
+    }
     fun handleKeypad(key: String) {
-        val updated = if (editor.focus == MeasureFieldFocus.MIN) {
-            val nextText = applyKeypadKey(editor.minText, key, maxDecimals = if (dim == MeasureDimension.WEIGHT) 2 else 1)
-            val nextVal = nextText.toFloatOrNull()
-            val nextBound = if (nextVal != null && nextVal > maxBound) {
-                resolveInitialSliderMax(dim, nextVal, parsed.max)
-            } else {
-                maxBound
-            }
-            editor.copy(minText = nextText, sliderMaxBound = nextBound)
-        } else {
-            val nextText = applyKeypadKey(editor.maxText, key, maxDecimals = if (dim == MeasureDimension.WEIGHT) 2 else 1)
-            val nextVal = nextText.toFloatOrNull()
-            val nextBound = if (nextVal != null && nextVal > maxBound) {
-                resolveInitialSliderMax(dim, parsed.min, nextVal)
-            } else {
-                maxBound
-            }
-            editor.copy(maxText = nextText, sliderMaxBound = nextBound)
+        val current = if (editor.focus == MeasureFieldFocus.MIN) editor.minText else editor.maxText
+        input(editor.focus, applyKeypadKey(current, key, if (dim == MeasureDimension.WEIGHT) 2 else 1))
+    }
+    fun controls(field: MeasureFieldFocus): Modifier {
+        val lower = field == MeasureFieldFocus.MIN
+        val value = if (lower) sliderMinVal else sliderMaxVal
+        val raw = if (lower) editor.minText else editor.maxText
+        val range = if (lower) 0f..sliderMaxVal else sliderMinVal..maxBound
+        fun adjust(next: Float): Boolean {
+            if (!next.isFinite()) return false
+            input(field, formatDecimalTrim(snapValue(next, dim.step).coerceIn(range)))
+            return true
         }
-        onEditorChange(updated)
+        return Modifier.focusRequester(fields.getValue(field)).onFocusChanged {
+            if (it.isFocused && editor.focus != field) onEditorChange(editor.copy(focus = field))
+        }.onPreviewKeyEvent {
+            val event = it.nativeKeyEvent
+            if (event.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+            val char = event.unicodeChar.toChar()
+            when {
+                event.isCtrlPressed && event.keyCode == android.view.KeyEvent.KEYCODE_V -> paste(field)
+                event.keyCode == android.view.KeyEvent.KEYCODE_DEL -> { input(field, raw.dropLast(1)); true }
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP -> adjust(value + dim.step)
+                event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> adjust(value - dim.step)
+                char in '0'..'9' || char == '.' -> {
+                    input(field, applyKeypadKey(raw, char.toString(), if (dim == MeasureDimension.WEIGHT) 2 else 1))
+                    true
+                }
+                else -> false
+            }
+        }.semantics {
+            stateDescription = "${raw.ifEmpty { "不限" }} ${dim.unit}，${range.start} 至 ${range.endInclusive}"
+            progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+            setProgress { adjust(it) }
+            setText { input(field, it.text); true }
+            pasteText { paste(field) }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -137,16 +182,19 @@ fun MeasureEditor(
             R4BackButton(onClick = onBack)
             Spacer(Modifier.width(2.dp))
             Text(
+                modifier = Modifier.weight(1f),
                 text = dim.title,
                 color = R4Tokens.Ink,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
             )
+            R4LinkAction(text = "粘贴", emphasized = true, onClick = { paste(editor.focus) })
         }
 
         Column(
             modifier = Modifier
                 .weight(1f)
+                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
                 .padding(horizontal = R4Tokens.SheetPadX),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -162,8 +210,8 @@ fun MeasureEditor(
                     valueText = editor.minText,
                     unit = dim.unit,
                     isFocused = editor.focus == MeasureFieldFocus.MIN,
-                    onClick = { onEditorChange(editor.copy(focus = MeasureFieldFocus.MIN)) },
-                    modifier = Modifier.weight(1f),
+                    onClick = { fields.getValue(MeasureFieldFocus.MIN).requestFocus(); onEditorChange(editor.copy(focus = MeasureFieldFocus.MIN)) },
+                    modifier = Modifier.weight(1f).then(controls(MeasureFieldFocus.MIN)),
                 )
                 Text(
                     text = "–",
@@ -176,8 +224,8 @@ fun MeasureEditor(
                     valueText = editor.maxText,
                     unit = dim.unit,
                     isFocused = editor.focus == MeasureFieldFocus.MAX,
-                    onClick = { onEditorChange(editor.copy(focus = MeasureFieldFocus.MAX)) },
-                    modifier = Modifier.weight(1f),
+                    onClick = { fields.getValue(MeasureFieldFocus.MAX).requestFocus(); onEditorChange(editor.copy(focus = MeasureFieldFocus.MAX)) },
+                    modifier = Modifier.weight(1f).then(controls(MeasureFieldFocus.MAX)),
                 )
             }
 
@@ -219,6 +267,7 @@ fun MeasureEditor(
                 minValue = sliderMinVal,
                 maxValue = sliderMaxVal,
                 upperBound = maxBound,
+                focus = editor.focus,
                 step = dim.step,
                 onMinChange = { newMin ->
                     val snapped = snapValue(newMin, dim.step).coerceIn(0f, sliderMaxVal)
@@ -251,8 +300,8 @@ fun MeasureEditor(
                 Text(
                     text = when {
                     parsed.error == null -> "可只填一项"
-                    editor.minText.startsWith("-") -> rfTitle(138)
-                    editor.maxText.substringAfter('.', "").length > 2 -> rfTitle(139)
+                    editor.minText.trim().startsWith("-") && editor.minText.toFloatOrNull()?.let { it < 0f } == true -> rfTitle(138)
+                    parsed.error == "请输入有效最大值" && editor.maxText.trim().matches(Regex("[0-9]+[.][0-9]{3,}")) -> rfTitle(139)
                     parsed.error == "最小值不能大于最大值" -> rfTitle(137)
                     else -> parsed.error.orEmpty()
                 },
@@ -303,7 +352,7 @@ private fun MeasureInputCard(
     val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
-            .height(72.dp)
+            .heightIn(min = 72.dp)
             .shadow(
                 elevation = if (isFocused) 4.dp else 1.dp,
                 shape = shape,
@@ -328,11 +377,11 @@ private fun MeasureInputCard(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
+                    modifier = Modifier.weight(1f, fill = false),
                     text = valueText.ifEmpty { "不限" },
                     color = if (valueText.isEmpty()) R4Tokens.MutedInk else R4Tokens.Ink,
                     fontSize = if (valueText.isEmpty()) 20.sp else 28.sp,
                     fontWeight = if (valueText.isEmpty()) FontWeight.Medium else FontWeight.Bold,
-                    maxLines = 1,
                 )
                 if (isFocused) {
                     Spacer(Modifier.width(3.dp))
@@ -361,12 +410,14 @@ private fun R4RulerRangeSlider(
     minValue: Float,
     maxValue: Float,
     upperBound: Float,
+    focus: MeasureFieldFocus,
     step: Float,
     onMinChange: (Float) -> Unit,
     onMaxChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var activeThumb by remember { mutableStateOf<Int?>(null) } // 0 = min, 1 = max
+    val currentFocus by rememberUpdatedState(focus)
     val currentMin by rememberUpdatedState(minValue)
     val currentMax by rememberUpdatedState(maxValue)
     val currentUpper by rememberUpdatedState(upperBound)
@@ -408,19 +459,20 @@ private fun R4RulerRangeSlider(
                         val usable = (size.width - pad * 2f).coerceAtLeast(1f)
                         val fraction = ((offset.x - pad) / usable).coerceIn(0f, 1f)
                         val value = fraction * currentUpper
-                        val distMin = abs(value - currentMin)
-                        val distMax = abs(value - currentMax)
-                        if (distMin <= distMax) currentOnMin(value) else currentOnMax(value)
+                        if (nearestThumb(value, currentMin, currentMax, currentFocus) == 0) currentOnMin(value)
+                        else currentOnMax(value)
                     }
                 }
                 .pointerInput(Unit) {
+                    var dragBound = currentUpper
                     detectHorizontalDragGestures(
                         onDragStart = { startOffset ->
+                            dragBound = currentUpper
                             val pad = thumbRadiusDp.toPx()
                             val usable = (size.width - pad * 2f).coerceAtLeast(1f)
                             val minX = pad + (currentMin / currentUpper).coerceIn(0f, 1f) * usable
                             val maxX = pad + (currentMax / currentUpper).coerceIn(0f, 1f) * usable
-                            activeThumb = if (abs(startOffset.x - minX) <= abs(startOffset.x - maxX)) 0 else 1
+                            activeThumb = nearestThumb(startOffset.x, minX, maxX, currentFocus)
                         },
                         onDragEnd = { activeThumb = null },
                         onDragCancel = { activeThumb = null },
@@ -430,7 +482,7 @@ private fun R4RulerRangeSlider(
                             val pad = thumbRadiusDp.toPx()
                             val usable = (size.width - pad * 2f).coerceAtLeast(1f)
                             val fraction = ((change.position.x - pad) / usable).coerceIn(0f, 1f)
-                            val value = fraction * currentUpper
+                            val value = fraction * dragBound
                             if (thumb == 0) currentOnMin(value) else currentOnMax(value)
                         },
                     )
@@ -546,4 +598,13 @@ private fun MeasureKeypad(
 private fun snapValue(raw: Float, step: Float): Float {
     if (step <= 0f) return raw
     return (raw / step).roundToInt() * step
+}
+
+internal fun nearestThumb(value: Float, min: Float, max: Float, focus: MeasureFieldFocus): Int {
+    val delta = abs(value - min) - abs(value - max)
+    return when {
+        abs(delta) < 0.0001f -> if (focus == MeasureFieldFocus.MIN) 0 else 1
+        delta < 0f -> 0
+        else -> 1
+    }
 }

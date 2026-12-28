@@ -5,6 +5,7 @@ import com.yujian.ai.presentation.PresentationSanitizer
 import com.yujian.ai.presentation.sanitizeOptionalText
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 data class CatchTimestamp(
     val value: String?,
@@ -30,9 +31,9 @@ data class CatchTimestamp(
 fun resolveCatchTimestamp(record: RemoteCatch): CatchTimestamp =
     resolveCatchTimestamp(record.capturedAt, record.createdAt)
 
-fun resolveCatchTimestamp(capturedAt: String?, createdAt: String?): CatchTimestamp {
+fun resolveCatchTimestamp(capturedAt: String?, createdAt: String?, zone: TimeZone = TimeZone.getDefault()): CatchTimestamp {
     val resolved = PresentationSanitizer.resolveTimestamp(capturedAt, createdAt)
-    val calendar = Calendar.getInstance().apply { timeInMillis = resolved.millis ?: 0L }
+    val calendar = Calendar.getInstance(zone).apply { timeInMillis = resolved.millis ?: 0L }
     return CatchTimestamp(
         value = resolved.source.name.takeIf { resolved.isValid },
         millis = resolved.millis,
@@ -40,8 +41,8 @@ fun resolveCatchTimestamp(capturedAt: String?, createdAt: String?): CatchTimesta
         month = calendar.get(Calendar.MONTH) + 1,
         day = calendar.get(Calendar.DAY_OF_MONTH),
         isKnown = resolved.isValid,
-        formattedMonthLabel = PresentationSanitizer.formatMonthLabel(capturedAt, createdAt) ?: "时间未知",
-        formattedDayLabel = PresentationSanitizer.formatDayLabel(capturedAt, createdAt) ?: "日期未知",
+        formattedMonthLabel = if (resolved.isValid) "%tY年%d月".format(Locale.US, calendar, calendar.get(Calendar.MONTH) + 1) else "时间未知",
+        formattedDayLabel = if (resolved.isValid) "%tm月%td日".format(Locale.US, calendar, calendar) else "日期未知",
     )
 }
 
@@ -65,21 +66,30 @@ fun sortCatchesNewestFirst(catches: List<RemoteCatch>): List<RemoteCatch> =
     )
 
 fun groupCatchesByMonthAndDay(catches: List<RemoteCatch>): List<MyCatchesMonthGroup> {
-    val sorted = sortCatchesNewestFirst(catches)
-    return sorted.groupBy { resolveCatchTimestamp(it).monthKey }
+    val timestamps = catches.associate { it.id to resolveCatchTimestamp(it) }
+    val sorted = catches.sortedWith(compareByDescending<RemoteCatch> { timestamps.getValue(it.id).millis ?: Long.MIN_VALUE }
+        .thenBy { it.id })
+    return groupSortedCatches(sorted, timestamps)
+}
+
+internal fun groupSortedCatches(
+    sorted: List<RemoteCatch>,
+    timestamps: Map<String, CatchTimestamp>,
+): List<MyCatchesMonthGroup> {
+    return sorted.groupBy { timestamps.getValue(it.id).monthKey }
         .map { (_, monthCatches) ->
-            val monthTimestamp = resolveCatchTimestamp(monthCatches.first())
+            val monthTimestamp = timestamps.getValue(monthCatches.first().id)
             MyCatchesMonthGroup(
                 key = monthTimestamp.monthKey,
                 label = monthTimestamp.monthLabel,
-                days = monthCatches.groupBy { resolveCatchTimestamp(it).dayKey }
+                days = monthCatches.groupBy { timestamps.getValue(it.id).dayKey }
                     .map { (_, dayCatches) ->
-                        val dayTimestamp = resolveCatchTimestamp(dayCatches.first())
+                        val dayTimestamp = timestamps.getValue(dayCatches.first().id)
                         MyCatchesDayGroup(
                             key = dayTimestamp.dayKey,
                             label = dayTimestamp.dayLabel,
                             summary = daySummary(dayCatches),
-                            catches = sortCatchesNewestFirst(dayCatches),
+                            catches = dayCatches,
                         )
                     }
                     .sortedWith(compareByDescending<MyCatchesDayGroup> { it.key != "unknown" }.thenByDescending { it.key }),
@@ -131,23 +141,18 @@ fun filterAndSortCatches(
     query: String,
     filter: MyCatchesFilterState,
     nowMillis: Long = System.currentTimeMillis(),
-): List<RemoteCatch> = sortCatchesNewestFirst(
-    catches.let { allCatches ->
-        val marks = GrowthMarkResolver.resolve(allCatches)
-        allCatches.filter { record ->
-            matchesCatchSearch(record, query, marks[record.id].orEmpty()) &&
-                matchesCatchFilter(record, filter, marks[record.id].orEmpty(), nowMillis)
-        }
-    },
-)
+): List<RemoteCatch> = com.yujian.ai.ui.mycatches.filter.FilterIndex.build(catches, nowMillis)
+    .matchingCatches(query, filter)
 
-private fun matchesCatchFilter(
+internal fun matchesCatchFilter(
     record: RemoteCatch,
     filter: MyCatchesFilterState,
     marks: List<GrowthMark>,
-    nowMillis: Long,
+    timestamp: CatchTimestamp,
+    now: Calendar,
+    cutoff: Long,
 ): Boolean {
-    val timestamp = resolveCatchTimestamp(record)
+    val nowMillis = now.timeInMillis
     if (filter.speciesIds.isNotEmpty() && record.speciesKey() !in filter.speciesIds) return false
     if (filter.specialMarks.isNotEmpty() && filter.specialMarks.none { special ->
             marks.any { mark ->
@@ -176,16 +181,14 @@ private fun matchesCatchFilter(
     return when (filter.timeRange) {
         CatchTimeRange.All -> true
         CatchTimeRange.ThisMonth -> {
-            val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
             timestamp.millis?.let { it <= nowMillis } == true &&
                 now.get(Calendar.YEAR) == timestamp.year && now.get(Calendar.MONTH) + 1 == timestamp.month
         }
         CatchTimeRange.Last3Months -> {
-            val cutoff = Calendar.getInstance().apply { timeInMillis = nowMillis; add(Calendar.MONTH, -3) }.timeInMillis
             timestamp.millis?.let { it >= cutoff && it <= nowMillis } == true
         }
         CatchTimeRange.ThisYear -> {
-            timestamp.isKnown && Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.YEAR) == timestamp.year
+            timestamp.isKnown && now.get(Calendar.YEAR) == timestamp.year
         }
         CatchTimeRange.Custom -> {
             val start = filter.customStartDate?.takeIf(::isValidCatchDate)
@@ -211,4 +214,23 @@ fun isValidCatchDate(value: String): Boolean {
             set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
         }.time
     }.isSuccess
+}
+
+internal fun restartArchive(applied: MyCatchesFilterState, draft: MyCatchesFilterState): Int? =
+    if (applied == draft) null else 3
+
+internal fun restoreRecord(days: List<MyCatchesDayGroup>, id: String, originalDay: String): Pair<String, Int>? {
+    for (day in days) {
+        val index = day.catches.indexOfFirst { it.id == id }
+        if (index >= 0) return day.key to index
+    }
+    fun ordinal(key: String): Long {
+        if (!isValidCatchDate(key)) return -1000000L
+        val (year, month, day) = key.split('-').map { it.toInt() }
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, day)
+        }.timeInMillis / 86400000L
+    }
+    return days.minByOrNull { kotlin.math.abs(ordinal(it.key) - ordinal(originalDay)) }?.let { it.key to 0 }
 }

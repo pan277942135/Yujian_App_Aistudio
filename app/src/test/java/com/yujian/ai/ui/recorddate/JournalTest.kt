@@ -50,6 +50,41 @@ class JournalTest {
         assertFalse(state.active)
     }
 
+    @Test fun b08FullFrameB10LeadAndLongDay() {
+        val destination = androidx.compose.ui.geometry.Size(51f, 70f)
+        for (width in listOf(1f, 4f)) for (height in listOf(1f, 4f)) {
+            val source = androidx.compose.ui.geometry.Size(width, height)
+            val scale = paperPhotoScale.computeScaleFactor(source, destination)
+            assertEquals(scale.scaleX, scale.scaleY, 0f)
+            // Includes either post-EXIF axis order and both reflected edges.
+            for (x in listOf(0f, width)) for (y in listOf(0f, height)) {
+                assertTrue(x * scale.scaleX <= destination.width)
+                assertTrue(y * scale.scaleY <= destination.height)
+            }
+        }
+        val day = JournalDay(build(List(8) { row("r$it", "2024-02-29T15:59:59Z") }), "2024-02-29")
+        assertEquals("r7", day.rows[7].id)
+        assertEquals(listOf(332,408,484,560,618,618), listOf(3,0,1,2,4,5).map { Timeline(Scene.Open,3).start(it) })
+    }
+
+    @Test fun b09OnlyActiveCurlCanReleaseOrCommit() {
+        val gate = CurlGesture()
+        val first = gate.begin()
+        assertTrue(gate.blocked(90_000L))
+        gate.cancel()
+        assertFalse(gate.blocked(90_001L))
+        val second = gate.begin()
+        assertFalse(gate.release(first, 0L))
+        assertTrue(gate.blocked(90_002L))
+        assertTrue(gate.release(second, 90_003L))
+        assertTrue(gate.blocked(90_152L))
+        assertFalse(gate.blocked(90_153L))
+        assertFalse(gate.release(second, 90_154L))
+        assertTrue(RecordCalendarR3Math.shouldCommitCurl(.331, 280L, false))
+        assertFalse(RecordCalendarR3Math.shouldCommitCurl(.10, 279L, false))
+        assertFalse(RecordCalendarR3Math.shouldCommitCurl(.101, 280L, false))
+    }
+
     @Test fun validMeasurementsOnly() {
         for (bad in listOf(0f,-1f,Float.NaN,Float.POSITIVE_INFINITY,Float.NEGATIVE_INFINITY,null)) {
             assertNull(formatCatchMeasurements(bad, bad))

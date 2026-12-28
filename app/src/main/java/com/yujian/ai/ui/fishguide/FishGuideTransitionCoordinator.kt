@@ -1,8 +1,8 @@
 package com.yujian.ai.ui.fishguide
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class FishGuideTransitionPhase {
@@ -58,8 +57,8 @@ class FishGuideTransitionCoordinator {
     var locked by mutableStateOf(false)
         private set
 
-    /** Continuous flight progress: 0 = ring home, 1 = species detail. */
-    val progress = Animatable(0f)
+    var tracks by mutableStateOf(flightTracks(0f, false))
+        private set
 
     /** Target detail main poster bounds in window coordinates (updated by Detail on layout). */
     var detailTargetRect by mutableStateOf<Rect?>(null)
@@ -76,15 +75,7 @@ class FishGuideTransitionCoordinator {
     private val settledRoleBySpecies = HashMap<String, String>()
 
     private var activeJob: Job? = null
-    private var unlockJob: Job? = null
     private var currentInstanceToken: Int = 0
-
-    private val frozenEase = CubicBezierEasing(
-        FishGuideR2Tokens.EASE_X1,
-        FishGuideR2Tokens.EASE_Y1,
-        FishGuideR2Tokens.EASE_X2,
-        FishGuideR2Tokens.EASE_Y2,
-    )
 
     fun saveSettledRole(speciesId: String, role: String) {
         if (speciesId.isNotBlank() && role.isNotBlank()) {
@@ -97,6 +88,7 @@ class FishGuideTransitionCoordinator {
 
     fun clearSession() {
         cancelAndReset()
+        settledRoleBySpecies.clear()
         savedRingAngleDeg = 0f
         savedSelectedSpeciesId = null
         hasPlayedUnfoldThisSession = false
@@ -109,59 +101,14 @@ class FishGuideTransitionCoordinator {
         scope: CoroutineScope,
         onNavigate: () -> Unit,
     ) {
-        if (locked) return
-        activeJob?.cancel()
-        unlockJob?.cancel()
-        currentInstanceToken++
-        val token = currentInstanceToken
-
+        if (locked || phase != FishGuideTransitionPhase.IDLE) return
         savedRingAngleDeg = flightOrigin.ringAngleDeg
         savedSelectedSpeciesId = flightOrigin.speciesId
+        hasPlayedUnfoldThisSession = true
         pendingReturnSpeciesId = null
         origin = flightOrigin
         fromRing = true
-        phase = FishGuideTransitionPhase.ENTERING
-        locked = true
-
-        // Navigate immediately — never wait for HERO network payload.
-        onNavigate()
-
-        if (reduceMotion) {
-            scope.launch {
-                progress.snapTo(1f)
-                if (token == currentInstanceToken) {
-                    phase = FishGuideTransitionPhase.ACTIVE
-                    locked = false
-                }
-            }
-            return
-        }
-
-        unlockJob = scope.launch {
-            delay(FishGuideR2Tokens.UNLOCK_MS)
-            if (token == currentInstanceToken) {
-                locked = false
-            }
-        }
-        activeJob = scope.launch {
-            try {
-                progress.snapTo(0f)
-                progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = FishGuideR2Tokens.FLIGHT_DURATION_MS,
-                        easing = frozenEase,
-                    ),
-                )
-                if (token == currentInstanceToken) {
-                    phase = FishGuideTransitionPhase.ACTIVE
-                }
-            } finally {
-                if (token == currentInstanceToken && phase == FishGuideTransitionPhase.ENTERING) {
-                    phase = FishGuideTransitionPhase.ACTIVE
-                }
-            }
-        }
+        startFlight(false, reduceMotion, scope, onNavigate)
     }
 
     fun beginReturn(
@@ -170,53 +117,48 @@ class FishGuideTransitionCoordinator {
         scope: CoroutineScope,
         onPopBack: () -> Unit,
     ) {
-        if (!fromRing || origin == null || origin?.speciesId != speciesId) {
-            cancelAndReset()
-            onPopBack()
-            return
-        }
-        if (phase == FishGuideTransitionPhase.RETURNING) return
-        activeJob?.cancel()
-        unlockJob?.cancel()
-        currentInstanceToken++
-        val token = currentInstanceToken
-
+        if (locked || phase != FishGuideTransitionPhase.ACTIVE || origin?.speciesId != speciesId) return
         pendingReturnSpeciesId = speciesId
         savedSelectedSpeciesId = speciesId
-        phase = FishGuideTransitionPhase.RETURNING
-        locked = true
+        // The outgoing detail stays mounted for the flight while NavHost restores the actual ring.
+        startFlight(true, reduceMotion, scope, onPopBack)
+    }
 
-        if (reduceMotion) {
-            scope.launch {
-                progress.snapTo(0f)
-                if (token == currentInstanceToken) {
-                    onPopBack()
-                    resetIdle()
-                }
-            }
-            return
+    fun updateReturnSource(rect: Rect, rotation: Float) {
+        if (phase == FishGuideTransitionPhase.RETURNING && !rect.isEmpty) {
+            origin = origin?.copy(rectInWindow = rect, rotationDeg = rotation)
         }
+    }
 
-        unlockJob = scope.launch {
-            delay(FishGuideR2Tokens.UNLOCK_MS)
-            if (token == currentInstanceToken) {
+    private fun startFlight(returning: Boolean, reduce: Boolean, scope: CoroutineScope, navigate: () -> Unit) {
+        val token = ++currentInstanceToken
+        activeJob?.cancel()
+        locked = true
+        phase = if (returning) FishGuideTransitionPhase.RETURNING else FishGuideTransitionPhase.ENTERING
+        tracks = flightTracks(0f, returning, reduce)
+        fun complete() {
+            if (token != currentInstanceToken) return
+            tracks = flightTracks(0f, returning, true)
+            if (returning) resetIdle() else {
+                phase = FishGuideTransitionPhase.ACTIVE
                 locked = false
             }
         }
-        activeJob = scope.launch {
+        try {
+            navigate()
+        } catch (failure: Throwable) {
+            cancelAndReset()
+            throw failure
+        }
+        if (reduce) return complete()
+        activeJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
-                progress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(
-                        durationMillis = FishGuideR2Tokens.FLIGHT_DURATION_MS,
-                        easing = frozenEase,
-                    ),
-                )
-            } finally {
-                if (token == currentInstanceToken) {
-                    onPopBack()
-                    resetIdle()
+                val duration = FishGuideR2Tokens.UNLOCK_MS
+                animate(0f, duration.toFloat(), animationSpec = tween(duration.toInt(), easing = LinearEasing)) { ms, _ ->
+                    if (token == currentInstanceToken) tracks = flightTracks(ms, returning)
                 }
+            } finally {
+                complete()
             }
         }
     }
@@ -228,11 +170,10 @@ class FishGuideTransitionCoordinator {
     }
 
     fun cancelAndReset() {
-        activeJob?.cancel()
-        unlockJob?.cancel()
-        activeJob = null
-        unlockJob = null
         currentInstanceToken++
+        activeJob?.cancel()
+        activeJob = null
+        pendingReturnSpeciesId = null
         resetIdle()
     }
 

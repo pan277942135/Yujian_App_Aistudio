@@ -43,7 +43,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -96,15 +95,16 @@ import com.yujian.ai.ui.fishguide.FishGuideTransitionCoordinator
 import com.yujian.ai.ui.fishguide.FishGuideTransitionPhase
 import com.yujian.ai.ui.fishguide.detailActiveIndex
 import com.yujian.ai.ui.fishguide.detailReleaseTarget
-import com.yujian.ai.ui.fishguide.detailShortestTapTarget
+import com.yujian.ai.ui.fishguide.detailTapFromX
+import com.yujian.ai.ui.fishguide.DetailIntent
+import com.yujian.ai.ui.fishguide.PosterStage
+import com.yujian.ai.ui.fishguide.posterStage
 import com.yujian.ai.ui.fishguide.evaluateDetailCardTransform
 import com.yujian.ai.ui.fishguide.evaluateDetailThumbTransform
 import com.yujian.ai.ui.fishguide.rememberFishGuideImage
 import com.yujian.ai.ui.fishguide.resolveFishGuideDetailLayout
 import com.yujian.ai.ui.fishguide.savedRecordsForSpecies
 import com.yujian.ai.ui.fishguide.toKnowledgeCardPresentations
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -152,7 +152,14 @@ fun FishSpeciesDetailScreen(
     }
         ?: fallback?.takeIf { it.catalogStatus.equals("ACTIVE", ignoreCase = true) }?.toFallbackDetail()
 
-    FishGuideBackground {
+    val phase = transitionCoordinator?.phase
+    val inFlight = phase == FishGuideTransitionPhase.ENTERING || phase == FishGuideTransitionPhase.RETURNING
+    var leaving by remember { mutableStateOf(false) }
+    if (phase == FishGuideTransitionPhase.RETURNING) {
+        androidx.compose.runtime.SideEffect { leaving = true }
+    }
+    if (leaving && !inFlight) return
+    FishGuideBackground(showBackdrop = !inFlight) {
         if (content == null) {
             SpeciesDetailUnavailable(
                 loading = loading,
@@ -167,7 +174,8 @@ fun FishSpeciesDetailScreen(
             savedCatches = savedCatches,
             savedCatchesResolved = savedCatchesResolved,
             loading = loading,
-            offlinePreview = offlinePreview || error != null,
+            offlinePreview = offlinePreview,
+            metadataFailed = error != null,
             resolveAssetUrl = resolveAssetUrl,
             onRetry = onRetry,
             onBack = onBack,
@@ -185,6 +193,7 @@ private fun SpeciesDetailContent(
     savedCatchesResolved: Boolean,
     loading: Boolean,
     offlinePreview: Boolean,
+    metadataFailed: Boolean,
     resolveAssetUrl: (String?) -> String?,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -207,7 +216,6 @@ private fun SpeciesDetailContent(
     val records = remember(guideIdentity, savedCatches) { savedRecordsForSpecies(guideIdentity, savedCatches) }
     val cards = remember(detail, resolveAssetUrl) { detail.toKnowledgeCardPresentations(resolveAssetUrl) }
     val reduceMotion = rememberFishGuideReduceMotion()
-    val scope = rememberCoroutineScope()
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -219,54 +227,34 @@ private fun SpeciesDetailContent(
     }
     var savedPageIndex by rememberSaveable(species.id) { mutableIntStateOf(initialRoleIndex) }
     var progressX by remember(species.id) { mutableFloatStateOf(savedPageIndex.toFloat()) }
-    val animX = remember(species.id) { Animatable(savedPageIndex.toFloat()) }
-    var settleJob by remember(species.id) { mutableStateOf<Job?>(null) }
-
-    androidx.compose.runtime.DisposableEffect(species.id) {
-        onDispose { settleJob?.cancel() }
+    val intent = remember(species.id) { DetailIntent() }
+    var request by remember(species.id) { mutableStateOf<PageRequest?>(null) }
+    val returning = transitionCoordinator?.phase == FishGuideTransitionPhase.RETURNING
+    val activeFlight = transitionCoordinator?.origin?.speciesId == species.id &&
+        (returning || transitionCoordinator.phase == FishGuideTransitionPhase.ENTERING)
+    val flightP = if (activeFlight) transitionCoordinator!!.tracks.card else 1f
+    val secondaryAlpha = if (activeFlight) transitionCoordinator!!.tracks.secondary else 1f
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    fun interrupt() {
+        intent.begin()
+        request = null
     }
-    val activeIndex = detailActiveIndex(progressX, cards.size)
-    val activeCard = cards[activeIndex]
-
-    LaunchedEffect(activeIndex, species.id) {
-        savedPageIndex = activeIndex
-        transitionCoordinator?.saveSettledRole(species.id, cards[activeIndex].type)
-    }
-
-    fun animateToX(target: Float, durationMs: Int) {
-        settleJob?.cancel()
-        if (reduceMotion) {
-            progressX = target
-            return
-        }
-        settleJob = scope.launch {
-            animX.snapTo(progressX)
-            animX.animateTo(
-                targetValue = target,
-                animationSpec = tween(durationMillis = durationMs, easing = FrozenEase),
-            ) {
-                progressX = value
+    androidx.compose.runtime.DisposableEffect(owner, species.id) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                interrupt()
+                progressX = savedPageIndex.toFloat()
             }
         }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            intent.begin()
+        }
     }
-
-    // Ring -> Detail flight progress mapping (Motion.md §C).
-    val flightP = transitionCoordinator?.progress?.value ?: 1f
-    val activeFlight = transitionCoordinator != null &&
-        transitionCoordinator.fromRing &&
-        transitionCoordinator.origin?.speciesId == species.id &&
-        transitionCoordinator.phase != FishGuideTransitionPhase.IDLE
-    val returning = transitionCoordinator?.phase == FishGuideTransitionPhase.RETURNING
-
-    val secondaryAlpha = if (!activeFlight) {
-        1f
-    } else if (returning) {
-        ((flightP - (1f - FishGuideR2Tokens.RETURN_SECONDARY_MS.toFloat() / FishGuideR2Tokens.FLIGHT_DURATION_MS)) /
-            (FishGuideR2Tokens.RETURN_SECONDARY_MS.toFloat() / FishGuideR2Tokens.FLIGHT_DURATION_MS)).coerceIn(0f, 1f)
-    } else {
-        val start = FishGuideR2Tokens.SECONDARY_DELAY_MS.toFloat() / FishGuideR2Tokens.FLIGHT_DURATION_MS
-        val dur = FishGuideR2Tokens.SECONDARY_DURATION_MS.toFloat() / FishGuideR2Tokens.FLIGHT_DURATION_MS
-        ((flightP - start) / dur).coerceIn(0f, 1f)
+    fun animateToX(target: Float, durationMs: Int) {
+        if (transitionCoordinator?.locked == true || !owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        request = PageRequest(intent.begin(), target, durationMs)
     }
     val secondaryOffsetY = with(density) { (28f * (1f - secondaryAlpha)).dp.toPx() }
 
@@ -298,6 +286,53 @@ private fun SpeciesDetailContent(
             fontScale = density.fontScale,
         )
 
+        // One poster request per verified slot. The thumbnail keeps its own sampled size.
+        val posters = cards.map { card ->
+            androidx.compose.runtime.key(species.id, card.type, card.imageCacheIdentity) {
+                rememberFishGuideImage(
+                    FishGuideImageRequest(
+                        url = card.imageUrl,
+                        cacheIdentity = card.imageCacheIdentity,
+                        variant = FishGuideImageVariant.DETAIL_POSTER,
+                        targetWidthPx = with(density) { layout.mainWidthDp.dp.roundToPx() }.coerceAtLeast(128),
+                        targetHeightPx = with(density) { layout.mainHeightDp.dp.roundToPx() }.coerceAtLeast(128),
+                        reloadNonce = slotRetryNonces[card.type] ?: 0,
+                    ),
+                )
+            }
+        }
+        val stages = cards.mapIndexed { i, card ->
+            val image = posters[i]
+            posterStage(card.available, loading, metadataFailed, image.bitmap?.isRecycled == false, image.failed)
+        }
+        val pending = request
+        val target = pending?.let { detailActiveIndex(it.x) }
+        val stage = target?.let { stages[it] }
+        LaunchedEffect(pending, stage, target?.let { cards[it].imageCacheIdentity }, returning) {
+            if (pending == null || stage == null || returning || !intent.canSettle(pending.token, stage)) return@LaunchedEffect
+            if (!reduceMotion) {
+                Animatable(progressX).animateTo(pending.x, tween(pending.duration, easing = FrozenEase)) {
+                    if (intent.canSettle(pending.token, stage)) progressX = value
+                }
+            }
+            if (intent.canSettle(pending.token, stage)) {
+                savedPageIndex = detailActiveIndex(pending.x)
+                progressX = savedPageIndex.toFloat()
+                transitionCoordinator?.saveSettledRole(species.id, cards[savedPageIndex].type)
+                request = null
+            }
+        }
+        val previewIndex = detailActiveIndex(progressX, cards.size)
+        val waiting = when {
+            returning -> null
+            stage == PosterStage.Loading -> target
+            previewIndex != savedPageIndex && stages[previewIndex] == PosterStage.Loading -> previewIndex
+            else -> null
+        }
+        val activeIndex = if (waiting != null || returning) savedPageIndex else previewIndex
+        val activeCard = cards[activeIndex]
+        // Keep one continuous x for both layouts. Pin the last readable poster over a pending slot.
+        val layoutX = if (returning) savedPageIndex.toFloat() else progressX
         val contentModifier = Modifier
             .fillMaxSize()
             .then(if (layout.needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -310,7 +345,7 @@ private fun SpeciesDetailContent(
                 title = species.nameCn,
                 onBack = onBack,
                 titleStyle = DetailTopTitleStyle,
-                modifier = Modifier
+                modifier = Modifier.graphicsLayer { alpha = secondaryAlpha }
                     .fillMaxWidth()
                     .padding(horizontal = YuJianSpacing.xs),
             )
@@ -334,9 +369,10 @@ private fun SpeciesDetailContent(
                 )
             }
 
-            if (offlinePreview && !loading) {
+            if ((offlinePreview || metadataFailed) && !loading) {
+                val scene = if (offlinePreview) 150 else 151
                 YuJianTextAction(
-                    text = rfTitle(150) + " · " + rfAction(150),
+                    text = rfTitle(scene) + " · " + rfAction(scene),
                     onClick = onRetry,
                     role = YuJianTextActionRole.NORMAL,
                     showChevron = true,
@@ -349,7 +385,6 @@ private fun SpeciesDetailContent(
             // Main 5-card continuous carousel
             val mainDragPx = FishGuideR2Tokens.DETAIL_DRAG * layout.scale * density.density
             val latestProgressX by rememberUpdatedState(progressX)
-            val latestActiveIndex by rememberUpdatedState(activeIndex)
             var mainTargetWindowRect by remember { mutableStateOf<Rect?>(null) }
 
             Box(
@@ -361,7 +396,8 @@ private fun SpeciesDetailContent(
                         val slop = FishGuideR2Tokens.TAP_SLOP_REF * layout.scale * density.density
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            settleJob?.cancel()
+                            if (transitionCoordinator?.locked == true) return@awaitEachGesture
+                            interrupt()
                             val pointerId = down.id
                             val startPos = down.position
                             val startX = latestProgressX
@@ -372,7 +408,7 @@ private fun SpeciesDetailContent(
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId }
                                 if (change == null || !change.pressed) {
-                                    canceled = change == null
+                                    canceled = change == null || change.isConsumed
                                     break
                                 }
                                 val dx = change.position.x - startPos.x
@@ -386,18 +422,19 @@ private fun SpeciesDetailContent(
                                 }
                             }
                             if (moved) {
-                                val goal = if (canceled) kotlin.math.round(startX) else detailReleaseTarget(startX, progressX)
+                                val goal = detailReleaseTarget(startX, progressX, canceled)
                                 animateToX(goal, FishGuideR2Tokens.DETAIL_RELEASE_MS)
-                            } else if (progressX != kotlin.math.round(progressX) && settleJob?.isActive != true) {
+                            } else if (request == null && progressX != savedPageIndex.toFloat()) {
                                 // A tap can interrupt settling before a drag passes the slop.
-                                animateToX(kotlin.math.round(progressX), FishGuideR2Tokens.DETAIL_RELEASE_MS)
+                                animateToX(detailReleaseTarget(startX, progressX, canceled = true), FishGuideR2Tokens.DETAIL_RELEASE_MS)
                             }
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 cards.forEachIndexed { index, card ->
-                    val tf = evaluateDetailCardTransform(index, progressX, layout.scale, cards.size)
+                    val tf = evaluateDetailCardTransform(index, layoutX, layout.scale, cards.size)
+                    val pinned = waiting != null && index == savedPageIndex
                     val isCenterFlightCard = activeFlight && index == activeIndex
                     val originRect = transitionCoordinator?.origin?.rectInWindow
                     val flightOffsetX: Float
@@ -411,12 +448,12 @@ private fun SpeciesDetailContent(
                         val startDx = originRect.center.x - targetRect.center.x
                         val startDy = originRect.center.y - targetRect.center.y
                         val startScale = (originRect.width / targetRect.width.coerceAtLeast(1f)).coerceIn(0.22f, 1f)
-                        val startRot = transitionCoordinator.origin?.rotationDeg ?: 8f
+                        val startRot = transitionCoordinator?.origin?.rotationDeg ?: 8f
                         flightOffsetX = startDx * (1f - flightP)
                         flightOffsetY = startDy * (1f - flightP)
                         flightScale = startScale + (1f - startScale) * flightP
                         flightRot = startRot * (1f - flightP)
-                        flightAlpha = 0.1f + 0.9f * flightP
+                        flightAlpha = 1f
                     } else if (activeFlight && index != activeIndex) {
                         flightOffsetX = 0f
                         flightOffsetY = secondaryOffsetY
@@ -432,7 +469,7 @@ private fun SpeciesDetailContent(
                     }
 
                     val isAdjacent = index != activeIndex
-                    val isHeroSameSpecies = index == 0 &&
+                    val isHeroSameSpecies = activeFlight && !returning && flightP < 1f && index == 0 &&
                         transitionCoordinator?.origin?.speciesId == species.id
                     val fallbackThumbBitmap = if (isHeroSameSpecies) transitionCoordinator?.origin?.bitmap else null
 
@@ -440,7 +477,7 @@ private fun SpeciesDetailContent(
                         modifier = Modifier
                             .width(layout.mainWidthDp.dp)
                             .height(layout.mainHeightDp.dp)
-                            .zIndex(tf.zIndex)
+                            .zIndex(if (pinned) 20f else tf.zIndex)
                             .then(
                                 if (index == activeIndex) {
                                     Modifier.onGloballyPositioned { coords ->
@@ -453,12 +490,12 @@ private fun SpeciesDetailContent(
                                 } else Modifier,
                             )
                             .graphicsLayer {
-                                translationX = with(density) { tf.translationX.dp.toPx() } + flightOffsetX
+                                translationX = if (pinned) 0f else with(density) { tf.translationX.dp.toPx() } + flightOffsetX
                                 translationY = flightOffsetY
-                                rotationZ = tf.rotationDeg + flightRot
-                                scaleX = tf.scale * flightScale
-                                scaleY = tf.scale * flightScale
-                                alpha = (tf.alpha * flightAlpha).coerceIn(0f, 1f)
+                                rotationZ = if (pinned) 0f else tf.rotationDeg + flightRot
+                                scaleX = if (pinned) 1f else tf.scale * flightScale
+                                scaleY = scaleX
+                                alpha = if (pinned) 1f else (tf.alpha * flightAlpha).coerceIn(0f, 1f)
                             }
                             .then(
                                 if (isAdjacent) {
@@ -467,7 +504,7 @@ private fun SpeciesDetailContent(
                                         indication = null,
                                         role = Role.Button,
                                     ) {
-                                        val goal = detailShortestTapTarget(latestActiveIndex, index, cards.size)
+                                        val goal = detailTapFromX(latestProgressX, index)
                                         animateToX(goal, FishGuideR2Tokens.DETAIL_TAP_MS)
                                     }
                                 } else Modifier,
@@ -482,7 +519,10 @@ private fun SpeciesDetailContent(
                             card = card,
                             layout = layout,
                             fallbackBitmap = fallbackThumbBitmap,
-                            reloadNonce = slotRetryNonces[card.type] ?: 0,
+                            poster = posters[index].bitmap?.takeUnless { it.isRecycled },
+                            stage = stages[index],
+                            reduceMotion = reduceMotion,
+                            onRetryDetail = onRetry,
                             onRetrySlot = {
                                 slotRetryNonces[card.type] = (slotRetryNonces[card.type] ?: 0) + 1
                             },
@@ -514,7 +554,8 @@ private fun SpeciesDetailContent(
                     modifier = Modifier.testTag("fish_detail_caption"),
                 )
                 Text(
-                    text = activeCard.pageLabel,
+                    text = if (waiting == null) activeCard.pageLabel else
+                        "${cards[previewIndex].pageLabel} · 正在加载${displaySlotTitle(cards[waiting])}",
                     color = DetailSecondaryColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Normal,
@@ -540,7 +581,8 @@ private fun SpeciesDetailContent(
                         val slop = FishGuideR2Tokens.TAP_SLOP_REF * layout.scale * density.density
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            settleJob?.cancel()
+                            if (transitionCoordinator?.locked == true) return@awaitEachGesture
+                            interrupt()
                             val pointerId = down.id
                             val startPos = down.position
                             val startX = latestProgressX
@@ -551,7 +593,7 @@ private fun SpeciesDetailContent(
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId }
                                 if (change == null || !change.pressed) {
-                                    canceled = change == null
+                                    canceled = change == null || change.isConsumed
                                     break
                                 }
                                 val dx = change.position.x - startPos.x
@@ -564,18 +606,18 @@ private fun SpeciesDetailContent(
                                 }
                             }
                             if (moved) {
-                                val goal = if (canceled) kotlin.math.round(startX) else detailReleaseTarget(startX, progressX)
+                                val goal = detailReleaseTarget(startX, progressX, canceled)
                                 animateToX(goal, FishGuideR2Tokens.DETAIL_RELEASE_MS)
-                            } else if (progressX != kotlin.math.round(progressX) && settleJob?.isActive != true) {
+                            } else if (request == null && progressX != savedPageIndex.toFloat()) {
                                 // A tap can interrupt settling before a drag passes the slop.
-                                animateToX(kotlin.math.round(progressX), FishGuideR2Tokens.DETAIL_RELEASE_MS)
+                                animateToX(detailReleaseTarget(startX, progressX, canceled = true), FishGuideR2Tokens.DETAIL_RELEASE_MS)
                             }
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 cards.forEachIndexed { index, card ->
-                    val tf = evaluateDetailThumbTransform(index, progressX, layout.scale, cards.size)
+                    val tf = evaluateDetailThumbTransform(index, layoutX, layout.scale, cards.size)
                     Box(
                         modifier = Modifier
                             .size(layout.thumbWidthDp.dp, layout.thumbHeightDp.dp)
@@ -593,8 +635,8 @@ private fun SpeciesDetailContent(
                                 indication = null,
                                 role = Role.Button,
                             ) {
-                                if (index != latestActiveIndex) {
-                                    val goal = detailShortestTapTarget(latestActiveIndex, index, cards.size)
+                                if (index != savedPageIndex || request != null || progressX != index.toFloat()) {
+                                    val goal = detailTapFromX(latestProgressX, index)
                                     animateToX(goal, FishGuideR2Tokens.DETAIL_TAP_MS)
                                 }
                             }
@@ -627,7 +669,7 @@ private fun SpeciesDetailContent(
                 text = ctaText,
                 widthDp = layout.ctaWidthDp.dp,
                 heightDp = layout.ctaHeightDp.dp,
-                enabled = savedCatchesResolved,
+                enabled = savedCatchesResolved && !activeFlight,
                 showArrow = savedCatchesResolved,
                 onClick = {
                     if (records.isNotEmpty()) {
@@ -638,6 +680,7 @@ private fun SpeciesDetailContent(
                 },
                 modifier = Modifier
                     .padding(bottom = (if (layout.needsVerticalScroll) 20 else 28).dp)
+                    .graphicsLayer { alpha = secondaryAlpha; translationY = secondaryOffsetY }
                     .testTag("fish_detail_cta"),
             )
         }
@@ -647,29 +690,20 @@ private fun SpeciesDetailContent(
 private fun displaySlotTitle(card: FishGuideKnowledgeCardPresentation): String =
     if (card.type == "HERO") "鱼种概览" else card.label
 
+private data class PageRequest(val token: Long, val x: Float, val duration: Int)
+
 @Composable
 private fun DetailPosterCard(
     card: FishGuideKnowledgeCardPresentation,
     layout: FishGuideDetailLayout,
     fallbackBitmap: Bitmap?,
-    reloadNonce: Int,
+    poster: Bitmap?,
+    stage: PosterStage,
+    reduceMotion: Boolean,
+    onRetryDetail: () -> Unit,
     onRetrySlot: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val reqW = remember(layout.mainWidthDp, density) { with(density) { layout.mainWidthDp.dp.roundToPx() }.coerceAtLeast(128) }
-    val reqH = remember(layout.mainHeightDp, density) { with(density) { layout.mainHeightDp.dp.roundToPx() }.coerceAtLeast(128) }
-    val request = remember(card.imageUrl, card.imageCacheIdentity, reqW, reqH, reloadNonce) {
-        FishGuideImageRequest(
-            url = card.imageUrl,
-            cacheIdentity = card.imageCacheIdentity,
-            variant = FishGuideImageVariant.DETAIL_POSTER,
-            targetWidthPx = reqW,
-            targetHeightPx = reqH,
-            reloadNonce = reloadNonce,
-        )
-    }
-    val imageState = rememberFishGuideImage(request)
     val shape = RoundedCornerShape(layout.mainCornerDp.dp)
     val borderW = (FishGuideR2Tokens.DETAIL_MAIN_BORDER * layout.scale).dp
 
@@ -686,49 +720,26 @@ private fun DetailPosterCard(
             .border(borderW, Color.White.copy(alpha = 0.90f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val posterBmp = imageState.bitmap
-        val shownBmp = posterBmp?.takeUnless { it.isRecycled } ?: fallbackBitmap?.takeUnless { it.isRecycled }
+        val cover = fallbackBitmap?.takeUnless { it.isRecycled }
+        val posterAlpha by androidx.compose.animation.core.animateFloatAsState(
+            if (poster != null) 1f else 0f, tween(if (reduceMotion) 0 else 140), label = "posterReveal",
+        )
+        if (cover != null && posterAlpha < 1f) {
+            Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
         when {
-            card.imageUrl.isNullOrBlank() -> {
-                if (shownBmp != null) {
-                    Image(
-                        bitmap = shownBmp.asImageBitmap(),
-                        contentDescription = "${displaySlotTitle(card)}知识卡",
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.High,
-                        modifier = Modifier.fillMaxSize().clip(shape),
-                    )
-                } else {
-                    DetailSlotPlaceholder(
-                        text = rfTitle(155),
-                        showRetry = false,
-                        onRetry = {},
-                    )
-                }
-            }
-            shownBmp != null -> {
-                Image(
-                    bitmap = shownBmp.asImageBitmap(),
-                    contentDescription = "${displaySlotTitle(card)}知识卡",
-                    contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize().clip(shape),
-                )
-            }
-            imageState.failed -> {
-                DetailSlotPlaceholder(
-                    text = rfTitle(154),
-                    showRetry = true,
-                    onRetry = onRetrySlot,
-                )
-            }
-            else -> {
-                DetailSlotPlaceholder(
-                    text = "正在加载知识卡图片",
-                    showRetry = false,
-                    onRetry = {},
-                )
-            }
+            poster != null -> Image(
+                bitmap = poster.asImageBitmap(),
+                contentDescription = "${displaySlotTitle(card)}知识卡",
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = posterAlpha },
+            )
+            cover != null -> Unit
+            stage == PosterStage.MetadataError -> DetailSlotPlaceholder(rfTitle(156), true, onRetryDetail)
+            stage == PosterStage.Missing -> DetailSlotPlaceholder(rfTitle(155), false) {}
+            stage == PosterStage.Failed -> DetailSlotPlaceholder(rfTitle(154), true, onRetrySlot)
+            else -> DetailSlotPlaceholder("正在加载知识卡图片", false) {}
         }
     }
 }
@@ -787,7 +798,7 @@ private fun DetailFanThumbCard(
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 filterQuality = FilterQuality.Medium,
                 modifier = imgMod,
             )

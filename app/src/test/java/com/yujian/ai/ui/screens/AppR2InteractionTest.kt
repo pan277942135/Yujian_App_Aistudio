@@ -48,7 +48,8 @@ class AppR2InteractionTest {
     @Test
     fun filterDismissUsesCurrentDisplacementIncludingDragReversals() {
         fun closes(distance: Float, velocity: Float) = shouldDismissFilter(distance, 600f, velocity, 950f, 36f)
-        assertFalse(closes(199f, 0f))
+        assertFalse(closes(168f, 0f))
+        assertTrue(closes(199f, 0f)) // AG_R1 R4: strict 28%, previously one third.
         assertFalse(closes(20f, 1000f))
         assertTrue(closes(201f, 0f))
         assertTrue(closes(42f, 1000f))

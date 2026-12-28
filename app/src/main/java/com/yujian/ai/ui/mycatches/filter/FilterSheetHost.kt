@@ -30,7 +30,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Job
 import androidx.compose.runtime.LaunchedEffect
@@ -66,13 +75,14 @@ import java.util.TimeZone
  * Unified Aqua Glass bottom sheet host for all 5 R4 filter views (`01_Filter`..`05_Weight`).
  * - Single scrim blocks background interaction and accessibility when open.
  * - Single clipped rounded frosted sheet shell hosts Overview <-> sub-editor transitions.
- * - Supports drag-down-to-dismiss on the top handle (`> 33%` height or `> 950 dp/s`).
+ * - Supports drag-down-to-dismiss on the top handle (`> 28%` height or `> 950 dp/s`).
  */
 @Composable
 fun FilterSheetHost(
     session: FilterSessionState,
     index: FilterIndex,
-    previewCount: Int,
+    previewCount: Int?,
+    previewUnavailable: String,
     todayIso: String,
     timeZone: TimeZone,
     animationsEnabled: Boolean,
@@ -89,7 +99,7 @@ fun FilterSheetHost(
     onClearMarks: () -> Unit,
     onUpdateSession: (FilterSessionState) -> Unit,
     modifier: Modifier = Modifier,
-    onProgress: (Float) -> Unit = {},
+    onMounted: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -97,14 +107,20 @@ fun FilterSheetHost(
     val progress = remember { Animatable(if (session.isOpen) 1f else 0f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var rebound by remember { mutableStateOf<Job?>(null) }
+    val scrim = remember { Animatable(if (session.isOpen) 1f else 0f) }
+    val keyboard = LocalSoftwareKeyboardController.current
     val dismiss by rememberUpdatedState(onDismiss)
     // The screen handles open/editor back. Eat repeated back during the exit only.
     BackHandler(enabled = mounted && !session.isOpen) {}
 
     LaunchedEffect(session.isOpen, animationsEnabled) {
         rebound?.cancel()
+        launch {
+            scrim.animateTo(if (session.isOpen) 1f else 0f, tween(if (animationsEnabled) R4Tokens.ScrimDurationMs else 0))
+        }
         if (session.isOpen) {
             mounted = true
+            onMounted(true)
             dragOffsetPx = 0f
             if (animationsEnabled) {
                 progress.animateTo(1f, tween(R4Tokens.OpenDurationMs, easing = FastOutSlowInEasing))
@@ -119,24 +135,41 @@ fun FilterSheetHost(
             }
             dragOffsetPx = 0f
             mounted = false
-            onProgress(0f)
+            onMounted(false)
         }
     }
 
     if (!mounted) return
 
+    val overviewScroll = remember { androidx.compose.foundation.ScrollState(0) }
+    val triggers = remember { FilterDimension.entries.associateWith { FocusRequester() } }
+    var restoreFocus by remember { mutableStateOf<FilterDimension?>(null) }
+    LaunchedEffect(session.editor::class, session.isOpen) {
+        if (!session.isOpen) return@LaunchedEffect
+        when (val route = session.editor) {
+            FilterEditorRoute.Overview -> restoreFocus?.let {
+                keyboard?.hide()
+                triggers.getValue(it).requestFocus()
+                restoreFocus = null
+            }
+            is FilterEditorRoute.Dates -> restoreFocus = FilterDimension.TIME
+            is FilterEditorRoute.Species -> restoreFocus = FilterDimension.SPECIES
+            is FilterEditorRoute.Measure -> restoreFocus =
+                if (route.dimension == MeasureDimension.LENGTH) FilterDimension.LENGTH else FilterDimension.WEIGHT
+        }
+    }
     val navInsets = WindowInsets.navigationBars.asPaddingValues()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenHeightPx = with(density) { maxHeight.toPx() }
-        val targetHeightFraction = if (session.editor is FilterEditorRoute.Overview) 0.79f else 0.83f
+        val targetHeightFraction = if (session.editor is FilterEditorRoute.Overview) 0.787f else 0.83f
         val sheetHeight = (maxHeight * targetHeightFraction).coerceAtMost(maxHeight * 0.85f)
         val sheetHeightPx = with(density) { sheetHeight.toPx() }.coerceAtLeast(1f)
         val dismissVelocityPx = with(density) { 950.dp.toPx() }
 
         // Background scrim blocking taps underneath
-        val scrimAlpha = progress.value * (1f - (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f))
-        SideEffect { onProgress(scrimAlpha) }
+        val scrimAlpha = scrim.value * (1f - (dragOffsetPx / sheetHeightPx).coerceIn(0f, 1f))
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -148,6 +181,44 @@ fun FilterSheetHost(
                     onClick = { if (session.isOpen) onDismiss() },
                 ),
         )
+
+        fun settle() {
+            rebound?.cancel()
+            rebound = scope.launch {
+                Animatable(dragOffsetPx).animateTo(0f, tween(if (animationsEnabled) 225 else 0)) {
+                    dragOffsetPx = value
+                }
+            }
+        }
+        val minTravel = with(density) { 36.dp.toPx() }
+        var nestedDrag by remember { mutableStateOf(false) }
+        val nested = remember(sheetHeightPx, session.isOpen, dismissVelocityPx, animationsEnabled) {
+            object : NestedScrollConnection {
+                fun move(dy: Float): Offset {
+                    rebound?.cancel()
+                    nestedDrag = true
+                    val old = dragOffsetPx
+                    dragOffsetPx = (old + dy).coerceIn(0f, sheetHeightPx)
+                    return Offset(0f, dragOffsetPx - old)
+                }
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                    if (session.isOpen && source == NestedScrollSource.UserInput && dragOffsetPx > 0f)
+                        move(available.y) else Offset.Zero
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (session.isOpen && source == NestedScrollSource.UserInput && takesSheetDrag(available.y, available.x))
+                        move(available.y) else Offset.Zero
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (!session.isOpen || !nestedDrag || dragOffsetPx <= 0f) return Velocity.Zero
+                    nestedDrag = false
+                    if (shouldDismissFilter(dragOffsetPx, sheetHeightPx, available.y, dismissVelocityPx, minTravel))
+                        dismiss() else settle()
+                    return Velocity(0f, available.y)
+                }
+            }
+        }
 
         val sheetShape = RoundedCornerShape(
             topStart = R4Tokens.SheetRadius,
@@ -161,9 +232,32 @@ fun FilterSheetHost(
                 .fillMaxWidth()
                 .imePadding()
                 .height(sheetHeight)
+                .nestedScroll(nested)
+                .pointerInput(nested) {
+                    awaitEachGesture {
+                        val first = awaitFirstDown(false, PointerEventPass.Initial)
+                        nestedDrag = false
+                        var released = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val primary = event.changes.firstOrNull { it.id == first.id } ?: break
+                                if (!primary.pressed) {
+                                    released = !primary.isConsumed && event.changes.none { it.pressed }
+                                    break
+                                }
+                            }
+                        } finally {
+                            if (!released && nestedDrag) {
+                                nestedDrag = false
+                                settle()
+                            }
+                        }
+                    }
+                }
                 .graphicsLayer {
                     val slidePx = (1f - progress.value) * (sheetHeightPx + screenHeightPx * 0.08f)
-                    translationY = slidePx + dragOffsetPx.coerceAtLeast(0f)
+                    translationY = slidePx + dragOffsetPx * progress.value
                 }
                 .shadow(
                     elevation = 16.dp,
@@ -202,25 +296,15 @@ fun FilterSheetHost(
                     )
                 }
                 .border(1.dp, R4Tokens.SheetRimSide, sheetShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}, // absorb taps inside sheet
-                )
+                .pointerInput(Unit) {
+                    // Participate in hit testing without adding a second accessibility action.
+                    awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Final) }
+                }
                 .semantics {}
                 .testTag("mc4_sheet"),
         ) {
             // Drag handle (supports drag-down-to-dismiss)
             val velocityTracker = remember { VelocityTracker() }
-            fun settle() {
-                rebound?.cancel()
-                rebound = scope.launch {
-                    val anim = Animatable(dragOffsetPx)
-                    anim.animateTo(0f, tween(if (animationsEnabled) 225 else 0)) {
-                        dragOffsetPx = value
-                    }
-                }
-            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -289,129 +373,142 @@ fun FilterSheetHost(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 label = "filterRouteTransition",
             ) { route ->
-                when (route) {
-                    FilterEditorRoute.Overview -> {
-                        FilterOverview(
-                            session = session,
-                            index = index,
-                            previewCount = previewCount,
-                            animationsEnabled = animationsEnabled,
-                            bottomInsetPadding = navInsets,
-                            onClose = onDismiss,
-                            onResetDraft = onResetDraft,
-                            onApplyDraft = onApplyDraft,
-                            onToggleQuickSpecies = onToggleQuickSpecies,
-                            onClearSpecies = onClearSpecies,
-                            onOpenSpeciesEditor = {
-                                onUpdateSession(FilterSessionReducer.openSpeciesEditor(session))
-                            },
-                            onSelectTimePreset = onSelectTimePreset,
-                            onOpenDateEditor = {
-                                onUpdateSession(FilterSessionReducer.openDateEditor(session, todayIso))
-                            },
-                            onSelectSizeTab = onSelectSizeTab,
-                            onSelectLengthPreset = onSelectLengthPreset,
-                            onSelectWeightPreset = onSelectWeightPreset,
-                            onOpenMeasureEditor = { dim ->
-                                onUpdateSession(FilterSessionReducer.openMeasureEditor(session, dim))
-                            },
-                            onToggleMark = onToggleMark,
-                            onClearMarks = onClearMarks,
-                        )
+                val interactive = session.isOpen && route == session.editor
+                Box(if (interactive) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                     }
+                }) {
+                    when (route) {
+                        FilterEditorRoute.Overview -> {
+                            FilterOverview(
+                                session = session,
+                                index = index,
+                                previewCount = previewCount,
+                                previewUnavailable = previewUnavailable,
+                                scrollState = overviewScroll,
+                                triggers = triggers,
+                                animationsEnabled = animationsEnabled,
+                                bottomInsetPadding = navInsets,
+                                onClose = onDismiss,
+                                onResetDraft = onResetDraft,
+                                onApplyDraft = onApplyDraft,
+                                onToggleQuickSpecies = onToggleQuickSpecies,
+                                onClearSpecies = onClearSpecies,
+                                onOpenSpeciesEditor = {
+                                    onUpdateSession(FilterSessionReducer.openSpeciesEditor(session))
+                                },
+                                onSelectTimePreset = onSelectTimePreset,
+                                onOpenDateEditor = {
+                                    onUpdateSession(FilterSessionReducer.openDateEditor(session, todayIso))
+                                },
+                                onSelectSizeTab = onSelectSizeTab,
+                                onSelectLengthPreset = onSelectLengthPreset,
+                                onSelectWeightPreset = onSelectWeightPreset,
+                                onOpenMeasureEditor = { dim ->
+                                    onUpdateSession(FilterSessionReducer.openMeasureEditor(session, dim))
+                                },
+                                onToggleMark = onToggleMark,
+                                onClearMarks = onClearMarks,
+                            )
+                        }
 
-                    is FilterEditorRoute.Species -> {
-                        SpeciesEditor(
-                            editor = route,
-                            candidates = index.speciesCandidates,
-                            animationsEnabled = animationsEnabled,
-                            bottomInsetPadding = navInsets,
-                            onBack = { onUpdateSession(FilterSessionReducer.navigateBack(session)) },
-                            onQueryChange = { q ->
-                                onUpdateSession(session.copy(editor = route.copy(searchQuery = q)))
-                            },
-                            onToggleSpecies = { key ->
-                                val nextSet = if (key in route.localSelected) {
-                                    route.localSelected - key
-                                } else {
-                                    route.localSelected + key
-                                }
-                                onUpdateSession(session.copy(editor = route.copy(localSelected = nextSet)))
-                            },
-                            onClearSelection = {
-                                onUpdateSession(session.copy(editor = route.copy(localSelected = emptySet())))
-                            },
-                            onConfirm = {
-                                onUpdateSession(FilterSessionReducer.confirmSpeciesEditor(session, index))
-                            },
-                        )
-                    }
+                        is FilterEditorRoute.Species -> {
+                            SpeciesEditor(
+                                editor = route,
+                                candidates = index.speciesCandidates,
+                                animationsEnabled = animationsEnabled,
+                                bottomInsetPadding = navInsets,
+                                onBack = { keyboard?.hide(); onUpdateSession(FilterSessionReducer.navigateBack(session)) },
+                                onQueryChange = { q ->
+                                    onUpdateSession(session.copy(editor = route.copy(searchQuery = q)))
+                                },
+                                onToggleSpecies = { key ->
+                                    val nextSet = if (key in route.localSelected) {
+                                        route.localSelected - key
+                                    } else {
+                                        route.localSelected + key
+                                    }
+                                    onUpdateSession(session.copy(editor = route.copy(localSelected = nextSet)))
+                                },
+                                onClearSelection = {
+                                    onUpdateSession(session.copy(editor = route.copy(localSelected = emptySet())))
+                                },
+                                onConfirm = {
+                                    onUpdateSession(FilterSessionReducer.confirmSpeciesEditor(session, index))
+                                },
+                            )
+                        }
 
-                    is FilterEditorRoute.Dates -> {
-                        DateRangeEditor(
-                            editor = route,
-                            todayIso = todayIso,
-                            timeZone = timeZone,
-                            animationsEnabled = animationsEnabled,
-                            bottomInsetPadding = navInsets,
-                            onBack = { onUpdateSession(FilterSessionReducer.navigateBack(session)) },
-                            onFocusChange = { focus ->
-                                onUpdateSession(session.copy(editor = route.copy(focus = focus)))
-                            },
-                            onChangeMonth = { y, m ->
-                                onUpdateSession(session.copy(editor = route.copy(cursorYear = y, cursorMonth = m)))
-                            },
-                            onTapDate = { iso ->
-                                val updated = FilterSessionReducer.tapDateInEditor(route, iso, todayIso)
-                                onUpdateSession(session.copy(editor = updated))
-                            },
-                            onReset = {
-                                onUpdateSession(
-                                    session.copy(
-                                        editor = route.copy(
-                                            startDate = null,
-                                            endDate = null,
-                                            focus = DateFieldFocus.START,
+                        is FilterEditorRoute.Dates -> {
+                            DateRangeEditor(
+                                editor = route,
+                                todayIso = todayIso,
+                                timeZone = timeZone,
+                                animationsEnabled = animationsEnabled,
+                                bottomInsetPadding = navInsets,
+                                onBack = { keyboard?.hide(); onUpdateSession(FilterSessionReducer.navigateBack(session)) },
+                                onFocusChange = { focus ->
+                                    onUpdateSession(session.copy(editor = route.copy(focus = focus)))
+                                },
+                                onChangeMonth = { y, m ->
+                                    onUpdateSession(session.copy(editor = route.copy(cursorYear = y, cursorMonth = m)))
+                                },
+                                onTapDate = { iso ->
+                                    val updated = FilterSessionReducer.tapDateInEditor(route, iso, todayIso)
+                                    onUpdateSession(session.copy(editor = updated))
+                                },
+                                onReset = {
+                                    onUpdateSession(
+                                        session.copy(
+                                            editor = route.copy(
+                                                startDate = null,
+                                                endDate = null,
+                                                focus = DateFieldFocus.START,
+                                            ),
                                         ),
-                                    ),
-                                )
-                            },
-                            onConfirm = {
-                                onUpdateSession(FilterSessionReducer.confirmDateEditor(session))
-                            },
-                        )
-                    }
+                                    )
+                                },
+                                onConfirm = {
+                                    onUpdateSession(FilterSessionReducer.confirmDateEditor(session))
+                                },
+                            )
+                        }
 
-                    is FilterEditorRoute.Measure -> {
-                        MeasureEditor(
-                            editor = route,
-                            selectedSpeciesIds = session.draft.speciesIds,
-                            speciesNamesByKey = index.speciesNamesByKey,
-                            animationsEnabled = animationsEnabled,
-                            bottomInsetPadding = navInsets,
-                            onBack = { onUpdateSession(FilterSessionReducer.navigateBack(session)) },
-                            onEditorChange = { updated ->
-                                onUpdateSession(session.copy(editor = updated))
-                            },
-                            onReset = {
-                                onUpdateSession(
-                                    session.copy(
-                                        editor = route.copy(
-                                            minText = "",
-                                            maxText = "",
-                                            focus = MeasureFieldFocus.MAX,
-                                            sliderMaxBound = route.dimension.defaultMax,
+                        is FilterEditorRoute.Measure -> {
+                            MeasureEditor(
+                                editor = route,
+                                selectedSpeciesIds = session.draft.speciesIds,
+                                speciesNamesByKey = index.speciesNamesByKey,
+                                animationsEnabled = animationsEnabled,
+                                bottomInsetPadding = navInsets,
+                                onBack = { keyboard?.hide(); onUpdateSession(FilterSessionReducer.navigateBack(session)) },
+                                onEditorChange = { updated ->
+                                    onUpdateSession(session.copy(editor = updated))
+                                },
+                                onReset = {
+                                    onUpdateSession(
+                                        session.copy(
+                                            editor = route.copy(
+                                                minText = "",
+                                                maxText = "",
+                                                focus = MeasureFieldFocus.MAX,
+                                                sliderMaxBound = route.dimension.defaultMax,
+                                            ),
                                         ),
-                                    ),
-                                )
-                            },
-                            onConfirm = {
-                                onUpdateSession(FilterSessionReducer.confirmMeasureEditor(session))
-                            },
-                        )
+                                    )
+                                },
+                                onConfirm = {
+                                    onUpdateSession(FilterSessionReducer.confirmMeasureEditor(session))
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
+        if (!session.isOpen) {
+            Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) {}.clearAndSetSemantics {})
         }
     }
 }
@@ -419,4 +516,8 @@ fun FilterSheetHost(
 
 internal fun shouldDismissFilter(
     distance: Float, height: Float, velocity: Float, flingThreshold: Float, minTravel: Float,
-): Boolean = height > 0f && (distance > height / 3f || distance > minTravel && velocity > flingThreshold)
+): Boolean = height > 0f && (distance > height * 0.28f || distance > minTravel && velocity > flingThreshold)
+
+// Nested scroll supplies only the child's unconsumed remainder at the top.
+internal fun takesSheetDrag(unconsumedY: Float, unconsumedX: Float): Boolean =
+    unconsumedY > kotlin.math.abs(unconsumedX)

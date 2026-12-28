@@ -864,8 +864,8 @@ private fun R3MiniPrint(
                     onLoadResult = { anchor?.ready = it },
                     cacheIdentity = "$cacheScopeTag:pile:${record.id}",
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = paperPhotoScale,
+                    modifier = Modifier.fillMaxSize().padding(innerCorner * 0.30f),
                     placeholder = {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             FishIllustration(size = sizeDp * 0.56f, bodyColor = Color(0xFF4E838A).copy(alpha = 0.72f))
@@ -1023,3 +1023,7 @@ private fun R3YearMonthCard(
         }
     }
 }
+
+// Calendar aggregates have no versioned, orientation-bound owner/subject proof.
+// Use post-decode dimensions once, including for the moving paper layer.
+internal val paperPhotoScale = ContentScale.Fit

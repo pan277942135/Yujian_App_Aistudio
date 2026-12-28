@@ -3451,7 +3451,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     route = "guide",
                     exitTransition = {
                         if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
-                            ExitTransition.None
+                            // Retain the real outgoing layer. Only the flight clock transforms its contents.
+                            fadeOut(tween(1, delayMillis = if (isReduceMotion) 0 else 555))
                         } else {
                             fadeOut(tween(220))
                         }
@@ -3470,7 +3471,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         offlinePreview = guideOfflinePreview,
                         error = guideError,
                         resolveAssetUrl = fishKnowledgeRepository::resolveAssetUrl,
-                        onBack = {
+                        onBack = back@{
+                            if (fishGuideTransition.locked) return@back
                             fishGuideTransition.clearSession()
                             nav.popBackStack()
                         },
@@ -3506,7 +3508,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     },
                     popExitTransition = {
                         if (fishGuideTransition.fromRing && fishGuideTransition.phase != FishGuideTransitionPhase.IDLE) {
-                            ExitTransition.None
+                            // Retain the real outgoing layer. Only the flight clock transforms its contents.
+                            fadeOut(tween(1, delayMillis = if (isReduceMotion) 0 else 555))
                         } else {
                             fadeOut(tween(220))
                         }
@@ -3516,24 +3519,34 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     val fallback = guideSpecies
                         .withSavedCatchState(catchesState.catches)
                         .firstOrNull { it.id == key }
-                    var detail by remember(key) { mutableStateOf<FishKnowledgeDetail?>(null) }
-                    var detailLoading by remember(key) { mutableStateOf(true) }
-                    var detailOfflinePreview by remember(key) { mutableStateOf(false) }
-                    var detailError by remember(key) { mutableStateOf<String?>(null) }
-                    var detailRetry by remember(key) { mutableIntStateOf(0) }
-                    LaunchedEffect(key, detailRetry) {
+                    var detail by remember(entry, key) { mutableStateOf<FishKnowledgeDetail?>(null) }
+                    var detailLoading by remember(entry, key) { mutableStateOf(true) }
+                    var detailOfflinePreview by remember(entry, key) { mutableStateOf(false) }
+                    var detailError by remember(entry, key) { mutableStateOf<String?>(null) }
+                    var detailRetry by remember(entry, key) { mutableIntStateOf(0) }
+                    LaunchedEffect(entry, key, detailRetry) {
+                        val generation = detailRetry
                         detailLoading = true
                         detailError = null
-                        runCatching { fishKnowledgeRepository.getDetail(key) }
-                            .onSuccess { detail = it; detailOfflinePreview = false }
-                            .onFailure { error ->
-                                detailOfflinePreview = true
-                                detailError = error.message ?: "鱼种详情暂不可用"
+                        val result = runCatching {
+                            fishKnowledgeRepository.getDetail(key).also {
+                                require(it.species.id == key && it.species.status.equals("ACTIVE", true))
                             }
+                        }
+                        if (!isActive || generation != detailRetry) return@LaunchedEffect
+                        detail = result.getOrNull()
+                        detailOfflinePreview = result.exceptionOrNull()?.let {
+                            it is java.net.UnknownHostException || it is java.net.ConnectException ||
+                                it is java.net.SocketTimeoutException
+                        } == true
+                        detailError = if (result.isFailure) "鱼种详情暂不可用" else null
                         detailLoading = false
                     }
-                    val requestSpeciesBack: () -> Unit = {
-                        if (fishGuideTransition.fromRing && fishGuideTransition.origin?.speciesId == key) {
+                    val requestSpeciesBack: () -> Unit = back@{
+                        if (nav.currentBackStackEntry !== entry || fishGuideTransition.locked) return@back
+                        if (fallback != null && fishGuideTransition.fromRing && fishGuideTransition.origin?.speciesId == key &&
+                            nav.previousBackStackEntry?.destination?.route == "guide"
+                        ) {
                             fishGuideTransition.beginReturn(
                                 speciesId = key,
                                 reduceMotion = isReduceMotion,

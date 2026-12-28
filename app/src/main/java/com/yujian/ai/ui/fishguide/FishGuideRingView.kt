@@ -136,24 +136,10 @@ fun FishGuideRingView(
                 if (pendingReturnSpeciesId != null) {
                     transitionCoordinator.pendingReturnSpeciesId = null
                     snapJob?.cancel()
-                    if (reduceMotion) {
+                    // Keep the tapped slot, including non-centre cards, unless a refresh removed it.
+                    if (buildRingWindow(angleDeg, items.size).none { it.speciesIndex == idx }) {
                         angleDeg = targetAngle
                         onAngleChanged(targetAngle)
-                    } else {
-                        snapJob = scope.launch {
-                            val from = angleDeg
-                            animAngle.snapTo(from)
-                            animAngle.animateTo(
-                                targetValue = targetAngle,
-                                animationSpec = tween(
-                                    durationMillis = FishGuideR2Tokens.SNAP_DURATION_MS,
-                                    easing = { easeOutCubic(it) },
-                                ),
-                            ) {
-                                angleDeg = value
-                                onAngleChanged(value)
-                            }
-                        }
                     }
                 }
             }
@@ -268,13 +254,18 @@ fun FishGuideRingView(
     val (focusCenterScale, focusCenterAlpha) = evaluateFocusCenterReveal(unfoldElapsedMs, reduceMotion)
 
     // Exit fade for non-flying ring chrome during ring -> detail flight (0..340ms fade, return delay 140ms / 340ms).
-    val flightP = transitionCoordinator.progress.value
-    val isFlyingFromRing = transitionCoordinator.fromRing &&
-        transitionCoordinator.phase != FishGuideTransitionPhase.IDLE
+    val isFlyingFromRing = transitionCoordinator.fromRing
     val flyingSpeciesId = transitionCoordinator.origin?.speciesId
-    val ringChromeAlpha = if (isFlyingFromRing) {
-        (1f - flightP / (340f / FishGuideR2Tokens.FLIGHT_DURATION_MS)).coerceIn(0f, 1f)
-    } else 1f
+    val ringChromeAlpha = if (isFlyingFromRing) transitionCoordinator.tracks.ring else 1f
+    if (transitionCoordinator.phase == FishGuideTransitionPhase.RETURNING) {
+        placements.firstOrNull { items[it.speciesIndex].id == flyingSpeciesId }?.let { p ->
+            val center = containerWindowOffset + Offset(p.centerX, p.centerY)
+            val half = Offset(p.width, p.height) * (p.scale * 0.5f)
+            androidx.compose.runtime.SideEffect {
+                transitionCoordinator.updateReturnSource(Rect(center - half, center + half), wrapSigned(p.rotationDeg, 360f))
+            }
+        }
+    }
     val ringChromeScale = 1f - 0.2f * (1f - ringChromeAlpha)
 
     val holeSizeDp = layout.innerHoleDiameterDp.dp
@@ -423,7 +414,7 @@ fun FishGuideRingView(
         // Render all visible slots; stable key by speciesId keeps bitmaps/nodes alive across steps.
         placements.forEach { placement ->
             val item = items[placement.speciesIndex]
-            val isHiddenForFlight = isFlyingFromRing && item.id == flyingSpeciesId && flightP > 0.01f
+            val isHiddenForFlight = isFlyingFromRing && item.id == flyingSpeciesId
             key(if (items.size > FishGuideR2Tokens.RING_CAPACITY) item.id else placement.speciesIndex) {
                 Box(
                     modifier = Modifier

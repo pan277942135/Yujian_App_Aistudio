@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -675,6 +676,7 @@ fun rememberFishGuideImage(
             request.url.orEmpty(),
             request.cacheIdentity.orEmpty(),
             request.variant.id,
+            request.authToken?.let(FishGuideImageKeyPolicy::sha256Hex),
             FishGuideImageKeyPolicy.quantizeTargetPx(request.targetWidthPx),
             FishGuideImageKeyPolicy.quantizeTargetPx(request.targetHeightPx),
             request.reloadNonce,
@@ -696,7 +698,8 @@ fun rememberFishGuideImage(
         }
         if (state.bitmap != null && request.reloadNonce == 0) return@LaunchedEffect
         state = FishGuideImageResult(loading = true)
-        state = loader.load(request)
+        val result = loader.load(request)
+        if (kotlinx.coroutines.currentCoroutineContext().isActive) state = result
     }
 
     return state

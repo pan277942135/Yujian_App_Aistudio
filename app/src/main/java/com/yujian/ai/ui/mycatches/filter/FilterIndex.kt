@@ -9,7 +9,10 @@ import com.yujian.ai.ui.mycatches.GrowthMark
 import com.yujian.ai.ui.mycatches.GrowthMarkResolver
 import com.yujian.ai.ui.mycatches.MyCatchesFilterState
 import com.yujian.ai.ui.mycatches.SpecialCatchMark
-import com.yujian.ai.ui.mycatches.filterAndSortCatches
+import com.yujian.ai.ui.mycatches.matchesCatchFilter
+import com.yujian.ai.ui.mycatches.matchesCatchSearch
+import com.yujian.ai.ui.mycatches.resolveCatchTimestamp
+import com.yujian.ai.ui.mycatches.CatchTimestamp
 import com.yujian.ai.ui.mycatches.isValidCatchDate
 import com.yujian.ai.ui.mycatches.speciesKey
 import java.text.DecimalFormat
@@ -41,7 +44,7 @@ data class AppliedSummaryChip(
 
 /**
  * Immutable read-only index built once per archive version / clock / timezone.
- * Reuses existing `GrowthMarkResolver`, `speciesKey()`, and `filterAndSortCatches()` so preview
+ * Reuses existing `GrowthMarkResolver`, `speciesKey()`, and `matchesCatchFilter()` so preview
  * counts and final applied timeline results are strictly equivalent.
  */
 data class FilterIndex(
@@ -51,12 +54,35 @@ data class FilterIndex(
     val speciesNamesByKey: Map<String, String>,
     val nowMillis: Long,
     val timeZoneId: String,
+    val timestamps: Map<String, CatchTimestamp>,
 ) {
+    private val now = Calendar.getInstance(TimeZone.getTimeZone(timeZoneId)).apply { timeInMillis = nowMillis }
+    private val cutoff = (now.clone() as Calendar).apply { add(Calendar.MONTH, -3) }.timeInMillis
+
+    private fun matches(record: RemoteCatch, query: String, filter: MyCatchesFilterState): Boolean {
+        val marks = growthMarks[record.id].orEmpty()
+        val date = timestamps.getValue(record.id)
+        return matchesCatchFilter(record, filter, marks, date, now, cutoff) &&
+            matchesCatchSearch(record, query, marks, date)
+    }
+
     fun matchingCatches(query: String, filter: MyCatchesFilterState): List<RemoteCatch> =
-        filterAndSortCatches(sourceCatches, query, filter, nowMillis)
+        sourceCatches.filter { matches(it, query, filter) }
+            .sortedWith(compareByDescending<RemoteCatch> { timestamps.getValue(it.id).millis ?: Long.MIN_VALUE }.thenBy { it.id })
 
     fun previewCount(query: String, filter: MyCatchesFilterState): Int =
-        filterAndSortCatches(sourceCatches, query, filter, nowMillis).size
+        sourceCatches.count { matches(it, query, filter) }
+
+    fun preview(query: String, filter: MyCatchesFilterState, loading: Boolean, failed: Boolean): Int? {
+        if (loading || failed) return null
+        if (filter.timeRange == CatchTimeRange.Custom) {
+            val start = filter.customStartDate ?: return null
+            val end = filter.customEndDate ?: return null
+            if (!isValidCatchDate(start) || !isValidCatchDate(end) || start > end ||
+                end > epochMillisToIsoDate(nowMillis, now.timeZone)) return null
+        }
+        return previewCount(query, filter)
+    }
 
     /** Quick picks for `01_Filter`: selected first, then count DESC, latestMillis DESC, key ASC. */
     fun quickPickSpecies(
@@ -172,7 +198,8 @@ data class FilterIndex(
             nowMillis: Long = System.currentTimeMillis(),
             timeZone: TimeZone = TimeZone.getDefault(),
         ): FilterIndex {
-            val marks = GrowthMarkResolver.resolve(catches)
+            val timestamps = catches.associate { it.id to resolveCatchTimestamp(it.capturedAt, it.createdAt, timeZone) }
+            val marks = GrowthMarkResolver.resolve(catches, timestamps)
             data class Acc(
                 val key: String,
                 val name: String,
@@ -184,7 +211,7 @@ data class FilterIndex(
                 val key = record.speciesKey().trim()
                 if (key.isEmpty()) continue
                 val displayName = presentationSpeciesName(record.speciesName).ifBlank { key }
-                val millis = com.yujian.ai.ui.mycatches.resolveCatchTimestamp(record).millis ?: Long.MIN_VALUE
+                val millis = timestamps.getValue(record.id).millis ?: Long.MIN_VALUE
                 val existing = grouped[key]
                 if (existing == null) {
                     grouped[key] = Acc(key = key, name = displayName, count = 1, latestMillis = millis)
@@ -201,7 +228,8 @@ data class FilterIndex(
                         .thenBy { it.key },
                 )
             return FilterIndex(
-                sourceCatches = catches,
+                sourceCatches = catches.toList(),
+                timestamps = timestamps,
                 growthMarks = marks,
                 speciesCandidates = candidates,
                 speciesNamesByKey = candidates.associate { it.key to it.name },
@@ -395,4 +423,14 @@ fun isMonthEntirelyInFuture(
 ): Boolean {
     val firstDayIso = "%04d-%02d-01".format(Locale.US, year, month)
     return firstDayIso > todayIso
+}
+
+internal class FilterConfirmation(private val shown: Int?) {
+    private var consumed = false
+
+    fun accept(current: Int?): Boolean {
+        if (consumed || current == null || current <= 0 || current != shown) return false
+        consumed = true
+        return true
+    }
 }

@@ -22,11 +22,11 @@ data class GrowthMark(
 object GrowthMarkResolver {
     private val countMilestones = setOf(10, 50, 100, 500, 1000)
 
-    fun resolve(catches: List<RemoteCatch>): Map<String, List<GrowthMark>> {
+    fun resolve(catches: List<RemoteCatch>, timestamps: Map<String, CatchTimestamp> = catches.associate { it.id to resolveCatchTimestamp(it) }): Map<String, List<GrowthMark>> {
         val result = catches.associate { it.id to mutableListOf<GrowthMark>() }.toMutableMap()
         val chronological = catches
-            .filter { resolveCatchTimestamp(it).isKnown }
-            .sortedWith(compareBy<RemoteCatch> { resolveCatchTimestamp(it).millis ?: Long.MAX_VALUE }.thenBy { it.id })
+            .filter { timestamps.getValue(it.id).isKnown }
+            .sortedWith(compareBy<RemoteCatch> { timestamps.getValue(it.id).millis ?: Long.MAX_VALUE }.thenBy { it.id })
 
         chronological.forEachIndexed { index, record ->
             val count = index + 1

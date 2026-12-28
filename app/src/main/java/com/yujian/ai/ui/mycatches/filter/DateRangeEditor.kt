@@ -91,7 +91,7 @@ fun DateRangeEditor(
         }
     }
     val hasPartialEndpoint = (rangeStart != null) != (rangeEnd != null)
-    val canConfirm = !hasPartialEndpoint
+    val canConfirm = !hasPartialEndpoint && (rangeEnd == null || rangeEnd <= todayIso)
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header

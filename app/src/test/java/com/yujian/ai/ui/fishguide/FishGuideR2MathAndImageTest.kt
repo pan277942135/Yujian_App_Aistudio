@@ -16,6 +16,74 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class FishGuideR2MathAndImageTest {
 
+    @Test fun b11FlightClocks() {
+        fun enter(ms: Int) = flightTracks(ms.toFloat(), false)
+        fun back(ms: Int) = flightTracks(ms.toFloat(), true)
+        assertEquals(1f, enter(0).ring)
+        assertEquals(0f, enter(174).secondary)
+        assertEquals(0f, enter(175).secondary)
+        assertEquals(0f, enter(340).ring)
+        assertEquals(1f, enter(490).card)
+        assertTrue(enter(490).secondary in 0.9f..0.99999f)
+        assertEquals(1f, enter(545).secondary)
+        assertFalse(enter(545).done)
+        assertTrue(enter(555).done)
+        assertEquals(1f, back(0).secondary)
+        assertEquals(0f, back(140).ring)
+        assertEquals(0f, back(230).secondary)
+        assertEquals(1f, back(480).ring)
+        assertEquals(0f, back(490).card)
+        assertEquals(enter(555), flightTracks(0f, false, true))
+        val coordinator = FishGuideTransitionCoordinator()
+        val origin = FishGuideFlightOrigin("a","鱼",androidx.compose.ui.geometry.Rect.Zero,0f,null,null,false,null,0f)
+        var pushes = 0
+        var pops = 0
+        runBlocking {
+            coordinator.beginEnter(origin, true, this) { pushes++ }
+            coordinator.beginEnter(origin, true, this) { pushes++ }
+            coordinator.beginReturn("a", true, this) { pops++ }
+            coordinator.beginReturn("a", true, this) { pops++ }
+        }
+        assertEquals(1, pushes)
+        assertEquals(1, pops)
+        assertFalse(coordinator.locked)
+    }
+
+    @Test fun b12WaitForLastIntendedSlot() {
+        val pages = DetailIntent()
+        val a = pages.begin()
+        val b = pages.begin()
+        val c = pages.begin()
+        assertFalse(pages.canSettle(a, PosterStage.Ready))
+        assertFalse(pages.canSettle(b, PosterStage.Failed))
+        assertFalse(pages.canSettle(c, PosterStage.Loading))
+        assertTrue(pages.canSettle(c, PosterStage.Missing))
+        assertTrue(pages.canSettle(c, PosterStage.Failed))
+        assertTrue(pages.canSettle(c, PosterStage.Ready))
+        assertEquals(PosterStage.Loading, posterStage(false,true,false,false,false))
+        assertEquals(PosterStage.MetadataError, posterStage(false,false,true,false,false))
+        assertEquals(PosterStage.Missing, posterStage(false,false,false,false,false))
+        assertEquals(PosterStage.Ready, posterStage(true,false,false,true,false))
+        assertEquals(PosterStage.Failed, posterStage(true,false,false,false,true))
+        assertEquals(PosterStage.Loading, posterStage(true,false,false,false,false))
+    }
+
+    @Test fun b13NoFractionalStablePages() {
+        for (width in listOf(270f, 70f)) {
+            assertEquals(0f, detailReleaseTarget(0f, .14f * width / width))
+            assertEquals(1f, detailReleaseTarget(0f, .141f * width / width))
+        }
+        assertEquals(1f, detailReleaseTarget(0f, .51f, canceled = true))
+        assertEquals(0f, detailReleaseTarget(-1f, -.5f, canceled = true))
+        assertEquals(1f, detailReleaseTarget(.61f, .64f))
+        assertEquals(5f, detailTapFromX(4.3f, 0))
+        assertEquals(-1f, detailTapFromX(-1.2f, 4))
+        val coordinator = FishGuideTransitionCoordinator()
+        coordinator.saveSettledRole("a","ECO")
+        assertEquals("ECO", coordinator.savedSettledRole("a"))
+        assertEquals("HERO", coordinator.savedSettledRole("b"))
+    }
+
     @Test
     fun ringWindowHandlesZeroThroughTwentyWithoutTruncation() {
         assertTrue(buildRingWindow(0f, 0).isEmpty())

@@ -489,13 +489,17 @@ fun detailFanOrder(progressX: Float, count: Int = FishGuideR2Tokens.DETAIL_CARD_
     (0 until count).sortedBy { detailRelativeDistance(it, progressX, count) }
 
 /** Release snap goal matching Motion.md §D: threshold 0.14 pages, at least 1 step in drag direction. */
-fun detailReleaseTarget(startX: Float, currentX: Float): Float {
+fun detailReleaseTarget(startX: Float, currentX: Float, canceled: Boolean = false): Float {
+    val nearest = roundHalfUp(currentX)
+    if (canceled) return nearest.toFloat()
+    val start = roundHalfUp(startX)
     val delta = currentX - startX
-    if (abs(delta) <= FishGuideR2Tokens.DETAIL_PAGE_THRESHOLD) return startX
-    val rounded = roundHalfUp(delta)
-    val step = if (rounded != 0) rounded else if (delta > 0f) 1 else -1
-    return startX + step
+    if (abs(delta) <= FishGuideR2Tokens.DETAIL_PAGE_THRESHOLD) return start.toFloat()
+    return if (delta > 0) maxOf(start + 1, nearest).toFloat() else minOf(start - 1, nearest).toFloat()
 }
+
+internal fun detailTapFromX(x: Float, index: Int): Float =
+    roundHalfUp(x + detailRelativeDistance(index, x)).toFloat()
 
 /** Shortest-arc tap target matching Motion.md §D. */
 fun detailShortestTapTarget(
@@ -622,4 +626,38 @@ fun resolveFishGuideDetailLayout(
         ctaHeightDp = FishGuideR2Tokens.CTA_H.coerceAtLeast(48f),
         needsVerticalScroll = needsScroll,
     )
+}
+
+data class FlightTracks(val card: Float, val ring: Float, val secondary: Float, val done: Boolean)
+
+internal fun flightTracks(elapsedMs: Float, returning: Boolean, reduce: Boolean = false): FlightTracks {
+    val ms = if (reduce) FishGuideR2Tokens.UNLOCK_MS.toFloat() else elapsedMs
+    fun track(start: Int, duration: Int) = cubicBezierEase(((ms - start) / duration).coerceIn(0f, 1f))
+    val card = track(0, FishGuideR2Tokens.FLIGHT_DURATION_MS)
+    val done = ms >= FishGuideR2Tokens.UNLOCK_MS
+    return if (returning) FlightTracks(
+        1f - card, track(FishGuideR2Tokens.RETURN_RING_DELAY_MS, FishGuideR2Tokens.RETURN_RING_MS),
+        1f - track(0, FishGuideR2Tokens.RETURN_SECONDARY_MS), done,
+    ) else FlightTracks(
+        card, 1f - track(0, 340),
+        track(FishGuideR2Tokens.SECONDARY_DELAY_MS, FishGuideR2Tokens.SECONDARY_DURATION_MS), done,
+    )
+}
+
+internal enum class PosterStage { Loading, MetadataError, Missing, Ready, Failed }
+
+internal fun posterStage(
+    available: Boolean, loading: Boolean, metadataError: Boolean, decoded: Boolean, failed: Boolean,
+): PosterStage = when {
+    available && decoded -> PosterStage.Ready
+    available && failed -> PosterStage.Failed
+    available || loading -> PosterStage.Loading
+    metadataError -> PosterStage.MetadataError
+    else -> PosterStage.Missing
+}
+
+internal class DetailIntent {
+    private var generation = 0L
+    fun begin() = ++generation
+    fun canSettle(token: Long, stage: PosterStage) = token == generation && stage != PosterStage.Loading
 }

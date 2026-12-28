@@ -130,7 +130,19 @@ import com.yujian.ai.ui.mycatches.MyCatchesRailMetrics
 import com.yujian.ai.ui.mycatches.buildArchiveListItemKeys
 import com.yujian.ai.ui.mycatches.commitRecentSearch
 import com.yujian.ai.ui.mycatches.daySpeciesCount
-import com.yujian.ai.ui.mycatches.filterAndSortCatches
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yujian.ai.ui.mycatches.filter.FilterConfirmation
+import com.yujian.ai.ui.mycatches.restartArchive
+import com.yujian.ai.ui.mycatches.restoreRecord
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.yujian.ai.ui.mycatches.groupSortedCatches
 import com.yujian.ai.ui.mycatches.filter.AppliedSummary
 import com.yujian.ai.ui.mycatches.filter.FilterAssets
 import com.yujian.ai.ui.mycatches.filter.FilterDimension
@@ -179,8 +191,11 @@ private val R4PinnedMistMid = Color(0x74CBEFEB)
 // Scoped to the archive NavBackStackEntry. Keep the applied filter only,
 // never a draft session, list of catch IDs, image data or an access token.
 private class CalendarReturn : ViewModel() {
+    var row: RowReturn? = null
     var pending: Pair<MyCatchesFilterState, SavedScrollAnchor>? = null
 }
+
+private data class RowReturn(val id: String, val day: String, val y: Float)
 
 private data class SavedScrollAnchor(
     val key: String?,
@@ -204,7 +219,8 @@ fun MyScreen(
     onOpenCalendar: ((MyCatchesCalendarScope) -> Unit)? = null,
     onFirstPhoto: (() -> Unit)? = null,
     calendarOwner: String = "",
-) {
+    nowMillis: () -> Long = System::currentTimeMillis,
+) = key(calendarOwner) {
     val view = LocalView.current
     var clearedFeedback by remember { mutableStateOf(false) }
     val calendarReturn = viewModel(key = "calendar-return:$calendarOwner") { CalendarReturn() }
@@ -256,25 +272,65 @@ fun MyScreen(
     var skipNextArchiveScroll by remember { mutableStateOf(false) }
     val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
 
-    val timeZone = remember { TimeZone.getDefault() }
-    val filterIndex = remember(catches, timeZone.id) {
-        FilterIndex.build(catches = catches, nowMillis = System.currentTimeMillis(), timeZone = timeZone)
+    var clock by remember(catches, loading, error) { mutableStateOf(nowMillis()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, context, catches, loading, error) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: android.content.Intent?) {
+                clock = nowMillis()
+            }
+        }
+        context.registerReceiver(receiver, android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_TIME_TICK)
+            addAction(android.content.Intent.ACTION_DATE_CHANGED)
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+        })
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) clock = nowMillis()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            context.unregisterReceiver(receiver)
+        }
     }
+    val timeZone = remember(clock) { TimeZone.getDefault() }
+    val archive = remember(catches, timeZone.id) { FilterIndex.build(catches, clock, timeZone) }
+    val filterIndex = remember(archive, clock) { archive.copy(nowMillis = clock) }
     val todayIso = remember(filterIndex.nowMillis, timeZone.id) {
         epochMillisToIsoDate(filterIndex.nowMillis, timeZone)
     }
     val growthMarks = filterIndex.growthMarks
-    val filtered = remember(catches, query, filter) { filterAndSortCatches(catches, query, filter) }
+    val filtered = remember(filterIndex, query, filter) { filterIndex.matchingCatches(query, filter) }
     var oldestFirst by rememberSaveable(calendarOwner) { mutableStateOf(false) }
-    val groups = remember(filtered) { groupCatchesByMonthAndDay(filtered) }
+    val groups = remember(filtered, archive) { groupSortedCatches(filtered, archive.timestamps) }
     val liveRows = remember(catches, calendarOwner) { catches.associateBy { it.id } }
     val monthGroups = remember(groups, oldestFirst) { displayMonths(groups, oldestFirst) }
     val visibleMonthGroups = monthGroups.take(visibleMonthCount)
     val activeFilterCount = remember(filter) { FilterIndex.activeDimensionCount(filter) }
     val summaryChips = remember(filterIndex, filter) { filterIndex.buildSummaryChips(filter) }
-    val draftPreviewCount = remember(filterIndex, query, filterSession.draft, filterSession.isOpen) {
-        if (filterSession.isOpen) filterIndex.previewCount(query, filterSession.draft) else filtered.size
+    val draft = filterSession.draft
+    val failed = !error.isNullOrBlank()
+    val preview = remember(filterIndex, query, draft, filterSession.isOpen, loading, failed) {
+        mutableStateOf<Int?>(null)
     }
+    LaunchedEffect(preview) {
+        if (filterSession.isOpen && !loading && !failed) {
+            val term = query
+            preview.value = withContext(Dispatchers.Default) {
+                filterIndex.preview(term, draft, loading = false, failed = false)
+            }
+        }
+    }
+    val draftPreviewCount = preview.value
+    val confirmation = remember(filterIndex, query, filterSession, draftPreviewCount) {
+        FilterConfirmation(draftPreviewCount)
+    }
+    val filterEntry = remember { FocusRequester() }
+    var summaryEntry by remember { mutableStateOf<FocusRequester?>(null) }
+    var applying by remember { mutableStateOf(false) }
+    val reveal = remember { androidx.compose.animation.core.Animatable(1f) }
     val emptyState = resolveMyCatchesEmptyState(
         rawCount = catches.size,
         query = query,
@@ -360,7 +416,8 @@ fun MyScreen(
         }
     }
 
-    fun openFilterSheet(initialFocus: FilterDimension? = null) {
+    fun openFilterSheet(initialFocus: FilterDimension? = null, trigger: FocusRequester? = null) {
+        summaryEntry = trigger
         focusManager.clearFocus()
         keyboard?.hide()
         monthPickerAnchorKey = null
@@ -393,6 +450,7 @@ fun MyScreen(
     BackHandler(enabled = monthPickerAnchorKey != null || filterSession.isOpen || searchMode) {
         when {
             monthPickerAnchorKey != null -> monthPickerAnchorKey = null
+            filterSession.isOpen && imeVisible -> keyboard?.hide()
             filterSession.isOpen -> filterSession = FilterSessionReducer.navigateBack(filterSession)
             searchMode -> handleSearchBack()
         }
@@ -428,11 +486,11 @@ fun MyScreen(
             listState.scrollToItem(0)
         }
     }
-    LaunchedEffect(monthGroups.size, visibleMonthCount) {
+    LaunchedEffect(monthGroups.size, visibleMonthCount, applying) {
         if (visibleMonthCount < monthGroups.size) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == "load-older-months" } }
                 .collect { reachedHistoryBoundary ->
-                    if (reachedHistoryBoundary && visibleMonthCount < monthGroups.size) {
+                    if (!applying && reachedHistoryBoundary && visibleMonthCount < monthGroups.size) {
                         visibleMonthCount = (visibleMonthCount + 3).coerceAtMost(monthGroups.size)
                     }
                 }
@@ -458,18 +516,57 @@ fun MyScreen(
         }
     }
 
-    var panelProgress by remember { mutableFloatStateOf(0f) }
+    var panelMounted by remember { mutableStateOf(false) }
+    val blocked = panelMounted || filterSession.isOpen
+    val returning = remember { mutableStateOf(calendarReturn.row) }
+    val rowY = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    LaunchedEffect(monthGroups, loading, error, leadingKeys, visibleMonthCount, expandedDays) {
+        val anchor = returning.value ?: return@LaunchedEffect
+        if (loading || !error.isNullOrBlank()) return@LaunchedEffect
+        val target = restoreRecord(monthGroups.flatMap { it.days }, anchor.id, anchor.day)
+        if (target != null) {
+            val month = monthGroups.indexOfFirst { m -> m.days.any { it.key == target.first } }
+            if (month >= visibleMonthCount) {
+                visibleMonthCount = month + 1
+                return@LaunchedEffect
+            }
+            if (target.second >= 5 && target.first !in expandedDays) {
+                expandedDays = expandedDays + target.first
+                return@LaunchedEffect
+            }
+            val index = buildArchiveListItemKeys(leadingKeys, visibleMonthGroups).indexOf("day-${target.first}")
+            if (index >= 0) {
+                listState.scrollToItem(index)
+                if (filtered.any { it.id == anchor.id }) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    val y = snapshotFlow { rowY[anchor.id] }.first { it != null }
+                    if (y != null) listState.scrollBy(y - anchor.y)
+                }
+            }
+        }
+        returning.value = null
+        calendarReturn.row = null
+    }
+    LaunchedEffect(applying, monthGroups, leadingKeys, loading, error) {
+        if (!applying || loading || !error.isNullOrBlank()) return@LaunchedEffect
+        val first = monthGroups.firstOrNull()
+        if (first != null) {
+            val index = resolveScrollIndexForMonthKey(leadingKeys.size, visibleMonthGroups, first.key)
+                ?: return@LaunchedEffect
+            if (animationsEnabled) reveal.snapTo(0.5f)
+            listState.scrollToItem(index)
+            reveal.animateTo(1f, tween(if (animationsEnabled) 200 else 0))
+        } else reveal.snapTo(1f)
+        applying = false
+    }
+    LaunchedEffect(blocked) { if (blocked) focusManager.clearFocus() }
     Box(Modifier.fillMaxSize()) {
         if (clearedFeedback) RfNotice(143, { clearedFeedback=false },
             Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).zIndex(5f))
 
         AquaGlassStaticArchiveBackdrop()
 
-        Column(Modifier.fillMaxSize().graphicsLayer {
-            val depth = if (animationsEnabled) panelProgress else 0f
-            scaleX = 1f - 0.028f * depth
-            scaleY = scaleX
-        }) {
+        Column(Modifier.fillMaxSize().then(if (blocked) Modifier.clearAndSetSemantics {} else Modifier)) {
             Box(
                 Modifier.fillMaxWidth()
                     .padding(top = safeInsets.calculateTopPadding() + 6.dp, start = 12.dp, end = 12.dp),
@@ -482,12 +579,15 @@ fun MyScreen(
                         onClearQuery = { query = "" },
                         onBack = ::handleSearchBack,
                         onCancel = ::exitSearch,
+                        filterEntry = filterEntry,
+                        onFilter = { openFilterSheet() },
                     )
                 } else {
                     MainHeader(
                         onBack = onBack,
                         activeFilterCount = activeFilterCount,
                         onSearch = { searchMode = true },
+                        filterEntry = filterEntry,
                         onFilter = { openFilterSheet() },
                     )
                 }
@@ -497,9 +597,9 @@ fun MyScreen(
             AppliedSummary(
                 chips = summaryChips,
                 animationsEnabled = animationsEnabled,
-                onChipClick = { dim -> openFilterSheet(initialFocus = dim) },
+                onChipClick = { dim, trigger -> openFilterSheet(dim, trigger) },
                 onRemoveDimension = { dim -> filter = FilterIndex.clearDimension(filter, dim) },
-                onOverflowClick = { openFilterSheet() },
+                onOverflowClick = { openFilterSheet(trigger = it) },
                 onClearAll = { filter = filter.cleared(); clearedFeedback = true },
             )
 
@@ -511,7 +611,8 @@ fun MyScreen(
 
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().testTag("my_catches_timeline"),
+                    userScrollEnabled = !blocked,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }.testTag("my_catches_timeline"),
                     contentPadding = PaddingValues(
                         start = 0.dp,
                         end = 0.dp,
@@ -637,7 +738,9 @@ fun MyScreen(
                                             foldCount = day.catches.size.takeIf { collapsed },
                                             expanded = isExpanded,
                                             opensDayDetail = day.catches.size > 10,
-                                            onRecordClick = { record ->
+                                            onRowPosition = { id, y -> if (id == returning.value?.id) rowY[id] = y },
+                                            onRecordClick = { record, y ->
+                                                calendarReturn.row = RowReturn(record.id, day.key, y)
                                                 if (query.isNotBlank()) saveRecentSearch(query)
                                                 onCatch(record.id)
                                             },
@@ -664,7 +767,22 @@ fun MyScreen(
         // Unified R4 Aqua Glass Filter Bottom Sheet
         FilterSheetHost(
             session = filterSession,
-            onProgress = { panelProgress = it },
+            onMounted = {
+                panelMounted = it
+                if (!it) {
+                    val restoredFocus = summaryEntry?.let { source -> runCatching { source.requestFocus() }.isSuccess }
+                    if (restoredFocus != true) filterEntry.requestFocus()
+                    summaryEntry = null
+                }
+            },
+            previewUnavailable = when {
+                loading -> "加载中"
+                !error.isNullOrBlank() -> "加载失败"
+                draft.timeRange == CatchTimeRange.Custom &&
+                    (draft.customStartDate == null || draft.customEndDate == null || draft.customEndDate > todayIso) ->
+                    "请调整筛选条件"
+                else -> "正在计算"
+            },
             index = filterIndex,
             previewCount = draftPreviewCount,
             todayIso = todayIso,
@@ -677,11 +795,24 @@ fun MyScreen(
             onResetDraft = {
                 filterSession = FilterSessionReducer.resetDraft(filterSession)
             },
-            onApplyDraft = {
+            onApplyDraft = apply@{
+                if (!filterSession.isOpen || draft != filterSession.draft) return@apply
+                val now = nowMillis()
+                val fresh = filterIndex.copy(nowMillis = now)
+                clock = now
+                if (TimeZone.getDefault().id != timeZone.id ||
+                    todayIso != epochMillisToIsoDate(now, timeZone) ||
+                    !confirmation.accept(fresh.preview(query, filterSession.draft, loading, !error.isNullOrBlank()))
+                ) return@apply
                 keyboard?.hide()
                 val nextFilter = filterSession.draft
                 filterSession = FilterSessionReducer.closeSheet(filterSession)
-                if (nextFilter != filter) {
+                restartArchive(filter, nextFilter)?.let { initialMonths ->
+                    pendingMonthJumpKey = null
+                    pendingSearchRestore = null
+                    visibleMonthCount = initialMonths
+                    expandedDays = emptyList()
+                    applying = true
                     filter = nextFilter
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
@@ -711,7 +842,7 @@ fun MyScreen(
                 filterSession = FilterSessionReducer.clearMarksInDraft(filterSession)
             },
             onUpdateSession = { updated ->
-                filterSession = updated
+                if (filterSession.isOpen) filterSession = updated
             },
         )
     }
@@ -829,6 +960,7 @@ fun MyCatchesDayDetailScreen(
 private fun MainHeader(
     onBack: () -> Unit,
     activeFilterCount: Int,
+    filterEntry: FocusRequester,
     onSearch: () -> Unit,
     onFilter: () -> Unit,
 ) {
@@ -851,6 +983,7 @@ private fun MainHeader(
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 YuJianIconAction(
                     icon = Icons.Rounded.FilterList,
+                    modifier = Modifier.focusRequester(filterEntry),
                     contentDescription = if (activeFilterCount > 0) "筛选，已启用${activeFilterCount}项" else "筛选",
                     onClick = onFilter,
                     family = YuJianIconActionFamily.UTILITY,
@@ -907,7 +1040,8 @@ private fun DayTimelineGroup(
     foldCount: Int?,
     expanded: Boolean,
     opensDayDetail: Boolean,
-    onRecordClick: (RemoteCatch) -> Unit,
+    onRecordClick: (RemoteCatch, Float) -> Unit,
+    onRowPosition: (String, Float) -> Unit,
     onFoldClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -984,7 +1118,11 @@ private fun DayTimelineGroup(
                                 enter = fadeIn(tween(250)) + expandVertically(tween(320), Alignment.Top),
                                 exit = fadeOut(tween(145)) + shrinkVertically(tween(320), Alignment.Top),
                             ) {
-                                Box(Modifier.padding(top = 9.dp)) {
+                                val position = remember { mutableFloatStateOf(0f) }
+                                Box(Modifier.onGloballyPositioned {
+                                    position.floatValue = it.positionInRoot().y
+                                    onRowPosition(id, position.floatValue)
+                                }.padding(top = 9.dp)) {
                                     val annotation = growthMarks[record.id].orEmpty().rowGrowthMark()?.let(FilterAssets::toArchiveR4Badge)
                                     val imageUrl = resolveImageUrl(record.imageUrl)
                                     val hint = remember(record.id, imageUrl, record.compositionHint) {
@@ -998,7 +1136,7 @@ private fun DayTimelineGroup(
                                             annotations = listOfNotNull(annotation),
                                         ),
                                         accessToken = accessToken,
-                                        onClick = { if (present) onRecordClick(record) },
+                                        onClick = { if (present) onRecordClick(record, position.floatValue) },
                                         archiveR3Style = true,
                                         thumbnailWidth = metrics.photoWidth,
                                         thumbnailHeight = metrics.photoHeight,
@@ -1104,6 +1242,8 @@ private fun DaySummaryRow(
 
 @Composable
 private fun SearchHeader(
+    filterEntry: FocusRequester,
+    onFilter: () -> Unit,
     query: String,
     focusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
@@ -1123,6 +1263,7 @@ private fun SearchHeader(
             modifier = Modifier.weight(1f),
             focusRequester = focusRequester,
         )
+        YuJianIconAction(Icons.Rounded.FilterList, "筛选", onFilter, Modifier.focusRequester(filterEntry))
         YuJianTextAction(text = "取消", onClick = onCancel)
     }
 }

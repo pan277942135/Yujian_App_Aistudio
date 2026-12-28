@@ -16,10 +16,11 @@ import com.yujian.ai.ui.home.aquaglass.AquaGlassStaticArchiveBackdrop
 @Composable
 fun FishGuideBackground(
     modifier: Modifier = Modifier,
+    showBackdrop: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        AquaGlassStaticArchiveBackdrop(modifier = Modifier.fillMaxSize())
+        if (showBackdrop) AquaGlassStaticArchiveBackdrop(modifier = Modifier.fillMaxSize())
         content()
     }
 }

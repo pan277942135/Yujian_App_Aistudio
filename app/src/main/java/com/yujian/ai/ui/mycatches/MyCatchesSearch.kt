@@ -6,11 +6,10 @@ import java.util.Locale
 
 fun normalizedCatchQuery(query: String): String = query.replace('\u3000', ' ').trim().lowercase(Locale.ROOT)
 
-fun matchesCatchSearch(record: RemoteCatch, query: String, marks: List<GrowthMark> = emptyList()): Boolean {
+fun matchesCatchSearch(record: RemoteCatch, query: String, marks: List<GrowthMark> = emptyList(), timestamp: CatchTimestamp = resolveCatchTimestamp(record)): Boolean {
     val terms = normalizedCatchQuery(query).split(Regex("\\s+")).filter(String::isNotBlank)
     if (terms.isEmpty()) return true
 
-    val timestamp = resolveCatchTimestamp(record)
     val dateFields = if (timestamp.isKnown) {
         listOf(
             "%04d-%02d-%02d".format(Locale.US, timestamp.year, timestamp.month, timestamp.day),

@@ -44,7 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -349,11 +349,12 @@ fun RecordCalendarScreen(
     // Curl transition state
     var curlState by remember { mutableStateOf<R3CurlTransitionState?>(null) }
     var isSettling by remember { mutableStateOf(false) }
-    var suppressClicksUntilMs by remember { mutableLongStateOf(0L) }
+    val gesture = remember { CurlGesture() }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     var currentMetricsRef by remember { mutableStateOf(RecordCalendarR3Math.resolveMetrics(390f, 866f)) }
 
     fun cancelActiveCurl() {
+        gesture.cancel()
         settleJob?.cancel()
         settleJob = null
         curlState = null
@@ -361,7 +362,7 @@ fun RecordCalendarScreen(
     }
 
     // Cancel any in-flight transition on pause, stop, account switch, or scope switch
-    DisposableEffect(lifecycleOwner, ownerKey, scopeKey) {
+    DisposableEffect(lifecycleOwner, ownerKey, scopeKey, dataset) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 cancelActiveCurl()
@@ -424,41 +425,50 @@ fun RecordCalendarScreen(
         val paperH = currentMetricsRef.paperHeightDp
 
         if (!animationsEnabled) {
-            if (commit) commitTargetAtomic(target) else cancelActiveCurl()
+            if (commit) commitTargetAtomic(target) else curlState = null
             return
         }
 
         isSettling = true
         val duration = RecordCalendarR3Math.settleDurationMs(fromProgress, commit)
         settleJob?.cancel()
+        val generation = gesture.generation
         settleJob = scope.launch {
-            val startNanos = withFrameNanos { it }
-            while (true) {
-                val now = withFrameNanos { it }
-                val elapsedMs = ((now - startNanos) / 1_000_000.0).coerceAtLeast(0.0)
-                val tVal = RecordCalendarR3Math.settleProgress(fromProgress, commit, elapsedMs)
-                curlState = R3CurlTransitionState(
-                    sourceSnapshot = sourceSnap,
-                    targetSnapshot = targetSnap,
-                    sourceHeightDp = paperH,
-                    targetHeightDp = paperH,
-                    reverse = target.reverse,
-                    t = tVal,
-                    selectedYear = selectedYear,
-                    selectedMonth = selectedMonth,
-                    selectedDay = selectedDay,
-                    targetSelectedYear = target.selectedYear,
-                    targetSelectedMonth = target.selectedMonth,
-                    targetSelectedDay = target.selectedDay,
-                )
-                if (elapsedMs >= duration) {
-                    if (commit) {
-                        commitTargetAtomic(target)
-                    } else {
-                        curlState = null
-                        isSettling = false
+            try {
+                val startNanos = withFrameNanos { it }
+                while (true) {
+                    val now = withFrameNanos { it }
+                    if (gesture.generation != generation) return@launch
+                    val elapsedMs = ((now - startNanos) / 1_000_000.0).coerceAtLeast(0.0)
+                    val tVal = RecordCalendarR3Math.settleProgress(fromProgress, commit, elapsedMs)
+                    curlState = R3CurlTransitionState(
+                        sourceSnapshot = sourceSnap,
+                        targetSnapshot = targetSnap,
+                        sourceHeightDp = paperH,
+                        targetHeightDp = paperH,
+                        reverse = target.reverse,
+                        t = tVal,
+                        selectedYear = selectedYear,
+                        selectedMonth = selectedMonth,
+                        selectedDay = selectedDay,
+                        targetSelectedYear = target.selectedYear,
+                        targetSelectedMonth = target.selectedMonth,
+                        targetSelectedDay = target.selectedDay,
+                    )
+                    if (elapsedMs >= duration) {
+                        if (commit) {
+                            commitTargetAtomic(target)
+                        } else {
+                            curlState = null
+                            isSettling = false
+                        }
+                        break
                     }
-                    break
+                }
+            } finally {
+                if (gesture.generation == generation) {
+                    curlState = null
+                    isSettling = false
                 }
             }
         }
@@ -466,7 +476,7 @@ fun RecordCalendarScreen(
 
     fun startAutoFlip(target: PendingFlipTarget) {
         if (curlState != null || isSettling || journalOpen) return
-        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        if (gesture.blocked(SystemClock.uptimeMillis())) return
         runSettleCurl(target = target, fromProgress = 0.0, commit = true)
     }
 
@@ -527,7 +537,7 @@ fun RecordCalendarScreen(
 
     fun handleDayTap(year: Int, month: Int, day: Int, inMonth: Boolean, pileCount: Int) {
         if (curlState != null || isSettling || journalOpen) return
-        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        if (gesture.blocked(SystemClock.uptimeMillis())) return
         if (!inMonth) {
             val isForward = (year > cursorYear) || (year == cursorYear && month > cursorMonth)
             startAutoFlip(
@@ -553,7 +563,7 @@ fun RecordCalendarScreen(
 
     fun handleYearMonthTap(month: Int) {
         if (curlState != null || isSettling || journalOpen) return
-        if (System.currentTimeMillis() < suppressClicksUntilMs) return
+        if (gesture.blocked(SystemClock.uptimeMillis())) return
         startAutoFlip(
             buildFlipTarget(
                 targetMode = RecordCalendarViewMode.MONTH,
@@ -565,6 +575,7 @@ fun RecordCalendarScreen(
     }
 
     fun handlePeakClick() {
+        if (gesture.blocked(SystemClock.uptimeMillis())) return
         if (curlState != null || isSettling || journalOpen) return
         val peak = currentSnapshot.peak
         if (!peak.enabled) return
@@ -647,13 +658,16 @@ fun RecordCalendarScreen(
                     .fillMaxWidth()
                     .padding(horizontal = metrics.horizontalMarginDp.dp)
                     .padding(top = 10.dp)
-                    .pointerInput(ownerKey, scopeKey) {
+                    .pointerInput(ownerKey, scopeKey, dataset) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             if (latestIsSettling || latestJournalOpen) return@awaitEachGesture
                             val primaryId: PointerId = down.id
                             val downPos = down.position
-                            val downTimeMs = System.currentTimeMillis()
+                            val downTimeMs = down.uptimeMillis
+                            val initial = gesture.generation
+                            var liftedAt = downTimeMs
+                            var drag: Long? = null
                             var lockedAxis: Int = 0 // 0=unlocked, 1=X, 2=Y
                             var dirSign = 1.0 // +1 = forward (next), -1 = reverse (prev)
                             var currentFrom = 0.0
@@ -662,90 +676,97 @@ fun RecordCalendarScreen(
                             var targetSnap: R3PeriodSnapshot? = null
                             var canceled = false
 
-                            while (true) {
-                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                                val pointer = event.changes.firstOrNull { it.id == primaryId }
-                                if (pointer == null) {
-                                    canceled = true
-                                    break
-                                }
-                                if (pointer.changedToUpIgnoreConsumed()) {
-                                    break
-                                }
-                                if (!pointer.pressed) {
-                                    canceled = true
-                                    break
-                                }
-                                // Ignore secondary pointers; never swap primary pointer
-                                if (lockedAxis == 0) {
-                                    val dxPx = downPos.x - pointer.position.x
-                                    val dyPx = downPos.y - pointer.position.y
-                                    val distDp = hypot(dxPx.toDouble(), dyPx.toDouble()) / density
-                                    if (distDp >= 8.0) {
-                                        // Lock dominant axis; equal picks Y
-                                        lockedAxis = if (abs(dxPx) > abs(dyPx)) 1 else 2
-                                        val primaryDelta = if (lockedAxis == 1) dxPx else dyPx
-                                        dirSign = if (primaryDelta >= 0f) 1.0 else -1.0
-                                        val isForward = dirSign > 0.0
-                                        val vm = latestViewMode
-                                        val cy = latestCursorYear
-                                        val cm = latestCursorMonth
-                                        val ds = latestDataset
-                                        val t = if (vm == RecordCalendarViewMode.YEAR) {
-                                            val ny = cy + if (isForward) 1 else -1
-                                            val day = selectedDay
-                                            PendingFlipTarget(vm, ny, cm, ny, cm, day, reverse = !isForward)
-                                        } else {
-                                            val (ny, nm) = shiftYearMonth(cy, cm, if (isForward) 1 else -1)
-                                            val day = pickDefaultDayForPeriod(ds, ny, nm)
-                                            PendingFlipTarget(vm, ny, nm, ny, nm, day, reverse = !isForward)
+                            try {
+
+                                while (true) {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val pointer = event.changes.firstOrNull { it.id == primaryId }
+                                    if (pointer == null || gesture.generation != (drag ?: initial)) {
+                                        canceled = true
+                                        break
+                                    }
+                                    if (pointer.changedToUpIgnoreConsumed()) {
+                                            canceled = pointer.isConsumed || event.changes.any { it.pressed }
+                                            liftedAt = pointer.uptimeMillis
+                                        break
+                                    }
+                                    if (!pointer.pressed) {
+                                        canceled = true
+                                        break
+                                    }
+                                    // Ignore secondary pointers; never swap primary pointer
+                                    if (lockedAxis == 0) {
+                                        val dxPx = downPos.x - pointer.position.x
+                                        val dyPx = downPos.y - pointer.position.y
+                                        val distDp = hypot(dxPx.toDouble(), dyPx.toDouble()) / density
+                                        if (distDp >= 8.0) {
+                                            // Lock dominant axis; equal picks Y
+                                            lockedAxis = if (abs(dxPx) > abs(dyPx)) 1 else 2
+                                            val primaryDelta = if (lockedAxis == 1) dxPx else dyPx
+                                            dirSign = if (primaryDelta >= 0f) 1.0 else -1.0
+                                            val isForward = dirSign > 0.0
+                                            val vm = latestViewMode
+                                            val cy = latestCursorYear
+                                            val cm = latestCursorMonth
+                                            val ds = latestDataset
+                                            val t = if (vm == RecordCalendarViewMode.YEAR) {
+                                                val ny = cy + if (isForward) 1 else -1
+                                                val day = selectedDay
+                                                PendingFlipTarget(vm, ny, cm, ny, cm, day, reverse = !isForward)
+                                            } else {
+                                                val (ny, nm) = shiftYearMonth(cy, cm, if (isForward) 1 else -1)
+                                                val day = pickDefaultDayForPeriod(ds, ny, nm)
+                                                PendingFlipTarget(vm, ny, nm, ny, nm, day, reverse = !isForward)
+                                            }
+                                            activeTarget = t
+                                            sourceSnap = buildR3PeriodSnapshot(ds, vm, cy, cm)
+                                            targetSnap = buildR3PeriodSnapshot(ds, t.mode, t.year, t.month)
+                                            entryJob?.cancel()
+                                            entryElapsedMs = null
+                                            drag = gesture.begin()
+                                            pointer.consume()
                                         }
-                                        activeTarget = t
-                                        sourceSnap = buildR3PeriodSnapshot(ds, vm, cy, cm)
-                                        targetSnap = buildR3PeriodSnapshot(ds, t.mode, t.year, t.month)
-                                        entryJob?.cancel()
-                                        entryElapsedMs = null
-                                        suppressClicksUntilMs = System.currentTimeMillis() + 60_000L
+                                    } else {
+                                        val dxPx = downPos.x - pointer.position.x
+                                        val dyPx = downPos.y - pointer.position.y
+                                        val lockedDeltaDp = ((if (lockedAxis == 1) dxPx else dyPx) / density).toDouble()
+                                        currentFrom = RecordCalendarR3Math.dragProgress(lockedDeltaDp * dirSign)
+                                        val src = sourceSnap
+                                        val dst = targetSnap
+                                        val tgt = activeTarget
+                                        if (src != null && dst != null && tgt != null) {
+                                            val ph = currentMetricsRef.paperHeightDp
+                                            curlState = R3CurlTransitionState(
+                                                sourceSnapshot = src,
+                                                targetSnapshot = dst,
+                                                sourceHeightDp = ph,
+                                                targetHeightDp = ph,
+                                                reverse = tgt.reverse,
+                                                t = currentFrom,
+                                                selectedYear = selectedYear,
+                                                selectedMonth = selectedMonth,
+                                                selectedDay = selectedDay,
+                                                targetSelectedYear = tgt.selectedYear,
+                                                targetSelectedMonth = tgt.selectedMonth,
+                                                targetSelectedDay = tgt.selectedDay,
+                                            )
+                                        }
                                         pointer.consume()
                                     }
-                                } else {
-                                    val dxPx = downPos.x - pointer.position.x
-                                    val dyPx = downPos.y - pointer.position.y
-                                    val lockedDeltaDp = ((if (lockedAxis == 1) dxPx else dyPx) / density).toDouble()
-                                    currentFrom = RecordCalendarR3Math.dragProgress(lockedDeltaDp * dirSign)
-                                    val src = sourceSnap
-                                    val dst = targetSnap
-                                    val tgt = activeTarget
-                                    if (src != null && dst != null && tgt != null) {
-                                        val ph = currentMetricsRef.paperHeightDp
-                                        curlState = R3CurlTransitionState(
-                                            sourceSnapshot = src,
-                                            targetSnapshot = dst,
-                                            sourceHeightDp = ph,
-                                            targetHeightDp = ph,
-                                            reverse = tgt.reverse,
-                                            t = currentFrom,
-                                            selectedYear = selectedYear,
-                                            selectedMonth = selectedMonth,
-                                            selectedDay = selectedDay,
-                                            targetSelectedYear = tgt.selectedYear,
-                                            targetSelectedMonth = tgt.selectedMonth,
-                                            targetSelectedDay = tgt.selectedDay,
-                                        )
+                                    if (pointer.isConsumed && event.changes.size == 1 && !pointer.pressed) {
+                                        break
                                     }
-                                    pointer.consume()
                                 }
-                                if (pointer.isConsumed && event.changes.size == 1 && !pointer.pressed) {
-                                    break
-                                }
-                            }
 
-                            val tgt = activeTarget
-                            if (lockedAxis != 0 && tgt != null) {
-                                suppressClicksUntilMs = System.currentTimeMillis() + 150L
-                                val elapsed = System.currentTimeMillis() - downTimeMs
-                                val commit = RecordCalendarR3Math.shouldCommitCurl(currentFrom, elapsed, canceled)
-                                runSettleCurl(target = tgt, fromProgress = currentFrom, commit = commit)
+
+                                val tgt = activeTarget
+                                val token = drag
+                                if (!canceled && token != null && tgt != null && gesture.release(token, liftedAt)) {
+                                    val commit = RecordCalendarR3Math.shouldCommitCurl(currentFrom, liftedAt - downTimeMs, false)
+                                    runSettleCurl(target = tgt, fromProgress = currentFrom, commit = commit)
+                                }
+                            } finally {
+                                if (drag == gesture.generation && gesture.dragging) cancelActiveCurl()
                             }
                         }
                     },
@@ -1028,5 +1049,33 @@ private fun R3StatColumn(
             fontSize = 12.5.sp,
             lineHeight = 15.sp,
         )
+    }
+}
+
+internal class CurlGesture {
+    var generation = 0L
+        private set
+    var dragging = false
+        private set
+    private var until = 0L
+
+    fun begin(): Long {
+        dragging = true
+        return ++generation
+    }
+
+    fun blocked(now: Long) = dragging || now < until
+
+    fun release(token: Long, now: Long): Boolean {
+        if (!dragging || token != generation) return false
+        dragging = false
+        until = now + 150L
+        return true
+    }
+
+    fun cancel() {
+        generation++
+        dragging = false
+        until = 0L
     }
 }
