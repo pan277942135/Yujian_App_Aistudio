@@ -51,16 +51,18 @@ jobs:
           (cd pair && sha256sum -c SHA256SUMS && sha256sum app-debug.apk app-debug-androidTest.apk) | tee out/checks.txt
           test "$(sha256sum pair/app-debug.apk | cut -d' ' -f1)" = "$(jq -r .apk_sha256 out/request.json)"
           test -e /dev/kvm
-          if ! test -w /dev/kvm; then sudo setfacl -m "u:$(whoami):rw" /dev/kvm; fi
+          if ! test -w /dev/kvm; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          adb start-server
           image='system-images;android-36;google_apis;x86_64'
           sdkmanager --install 'platform-tools' 'emulator' "$image" > "$RUNNER_TEMP/sdk-qa.log"
           echo no | avdmanager create avd --name r1qa --package "$image" --device pixel_2 --force
-          emulator -avd r1qa -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 -camera-back emulated -camera-front none -partition-size 4096 -skin 1080x2400 -prop persist.sys.locale=zh-CN > "$RUNNER_TEMP/r1emu.log" 2>&1 &
+          emulator -avd r1qa -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 -camera-back emulated -camera-front none -partition-size 4096 -skin 1080x2400 -timezone Asia/Shanghai > "$RUNNER_TEMP/r1emu.log" 2>&1 &
           trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true' EXIT
           export ANDROID_SERIAL=emulator-5554
           timeout 240 adb wait-for-device || { tail -25 "$RUNNER_TEMP/r1emu.log"; exit 1; }
           timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]]; do sleep 2; done'
+          adb shell input keyevent 82
           test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
           python3 qa-visual-r1/observe.py
