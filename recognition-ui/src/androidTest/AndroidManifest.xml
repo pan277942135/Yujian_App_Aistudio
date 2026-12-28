@@ -7,5 +7,6 @@
     </application>
     <queries>
         <package android:name="com.yujian.ai.uiv2" />
+        <package android:name="com.yujian.ai.uiv2.v101qa" />
     </queries>
 </manifest>

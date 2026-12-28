@@ -3,7 +3,8 @@ package com.yujian.ai.ui.recognition.v3
 import kotlin.math.*
 
 /** Local coordinates are pixel centres in the upright cutout. Never edits the source mask. */
-internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
+internal class BodyProfile(val width: Int, val height: Int, mask: IntArray,
+                           previous: BodyProfile? = null, changed: BooleanArray? = null) {
     val vertical = height > width
     val length = max(width, height)
     val cross = min(width, height)
@@ -16,8 +17,16 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
 
     init {
         require(width > 0 && height > 0 && width.toLong() * height == mask.size.toLong())
+        require(previous == null || previous.width == width && previous.height == height && changed?.size == length)
         val step = if (vertical) 1 else width
         for (x in 0 until length) {
+            if (previous != null && changed?.get(x) == false) {
+                low[x] = previous.low[x]
+                high[x] = previous.high[x]
+                mass[x] = previous.mass[x]
+                area += mass[x]
+                continue
+            }
             var i = if (vertical) x*width else x
             var first = cross
             var last = -1
@@ -37,6 +46,9 @@ internal class BodyProfile(val width: Int, val height: Int, mask: IntArray) {
         }
         thickness = mass.sortedArray()[length * 2 / 3]
     }
+
+    fun solid(station: Int): Boolean =
+        high[station] >= low[station] && high[station]-low[station]+1 == mass[station]
 
     fun index(x: Int, y: Int) = if (vertical) y + x * width else x + y * width
     fun protected(x: Int): Boolean = x < length / 6 || x >= length - length / 6 ||

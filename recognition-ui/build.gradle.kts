@@ -6,6 +6,38 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+fun v101Env(k: String) = providers.environmentVariable(k).orNull.orEmpty()
+val v101OnGithub = v101Env("GITHUB_ACTIONS") == "true"
+val v101Sha = v101Env("GITHUB_SHA")
+val v101Push = v101OnGithub &&
+    v101Env("GITHUB_EVENT_NAME") == "push" &&
+    v101Env("GITHUB_REPOSITORY") == "pan277942135/Yujian_App_Aistudio" &&
+    v101Env("GITHUB_REF") == "refs/heads/codex/fish-recognition-flow" &&
+    v101Env("GITHUB_WORKFLOW") == "Android CI" &&
+    v101Sha.matches(Regex("[a-f0-9]{40}")) &&
+    v101Env("SOURCE_SHA") == v101Sha &&
+    run {
+        val event = file(v101Env("GITHUB_EVENT_PATH"))
+        if (!event.isFile) return@run false
+        val payload = groovy.json.JsonSlurper().parseText(event.readText()) as Map<*, *>
+        val head = payload["head_commit"] as? Map<*, *>
+        payload["after"] == v101Sha && head?.get("id") == v101Sha &&
+            (head?.get("message") as? String)?.contains("[v101-huawei-all-on]") == true
+    }
+val v101Dev = !v101OnGithub && v101Env("CI") != "true" &&
+    providers.gradleProperty("yujian.v101Qa").orNull == "true"
+val v101Qa = v101Push || v101Dev
+val v101Flags = listOf("R14_REALM", "R161_REVEAL", "R22", "R22_OBSERVE", "R22_TEXTURE",
+    "R22_RIM", "R22_GLINT", "R262", "R262_SCENES")
+val v101Revision = v101Env("SOURCE_SHA")
+if (v101Qa) {
+    val head = providers.exec {
+        workingDir(rootDir)
+        commandLine("git", "rev-parse", "HEAD")
+    }.standardOutput.asText.get().trim()
+    require(v101Revision.matches(Regex("[a-f0-9]{40}")) && v101Revision == head)
+}
+
 fun quotedBuildConfig(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -15,6 +47,7 @@ android {
 
     defaultConfig {
         minSdk = 24
+        buildConfigField("boolean", "V101_QA", "false")
         val waitGlow = providers.gradleProperty("yujian.waitGlow").orNull?.toBooleanStrict() ?: true
         buildConfigField("boolean", "WAIT_GLOW", waitGlow.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -41,6 +74,10 @@ android {
             buildConfigField("boolean", "R161_REVEAL", reveal.toString())
             val enabled = providers.gradleProperty("yujian.r14").orNull?.toBooleanStrict() ?: true
             buildConfigField("boolean", "R14_REALM", enabled.toString())
+            if (v101Qa) {
+                buildConfigField("boolean", "V101_QA", "true")
+                for (name in v101Flags) buildConfigField("boolean", name, "true")
+            }
         }
         getByName("release") {
             buildConfigField("boolean", "R14_REALM", "false")

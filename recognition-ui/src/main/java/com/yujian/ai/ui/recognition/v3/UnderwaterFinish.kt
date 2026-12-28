@@ -6,7 +6,8 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import kotlin.math.*
 
 /** A single immutable wet endpoint. The scan, the photo and the stored R14 cutout stay raw. */
-internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean) {
+internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean,
+    val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null) {
     companion object {
         val variant: Int get() = BodyRepair.VERSION*4 +
             (if (BuildConfig.R22_TEXTURE) 2 else 0) + (if (BuildConfig.R22_RIM) 1 else 0)
@@ -29,13 +30,35 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 return null
             }
             // Bound JVM buffers, native bitmap payloads, shadow and upload staging.
-            if (w.toLong()*h > 380000) return rejected("RESOURCE_PIXEL_CAP")
+            if (w.toLong()*h > 380000) {
+                // A small M0-only probe explains direction independently. Its
+                // output may never supply pixels, trim, a heading or a route.
+                if (BuildConfig.V101_QA && !expired()) {
+                    val f=min(1f,384f/max(w,h))
+                    val sw=(w*f).toInt()
+                    val sh=(h*f).toInt()
+                    if (min(sw,sh)>=32) {
+                        val time=android.os.SystemClock.elapsedRealtimeNanos()
+                        val probe=Bitmap.createScaledBitmap(raw,sw,sh,false)
+                        val mask=IntArray(sw*sh)
+                        probe.getPixels(mask,0,sw,0,0,sw,sh)
+                        if (probe!==raw) probe.recycle()
+                        val direction=SwimEvidence.inspect(BodyProfile(sw,sh,mask),mask)
+                        V101Receipt.note(spec.owner.attempt,"降采样" to "${sw}x$sh",
+                            "方向预查" to direction.detail,"预查原因" to direction.reason,
+                            "预查us" to (android.os.SystemClock.elapsedRealtimeNanos()-time)/1000,
+                            "运动资格" to false)
+                    }
+                }
+                return rejected("RESOURCE_PIXEL_CAP")
+            }
             if (min(w,h)<24) return rejected("POSE_TOO_SMALL")
             if (photo.width!=spec.uprightWidth ||
                 photo.height!=spec.uprightHeight ||
                 (android.os.Build.VERSION.SDK_INT >= 26 && photo.config == Bitmap.Config.HARDWARE)) return rejected("PHOTO_INACCESSIBLE")
             val blur=ceil(24*spec.unit/spec.rawScale).toInt()
             if ((w+blur.toLong())*(h+blur.toLong()) > 600000) return rejected("RESOURCE_BLUR_CAP")
+            val begin=android.os.SystemClock.elapsedRealtimeNanos()
             val pixels=IntArray(w*h)
             raw.getPixels(pixels,0,w,0,0,w,h)
             val shape=BodyProfile(w,h,pixels)
@@ -43,32 +66,83 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             if (expired()) return null
             val source=IntArray(w*h)
             photo.getPixels(source,0,w,spec.cut.left.toInt(),spec.cut.top.toInt(),w,h)
+            val before = pixels.clone()
+            val key = spec.owner.attempt
+            val scanned=android.os.SystemClock.elapsedRealtimeNanos()
+            V101Receipt.note(key,"提取us" to (scanned-begin)/1000)
             val changes=BodyRepair.correct(shape,source,pixels,BuildConfig.R22_TEXTURE) { x,y ->
                 val px = spec.cut.left.toInt()+x
                 val py = spec.cut.top.toInt()+y
                 if (px in 0 until photo.width && py in 0 until photo.height) photo.getPixel(px,py) else null
             }
+            val corrected=android.os.SystemClock.elapsedRealtimeNanos()
+            V101Receipt.note(key,"纠正us" to (corrected-scanned)/1000,"生成px" to changes.texture,
+                "供体尝试" to changes.regions.sumOf { it.searched },"供体数" to changes.donors.size)
             Log.i("FishV9","v=${BodyRepair.VERSION} source=${changes.source} removed=${changes.removed} " +
                 "cleaned=${changes.cleaned} unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
                 "decisions=${changes.regions.map { listOf(it.action,it.crossing,it.donorShift,it.donorInset) }}")
             if (expired()) return null
+            val initial = RepairReview.check(shape,before,source,pixels,changes,V101Receipt.overlay)
+            val checkedAt=android.os.SystemClock.elapsedRealtimeNanos()
+            if (expired()) return rejected("REVIEW_BUDGET")
+            val gaps=changes.regions.map { it.gap }
+            // No repaired, uncertain or rolled-back block can use the fin path.
+            // The ordinary review still owns every other risk, including connectivity.
+            val fins=if (initial.profile===shape && initial.unknown==0 && gaps.isNotEmpty() &&
+                initial.remaining==gaps.size && initial.blocks.all {
+                    (it.reason=="PROTECTED" || it.reason=="STRUCTURE") && it.reverted==0 && it.kept==0
+                } && changes.regions.all { it.action==BodyRepair.Action.PROTECT })
+                FinEvidence.inspect(shape,before,source,gaps) else null
+            val natural=fins?.axis!=null
+            val reviewed=if (natural) initial.copy(remaining=0,blocks=initial.blocks.map {
+                it.copy(reason="NATURAL_RECESS")
+            }) else initial
+            val complete=natural || safeToInspect(reviewed.safe,gaps)
+            // Estimate heading on M0 independently. An unsafe display can never
+            // consume an estimate, even when the raw anatomical votes agree.
+            val direction=fins ?: SwimEvidence.inspect(shape,before)
+            V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
+                "判向" to when {
+                    direction.axis==null -> "REJECTED"
+                    !complete -> "OBSERVED_BODY_UNSAFE"
+                    else -> "ADOPTED"
+                }, "朝向" to direction.axis,"方向证据" to direction.detail,"判向原因" to direction.reason,
+                "原始分区" to initial.blocks,"运动资格" to complete)
+            V101Receipt.note(key,"质检us" to (checkedAt-corrected)/1000,
+                "供体拒绝" to changes.regions.sumOf { it.searched - it.supported },
+                "候选" to changes.regions.size,"分区" to reviewed.blocks,
+                "M1" to reviewed.m1, "U" to reviewed.unknown, "R" to reviewed.texture,
+                "原像素" to reviewed.source,"移除" to changes.removed,"去污染候选px" to changes.cleaned,
+                "候选证据" to changes.regions,
+                "撤回px" to reviewed.blocks.sumOf { it.reverted },"剩余风险" to reviewed.remaining,
+                "修补" to when {
+                    reviewed.texture>0 -> "GENERATED_NOT_ADOPTED"
+                    reviewed.source>0 -> "SOURCE_REVIEWED"
+                    reviewed.remaining>0 || reviewed.unknown>0 -> "REJECTED"
+                    else -> "NOT_NEEDED"
+                })
+            val finishStart=android.os.SystemClock.elapsedRealtimeNanos()
             val out=IntArray(w*h)
             wet.getPixels(out,0,w,0,0,w,h)
-            val profile = if (changes.source+changes.texture+changes.removed==0) shape else BodyProfile(w,h,pixels)
+            val profile = reviewed.profile ?: shape
             val fish = spec.fish
             val highlights = if (BuildConfig.R22_GLINT && BuildConfig.R22_RIM) IntArray(w*h) else null
             val footprint = (1f/spec.rawScale).coerceIn(.6f,3f)
             val rim = (spec.unit/spec.rawScale).coerceIn(.6f,profile.thickness*.15f)
             val band = ceil(max(footprint,rim)+2f).toInt()
             val blocked = Array(2) { BooleanArray(profile.length) }
-            for (region in changes.regions) {
+            for ((index,region) in changes.regions.withIndex()) {
                 val gap = region.gap
-                if (!gap.safe || region.action == BodyRepair.Action.UNCERTAIN ||
+                if (reviewed.blocks[index].reason!="OK" || !gap.safe || region.action == BodyRepair.Action.UNCERTAIN ||
                     (region.action == BodyRepair.Action.OCCLUSION && region.donorShift==0))
                     blocked[if (gap.side < 0) 0 else 1].fill(true,
                         max(0,gap.left-band), min(profile.length,gap.right+band+1))
             }
+            // Read one bounded row or column for a changed cross-section.
+            // Coordinates are still sampled on the original background grid.
+            val strip=IntArray(max(background.width,background.height))
             var edges = 0
+            var hasLight=false
             for (side in intArrayOf(-1,1)) for (x in 2 until profile.length-2) {
                 if (x%64==0 && expired()) return null
                 val y=profile.edge(side,x)
@@ -78,14 +152,30 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 if (y!=old) {
                     // Include decontaminated samples just inside the former seam.
                     val innerEdge = if (changes.cleaned > 0) (old-side*BodyRepair.MAX_FRINGE).coerceIn(0,profile.cross-1) else old
-                    for (k in minOf(y,old,innerEdge)..maxOf(y,old,innerEdge)) {
+                    val lo=minOf(y,old,innerEdge).coerceAtLeast(0)
+                    val hi=maxOf(y,old,innerEdge).coerceAtMost(profile.cross-1)
+                    if (lo>hi) continue
+                    fun bgX(x:Int):Int {
+                        val u=(fish.left+(x+.5f)*spec.rawScale)*420/spec.width
+                        return ((u+12*spec.side)*background.width/420).toInt().coerceIn(0,background.width-1)
+                    }
+                    fun bgY(y:Int):Int {
+                        val v=(fish.top+(y+.5f)*spec.rawScale)*935/spec.height
+                        return ((v-8)*background.height/935).toInt().coerceIn(0,background.height-1)
+                    }
+                    val ex0=bgX(if (profile.vertical) lo else x)
+                    val ey0=bgY(if (profile.vertical) x else lo)
+                    val dx=if (profile.vertical) bgX(hi)-ex0+1 else 1
+                    val dy=if (profile.vertical) 1 else bgY(hi)-ey0+1
+                    background.getPixels(strip,0,dx,ex0,ey0,dx,dy)
+                    for (k in lo..hi) {
                         val i=profile.index(x,k)
                         if (pixels[i] ushr 24==0) { out[i]=0; continue }
                         val u=(fish.left+(i%w+.5f)*spec.rawScale)*420/spec.width
                         val v=(fish.top+(i/w+.5f)*spec.rawScale)*935/spec.height
                         val ex=((u+12*spec.side)*background.width/420).toInt().coerceIn(0,background.width-1)
                         val ey=((v-8)*background.height/935).toInt().coerceIn(0,background.height-1)
-                        out[i]=RealmColor.wet(pixels,w,i,u,v,background.getPixel(ex,ey))
+                        out[i]=RealmColor.wet(pixels,w,i,u,v,strip[ex-ex0+ey-ey0])
                     }
                 }
                 if (blocked[if (side < 0) 0 else 1][x] || profile.protected(x) || y !in band until profile.cross-band) continue
@@ -118,23 +208,34 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                             weight*(if(light>0) .05f else .03f))
                         if (highlights!=null && light>.45f && (color shr 8 and 255)<210) {
                             val peak=max(0f,1f-abs(x.toFloat()/profile.length-.46f)/.14f)
-                            highlights[i]=((alpha*.03f*weight*peak).roundToInt() shl 24) or 0x00fff4cf
+                            val opacity=(alpha*.03f*weight*peak).roundToInt()
+                            if (opacity>0) hasLight=true
+                            highlights[i]=(opacity shl 24) or 0x00fff4cf
                         }
                     }
                     out[i]=(alpha shl 24) or (color and 0xffffff)
                     edges++
                 }
             }
-            if (expired() || edges+changes.source+changes.texture+changes.removed==0) return null
-            val image=Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
-            val glint=highlights?.let { Bitmap.createBitmap(it,w,h,Bitmap.Config.ARGB_8888) }
+            if (expired()) return rejected("PREP_BUDGET")
+            val uploadStart=android.os.SystemClock.elapsedRealtimeNanos()
+            V101Receipt.note(key,"光边us" to (uploadStart-finishStart)/1000)
+            val fast = edges+reviewed.source+reviewed.texture+changes.removed==0
+            V101Receipt.note(key,"边缘px" to edges,"RIM" to (edges>0 && BuildConfig.R22_RIM),
+                "GLINT" to hasLight,"快路" to fast)
+            val image=if (fast) wet else Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
+            val glint=highlights?.takeIf { hasLight }?.let { Bitmap.createBitmap(it,w,h,Bitmap.Config.ARGB_8888) }
             image.prepareToDraw()
             glint?.prepareToDraw()
-            val complete = changes.regions.none {
-                it.action == BodyRepair.Action.UNCERTAIN || it.action == BodyRepair.Action.PROTECT ||
-                    (it.action == BodyRepair.Action.OCCLUSION && it.donorShift == 0)
+            reviewed.overlay?.let { marking ->
+                val overlay = pixels.clone()
+                for (i in marking.indices) if (marking[i]!=0) overlay[i]=marking[i]
+                V101Receipt.pictures(key,listOf(Bitmap.createBitmap(source,w,h,Bitmap.Config.ARGB_8888),
+                    raw,Bitmap.createBitmap(overlay,w,h,Bitmap.Config.ARGB_8888),image))
             }
-            return from(image,spec,glint,complete)
+            val shadow = from(image,spec,glint,complete).shadow
+            V101Receipt.note(key,"贴图阴影us" to (android.os.SystemClock.elapsedRealtimeNanos()-uploadStart)/1000)
+            return UnderwaterFinish(image,shadow,glint,complete,reviewed.copy(overlay=null,profile=null),direction)
         }
     }
 }

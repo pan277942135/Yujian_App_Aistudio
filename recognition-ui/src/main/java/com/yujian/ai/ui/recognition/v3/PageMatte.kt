@@ -21,21 +21,27 @@ fun Modifier.pageMatte(
     master: RealmMaster?, viewportWidth: Float, viewportHeight: Float,
     front: () -> PhotoDisplayPlan?, localTime: () -> Float,
 ): Modifier = if (!PageMatte.enabled) this else drawWithCache {
-    val w = size.width
-    val h = size.height
-    val band = HeroEdgeBlendBand.resolve(w, h, viewportWidth, viewportHeight, true)
-    val end = (h - 1f).coerceAtLeast(1f)
-    val start = (h * band.fadeStartNorm).coerceIn(0f, end - 1f)
-    val fade = Paint().apply {
+    val transfer = PageTransfer(size.width,size.height,viewportWidth,viewportHeight)
+    onDrawWithContent {
+        transfer.draw(drawContext.canvas.nativeCanvas,master,front,localTime) { drawContent() }
+    }
+}
+
+/** Single page-space compositor for both live pages and deterministic bitmap rendering. */
+class PageTransfer(private val w:Float, private val h:Float, viewportWidth:Float, viewportHeight:Float) {
+    private val band = HeroEdgeBlendBand.resolve(w, h, viewportWidth, viewportHeight, true)
+    private val end = (h - 1f).coerceAtLeast(1f)
+    private val start = (h * band.fadeStartNorm).coerceIn(0f, end - 1f)
+    private val fade = Paint().apply {
         shader = LinearGradient(0f, start, 0f, end, IntArray(65) {
             (255 * PageMatte.retention(it / 64f)).roundToInt() shl 24
         }, null, Shader.TileMode.CLAMP)
     }
-    val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-    val subject = Paint(Paint.FILTER_BITMAP_FLAG)
-    onDrawWithContent {
-        if (w <= 1f || h <= 1f) return@onDrawWithContent
-        val c = drawContext.canvas.nativeCanvas
+    private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val subject = Paint(Paint.FILTER_BITMAP_FLAG)
+    fun draw(c: Canvas, master: RealmMaster?, front: () -> PhotoDisplayPlan?,
+             localTime: () -> Float, drawContent: () -> Unit) {
+        if (w <= 1f || h <= 1f) return
         val saved = c.saveLayer(0f, 0f, w, h, null)
         try {
             c.clipRect(0f, 0f, w, h)

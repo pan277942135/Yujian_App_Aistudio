@@ -19,19 +19,24 @@ internal class RealmTrim(val image: Bitmap, val pad: Int) {
             val distance = IntArray(buf.size) { if (buf[it] < 0) 0 else 1000 }
             for (y in 1 until h-1) for (x in 1 until w-1) {
                 val i = y*w+x
+                if (distance[i]==0) continue
                 distance[i] = minOf(distance[i], min(distance[i-1],distance[i-w])+3,
                     min(distance[i-w-1],distance[i-w+1])+4)
             }
             for (y in h-2 downTo 1) for (x in w-2 downTo 1) {
                 val i = y*w+x
+                if (distance[i]==0) continue
                 distance[i] = minOf(distance[i], min(distance[i+1],distance[i+w])+3,
                     min(distance[i+w-1],distance[i+w+1])+4)
             }
             for (i in buf.indices) {
-                val d = distance[i]/3f
-                val exterior = buf[i] ushr 24 == 0
+                if (buf[i] ushr 24 != 0) {
+                    buf[i]=0
+                    continue
+                }
                 buf[i] = 0
-                if (!exterior || d > radius+.5f || i < w || i >= buf.size-w) continue
+                val d = distance[i]/3f
+                if (d > radius+.5f || i < w || i >= buf.size-w) continue
                 val cover = (radius+.5f-d).coerceIn(0f,1f)
                 val facing = ((distance[i+1]-distance[i-1]+distance[i+w]-distance[i-w])/12f).coerceIn(-1f,1f)
                 val alpha = if (glass) .11f + (.48f-.22f*facing)*max(

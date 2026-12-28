@@ -58,6 +58,8 @@ class FishScanRenderAssets(
     val maskCoverage: Float,
     val prepareMs: Long,
     val edgeCut: Boolean = false,
+    val edgeEvidence: String = "",
+    val separated: Boolean = false,
 ) {
     val aspect: Float get() = photoWidth.toFloat() / photoHeight.toFloat()
 }
@@ -104,6 +106,7 @@ object FishScanRenderAssetFactory {
             return reject("PNG_INVALID")
         } ?: return reject("PNG_DECODE")
 
+        var review: EdgeReview? = null
         val shape: MaskForeground
         val cutout: Bitmap
         val crop: android.graphics.Rect
@@ -114,7 +117,9 @@ object FishScanRenderAssetFactory {
             val pixels = IntArray(w * h)
             shape = try {
                 mask.getPixels(pixels, 0, w, 0, 0, w, h)
-                MaskGuard.verify(pixels, w, h, canonicalMask, contour, diagnostic) ?: return null
+                val verified = MaskGuard.verify(pixels, w, h, canonicalMask, contour, diagnostic) ?: return null
+                if (com.yujian.ai.recognition.ui.BuildConfig.R22) review = EdgeReview.inspect(verified,pixels)
+                verified
             } finally {
                 pixels.fill(0)
             }
@@ -164,6 +169,8 @@ object FishScanRenderAssetFactory {
             maskCoverage = shape.coverage,
             prepareMs = elapsed,
             edgeCut = shape.edgeCut,
+            separated = review?.separated == true,
+            edgeEvidence = review?.evidence.orEmpty(),
         )
     }
 

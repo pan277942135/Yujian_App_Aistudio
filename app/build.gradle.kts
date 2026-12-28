@@ -11,6 +11,38 @@ plugins {
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
 }
 
+fun v101Env(k: String) = providers.environmentVariable(k).orNull.orEmpty()
+val v101OnGithub = v101Env("GITHUB_ACTIONS") == "true"
+val v101Sha = v101Env("GITHUB_SHA")
+val v101Push = v101OnGithub &&
+    v101Env("GITHUB_EVENT_NAME") == "push" &&
+    v101Env("GITHUB_REPOSITORY") == "pan277942135/Yujian_App_Aistudio" &&
+    v101Env("GITHUB_REF") == "refs/heads/codex/fish-recognition-flow" &&
+    v101Env("GITHUB_WORKFLOW") == "Android CI" &&
+    v101Sha.matches(Regex("[a-f0-9]{40}")) &&
+    v101Env("SOURCE_SHA") == v101Sha &&
+    run {
+        val event = file(v101Env("GITHUB_EVENT_PATH"))
+        if (!event.isFile) return@run false
+        val payload = groovy.json.JsonSlurper().parseText(event.readText()) as Map<*, *>
+        val head = payload["head_commit"] as? Map<*, *>
+        payload["after"] == v101Sha && head?.get("id") == v101Sha &&
+            (head?.get("message") as? String)?.contains("[v101-huawei-all-on]") == true
+    }
+val v101Dev = !v101OnGithub && v101Env("CI") != "true" &&
+    providers.gradleProperty("yujian.v101Qa").orNull == "true"
+val v101Qa = v101Push || v101Dev
+val v101Flags = listOf("R14_REALM", "R161_REVEAL", "R22", "R22_OBSERVE", "R22_TEXTURE",
+    "R22_RIM", "R22_GLINT", "R262", "R262_SCENES")
+val v101Revision = v101Env("SOURCE_SHA")
+if (v101Qa) {
+    val head = providers.exec {
+        workingDir(rootDir)
+        commandLine("git", "rev-parse", "HEAD")
+    }.standardOutput.asText.get().trim()
+    require(v101Revision.matches(Regex("[a-f0-9]{40}")) && v101Revision == head)
+}
+
 fun quotedBuildConfig(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 fun validHttpBaseUrl(value: String?): String? {
     val trimmed = value?.trim()?.trimEnd('/').orEmpty()
@@ -47,6 +79,40 @@ val acceptanceAbiFilters: List<String> = (
         ?: emptyList()
     )
 
+val v101Abi = if (v101Push) "arm64-v8a" else acceptanceAbiFilters.singleOrNull().orEmpty()
+val v101Root = layout.buildDirectory.dir("generated/v101/debug")
+if (v101Qa) {
+    require(v101Abi in setOf("x86_64", "arm64-v8a"))
+    val receipt = groovy.json.JsonOutput.toJson(mapOf(
+        "source" to v101Revision, "applicationId" to "com.yujian.ai.uiv2.v101qa",
+        "abi" to v101Abi, "variant" to "debug", "defaultMs" to 6200, "V101_QA" to true,
+        "flags" to v101Flags.associateWith { true }
+    ))
+    val output = v101Root.get().asFile
+    val generate = tasks.register("generateV101Diagnostics") {
+        inputs.property("receipt", receipt)
+        outputs.dir(output)
+        doLast {
+            fun emit(path: String, value: String) {
+                output.resolve(path).apply { parentFile.mkdirs(); writeText(value) }
+            }
+            emit("assets/v101/receipt.json", receipt)
+            emit("res/values/v101.xml", """<resources><string name="app_name">渔见·全效验收 V10.1</string></resources>""")
+            val icon = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+                <path android:fillColor="#07545C" android:pathData="M0,0H108V108H0Z"/>
+                <path android:fillColor="#FFE26E" android:pathData="M22,34H35L45,60L55,34H68L51,75H39Z M72,34H83V75H72Z"/>
+                </vector>"""
+            for (name in listOf("ic_launcher", "ic_launcher_round")) {
+                for (qualifier in listOf("anydpi", "anydpi-v26", "anydpi-v33")) {
+                    emit("res/mipmap-$qualifier/$name.xml", icon)
+                }
+            }
+        }
+    }
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(generate) }
+}
+
 android {
     namespace = "com.yujian.ai"
     compileSdk = 35
@@ -64,6 +130,7 @@ android {
         buildConfigField("String", "SOURCE_REVISION", quotedBuildConfig(sourceRevision.get()))
         buildConfigField("String", "BUILD_TIMESTAMP_UTC", quotedBuildConfig(buildTimestampUtc.get()))
         minSdk = 24
+        buildConfigField("boolean", "V101_QA", "false")
         targetSdk = 35
         versionCode = 6
         versionName = "2.3.3-orb-wake-v1.1-20261103"
@@ -90,6 +157,13 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
 
+    if (v101Qa) {
+        sourceSets.getByName("debug") {
+            assets.srcDir(v101Root.get().dir("assets").asFile)
+            res.srcDir(v101Root.get().dir("res").asFile)
+        }
+    }
+
     signingConfigs {
         create("debugConfig") {
             storeFile = file("${rootDir}/debug.keystore")
@@ -101,6 +175,12 @@ android {
 
     buildTypes {
         debug {
+            if (v101Qa) {
+                applicationIdSuffix = ".v101qa"
+                ndk.abiFilters.clear()
+                ndk.abiFilters.add(v101Abi)
+                buildConfigField("boolean", "V101_QA", "true")
+            }
             signingConfig = signingConfigs.getByName("debugConfig")
         }
         release {

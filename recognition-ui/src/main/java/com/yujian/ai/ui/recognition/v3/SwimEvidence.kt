@@ -21,14 +21,40 @@ internal object SwimEvidence {
         var xy = 0.0
         var sx = 0.0
         var sy = 0.0
-        for (i in pixels.indices) if (pixels[i] < 0) {
-            val x = (i % p.width).toDouble()
-            val y = (i / p.width).toDouble()
-            sx += x
-            sy += y
-            xx += x*x
-            yy += y*y
-            xy += x*y
+        // Exact moments of M0. Sum dense cross-sections analytically, but
+        // enumerate every occupied pixel when a fin or occlusion splits one.
+        val vertical = p.vertical
+        fun squares(n: Double) = n*(n+1)*(2*n+1)/6
+        for (station in 0 until p.length) {
+            val l = p.low[station]
+            val r = p.high[station]
+            if (r<l) continue
+            val count: Int
+            val sum: Double
+            val sum2: Double
+            if (p.solid(station)) {
+                count = r-l+1
+                sum = (l.toDouble()+r)*count*.5
+                sum2 = squares(r.toDouble())-squares(l-1.0)
+            } else {
+                var n=0
+                var a=0.0
+                var b=0.0
+                for (v in l..r) if (pixels[p.index(station,v)]<0) {
+                    n++
+                    a+=v
+                    b+=v.toDouble()*v
+                }
+                count=n
+                sum=a
+                sum2=b
+            }
+            val fixed=station.toDouble()*count
+            sx+=if (vertical) sum else fixed
+            sy+=if (vertical) fixed else sum
+            xx+=if (vertical) sum2 else fixed*station
+            yy+=if (vertical) fixed*station else sum2
+            xy+=station*sum
         }
         xx -= sx*sx/p.area
         yy -= sy*sy/p.area
@@ -43,16 +69,27 @@ internal object SwimEvidence {
         val count = IntArray(lo.size)
         var first = lo.lastIndex
         var last = 0
-        for (i in pixels.indices) if (pixels[i] < 0) {
-            val x = i % p.width
-            val y = i / p.width
-            val u = reach + (c*x+s*y).roundToInt()
-            val v = (c*y-s*x).roundToInt()
-            lo[u] = min(lo[u],v)
-            hi[u] = max(hi[u],v)
-
-            first = min(first,u)
-            last = max(last,u)
+        // Preserve the original float products and rounding at half-pixels.
+        // Skip exterior runs and use the profile only when it proves full coverage.
+        val along = FloatArray(p.cross) { if (vertical) c*it else s*it }
+        val across = FloatArray(p.cross) { if (vertical) -s*it else c*it }
+        val stride = if (vertical) 1 else p.width
+        for (station in 0 until p.length) {
+            val fixedU = if (vertical) s*station else c*station
+            val fixedV = if (vertical) c*station else -s*station
+            val solid = p.solid(station)
+            var index=p.index(station,p.low[station])
+            for (v in p.low[station]..p.high[station]) {
+                if (solid || pixels[index]<0) {
+                    val u = reach+Math.round(fixedU+along[v])
+                    val h = Math.round(fixedV+across[v])
+                    if (lo[u]>h) lo[u]=h
+                    if (hi[u]<h) hi[u]=h
+                    if (u<first) first=u
+                    if (u>last) last=u
+                }
+                index+=stride
+            }
         }
         val length = last-first+1
         fun width(i: Int) = max(0,hi[i]-lo[i]+1)
@@ -62,13 +99,22 @@ internal object SwimEvidence {
             return reject("POSE_ASPECT",report)
         // Back-project each pixel centre. Counting splats from a rotated
         // raster would confuse diagonal bin collisions with missing tissue.
-        for (i in first..last) {
+        // Only the trunk and the two peduncle windows read occupancy.
+        // Include both neighbours used by the five-station mass check.
+        val margin = min(length/8, length/6-2)
+        val widthPx = p.width
+        val heightPx = p.height
+        for (i in first+margin..last-margin) {
             val u = i-reach
+            val uc = u*c
+            val us = u*s
+            var occupied = 0
             for (v in lo[i]..hi[i]) {
-                val x = (u*c-v*s).roundToInt()
-                val y = (u*s+v*c).roundToInt()
-                if (x in 0 until p.width && y in 0 until p.height && pixels[y*p.width+x] < 0) count[i]++
+                val x = Math.round(uc-v*s)
+                val y = Math.round(us+v*c)
+                if (x in 0 until widthPx && y in 0 until heightPx && pixels[y*widthPx+x] < 0) occupied++
             }
+            count[i]=occupied
         }
         val center = (first+last)/2
         // A caudal peduncle can be much narrower than the trunk. Test its
@@ -180,7 +226,8 @@ internal object SwimEvidence {
         }
         val plus = end(1)
         val minus = end(-1)
-        val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus"
+        fun score(e: End) = (if (e.eye) 1 else 0) + (if (e.shape) 1 else 0)
+        val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus scores=${score(plus)}/${score(minus)} mouth=NOT_RUN gill=NOT_RUN"
         if (plus.shape==minus.shape) return reject("TAIL_AMBIGUOUS",detail)
         if (narrowEnd!=0 && (narrowEnd>0)!=plus.shape) return reject("TAIL_CONFLICT",detail)
         if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT_OR_MISSING",detail)
