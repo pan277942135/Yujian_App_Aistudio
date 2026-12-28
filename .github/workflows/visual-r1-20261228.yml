@@ -1,0 +1,82 @@
+name: Visual QA R1 • read-only API 36
+on:
+  push:
+    branches: [ci/yujian-visual-r1-20261228]
+    paths: ['qa-visual-r1/request.json']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    if: github.repository == 'pan277942135/Yujian_App_Aistudio' && startsWith(github.event.head_commit.message, 'Run visual QA R1 on ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: qa-visual-r1
+      - name: Bind the frozen branch, commit, Android CI and artifact
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp qa-visual-r1/request.json out/
+          jq -e '.sha | test("^[0-9a-f]{40}$")' out/request.json
+          jq -e '.run_id | type=="number"' out/request.json
+          jq -e '.artifact_id | type=="number"' out/request.json
+          sha=$(jq -r .sha out/request.json)
+          run=$(jq -r .run_id out/request.json)
+          art=$(jq -r .artifact_id out/request.json)
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$repo/git/ref/heads/qa/visual-r1-20261228" --jq .object.sha)" == "$sha" ]]
+          gh api "$repo/actions/runs/$run" | jq -e --arg sha "$sha" '.head_sha==$sha and .name=="Android CI" and .conclusion=="success" and .head_branch=="main"'
+          gh api "$repo/actions/artifacts/$art" | jq -e --argjson run "$run" --arg sha "$sha" '.workflow_run.id==$run and .workflow_run.head_sha==$sha and (.name|startswith("YuJian-runtime-apks-"+$sha+"-")) and (.expired|not) | select(.)'
+          echo "artifact=$art" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Get the existing APK pair without recompiling
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ steps.pin.outputs.artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.pin.outputs.run }}
+          merge-multiple: true
+          path: pair
+      - name: Verify APK identity and prepare an ephemeral emulator
+        run: |
+          set -euo pipefail
+          (cd pair && sha256sum -c SHA256SUMS && sha256sum app-debug.apk app-debug-androidTest.apk) | tee out/checks.txt
+          test "$(sha256sum pair/app-debug.apk | cut -d' ' -f1)" = "$(jq -r .apk_sha256 out/request.json)"
+          test -e /dev/kvm
+          if ! test -w /dev/kvm; then sudo setfacl -m "u:$(whoami):rw" /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-36;google_apis;x86_64'
+          sdkmanager --install 'platform-tools' 'emulator' "$image" > "$RUNNER_TEMP/sdk-qa.log"
+          echo no | avdmanager create avd --name r1qa --package "$image" --device pixel_2 --force
+          emulator -avd r1qa -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 -camera-back emulated -camera-front none -partition-size 4096 -skin 1080x2400 -prop persist.sys.locale=zh-CN > "$RUNNER_TEMP/r1emu.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          timeout 240 adb wait-for-device || { tail -25 "$RUNNER_TEMP/r1emu.log"; exit 1; }
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]]; do sleep 2; done'
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
+          python3 qa-visual-r1/observe.py
+      - name: Collect captures and observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: visual-r1-captures
+          path: out/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Collect transition recordings
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: visual-r1-motion
+          path: video/
+          retention-days: 7
+          if-no-files-found: ignore
