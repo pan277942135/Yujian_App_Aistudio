@@ -1169,3 +1169,7 @@ Android CI 52184862483 built `26ce84a05f58fb5161cf6d859c11d61be2107ce0`. Admissi
 ## 2026-12-28T01:03:43Z Main recognition integration for one visual QA pass
 
 Integrated the V10.1 branch under the normal build defaults. Application source `b00587b7a9498210817db56b901daa16ca43a47b` includes `db389d4d942eab4c7c16302021a1531f86104cda`. Reviewed candidate `9dc8d2e167833908acf26164f40c3b192e85de11`. Build and test evidence belongs to its own SHA. Obtain new evidence on the frozen QA build. The previous 157-case sweep remains closed. No physical-device, visual or release approval is implied.
+
+## Main QA R1 recovery 2026-12-28
+
+Reviewed 8456b9f78258fabe228071e7a4e880903a415f6b after stale admission 52206294277. Android CI 52206294290 passed unit, lint and APK builds. R1 observations 52203673979 and 52204866149 require repair. R256 failed twice in 52213656103 and 52214070872. No candidate runtime or release approval.

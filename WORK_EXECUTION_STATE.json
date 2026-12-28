@@ -9,24 +9,24 @@
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "MAIN_VISUAL_QA_R1_EVIDENCE",
+  "stage": "MAIN_QA_R1_REPAIR",
   "status": "VALIDATING",
-  "source_sha": "b00587b7a9498210817db56b901daa16ca43a47b",
-  "checkpoint_updated_at": "2026-12-28T01:03:43Z",
-  "next_action": "Freeze the matching Main checkpoint and assess the default app against the prototypes once. Report evidence and gaps before making any repairs. Do not resume the prior sweep or release.",
+  "source_sha": "8456b9f78258fabe228071e7a4e880903a415f6b",
+  "checkpoint_updated_at": "2026-12-28T03:55:18Z",
+  "next_action": "Verify admission, receive RC2 and diagnose R256. Preserve GUEST-OWNER and prior sweep stop. No release.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
     "Previous 157-case work stopped. Results do not carry over. Preserve its remaining issues and budgets.",
-    "Frozen-build CI and visual comparison pending. No handset sign-off."
+    "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "b00587b7a9498210817db56b901daa16ca43a47b",
+    "exact_head": "8456b9f78258fabe228071e7a4e880903a415f6b",
     "status": "VALIDATING",
-    "stage": "MAIN_VISUAL_QA_R1_EVIDENCE"
+    "stage": "MAIN_QA_R1_REPAIR"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4061,6 +4061,22 @@
       "remaining_new_rounds": 0,
       "stop_on_unresolved": "JOINT_DIAGNOSIS",
       "control_tests": 12
+    },
+    "r1_recovery": {
+      "source_sha": "8456b9f78258fabe228071e7a4e880903a415f6b",
+      "android_ci": 52206294290,
+      "failed_admission": 52206294277,
+      "observations": [
+        52203673979,
+        52204866149,
+        52212560139
+      ],
+      "failed_validation": [
+        52213656103,
+        52214070872
+      ],
+      "review": "Retain shutter press/curve, owner-scoped permission state, Unicode edit limits and P3 resources. Exact baseline CI unit, lint and assembly succeeded. No runtime credit.",
+      "functional_plan": "d05886f3393c387d0593328243846f3864926df4e7e9b391f371019c4968b921"
     }
   },
   "round_01_compile_fix_02": {
