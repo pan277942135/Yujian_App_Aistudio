@@ -1197,3 +1197,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-28 · YJ_TL24_R1 · BASIC_PUSH
 
 源码 `687fa72ccdc7eaee3deddb4e37e4e56ac89a1d4e`。五境 v2 与 v1 分开选取及恢复。普通 Debug 锁定 7800 ms 档，接通真实轮廓水波、鳞脊、星芒聚尾与单束引光。四档截止时间回归通过，537 个向量最大误差 2e-07。仅用缩进修复三处基线 Lint 错误。模块与资源等 10 项检查、Lint、Debug 双包和 Release Kotlin 编译通过。Gradle test 按变体报告 1556 项，实跑通过 1256，增量复用通过 300，跳过 0，失败、错误均为 0。命令和摘要见 WORK_EXECUTION_STATE.json。仅软件结论，设备矩阵、视觉与性能未运行，保留独立 QA、真机及此前专项待验状态。
+
+## 2026-12-28 · AG_R1 · BASIC_PUSH
+
+源码 `8419bdf8dcc846f12dc43dc188583a916e5c3979`，基线 `e42b92ccbfac23d14aaa77af455eaa7ebb9e2d22`。F01–F06 统一查询与预览、应用位置、面板、焦点及测量输入，A05 以记录 ID 和实测偏移恢复。C01、J01 在没有可靠框时展示完整原片，C02 按单调时钟释放手势。G01–G03 分轨转场，按经过校验的知识图状态交接，稳定后保存角色。首测发现时区、28% 边界与负向跨缝非整数问题，修复后复跑。B01–B14 以生产 JVM 测试与接线审查覆盖。两个模块共 87 项通过，失败、错误、跳过均为 0。模块与资源 10 项、差异及敏感信息检查通过。命令及产物摘要见 WORK_EXECUTION_STATE.json。Q01–Q07 未运行，J04、G06、设备视觉、CMS 实图、APK 和独立 QA 均待验。
