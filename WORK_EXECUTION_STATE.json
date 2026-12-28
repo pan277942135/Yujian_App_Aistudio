@@ -9,24 +9,24 @@
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "MAIN_UI_INTEGRATION_REVIEW",
+  "stage": "MAIN_VISUAL_QA_R1_EVIDENCE",
   "status": "VALIDATING",
-  "source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
-  "checkpoint_updated_at": "2026-12-28T00:46:14Z",
-  "next_action": "Check the history-preserving V10.1 integration against this Main. Keep the previous 157-case runs closed. No product fixes or release.",
+  "source_sha": "b00587b7a9498210817db56b901daa16ca43a47b",
+  "checkpoint_updated_at": "2026-12-28T01:03:43Z",
+  "next_action": "Freeze the matching Main checkpoint and assess the default app against the prototypes once. Report evidence and gaps before making any repairs. Do not resume the prior sweep or release.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
     "Previous 157-case work stopped. Results do not carry over. Preserve its remaining issues and budgets.",
-    "Current Main admission recheck and integration pending. API 36, Huawei and visual checks not run."
+    "Frozen-build CI and visual comparison pending. No handset sign-off."
   ],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
+    "exact_head": "b00587b7a9498210817db56b901daa16ca43a47b",
     "status": "VALIDATING",
-    "stage": "MAIN_UI_INTEGRATION_REVIEW"
+    "stage": "MAIN_VISUAL_QA_R1_EVIDENCE"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3128,6 +3128,28 @@
     }
   ],
   "evidence": {
+    "main_qa_r1_20261228": {
+      "source_sha": "b00587b7a9498210817db56b901daa16ca43a47b",
+      "previous_source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
+      "observed_at_utc": "2026-12-28T01:03:43Z",
+      "pr": 14,
+      "prior_main_admission": 52197366405,
+      "prior_main": "25feab3a29dbe49e4d49bd581e0f58d08032ec2a",
+      "fish_tip": "db389d4d942eab4c7c16302021a1531f86104cda",
+      "tested_candidate": "9dc8d2e167833908acf26164f40c3b192e85de11",
+      "integration_admission": 52197512649,
+      "candidate_android_ci": 52197512616,
+      "candidate_push_android_ci": 52197486998,
+      "product_tree": "33d4cb1b1e62055121237981a2baad7cbf307c64",
+      "android_ci": "PENDING_ON_CHECKPOINT",
+      "main_admission": "PENDING_ON_CHECKPOINT",
+      "visual_scope": "One first-pass comparison against frozen prototypes. No repair or release.",
+      "excluded": "No uncommitted Main157 snapshot was present in the remote branch inventory.",
+      "api36": "NOT_RUN",
+      "huawei": "DEVICE_PENDING",
+      "visual": "NOT_RUN",
+      "release": "NOT_AUTHORIZED"
+    },
     "main_ui_preintegration_20261228": {
       "source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
       "previous_source_sha": "fd2611affbc79135f68445dc97b3094b6ad70eab",

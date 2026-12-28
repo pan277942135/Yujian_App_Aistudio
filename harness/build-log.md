@@ -1165,3 +1165,7 @@ An isolated branch reproduction showed guest records selected for a signed-in ac
 ## 2026-12-28T00:46:14Z Main UI provenance before recognition integration
 
 Android CI 52184862483 built `26ce84a05f58fb5161cf6d859c11d61be2107ce0`. Admission 52184862526 failed because the previous checkpoint still cited `fd2611affbc79135f68445dc97b3094b6ad70eab`. The static policy is unchanged. Rebind only the dynamic state and request fresh admission. The previous 157-case sweep remains closed. No physical-device, visual or release approval is implied.
+
+## 2026-12-28T01:03:43Z Main recognition integration for one visual QA pass
+
+Integrated the V10.1 branch under the normal build defaults. Application source `b00587b7a9498210817db56b901daa16ca43a47b` includes `db389d4d942eab4c7c16302021a1531f86104cda`. Reviewed candidate `9dc8d2e167833908acf26164f40c3b192e85de11`. Build and test evidence belongs to its own SHA. Obtain new evidence on the frozen QA build. The previous 157-case sweep remains closed. No physical-device, visual or release approval is implied.
