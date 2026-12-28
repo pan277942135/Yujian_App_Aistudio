@@ -1185,3 +1185,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-28 · YJ_V131_ANDROID · BASIC_PUSH
 
 源码 `720ef6824c6921013d22031a8fe1dbfbe5c257c3`。识鱼显示与派生缓存、Debug 分步诊断。三个模块 Debug 及 app Release Kotlin 编译通过，三个模块 Debug JVM 测试 1068 项通过，失败、错误及跳过均为 0。模块边界和资源等 10 项检查通过。命令及分模块统计见 WORK_EXECUTION_STATE.json 中的 YJ_V131_ANDROID。串行运行时跳过辅助分割。设备、视觉、性能、盲测及 47 项用例待独立 QA，APK 未核验。
+
+## 2026-12-28 · YJ_P123_DELTA_R1 · BASIC_PUSH
+
+源码 `81dbd389f55c8e9cd491951204c84ae5781a929b`。20 项增量覆盖认证、结果、地点、详情、记忆和揭晓。保留 V13.1 鱼体和调度，复用既有字体。五模块 Debug Kotlin 编译通过，四模块 Debug JVM 测试 1198 项通过，失败、错误、跳过均为 0。模块边界和资源等 10 项检查通过。修正时钟边界和落墨双调用点后同树重验。原编号、调用链、命令和专项依赖见 WORK_EXECUTION_STATE.json 的 YJ_P123_DELTA_R1。375 条为原始索引，设备、视觉及 V13.1 的 47 项仍待独立 QA。X1–X6 仅隔离与软件核对，未执行真实迁移、注册或删除。APK 未核验。

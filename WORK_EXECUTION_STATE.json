@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
+  "control_plane_revision": "81dbd389f55c8e9cd491951204c84ae5781a929b",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "YJ_V131_ANDROID_BASIC_PUSH",
+  "stage": "YJ_P123_DELTA_R1_BASIC_PUSH",
   "status": "VALIDATING",
-  "source_sha": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
-  "checkpoint_updated_at": "2026-12-28T08:33:11Z",
-  "next_action": "Confirm main push and matching Android CI trigger only. Independent QA pending for all 47 V13.1 cases and affected existing cases. No release sign-off.",
+  "source_sha": "81dbd389f55c8e9cd491951204c84ae5781a929b",
+  "checkpoint_updated_at": "2026-12-28T09:05:32Z",
+  "next_action": "Confirm main push and Android CI trigger only. Independent QA pending for device, motion, V13.1 and affected cases. X1-X6 need separate verification.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "720ef6824c6921013d22031a8fe1dbfbe5c257c3",
+    "exact_head": "81dbd389f55c8e9cd491951204c84ae5781a929b",
     "status": "VALIDATING",
-    "stage": "YJ_V131_ANDROID_BASIC_PUSH"
+    "stage": "YJ_P123_DELTA_R1_BASIC_PUSH"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4174,6 +4174,215 @@
         "OK scripts/verify_v32_fish_scan.py"
       ],
       "device_visual_performance_blind": "PENDING_QA",
+      "apk": "NOT_VERIFIED",
+      "release": false
+    },
+    "YJ_P123_DELTA_R1": {
+      "mode": "BASIC_PUSH",
+      "authority": "User and Yujian_Visual_QA@615d81eab1c85097a4cc313989b414862b597a4d P123_DELTA_R1 section 07",
+      "contract_sha256": "425dfea3681de50e09fc454fda411a12d1bf8f9cb5ca5e368a816080511262b2",
+      "base": "3218dc7d78c3f9cf38f6ffd59d665b3a9e6374ab",
+      "source_sha": "81dbd389f55c8e9cd491951204c84ae5781a929b",
+      "tree": "34bf1c309834668cd19486384aa578f7d09961d1",
+      "gradle": "bash gradlew --max-workers=5 :application-core:compileDebugKotlin :recognition-result-components:compileDebugKotlin :recognition-result-ui:compileDebugKotlin :recognition-ui:compileDebugKotlin :app:compileDebugKotlin :application-core:testDebugUnitTest --rerun :recognition-ui:testDebugUnitTest --rerun :recognition-result-ui:testDebugUnitTest --rerun :app:testDebugUnitTest --rerun --continue",
+      "tests": {
+        "application-core": {
+          "tests": 119,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "recognition-ui": {
+          "tests": 539,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "recognition-result-ui": {
+          "tests": 23,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "app": {
+          "tests": 517,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      },
+      "checks": [
+        "OK scripts/ci/verify_android_module_boundaries.py",
+        "OK scripts/verify_lake_glass_android_packaging.py",
+        "OK scripts/verify_v32_production_slim.py",
+        "OK scripts/verify_recognition_design_closure_v1_1.py",
+        "OK scripts/verify_recognition_runtime_contract.py",
+        "OK scripts/verify_magictouch_model_asset.py",
+        "OK scripts/verify_classifier_tensor_binding.py",
+        "OK scripts/verify_production_model.py",
+        "OK scripts/verify_capture_presentation_assets.py",
+        "OK scripts/verify_v32_fish_scan.py"
+      ],
+      "native_comparison": "1402 Bezier and 1082 shutter rows, 64 cells, 266 sparks within tolerance",
+      "work": {
+        "A1": {
+          "original_ids": "P1.1/AUTH-05 P1.1/AUTH-10 P1.1/AUTH-11 P1.1/AUTH-14 P1.1 专项/R3-05 P1.1 专项/R3-08 P3/AT06",
+          "change": "登录注册切换共享短期草稿，建号后续登失败清密并消费建号意图",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "YujianApp:1880-1985 LoginV2Screen:62-83 RegisterV2Screen:71-101 AuthV2Components:158-182"
+        },
+        "A2": {
+          "original_ids": "P1.1/AUTH-03 P1.1/AUTH-04 P1.1/SAVE-09 P1.1/VIS-01 P1.1/VIS-02 P1.1 专项/R3-02 P1.1 专项/R3-09 P1.1 专项/R3-11",
+          "change": "跨页共享头像与实图，入口分别控制过渡及角度",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "YujianApp:982-993 YujianApp:2019-2059 AuthV2Components:120-182 P1DesignTokens:70-76"
+        },
+        "A3": {
+          "original_ids": "P1.1 专项/R3-07 P1.1/ME-02 P3/AT08",
+          "change": "会话绑定认证回执，区分部分同步和完成",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "P1Contracts:19-35 P1Contracts:239-257 YujianApp:1895-1905 YujianApp:1942-1957 AquaGlassHomeScreen:601-626 FirstSavePromptBanner:179-242"
+        },
+        "A4": {
+          "original_ids": "P1.1/AUTH-06 P1.1 专项/R3-06",
+          "change": "首错聚焦、失焦和密码语义。资料部分失败反馈 COVERED 3218dc7 AccountPrivacyScreens avatarErr",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "AuthValidation:3-8 RegisterV2Screen:89-101 RegisterV2Screen:141-233 AuthV2Components:314-334 AccountPrivacyScreens:606-672"
+        },
+        "H1": {
+          "original_ids": "P2 R2/K03 P2 R2 路径/K-SHOOT P3/CT03",
+          "change": "相机单一水波与等待降级，首页曲线 COVERED 3218dc7 P3ShutterCurveTest",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "R3ShutterLens:55-77 CaptureFrostedBackground:76-83 IdentifyScreen:1271-1312 R3ShutterPulse:7-56"
+        },
+        "Y1": {
+          "original_ids": "P3/LT01 P3/LT02 P3/LT03 P3/LT04 P3/LT05 P3/LT06 P3/LT07 P3/LT08 P3.1/FOCUS-01 P3.1/FOCUS-02",
+          "change": "只读真实鱼同帧尾点投影，缺失时跳过引光",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "RealmMaster:132-168 Swim:90-105 FishScanRevealOverlay:541-589 FishScanRevealScene:430-458"
+        },
+        "Y2": {
+          "original_ids": "P2 R2/G08 P2 R2/G15 P3/YT01 P3/YT03 P3/YT07 P3/YT10 P3.1/FOCUS-03 P3.1/FOCUS-05",
+          "change": "揭晓与旧路径互斥，共用落墨，完整绘制后单次回执",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishScanRevealController:164-167 FishScanRevealController:324-357 FishScanRevealOverlay:576-588 FishScanRevealOverlay:628-684 FishScanResultHandoff:78-99"
+        },
+        "Y3": {
+          "original_ids": "P2 R2/G05 P2 R2/G06 P3/YT02 P3/YT04 P3/YT05 P3/YT06 P3.1/FOCUS-04",
+          "change": "64晶片、266粒子、真实字形目标与双弧",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishLeapR1:84-100 FishLeapR1:128-145 FishLeapR1:288-328 FishScanRevealOverlay:576-588"
+        },
+        "R1": {
+          "original_ids": "P2 R2/R03 P2 R2/R04 P2 R2/R05 P2 R2/R06 P2 R2/R08 P2 R2 路径/R-TOP1 P2 R2 路径/R-TOP2 P2 R2 路径/R-TOP3 P2 R2 路径/R-OTHER P2 R2 路径/R-LOW P3/GT11",
+          "change": "中低置信确认只提交选择快照，回到统一结果，清除保存意图，保留原预测",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "RecognitionResultScreen:349-363 RecognitionResultScreen:639-648 RecognitionResultScreen:702-707 RecognitionResultScreen:996-1003 RecognitionResultScreen:1300-1304 RecognitionResultScreen:1375-1387 RecognitionResultComponents:920-1022"
+        },
+        "R2": {
+          "original_ids": "P2 R2/R01 P2 R2/R07 P2 R2 路径/R-TECH-ISSUE P2 R2 路径/R-TECH-RESULT",
+          "change": "技术失败与照片问题分流，区分同图重试、相册和返回",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "RecognitionResultScreen:304-320 RecognitionIssueScreen:89-113 RecognitionIssueScreen:154-211"
+        },
+        "L1": {
+          "original_ids": "P1.1/PRIV-12 P3/PT14",
+          "change": "搜索和手填共享组合输入及40码点边界，保留离线手填",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "RecognitionLocationPicker:87-103 RecognitionLocationPicker:141-179 RecognitionResultScreen:1408-1423 FishRecordEditSheet:374-422"
+        },
+        "L2": {
+          "original_ids": "P1.1/PRIV-14 P3/PT01 P3/PT02 P3/PT08 P3/PT12 P3/PT18 P3/PT21 P3/PT24 P3.1/FOCUS-08",
+          "change": "双保存竞争锁定首次意图，跳过及手动输入优先于晚回，权限不明保守处理",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "RecognitionResultScreen:406-451 RecognitionResultScreen:639-658 RecognitionResultScreen:996-1003 RecognitionResultScreen:1099-1103 LocationPrivacyState:345-363"
+        },
+        "L3": {
+          "original_ids": "P3/PT22",
+          "change": "显式空地点阻止旧值回填，按成功回读更新",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "CatchRepository:177-183 CatchRepository:284-290 RecognitionResultScreen:678-687 YujianApp:3095-3105"
+        },
+        "D1": {
+          "original_ids": "P2 R2/B03 P2 R2/B05 P2 R2/B06 P2 R2/D02 P2 R2 路径/B-RESULT-REVERSE P2 R2 路径/B-DETAIL-REVERSE P3/GT10",
+          "change": "翻面反向相位，资料透明度恒定",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "ResultSurface:89-121 RecognitionResultScreen:996-998 RecognitionResultScreen:1153-1163 RecognitionResultHeroABFlip:92-96 FishRecordDetailScreen:718-734 FishRecordHeroCard:318-320 FishRecordHeroCard:869-871 FishFilmMotion:132"
+        },
+        "D2": {
+          "original_ids": "P2 R2/D03 P2 R2/D06 P2 R2/D07 P2 R2/D08 P2 R2 路径/D-MENU P2 R2 路径/D-CANCEL P2 R2 路径/D-FULL",
+          "change": "菜单、媒体和原图手势分流，按高度下拉关闭及取消",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishRecordDetailScreen:1107-1115 YujianApp:2256-2276 RealmGestures:17-29 FullScreenOriginalPhotoViewer:61-88 FullScreenOriginalPhotoViewer:131-180"
+        },
+        "D3": {
+          "original_ids": "P2 R2/E01 P2 R2/E02 P2 R2/E03 P2 R2/E04 P2 R2/E05 P2 R2/E07 P2 R2/E08 P2 R2/E09 P2 R2/E10 P2 R2/E12 P2 R2 路径/E-PAGE P2 R2 路径/E-FIELD P2 R2 路径/E-KEY P2 R2 路径/E-HEIGHT",
+          "change": "原位编辑、长重键盘、旧长手记保留及语音去重",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "YujianApp:2276-2302 FishRecordDetailScreen:828-854 FishRecordEditSheet:212-266 FishRecordEditSheet:286-313 FishRecordEditSheet:374-456"
+        },
+        "M1": {
+          "original_ids": "P2 R2/M02 P2 R2/M04 P2 R2/M05 P2 R2/M07 P2 R2 路径/K-MEMORY P2 R2 路径/M-VIDEO",
+          "change": "补拍独立水波、视频计时及预览切换。单播放器 COVERED 3218dc7 VideoView 按媒体与尝试绑定",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishMemoryCaptureScreen:271-338 FishMemoryCaptureScreen:351-376 FishMediaPicker:454-543"
+        },
+        "M2": {
+          "original_ids": "P2 R2/M08 P2 R2 路径/M-UNDO",
+          "change": "先隐藏，5600ms 内可撤回，离开或身份变化时取消，复用解除关联",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishMediaPicker:89-106 FishMediaPicker:278-306 FishRecordDetailScreen:864-868 YujianApp:2317-2326 CatchLocalOverlayStore:103-115"
+        },
+        "X1": {
+          "original_ids": "P1.1/SAVE-11 P1.1/SAVE-13 P1.1/SAVE-14 P1.1/SAVE-15 P1.1/SEC-04 P1.1 专项/R3-13 P2 R2/S07 P2 R2/M09 P2 R2 路径/S-MIGRATE P2 R2 路径/M-SWITCH P3/AT09 P3/QT04 P3.1/FOCUS-09",
+          "change": "切换身份时隔离展示并检查迁移令牌。迁移写入与失败恢复需专项",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "YujianApp:1268-1305 YujianApp:1365-1383 GuestCatchRepository:230-269 P1Contracts:251-258 CatchLocalOverlayStore:21-44"
+        },
+        "X2": {
+          "original_ids": "P1.1/AUTH-09 P1.1/PRIV-15 P1.1 专项/R3-19 P3/AT05",
+          "change": "协议未发布拒绝注册。正式文案及建号服务待确认，未真实请求",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "P1Contracts:269-310 RegisterV2Screen:89-101 RegisterV2Screen:206-233 AuthRepository:34-69"
+        },
+        "X3": {
+          "original_ids": "P2 R2/D04 P2 R2/D05 P2 R2 路径/D-DELETE",
+          "change": "整条删除入口不可用。删除契约与授权未提供",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "FishRecordDetailScreen:1107-1115 CatchRepository:220-268 GuestCatchRepository:230-292"
+        },
+        "X4": {
+          "original_ids": "P1.1/SAVE-12 P2 R2/S05 P2 R2 路径/S-LOST P2 R2 路径/S-ENVELOPE P2 R2 路径/S-404",
+          "change": "合成响应检查既有封装与404分支。业务错误、幂等和持久化需服务专项",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "CatchRepository:143-166 CatchRepository:237-242 CatchRepository:362-384 GuestCatchRepository:242-255"
+        },
+        "X5": {
+          "original_ids": "P1.1/PRIV-09 P1.1/PRIV-10 P1.1 专项/R3-18 P3/PT03 P3/PT04 P3/PT07 P3/PT17 P3/PT19 P3.1/FOCUS-07 P3.1/FOCUS-09",
+          "change": "期限不明不承诺持续授权，位置新鲜度判定。系统授权生命周期需实机专项",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "LocationPrivacyState:312-333 LocationPrivacyState:347-363 RecognitionResultScreen:457-469 AccountPrivacyScreens:1575-1586 RecognitionLocationSearch:122-142"
+        },
+        "S1": {
+          "original_ids": "P1.1/SAVE-03 P2 R2/S02 P2 R2/S04 P2 R2/M01 P2 R2 路径/SAVE-GUEST-MEMORY-CAM-A P2 R2 路径/SAVE-GUEST-MEMORY-CAM-B P2 R2 路径/SAVE-GUEST-MEMORY-ALBUM-A P2 R2 路径/SAVE-GUEST-MEMORY-ALBUM-B P2 R2 路径/SAVE-AUTH-MEMORY-CAM-A P2 R2 路径/SAVE-AUTH-MEMORY-CAM-B P2 R2 路径/SAVE-AUTH-MEMORY-ALBUM-A P2 R2 路径/SAVE-AUTH-MEMORY-ALBUM-B P2 R2 路径/S-FIRST-MEM P3/ST02 P3/ST04 P3/ST06 P3/ST08 P3/ST10 P3/ST12 P3/ST14 P3/ST16",
+          "change": "保存并补充携带 memory，飞入后单次定位，手动拖动终止",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "FishRecordDetailState:5-5 YujianApp:2135-2156 YujianApp:2223-2224 YujianApp:3195-3233 FishRecordDetailScreen:160-172 FishRecordDetailScreen:828-868"
+        },
+        "A5": {
+          "original_ids": "P1.1/PRIV-04 P1.1/PRIV-05",
+          "change": "设置回执不确定时同会话回读，未决期间保护模型纠错",
+          "status": "SOFTWARE_CHECKED",
+          "baseline": "AccountPrivacyScreens:1598-1644 AccountPrivacyScreens:1939-1962 AuthRepository:81-100"
+        },
+        "X6": {
+          "original_ids": "P1.1/AUTH-12 P1.1/AUTH-13 P1.1/ME-10",
+          "change": "会话代次与保存后回读检查。凭据落盘和过期响应需专项",
+          "status": "FULL_VERIFY_REQUIRED",
+          "baseline": "YujianApp:1888-1904 YujianApp:1939-1956 UserSessionManager:36-70 AuthRepository:41-69"
+        }
+      },
+      "device_visual": "NOT_RUN",
       "apk": "NOT_VERIFIED",
       "release": false
     }
