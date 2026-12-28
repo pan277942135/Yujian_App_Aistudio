@@ -28,12 +28,20 @@ class SelfTestLedgerTest(unittest.TestCase):
         self.rows[1][4:] = [status, "EMULATOR", "a"*40, "b"*64,
                             "test-avd", "run-1", "test observation", "trace.txt"]
 
+    def test_frozen_visual_cases(self):
+        for i in range(1, 17):
+            self.assertIn("R20.5", self.cases[f"R205-{i:02}"][1])
+        self.assertIn("扇区", self.cases["R205-15"][3])
+        self.assertIn("540ms", self.cases["R205-16"][3])
+        self.assertIn("830ms", self.cases["R8-19"][3])
+        self.assertIn("河床", self.cases["R205-04"][3])
+
     def test_scope_and_overrides(self):
-        self.assertEqual(len(self.cases), 280)
+        self.assertEqual(len(self.cases), 296)
         self.assertIn("36/52/64/0", self.cases["R8-19"][3])
         self.assertIn("保守", self.cases["R8-25"][2])
         self.assertIn("R14", self.cases["P5-16"][1])
-        self.assertIn("R16", self.cases["X-16"][1])
+        self.assertIn("R20.5", self.cases["X-16"][1])
         self.assertTrue(all(row[4] == "NOT_RUN" for row in self.rows[1:]))
         self.assertEqual(0, self.validate())
         with self.assertRaises(FileExistsError):
