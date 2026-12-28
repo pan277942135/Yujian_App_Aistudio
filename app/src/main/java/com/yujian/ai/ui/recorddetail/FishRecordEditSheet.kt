@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.yujian.ai.catches.CatchRecordEditDraft
 import com.yujian.ai.catches.RemoteCatch
 import com.yujian.ai.knowledge.FishGuideItem
+import com.yujian.ai.privacy.LocationInputValidator
 import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
@@ -126,6 +127,7 @@ fun FishRecordEditSheet(
     var speciesSelectorVisible by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
     var locationDraft by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
+    var locationLimitWarning by remember { mutableStateOf(false) }
     var discardConfirm by remember { mutableStateOf(false) }
     var voiceHint by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -287,7 +289,8 @@ fun FishRecordEditSheet(
                     label = "地点",
                     value = location.ifBlank { "添加地点" },
                     onClick = {
-                        locationDraft = location
+                        locationDraft = LocationInputValidator.takeUnicodeCodePoints(location)
+                        locationLimitWarning = false
                         locationDialog = true
                     },
                 )
@@ -373,18 +376,36 @@ fun FishRecordEditSheet(
 
     if (locationDialog) {
         AlertDialog(
-            onDismissRequest = { locationDialog = false },
+            onDismissRequest = {
+                locationLimitWarning = false
+                locationDialog = false
+            },
             title = { Text("编辑地点") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("地点名称", style = YuJianTypography.caption, color = YuJianColors.MistBlueGray)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("地点名称", style = YuJianTypography.caption, color = YuJianColors.MistBlueGray)
+                        Text(
+                            "${LocationInputValidator.codePointCount(locationDraft)}/${LocationInputValidator.MAX_CODE_POINTS}",
+                            style = YuJianTypography.caption,
+                            color = if (locationLimitWarning) FieldErrorColor else YuJianColors.MistBlueGray,
+                        )
+                    }
                     BasicTextField(
                         value = locationDraft,
-                        onValueChange = { locationDraft = it },
+                        onValueChange = { next ->
+                            val validated = LocationInputValidator.validateAndLimit(next)
+                            locationDraft = validated.normalizedText
+                            locationLimitWarning = validated.exceededLimit
+                        },
                         modifier = Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.76f))
-                            .border(1.dp, FieldCardBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, if (locationLimitWarning) FieldInputInvalidBorder else FieldCardBorder, RoundedCornerShape(10.dp))
                             .focusRequester(locationFocusRequester)
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                             .testTag("fish_record_location_input"),
@@ -394,15 +415,48 @@ fun FishRecordEditSheet(
                         keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
                         singleLine = true,
                     )
+                    if (locationLimitWarning) {
+                        Text(
+                            text = "最多可输入 40 个字",
+                            style = YuJianTypography.caption,
+                            color = FieldErrorColor,
+                            modifier = Modifier.testTag("fish_record_location_limit_warning"),
+                        )
+                    }
+                    if (locationDraft.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                locationDraft = ""
+                                locationLimitWarning = false
+                            },
+                            modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
+                                .testTag("fish_record_location_clear_button"),
+                        ) {
+                            Text("清空地点")
+                        }
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { location = locationDraft.trim(); locationDialog = false }) {
+                TextButton(
+                    onClick = {
+                        location = LocationInputValidator.cleanForSave(locationDraft).orEmpty()
+                        locationLimitWarning = false
+                        locationDialog = false
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text("完成")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { locationDialog = false }) { Text("取消") }
+                TextButton(
+                    onClick = {
+                        locationLimitWarning = false
+                        locationDialog = false
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("取消") }
             },
         )
     }

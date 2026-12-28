@@ -38,9 +38,9 @@ private fun disableLens(cause: Throwable) {
 
 private fun Offset.usableAnchor(): Boolean = isSpecified && x.isFinite() && y.isFinite()
 
-/** Preflight before the tap. Empty and populated homes share the 540ms refractive lens; gallery/model wait retain R24. */
+/** Preflight before the tap. Home navigation and camera shutter share the 540ms refractive lens; gallery/model wait retain R24. */
 @Composable
-internal fun r3WaterOwner(): Owner {
+internal fun r3WaterOwner(allowCameraPress: Boolean = false): Owner {
     val view = LocalView.current
     val reduced = rememberYuJianReduceMotion()
     val disabled = remember(view) {
@@ -52,13 +52,23 @@ internal fun r3WaterOwner(): Owner {
         Build.VERSION.SDK_INT < 33 || lensUnavailable.value
     ) return Owner.NONE
     val nav = CaptureNavigationTransition
+    val cameraWaveOrigin = ShutterWaterWaveController.origin.value
+    val cameraWaveState = ShutterWaterWaveController.state.value
+    val cameraPressActive = allowCameraPress && !nav.active.value &&
+        cameraWaveOrigin == ShutterWaterWaveOrigin.CAMERA_SHUTTER &&
+        cameraWaveState != ShutterWaterWaveState.IDLE
+    val validAnchor = if (cameraPressActive) {
+        com.yujian.ai.ui.recognition.v3.SharedShutterAnchor.active ||
+            (nav.cameraCenter.value.usableAnchor() && nav.cameraDiameterDp.value.let { it.isFinite() && it > 1f })
+    } else {
+        nav.homeCenter.usableAnchor() && nav.homeDiameterDp.let { it.isFinite() && it > 1f }
+    }
     return R3ShutterPulse.resolve(
         enabled = Lens33.supported && System.identityHashCode(view) in readyWindows.values,
         navigationActive = nav.active.value,
         fromEmpty = nav.fromEmptyHome.value,
-        cameraPress = false, // The in-camera press stays on its original path.
-        validAnchor = nav.homeCenter.usableAnchor() &&
-            nav.homeDiameterDp.let { it.isFinite() && it > 1f },
+        cameraPress = cameraPressActive,
+        validAnchor = validAnchor,
     )
 }
 
@@ -82,28 +92,50 @@ internal fun Modifier.r3ShutterLens(owner: Owner, cameraPage: Boolean = false): 
             readyWindows.remove(token)
         }
     }
-    if (owner != Owner.NAVIGATION) return measured
+    if (owner == Owner.NONE) return measured
     val trace = remember(view) { BuildConfig.DEBUG && Log.isLoggable("YJShutterR3", Log.DEBUG) }
+    val isCameraPress = owner == Owner.CAMERA
     return measured.graphicsLayer {
         val nav = CaptureNavigationTransition
-        val elapsed = nav.position.value
-        val anchor = nav.homeCenter
+        val elapsed = if (isCameraPress) {
+            ShutterWaterWaveController.elapsedMs.longValue
+        } else {
+            nav.position.value
+        }
         val local = origin.value
-        val geo = if (anchor.usableAnchor() && local.usableAnchor()) R3ShutterPulse.geometry(
-            anchor.x, anchor.y, local.x, local.y, nav.homeDiameterDp, density,
-        ) else null
+        val geo = if (isCameraPress) {
+            val shared = com.yujian.ai.ui.recognition.v3.SharedShutterAnchor
+            val anchor = nav.cameraCenter.value
+            val diaDp = nav.cameraDiameterDp.value
+            when {
+                shared.active && shared.opticalDiameterPx > 1f && size.width > 1f && size.height > 1f ->
+                    R3ShutterPulse.Geometry(
+                        x = size.width * shared.centerNormX,
+                        y = size.height * shared.centerNormY,
+                        radius = shared.opticalDiameterPx * 0.5f,
+                    )
+                anchor.usableAnchor() && local.usableAnchor() ->
+                    R3ShutterPulse.geometry(anchor.x, anchor.y, local.x, local.y, diaDp, density)
+                else -> null
+            }
+        } else {
+            val anchor = nav.homeCenter
+            if (anchor.usableAnchor() && local.usableAnchor()) {
+                R3ShutterPulse.geometry(anchor.x, anchor.y, local.x, local.y, nav.homeDiameterDp, density)
+            } else null
+        }
         renderEffect = if (elapsed !in 1L..539L || geo == null || size.width <= 1f || size.height <= 1f) {
             null
         } else {
             try {
-                val pulse = R3ShutterPulse.sample(elapsed, camera = false)
+                val pulse = R3ShutterPulse.sample(elapsed, camera = isCameraPress)
                 Lens33.effect(
                     cameraPage, Offset(geo.x, geo.y), geo.radius, size.width, size.height, pulse,
                 ).also {
                     if (trace) Log.d("YJShutterR3",
-                        "session=${nav.sessionId} cameraLayer=$cameraPage t=$elapsed " +
-                            "anchor=${anchor.x},${anchor.y} origin=${local.x},${local.y} " +
-                            "lens=${geo.x},${geo.y},${geo.radius} scale=${nav.transitionScale(elapsed)} " +
+                        "session=${nav.sessionId} owner=$owner cameraLayer=$cameraPage t=$elapsed " +
+                            "origin=${local.x},${local.y} " +
+                            "lens=${geo.x},${geo.y},${geo.radius} " +
                             "fronts=${pulse.first},${pulse.firstGain},${pulse.echo},${pulse.echoGain}")
                 }
             } catch (failure: RuntimeException) {

@@ -100,7 +100,12 @@ import com.yujian.ai.auth.ApiException
 import com.yujian.ai.auth.AuthRepository
 import com.yujian.ai.catches.CatchStatistics
 import com.yujian.ai.media.RecognitionImageStore
+import com.yujian.ai.privacy.LocationAutoFillMode
+import com.yujian.ai.privacy.LocationPermissionInspector
+import com.yujian.ai.privacy.LocationPermissionStatus
+import com.yujian.ai.privacy.OwnerLocationPreferences
 import com.yujian.ai.session.UserSession
+import com.yujian.ai.visualdiagnostics.findActivity
 import com.yujian.ai.ui.components.RemoteImage
 import com.yujian.ai.ui.designsystem.components.WaterSheet
 import com.yujian.ai.ui.designsystem.components.YuJianPrimaryButton
@@ -135,8 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val PREFS_LOCATION = "yujian_location_permission"
-private const val KEY_LOCATION_AUTO_FILL = "auto_fill_enabled"
+private const val PREFS_LOCATION = OwnerLocationPreferences.PREFERENCES_NAME
 
 enum class ComingSoonKind {
     FORGOT_PASSWORD,
@@ -1538,7 +1542,7 @@ private fun R3PasswordRow(
 @Composable
 fun DataPrivacyScreen(
     authRepository: AuthRepository,
-    accessToken: String,
+    accessToken: String?,
     onAuthenticationExpired: () -> Unit,
     onPrivacyPolicy: () -> Unit,
     onComingSoon: (ComingSoonKind) -> Unit,
@@ -1548,24 +1552,61 @@ fun DataPrivacyScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val locationPrefs = remember(context) {
-        context.getSharedPreferences(PREFS_LOCATION, Context.MODE_PRIVATE)
+    val isLoggedIn = !accessToken.isNullOrBlank()
+    val ownerLocationPrefs = remember(context) { OwnerLocationPreferences(context) }
+    val ownerKey = ownerLocationPrefs.currentOwnerKey()
+    var autoFillMode by remember(ownerKey) {
+        mutableStateOf(ownerLocationPrefs.getAutoFillMode(ownerKey))
     }
-    var autoFillLocation by remember(locationPrefs) {
-        mutableStateOf(locationPrefs.getBoolean(KEY_LOCATION_AUTO_FILL, false))
+    var locationSnap by remember(context, ownerKey) {
+        mutableStateOf(
+            LocationPermissionInspector.resolve(
+                context = context,
+                activity = context.findActivity(),
+                ownerPrefs = ownerLocationPrefs,
+            ),
+        )
     }
+    var locationInfo by remember(ownerKey) { mutableStateOf(false) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { _ ->
+        val updatedSnap = LocationPermissionInspector.resolve(
+            context = context,
+            activity = context.findActivity(),
+            ownerPrefs = ownerLocationPrefs,
+        )
+        locationSnap = updatedSnap
+        if (updatedSnap.hasAnyGrant) {
+            ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
+            autoFillMode = LocationAutoFillMode.ENABLED
+        } else {
+            ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
+            autoFillMode = LocationAutoFillMode.DISABLED
+            if (updatedSnap.permanentlyDenied) {
+                locationInfo = true
+            }
+        }
+    }
+
     var settings by remember(accessToken) {
         mutableStateOf<com.yujian.ai.auth.AiModelImprovementSettings?>(null)
     }
-    var loading by remember(accessToken) { mutableStateOf(true) }
+    var loading by remember(accessToken) { mutableStateOf(isLoggedIn) }
     var saving by remember(accessToken) { mutableStateOf(false) }
     var readStatusCode by remember(accessToken) { mutableStateOf<Int?>(null) }
     var error by remember(accessToken) { mutableStateOf<String?>(null) }
     var saveError by remember(accessToken) { mutableStateOf<String?>(null) }
     var consentSheet by remember(accessToken) { mutableStateOf<Boolean?>(null) }
-    var locationInfo by remember(accessToken) { mutableStateOf(false) }
     var reload by remember(accessToken) { mutableStateOf(0) }
     LaunchedEffect(accessToken, reload) {
+        if (accessToken.isNullOrBlank()) {
+            settings = null
+            readStatusCode = null
+            error = null
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = null
         readStatusCode = null
@@ -1588,9 +1629,13 @@ fun DataPrivacyScreen(
         loading = false
     }
     val busy = loading || saving
-    var locationLabel by remember(context) { mutableStateOf(locationPermissionLabel(context)) }
-    LifecycleResumeEffect(context) {
-        locationLabel = locationPermissionLabel(context)
+    LifecycleResumeEffect(context, ownerKey) {
+        autoFillMode = ownerLocationPrefs.getAutoFillMode(ownerKey)
+        locationSnap = LocationPermissionInspector.resolve(
+            context = context,
+            activity = context.findActivity(),
+            ownerPrefs = ownerLocationPrefs,
+        )
         onPauseOrDispose {}
     }
     val toggleState = resolvePrivacyToggleState(
@@ -1612,98 +1657,100 @@ fun DataPrivacyScreen(
             contentPadding = PaddingValues(start = 19.dp, end = 19.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "section_usage") {
-                Text(
-                    text = "数据使用",
-                    color = P1Colors.InkSecondary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
-            item(key = "card_model_consent") {
-                SettingsCard {
-                    SettingsRow(
-                        title = "AI 模型改进",
-                        subtitle = when {
-                            saving -> "正在保存…"
-                            toggleState == PrivacyToggleState.LOADING -> "读取中…"
-                            toggleState == PrivacyToggleState.AUTH_EXPIRED -> "登录状态已失效"
-                            toggleState == PrivacyToggleState.UNAVAILABLE -> "当前服务暂不可用"
-                            toggleState == PrivacyToggleState.ERROR -> "读取失败，请重试"
-                            toggleState == PrivacyToggleState.ENABLED -> "已开启"
-                            else -> "已关闭"
-                        },
-                        onClick = if (!busy && toggleState.showsInteractiveSwitch()) {
-                            { saveError = null; consentSheet = toggleState != PrivacyToggleState.ENABLED }
-                        } else null,
-                        trailing = {
-                            if (toggleState.showsInteractiveSwitch()) {
-                                Switch(
-                                    checked = toggleState == PrivacyToggleState.ENABLED,
-                                    onCheckedChange = {
-                                        if (!busy) {
-                                            saveError = null
-                                            consentSheet = it
-                                        }
-                                    },
-                                    enabled = !busy,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = P1Colors.ActionTeal,
-                                    ),
-                                    modifier = Modifier.testTag("privacy_model_consent_switch"),
-                                )
-                            } else {
-                                // Never display unknown/loading/error state as an OFF switch.
-                                val chipLabel = when (toggleState) {
-                                    PrivacyToggleState.LOADING -> "读取中"
-                                    PrivacyToggleState.UNAVAILABLE -> "暂未开放"
-                                    PrivacyToggleState.AUTH_EXPIRED -> "已失效"
-                                    else -> "未获取"
-                                }
-                                Text(
-                                    text = chipLabel,
-                                    color = if (toggleState == PrivacyToggleState.ERROR || toggleState == PrivacyToggleState.AUTH_EXPIRED) {
-                                        P1Colors.WarningCoral
-                                    } else {
-                                        P1Colors.InkMuted
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x18073C42))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                        .testTag("privacy_model_consent_unknown"),
-                                )
-                            }
-                        },
-                    )
+            if (isLoggedIn) {
+                item(key = "section_usage") {
                     Text(
-                        text = "由你决定是否允许使用纠错时的鱼体图片和鱼种信息。关闭不影响识鱼与保存。",
-                        color = P1Colors.InkMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        text = "数据使用",
+                        color = P1Colors.InkSecondary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
-            }
+                item(key = "card_model_consent") {
+                    SettingsCard {
+                        SettingsRow(
+                            title = "AI 模型改进",
+                            subtitle = when {
+                                saving -> "正在保存…"
+                                toggleState == PrivacyToggleState.LOADING -> "读取中…"
+                                toggleState == PrivacyToggleState.AUTH_EXPIRED -> "登录状态已失效"
+                                toggleState == PrivacyToggleState.UNAVAILABLE -> "当前服务暂不可用"
+                                toggleState == PrivacyToggleState.ERROR -> "读取失败，请重试"
+                                toggleState == PrivacyToggleState.ENABLED -> "已开启"
+                                else -> "已关闭"
+                            },
+                            onClick = if (!busy && toggleState.showsInteractiveSwitch()) {
+                                { saveError = null; consentSheet = toggleState != PrivacyToggleState.ENABLED }
+                            } else null,
+                            trailing = {
+                                if (toggleState.showsInteractiveSwitch()) {
+                                    Switch(
+                                        checked = toggleState == PrivacyToggleState.ENABLED,
+                                        onCheckedChange = {
+                                            if (!busy) {
+                                                saveError = null
+                                                consentSheet = it
+                                            }
+                                        },
+                                        enabled = !busy,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = P1Colors.ActionTeal,
+                                        ),
+                                        modifier = Modifier.testTag("privacy_model_consent_switch"),
+                                    )
+                                } else {
+                                    // Never display unknown/loading/error state as an OFF switch.
+                                    val chipLabel = when (toggleState) {
+                                        PrivacyToggleState.LOADING -> "读取中"
+                                        PrivacyToggleState.UNAVAILABLE -> "暂未开放"
+                                        PrivacyToggleState.AUTH_EXPIRED -> "已失效"
+                                        else -> "未获取"
+                                    }
+                                    Text(
+                                        text = chipLabel,
+                                        color = if (toggleState == PrivacyToggleState.ERROR || toggleState == PrivacyToggleState.AUTH_EXPIRED) {
+                                            P1Colors.WarningCoral
+                                        } else {
+                                            P1Colors.InkMuted
+                                        },
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0x18073C42))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            .testTag("privacy_model_consent_unknown"),
+                                    )
+                                }
+                            },
+                        )
+                        Text(
+                            text = "由你决定是否允许使用纠错时的鱼体图片和鱼种信息。关闭不影响识鱼与保存。",
+                            color = P1Colors.InkMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        )
+                    }
+                }
 
-            if (!error.isNullOrBlank() && consentSheet == null) {
-                item(key = "privacy_read_error") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ErrorMessage(error!!)
-                        if (settings == null && readStatusCode != 401 && readStatusCode != 404 && readStatusCode != 501) {
-                            TextButton(
-                                onClick = { if (!busy) reload++ },
-                                enabled = !busy,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(
-                                    text = if (loading) "正在重试…" else "重试读取隐私设置",
-                                    color = P1Colors.ActionTeal,
-                                )
+                if (!error.isNullOrBlank() && consentSheet == null) {
+                    item(key = "privacy_read_error") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ErrorMessage(error!!)
+                            if (settings == null && readStatusCode != 401 && readStatusCode != 404 && readStatusCode != 501) {
+                                TextButton(
+                                    onClick = { if (!busy) reload++ },
+                                    enabled = !busy,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = if (loading) "正在重试…" else "重试读取隐私设置",
+                                        color = P1Colors.ActionTeal,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1721,15 +1768,43 @@ fun DataPrivacyScreen(
             }
             item(key = "card_location") {
                 SettingsCard {
+                    val autoFillSubtitle = when (autoFillMode) {
+                        LocationAutoFillMode.ENABLED -> "已开启 · 新识别时自动尝试获取，不覆盖手动输入"
+                        LocationAutoFillMode.DISABLED -> "已关闭 · 仅在你手动点选当前位置时获取"
+                        LocationAutoFillMode.UNASKED -> "尚未开启 · 仅在你同意并授权后自动填写"
+                    }
                     SettingsRow(
                         title = "自动填写当前位置",
-                        subtitle = "仅在你新建记录时尝试填充，不覆盖手动地点",
+                        subtitle = autoFillSubtitle,
                         trailing = {
                             Switch(
-                                checked = autoFillLocation,
+                                checked = autoFillMode == LocationAutoFillMode.ENABLED,
                                 onCheckedChange = { checked ->
-                                    autoFillLocation = checked
-                                    locationPrefs.edit().putBoolean(KEY_LOCATION_AUTO_FILL, checked).apply()
+                                    if (!checked) {
+                                        ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
+                                        autoFillMode = LocationAutoFillMode.DISABLED
+                                    } else {
+                                        val latest = LocationPermissionInspector.resolve(
+                                            context = context,
+                                            activity = context.findActivity(),
+                                            ownerPrefs = ownerLocationPrefs,
+                                        )
+                                        locationSnap = latest
+                                        if (latest.hasAnyGrant) {
+                                            ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
+                                            autoFillMode = LocationAutoFillMode.ENABLED
+                                        } else if (latest.permanentlyDenied) {
+                                            locationInfo = true
+                                        } else {
+                                            ownerLocationPrefs.markPermissionAsked(ownerKey)
+                                            locationPermissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                                ),
+                                            )
+                                        }
+                                    }
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
@@ -1742,7 +1817,7 @@ fun DataPrivacyScreen(
                     HairlineDivider(horizontalPadding = 16.dp)
                     SettingsRow(
                         title = "系统位置权限",
-                        subtitle = locationLabel,
+                        subtitle = locationSnap.settingsLabel,
                         onClick = { locationInfo = true },
                         trailing = {
                             Row(
@@ -1830,7 +1905,7 @@ fun DataPrivacyScreen(
         }
     }
 
-    if (consentSheet != null) {
+    if (consentSheet != null && !accessToken.isNullOrBlank()) {
         val enabling = consentSheet == true
         WaterSheet(busy = saving, onDismissRequest = { if (!saving) { saveError = null; consentSheet = null } }) {
             Column(
@@ -1905,7 +1980,7 @@ fun DataPrivacyScreen(
             title = { Text("位置权限") },
             text = {
                 Text(
-                    "只有当你主动选择“使用当前位置”或开启“自动填写当前位置”时，渔见才会获取你的位置，用于为当前鱼获添加地点。\n\n拒绝不会影响拍照识鱼和保存鱼获。\n\n当前系统权限：$locationLabel",
+                    "${locationSnap.detailExplanation}\n\n当前状态：${locationSnap.settingsLabel}",
                 )
             },
             confirmButton = {
@@ -1924,13 +1999,8 @@ fun DataPrivacyScreen(
     }
 }
 
-fun locationPermissionLabel(context: Context): String {
-    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (fine || coarse) return "使用期间"
-    val asked = context.getSharedPreferences(PREFS_LOCATION, Context.MODE_PRIVATE).getBoolean("asked", false)
-    return if (asked) "已拒绝" else "未授权"
-}
+fun locationPermissionLabel(context: Context): String =
+    LocationPermissionInspector.resolve(context = context, activity = null).settingsLabel
 
 /**
  * A14 About screen (Account R3).

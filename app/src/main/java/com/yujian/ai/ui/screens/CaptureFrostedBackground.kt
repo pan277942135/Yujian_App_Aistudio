@@ -73,14 +73,13 @@ internal fun CaptureFrostedBackground(
             }
         }
     }
-    // Normal Home handoff only. Independent camera presses stay with the existing camera UI.
-    val navOwner = r3WaterOwner()
+    val navOwner = r3WaterOwner(allowCameraPress = true)
     Canvas(modifier.fillMaxSize().r3ShutterLens(owner = navOwner, cameraPage = true)) {
         // Read readiness version to guarantee redraw immediately after IO registration completes.
         val versionToken = platesVersion
         val camera = CaptureNavigationTransition
         val wave = if (reduceMotion) null else ShutterWaterWaveController.sample()
-        val phase = if (navOwner == R3ShutterPulse.Owner.NAVIGATION) 0f else wave?.phase ?: 0f
+        val phase = if (navOwner != R3ShutterPulse.Owner.NONE) 0f else wave?.phase ?: 0f
         if (camera.active.value && camera.fromEmptyHome.value) {
             if (AquaWater.cameraLake(this, phase, camera.lakeAlpha(), seamYPx)) return@Canvas
         }
