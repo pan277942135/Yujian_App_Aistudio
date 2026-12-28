@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
+    "fish_realm/brook.webp": "c38fb96815e5b6e99f103d2bd8e370aa1695d675bf94a93e978510cc53a3ce3f",
     "fish_realm/r24/valley.png": "9900a7a18173dfb264e9d1a83e820a3cf7317a4575063dbf8752703ef62f767c",
     "fish_realm/r24/alpine.png": "31077aee443050b863045026f351b9035d7832147f05a30c5d975ca19d4ef59d",
     "fish_realm/r24/reeds.png": "c4fa3e7d869c9f936d57f1fb6bce51ef914777966793bac1770c2d629bfc74db",

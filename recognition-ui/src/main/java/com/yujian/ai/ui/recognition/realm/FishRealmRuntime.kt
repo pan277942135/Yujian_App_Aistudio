@@ -161,11 +161,9 @@ object FishRealmRuntime {
         val ordinary = paired && !reduceMotion && com.yujian.ai.ui.recognition.v3.V131.enabled(attemptId)
         val duration = RealmPairs.duration(options.getOrNull(3)?.toIntOrNull(), paired, ordinary)
         val modern = ordinary && duration == 7800
-        val pool = when {
-            modern -> RealmPairs.current
-            paired -> RealmPairs.scenes.map { it.first }
-            else -> catalog.scenes
-        }
+        val brookReady = paired && request in setOf("auto", RealmPairs.brook.scene.id) &&
+            loaderFor(context).load(RealmPairs.brook.scene) is FishRealmAssetResult.Ready
+        val pool = if (paired) RealmPairs.eligible(modern, brookReady) else catalog.scenes
         val forcedId = if (paired) (request ?: "r262_valley").takeUnless { it == "auto" } else request
         val candidates = if (forcedId != null) {
             pool.filter { it.id == forcedId }
@@ -178,7 +176,7 @@ object FishRealmRuntime {
             return@withLock null
         }
         // A broken first choice retries the remaining valid entries instead of dropping the reveal.
-        val ordered = (listOf(scene) + (if (modern) pool else candidates).filter { it.key != scene.key })
+        val ordered = (listOf(scene) + (if (modern && forcedId == null) pool else candidates).filter { it.key != scene.key })
         val activeLoader = loaderFor(context)
         var back: FishRealmAssetResult.Ready? = null
         var ready: FishRealmAssetResult.Ready? = null

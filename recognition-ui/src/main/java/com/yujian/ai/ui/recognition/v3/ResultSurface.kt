@@ -208,6 +208,7 @@ fun ResultSurface(
     name: (@Composable (Modifier) -> Unit)? = null,
     onHeroPlanResolved: ((PhotoDisplayPlan) -> Unit)? = null,
     locationPrompt: (@Composable () -> Unit)? = null,
+    pond:PondSession?=null,
 ) {
     val ink = Color(0xFF064950)
     val labelInk = Color(0xFF375D61)
@@ -662,52 +663,9 @@ fun ResultSurface(
                         ) {
                             hero?.invoke(Modifier.fillMaxSize())
 
-                            // Subtle top scrim for legible white back/title controls over photos.
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(if (fixedPhoto) (149 * stableWidthPx/density.density/393f).dp else (136 * u).dp)
-                                    .track(t.header)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            if (fixedPhoto) listOf(Color(0x8C022129), Color(0x5203262B), Color(0x0000222D))
-                                        else listOf(Color(0x99052938), Color.Transparent),
-                                        ),
-                                    ),
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .track(t.header),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .widthIn(min = 48.dp)
-                                        .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(24.dp))
-                                        .then(if (pendingBack != null) Modifier.clickable(onClick = pendingBack)
-                                    else if (actions != null) Modifier.clickable { actions.back() } else Modifier)
-                                        .semantics { contentDescription = "返回" },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("‹", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
-                                }
-                                Text(
-                                    text = "识别结果",
-                                    modifier = Modifier.weight(1f).padding(end = 48.dp),
-                                    color = Color.White,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
-                            }
+                            if(pond?.presenting!=true) ResultHeader(fixedPhoto,
+                                if(fixedPhoto) (149 * stableWidthPx/density.density/393f).dp else (136*u).dp,
+                                Modifier.track(t.header),pendingBack ?: actions?.back)
                         }
                     }
                 }.map { it.measure(Constraints.fixed(subConstraints.maxWidth, heroHeightPx)) }
@@ -796,5 +754,56 @@ fun ResultPlaceConsent(enabled: Boolean, onSkip: () -> Unit, onEnable: () -> Uni
                     containerColor = Color(0xFF007871), disabledContainerColor = Color(0xFF007871),
                 )) { Text(rfAction(31), color = Color.White) }
         }
+    }
+}
+
+@Composable
+internal fun ResultHeader(fixedPhoto:Boolean, scrim:androidx.compose.ui.unit.Dp,
+                          track:Modifier, pendingBack:(()->Unit)?) {
+    // Subtle top scrim for legible white back/title controls over photos.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(scrim)
+            .then(track)
+            .background(
+                Brush.verticalGradient(
+                    if (fixedPhoto) listOf(Color(0x8C022129), Color(0x5203262B), Color(0x0000222D))
+                else listOf(Color(0x99052938), Color.Transparent),
+                ),
+            ),
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .then(track),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .widthIn(min = 48.dp)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .then(if (pendingBack != null) Modifier.clickable(onClick = pendingBack)
+            else Modifier)
+                .semantics { contentDescription = "返回" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("‹", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
+        }
+        Text(
+            text = "识别结果",
+            modifier = Modifier.weight(1f).padding(end = 48.dp),
+            color = Color.White,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }

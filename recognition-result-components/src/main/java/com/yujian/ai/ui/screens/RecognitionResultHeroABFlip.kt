@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.screens
+import com.yujian.ai.ui.recognition.v3.pondUnderlay
+import com.yujian.ai.ui.recognition.v3.PondSession
 import com.yujian.ai.ui.recognition.v3.realmGestures
 import com.yujian.ai.ui.recognition.v3.PageMatte
 import com.yujian.ai.ui.recognition.v3.pageMatte
@@ -63,6 +65,7 @@ fun ResultHeroABFace(
     trustedContour: com.yujian.ai.ai.subject.FishSubjectContourGeometry? = null,
     onTapOriginal: (() -> Unit)? = null,
     onTurn: (() -> Unit)? = null,
+    pond: PondSession? = null,
     onBounds: (Rect) -> Unit,
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
@@ -90,10 +93,11 @@ fun ResultHeroABFace(
             )
         }
         .clipToBounds()
-        .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f })
+        .pondUnderlay(pond)
+        .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f }, pond)
         .then(
             if (PageMatte.enabled && onTurn != null && onTapOriginal != null) {
-                Modifier.realmGestures(true, state.turn.value == 1f, onTurn, onTapOriginal)
+                Modifier.realmGestures(true, state.turn.value == 1f, onTurn, onTapOriginal, pond)
             } else if (onTapOriginal != null) {
                 Modifier
                     .clickable(
@@ -172,13 +176,15 @@ fun ResultHeroABFace(
         if (scene != null && tNorm > 0f && tNorm < 1f && master != null) {
             activeFace = WaterFace.TURNING
             val turnStart = frontPlan ?: master.spec.immersed(w, h)
-            master.resultTurn(drawContext.canvas.nativeCanvas, photo.asAndroidBitmap(), w, h, tNorm, from = turnStart)
-            activePlan = master.spec.flip(w, h, 620f * tNorm, 0f, turnStart)
+            master.resultTurn(drawContext.canvas.nativeCanvas, photo.asAndroidBitmap(), w, h, tNorm, from = turnStart, pond = pond)
+            activePlan = master.spec.flip(w, h, 620f * tNorm, 0f, turnStart,pond?.active==true)
         } else if (tNorm >= .5f && scene != null) {
             activeFace = WaterFace.BACK
             if (master != null) {
-                master.card(drawContext.canvas.nativeCanvas, w, h, 0f)
-                activePlan = master.spec.card(w, h, 0f)
+                if (pond?.active==true && frontPlan!=null) {
+                    master.resultTurn(drawContext.canvas.nativeCanvas,photo.asAndroidBitmap(),w,h,1f,frontPlan,pond)
+                } else master.card(drawContext.canvas.nativeCanvas, w, h, 0f)
+                activePlan = if(pond?.active==true) frontPlan else master.spec.card(w, h, 0f)
             } else {
                 centered(scene, max(w / scene.width, h / scene.height))
                 val fish = handoff.cutout

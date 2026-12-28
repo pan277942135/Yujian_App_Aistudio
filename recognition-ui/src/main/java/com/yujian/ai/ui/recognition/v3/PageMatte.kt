@@ -19,11 +19,11 @@ object PageMatte {
 /** Composite children before applying the stationary page-space transfer. No box protection. */
 fun Modifier.pageMatte(
     master: RealmMaster?, viewportWidth: Float, viewportHeight: Float,
-    front: () -> PhotoDisplayPlan?, localTime: () -> Float,
+    front: () -> PhotoDisplayPlan?, localTime: () -> Float, pond:PondSession?=null,
 ): Modifier = if (!PageMatte.enabled) this else drawWithCache {
     val transfer = PageTransfer(size.width,size.height,viewportWidth,viewportHeight)
     onDrawWithContent {
-        transfer.draw(drawContext.canvas.nativeCanvas,master,front,localTime) { drawContent() }
+        transfer.draw(drawContext.canvas.nativeCanvas,master,front,localTime,pond?.active==true) { drawContent() }
     }
 }
 
@@ -40,7 +40,7 @@ class PageTransfer(private val w:Float, private val h:Float, viewportWidth:Float
     private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val subject = Paint(Paint.FILTER_BITMAP_FLAG)
     fun draw(c: Canvas, master: RealmMaster?, front: () -> PhotoDisplayPlan?,
-             localTime: () -> Float, drawContent: () -> Unit) {
+             localTime: () -> Float, hold:Boolean=false, drawContent: () -> Unit) {
         if (w <= 1f || h <= 1f) return
         val saved = c.saveLayer(0f, 0f, w, h, null)
         try {
@@ -55,7 +55,7 @@ class PageTransfer(private val w:Float, private val h:Float, viewportWidth:Float
                     kotlin.math.abs(it.heroRect.width - w) < 1.5f &&
                         kotlin.math.abs(it.heroRect.height - h) < 1.5f
                 }?.toRealmPlan(s) ?: s.immersed(w, h)
-                val rect = s.flip(w, h, t, 0f, origin).map(s.fish)
+                val rect = s.flip(w, h, t, 0f, origin,hold).map(s.fish)
                 c.clipRect(0f, 0f, w, end)
                 c.drawBitmap(master.subjectMask(t), null, RectF(rect.left, rect.top, rect.right, rect.bottom), subject)
             }

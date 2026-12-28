@@ -45,3 +45,8 @@ Main f7625e70c1de40fb014009407bf6d7c6407fa4e7 adds docs/design/Yujian_R9_R14_Cod
 
 用户本轮授权按[鱼获管理与鱼鉴增量合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/7d71a434839af6203062f3b43c37ab9aae7c9050/AG_R1/Contract.md)在 e42b92c 上补齐 F01–F06、C01–C02、J01、G01–G03，以及同日插入前序记录能复现的 A05 定位偏移。保留既有数据、模型、权限和服务边界。
 本单按第 3 节执行准入、差异、模块与资源、受影响 Kotlin 编译、B01–B14 和相关 JVM 回归。面板下拉由超过三分之一改为严格超过 28%。通过后正常推送 main，确认对应 Android CI 触发即止。Q01–Q07、设备视觉、CMS 实图和 APK 留待独立 QA。长期规则及历史预算不变。
+
+## POND_R2 · 2026-12-28 · BASIC_PUSH
+
+按用户授权在 AG_R1 交付基线 9653f1b 接续[放鱼入境 R2 合同](https://github.com/pan277942135/Yujian_Visual_QA/blob/97c5ef1d82d0738564e511291c4958185441b0d5/POND_R2/Contract.md)。保留 K01–K04，限定 P01–P12 的两页共用显示、交互和山溪资源增量。保留模型、数据、账户、原照片和服务边界。
+执行当前准入、模块、资源、差异、Kotlin 编译、相关 JVM 测试、原型数值对照与 T01–T14 软件核查。普通推送后确认精确 SHA 对应的 Android CI 已触发即止。Q01–Q06、APK、设备视觉和性能留待独立 QA。长期门禁和历史预算不变。

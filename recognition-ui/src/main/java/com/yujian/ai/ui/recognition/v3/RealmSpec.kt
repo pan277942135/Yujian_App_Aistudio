@@ -58,7 +58,7 @@ data class RealmSpec(
 
     fun card(w:Float,h:Float,radius:Float=0f): RealmPlan {
         if (cardHash.isNotEmpty() && w > 0f && h > 0f) {
-            val plate = com.yujian.ai.ui.recognition.realm.RealmPairs.readable.firstOrNull {
+            val plate = com.yujian.ai.ui.recognition.realm.RealmPairs.archived.firstOrNull {
                 it.first.id == scene && it.first.version == revision && it.second.sha256 == cardHash
             }?.second
             if (plate != null) {
@@ -96,8 +96,8 @@ data class RealmSpec(
         return RealmPlan(lo,center-bounds.center*lo,lo<k)
     }
 
-    fun flip(w:Float,h:Float,t:Float,radius:Float,from:RealmPlan=source(w,h)):RealmPlan {
-        val to=card(w,h,radius)
+    fun flip(w:Float,h:Float,t:Float,radius:Float,from:RealmPlan=source(w,h),hold:Boolean=false):RealmPlan {
+        val to=if(hold) from else card(w,h,radius)
         val b=R13.ease(77f,497f,t)
         if (b<=0) return from
         if (b>=1) return to

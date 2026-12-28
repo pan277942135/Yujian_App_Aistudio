@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.screens
+import com.yujian.ai.ui.recognition.v3.rememberPond
+import com.yujian.ai.ui.recognition.v3.PondLayer
 
 import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.background
@@ -398,6 +400,15 @@ fun RecognitionResultScreen(
     var evidenceExportError by remember(revealHandoff?.key) { mutableStateOf<String?>(null) }
     val preferences = remember(context) { OwnerLocationPreferences(context) }
     val placeOwner = remember(draftKey) { preferences.currentOwnerKey() }
+    val pond = rememberPond(owned?.master,placeOwner to draftKey,revealMotionPolicy.reduceMotion)
+    fun togglePond() {
+        pond.toggle(face.toggleTarget(),!face.busy && face.turn.value==1f) { back ->
+            scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                if(revealMotionPolicy.reduceMotion) face.turn.snapTo(if(back) 1f else 0f)
+                else face.show(back)
+            }
+        }
+    }
     var placeMode by remember(placeOwner, draftKey) { mutableStateOf(preferences.getAutoFillMode(placeOwner)) }
     var attemptedAuto by rememberSaveable(draftKey, placeOwner) { mutableStateOf(false) }
     var inlinePermission by remember(draftKey, placeOwner) { mutableStateOf(false) }
@@ -818,7 +829,15 @@ fun RecognitionResultScreen(
     )
 
     fun requestExit(action: PendingExitAction) {
-        if (clock != null || saving || saveRequested || face.busy || queue != null) return
+        if (clock != null || saving || saveRequested || queue != null) return
+        if (action == PendingExitAction.BACK) {
+            if (pond.collapse()) return
+            if (face.busy || face.turn.value > 0f) {
+                if (!face.toggleTarget()) togglePond()
+                return
+            }
+        }
+        if(face.busy) return
         if (needsDiscardConfirmation) {
             pendingExitAction = action
             discardConfirmationVisible = true
@@ -834,7 +853,7 @@ fun RecognitionResultScreen(
     BackHandler(enabled = true) {
         when {
             clock != null -> Unit
-            selectorVisible && imeShown -> keyboard?.hide()
+            imeShown -> keyboard?.hide()
             selectorVisible -> {
                 queue = null
                 selectorVisible = false
@@ -1176,6 +1195,7 @@ fun RecognitionResultScreen(
                 }
                 ResultSurface(
                     selection = clock,
+                    pond = pond,
                     fixedPhoto = pendingState,
                     pendingBack = if (waiting && !selectorVisible && clock == null) ({ requestExit(PendingExitAction.BACK) }) else null,
                     pending = if (!waiting) null else ({
@@ -1219,6 +1239,7 @@ fun RecognitionResultScreen(
                             choiceEdge = pendingState,
                             handoff = owned,
                             state = face,
+                            pond = pond,
                             modifier = modifier,
                             waterPhase = { 0f },
                             waterFrame = null,
@@ -1229,7 +1250,7 @@ fun RecognitionResultScreen(
                             protectedSubject = resultProtectedSubject,
                             trustedContour = subjectResult.trustedContourGeometry,
                             onTurn = if (!waiting && owned?.master != null && owned.realm != null) ({
-                                if (mayTurn) scope.launch { face.show(face.toggleTarget()) }
+                                if (mayTurn) togglePond()
                             }) else null,
                             onTapOriginal = if (waiting) null else ({
                                 if (active) showOriginalViewer = true
@@ -1263,6 +1284,10 @@ fun RecognitionResultScreen(
                         val ink=owned?.ink?.takeIf { selectedKey == prediction.top1.speciesKey && selectedName==owned.speciesName }
                         com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, slot.rfName(clock,sourceCenter,titleCenter))
                     })
+                PondLayer(pond,!face.busy && face.turn.value==1f,!face.busy && face.turn.value==0f,
+                    active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
+                    { if(active) showOriginalViewer=true }, resultFixed=pendingState,
+                    onResultBack={ requestExit(PendingExitAction.BACK) })
                 if (!waiting && !selectorVisible && com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
                     owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
                     TextButton(
@@ -1271,7 +1296,7 @@ fun RecognitionResultScreen(
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color(0x99063542),
                             contentColor = androidx.compose.ui.graphics.Color.White),
-                        onClick = { scope.launch { face.show(face.toggleTarget()) } },
+                        onClick = { togglePond() },
                     ) { Text(if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) {
                         if (face.turn.value == 0f) "鱼境 ⇄" else "原照 ⇄"
                     } else if (face.turn.value == 0f) "看鱼境" else "看原图") }

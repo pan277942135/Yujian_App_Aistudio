@@ -31,7 +31,7 @@ class RealmMaster private constructor(
 ) {
     private val options=V131Options.parse(spec.material)
     private val window=LayerWindow()
-    internal val water = RealmPairs.water.singleOrNull {
+    internal val water = RealmPairs.playable.singleOrNull {
         it.scene.id==spec.scene && it.scene.version==spec.revision && it.scene.sha256==spec.sceneSha
     }
     @Volatile private var scales: ScaleLight? = null
@@ -73,6 +73,15 @@ class RealmMaster private constructor(
     private var motionRejected=false
     internal val approved get() = options==null || finish?.complete==true
     internal val motion get() = swim?.takeUnless { motionRejected }
+    internal val pondFinish get() = finish
+    internal fun pondTexture(layer: UnderwaterFinish): Pair<Bitmap, Int> {
+        val edge = trim ?: return layer.image to 0
+        val image = Bitmap.createBitmap(edge.image.width, edge.image.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        canvas.drawBitmap(edge.image, 0f, 0f, pen(options?.let { it.style.opacity(5000f,it.strength) } ?: 1f))
+        canvas.drawBitmap(layer.image, edge.pad.toFloat(), edge.pad.toFloat(), pen())
+        return image to edge.pad
+    }
     internal val endpoint get() = finish?.image
     // Read-only evidence for the optical overlay. Never derive a new orientation.
     internal val visibleHeading get() = finish?.takeIf { it.complete }?.direction?.axis
@@ -477,8 +486,8 @@ class RealmMaster private constructor(
         c.restore()
     }
 
-    fun flip(c:Canvas,w:Float,h:Float,radius:Float,t:Float,from:RealmPlan=spec.source(w,h)) {
-        val plan=spec.flip(w,h,t,radius,from)
+    fun flip(c:Canvas,w:Float,h:Float,radius:Float,t:Float,from:RealmPlan=spec.source(w,h),hold:Boolean=false) {
+        val plan=spec.flip(w,h,t,radius,from,hold)
         val wet=R13.ease(108f,247f,t)
         shadow(c,plan,R13.ease(45f,160f,t))
         // Preserve the original flip glint only while lifting. Its coverage is the actual alpha.
@@ -507,6 +516,7 @@ class RealmMaster private constructor(
         h: Float,
         progress: Float,
         from: RealmPlan = spec.immersed(w, h),
+        pond: PondSession? = null,
     ) {
         val t = 620f * progress.coerceIn(0f, 1f)
         val r = R13.ease(72f, 490f, t)
@@ -515,7 +525,7 @@ class RealmMaster private constructor(
         val saved = c.save()
         try {
             c.clipRect(0f,0f,w,h)
-            cardBackdrop(c,target,w,h)
+            if (pond?.water(c,w,h)!=true) cardBackdrop(c,target,w,h)
             if (r < 1f && abs(r-.5f) > .001f) {
                 val wing = c.save()
                 val matrix = Matrix()
@@ -537,11 +547,11 @@ class RealmMaster private constructor(
                     c.drawBitmap(raw,null,from.map(spec.fish).android(),erase)
                     c.restore()
                 } else {
-                    cardBackdrop(c,target,w,h)
+                    if (pond?.water(c,w,h)!=true) cardBackdrop(c,target,w,h)
                 }
                 c.restoreToCount(wing)
             }
-            flip(c,w,h,0f,t,from)
+            flip(c,w,h,0f,t,from,pond?.active==true)
         } finally {
             c.restoreToCount(saved)
         }
@@ -655,7 +665,7 @@ class RealmMaster private constructor(
             val s=entry.spec
             val pool = if (s.scene.startsWith("r262_")) {
                 if (!RealmPairs.active) return null
-                RealmPairs.readable.map { it.first }
+                RealmPairs.archived.map { it.first }
             } else FishRealmRuntime.catalog(context)?.scenes ?: return null
             val asset=pool.singleOrNull {
                 it.id==s.scene && it.version==s.revision && it.sha256==s.sceneSha

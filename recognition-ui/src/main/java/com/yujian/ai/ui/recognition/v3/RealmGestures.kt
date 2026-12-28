@@ -21,12 +21,13 @@ internal fun pairedTap(elapsed: Long, distanceDp: Float, full: Boolean) =
     elapsed in 0L..(if (full) 260L else 255L) && distanceDp < (if (full) 38f else 34f)
 
 @Composable
-internal fun Modifier.photoTaps(full: Boolean, single: () -> Unit, double: (Offset) -> Unit): Modifier {
+internal fun Modifier.photoTaps(full: Boolean, single: () -> Unit, pond: PondSession? = null, double: (Offset) -> Unit): Modifier {
     val one by rememberUpdatedState(single)
     val two by rememberUpdatedState(double)
-    return pointerInput(full) {
+    return pointerInput(full,pond) {
         coroutineScope {
             var pending: Job? = null
+            var send: () -> Unit = {}
             var last = 0L
             var point = Offset.Zero
             detectTapGestures(onTap = { next ->
@@ -37,10 +38,16 @@ internal fun Modifier.photoTaps(full: Boolean, single: () -> Unit, double: (Offs
                     pending = null
                     two(next)
                 } else {
-                    if (prior) one()
+                    if (prior) send()
+                    val at = pond?.time?.ms
+                    val hit = next * (420f / size.width.coerceAtLeast(1))
+                    val dynamic = pond?.presenting == true
+                    send = {
+                        if (dynamic && at != null) pond?.tap(at,hit,one) else one()
+                    }
                     point = next
                     last = now
-                    pending = launch { delay(if (full) 261L else 256L); one() }
+                    pending = launch { delay(if (full) 261L else 256L); send() }
                 }
             })
         }
@@ -48,11 +55,17 @@ internal fun Modifier.photoTaps(full: Boolean, single: () -> Unit, double: (Offs
 }
 
 @Composable
-fun Modifier.realmGestures(enabled: Boolean, back: Boolean, turn: () -> Unit, expand: () -> Unit): Modifier =
-    (if (enabled) photoTaps(false, turn) { expand() } else this).semantics {
+fun Modifier.realmGestures(enabled: Boolean, back: Boolean, turn: () -> Unit, expand: () -> Unit, pond: PondSession? = null): Modifier =
+    (if (enabled) photoTaps(false, turn, pond) { expand() } else this).semantics {
         contentDescription = if (back) "鱼境" else "鱼获原照"
         if (enabled) {
             onClick(if (back) "切回原照" else "查看鱼境") { turn(); true }
-            customActions = listOf(CustomAccessibilityAction("全屏查看") { expand(); true })
+            customActions = buildList {
+                add(CustomAccessibilityAction("全屏查看") { expand(); true })
+                if (pond?.presenting == true && !pond.reduced) add(CustomAccessibilityAction("唤鱼") {
+                    pond.tap(pond.time.ms,Offset(210f,210f),turn)
+                    true
+                })
+            }
         }
     }

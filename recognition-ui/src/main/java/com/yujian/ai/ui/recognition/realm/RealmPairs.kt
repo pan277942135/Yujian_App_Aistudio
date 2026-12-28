@@ -57,6 +57,16 @@ internal object RealmPairs {
     )
     val current = water.map { it.scene }
     val readable = scenes + current.map { it to it.copy(id = it.id + "_b", anchorY = .19f) }
+    val brook = Water(FishRealmScene("r262_brook", 3, "山溪晴昼", "brook.webp",
+        "c38fb96815e5b6e99f103d2bd8e370aa1695d675bf94a93e978510cc53a3ce3f", 941, 1672, 1, .5f, .5f,
+        "upper_right", "light"), 0xfffff5ce.toInt(), 0xff00666c.toInt())
+    val playable = water + brook
+    val archived = readable + (brook.scene to brook.scene.copy(id = "r262_brook_b", anchorY = .19f))
+
+    fun eligible(modern: Boolean, brookReady: Boolean) =
+        (if (modern) current else scenes.map { it.first }) +
+            if (brookReady) listOf(brook.scene) else emptyList()
+
     fun duration(explicit: Int?, paired: Boolean, ordinary: Boolean): Int {
         if (!paired) return 6200
         return when (explicit) {
@@ -65,7 +75,7 @@ internal object RealmPairs {
         }
     }
 
-    fun back(scene: FishRealmScene) = readable.singleOrNull { it.first == scene }?.second
+    fun back(scene: FishRealmScene) = archived.singleOrNull { it.first == scene }?.second
 
     fun crop(scene: FishRealmScene, width: Int, height: Int, w: Float, h: Float): FishRealmCropRect {
         val scale = maxOf(w / width, h / height)

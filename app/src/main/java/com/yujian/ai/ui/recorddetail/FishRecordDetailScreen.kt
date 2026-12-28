@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.recognition.v3.rememberPond
+import com.yujian.ai.ui.recognition.v3.PondLayer
 import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.v3.PageMatte
 
@@ -502,15 +504,18 @@ fun FishRecordDetailScreen(
                 } else 1f
                 var flipMoving by remember(record.id) { mutableStateOf(false) }
                 val popTarget = onRequestBack ?: onBack
+                val pond = rememberPond(master,listOf(ownerScope,record.id,record.imageUrl),reduceMotion)
+                var pondAtBack by remember(pond) { mutableStateOf(false) }
                 val handleBack: () -> Unit = {
-                    if (!returningFromBside) {
+                    if (!returningFromBside && !pond.collapse()) {
+                        pond.stop()
                         if (heroVisible && (showingBside || flipMoving)) {
                             returningFromBside = true
                             showingBside = false
                         } else popTarget()
                     }
                 }
-                PredictiveBackHandler(enabled = showingBside || flipMoving || returningFromBside) { events ->
+                PredictiveBackHandler(enabled = !showOriginalViewer && inlineEditor == null && (showingBside || flipMoving || returningFromBside)) { events ->
                     try {
                         events.collect { }
                         handleBack()
@@ -751,7 +756,7 @@ fun FishRecordDetailScreen(
                         Box(Modifier.fillMaxSize()) {
                             val toggleFace: () -> Unit = {
                                 if (inlineEditor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
-                                    showingBside = !showingBside
+                                    pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
                             }
                             val openViewer: (() -> Unit)? =
                                 if (inlineEditor != null || returningFromBside || activeTransition) null
@@ -787,9 +792,11 @@ fun FishRecordDetailScreen(
                                         onEdit = { if (!flipMoving) onEditRecord(record) },
                                         owner = ownerScope,
                                         original = original,
+                                        pond = pond,
                                         restoring = returningFromBside,
                                         onMotion = { moving, atFront ->
                                             flipMoving = moving
+                                            pondAtBack = !moving && !atFront
                                             if (!moving && atFront && returningFromBside) {
                                                 returningFromBside = false
                                                 popTarget()
@@ -916,6 +923,11 @@ fun FishRecordDetailScreen(
                                     }
                                 }
                             }
+                            PondLayer(pond,showingBside && pondAtBack && !flipMoving,
+                                !showingBside && !flipMoving && !pondAtBack,
+                                inlineEditor==null && !showOriginalViewer && pageResumed && !activeTransition &&
+                                    !suppressHeroPhoto && !returningFromBside && heroVisible && !bsideUnavailable,
+                                detailHeroBoundsRoot,detailRootRect,detailDisplayPlan,toggleFace,{ openViewer?.invoke() })
                             Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * CatchDetailTransitionTimings.OPEN_TOTAL_MS) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
                                 if (bsideUnavailable && master == null && record.bsideStatus == BsideStatus.READY &&
                     !bsideUrl.isNullOrBlank() && inlineEditor == null && !activeTransition) {

@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.recorddetail
+import com.yujian.ai.ui.recognition.v3.pondUnderlay
+import com.yujian.ai.ui.recognition.v3.PondSession
 import com.yujian.ai.ui.recognition.v3.realmGestures
 import com.yujian.ai.ui.recognition.v3.PageMatte
 import com.yujian.ai.ui.recognition.v3.pageMatte
@@ -136,6 +138,7 @@ fun FishRecordHeroCard(
     cleanRealmBitmap: ImageBitmap? = null,
     cleanRealmCrop: FishRealmCropRect? = null,
     master: RealmMaster? = null,
+    pond: PondSession? = null,
     cutoutBitmap: ImageBitmap? = null,
     fallbackFadeAlpha: Float = 1f,
     onEdit: () -> Unit,
@@ -364,11 +367,12 @@ fun FishRecordHeroCard(
                                 }
                             else -> Modifier
                         })
-                        .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
+                        .pondUnderlay(pond)
+                        .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }, {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
-                        }
+                        }, pond)
                         .then(if (canFlip && onOpenOriginal != null) {
-                            Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal)
+                            Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal, pond)
                         } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
                             onClick = {
@@ -384,7 +388,8 @@ fun FishRecordHeroCard(
                 fun androidx.compose.ui.graphics.drawscope.DrawScope.paintWater() {
                     if (master != null) {
                         val plan = master.spec.card(size.width,size.height,cornerPx)
-                        master.cardBackdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
+                        if(pond?.water(drawContext.canvas.nativeCanvas,size.width,size.height)!=true)
+                                master.cardBackdrop(drawContext.canvas.nativeCanvas,plan,size.width,size.height)
                         return
                     }
                     val cw = cleanRealmBitmap.width.toFloat()
@@ -593,7 +598,7 @@ fun FishRecordHeroCard(
                                 size.height,
                                 cornerPx,
                                 pose.localT,
-                                frontPlan,
+                                frontPlan, pond?.active==true,
                             )
                             return@Canvas
                         }
@@ -830,8 +835,8 @@ fun FishRecordHeroCard(
                         when {
                             !layeredFlipReady -> front
                             t <= 2f -> front
-                            t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> m.spec.card(w, h, cornerPx)
-                            else -> m.spec.flip(w, h, t, cornerPx, front)
+                            t >= FishFilmMotion.FLIP_LOCAL_MS - 1f -> if(pond?.active==true) front else m.spec.card(w, h, cornerPx)
+                            else -> m.spec.flip(w, h, t, cornerPx, front,pond?.active==true)
                         }
                     }
                     val localFrame = (waterFrame?.let { wf -> wf.forHeroLocalOverlay() }
