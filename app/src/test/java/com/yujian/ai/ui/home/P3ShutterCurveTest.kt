@@ -61,7 +61,7 @@ class P3ShutterCurveTest {
         val mode = if (camera) "camera" else "home"
         file.bufferedWriter().use { w ->
             w.appendLine("ms,mode,scale,r1,gain1,r2,gain2")
-            for (ms in 0L..540L step 10L) {
+            for (ms in 0L..540L) {
                 val scale = if (camera) {
                     R212CrystalSpec.cameraPressScale(ms.toFloat())
                 } else {

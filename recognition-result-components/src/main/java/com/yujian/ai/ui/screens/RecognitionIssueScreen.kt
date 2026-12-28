@@ -87,7 +87,8 @@ fun RecognitionIssueContent(
         configuration.screenHeightDp.dp,
     )
     val isNoFish = !technicalFailure && state == RecognitionUiState.ERROR_NO_FISH
-    val visualState = if (isNoFish) {
+    val technical = technicalFailure || state == RecognitionUiState.TECHNICAL_FAILURE
+    val visualState = if (technical) RecognitionResultVisualState.TECHNICAL else if (isNoFish) {
         RecognitionResultVisualState.NO_FISH
     } else {
         RecognitionResultVisualState.IMAGE_QUALITY
@@ -95,7 +96,7 @@ fun RecognitionIssueContent(
     val geometry = RecognitionResultGeometryResolver.resolve(adaptiveProfile, visualState)
     val copy = when {
         technicalFailure || state == RecognitionUiState.TECHNICAL_FAILURE ->
-            "识别没有完成" to "请重新拍摄或选择照片。"
+            "识别没有完成" to "请重试，或从相册选择其他照片。"
         state == RecognitionUiState.ERROR_NO_FISH ->
             "没有找到可识别的鱼" to "请让鱼完整出现在画面中，再试一次。"
         else ->
@@ -170,7 +171,7 @@ fun RecognitionIssueContent(
                         // RR04 draws these actions directly on its Result surface, avoiding the shared Material button's extra surface/elevation layer.
                         if (isNoFish) {
                             ResultSurfaceActionButton(
-                                text = "重新拍摄",
+                                text = if (technical) "重试识别" else "重新拍摄",
                                 icon = Icons.Rounded.CameraAlt,
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = true,
@@ -182,7 +183,7 @@ fun RecognitionIssueContent(
                             )
                         } else {
                             YuJianPrimaryButton(
-                                text = "重新拍摄", onClick = onChooseAnother,
+                                text = if (technical) "重试识别" else "重新拍摄", onClick = onChooseAnother,
                                 modifier = Modifier.fillMaxWidth(),
                                 variant = YuJianActionButtonVariant.PRIMARY,
                                 leadingIcon = {

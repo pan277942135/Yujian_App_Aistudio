@@ -273,7 +273,7 @@ fun FishRecordHeroCard(
         val durationMs = ((delta / FishFilmMotion.FLIP_LOCAL_MS) *
             (if(restoring) FishFilmMotion.FLIP_RESTORE_BEFORE_POP_MS else FishFilmMotion.FLIP_WALL_MS))
             .roundToInt()
-            .coerceAtLeast(16)
+            .coerceAtLeast(1)
         if (reduceMotion) localT.snapTo(target) else localT.animateTo(
             targetValue = target,
             animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
@@ -315,8 +315,8 @@ fun FishRecordHeroCard(
     }
     val renderSimpleBside = !layeredFlipReady && canFlip && simpleFade.value >= 0.5f
     val showBLabel = pose?.showBLabel ?: (showBside && canFlip)
-    val effectiveMetaAlpha = metaAlpha * (pose?.metaAlpha ?: 1f)
-    val effectiveBtnAlpha = metaAlpha * (pose?.faceButtonAlpha ?: 1f)
+    val effectiveMetaAlpha = metaAlpha
+    val effectiveBtnAlpha = metaAlpha
 
     // Notify parent once real A-side photo pixels are actually drawn (never while suppressed).
     var reportedFirstFrameFor by remember(record.id, imageUrl) { mutableStateOf(false) }
@@ -368,7 +368,7 @@ fun FishRecordHeroCard(
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }
                         .then(if (canFlip && onOpenOriginal != null) {
-                            Modifier.realmGestures(!heroFlipRunning && !suppressPhoto, showBside, onFlip, onOpenOriginal)
+                            Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal)
                         } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
                             onClick = {

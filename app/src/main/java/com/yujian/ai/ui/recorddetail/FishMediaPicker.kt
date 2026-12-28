@@ -4,6 +4,15 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.widget.MediaController
 import android.widget.VideoView
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -196,25 +205,52 @@ fun FishMediaPicker(
                 }
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            var present by remember { mutableStateOf(false) }
+            TextButton(onClick = { present = true }, modifier = Modifier.testTag("memory_add_button")) { Text("添加") }
+            if (present) {
+                var dismiss by remember { mutableStateOf(false) }
+                val slide = remember { Animatable(0f) }
+                val shade = remember { Animatable(0f) }
+                LaunchedEffect(dismiss) {
+                    shade.animateTo(if (dismiss) 0f else 1f, tween(if (dismiss) 212 else 220))
+                }
+                LaunchedEffect(dismiss) {
+                    slide.animateTo(if (dismiss) 0f else 1f, tween(if (dismiss) 220 else 335,
+                        easing = androidx.compose.animation.core.CubicBezierEasing(.21f,.78f,.24f,1f)))
+                    if (dismiss) present = false
+                }
+                Dialog(onDismissRequest = { dismiss = true }, properties =
+                    androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .28f * shade.value))
+                            .clickable { dismiss = true })
+                        Column(Modifier.fillMaxWidth().graphicsLayer { translationY = (1-slide.value)*size.height }
+                            .background(Color(0xFFF1FAFA), RoundedCornerShape(22.dp)).navigationBarsPadding()
+                            .pointerInput(Unit) {
+                                var dy = 0f
+                                detectVerticalDragGestures(onDragStart = { dy = 0f },
+                                    onDragEnd = { if (dy > 65.dp.toPx()) dismiss = true }) { _, d -> dy += d }
+                            }.padding(18.dp)) {
+                            TextButton(onClick = { dismiss = true }) { Text("关闭") }
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 if (FishMemoryActionLayout.resolve(maxWidth.value, fontScale) == FishMemoryActionsArrangement.STACKED) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.addMedia,
                             icon = Icons.Outlined.Image,
-                            onClick = onAddPhotosOrVideos,
+                            onClick = { present = false; onAddPhotosOrVideos() },
                             modifier = Modifier.fillMaxWidth().testTag("detail_add_media_button"),
                         )
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.continuePhoto,
                             icon = Icons.Rounded.CameraAlt,
-                            onClick = onContinuePhoto,
+                            onClick = { present = false; onContinuePhoto() },
                             modifier = Modifier.fillMaxWidth().testTag("detail_continue_photo_button"),
                         )
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.recordVideo,
                             icon = Icons.Rounded.Videocam,
-                            onClick = onRecordVideo,
+                            onClick = { present = false; onRecordVideo() },
                             modifier = Modifier.fillMaxWidth().testTag("detail_record_video_button"),
                         )
                     }
@@ -226,25 +262,28 @@ fun FishMediaPicker(
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.addMedia,
                             icon = Icons.Outlined.Image,
-                            onClick = onAddPhotosOrVideos,
+                            onClick = { present = false; onAddPhotosOrVideos() },
                             modifier = Modifier.weight(1.1f).testTag("detail_add_media_button"),
                         )
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.continuePhoto,
                             icon = Icons.Rounded.CameraAlt,
-                            onClick = onContinuePhoto,
+                            onClick = { present = false; onContinuePhoto() },
                             modifier = Modifier.weight(1f).testTag("detail_continue_photo_button"),
                         )
                         MemoryMediaAction(
                             label = FishMemoryEmptyStateCopy.recordVideo,
                             icon = Icons.Rounded.Videocam,
-                            onClick = onRecordVideo,
+                            onClick = { present = false; onRecordVideo() },
                             modifier = Modifier.weight(1f).testTag("detail_record_video_button"),
                         )
                     }
                 }
             }
-
+                        }
+                    }
+                }
+            }
             if (media.isNotEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -472,9 +511,17 @@ internal fun MemoryPreview(
     } else {
         if (capture) "确认添加" else "鱼获记忆"
     }
+    val transition = remember { Animatable(0f) }
+    val change = remember(media.id) { Animatable(0f) }
+    LaunchedEffect(Unit) { transition.animateTo(1f, tween(if (capture) 195 else 355)) }
+    LaunchedEffect(media.id) { change.animateTo(1f, tween(173)) }
     Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFFE2F7F7)),
+            Modifier.fillMaxWidth().graphicsLayer {
+                alpha = transition.value
+                scaleX = .94f + .06f * transition.value
+                scaleY = scaleX
+            }.clip(RoundedCornerShape(26.dp)).background(Color(0xFFE2F7F7)),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -510,6 +557,19 @@ internal fun MemoryPreview(
             }
             Box(
                 Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.76f)
+                    .graphicsLayer { alpha = change.value }
+                    .pointerInput(media.id, total, saving) {
+                        var dx = 0f
+                        var dy = 0f
+                        detectDragGestures(onDragStart = { dx = 0f; dy = 0f }, onDragEnd = {
+                            if (!saving && !capture) {
+                                if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                                    if (dx > 28.dp.toPx()) onPrevious?.invoke()
+                                    if (dx < -28.dp.toPx()) onNext?.invoke()
+                                } else if (dy > 80.dp.toPx()) onDismiss()
+                            }
+                        }) { _, d -> dx += d.x; dy += d.y }
+                    }
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {

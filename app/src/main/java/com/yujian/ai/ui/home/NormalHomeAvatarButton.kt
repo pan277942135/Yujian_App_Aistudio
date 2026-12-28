@@ -81,7 +81,7 @@ internal fun NormalHomeAvatarButton(
     ) {
         Box(
             modifier = Modifier
-                .size(avatarSize)
+                .size(avatarSize).then(com.yujian.ai.ui.auth.LocalAuthPortrait.current)
                 .align(Alignment.CenterEnd)
                 .offset(y = (-1).dp)
                 .testTag("$testTagPrefix-visual")

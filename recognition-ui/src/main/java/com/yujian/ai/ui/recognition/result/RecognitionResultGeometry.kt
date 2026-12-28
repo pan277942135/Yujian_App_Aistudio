@@ -25,7 +25,7 @@ enum class RecognitionResultVisualState {
     MEDIUM,
     LOW,
     NO_FISH,
-    IMAGE_QUALITY,
+    IMAGE_QUALITY, TECHNICAL,
 }
 
 /** Ambient fill is opted into only for the high-confidence and no-fish acceptance surfaces. */
@@ -63,7 +63,7 @@ object RecognitionResultGeometryResolver {
             RecognitionResultVisualState.MEDIUM,
             RecognitionResultVisualState.LOW -> (heroWidth / 1.94f).roundToInt()
             RecognitionResultVisualState.NO_FISH -> (heroWidth * 245f / 322f).roundToInt()
-            RecognitionResultVisualState.IMAGE_QUALITY -> (heroWidth / 1.62f).roundToInt()
+            RecognitionResultVisualState.TECHNICAL, RecognitionResultVisualState.IMAGE_QUALITY -> (heroWidth / 1.62f).roundToInt()
         }
         return RecognitionResultGeometry(
             horizontalMarginDp = margin,

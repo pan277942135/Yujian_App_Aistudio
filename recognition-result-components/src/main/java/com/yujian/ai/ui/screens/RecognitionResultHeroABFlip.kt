@@ -92,7 +92,7 @@ fun ResultHeroABFace(
         .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f })
         .then(
             if (PageMatte.enabled && onTurn != null && onTapOriginal != null) {
-                Modifier.realmGestures(!state.busy, state.turn.value == 1f, onTurn, onTapOriginal)
+                Modifier.realmGestures(true, state.turn.value == 1f, onTurn, onTapOriginal)
             } else if (onTapOriginal != null) {
                 Modifier
                     .clickable(

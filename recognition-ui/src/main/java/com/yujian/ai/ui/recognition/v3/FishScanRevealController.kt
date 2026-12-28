@@ -150,8 +150,9 @@ data class FishScanFrame(
     val shutterAgeMs: Long = 0L,
     /** True while this scene owns the single visible ink name. */
     val nameVisible: Boolean = false,
+    val revealMs: Float? = null,
 ) {
-    val shutterVisible: Boolean get() = rScaledMs < 300f && shutterBreak < 0.999f
+    val shutterVisible: Boolean get() = revealMs?.let { it < 4410f } ?: (rScaledMs < 300f && shutterBreak < 0.999f)
 }
 
 class FishScanRevealController(
@@ -161,8 +162,10 @@ class FishScanRevealController(
     var timeline = timeline
         private set
 
+    internal var useNativeReveal = false
     internal fun lockComparisonClock(duration: Int) {
         require(sAtMs < 0 && duration in setOf(6200,7000,7800,8600))
+        useNativeReveal = true
         timeline = timeline.copy(inkHoldMs = 960L + duration - 6200)
     }
 
@@ -236,6 +239,7 @@ class FishScanRevealController(
 
     /** Called ONLY after a rendered frame with full ink coverage has been submitted. */
     fun onNameFullyDrawn(nowMs: Long) {
+        if (useNativeReveal && (hAtMs < 0L || nowMs < hAtMs - scheduleReal(250L))) return
         if (nameStableAtMs < 0L) nameStableAtMs = nowMs
         ensureSchedule()
     }
@@ -344,6 +348,10 @@ class FishScanRevealController(
         else (realHMs / timeline.resultTransitionMs.toFloat()).coerceIn(0f, 1f)
         val h440Ms = if (h < 0L) 0f else FishScanHandoffTrack.toTrackMs(realHMs)
 
+        val local = if (useNativeReveal) sMs - (timeline.inkHoldMs - 960L).toFloat() else null
+        val inkTime = local?.let { if (it < 4850f) 0f else minOf(360f, 114f + 246f * (it - 4850f) / 580f) } ?: rScaledMs
+        val fracture = local?.let { ((it - 4410f) / 5f).coerceIn(0f,1f) } ?: shutterBreak
+        val lettering = local?.let { ((it - 4850f) / 580f).coerceIn(0f,1f) } ?: ink
         val stage = when {
             t < timeline.contourDrawMs -> FishScanStage.CONTOUR_DRAWING
             t < timeline.orbitTwoEndMs -> FishScanStage.WATER_LIGHT_ORBIT
@@ -351,7 +359,10 @@ class FishScanRevealController(
             t < timeline.scalePeakMs -> FishScanStage.FISH_SCALING
             t < timeline.scaleDownEndMs -> FishScanStage.FISH_SETTLED
             breakElapsed < 0L -> FishScanStage.FISH_SETTLED
-            rScaledMs < 114f -> FishScanStage.SHUTTER_DISASSEMBLY
+            local != null && local < 4090f -> FishScanStage.FISH_SETTLED
+            local != null && local < 4850f -> FishScanStage.SHUTTER_DISASSEMBLY
+            local != null && local < 5430f -> FishScanStage.INK_FORMING
+            local == null && rScaledMs < 114f -> FishScanStage.SHUTTER_DISASSEMBLY
             breakElapsed < k09DurationMs -> FishScanStage.INK_FORMING
             transition <= 0f -> FishScanStage.INK_HOLD
             transition < 1f -> FishScanStage.RESULT_TRANSITION
@@ -366,8 +377,8 @@ class FishScanRevealController(
                 ((sMs - timeline.scaleUpStartMs) / (timeline.scalePeakMs - timeline.scaleUpStartMs)).coerceIn(0f, 1f)
             FishScanStage.FISH_SETTLED ->
                 ((sMs - timeline.scalePeakMs) / (timeline.scaleDownEndMs - timeline.scalePeakMs)).coerceIn(0f, 1f)
-            FishScanStage.SHUTTER_DISASSEMBLY -> shutterBreak
-            FishScanStage.INK_FORMING -> ink
+            FishScanStage.SHUTTER_DISASSEMBLY -> fracture
+            FishScanStage.INK_FORMING -> lettering
             FishScanStage.INK_HOLD -> 1f
             FishScanStage.RESULT_TRANSITION -> transition
             else -> 0f
@@ -390,14 +401,15 @@ class FishScanRevealController(
             waveGain = waveGain,
             sceneVisible = sceneVisible,
             fishScale = fishScale,
-            shutterBreak = shutterBreak,
-            ink = ink,
-            rScaledMs = rScaledMs,
-            confetti = confetti,
-            gElapsedMs = gElapsedMs,
+            shutterBreak = fracture,
+            ink = lettering,
+            rScaledMs = inkTime,
+            revealMs = local,
+            confetti = if (local == null) confetti else 0f,
+            gElapsedMs = if (local == null) gElapsedMs else -1f,
             transition = transition,
             h440Ms = h440Ms,
-            nameVisible = rScaledMs >= 114f && transition < 1f,
+            nameVisible = (local?.let { it >= 4850f } ?: (rScaledMs >= 114f)) && transition < 1f,
             shutterAgeMs = shutterAge(nowMs),
         )
     }

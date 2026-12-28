@@ -462,6 +462,7 @@ internal fun AquaGlassHeroCard(
             Box(
                 modifier = Modifier
                     .size(cardW.dp, cardLayout.panelOffsetYDp.dp)
+                .then(if (centered && com.yujian.ai.ui.auth.LocalAuthRecord.current == item.recordId) com.yujian.ai.ui.auth.LocalAuthPhoto.current else Modifier)
                     .clip(RoundedCornerShape(topStart = (22 * cardW / 270).dp, topEnd = (22 * cardW / 270).dp))
                     .onGloballyPositioned { coords ->
                         val rect = coords.boundsInRoot()

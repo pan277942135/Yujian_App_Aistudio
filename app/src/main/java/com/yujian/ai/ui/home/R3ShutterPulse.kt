@@ -4,6 +4,9 @@ package com.yujian.ai.ui.home
 internal object R3ShutterPulse {
     enum class Owner { NONE, NAVIGATION, CAMERA }
 
+    fun legacyAllowed(owner: Owner, elapsed: Long, waiting: Boolean) =
+        owner == Owner.NONE || (owner == Owner.CAMERA && (waiting || elapsed !in 1L..539L))
+
     fun resolve(
         enabled: Boolean,
         navigationActive: Boolean,

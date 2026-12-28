@@ -266,7 +266,7 @@ fun FishScanRevealScene(
         val latestProtectedSubject by rememberUpdatedState(activeProtectedSubject)
         val view = scanViewport(vpW,vpH)
         val currentView by rememberUpdatedState(view)
-        val controller = remember(scanKey) { FishScanRevealController(renderTimeScale = 1f) }
+        val controller = remember(scanKey) { FishScanRevealController(renderTimeScale = 1f).apply { useNativeReveal = true } }
         // Rebuild only presentation data on a genuine viewport change. Never restart inference.
         LaunchedEffect(view,scanKey) {
             if (selected == null || scanKey == null) return@LaunchedEffect
@@ -636,7 +636,7 @@ fun FishScanRevealScene(
             shutterJob.join()
             Log.i(V3_TAG,"A4 standalone=${integrity.allowsStandaloneBFace} scene=${sceneLocked!=null} ink=${r4Ink!=null} " +
                 "shutter=${shutterImage!=null} samples=${pairedSamples.size}")
-            if (!integrity.allowsStandaloneBFace || sceneLocked == null || r4Ink == null || shutterImage == null) {
+            if (!integrity.allowsStandaloneBFace || sceneLocked == null || r4Ink == null || r4Ink.strokes.isEmpty() || shutterImage == null) {
                 activeCollector?.cancel("UNSAFE_OR_INCOMPLETE_ASSETS")
                 finishWait("UNSAFE_OR_INCOMPLETE_ASSETS")
                 onFinished(result)

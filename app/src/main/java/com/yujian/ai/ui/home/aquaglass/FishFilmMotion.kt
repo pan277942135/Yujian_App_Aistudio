@@ -129,7 +129,7 @@ object FishFilmMotion {
         val remix = smoothstep(108f, 247f, t)
         val light = smoothstep(10f, 168f, t) * (1f - smoothstep(448f, 619f, t))
         val phase = smoothstep(40f, 601f, t)
-        val metaAlpha = (1f - smoothstep(0f, 90f, t) + smoothstep(467f, 620f, t)).coerceIn(0f, 1f)
+        val metaAlpha = 1f // Only the photo wing rotates.
         val faceAlpha = (1f - smoothstep(0f, 85f, t) + smoothstep(480f, 620f, t)).coerceIn(0f, 1f)
         return FlipPose(
             localT = t,

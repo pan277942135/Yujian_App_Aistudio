@@ -284,8 +284,9 @@ class CatchRepository(
         createdAt = item.optString("created_at"),
         lengthCm = item.optionalFloat("length_cm", "length"),
         weightKg = item.optionalFloat("weight_kg", "weight"),
-        location = catchStoryFromWire(item.optString("location"))
-            ?: catchStoryFromWire(item.optString("location_name")),
+        location = com.yujian.ai.privacy.DeltaPlace.display(
+                item.has("location"), catchStoryFromWire(item.optString("location")),
+                catchStoryFromWire(item.optString("location_name"))),
         bsideStatus = BsideStatus.fromWire(item.optString("bside_status")),
         bsideUri = item.optString("bside_uri").takeIf(String::isNotBlank),
         story = catchStoryFromWire(item.optString("story")),

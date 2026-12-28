@@ -352,7 +352,7 @@ fun RecognitionResultRevealCoordinator(
     val directResultReady = directResultMode && validatedSnapshotReady
     // V3 has already finished before the interactive form is attached. The optional
     // legacy animation decision must never erase the validated owner of that form.
-    val directHost = directResultMode && uiState == RecognitionUiState.RESULT_HIGH
+    val directHost = directResultMode && uiState in setOf(RecognitionUiState.RESULT_HIGH, RecognitionUiState.RESULT_MEDIUM, RecognitionUiState.RESULT_LOW)
     val directTransform = remember(directHost, directResultReady, revealPhotoIdentityMatches,
         resultSnapshot?.key, image?.imageId, heroSnapshot, revealTitleBounds, rootBounds) {
         if (directHost && directResultReady && revealPhotoIdentityMatches && image != null) {

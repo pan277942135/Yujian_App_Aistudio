@@ -1272,7 +1272,10 @@ internal fun IdentifyScreen(
         // gallery pick on the ShutterWaterWaveController monotonic clock (zero square clip box).
         val cameraRippleState = com.yujian.ai.ui.home.ShutterWaterWaveController.state.value
         val cameraRippleWaiting = com.yujian.ai.ui.home.ShutterWaterWaveController.waitingMode.value
-        val showCameraRipple = !reduceMotion && !captureHandoffActive &&
+        val lens = com.yujian.ai.ui.home.r3WaterOwner(allowCameraPress = true)
+    val showCameraRipple = !reduceMotion && !captureHandoffActive &&
+        com.yujian.ai.ui.home.R3ShutterPulse.legacyAllowed(lens,
+            com.yujian.ai.ui.home.ShutterWaterWaveController.elapsedMs.longValue, cameraRippleWaiting) &&
             shutterDiameterPx > 1f &&
             (cameraRippleState != com.yujian.ai.ui.home.ShutterWaterWaveState.IDLE ||
                 cameraRippleWaiting ||

@@ -178,10 +178,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Finite retry budget for the Result host first-frame present fence. */
 private const val RESULT_FIRST_FRAME_MAX_ATTEMPTS = 3
 
-internal fun lowPendingSaveDestination(
-    selectedSpeciesKey: String,
-    pendingDestination: RecognitionSaveDestination?,
-): RecognitionSaveDestination? = pendingDestination.takeIf { selectedSpeciesKey.isNotBlank() }
+internal fun confirmedResult(species: String) = species.isNotBlank()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -307,8 +304,8 @@ fun RecognitionResultScreen(
         RecognitionUiState.RESULT_MEDIUM -> RecognitionResultVisualState.MEDIUM
         RecognitionUiState.RESULT_LOW -> RecognitionResultVisualState.LOW
         RecognitionUiState.ERROR_NO_FISH -> RecognitionResultVisualState.NO_FISH
-        RecognitionUiState.ERROR_IMAGE_QUALITY,
-        RecognitionUiState.TECHNICAL_FAILURE -> RecognitionResultVisualState.IMAGE_QUALITY
+        RecognitionUiState.ERROR_IMAGE_QUALITY -> RecognitionResultVisualState.IMAGE_QUALITY
+        RecognitionUiState.TECHNICAL_FAILURE -> RecognitionResultVisualState.TECHNICAL
     }
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
@@ -371,7 +368,10 @@ fun RecognitionResultScreen(
     }
     var requestedSaveDestination by remember(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
     var lastSaveDestination by rememberSaveable(draftKey, prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
-    var pendingSaveDestination by remember(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
+    var selectionSource by rememberSaveable(draftKey) { mutableStateOf("prediction") }
+    val requestsToSave = remember(draftKey) { SaveQueue() }
+    var queue by requestsToSave.state
+    var automaticValue by rememberSaveable(draftKey) { mutableStateOf(false) }
     var discardConfirmationVisible by remember(prediction) { mutableStateOf(false) }
     var pendingExitAction by remember(prediction) { mutableStateOf<PendingExitAction?>(null) }
     var purposeVisible by remember(draftKey, prediction) { mutableStateOf(false) }
@@ -444,10 +444,11 @@ fun RecognitionResultScreen(
                     ticket, preferences.currentOwnerKey(), activeDraftKey,
                     preferences.getAutoFillMode(placeOwner), LocationPermissionInspector.resolve(context), locationText,
                 )) return@launch
-            if (place == null) {
+            if (place == null || !com.yujian.ai.privacy.DeltaPlace.valid(place.name)) {
                 locationError = "无法获取当前位置，请重试或手动填写"
             } else {
-                locationText = place.name.takeUnicodeCodePoints(40)
+                automaticValue = automatic
+                locationText = place.name.trim()
                 skipIfUnasked()
                 if (!automatic) editField = null
             }
@@ -462,7 +463,13 @@ fun RecognitionResultScreen(
             skipIfUnasked()
             locationError = "未获得位置权限，仍可手动填写"
         } else if (enable) {
-            setMode(LocationAutoFillMode.ENABLED)
+            val durable = LocationPermissionInspector.resolve(context).status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION
+            if (durable) setMode(LocationAutoFillMode.ENABLED) else {
+                locationError = "授权期限未确认，仅本条使用"
+                if (fromPrompt) editField = ResultEditableField.LOCATION
+                resolveCurrentLocation(automatic = false)
+                return
+            }
             locationError = null
             if (fromPrompt && locationText.isBlank()) resolveCurrentLocation(automatic = true)
         } else {
@@ -637,10 +644,14 @@ fun RecognitionResultScreen(
     val directResultReady = revealRuntime.directResultReady
 
     fun save(destination: RecognitionSaveDestination) {
-        if (saving || saveRequested || face.busy) return
-        if (selectedKey.isBlank()) {
-            pendingSaveDestination = destination
+        if (saving || saveRequested || face.busy || queue != null) return
+        if (!confirmedResult(selectedKey)) {
+            queue = null
             selectorVisible = true
+            return
+        }
+        if (resolvingLocation) {
+            requestsToSave.offer(destination)
             return
         }
         val metadata = try {
@@ -676,7 +687,7 @@ fun RecognitionResultScreen(
         val classifier = JSONObject()
             .put("ui_state", uiState.name).put("model_version", prediction.modelVersion)
             .put("prediction_species", prediction.top1.speciesKey).put("confidence", prediction.top1.confidence.toDouble())
-            .put("user_selected_species", selectedKey)
+            .put("user_selected_species", selectedKey).put("selection_source", selectionSource)
             .put("length_cm", metadata.lengthCm ?: JSONObject.NULL)
             .put("weight_kg", metadata.weightKg ?: JSONObject.NULL)
             .put("location", metadata.location ?: JSONObject.NULL)
@@ -699,11 +710,16 @@ fun RecognitionResultScreen(
         )
     }
 
-    LaunchedEffect(selectedKey, pendingSaveDestination) {
-        val destination = lowPendingSaveDestination(selectedKey, pendingSaveDestination)
-        if (selectedKey.isNotBlank() && destination != null && !selectorVisible) {
-            pendingSaveDestination = null
-            save(destination)
+    fun finishQueued() {
+        val destination = requestsToSave.consume() ?: return
+        cancelLocation()
+        save(destination)
+    }
+    LaunchedEffect(queue, resolvingLocation) {
+        if (queue != null) {
+            if (resolvingLocation) kotlinx.coroutines.delay(1200)
+            if (preferences.currentOwnerKey() == placeOwner && activeDraftKey == draftKey) finishQueued()
+            else queue = null
         }
     }
 
@@ -740,7 +756,7 @@ fun RecognitionResultScreen(
     )
 
     fun requestExit(action: PendingExitAction) {
-        if (saving || saveRequested || face.busy) return
+        if (saving || saveRequested || face.busy || queue != null) return
         if (needsDiscardConfirmation) {
             pendingExitAction = action
             discardConfirmationVisible = true
@@ -754,18 +770,19 @@ fun RecognitionResultScreen(
     BackHandler(enabled = true) {
         when {
             selectorVisible -> {
-                pendingSaveDestination = null
+                queue = null
                 selectorVisible = false
             }
             editField == ResultEditableField.LOCATION -> closeLocation()
             editField != null -> editField = null
             purposeVisible -> purposeVisible = false
+            queue != null -> { queue = null; cancelLocation() }
             saving || saveRequested -> Unit
             else -> requestExit(PendingExitAction.BACK)
         }
     }
 
-    val saveBusy = saving || saveRequested
+    val saveBusy = saving || saveRequested || queue != null
     val activeLoadingDestination = requestedSaveDestination.takeIf { saveRequested }
     Box(
         Modifier.fillMaxSize().drawWithContent {
@@ -993,13 +1010,17 @@ fun RecognitionResultScreen(
             )
         },
     ) {
-        if (directStaticResult && uiState == RecognitionUiState.RESULT_HIGH && heroImageBitmap != null && resultSnapshot != null) {
-            val active = directResultReady && resultInteractionsEnabled && !saveBusy && !face.busy
+        if (directStaticResult && confirmedResult(selectedKey) && heroImageBitmap != null && resultSnapshot != null) {
+            var showOriginalViewer by remember(draftKey) { mutableStateOf(false) }
+            val mayTurn = directResultReady && resultInteractionsEnabled && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
+            val active = mayTurn && !face.busy
             LaunchedEffect(active, draftKey, placeOwner) {
                 if (active && !attemptedAuto && locationText.isBlank() && editField == null) {
                     attemptedAuto = true
                     placeMode = preferences.getAutoFillMode(placeOwner)
-                    if (placeMode == LocationAutoFillMode.ENABLED) resolveCurrentLocation(automatic = true)
+                    if (placeMode == LocationAutoFillMode.ENABLED &&
+                        LocationPermissionInspector.resolve(context).status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION)
+                        resolveCurrentLocation(automatic = true)
                 }
             }
             val submitted = remember(draftKey) { AtomicBoolean(false) }
@@ -1031,7 +1052,6 @@ fun RecognitionResultScreen(
             } else if (lockedResultSeamYPx == null && liveResultSeamYPx != null) {
                 lockedResultSeamYPx = liveResultSeamYPx
             }
-            var showOriginalViewer by remember(draftKey) { mutableStateOf(false) }
             // R255-06: Unified static r205_raised backdrop anchored at IME-locked Hero seam (wavePhase=0f).
             BgContentSurface(seamYPx = lockedResultSeamYPx)
             val committed = resultSnapshot.committedPayload
@@ -1096,7 +1116,9 @@ fun RecognitionResultScreen(
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
                         { storyText=it.takeUnicodeCodePoints(300) },::dictate,
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
-                    locationPrompt = if (placeMode != LocationAutoFillMode.UNASKED) null else ({
+                    locationPrompt = if (queue != null) ({
+                    TextButton(onClick = ::finishQueued) { Text("正在定位 · 跳过并保存") }
+                }) else if (placeMode != LocationAutoFillMode.UNASKED) null else ({
                         com.yujian.ai.ui.recognition.v3.ResultPlaceConsent(
                             enabled = active, onSkip = ::skipIfUnasked, onEnable = ::enableFromPrompt,
                         )
@@ -1117,7 +1139,7 @@ fun RecognitionResultScreen(
                             protectedSubject = resultProtectedSubject,
                             trustedContour = subjectResult.trustedContourGeometry,
                             onTurn = if (owned?.master != null && owned.realm != null) ({
-                                if (active) scope.launch { face.show(face.turn.value == 0f) }
+                                if (mayTurn) scope.launch { face.show(face.toggleTarget()) }
                             }) else null,
                             onTapOriginal = {
                                 if (active) showOriginalViewer = true
@@ -1153,12 +1175,12 @@ fun RecognitionResultScreen(
                 if (com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
                     owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
                     TextButton(
-                        enabled = active,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
+                        enabled = mayTurn,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color(0x99063542),
                             contentColor = androidx.compose.ui.graphics.Color.White),
-                        onClick = { scope.launch { face.show(face.turn.value == 0f) } },
+                        onClick = { scope.launch { face.show(face.toggleTarget()) } },
                     ) { Text(if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) {
                         if (face.turn.value == 0f) "鱼境 ⇄" else "原照 ⇄"
                     } else if (face.turn.value == 0f) "看鱼境" else "看原图") }
@@ -1298,7 +1320,8 @@ fun RecognitionResultScreen(
                         ) nativeNameRenderReceipt = receipt
                     },
                     onSelectCandidate = { candidate ->
-                        selectedKey = candidate.speciesKey
+                        queue = null; lastSaveDestination = null; selectionSource = "candidate"
+                    selectedKey = candidate.speciesKey
                         selectedName = candidate.speciesName
                     },
                     onStoryTextChange = { storyText = it.takeUnicodeCodePoints(300) },
@@ -1375,10 +1398,11 @@ fun RecognitionResultScreen(
             selectedSpeciesId = selectedKey,
             entryContext = selectorEntryContext,
             onBack = {
-                pendingSaveDestination = null
+                queue = null
                 selectorVisible = false
             },
             onSelect = { selected ->
+                queue = null; lastSaveDestination = null; selectionSource = "manual"
                 selectedKey = selected.id
                 selectedName = selected.nameCn
                 selectorVisible = false
@@ -1405,21 +1429,23 @@ fun RecognitionResultScreen(
                 currentLocationError = locationError,
                 onDismiss = ::closeLocation,
                 ownerKey = placeOwner,
-                automatic = placeMode == LocationAutoFillMode.ENABLED && LocationPermissionInspector.resolve(context).hasAnyGrant,
+                automatic = placeMode == LocationAutoFillMode.ENABLED && LocationPermissionInspector.resolve(context).status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION,
                 onAutomaticChange = { enabled ->
                     if (enabled) requestCurrentLocation(true)
                     else {
                         cancelLocation()
-                        setMode(LocationAutoFillMode.DISABLED)
+                            if (automaticValue) { locationText = ""; automaticValue = false }
+                    setMode(LocationAutoFillMode.DISABLED)
                     }
                 },
                 onUseCurrentLocation = { requestCurrentLocation(false) },
                 onSelectPlace = { place ->
-                    locationText = place.name.takeUnicodeCodePoints(40)
+                    automaticValue = false
+                    locationText = place.name.trim()
                     skipIfUnasked()
                     closeLocation()
                 },
-                onClearLocation = { locationText = ""; skipIfUnasked(); closeLocation() },
+                onClearLocation = { automaticValue = false; locationText = ""; skipIfUnasked(); closeLocation() },
                 onClearCurrentLocationError = ::cancelLocation,
             )
         }
@@ -1474,4 +1500,12 @@ fun RecognitionResultScreen(
     }
 
 
+}
+
+internal class SaveQueue {
+    val state = mutableStateOf<RecognitionSaveDestination?>(null)
+    fun offer(destination: RecognitionSaveDestination) {
+        if (state.value == null) state.value = destination
+    }
+    fun consume(): RecognitionSaveDestination? = state.value.also { state.value = null }
 }

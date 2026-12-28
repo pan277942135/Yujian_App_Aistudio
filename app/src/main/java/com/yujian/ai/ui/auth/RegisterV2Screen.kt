@@ -65,14 +65,17 @@ fun RegisterV2Screen(
     onRegister: (username: String, password: String, nickname: String) -> Unit,
     onBackToLogin: () -> Unit,
     onFieldEdited: () -> Unit = {},
+    draft: EntryDraft = remember { EntryDraft() },
     entryContext: AuthEntryContext = AuthEntryContext(initialMode = AuthMode.REGISTER),
     onExit: () -> Unit = onBackToLogin,
 ) {
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var nickname by rememberSaveable { mutableStateOf("") }
+    var username by draft.account
+    var password by draft.password
+    var nickname by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var agreementAccepted by remember { mutableStateOf(false) }
+    val documents = listOf(LegalTab.TERMS, LegalTab.PRIVACY).map(com.yujian.ai.ui.p1.LegalDocumentCatalog::documentFor)
+    val published = documents.all { it.status == com.yujian.ai.ui.p1.LegalCopyStatus.PUBLISHED }
+    var agreementAccepted by remember(documents) { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         onPauseOrDispose { passwordVisible = false }
     }
@@ -87,7 +90,7 @@ fun RegisterV2Screen(
     val focusManager = LocalFocusManager.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val formValid = isValidRegisterForm(username, password, nickname) && isValidRegisterPassword(password)
-    val canSubmit = formValid && agreementAccepted
+    val canSubmit = draft.canRegister(username, formValid, agreementAccepted, published)
     var openLegalTab by remember { mutableStateOf<LegalTab?>(null) }
     val leaveToLogin: () -> Unit = {
         agreementAccepted = false
@@ -101,6 +104,11 @@ fun RegisterV2Screen(
             onRegister(username.trim(), password, nickname.trim())
         } else {
             submitAttempted = true
+            when {
+                !isValidAuthUsername(username) -> usernameFocus.requestFocus()
+                !isValidRegisterPassword(password) -> passwordFocus.requestFocus()
+                !validateNicknameDraft(nickname).isValid -> nicknameFocus.requestFocus()
+            }
         }
     }
 
@@ -139,6 +147,7 @@ fun RegisterV2Screen(
             placeholder = "输入账号",
             iconRes = R.drawable.p1_ic_person,
             enabled = !loading,
+            onBlur = { usernameTouched = true },
             focusRequester = usernameFocus,
             autofillType = AutofillType.NewUsername,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
@@ -158,6 +167,7 @@ fun RegisterV2Screen(
             placeholder = "6–72 位",
             iconRes = R.drawable.p1_ic_lock,
             enabled = !loading,
+            onBlur = { passwordTouched = true },
             focusRequester = passwordFocus,
             autofillType = AutofillType.NewPassword,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
@@ -192,7 +202,8 @@ fun RegisterV2Screen(
                 placeholder = "输入昵称",
                 iconRes = R.drawable.p1_ic_pen,
                 enabled = !loading,
-                focusRequester = nicknameFocus,
+                onBlur = { nicknameTouched = true },
+            focusRequester = nicknameFocus,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 errorText = if ((nicknameTouched || submitAttempted) && !validateNicknameDraft(nickname).isValid) {
@@ -211,7 +222,11 @@ fun RegisterV2Screen(
             modifier = Modifier.padding(top = 6.dp),
         )
 
-        if (submitAttempted && !agreementAccepted) {
+        if (!published) {
+            Text("正式用户协议和隐私政策尚未发布，暂不能注册。已有账号可登录。", color = AuthError, fontSize = 13.sp)
+        } else if (draft.created != null && username.trim().equals(draft.created, true)) {
+            Text("账号已创建，请直接登录", color = AuthError)
+        } else if (submitAttempted && !agreementAccepted) {
             Text(
                 text = "请先阅读并勾选用户协议与隐私政策",
                 color = AuthError,

@@ -63,7 +63,7 @@ class R24FineRippleTest {
     @Test
     fun originalPhotoViewerMathClampsScaleAndOffsetSafely() {
         assertEquals(1f, OriginalPhotoViewerMath.clampScale(0.2f), 0.0001f)
-        assertEquals(4f, OriginalPhotoViewerMath.clampScale(9f), 0.0001f)
+        assertEquals(5f, OriginalPhotoViewerMath.clampScale(9f), 0.0001f)
         assertEquals(1f, OriginalPhotoViewerMath.clampScale(Float.NaN), 0.0001f)
 
         val vp = IntSize(1000, 2000)
@@ -72,7 +72,7 @@ class R24FineRippleTest {
         assertEquals(500f, clamped.x, 0.0001f)
         assertEquals(-1000f, clamped.y, 0.0001f)
 
-        assertEquals(2.2f, OriginalPhotoViewerMath.nextDoubleTapScale(1f), 0.0001f)
-        assertEquals(1f, OriginalPhotoViewerMath.nextDoubleTapScale(2.2f), 0.0001f)
+        assertEquals(2.5f, OriginalPhotoViewerMath.nextDoubleTapScale(1f), 0.0001f)
+        assertEquals(1f, OriginalPhotoViewerMath.nextDoubleTapScale(2.5f), 0.0001f)
     }
 }

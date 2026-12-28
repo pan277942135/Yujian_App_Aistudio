@@ -112,6 +112,9 @@ import com.yujian.ai.ui.screens.HomeScreen
 import com.yujian.ai.ui.screens.CameraBindingSlot
 import com.yujian.ai.ui.screens.IdentifyScreen
 import com.yujian.ai.ui.auth.LoginV2Screen
+import com.yujian.ai.ui.auth.LocalAuthPortrait
+import com.yujian.ai.ui.auth.LocalAuthPhoto
+import com.yujian.ai.ui.auth.LocalAuthRecord
 import com.yujian.ai.ui.auth.RegisterV2Screen
 import com.yujian.ai.ui.screens.MyScreen
 import com.yujian.ai.ui.recorddate.RecordCalendarScreen
@@ -282,6 +285,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val fishKnowledgeRepository = remember { FishKnowledgeRepository() }
     var session by remember { mutableStateOf(sessionManager.current()) }
 
+    val authDraft = remember { com.yujian.ai.ui.auth.EntryDraft() }
+    var receipt by remember { mutableStateOf<com.yujian.ai.ui.p1.AuthSuccessReceipt?>(null) }
+    var receiptOwner by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
     var catchesState by remember {
         val initialOwner = session?.userId ?: "guest:$guestId"
@@ -995,7 +1001,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         sessionManager.markFirstSavePromptConsumed(guestId)
         promptRecordId = null
     }
-    var guestMigrationPending by remember { mutableStateOf(false) }
+    var migrationToken by remember { mutableStateOf<com.yujian.ai.ui.p1.MigrationLockToken?>(null) }
+    var migrationId by remember { mutableStateOf(0L) }
+    var syncLabel by remember { mutableStateOf<String?>(null) }
     var guideSpecies by remember { mutableStateOf(emptyList<FishGuideItem>()) }
     var guideLoading by remember { mutableStateOf(true) }
     var guideOfflinePreview by remember { mutableStateOf(false) }
@@ -1004,12 +1012,24 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     val fishGuideTransition = remember { FishGuideTransitionCoordinator() }
     var comingSoon by remember { mutableStateOf<ComingSoonKind?>(null) }
     var promptFrequency by remember { mutableStateOf(promptFrequencyStore.load()) }
+    val withdrawals = remember { androidx.compose.runtime.mutableStateMapOf<String,Boolean>() }
     var correctionPromptVisible by remember(flightOwner) { mutableStateOf(false) }
     var consentLoading by remember(flightOwner) { mutableStateOf(false) }
     var consentError by remember(flightOwner) { mutableStateOf<String?>(null) }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val cameraBindings = remember { CameraBindingSlot() }
     val currentRoute = backStackEntry?.destination?.route
+    val lastRoute = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    val portraitMs = remember(currentRoute) {
+        val from = lastRoute.getAndSet(currentRoute)
+        val forms = setOf("auth/login", "register")
+        when {
+            from in forms && currentRoute in forms -> 330
+            currentRoute in forms -> 480
+            from in forms && authRecordId != null -> 460
+            else -> 380
+        }
+    }
     var mediaTarget by remember(flightOwner) {
         mutableStateOf<Pair<androidx.navigation.NavBackStackEntry, String>?>(null)
     }
@@ -1060,6 +1080,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         pendingRecognitionLoginReturn = false
         com.yujian.ai.ui.mycatches.MyCatchesCalendarBridge.clear()
         sessionManager.clear()
+        migrationToken = null; syncLabel = null; receipt = null; authDraft.clear()
         session = null
         catchesState = CatchArchiveState()
         collectionNotice = null
@@ -1267,7 +1288,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
 
     fun adoptGuestArchive(loggedIn: com.yujian.ai.session.UserSession) {
         if (!guestCatchRepository.hasRecords()) return
-        guestMigrationPending = true
+        val token = com.yujian.ai.ui.p1.MigrationLockToken(loggedIn.userId, sessionManager.currentGeneration(), ++migrationId)
+        migrationToken = token
+        fun current() = migrationToken == token && sessionManager.isGenerationCurrent(token.sessionGeneration) &&
+            session?.userId == token.ownerScope
         scope.launch {
             runCatching {
                 guestCatchRepository.migrateToRemote(loggedIn.accessToken, catchRepository, localCatchOverlays) { old, fresh ->
@@ -1289,11 +1313,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             )
                         }
                     }
-                    guestMigrationPending = false
+                    if (!current()) return@onSuccess
+                migrationToken = null
+                syncLabel = if (guestCatchRepository.hasRecords()) "部分记录待核对" else "已核对本机记录"
                     catchReload++
                 }
                 .onFailure {
-                    // Each verified record is removed individually. Failed rows and
+                    if (!current()) return@onFailure
+                migrationToken = null
+                syncLabel = "部分记录未同步，本机照片已保留"
+                catchReload++
+                // Each verified record is removed individually. Failed rows and
                     // their photos stay local; the server client key makes retries safe.
                     Toast.makeText(
                         activityContext,
@@ -1362,12 +1392,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
         guideLoading = false
     }
-    LaunchedEffect(session?.accessToken, catchReload, guestMigrationPending) {
+    LaunchedEffect(session?.accessToken, catchReload, migrationToken) {
         val active = session
         val archiveOwnerKey = active?.userId ?: "guest:$guestId"
         catchesState = catchesState.beginLoad(archiveOwnerKey)
         runCatching {
-            if (active == null || guestMigrationPending) {
+            if (active == null) {
                 val local = localCatchOverlays.apply(guestCatchRepository.listCatches())
                 CatchArchiveState(
                     catches = local,
@@ -1386,8 +1416,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     ownerKey = archiveOwnerKey,
                 )
             }
-        }.onSuccess { catchesState = it }
+        }.onSuccess { if (isActive && session === active) catchesState = it }
             .onFailure { error ->
+                if (!isActive || session !== active) return@onFailure
                 android.util.Log.e("YujianHome", "catches load failed", error)
                 if ((error as? ApiException)?.statusCode == 401) {
                     logoutToHome()
@@ -1751,6 +1782,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         if (currentRoute != null && currentRoute !in setOf("auth/login", "register", "login")) {
             pendingRecognitionLoginReturn = false
             authError = null
+            authDraft.clear()
             authRecordId = null
             authFromMine = false
             if (currentRoute != "home" && promptRecordId != null) consumePrompt()
@@ -1865,6 +1897,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         authRecordId = localRows.firstOrNull()?.id
                         nav.navigate(route) { launchSingleTop = true }
                     }
+                    val heroId = localRows.firstOrNull()?.id
+                    val heroDuration = portraitMs
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalAuthRecord provides heroId,
+                        LocalAuthPortrait provides if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState("orb:$guestId"), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                        LocalAuthPhoto provides if (isReduceMotion || heroId == null || session != null) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple("auth-photo", guestId, heroId)), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                    ) {
                     GuestMineScreen(
                         localCatchCount = localRows.size,
                         latestLocalPhotoUrl = guestPhoto(localRows.firstOrNull()),
@@ -1876,37 +1919,60 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onOpenAbout = { nav.navigate("about") },
                         onBack = { nav.popBackStack() },
                     )
+                    }
                 }
-                composable("auth/login") { authEntry ->
+                composable("auth/login",
+                    enterTransition = { fadeIn(tween(if (isReduceMotion) 0 else portraitMs)) },
+                    exitTransition = { fadeOut(tween(if (isReduceMotion) 0 else portraitMs)) },
+                ) { authEntry ->
                     val formScope = rememberCoroutineScope()
                     var authLoading by remember { mutableStateOf(false) }
+                    val heroId = authRecordId
+                    val heroDuration = portraitMs
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalAuthRecord provides heroId,
+                        LocalAuthPortrait provides if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState("orb:$guestId"), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                        LocalAuthPhoto provides if (isReduceMotion || heroId == null || session != null) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple("auth-photo", guestId, heroId)), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                    ) {
                     LoginV2Screen(
-                        entryContext = authContext(AuthMode.LOGIN),
+                        draft = authDraft,
+                        entryContext = authContext(AuthMode.LOGIN).copy(autoLoginFailedUsername = authDraft.created),
                         loading = authLoading,
                         error = authError,
                         onLogin = { username, password ->
                             if (authLoading) return@LoginV2Screen
+                            val generation = sessionManager.currentGeneration()
                             authLoading = true
                             authError = null
                             formScope.launch {
                                 try {
                                     val fromArchive = authRecordId != null
                                     val loggedIn = authRepository.login(username, password)
-                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
+                                    if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
+                                    check(loggedIn.userId.isNotBlank() && loggedIn.accessToken.isNotBlank())
                                     sessionManager.save(loggedIn)
+                                    check(sessionManager.current() == loggedIn)
+                                    catchesState = CatchArchiveState(ownerKey = loggedIn.userId)
+                                    receiptOwner = loggedIn.userId
+                                    receipt = com.yujian.ai.ui.p1.AuthSuccessReceipt.loggedIn(System.nanoTime())
+                                    authDraft.clear()
                                     session = loggedIn
                                     adoptGuestArchive(loggedIn)
                                     if (!returnToRecognitionAfterLogin()) {
                                         nav.navigate("home") {
                                             if (fromArchive) popUpTo("home")
-                                            else popUpTo("auth/login") { inclusive = true }
+                                            else popUpTo(authEntry.destination.route!!) { inclusive = true }
                                             launchSingleTop = true
                                         }
                                     }
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    if (nav.currentBackStackEntry !== authEntry) return@launch
+                                    if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry) return@launch
                                     authError = authErrorMessage(error, "登录遇到暂未识别的问题，请稍后重试")
                                 } finally {
                                     authLoading = false
@@ -1916,7 +1982,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onRegister = {
                             authError = null
                             nav.navigate("register") {
-                                if (authRecordId != null) popUpTo("auth/login") { inclusive = true }
+                                popUpTo("auth/login") { inclusive = true }
                                 launchSingleTop = true
                             }
                         },
@@ -1924,16 +1990,33 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onBack = { authError = null; pendingRecognitionLoginReturn = false; nav.popBackStack() },
                         onFieldEdited = { if (authError != null) authError = null },
                     )
+                    }
                 }
-                composable("register") { authEntry ->
+                composable("register",
+                    enterTransition = { fadeIn(tween(if (isReduceMotion) 0 else portraitMs)) },
+                    exitTransition = { fadeOut(tween(if (isReduceMotion) 0 else portraitMs)) },
+                ) { authEntry ->
                     val formScope = rememberCoroutineScope()
                     var authLoading by remember { mutableStateOf(false) }
+                    val heroId = authRecordId
+                    val heroDuration = portraitMs
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalAuthRecord provides heroId,
+                        LocalAuthPortrait provides if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState("orb:$guestId"), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                        LocalAuthPhoto provides if (isReduceMotion || heroId == null || session != null) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple("auth-photo", guestId, heroId)), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                    ) {
                     RegisterV2Screen(
+                        draft = authDraft,
                         entryContext = authContext(AuthMode.REGISTER),
                         loading = authLoading,
                         error = authError,
                         onRegister = { username, password, nickname ->
                             if (authLoading) return@RegisterV2Screen
+                            val generation = sessionManager.currentGeneration()
                             authLoading = true
                             authError = null
                             formScope.launch {
@@ -1941,30 +2024,37 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 try {
                                     val fromArchive = authRecordId != null
                                     authRepository.register(username, password, nickname)
-                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
+                                    if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     accountCreated = true
+                                    authDraft.registered(username)
                                     val registered = authRepository.login(username, password)
-                                    if (nav.currentBackStackEntry !== authEntry || !isActive) return@launch
+                                    if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
+                                    check(registered.userId.isNotBlank() && registered.accessToken.isNotBlank())
                                     sessionManager.save(registered)
+                                    check(sessionManager.current() == registered)
+                                    catchesState = CatchArchiveState(ownerKey = registered.userId)
+                                    receiptOwner = registered.userId
+                                    receipt = com.yujian.ai.ui.p1.AuthSuccessReceipt.registered(System.nanoTime())
+                                    authDraft.clear()
                                     session = registered
                                     adoptGuestArchive(registered)
                                     if (!returnToRecognitionAfterLogin()) {
                                         nav.navigate("home") {
                                             if (fromArchive) popUpTo("home")
-                                            else popUpTo("auth/login") { inclusive = true }
+                                            else popUpTo(authEntry.destination.route!!) { inclusive = true }
                                             launchSingleTop = true
                                         }
                                     }
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    if (nav.currentBackStackEntry !== authEntry) return@launch
+                                    if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry) return@launch
                                     if (accountCreated) {
                                         authError = "账号已创建，自动登录未完成，请使用刚才设置的账号登录"
-                                        if (authRecordId != null) nav.navigate("auth/login") {
+                                        nav.navigate("auth/login") {
                                             popUpTo("register") { inclusive = true }
                                             launchSingleTop = true
-                                        } else nav.popBackStack()
+                                        }
                                     } else {
                                         authError = authErrorMessage(error, "注册遇到暂未识别的问题，请稍后重试")
                                     }
@@ -1975,8 +2065,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         },
                         onBackToLogin = {
                             authError = null
-                            if (authRecordId == null) nav.popBackStack()
-                            else nav.navigate("auth/login") {
+                            nav.navigate("auth/login") {
                                 popUpTo("register") { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -1984,6 +2073,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onExit = { authError = null; nav.popBackStack() },
                         onFieldEdited = { if (authError != null) authError = null },
                     )
+                    }
                 }
                 composable(
                     "home",
@@ -2040,6 +2130,17 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         }
                         nav.navigate(route) { launchSingleTop = true }
                     }
+                    val heroId = authRecordId ?: promptTarget
+                    val heroDuration = portraitMs
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalAuthRecord provides heroId,
+                        LocalAuthPortrait provides if (isReduceMotion) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(if (active != null) Triple("avatar", active.userId, active.avatarUrl) else "orb:$guestId"), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                        LocalAuthPhoto provides if (isReduceMotion || heroId == null || session != null) Modifier else Modifier.sharedElement(
+                            rememberSharedContentState(Triple("auth-photo", guestId, heroId)), this@composable,
+                            boundsTransform = { _, _ -> tween(heroDuration) }),
+                    ) {
                     HomeScreen(
                         onFirstPhotoDrawn = { centeredPhoto = it },
                         firstSavePromptVisible = promptReady,
@@ -2100,6 +2201,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             )
                         },
                     )
+                    }
                 }
                 composable(
                     route = "memory_capture/{catchId}/{captureMode}",
@@ -2314,17 +2416,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 }
                             }
                         },
-                        onRemoveMedia = { record, media ->
-                            if (mediaTargetActive(entry, record.id, flightOwner) && media in record.memoryMedia) {
-                                scope.launch {
-                                    val removed = withContext(Dispatchers.IO) {
-                                        runCatching { localCatchOverlays.removeMedia(record.id, media) }.getOrDefault(false)
-                                    }
-                                    if (!mediaTargetActive(entry, record.id, flightOwner)) return@launch
-                                    if (removed) refreshLocalCatch(record.id)
-                                    else Toast.makeText(activityContext, "未能移除影像，请重试", Toast.LENGTH_SHORT).show()
-                                }
+                        onRemoveMedia = remove@{ record, media ->
+                            if (!mediaTargetActive(entry,record.id,flightOwner) ||
+                                catchesState.catches.none { it.id == record.id && media in it.memoryMedia }) return@remove
+                            val removed = withContext(Dispatchers.IO) {
+                                runCatching { localCatchOverlays.removeMedia(record.id,media) }.getOrDefault(false)
                             }
+                            if (!mediaTargetActive(entry,record.id,flightOwner)) return@remove
+                            if (removed) refreshLocalCatch(record.id)
+                            else Toast.makeText(activityContext, "未能移除影像，请重试", Toast.LENGTH_SHORT).show()
                         },
                         onContinuePhoto = { record ->
                             nav.navigate("memory_capture/${Uri.encode(record.id)}/${FishMemoryCaptureMode.PHOTO.routeValue}")
@@ -2691,7 +2791,12 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                 }
                             },
                             onBack = { startCapture(preserveSession = true) },
-                            onChooseAnother = { startCapture(preserveSession = true) },
+                            onChooseAnother = {
+                            val same = sessionImage
+                            if (recognitionTechnicalFailure && same != null && nav.currentBackStackEntry === issueEntry)
+                                handleIdentifyImageReady(same)
+                            else startCapture(preserveSession = true)
+                        },
                             onChooseGallery = { startCapture(openGallery = true, preserveSession = true) },
                         )
                     }
@@ -3093,7 +3198,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 runCatching { inferenceRecorder.attachFeedback(asset, feedback) }.getOrNull()
                                             }
                                             val effectiveRecord = localCatchOverlays.apply(createdRecord)
-                                            effectiveRecord.location?.takeIf(String::isNotBlank)?.let { savedPlace ->
+                                            effectiveRecord.location?.takeIf { it.isNotBlank() && it == draft.metadata?.location }?.let { savedPlace ->
                                                 val owner = active?.userId?.let { "account:$it" } ?: "guest:$guestId"
                                                 runCatching {
                                                     val places = com.yujian.ai.privacy.OwnerLocationPreferences(activityContext)
@@ -3139,13 +3244,13 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                     updatedInference?.let { updated ->
                                                         // Inference/training uploads are denied by default. The server
                                                         // consent value is read after the record is durably saved.
-                                                        if (privacy?.enabled == true && feedback.correctedSpecies?.isNotBlank() == true) {
+                                                        if (active.userId !in withdrawals && privacy?.enabled == true && feedback.correctedSpecies?.isNotBlank() == true) {
                                                             feedbackRepository.submitConsentCrop(updated)
                                                         }
                                                     }
                                                     val corrected = feedback.correctedSpecies?.isNotBlank() == true &&
                                                         !feedback.correctedSpecies.equals(feedback.predictedSpecies, ignoreCase = true)
-                                                    if (session?.userId == active.userId && corrected && privacy != null && promptFrequency.canPrompt(
+                                                    if (active.userId !in withdrawals && session?.userId == active.userId && corrected && privacy != null && promptFrequency.canPrompt(
                                                             nowMillis = System.currentTimeMillis(),
                                                             consentEnabled = privacy.enabled,
                                                             speciesCorrected = true,
@@ -3223,7 +3328,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             pendingSavedRecordId = createdRecord.id
                                             pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
-                                                nav.navigate("catch/${Uri.encode(createdRecord.id)}") {
+                                                nav.navigate(savedDetailRoute(Uri.encode(createdRecord.id))) {
                                                     popUpTo("home") { inclusive = false }
                                                     launchSingleTop = true
                                                 }
@@ -3585,6 +3690,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     (kind == ComingSoonKind.DELETE_ACCOUNT && !AccountPrivacyCapabilities.accountDeletionEnabled)
                                 ) comingSoon = kind
                             },
+                            onConsentPending = { pending ->
+                                if (session === active && active != null) {
+                                    if (pending) withdrawals[active.userId] = true else withdrawals.remove(active.userId)
+                                }
+                            },
                             onManualWithdrawal = {
                                 val updated = promptFrequency.suppressAfterManualWithdrawal()
                                 promptFrequency = updated
@@ -3668,6 +3778,26 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         promptFrequencyStore.save(updated)
                     },
                 )
+            }
+            if (session != null && session?.userId == receiptOwner &&
+                currentRoute !in setOf("register", "auth/login", "login")) {
+                val message = receipt
+                val sync = if (migrationToken?.ownerScope == receiptOwner) "正在同步本机记录" else syncLabel
+                LaunchedEffect(message?.eventId, sync) {
+                    if (message != null) {
+                        kotlinx.coroutines.delay(message.durationMs)
+                        if (receipt?.eventId == message.eventId) receipt = null
+                    } else if (sync != null && migrationToken == null) {
+                        kotlinx.coroutines.delay(2600)
+                        syncLabel = null
+                    }
+                }
+                (sync ?: message?.message)?.let {
+                    androidx.compose.material3.Text(it, color = Color.White,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                            .padding(bottom = 96.dp).background(Color(0xEE174D58), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                            .padding(horizontal = 18.dp, vertical = 10.dp))
+                }
             }
             if (BuildConfig.V101_QA) V101Panel(currentRoute == "home")
             else if (BuildConfig.DEBUG) V131Panel(currentRoute == "home",session?.userId ?: guestId)
@@ -3774,3 +3904,5 @@ private fun debugRecognitionAttemptTimeoutMs(context: android.content.Context): 
     return parsed.coerceIn(RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS, 300_000L)
 }
 
+
+internal fun savedDetailRoute(encodedId: String) = "catch/$encodedId?section=memory"

@@ -107,6 +107,7 @@ fun FishMemoryCaptureScreen(
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     var cameraReady by remember { mutableStateOf(false) }
+    var recordedSeconds by remember { mutableStateOf(0L) }
     var isRecording by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
@@ -176,7 +177,7 @@ fun FishMemoryCaptureScreen(
     BackHandler(enabled = isRecording || shooting || saving) {
         if (isRecording) recording?.stop()
     }
-    if (preview != null && mime != null) {
+    if (preview != null && mime != null && photoPressElapsedMs == null) {
         Box(Modifier.fillMaxSize().background(Color.Black))
         MemoryPreview(
             media = CatchMemoryMedia(preview, preview, mime),
@@ -285,7 +286,17 @@ fun FishMemoryCaptureScreen(
                         color = Color.White.copy(alpha = 0.90f),
                     )
                     if (mode == FishMemoryCaptureMode.PHOTO) {
-                        YuJianCaptureButton(
+                        Box(contentAlignment = Alignment.Center) {
+                    photoPressElapsedMs?.let { elapsed ->
+                        val wave = com.yujian.ai.ui.home.R3ShutterPulse.sample(elapsed, camera = true)
+                        androidx.compose.foundation.Canvas(Modifier.size(76.dp)) {
+                            fun ring(radius: Float, gain: Float) = drawCircle(Color.White.copy(alpha = gain * .45f),
+                                radius * size.minDimension / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                            ring(wave.first, wave.firstGain)
+                            ring(wave.echo, wave.echoGain)
+                        }
+                    }
+                YuJianCaptureButton(
                             onClick = {
                                 if (photoPressElapsedMs != null || shooting) return@YuJianCaptureButton
                                 shooting = true
@@ -314,7 +325,7 @@ fun FishMemoryCaptureScreen(
                                                 }
                                             },
                                         )
-                                        while (android.os.SystemClock.uptimeMillis() - pressedAt < 240L) {
+                                        while (android.os.SystemClock.uptimeMillis() - pressedAt < 540L) {
                                             photoPressElapsedMs = android.os.SystemClock.uptimeMillis() - pressedAt
                                             withFrameNanos { }
                                         }
@@ -335,13 +346,16 @@ fun FishMemoryCaptureScreen(
                             touchTargetSize = 76.dp,
                             frozenVisual = true,
                             frozenVisualResource = YuJianCaptureButtonAssets.HOME_IDLE,
-                            clickElapsedMs = photoPressElapsedMs,
+                            clickElapsedMs = photoPressElapsedMs?.coerceAtMost(240L),
                             cameraReady = cameraReady,
                         )
-                    } else {
+                    }
+            } else {
+                if (isRecording) Text("%02d:%02d".format(recordedSeconds / 60, recordedSeconds % 60), color = Color.White)
+
                         Box(
                             Modifier.size(76.dp).clip(CircleShape)
-                                .background(if (isRecording) Color(0xFFE4564B) else YuJianColors.MistWhite)
+                                .background(YuJianColors.MistWhite)
                                 .semantics { contentDescription = if (isRecording) "停止录制" else "开始录制" }
                                 .clickable(enabled = cameraReady) {
                                     error = null
@@ -357,7 +371,8 @@ fun FishMemoryCaptureScreen(
                                                 executor,
                                             ) { event ->
                                                 when (event) {
-                                                    is VideoRecordEvent.Start -> isRecording = true
+                                                    is VideoRecordEvent.Start -> { isRecording = true; recordedSeconds = 0L }
+                                    is VideoRecordEvent.Status -> recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
                                                     is VideoRecordEvent.Finalize -> {
                                                         isRecording = false
                                                         recording = null
@@ -380,7 +395,7 @@ fun FishMemoryCaptureScreen(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(if (isRecording) 28.dp else 32.dp).clip(CircleShape).background(Color(0xFFE4564B)))
+                            Box(Modifier.size(if (isRecording) 28.dp else 32.dp).clip(if (isRecording) androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else CircleShape).background(Color(0xFFE4564B)))
                         }
                     }
                 }

@@ -113,6 +113,10 @@ internal fun FishScanRevealOverlay(
     val waitRenderer = if (waitElapsedMs != null &&
         (liveFrame != null || WaitGlow.restore(frame.sElapsedMs,reduceMotion)<1f)) rememberWaitGlow(original) else null
     val painter = remember { CatchSpray.Renderer() }
+    val optics = remember(drawReceiptKey, original) { TailLight() }
+    val pieces = remember { ShutterCells() }
+    val inkSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
+    val finalSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
     val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
     // The upright photo and its edge gradients are stationary between wait
     // restoration and the wave. Cache at exact viewport resolution for this
@@ -573,122 +577,140 @@ internal fun FishScanRevealOverlay(
             sMs = sEl,
             kind = "capture",
         )
-        drawCrystalShutter(
-            center = opticalCenter,
-            radius = shutterRadius,
-            phase = light.phase(now),
-            rScaledMs = frame.rScaledMs,
-            inkCenter = opticalCenter,
-            inkWidth = baseInkW,
-            inkHeight = baseInkH,
-            shutterImage = resolvedShutter,
-            shardSamples = resolvedShards,
-            water = null,
-            scene = waterPlate,
-            sceneScaleX = waterScaleX,
-            sceneScaleY = waterScaleY,
-            sceneOffsetX = waterOffsetX,
-            sceneOffsetY = waterOffsetY,
-            hideGlass = hidden.value,
-            shine = R13.shine(sEl),
-            fineRipple = revealRipple.takeUnless { glow != null && frame.sElapsedMs == null },
-        )
-
-        if (batch.twoBeats && !hidden.value && sEl in 3590f..3910f) {
-            val strength = R13.ease(3590f,3660f,sEl) * (1-R13.ease(3820f,3910f,sEl))
-            val x = opticalCenter.x + unit * (-40f + 75f*((sEl-3590f)/280f).coerceIn(0f,1f))
-            val band = Brush.horizontalGradient(
-                0f to Color.Transparent, .32f to Color(0xE6FFD27B), .60f to Color.White,
-                .77f to Color(0xBBFFF3CC), 1f to Color.Transparent,
-                startX = x-20*unit, endX = x+20*unit,
+        val local = frame.revealMs
+        if (local != null) {
+            if (local < 4410f) drawCrystalShutter(
+                center = opticalCenter,
+                radius = shutterRadius * if (reduceMotion) 1f else FishLeapR1.shutterChargeScale(local),
+                phase = light.phase(now),
+                rScaledMs = 0f,
+                inkCenter = opticalCenter,
+                inkWidth = baseInkW,
+                inkHeight = baseInkH,
+                shutterImage = resolvedShutter,
+                shardSamples = emptyList(),
+                water = null,
+                scene = waterPlate,
+                sceneScaleX = waterScaleX,
+                sceneScaleY = waterScaleY,
+                sceneOffsetX = waterOffsetX,
+                sceneOffsetY = waterOffsetY,
+                hideGlass = hidden.value,
+                shine = R13.shine(local),
+                fineRipple = revealRipple.takeUnless { glow != null && frame.sElapsedMs == null },
             )
-            rotate(-45f, opticalCenter) {
-                drawCircle(band, shutterRadius, opticalCenter, strength)
-            }
-        }
-        if (glow == null && revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
 
-        if (frame.rScaledMs >= 65f) {
-            // The broad light fades independently of the glyph's narrow contrast rim.
-            val glowAlpha = R13.glow(sEl)
-            if (glowAlpha > 0.01f) {
-                val center = Offset(pose.centerX, pose.centerY)
-                scale(1.1f, .54f, center) {
-                    drawCircle(Brush.radialGradient(listOf(Color(0xEEE6FFF6), Color.Transparent),
-                        center, 182 * unit), 182 * unit, center, glowAlpha)
+            if (glow == null && revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
+            if (inkAsset != null && inkAsset.text.isNotBlank()) {
+                val center = Offset(pose.centerX,pose.centerY)
+                if (!reduceMotion && !hidden.value && resolvedShutter != null) {
+                    optics.draw(this,master,plan,local,sEl,opticalCenter,shutterRadius,master?.spec?.owner?.attempt)
+                    pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
+                        opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)
+                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes)
                 }
             }
-        }
+        } else {
+            drawCrystalShutter(
+                center = opticalCenter,
+                radius = shutterRadius,
+                phase = light.phase(now),
+                rScaledMs = frame.rScaledMs,
+                inkCenter = opticalCenter,
+                inkWidth = baseInkW,
+                inkHeight = baseInkH,
+                shutterImage = resolvedShutter,
+                shardSamples = resolvedShards,
+                water = null,
+                scene = waterPlate,
+                sceneScaleX = waterScaleX,
+                sceneScaleY = waterScaleY,
+                sceneOffsetX = waterOffsetX,
+                sceneOffsetY = waterOffsetY,
+                hideGlass = hidden.value,
+                shine = R13.shine(sEl),
+                fineRipple = revealRipple.takeUnless { glow != null && frame.sElapsedMs == null },
+            )
 
-        val burstMs = frame.gElapsedMs
-        val maxPieces = celebrationTier.pieceCount
-        var completeInk = false
-        // Rank-driven ink (InkRevealR32.agsl on API 33+, rank buckets on API < 33).
-        if (frame.rScaledMs >= 100f) {
-            if (inkAsset != null) {
-                val issued = drawInkName(
-                    inkAsset = inkAsset,
-                    centerX = pose.centerX,
-                    centerY = pose.centerY,
-                    drawWidth = inkDrawW,
-                    drawHeight = inkDrawH,
-                    rScaledMs = frame.rScaledMs,
-                    alpha = 1f,
-                    haloAlpha = when {
-                        batch.twoBeats && frame.rScaledMs >= 360f && master?.spec?.scene == "deep" ->
-                            1f - R13.ease(0f, 155f, hMs)
-                        batch.twoBeats && frame.rScaledMs >= 360f -> .95f * R13.glow(sEl)
-                        else -> 4f * cardEase * (1f - cardEase) * R13.glow(sEl)
-                    },
+            if (batch.twoBeats && !hidden.value && sEl in 3590f..3910f) {
+                val strength = R13.ease(3590f,3660f,sEl) * (1-R13.ease(3820f,3910f,sEl))
+                val x = opticalCenter.x + unit * (-40f + 75f*((sEl-3590f)/280f).coerceIn(0f,1f))
+                val band = Brush.horizontalGradient(
+                    0f to Color.Transparent, .32f to Color(0xE6FFD27B), .60f to Color.White,
+                    .77f to Color(0xBBFFF3CC), 1f to Color.Transparent,
+                    startX = x-20*unit, endX = x+20*unit,
                 )
-                if (issued && frame.rScaledMs >= 360f) {
-                    drawResultRule(pose.centerX, pose.centerY, inkDrawW, inkDrawH)
-                    completeInk = true
-                    onInkDrawn(Offset(pose.centerX, pose.centerY))
-                    if (frame.transition >= 1f) onFinalDrawn()
+                rotate(-45f, opticalCenter) {
+                    drawCircle(band, shutterRadius, opticalCenter, strength)
                 }
             }
-        }
+            if (glow == null && revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
 
-        if (frame.rScaledMs > 265f && burstMs < 800f && hMs == 0f) {
-            val strength = R13.ripple(sEl)
-            repeat(3) { j ->
-                val radius = (42 + 29 * j + max(0f,burstMs) * .06f) * unit
-                drawOval(Color(0xAAE7FFFF), Offset(pose.centerX-radius,pose.centerY+60*unit-radius*.096f),
-                    Size(radius*2,radius*.192f),strength,Stroke(1.2f*unit))
+            if (frame.rScaledMs >= 65f) {
+                // The broad light fades independently of the glyph's narrow contrast rim.
+                val glowAlpha = R13.glow(sEl)
+                if (glowAlpha > 0.01f) {
+                    val center = Offset(pose.centerX, pose.centerY)
+                    scale(1.1f, .54f, center) {
+                        drawCircle(Brush.radialGradient(listOf(Color(0xEEE6FFF6), Color.Transparent),
+                            center, 182 * unit), 182 * unit, center, glowAlpha)
+                    }
+                }
             }
+
         }
 
-        if (!reduceMotion && FishLeapR1.isActive(sEl)) {
-            FishLeapR1.draw(
-                scope = this,
-                formalMs = sEl,
-                opticalCenter = opticalCenter,
-                shutterRadiusPx = shutterRadius,
-                inkCenter = Offset(pose.centerX, pose.centerY),
-                inkWidthPx = inkDrawW,
-                inkHeightPx = inkDrawH,
-            )
+        // Both clocks feed one ink pass. Only a completed native draw can acknowledge the title.
+        val showInk = if (local != null) local >= 4850f else frame.rScaledMs >= 100f
+        val center = Offset(pose.centerX, pose.centerY)
+        val completeInk = showInk && inkAsset != null && inkAsset.text.isNotBlank() &&
+            drawInkName(
+                inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
+                haloAlpha = when {
+                    local != null -> FishLeapR1.bell(4840f, 5120f, 5430f, 5680f, local)
+                    batch.twoBeats && frame.rScaledMs >= 360f && master?.spec?.scene == "deep" ->
+                        1f - R13.ease(0f, 155f, hMs)
+                    batch.twoBeats && frame.rScaledMs >= 360f -> .95f * R13.glow(sEl)
+                    else -> 4f * cardEase * (1f - cardEase) * R13.glow(sEl)
+                },
+            ) && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
+        if (completeInk) {
+            drawResultRule(center.x, center.y, inkDrawW, inkDrawH)
+            if (inkSent.compareAndSet(false,true)) onInkDrawn(center)
+            if (frame.transition >= 1f && finalSent.compareAndSet(false,true)) onFinalDrawn()
         }
 
-        // One batch after this attempt's ink draw. A late receipt never moves G, H or O.
-        if (burstMs >= 0f && !batch.complete) {
-            val view = original.stage.viewport
-            batch.sample(burstMs,maxPieces,completeInk,pose.centerX,pose.centerY,unit,inkDrawH,
-                view.safeLeft,w-view.safeRight,view.safeTop)
-            if (batch.visible > 0) painter.draw(this,batch)
-            V32WaterReceipt.confettiPieces = batch.peak
-            if (burstMs >= batch.duration) {
-                batch.complete = true
-                V32WaterReceipt.confettiIssued = true
-                light.mark("bloomParents",batch.launched.toLong())
-                light.mark("bloomChildren",batch.split.toLong())
-                light.mark("bloomRepeatedLaunches",batch.duplicates.toLong())
-                light.mark("bloomLastVisibleG",batch.lastVisible.toLong())
-                light.mark("bloomPeakVisible",V32WaterReceipt.confettiPieces.toLong())
-                android.util.Log.i("YujianV3Reveal", "V32_CATCH_SPRAY tier="+celebrationTier.name+
-                    " parents="+batch.launched+" children="+batch.split+" lastG="+batch.lastVisible+
-                    " peakDrawn="+V32WaterReceipt.confettiPieces+" window=${batch.duration}ms twoBeats=${batch.twoBeats}")
+        if (local == null) {
+            val burstMs = frame.gElapsedMs
+            val maxPieces = celebrationTier.pieceCount
+            if (frame.rScaledMs > 265f && burstMs < 800f && hMs == 0f) {
+                val strength = R13.ripple(sEl)
+                repeat(3) { j ->
+                    val radius = (42 + 29 * j + max(0f,burstMs) * .06f) * unit
+                    drawOval(Color(0xAAE7FFFF), Offset(pose.centerX-radius,pose.centerY+60*unit-radius*.096f),
+                        Size(radius*2,radius*.192f),strength,Stroke(1.2f*unit))
+                }
+            }
+
+            // One batch after this attempt's ink draw. A late receipt never moves G, H or O.
+            if (burstMs >= 0f && !batch.complete) {
+                val view = original.stage.viewport
+                batch.sample(burstMs,maxPieces,completeInk,pose.centerX,pose.centerY,unit,inkDrawH,
+                    view.safeLeft,w-view.safeRight,view.safeTop)
+                if (batch.visible > 0) painter.draw(this,batch)
+                V32WaterReceipt.confettiPieces = batch.peak
+                if (burstMs >= batch.duration) {
+                    batch.complete = true
+                    V32WaterReceipt.confettiIssued = true
+                    light.mark("bloomParents",batch.launched.toLong())
+                    light.mark("bloomChildren",batch.split.toLong())
+                    light.mark("bloomRepeatedLaunches",batch.duplicates.toLong())
+                    light.mark("bloomLastVisibleG",batch.lastVisible.toLong())
+                    light.mark("bloomPeakVisible",V32WaterReceipt.confettiPieces.toLong())
+                    android.util.Log.i("YujianV3Reveal", "V32_CATCH_SPRAY tier="+celebrationTier.name+
+                        " parents="+batch.launched+" children="+batch.split+" lastG="+batch.lastVisible+
+                        " peakDrawn="+V32WaterReceipt.confettiPieces+" window=${batch.duration}ms twoBeats=${batch.twoBeats}")
+                }
             }
         }
     }

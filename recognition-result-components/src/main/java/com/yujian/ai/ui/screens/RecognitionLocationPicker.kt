@@ -61,12 +61,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yujian.ai.privacy.OwnerLocationPreferences
+import com.yujian.ai.privacy.DeltaPlace
 import com.yujian.ai.ui.recognition.result.RecognitionResultInputValidation
 import com.yujian.ai.ui.recognition.result.searchRecognitionPlaces
 import com.yujian.ai.ui.theme.DeepInk
 import com.yujian.ai.ui.theme.MutedInk
 import com.yujian.ai.ui.theme.WaterTeal
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +84,7 @@ fun ResultLocationPickerSheet(
     automatic: Boolean,
     onAutomaticChange: (Boolean) -> Unit,
     ownerKey: String,
+    editingHistory: Boolean = false,
 ) {
     val context = LocalContext.current
     val store = remember(context) { OwnerLocationPreferences(context) }
@@ -89,13 +92,21 @@ fun ResultLocationPickerSheet(
         mutableStateOf(store.visibleRecents(currentPlaceName = value, ownerKey = ownerKey)
             .map { RecognitionPlace(it.name, it.secondaryAddress) })
     }
-    var query by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue()) }
+    val query = DeltaPlace.clean(input.text)
+    val valid = input.composition == null && DeltaPlace.valid(query)
+    var invalidChoice by remember { mutableStateOf(false) }
+    fun choose(place: RecognitionPlace) {
+        if (input.composition != null) return
+        invalidChoice = !DeltaPlace.valid(place.name)
+        if (!invalidChoice) onSelectPlace(place.copy(name = DeltaPlace.clean(place.name)))
+    }
     var settledQuery by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<RecognitionPlace>()) }
     var searching by remember { mutableStateOf(false) }
     var providerError by remember { mutableStateOf(false) }
-    LaunchedEffect(query) {
-        if (query.isBlank()) {
+    LaunchedEffect(query, valid) {
+        if (!valid) {
             settledQuery = ""
             results = emptyList()
             searching = false
@@ -106,6 +117,7 @@ fun ResultLocationPickerSheet(
             delay(300L)
             settledQuery = query
             val found = searchRecognitionPlaces(context, query)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             results = found.orEmpty()
             providerError = found == null
             searching = false
@@ -140,11 +152,14 @@ fun ResultLocationPickerSheet(
                 YuJianTextAction(text = "取消", onClick = onDismiss, role = YuJianTextActionRole.MUTED)
             }
             OutlinedTextField(
-                value = query,
+                value = input,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                    if (valid) choose(RecognitionPlace(query))
+                }),
                 onValueChange = {
-                    query = RecognitionResultInputValidation.takeUnicodeCodePoints(
-                        it.replace(Regex("\\R+"), " "), 40,
-                    )
+                    input = it
+                    invalidChoice = false
                     onClearCurrentLocationError()
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("recognition-location-search"),
@@ -152,7 +167,7 @@ fun ResultLocationPickerSheet(
                 placeholder = { Text("搜索地点（如：千岛湖、富春江）", color = MutedInk) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MutedInk) },
                 trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = ""; onClearCurrentLocationError() }) { Icon(Icons.Rounded.Close, contentDescription = "清除搜索", tint = MutedInk) } }
+                    { IconButton(onClick = { input = androidx.compose.ui.text.input.TextFieldValue(); invalidChoice = false; onClearCurrentLocationError() }) { Icon(Icons.Rounded.Close, contentDescription = "清除搜索", tint = MutedInk) } }
                 } else null,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -167,18 +182,23 @@ fun ResultLocationPickerSheet(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (query.isNotBlank()) {
+                if (invalidChoice || (query.isNotBlank() && !valid && input.composition == null)) {
+                    Text("地点最多 40 个字符，请缩短后再选择", color = Color(0xFF963E27))
+                }
+                if (valid) {
                     val entry = RecognitionPlace(query.trim())
                     PlaceRow(entry.copy(secondaryAddress = "使用手动输入的地点"), "recognition-location-manual") {
-                        onSelectPlace(entry)
+                        choose(entry)
                     }
                 }
                 if (query.isBlank()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("以后自动填写", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
-                        Switch(checked = automatic, onCheckedChange = onAutomaticChange, modifier = Modifier.testTag("recognition-location-auto"))
+                    if (!editingHistory) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("以后自动填写", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
+                            Switch(checked = automatic, onCheckedChange = onAutomaticChange, modifier = Modifier.testTag("recognition-location-auto"))
+                        }
+                        Text("以系统授权为准，当前位置可能与拍摄地不同。", color = MutedInk, fontSize = 13.sp)
                     }
-                    Text("使用设备当前位置，可能与照片拍摄地不同。可在数据与隐私中更改。", color = MutedInk, fontSize = 13.sp)
                     if (value.isNotBlank()) {
                         Text("当前地点 · " + value, color = DeepInk, fontSize = 15.sp)
                     }
@@ -193,11 +213,11 @@ fun ResultLocationPickerSheet(
                     } else {
                         recent.forEachIndexed { index, place ->
                             PlaceRow(place, testTag = "recognition-location-recent-$index") {
-                                onSelectPlace(place)
+                                choose(place)
                             }
                         }
                     }
-                } else if (searching || settledQuery != query) {
+                } else if (!valid) { /* composition or over limit */ } else if (searching || settledQuery != query) {
                     Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = WaterTeal, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
@@ -208,7 +228,7 @@ fun ResultLocationPickerSheet(
                 } else {
                     results.forEachIndexed { index, place ->
                         PlaceRow(place, testTag = "recognition-location-result-$index") {
-                            onSelectPlace(place)
+                            choose(place)
                         }
                     }
                 }
@@ -217,7 +237,7 @@ fun ResultLocationPickerSheet(
                 }
             }
 
-            Row(
+            if (!editingHistory) Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                     .background(Color(0xCFFFFFFF)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                     .clickable(enabled = !resolving, role = Role.Button, onClick = onUseCurrentLocation)

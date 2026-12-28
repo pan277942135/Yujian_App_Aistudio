@@ -82,11 +82,11 @@ object FishLeapR1 {
     )
 
     // Deterministic seeded PRNG matching reveal.html spark distribution (266 particles).
-    private val sparks: List<SparkSeed> by lazy {
+    internal val sparks: List<SparkSeed> by lazy {
         var state = 611L
         fun next(): Float {
-            state = (state * 1664525L + 1013904223L) and 0xFFFFFFFFL
-            return state.toFloat() / 4294967296f
+            state = state * 16807L % 2147483647L
+            return (state / 2147483647.0).toFloat()
         }
         List(266) { i ->
             SparkSeed(
@@ -138,7 +138,7 @@ object FishLeapR1 {
         val c1x = origin.x + side * 340f * scale
         val c2x = origin.x + side * 348f * scale
         val c1y = origin.y + (if (hot) 35f else 14f) * scale
-        val c2y = origin.y + (if (hot) -586f else -476f) * scale * 0.18f + (target.y - origin.y) * 0.72f
+        val c2y = origin.y + (if (hot) -596f else -486f) * scale
         val startY = origin.y + 9f * scale
         val x = b * b * b * origin.x + 3f * v * b * b * c1x + 3f * v * v * b * c2x + v * v * v * target.x
         val y = b * b * b * startY + 3f * v * b * b * c1y + 3f * v * v * b * c2y + v * v * v * target.y
@@ -154,9 +154,12 @@ object FishLeapR1 {
         inkCenter: Offset,
         inkWidthPx: Float,
         inkHeightPx: Float,
+        targets: List<Triple<Float,Float,Float>>,
     ) {
         if (!isActive(formalMs) || shutterRadiusPx <= 1f) return
         val s = (scope.size.width / REF_WIDTH).coerceIn(0.6f, 2.2f)
+        if (targets.isEmpty()) return
+        fun point(p: Triple<Float,Float,Float>) = inkCenter + Offset(p.first * inkWidthPx, p.second * inkHeightPx)
         val press = shutterChargeScale(formalMs)
 
         // 1. Expanding elliptical water rings under opticalCenter (Demo 4930..5801 -> Formal 4410..5281).
@@ -291,21 +294,22 @@ object FishLeapR1 {
         if (formalMs in SHATTER_START_MS..5355f) {
             for (j in sparks) {
                 val start = SHATTER_START_MS + 132f * j.m
-                val end = 5080f + 300f * j.z
+                val target = targets[(((j.id + .5) * .6180339 % 1) * targets.size).toInt()]
+                val end = target.third
                 val v = range(start, end, formalMs)
                 if (v <= 0f || v >= 1f) continue
                 val hot = j.id % 3 != 0
                 val show = bell(0f, 0.13f, 0.89f, 1f, v)
                 val sx = opticalCenter.x + cos(j.phase * TAU) * 46f * s
                 val sy = opticalCenter.y + sin(j.phase * TAU) * 47f * s
-                val ex = inkCenter.x + (j.w * 2f - 1f) * halfInkW
-                val ey = inkCenter.y + (j.f * 2f - 1f) * halfInkH * 0.6f
+                val ex = point(target).x
+                val ey = point(target).y
                 val h = sin(PI.toFloat() * v)
                 val vx = (1f - v) * (1f - v) * v * 5.94f
                 val sidePush = j.sg * (24f + j.b.pow(0.6f) * 237f) * s
                 val x = mix(sx, ex, smooth(0.17f, 0.99f, v)) + sidePush * vx + 16f * s * h * cos(2f * j.phase + v * TAU)
-                val y = mix(sy, ey, smooth(0.16f, 1f, v)) - (j.w.pow(0.83f) * 240f - 65f) * s * h * (0.85f + 0.38f * (1f - v))
-                val r = (0.9f + 2.5f * j.z * j.z + (if (j.id % 22 == 1) 3.4f else 0f)) * s * show
+                val y = mix(sy, ey, smooth(0.16f, 1f, v)) - (j.w.pow(0.83f) * 378f - 109f) * s * h * (0.85f + 0.38f * (1f - v))
+                val r = (0.76f + 2.8f * j.z * j.z + (if (j.id % 22 == 1) 4f else 0f)) * s * show
                 val shine = 0.7f + 0.3f * cos(21f * v + j.f * 15f)
                 val alpha = (show * shine).coerceIn(0f, 1f)
                 if (j.id % 24 == 1) {
@@ -322,8 +326,8 @@ object FishLeapR1 {
         }
 
         // 6. Dual articulated fish leap (Cyan left at 4460..5090ms, Gold right at 4490..5260ms).
-        val leftTarget = Offset(inkCenter.x - halfInkW * 0.85f, inkCenter.y)
-        val rightTarget = Offset(inkCenter.x + halfInkW * 0.85f, inkCenter.y)
+        val leftTarget = point(targets.first())
+        val rightTarget = point(targets.last())
         drawLeapingFish(scope, formalMs, opticalCenter, leftTarget, -1f, CYAN_FISH_START_MS, CYAN_FISH_END_MS, s)
         drawLeapingFish(scope, formalMs, opticalCenter, rightTarget, 1f, GOLD_FISH_START_MS, GOLD_FISH_END_MS, s)
 

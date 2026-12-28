@@ -7,9 +7,14 @@ import org.junit.Test
 class PhotoPullTest {
     @Test fun releaseUsesFinalDisplacementAndSignedVelocity() {
         assertFalse(OriginalPhotoViewerMath.dismissPull(36f, 1200f))
-        assertFalse(OriginalPhotoViewerMath.dismissPull(120f, 870f))
-        assertFalse(OriginalPhotoViewerMath.dismissPull(80f, -1200f))
-        assertTrue(OriginalPhotoViewerMath.dismissPull(37f, 871f))
-        assertTrue(OriginalPhotoViewerMath.dismissPull(121f, 0f))
+        assertFalse(OriginalPhotoViewerMath.dismissPull(110f, 1200f))
+        assertFalse(OriginalPhotoViewerMath.dismissPull(92f, 800f))
+        assertTrue(OriginalPhotoViewerMath.dismissPull(93f, 800f))
+        assertTrue(OriginalPhotoViewerMath.dismissPull(111f, 1200f))
+        assertTrue(pairedTap(255,33.9f,false))
+        assertFalse(pairedTap(256,33f,false))
+        assertFalse(pairedTap(255,34f,false))
+        assertTrue(pairedTap(260,37f,true))
+        assertFalse(pairedTap(260,38f,true))
     }
 }

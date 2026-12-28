@@ -17,7 +17,7 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import com.yujian.ai.ui.screens.shouldHoldSpeciesNameUntilHandoff
 import com.yujian.ai.ui.screens.RecognitionResultDisplayMode
 import com.yujian.ai.ui.screens.RecognitionSaveDestination
-import com.yujian.ai.ui.screens.lowPendingSaveDestination
+import com.yujian.ai.ui.screens.confirmedResult
 import kotlin.math.roundToInt
 
 class RecognitionResultContractsTest {
@@ -56,6 +56,7 @@ class RecognitionResultContractsTest {
             RecognitionResultVisualState.LOW to 166,
             RecognitionResultVisualState.NO_FISH to 245,
             RecognitionResultVisualState.IMAGE_QUALITY to 199,
+            RecognitionResultVisualState.TECHNICAL to 199,
         )
         expected.forEach { (state, height) ->
             val geometry = RecognitionResultGeometryResolver.resolve(360, 640, state)
@@ -181,9 +182,24 @@ class RecognitionResultContractsTest {
     }
 
     @Test
-    fun lowSaveWaitsForSpeciesBeforeResumingTheRequestedDestination() {
-        assertEquals(null, lowPendingSaveDestination("", RecognitionSaveDestination.HOME))
-        assertEquals(RecognitionSaveDestination.MEMORY, lowPendingSaveDestination("grass_carp", RecognitionSaveDestination.MEMORY))
+    fun competingSavesConsumeOnlyTheFirstIntent() {
+        for (dest in RecognitionSaveDestination.values()) {
+            val q = com.yujian.ai.ui.screens.SaveQueue()
+            q.offer(dest)
+            q.offer(RecognitionSaveDestination.HOME)
+            q.offer(RecognitionSaveDestination.MEMORY)
+            assertEquals(dest,q.consume())
+            assertEquals(null,q.consume())
+            q.offer(dest)
+            q.state.value = null
+            assertEquals(null,q.consume())
+        }
+    }
+
+    @Test
+    fun selectionUnlocksEditingWithoutResumingSave() {
+        assertFalse(confirmedResult(""))
+        assertTrue(confirmedResult("grass_carp"))
     }
 
     @Test

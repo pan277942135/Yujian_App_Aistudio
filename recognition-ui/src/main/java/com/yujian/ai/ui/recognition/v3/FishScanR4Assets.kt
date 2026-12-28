@@ -77,6 +77,7 @@ class InkRankAsset(
     val rightTargets: List<Triple<Float, Float, Float>>,
     /** Pre-bucketed rank masks for crisp API < 33 wet-ink deposition (no horizontal clipRect wipe). */
     val fallbackBuckets: List<Bitmap>,
+    val strokes: List<Triple<Float,Float,Float>> = emptyList(),
 ) {
     val aspect: Float get() = width.toFloat() / height.coerceAtLeast(1).toFloat()
 }
@@ -253,11 +254,11 @@ internal object InkRankBuilder {
             cursorX += bounds.width() + gap
         }
 
-        val rankBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        rankBitmap.setPixels(rankPixels, 0, w, 0, 0, w, h)
-
         val inkPixels = IntArray(w * h)
         inkBitmap.getPixels(inkPixels, 0, w, 0, 0, w, h)
+        val strokes = RevealOptics.lettering(inkPixels, w, h, clean.codePointCount(0,clean.length), rankPixels)
+        val rankBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        rankBitmap.setPixels(rankPixels, 0, w, 0, 0, w, h)
         val fallbackBuckets = ArrayList<Bitmap>(FALLBACK_BUCKETS)
         val step = 256 / FALLBACK_BUCKETS
         for (b in 0 until FALLBACK_BUCKETS) {
@@ -285,6 +286,7 @@ internal object InkRankBuilder {
             leftTargets = leftTargets.ifEmpty { listOf(Triple(-0.2f, 0f, 0.3f)) },
             rightTargets = rightTargets.ifEmpty { listOf(Triple(0.2f, 0f, 0.7f)) },
             fallbackBuckets = fallbackBuckets,
+            strokes = strokes,
         )
     }
 }

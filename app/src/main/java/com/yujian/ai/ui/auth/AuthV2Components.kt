@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.AutofillNode
 import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -223,6 +224,7 @@ internal fun AuthV2Scaffold(
                                 .align(Alignment.TopEnd)
                                 .offset(x = (-14).dp, y = (-35).dp)
                                 .size(width = 85.dp, height = 89.dp)
+                                .then(LocalAuthPhoto.current)
                                 .rotate(6f)
                                 .shadow(
                                     elevation = 10.dp,
@@ -257,7 +259,7 @@ internal fun AuthV2Scaffold(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = (-18).dp, y = (-38).dp)
-                                .testTag("auth_shoulder_nh07"),
+                                .then(LocalAuthPortrait.current).testTag("auth_shoulder_nh07"),
                         )
                     }
                 }
@@ -308,6 +310,7 @@ internal fun AuthV2Field(
     autofillType: AutofillType? = null,
     passwordVisible: Boolean? = null,
     onTogglePasswordVisibility: (() -> Unit)? = null,
+    onBlur: () -> Unit = {},
 ) {
     val autofill = LocalAutofill.current
     val autofillTree = LocalAutofillTree.current
@@ -394,12 +397,14 @@ internal fun AuthV2Field(
                         .fillMaxWidth()
                         .heightIn(min = 44.dp)
                         .padding(vertical = 10.dp)
+                        .then(if (passwordVisible == null) Modifier else Modifier.semantics { password() })
                         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                         .onGloballyPositioned { layout ->
                             autofillNode?.boundingBox = layout.boundsInWindow()
                         }
                         .onFocusChanged {
-                            focused = it.isFocused
+                            if (focused && !it.isFocused) onBlur()
+                        focused = it.isFocused
                             if (it.isFocused) {
                                 autofillNode?.let { node -> autofill?.requestAutofillForNode(node) }
                             } else {
@@ -585,3 +590,23 @@ internal fun rememberGuestPreview(owner: String, ref: String?): Pair<String, and
             }
         }.value
     }
+
+/** Memory only. Cleared on exit, success and owner changes. */
+class EntryDraft {
+    val account = mutableStateOf("")
+    val password = mutableStateOf("")
+    var created by mutableStateOf<String?>(null)
+        private set
+    fun registered(name: String) {
+        account.value = name
+        password.value = ""
+        created = name
+    }
+    fun clear() { account.value = ""; password.value = ""; created = null }
+    fun canRegister(name: String, valid: Boolean, agreed: Boolean, published: Boolean) =
+        valid && agreed && published && !name.trim().equals(created, ignoreCase = true)
+}
+
+internal val LocalAuthPortrait = androidx.compose.runtime.compositionLocalOf<Modifier> { Modifier }
+internal val LocalAuthPhoto = androidx.compose.runtime.compositionLocalOf<Modifier> { Modifier }
+internal val LocalAuthRecord = androidx.compose.runtime.compositionLocalOf<String?> { null }

@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,7 +179,7 @@ fun FishRecordDetailScreen(
     onRequestBack: (() -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
-    onRemoveMedia: ((RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
+    onRemoveMedia: (suspend (RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
     onQuickEdit: (RemoteCatch, CatchEditTarget) -> Unit = { record, _ -> onEditRecord(record) },
     inlineEditor: (@Composable (Int) -> Unit)? = null,
 ) {
@@ -326,6 +327,15 @@ fun FishRecordDetailScreen(
                 val readState = rememberLazyListState()
                 val editState = rememberLazyListState()
                 val listState = if (inlineEditor == null) readState else editState
+    var seekMemory by androidx.compose.runtime.saveable.rememberSaveable(ownerScope, record.id) {
+        mutableStateOf(initialSection == "memory")
+    }
+    // Keep the repository list untouched until each independent undo interval expires.
+    val hidden = remember(ownerScope, record.id) { androidx.compose.runtime.mutableStateMapOf<String, CatchMemoryMedia>() }
+    val unlinking = remember(ownerScope,record.id) { androidx.compose.runtime.mutableStateMapOf<String,Boolean>() }
+    val latestRecord by androidx.compose.runtime.rememberUpdatedState(record)
+    val latestRemove by androidx.compose.runtime.rememberUpdatedState(onRemoveMedia)
+    val memoryKey = "memory:" + record.id
                 var dismissRequests by remember(record.id, inlineEditor != null) { mutableStateOf(0) }
                 val revealPreferences = remember(context) {
                     context.getSharedPreferences(FishRecordDetailPreferences, Context.MODE_PRIVATE)
@@ -622,7 +632,17 @@ fun FishRecordDetailScreen(
                         animate(pull, 0f, animationSpec = tween(225)) { value, _ -> pull = value }
                     }
                 }
-                val pullReturn = remember(record.id, density, listState) {
+                val flightPending = directPhoto != null && com.yujian.ai.ui.home.aquaglass.LocalSaveFlight.current === directPhoto
+    LaunchedEffect(seekMemory, listState, activeTransition, flightPending, inlineEditor == null) {
+        if (!seekMemory || inlineEditor != null || activeTransition || flightPending) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= 3 }
+        listState.scrollToItem(2)
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { item ->
+            item.key == memoryKey && item.offset + item.size > 0 && item.offset < listState.layoutInfo.viewportEndOffset
+        } }.first { it }
+        seekMemory = false
+    }
+    val pullReturn = remember(record.id, density, listState) {
                     object : NestedScrollConnection {
                         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                             if (source != NestedScrollSource.UserInput || !allowPull ||
@@ -647,11 +667,23 @@ fun FishRecordDetailScreen(
                 }
                 LaunchedEffect(listState, record.id) {
                     listState.interactionSource.interactions.collect { event ->
-                        if (event is DragInteraction.Cancel && pull > 0f) cancelPull()
+                        if (event is DragInteraction.Start) seekMemory = false
+            if (event is DragInteraction.Cancel && pull > 0f) cancelPull()
                     }
                 }
-                LaunchedEffect(pageResumed) {
+                for ((id, media) in hidden.toMap()) androidx.compose.runtime.key(ownerScope, record.id, id) {
+        LaunchedEffect(media) {
+            kotlinx.coroutines.delay(5600L)
+            if (mayUnlink(pageResumed, hidden[id], media, latestRecord.memoryMedia)) {
+                unlinking[id] = true
+                try { latestRemove?.invoke(latestRecord, media) } finally { unlinking.remove(id) }
+            }
+            hidden.remove(id)
+        }
+    }
+    LaunchedEffect(pageResumed) {
                     if (!pageResumed) {
+            hidden.clear()
                         springBack?.cancel()
                         pull = 0f
                     }
@@ -716,17 +748,17 @@ fun FishRecordDetailScreen(
                     val contentPlaceables = subcompose("detail_content") {
                         Box(Modifier.fillMaxSize()) {
                             val toggleFace: () -> Unit = {
-                                if (!flipMoving && !returningFromBside && !activeTransition && !showOriginalViewer)
+                                if (inlineEditor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     showingBside = !showingBside
                             }
                             val openViewer: (() -> Unit)? =
-                                if (flipMoving || returningFromBside || activeTransition) null
-                                else ({ showOriginalViewer = true })
+                                if (inlineEditor != null || returningFromBside || activeTransition) null
+                                else ({ if (!flipMoving) showOriginalViewer = true })
                             @Composable fun heroMedia() {
                                     FishRecordHeroCard(
                                         record = record,
                                         separateMetadata = inlineEditor != null,
-                                        onQuickEdit = { onQuickEdit(record, it) },
+                                        onQuickEdit = { if (!flipMoving) onQuickEdit(record, it) },
                                         imageUrl = resolvedSourceUrl,
                                         bsideUrl = bsideUrl,
                                         showBside = showingBside && !bsideUnavailable,
@@ -750,7 +782,7 @@ fun FishRecordDetailScreen(
                                         cleanRealmCrop = filmVerification?.record?.sceneCrop,
                                         cutoutBitmap = master?.raw?.asImageBitmap() ?: cutoutBitmap,
                                         fallbackFadeAlpha = fallbackFadeAlpha,
-                                        onEdit = { onEditRecord(record) },
+                                        onEdit = { if (!flipMoving) onEditRecord(record) },
                                         owner = ownerScope,
                                         original = original,
                                         restoring = returningFromBside,
@@ -850,25 +882,33 @@ fun FishRecordDetailScreen(
                                             AboutCatchSection(
                                                 capturedAt = FishRecordDetailPresentation.capturedAt(record),
                                                 story = FishRecordDetailPresentation.story(record),
-                                                onEdit = { onEditRecord(record) },
+                                                onEdit = { if (!flipMoving) onEditRecord(record) },
                                             )
                                         }
                                     }
-                                    item {
+                                    item(key = memoryKey) {
                                         Box(
                                             modifier = Modifier.padding(horizontal = geometry.horizontalMarginDp.dp).graphicsLayer {
                                                 alpha = galleryAlpha
                                                 translationY = (1f - galleryAlpha) * galleryRisePx
                                             },
                                         ) {
-                                            FishMediaPicker(
-                                                media = record.memoryMedia,
-                                                onRemove = onRemoveMedia?.let { remove -> { media -> remove(record, media) } },
+                                            androidx.compose.foundation.layout.Column {
+                            hidden.keys.toList().forEachIndexed { index, id ->
+                                androidx.compose.material3.TextButton(enabled = id !in unlinking, onClick = { if (id !in unlinking) hidden.remove(id) },
+                                    modifier = Modifier.testTag("memory_undo_remove_button")) {
+                                    Text("已移除影像 " + (index + 1) + " · 撤回")
+                                }
+                            }
+                            FishMediaPicker(
+                            media = record.memoryMedia.filterNot { it.id in hidden },
+                            onRemove = onRemoveMedia?.let { { media -> if (media.id !in hidden) hidden[media.id] = media } },
                                                 onAddPhotosOrVideos = { onAddMedia(record) },
                                                 onContinuePhoto = { onContinuePhoto(record) },
                                                 onRecordVideo = { onRecordVideo(record) },
                                                 fontScale = adaptiveProfile.fontScale,
                                             )
+                        }
                                         }
                                     }
                                 }
@@ -1111,6 +1151,8 @@ private fun FishRecordDetailTopBar(
                             modifier = Modifier.testTag("detail_guide_button"), onClick = { menu = false; onOpenFishGuide() })
                         androidx.compose.material3.DropdownMenuItem(text = { Text("分享") },
                             modifier = Modifier.testTag("detail_share_button"), onClick = { menu = false; onShare() })
+                    androidx.compose.material3.DropdownMenuItem(enabled = false,
+                        text = { Text("删除鱼获 · 暂不可用") }, onClick = {})
                     }
                 }
             }
@@ -1297,3 +1339,8 @@ private fun DetailFirstScreenBudgetMeasurer(
 
 internal fun shouldReturnFromDetail(distanceDp: Float, velocityDpPerSecond: Float): Boolean =
     distanceDp > 120f || distanceDp > 36f && velocityDpPerSecond > 870f
+
+
+internal fun mayUnlink(resumed: Boolean, pending: CatchMemoryMedia?, media: CatchMemoryMedia,
+                       current: List<CatchMemoryMedia>) =
+    resumed && pending == media && current.any { it == media }

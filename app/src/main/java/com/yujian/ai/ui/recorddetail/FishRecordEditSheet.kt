@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.yujian.ai.ui.recorddetail
 
 import android.app.DatePickerDialog
@@ -93,7 +95,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 
 private const val ManualSpeciesId = "manual_unknown"
 private const val ManualSpeciesName = "手动记录"
-private const val StoryMaxLength = 2000
+internal object DeltaEdit {
+    private val number = Regex("""[0-9]{0,4}(\.[0-9]{0,2})?""")
+    fun digit(old: String, key: String): String {
+        if (key == "⌫") return old.dropLast(1)
+        val next = if (old.isEmpty() && key == ".") "0." else old + key
+        return if (number.matches(next)) next else old
+    }
+    fun story(old: String, next: String): String {
+        val count = next.codePointCount(0, next.length)
+        if (count <= 300 || count < old.codePointCount(0, old.length)) return next
+        return old
+    }
+    fun dictate(old: String, words: String) =
+        if (words.isBlank() || old.trimEnd().endsWith(words)) old else story(old, old + words)
+}
 
 // Frozen editing sheet palette (FishRecordDetail Editing V1 / RN parity).
 private val EditSheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -132,16 +148,31 @@ fun FishRecordEditSheet(
     var story by remember(record.id) { mutableStateOf(record.story.orEmpty()) }
     var speciesSelectorVisible by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
-    var locationDraft by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
-    var locationLimitWarning by remember { mutableStateOf(false) }
+    var pad by remember(record.id) { mutableStateOf<CatchEditTarget?>(null) }
     var discardConfirm by remember { mutableStateOf(false) }
     var voiceHint by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val locationFocusRequester = remember { FocusRequester() }
-    val requestedFocus = remember(record.id) { FocusRequester() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val places = remember(context) { com.yujian.ai.privacy.OwnerLocationPreferences(context) }
+    val placeOwner = remember(record.id) { places.currentOwnerKey() }
+    var listening by remember(record.id) { mutableStateOf(false) }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (listening && places.currentOwnerKey() == placeOwner && result.resultCode == android.app.Activity.RESULT_OK) {
+            val words = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (words != null) story = DeltaEdit.dictate(story, words.trim())
+        }
+        listening = false
+    }
+    fun selectPad(target: CatchEditTarget) {
+        focus.clearFocus()
+        keyboard?.hide()
+        pad = target
+    }
     val speciesOptions = remember(record.id, record.speciesId, record.speciesName, speciesCatalog) {
         buildList {
             if (record.speciesId.isNotBlank() && record.speciesName.isNotBlank()) {
@@ -169,18 +200,13 @@ fun FishRecordEditSheet(
     val saveEnabled = !saving && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
     val timePresentation = FishRecordEditTime.presentation(capturedAt)
     val requestDismiss = {
-        if (dirty) discardConfirm = true else onDismiss()
+        if (pad != null) pad = null else if (dirty) discardConfirm = true else onDismiss()
     }
 
-    LaunchedEffect(locationDialog) {
-        if (locationDialog) {
-            androidx.compose.runtime.withFrameNanos { }
-            locationFocusRequester.requestFocus()
-            keyboard?.show()
-        }
-    }
+
 
     val openTimePicker: () -> Unit = {
+        pad = null
         keyboard?.hide()
         val initialTime = FishRecordEditTime.calendar(capturedAt)
         DatePickerDialog(
@@ -218,7 +244,7 @@ fun FishRecordEditSheet(
     LaunchedEffect(record.id, initialTarget) {
         androidx.compose.runtime.withFrameNanos { }
         when (initialTarget) {
-            CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> requestedFocus.requestFocus()
+            CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> selectPad(initialTarget)
             CatchEditTarget.TIME -> openTimePicker()
             CatchEditTarget.LOCATION -> locationDialog = true
             CatchEditTarget.ALL -> Unit
@@ -234,7 +260,7 @@ fun FishRecordEditSheet(
                         icon = Icons.Rounded.SetMeal,
                         label = "鱼种",
                         value = speciesName.ifBlank { "选择鱼种" },
-                        onClick = { keyboard?.hide(); speciesSelectorVisible = true },
+                        onClick = { pad = null; keyboard?.hide(); speciesSelectorVisible = true },
                     )
                 }
 
@@ -245,9 +271,9 @@ fun FishRecordEditSheet(
                         unit = "cm",
                         icon = Icons.Rounded.Straighten,
                         invalid = lengthInvalid,
-                        initialFocus = requestedFocus.takeIf { initialTarget == CatchEditTarget.LENGTH },
+                        onTap = { selectPad(CatchEditTarget.LENGTH) },
                         modifier = Modifier.weight(1f),
-                        onValueChange = { length = it.filter { char -> char.isDigit() || char == '.' }.take(8) },
+                        onValueChange = {},
                     )
                     MeasurementEditor(
                         label = "重量",
@@ -255,12 +281,41 @@ fun FishRecordEditSheet(
                         unit = "kg",
                         icon = Icons.Rounded.Scale,
                         invalid = weightInvalid,
-                        initialFocus = requestedFocus.takeIf { initialTarget == CatchEditTarget.WEIGHT },
+                        onTap = { selectPad(CatchEditTarget.WEIGHT) },
                         modifier = Modifier.weight(1f),
-                        onValueChange = { weight = it.filter { char -> char.isDigit() || char == '.' }.take(8) },
+                        onValueChange = {},
                     )
                 }
-                if (lengthInvalid || weightInvalid) {
+                androidx.compose.animation.AnimatedVisibility(
+                visible = pad != null,
+                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(291)),
+                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(291)),
+            ) {
+                val bring = remember { BringIntoViewRequester() }
+                LaunchedEffect(pad) {
+                    kotlinx.coroutines.delay(291)
+                    bring.bringIntoView()
+                }
+                Column(Modifier.bringIntoViewRequester(bring)) {
+                    TextButton(onClick = { pad = null }) {
+                        Text(if (pad == CatchEditTarget.LENGTH) "长度 · 完成" else "重量 · 完成")
+                    }
+                    listOf("123", "456", "789", ".0⌫").forEach { row ->
+                        Row {
+                            row.forEach { digit ->
+                                TextButton(modifier = Modifier.weight(1f), onClick = {
+                                    when (pad) {
+                                        CatchEditTarget.LENGTH -> length = DeltaEdit.digit(length, digit.toString())
+                                        CatchEditTarget.WEIGHT -> weight = DeltaEdit.digit(weight, digit.toString())
+                                        else -> Unit
+                                    }
+                                }) { Text(digit.toString()) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (lengthInvalid || weightInvalid) {
                     Text(
                         "长度和重量需为正数，或留空",
                         // Negative padding is illegal in Compose; offset achieves the same visual lift.
@@ -283,8 +338,7 @@ fun FishRecordEditSheet(
                     label = "地点",
                     value = location.ifBlank { "添加地点" },
                     onClick = {
-                        locationDraft = LocationInputValidator.takeUnicodeCodePoints(location)
-                        locationLimitWarning = false
+                pad = null
                         locationDialog = true
                     },
                 )
@@ -292,8 +346,17 @@ fun FishRecordEditSheet(
                 StoryEditor(
                     value = story,
                     voiceHint = voiceHint,
-                    onShowVoiceHint = { voiceHint = true },
-                    onValueChange = { story = it.take(StoryMaxLength) },
+                    onShowVoiceHint = {
+                    pad = null
+                    if (!listening) {
+                        listening = true
+                        voiceHint = false
+                        runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
+                            .onFailure { listening = false; voiceHint = true }
+                    }
+                },
+                    onValueChange = { pad = null; story = DeltaEdit.story(story, it) },
                 )
             }
 
@@ -336,7 +399,7 @@ fun FishRecordEditSheet(
                                 capturedAt = capturedAt,
                                 lengthCm = length.toFloatOrNull(),
                                 weightKg = weight.toFloatOrNull(),
-                                location = location.trim(),
+                                location = location,
                                 story = story,
                             )
                             val saved = runCatching { onSave(draft) }.getOrDefault(false)
@@ -372,89 +435,13 @@ fun FishRecordEditSheet(
     }
 
     if (locationDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                locationLimitWarning = false
-                locationDialog = false
-            },
-            title = { Text("编辑地点") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("地点名称", style = YuJianTypography.caption, color = YuJianColors.MistBlueGray)
-                        Text(
-                            "${LocationInputValidator.codePointCount(locationDraft)}/${LocationInputValidator.MAX_CODE_POINTS}",
-                            style = YuJianTypography.caption,
-                            color = if (locationLimitWarning) FieldErrorColor else YuJianColors.MistBlueGray,
-                        )
-                    }
-                    BasicTextField(
-                        value = locationDraft,
-                        onValueChange = { next ->
-                            val validated = LocationInputValidator.validateAndLimit(next)
-                            locationDraft = validated.normalizedText
-                            locationLimitWarning = validated.exceededLimit
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.76f))
-                            .border(1.dp, if (locationLimitWarning) FieldInputInvalidBorder else FieldCardBorder, RoundedCornerShape(10.dp))
-                            .focusRequester(locationFocusRequester)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .testTag("fish_record_location_input"),
-                        textStyle = YuJianTypography.body.copy(color = YuJianColors.DeepInk),
-                        cursorBrush = SolidColor(YuJianColors.DeepLakeBlue),
-                        keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
-                        singleLine = true,
-                    )
-                    if (locationLimitWarning) {
-                        Text(
-                            text = "最多可输入 40 个字",
-                            style = YuJianTypography.caption,
-                            color = FieldErrorColor,
-                            modifier = Modifier.testTag("fish_record_location_limit_warning"),
-                        )
-                    }
-                    if (locationDraft.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                locationDraft = ""
-                                locationLimitWarning = false
-                            },
-                            modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
-                                .testTag("fish_record_location_clear_button"),
-                        ) {
-                            Text("清空地点")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        location = LocationInputValidator.cleanForSave(locationDraft).orEmpty()
-                        locationLimitWarning = false
-                        locationDialog = false
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text("完成")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        locationLimitWarning = false
-                        locationDialog = false
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("取消") }
-            },
+        com.yujian.ai.ui.screens.ResultLocationPickerSheet(
+            value = location, resolving = false, currentLocationError = null,
+            ownerKey = placeOwner, editingHistory = true,
+            onDismiss = { locationDialog = false }, onUseCurrentLocation = {},
+            onSelectPlace = { if (places.currentOwnerKey() == placeOwner) location = it.name; locationDialog = false },
+            onClearLocation = { location = ""; locationDialog = false },
+            onClearCurrentLocationError = {}, automatic = false, onAutomaticChange = {},
         )
     }
 
@@ -531,14 +518,14 @@ private fun MeasurementEditor(
     unit: String,
     icon: ImageVector,
     invalid: Boolean,
-    initialFocus: FocusRequester?,
+    onTap: () -> Unit,
     modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Column(
-        modifier = modifier
+        modifier = modifier.clickable(onClick = onTap)
             .clip(RoundedCornerShape(12.dp))
             .background(FieldCardBackground)
             .border(1.dp, FieldCardBorder, RoundedCornerShape(12.dp))
@@ -569,8 +556,9 @@ private fun MeasurementEditor(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                readOnly = true,
+                enabled = false,
                 modifier = Modifier.weight(1f)
-                    .then(if (initialFocus != null) Modifier.focusRequester(initialFocus) else Modifier)
                     .bringIntoViewRequester(bringIntoViewRequester)
                     .onFocusChanged { focus ->
                         if (focus.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }
@@ -686,7 +674,7 @@ private fun StoryEditor(
         )
         if (voiceHint) {
             Text(
-                "语音转文字马上就来，先写下文字吧",
+                "语音输入不可用，请手动填写",
                 style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
                 color = YuJianColors.MistBlueGray,
             )

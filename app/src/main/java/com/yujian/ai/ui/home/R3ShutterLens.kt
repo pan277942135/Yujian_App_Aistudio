@@ -54,7 +54,7 @@ internal fun r3WaterOwner(allowCameraPress: Boolean = false): Owner {
     val nav = CaptureNavigationTransition
     val cameraWaveOrigin = ShutterWaterWaveController.origin.value
     val cameraWaveState = ShutterWaterWaveController.state.value
-    val cameraPressActive = allowCameraPress && !nav.active.value &&
+    val cameraPressActive = allowCameraPress && !nav.active.value && !ShutterWaterWaveController.waitingMode.value &&
         cameraWaveOrigin == ShutterWaterWaveOrigin.CAMERA_SHUTTER &&
         cameraWaveState != ShutterWaterWaveState.IDLE
     val validAnchor = if (cameraPressActive) {

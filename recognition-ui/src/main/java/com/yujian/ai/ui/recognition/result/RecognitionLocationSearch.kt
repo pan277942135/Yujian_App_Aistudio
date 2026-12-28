@@ -128,13 +128,14 @@ suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, a
     try {
         val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
-        val cached = providers.mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-            .maxByOrNull { it.time }
-        var selectedLocation = cached?.takeIf { System.currentTimeMillis() - it.time <= 120_000L }
+        val started = android.os.SystemClock.elapsedRealtimeNanos()
+        var selectedLocation: Location? = null
         if (selectedLocation == null) {
             for (provider in providers) {
                 selectedLocation = requestCurrentLocation(manager, provider, context)
-                if (selectedLocation != null) break
+                if (selectedLocation?.let { com.yujian.ai.privacy.DeltaPlace.fresh(started, it.elapsedRealtimeNanos,
+                    android.os.SystemClock.elapsedRealtimeNanos()) } == true) break
+                selectedLocation = null
             }
         }
         val fix = selectedLocation ?: return@withContext null

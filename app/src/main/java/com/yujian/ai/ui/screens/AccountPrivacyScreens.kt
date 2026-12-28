@@ -1547,6 +1547,7 @@ fun DataPrivacyScreen(
     onPrivacyPolicy: () -> Unit,
     onComingSoon: (ComingSoonKind) -> Unit,
     onManualWithdrawal: () -> Unit = {},
+    onConsentPending: (Boolean) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1555,6 +1556,9 @@ fun DataPrivacyScreen(
     val isLoggedIn = !accessToken.isNullOrBlank()
     val ownerLocationPrefs = remember(context) { OwnerLocationPreferences(context) }
     val ownerKey = ownerLocationPrefs.currentOwnerKey()
+    val manager = remember(context) { com.yujian.ai.session.UserSessionManager(context) }
+    val generation = remember(accessToken) { manager.currentGeneration() }
+    fun sameSession() = manager.isGenerationCurrent(generation) && manager.current()?.accessToken == accessToken
     var autoFillMode by remember(ownerKey) {
         mutableStateOf(ownerLocationPrefs.getAutoFillMode(ownerKey))
     }
@@ -1577,7 +1581,7 @@ fun DataPrivacyScreen(
             ownerPrefs = ownerLocationPrefs,
         )
         locationSnap = updatedSnap
-        if (updatedSnap.hasAnyGrant) {
+        if (updatedSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) {
             ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
             autoFillMode = LocationAutoFillMode.ENABLED
         } else {
@@ -1619,7 +1623,7 @@ fun DataPrivacyScreen(
                 if (it is CancellationException) throw it
                 val status = (it as? ApiException)?.statusCode
                 readStatusCode = status
-                if (status == 401) onAuthenticationExpired()
+                if (status == 401 && sameSession()) onAuthenticationExpired()
                 error = when (status) {
                     401 -> "登录状态已失效，请重新登录"
                     404, 501 -> "当前服务暂未开放隐私授权设置"
@@ -1769,7 +1773,8 @@ fun DataPrivacyScreen(
             item(key = "card_location") {
                 SettingsCard {
                     val autoFillSubtitle = when (autoFillMode) {
-                        LocationAutoFillMode.ENABLED -> "已开启 · 新识别时自动尝试获取，不覆盖手动输入"
+                        LocationAutoFillMode.ENABLED -> if (locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION)
+                        "已开启 · 不覆盖手动输入" else "授权期限未核实，请在本条鱼获手动定位"
                         LocationAutoFillMode.DISABLED -> "已关闭 · 仅在你手动点选当前位置时获取"
                         LocationAutoFillMode.UNASKED -> "尚未开启 · 仅在你同意并授权后自动填写"
                     }
@@ -1778,7 +1783,7 @@ fun DataPrivacyScreen(
                         subtitle = autoFillSubtitle,
                         trailing = {
                             Switch(
-                                checked = autoFillMode == LocationAutoFillMode.ENABLED,
+                                checked = autoFillMode == LocationAutoFillMode.ENABLED && locationSnap.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION,
                                 onCheckedChange = { checked ->
                                     if (!checked) {
                                         ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
@@ -1790,10 +1795,10 @@ fun DataPrivacyScreen(
                                             ownerPrefs = ownerLocationPrefs,
                                         )
                                         locationSnap = latest
-                                        if (latest.hasAnyGrant) {
+                                        if (latest.status == com.yujian.ai.privacy.LocationPermissionStatus.GRANTED_PERSISTENT_OR_SESSION) {
                                             ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.ENABLED, ownerKey)
                                             autoFillMode = LocationAutoFillMode.ENABLED
-                                        } else if (latest.permanentlyDenied) {
+                                        } else if (latest.hasAnyGrant || latest.permanentlyDenied) {
                                             locationInfo = true
                                         } else {
                                             ownerLocationPrefs.markPermissionAsked(ownerKey)
@@ -1937,21 +1942,35 @@ fun DataPrivacyScreen(
                             saveError = null
                             scope.launch {
                                 try {
-                                    val confirmed = authRepository.setAiModelImprovementConsent(accessToken, enabling, "settings")
-                                    check(confirmed.enabled == enabling)
-                                    settings = confirmed
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    if (!sameSession()) return@launch
+                                if (!enabling) onConsentPending(true)
+                                val failure = runCatching {
+                                    authRepository.setAiModelImprovementConsent(accessToken, enabling, "settings")
+                                }.exceptionOrNull()
+                                if (failure is CancellationException || (failure as? ApiException)?.statusCode == 401) throw requireNotNull(failure)
+                                if (!sameSession()) return@launch
+                                settings = null
+                                val actual = authRepository.getPrivacySettings(accessToken)
+                                if (!sameSession()) return@launch
+                                settings = actual
+                                if (actual.enabled != enabling) {
+                                    error = "回读与请求不一致，请确认后重试"
+                                    consentSheet = null
+                                    return@launch
+                                }
+                                onConsentPending(false)
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     if (!enabling) onManualWithdrawal()
                                     consentSheet = null
                                     saveError = null
                                 } catch (failure: Throwable) {
                                     if (failure is CancellationException) throw failure
                                     val status = (failure as? ApiException)?.statusCode
-                                    if (status == 401) onAuthenticationExpired()
+                                    if (status == 401 && sameSession()) onAuthenticationExpired()
                                     saveError = when (status) {
                                         401 -> "登录状态已失效，请重新登录"
                                         404, 501 -> "当前服务暂不支持修改此设置"
-                                        else -> failure.userMessage("隐私设置保存失败，请重试")
+                                        else -> { consentSheet = null; error = "状态尚未核实，请重新读取隐私设置"; error }
                                     }
                                 } finally {
                                     saving = false

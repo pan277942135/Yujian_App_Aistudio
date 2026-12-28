@@ -36,6 +36,8 @@ class RealmMaster private constructor(
     internal val approved get() = options==null || finish?.complete==true
     internal val motion get() = swim?.takeUnless { motionRejected }
     internal val endpoint get() = finish?.image
+    // Read-only evidence for the optical overlay. Never derive a new orientation.
+    internal val visibleHeading get() = finish?.takeIf { it.complete }?.direction?.axis
     @Volatile private var finish: UnderwaterFinish? = null
     private var trim: RealmTrim? = null
     private var pendingTrim: RealmTrim? = null

@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.recognition.v3
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.Image
@@ -59,8 +60,8 @@ import androidx.compose.ui.window.DialogProperties
 /** Pure zoom/pan bounds clamp shared by the viewer and unit tests. */
 object OriginalPhotoViewerMath {
     const val MIN_SCALE = 1f
-    const val MAX_SCALE = 4f
-    const val DOUBLE_TAP_SCALE = 2.2f
+    const val MAX_SCALE = 5f
+    const val DOUBLE_TAP_SCALE = 2.5f
 
     fun clampScale(scale: Float): Float =
         if (scale.isFinite()) scale.coerceIn(MIN_SCALE, MAX_SCALE) else MIN_SCALE
@@ -81,8 +82,8 @@ object OriginalPhotoViewerMath {
         return clampOffset(pivot + (offset - pivot) * (next / clampScale(current)), next, viewport)
     }
 
-    fun dismissPull(distanceDp: Float, velocityDpPerSecond: Float): Boolean =
-        distanceDp > 120f || (distanceDp > 36f && velocityDpPerSecond > 870f)
+    fun dismissPull(distanceDp: Float, heightDp: Float): Boolean =
+        heightDp > 0 && distanceDp > minOf(110f, heightDp * .115f)
 
     fun nextDoubleTapScale(currentScale: Float): Float =
         if (currentScale > MIN_SCALE + 0.15f) MIN_SCALE else DOUBLE_TAP_SCALE
@@ -127,11 +128,8 @@ fun FullScreenOriginalPhotoViewer(
                 .fillMaxSize()
                 .background(Color(0xFF041E26))
                 .onSizeChanged { viewportSize = it }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { if (PageMatte.enabled) controls = !controls },
-                        onDoubleTap = { point ->
-                            val next = OriginalPhotoViewerMath.nextDoubleTapScale(scale)
+                .photoTaps(true, { controls = !controls }) { point ->
+                    val next = OriginalPhotoViewerMath.nextDoubleTapScale(scale)
                             val previous = scale
                             scale = next
                             offset = if (next <= OriginalPhotoViewerMath.MIN_SCALE + 0.001f) {
@@ -139,8 +137,7 @@ fun FullScreenOriginalPhotoViewer(
                             } else {
                                 OriginalPhotoViewerMath.anchoredOffset(offset, point, viewportSize, previous, next)
                             }
-                        },
-                    )
+
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -181,7 +178,7 @@ fun FullScreenOriginalPhotoViewer(
                             }
                         } while (event.changes.any { it.pressed })
                         if (!transformed && dragging && OriginalPhotoViewerMath.dismissPull(
-                                pull / density, velocity.calculateVelocity().y / density,
+                                pull / density, size.height / density,
                             )
                         ) {
                             currentDismiss()
@@ -238,7 +235,7 @@ fun FullScreenOriginalPhotoViewer(
             }
 
             if (controls) Text(
-                text = "双指缩放 · 双击放大 · 下拉关闭",
+                text = if (scale > 1f) "还原 · 双指缩放" else "放大 2× · 双击放大 · 下拉关闭",
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 14.sp,
                 modifier = Modifier
@@ -246,6 +243,7 @@ fun FullScreenOriginalPhotoViewer(
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp)
                     .background(Color(0x6606212A), RoundedCornerShape(999.dp))
+                        .clickable { scale = if (scale > 1f) 1f else 2f; offset = Offset.Zero }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }

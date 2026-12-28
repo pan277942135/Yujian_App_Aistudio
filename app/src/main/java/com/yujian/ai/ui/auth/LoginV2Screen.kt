@@ -57,12 +57,11 @@ fun LoginV2Screen(
     onForgotPassword: () -> Unit,
     onBack: () -> Unit,
     onFieldEdited: () -> Unit = {},
+    draft: EntryDraft = remember { EntryDraft() },
     entryContext: AuthEntryContext = AuthEntryContext(initialMode = AuthMode.LOGIN),
 ) {
-    var username by rememberSaveable(entryContext.autoLoginFailedUsername) {
-        mutableStateOf(entryContext.autoLoginFailedUsername.orEmpty())
-    }
-    var password by remember { mutableStateOf("") }
+    var username by draft.account
+    var password by draft.password
     var passwordVisible by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         onPauseOrDispose { passwordVisible = false }
@@ -83,6 +82,10 @@ fun LoginV2Screen(
             onLogin(username.trim(), password)
         } else {
             submitAttempted = true
+            when {
+                !isValidAuthUsername(username) -> usernameFocus.requestFocus()
+                password.isBlank() -> passwordFocus.requestFocus()
+            }
         }
     }
 
@@ -116,6 +119,7 @@ fun LoginV2Screen(
             placeholder = "输入账号",
             iconRes = R.drawable.p1_ic_person,
             enabled = !loading,
+            onBlur = { usernameTouched = true },
             focusRequester = usernameFocus,
             autofillType = AutofillType.Username,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
@@ -135,6 +139,7 @@ fun LoginV2Screen(
             placeholder = "输入密码",
             iconRes = R.drawable.p1_ic_lock,
             enabled = !loading,
+            onBlur = { passwordTouched = true },
             focusRequester = passwordFocus,
             autofillType = AutofillType.Password,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
