@@ -315,6 +315,60 @@ fun AvatarCropScreen(
             if (error != null && bitmap != null) {
                 Text(error, style = YuJianTypography.caption.copy(color = Color(0xFFB24A3A)))
             }
+            if (bitmap != null && viewport.width > 0 && viewport.height > 0) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "缩放 ${String.format(Locale.ROOT, "%.1f", transform.scale)}×",
+                            style = YuJianTypography.caption.copy(color = YuJianColors.TextSecondary),
+                            modifier = Modifier.testTag("avatar_crop_zoom_label"),
+                        )
+                        androidx.compose.material3.TextButton(
+                            onClick = { transform = AvatarCropTransform() },
+                            enabled = !processing && (transform.scale != 1f || transform.offsetX != 0f || transform.offsetY != 0f),
+                            modifier = Modifier.testTag("avatar_crop_reset"),
+                        ) {
+                            Text("重置", color = YuJianColors.ActionPrimary)
+                        }
+                    }
+                    androidx.compose.material3.Slider(
+                        value = transform.scale.coerceIn(1f, 3f),
+                        onValueChange = { targetScale ->
+                            val current = currentTransform
+                            val ratio = if (current.scale > 0f) targetScale / current.scale else 1f
+                            transform = updateAvatarCropTransform(
+                                current = current,
+                                centroidX = viewport.width / 2f,
+                                centroidY = viewport.height / 2f,
+                                panX = 0f,
+                                panY = 0f,
+                                zoomChange = ratio,
+                                bitmapWidth = bitmap.width,
+                                bitmapHeight = bitmap.height,
+                                viewportWidth = viewport.width.toFloat(),
+                                viewportHeight = viewport.height.toFloat(),
+                            )
+                        },
+                        valueRange = 1f..3f,
+                        enabled = !processing,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = YuJianColors.ActionPrimary,
+                            activeTrackColor = YuJianColors.ActionPrimary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "头像缩放滑块" }
+                            .testTag("avatar_crop_zoom_slider"),
+                    )
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

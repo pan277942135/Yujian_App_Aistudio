@@ -55,6 +55,11 @@ internal fun HomeScreen(
     onCatchOpen: ((CatchTransitionSource) -> Unit)? = null,
     ownerScope: String,
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
+    firstSavePromptVisible: Boolean = false,
+    onFirstSaveRegister: (() -> Unit)? = null,
+    onFirstSaveDismiss: (() -> Unit)? = null,
+    syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
+    onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     val homeMotionState = motionStateOverride ?: rememberHomeMotionState()
@@ -90,21 +95,46 @@ internal fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
             )
             val corner = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 18.dp, top = 8.dp)
-            if (isLoggedIn) {
-                NormalHomeAvatarButton(
-                    isLoggedIn = true, avatarUrl = avatarUrl, resolveImageUrl = resolveImageUrl,
-                    accessToken = accessToken, avatarSize = 42.dp, touchTargetSize = 48.dp,
-                    onLoginClick = onLoginClick, onProfileClick = onProfileClick,
-                    modifier = corner, testTagPrefix = "empty-home-avatar", glassRim = true,
+            when (
+                com.yujian.ai.ui.p1.resolveEmptyHomeAvatarMode(
+                    isLoggedIn = isLoggedIn,
+                    isResolving = isResolving,
+                    allowGuestEntry = com.yujian.ai.BuildConfig.EMPTY_LOGIN,
                 )
-            } else if (com.yujian.ai.BuildConfig.EMPTY_LOGIN && !isResolving) {
-                TextButton(
-                    onClick = onLoginClick,
-                    modifier = corner.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(
-                        containerColor = SoftWater.copy(alpha = .82f), contentColor = DeepInk,
-                    ),
-                ) { Text("登录", modifier = Modifier.padding(horizontal = 10.dp)) }
+            ) {
+                com.yujian.ai.ui.p1.EmptyHomeAvatarMode.MEMBER_PROFILE -> {
+                    NormalHomeAvatarButton(
+                        isLoggedIn = true,
+                        avatarUrl = avatarUrl,
+                        resolveImageUrl = resolveImageUrl,
+                        accessToken = accessToken,
+                        avatarSize = 40.dp,
+                        touchTargetSize = 48.dp,
+                        onLoginClick = onLoginClick,
+                        onProfileClick = onProfileClick,
+                        modifier = corner,
+                        testTagPrefix = "empty-home-avatar",
+                        glassRim = true,
+                    )
+                }
+                com.yujian.ai.ui.p1.EmptyHomeAvatarMode.GUEST_NH07 -> {
+                    // A16: genuine guest state using NH07 artwork (never faking isLoggedIn=true,
+                    // never rendering a bulky login pill). Distinct a11y + action handled inside NormalHomeAvatarButton.
+                    NormalHomeAvatarButton(
+                        isLoggedIn = false,
+                        avatarUrl = null,
+                        resolveImageUrl = resolveImageUrl,
+                        accessToken = "",
+                        avatarSize = 40.dp,
+                        touchTargetSize = 48.dp,
+                        onLoginClick = onLoginClick,
+                        onProfileClick = onProfileClick,
+                        modifier = corner,
+                        testTagPrefix = "empty-home-avatar",
+                        glassRim = true,
+                    )
+                }
+                com.yujian.ai.ui.p1.EmptyHomeAvatarMode.HIDDEN_RESOLVING -> Unit
             }
         } else if (isResolving && recentCatches.isEmpty()) {
             // Unresolved cold start / archive load / error state: hold a calm static
@@ -135,6 +165,11 @@ internal fun HomeScreen(
                 onCatchOpen = onCatchOpen,
                 ownerScope = ownerScope,
                 onFirstPhotoDrawn = onFirstPhotoDrawn,
+                firstSavePromptVisible = firstSavePromptVisible,
+                onFirstSaveRegister = onFirstSaveRegister,
+                onFirstSaveDismiss = onFirstSaveDismiss,
+                syncSummary = syncSummary,
+                onRetryUnconfirmed = onRetryUnconfirmed,
             )
         }
     }

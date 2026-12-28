@@ -6,10 +6,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -44,6 +42,18 @@ private data class PreparedMaterialImages(
     val lowFrequency: Bitmap?,
 )
 
+/** Cross-API material shader contract; concrete implementation lives in an API 33+ class. */
+internal interface AquaGlassMaterialProgram {
+    val paint: Paint
+    fun prepare(
+        fullResolution: Bitmap,
+        lowFrequency: Bitmap?,
+        geometry: AquaGlassCardGeometryPx,
+        homeTint: FloatArray?,
+    ): Boolean
+    fun setR3Light(light: HomeR3Motion.Light)
+}
+
 /** C0 photo snapshot -> one panel composite (C1) -> one SDF glass edge composite (C2). */
 @Composable
 internal fun AquaGlassUnifiedMaterial(
@@ -53,11 +63,9 @@ internal fun AquaGlassUnifiedMaterial(
 ) {
     val home = LocalHomeR3.current
     val sourceCode = if (home == null) PROGRAM else home.glass
-    val shader = remember(sourceCode) {
+    val program: AquaGlassMaterialProgram? = remember(sourceCode) {
         if (Build.VERSION.SDK_INT >= 33 && sourceCode != null) {
-            runCatching { RuntimeShader(sourceCode) }
-                .onFailure { android.util.Log.w("HomeR3", "Using Canvas glass", it) }
-                .getOrNull()
+            AquaGlassMaterialShaderFactory33.createOrNull(sourceCode)
         } else null
     }
     val images by produceState<PreparedMaterialImages?>(null, c0, geometry.width, geometry.height) {
@@ -69,52 +77,38 @@ internal fun AquaGlassUnifiedMaterial(
         }
     }
     val activeImages = images?.takeIf { it.source === c0 }
-    val prepared = remember(shader, activeImages, geometry, home?.tint) {
-        if (Build.VERSION.SDK_INT < 33 || shader == null || activeImages == null) false
-        else runCatching {
+    val prepared = remember(program, activeImages, geometry, home?.tint) {
+        if (Build.VERSION.SDK_INT < 33 || program == null || activeImages == null) false
+        else {
             // The recorded C0 ends at the photo slot. CLAMP extends its last valid
             // pixels behind the waterline without stretching the whole photograph.
-            val photoHeight = if (home == null) geometry.height.toFloat() else geometry.panelTop.coerceAtLeast(1f)
-            shader.setInputShader("uUnder", AquaGlassRawBinding.linearBitmapShader(activeImages.fullResolution))
-            val blur = activeImages.lowFrequency ?: activeImages.fullResolution
-            shader.setInputShader("uBlur", AquaGlassRawBinding.linearBitmapShader(blur))
-            shader.setFloatUniform("uUnderScale",
-                activeImages.fullResolution.width / geometry.width.toFloat(),
-                activeImages.fullResolution.height / photoHeight)
-            shader.setFloatUniform("uBlurScale",
-                blur.width / geometry.width.toFloat(), blur.height / photoHeight)
-            shader.setFloatUniform("uBlurMix", if (activeImages.lowFrequency != null) 0.14f else 0f)
-            shader.setFloatUniform("uSize", geometry.width.toFloat(), geometry.height.toFloat())
-            shader.setFloatUniform("uRadius", geometry.radius)
-            shader.setFloatUniform("uEdge", geometry.edge)
-            shader.setFloatUniform("uPanelTop", geometry.panelTop)
-            if (home == null) shader.setFloatUniform("uWaveAmp", geometry.waveAmplitude)
-            else shader.setFloatUniform("uR3Water", home.tint[0], home.tint[1], home.tint[2])
-            shader.setFloatUniform("uPanelVisible", if (geometry.panelVisible) 1f else 0f)
-            true
-        }.getOrDefault(false)
+            program.prepare(
+                fullResolution = activeImages.fullResolution,
+                lowFrequency = activeImages.lowFrequency,
+                geometry = geometry,
+                homeTint = home?.tint,
+            )
+        }
     }
     val fallback = remember(geometry) { AquaGlassCanvasFallback(geometry) }
-    val shaderPaint = remember(shader) {
-        if (Build.VERSION.SDK_INT >= 33 && shader != null) hardwarePaint(shader) else null
-    }
+    val shaderPaint = program?.paint
     val hardwareReported = remember(c0, geometry) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val fallbackReported = remember(c0, geometry) { java.util.concurrent.atomic.AtomicBoolean(false) }
-    LaunchedEffect(shader, prepared, c0, geometry) {
+    LaunchedEffect(program, prepared, c0, geometry) {
         android.util.Log.i("KF00AquaGlass", "material_prepare sdk=${Build.VERSION.SDK_INT} " +
-            "compile=${shader != null} bind=$prepared c0=${c0 != null} " +
+            "compile=${program != null} bind=$prepared c0=${c0 != null} " +
             "geometry=${geometry.width}x${geometry.height}@${geometry.panelTop}")
     }
     ComposeCanvas(Modifier.fillMaxSize().testTag("aqua-home-unified-material")) {
         drawIntoCanvas { composeCanvas ->
             val native = composeCanvas.nativeCanvas
             // A hardware RuntimeShader is never sent to a software bitmap canvas.
-            if (shaderPaint != null &&
+            if (shaderPaint != null && program != null &&
                 aquaGlassMaterialPass(prepared, native.isHardwareAccelerated).path == AquaGlassMaterialPath.AGSL
             ) {
                 val ok = runCatching {
                     if (Build.VERSION.SDK_INT >= 33 && home != null) {
-                        shader?.setFloatUniform("uR3Light", light.x, light.y, light.power, light.lean)
+                        program.setR3Light(light)
                     }
                     val saveCount = native.save()
                     try {
@@ -145,7 +139,7 @@ internal fun AquaGlassUnifiedMaterial(
             if (fallbackReported.compareAndSet(false, true)) {
                 val reason = when {
                     Build.VERSION.SDK_INT < 33 -> "API_LT_33"
-                    shader == null -> "SHADER_COMPILE"
+                    program == null -> "SHADER_COMPILE"
                     activeImages == null || !prepared -> "SHADER_BIND_OR_C0"
                     !native.isHardwareAccelerated -> "SOFTWARE_CANVAS"
                     else -> "SHADER_DRAW"
@@ -173,11 +167,6 @@ private fun prepareMaterialImages(source: Bitmap, geometry: AquaGlassCardGeometr
     }
     blurInput?.takeIf { it !== full && it !== source && it !== lowFrequency && !it.isRecycled }?.recycle()
     return PreparedMaterialImages(source, full, lowFrequency)
-}
-
-@RequiresApi(33)
-private fun hardwarePaint(shader: RuntimeShader): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    this.shader = shader
 }
 
 private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {

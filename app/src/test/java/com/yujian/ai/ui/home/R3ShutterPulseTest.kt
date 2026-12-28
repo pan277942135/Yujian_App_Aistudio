@@ -35,7 +35,7 @@ class R3ShutterPulseTest {
 
     @Test fun preservesFallbackPathsAndNavigationPrecedence() {
         assertEquals(Owner.NONE, R3ShutterPulse.resolve(false, true, false, false, true))
-        assertEquals(Owner.NONE, R3ShutterPulse.resolve(true, true, true, false, true))
+        assertEquals(Owner.NAVIGATION, R3ShutterPulse.resolve(true, true, true, false, true))
         assertEquals(Owner.NONE, R3ShutterPulse.resolve(true, true, false, false, false))
         assertEquals(Owner.NONE, R3ShutterPulse.resolve(true, false, false, false, true))
         assertEquals(Owner.NAVIGATION, R3ShutterPulse.resolve(true, true, false, true, true))
@@ -50,7 +50,7 @@ class R3ShutterPulseTest {
             val pressed = flags and 8 != 0
             val valid = flags and 16 != 0
             val result = R3ShutterPulse.resolve(enabled, active, empty, pressed, valid)
-            assertEquals(enabled && active && !empty && valid, result == Owner.NAVIGATION)
+            assertEquals(enabled && active && valid, result == Owner.NAVIGATION)
             assertEquals(enabled && !active && pressed && valid, result == Owner.CAMERA)
         }
     }

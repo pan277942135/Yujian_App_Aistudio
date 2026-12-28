@@ -153,7 +153,14 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
-    fun elapsedProgress(elapsed:Long) = (elapsed / 320f).coerceIn(0f,1f)
+    const val NORMAL_DURATION_MS = 320f
+    const val GUEST_FIRST_CATCH_HOME_DURATION_MS = 490f
+
+    fun durationMs(isFirstCatch: Boolean, home: Boolean, owner: String): Float =
+        if (isFirstCatch && home && owner.startsWith("guest:")) GUEST_FIRST_CATCH_HOME_DURATION_MS else NORMAL_DURATION_MS
+
+    fun elapsedProgress(elapsed: Long, durationMs: Float = NORMAL_DURATION_MS): Float =
+        (elapsed / durationMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
     fun position(p:Float) = ((1-((420*(1-p)-40)/290).coerceIn(0f,1f))).pow(3)
     fun opacity(p:Float) = FishFilmMotion.smoothstep(40f,150f,420*(1-p))
     fun destinationOpacity(p:Float) = 1f - opacity(p)
@@ -208,6 +215,7 @@ class SavedPhotoFlight(
     val announce: Boolean,
     val isFirstCatch: Boolean = false,
 ) {
+    internal val saveDurationMs: Float = SaveMotion.durationMs(isFirstCatch, key.home, key.owner)
     internal var changes: StatChange? = null
     private val receipt = ArrivalReceipt(key)
     internal val stamp get() = receipt.stamp
@@ -289,7 +297,7 @@ class SavedPhotoFlight(
             while (progress.value < 1f) {
                 androidx.compose.runtime.withFrameMillis { }
                 val elapsed = android.os.SystemClock.uptimeMillis() - started
-                progress.snapTo(SaveMotion.elapsedProgress(elapsed))
+                progress.snapTo(SaveMotion.elapsedProgress(elapsed, saveDurationMs))
             }
         }
         mark("PHOTO_TRAJECTORY_END")

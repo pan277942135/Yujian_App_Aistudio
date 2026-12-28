@@ -20,9 +20,10 @@ data class UserSessionState(
 
 /** Persistent, app-private storage for the consumer App Bearer session. */
 class UserSessionManager(context: Context) {
+    private val lock = Any()
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    fun current(): UserSession? {
+    fun current(): UserSession? = synchronized(lock) {
         val token = preferences.getString(KEY_TOKEN, null)?.takeIf(String::isNotBlank) ?: return null
         val userId = preferences.getString(KEY_USER_ID, null)?.takeIf(String::isNotBlank) ?: return null
         val username = preferences.getString(KEY_USERNAME, "") ?: ""
@@ -31,17 +32,45 @@ class UserSessionManager(context: Context) {
         return UserSession(token, userId, username, nickname, avatarUrl)
     }
 
+    /** Monotonic counter incremented on every login/account switch/logout to fence stale callbacks. */
+    fun currentGeneration(): Long = synchronized(lock) {
+        preferences.getLong(KEY_SESSION_GENERATION, 0L)
+    }
+
+    fun isGenerationCurrent(expectedGeneration: Long): Boolean = synchronized(lock) {
+        expectedGeneration == preferences.getLong(KEY_SESSION_GENERATION, 0L)
+    }
+
     fun save(session: UserSession) {
-        preferences.edit()
+        synchronized(lock) {
+            val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
+            preferences.edit()
+                .putString(KEY_TOKEN, session.accessToken)
+                .putString(KEY_USER_ID, session.userId)
+                .putString(KEY_USERNAME, session.username)
+                .putString(KEY_NICKNAME, session.nickname)
+                .putString(KEY_AVATAR_URL, session.avatarUrl)
+                .putLong(KEY_SESSION_GENERATION, nextGeneration)
+                .apply()
+        }
+    }
+
+    /** Synchronously commits session and advances the monotonic generation counter. */
+    fun saveCommitted(session: UserSession): Long = synchronized(lock) {
+        val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
+        val committed = preferences.edit()
             .putString(KEY_TOKEN, session.accessToken)
             .putString(KEY_USER_ID, session.userId)
             .putString(KEY_USERNAME, session.username)
             .putString(KEY_NICKNAME, session.nickname)
             .putString(KEY_AVATAR_URL, session.avatarUrl)
-            .apply()
+            .putLong(KEY_SESSION_GENERATION, nextGeneration)
+            .commit()
+        check(committed) { "用户会话持久化失败" }
+        nextGeneration
     }
 
-    fun guestId(): String {
+    fun guestId(): String = synchronized(lock) {
         val existing = preferences.getString(KEY_GUEST_ID, null)?.takeIf(String::isNotBlank)
         if (existing != null) return existing
         val generated = "guest_${java.util.UUID.randomUUID()}"
@@ -49,33 +78,107 @@ class UserSessionManager(context: Context) {
         return generated
     }
 
-    fun state(): UserSessionState = UserSessionState(
-        isLogin = current() != null,
-        userId = current()?.userId,
-        guestId = guestId(),
-        hasSeenIntroVideo = preferences.getBoolean(KEY_INTRO_VIDEO_SEEN, false),
-    )
+    fun state(): UserSessionState = synchronized(lock) {
+        val session = current()
+        UserSessionState(
+            isLogin = session != null,
+            userId = session?.userId,
+            guestId = guestId(),
+            hasSeenIntroVideo = preferences.getBoolean(KEY_INTRO_VIDEO_SEEN, false),
+        )
+    }
 
     fun markIntroVideoSeen() {
         preferences.edit().putBoolean(KEY_INTRO_VIDEO_SEEN, true).apply()
     }
 
-    fun guestRegistrationPromptShown(): Boolean = preferences.getBoolean(KEY_GUEST_PROMPT_SHOWN, false)
+    fun guestRegistrationPromptShown(): Boolean =
+        firstSavePromptState(guestId()) != FirstSavePromptState.PENDING
 
     fun markGuestRegistrationPromptShown() {
-        preferences.edit().putBoolean(KEY_GUEST_PROMPT_SHOWN, true).apply()
+        markFirstSavePromptConsumed(guestId())
+    }
+
+    /** Per-guest first-save registration prompt state; migrates legacy global flag safely. */
+    fun firstSavePromptState(targetGuestId: String = guestId()): FirstSavePromptState = synchronized(lock) {
+        val raw = preferences.getString(guestPromptKey(targetGuestId), null)
+        if (raw != null) {
+            return runCatching { FirstSavePromptState.valueOf(raw) }
+                .getOrDefault(FirstSavePromptState.CONSUMED)
+        }
+        // Safe upgrade migration: never re-prompt users who already saw the legacy global dialog.
+        if (preferences.getBoolean(KEY_GUEST_PROMPT_SHOWN, false)) {
+            return FirstSavePromptState.CONSUMED
+        }
+        return FirstSavePromptState.PENDING
+    }
+
+    fun canShowFirstSavePrompt(targetGuestId: String = guestId()): Boolean =
+        firstSavePromptState(targetGuestId) == FirstSavePromptState.PENDING
+
+    fun markFirstSavePromptShown(targetGuestId: String = guestId()) {
+        synchronized(lock) {
+            val current = firstSavePromptState(targetGuestId)
+            if (current == FirstSavePromptState.PENDING) {
+                preferences.edit()
+                    .putString(guestPromptKey(targetGuestId), FirstSavePromptState.SHOWN.name)
+                    .apply()
+            }
+        }
+    }
+
+    fun markFirstSavePromptConsumed(targetGuestId: String = guestId()) {
+        synchronized(lock) {
+            preferences.edit()
+                .putString(guestPromptKey(targetGuestId), FirstSavePromptState.CONSUMED.name)
+                .putBoolean(KEY_GUEST_PROMPT_SHOWN, true)
+                .apply()
+        }
+    }
+
+    fun markFirstSavePromptExpired(targetGuestId: String = guestId()) {
+        synchronized(lock) {
+            val current = firstSavePromptState(targetGuestId)
+            if (current == FirstSavePromptState.PENDING || current == FirstSavePromptState.SHOWN) {
+                preferences.edit()
+                    .putString(guestPromptKey(targetGuestId), FirstSavePromptState.EXPIRED.name)
+                    .apply()
+            }
+        }
     }
 
     fun clear() {
         // Keep the guest identity and local guest archive across logout.
-        preferences.edit()
+        synchronized(lock) {
+            val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
+            preferences.edit()
+                .remove(KEY_TOKEN)
+                .remove(KEY_USER_ID)
+                .remove(KEY_USERNAME)
+                .remove(KEY_NICKNAME)
+                .remove(KEY_AVATAR_URL)
+                .putLong(KEY_SESSION_GENERATION, nextGeneration)
+                .apply()
+        }
+    }
+
+    /** Synchronously clears account session while preserving guest identity and advancing generation. */
+    fun clearCommitted(): Long = synchronized(lock) {
+        val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
+        val committed = preferences.edit()
             .remove(KEY_TOKEN)
             .remove(KEY_USER_ID)
             .remove(KEY_USERNAME)
             .remove(KEY_NICKNAME)
             .remove(KEY_AVATAR_URL)
-            .apply()
+            .putLong(KEY_SESSION_GENERATION, nextGeneration)
+            .commit()
+        check(committed) { "用户会话清理失败" }
+        nextGeneration
     }
+
+    private fun guestPromptKey(targetGuestId: String): String =
+        "${KEY_GUEST_PROMPT_STATE_PREFIX}${targetGuestId.ifBlank { "default" }}"
 
     private companion object {
         const val PREFERENCES = "yujian_user_session"
@@ -86,6 +189,16 @@ class UserSessionManager(context: Context) {
         const val KEY_AVATAR_URL = "avatar_url"
         const val KEY_GUEST_ID = "guest_id"
         const val KEY_GUEST_PROMPT_SHOWN = "guest_registration_prompt_shown"
+        const val KEY_GUEST_PROMPT_STATE_PREFIX = "guest_first_save_prompt_state_"
         const val KEY_INTRO_VIDEO_SEEN = "has_seen_intro_video"
+        const val KEY_SESSION_GENERATION = "session_generation"
     }
+}
+
+/** Per-guest lifecycle for the non-modal first-save registration prompt (P1 First-Save R2). */
+enum class FirstSavePromptState {
+    PENDING,
+    SHOWN,
+    CONSUMED,
+    EXPIRED,
 }

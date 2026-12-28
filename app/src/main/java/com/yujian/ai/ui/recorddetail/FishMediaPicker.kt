@@ -34,10 +34,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,17 +87,30 @@ fun FishMediaPicker(
     onRecordVideo: () -> Unit,
     fontScale: Float,
     onRemove: ((CatchMemoryMedia) -> Unit)? = null,
+    onRestore: ((CatchMemoryMedia, Int) -> Unit)? = null,
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
-    media.firstOrNull { it.id == selectedId }?.let { item ->
+    var removedEntry by remember { mutableStateOf<Pair<CatchMemoryMedia, Int>?>(null) }
+    val selectedIndex = remember(media, selectedId) { media.indexOfFirst { it.id == selectedId } }
+    if (selectedIndex >= 0) {
+        val current = media[selectedIndex]
         MemoryPreview(
-            media = item,
+            media = current,
             onDismiss = { selectedId = null },
             action = if (onRemove == null) null else "移除",
             onAction = {
+                removedEntry = if (onRestore != null) current to selectedIndex else null
                 selectedId = null
-                onRemove?.invoke(item)
+                onRemove?.invoke(current)
             },
+            index = selectedIndex,
+            total = media.size,
+            onPrevious = if (media.size > 1 && selectedIndex > 0) {
+                { selectedId = media[selectedIndex - 1].id }
+            } else null,
+            onNext = if (media.size > 1 && selectedIndex < media.lastIndex) {
+                { selectedId = media[selectedIndex + 1].id }
+            } else null,
         )
     }
     val photos = remember(media) { media.count { !it.isVideo } }
@@ -259,6 +275,37 @@ fun FishMediaPicker(
                     }
                 }
             }
+            if (removedEntry != null && onRestore != null) {
+                val (restorable, restoreIdx) = removedEntry!!
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xD6EBF8F7))
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "已从这条鱼获移除",
+                        style = YuJianTypography.caption.copy(fontSize = 13.sp),
+                        color = YuJianColors.DeepInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            removedEntry = null
+                            onRestore(restorable, restoreIdx)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("memory_undo_remove_button"),
+                    ) {
+                        Text("撤回", color = YuJianColors.DeepLakeBlue, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }
@@ -412,14 +459,55 @@ internal fun MemoryPreview(
     capture: Boolean = false,
     saving: Boolean = false,
     message: String? = null,
+    index: Int = 0,
+    total: Int = 1,
+    onPrevious: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
 ) {
     var confirm by remember(media.id) { mutableStateOf(false) }
     var failed by remember(media.id) { mutableStateOf(false) }
     var attempt by remember(media.id) { mutableStateOf(0) }
+    val titleText = if (total > 1) {
+        "${if (capture) "确认添加" else "鱼获记忆"}  ${index + 1} / $total"
+    } else {
+        if (capture) "确认添加" else "鱼获记忆"
+    }
     Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFFE2F7F7)),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton(
+                    onClick = { onPrevious?.invoke() },
+                    enabled = onPrevious != null && !saving,
+                    modifier = Modifier.testTag("memory_prev_button"),
+                ) {
+                    if (total > 1) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一项", tint = if (onPrevious != null) YuJianColors.DeepLakeBlue else Color.Transparent)
+                    }
+                }
+                Text(
+                    text = titleText,
+                    style = YuJianTypography.sectionTitle.copy(fontSize = 15.sp),
+                    color = YuJianColors.DeepInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("memory_preview_counter"),
+                )
+                IconButton(
+                    onClick = { onNext?.invoke() },
+                    enabled = onNext != null && !saving,
+                    modifier = Modifier.testTag("memory_next_button"),
+                ) {
+                    if (total > 1) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "下一项", tint = if (onNext != null) YuJianColors.DeepLakeBlue else Color.Transparent)
+                    }
+                }
+            }
             Box(
                 Modifier.fillMaxWidth().weight(1f, fill = false).aspectRatio(0.76f)
                     .background(Color.Black),

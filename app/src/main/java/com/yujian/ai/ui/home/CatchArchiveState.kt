@@ -11,13 +11,22 @@ internal data class CatchArchiveState(
     val error: String? = null,
     val resolved: Boolean = false,
     val ownerKey: String? = null,
+    val sessionGeneration: Long = 0L,
+    val dataPartial: Boolean = false,
 ) {
-    fun beginLoad(nextOwnerKey: String): CatchArchiveState =
-        if (ownerKey == nextOwnerKey) {
+    fun beginLoad(nextOwnerKey: String, nextSessionGeneration: Long = sessionGeneration): CatchArchiveState =
+        if (ownerKey == nextOwnerKey && sessionGeneration == nextSessionGeneration) {
             copy(loading = true, error = null)
         } else {
-            CatchArchiveState(loading = true, ownerKey = nextOwnerKey)
+            CatchArchiveState(
+                loading = true,
+                ownerKey = nextOwnerKey,
+                sessionGeneration = nextSessionGeneration,
+            )
         }
+
+    fun matches(expectedOwnerKey: String, expectedSessionGeneration: Long): Boolean =
+        ownerKey == expectedOwnerKey && sessionGeneration == expectedSessionGeneration
 
     fun failLoad(message: String): CatchArchiveState = copy(loading = false, error = message)
 }

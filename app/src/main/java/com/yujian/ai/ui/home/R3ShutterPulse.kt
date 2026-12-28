@@ -12,7 +12,7 @@ internal object R3ShutterPulse {
         validAnchor: Boolean,
     ): Owner = when {
         !enabled || !validAnchor -> Owner.NONE
-        navigationActive -> if (fromEmpty) Owner.NONE else Owner.NAVIGATION
+        navigationActive -> Owner.NAVIGATION
         cameraPress -> Owner.CAMERA
         else -> Owner.NONE
     }

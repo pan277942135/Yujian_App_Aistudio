@@ -655,6 +655,18 @@ internal fun FishScanRevealOverlay(
             }
         }
 
+        if (!reduceMotion && FishLeapR1.isActive(sEl)) {
+            FishLeapR1.draw(
+                scope = this,
+                formalMs = sEl,
+                opticalCenter = opticalCenter,
+                shutterRadiusPx = shutterRadius,
+                inkCenter = Offset(pose.centerX, pose.centerY),
+                inkWidthPx = inkDrawW,
+                inkHeightPx = inkDrawH,
+            )
+        }
+
         // One batch after this attempt's ink draw. A late receipt never moves G, H or O.
         if (burstMs >= 0f && !batch.complete) {
             val view = original.stage.viewport

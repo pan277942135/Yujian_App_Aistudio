@@ -2,8 +2,6 @@ package com.yujian.ai.ui.home.aquaglass
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Paint
-import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.yujian.ai.visualdiagnostics.BackgroundAssetSpec
@@ -199,38 +197,18 @@ internal object AquaBackgroundDiagnosticHub {
             appContext.assets.open(DIAG_LAYER_SHADER).bufferedReader().use { it.readText() }
         }.getOrNull() ?: return null
 
-        return runCatching {
-            val runtime = RuntimeShader(source)
-            if (!AquaGlassRawBinding.bindRaw(runtime, "uField", field)) return@runCatching null
-            if (!AquaGlassRawBinding.bindRaw(runtime, "uSun", sun)) return@runCatching null
-            if (!AquaGlassRawBinding.bindRaw(runtime, "uFlow", flow)) return@runCatching null
-            if (!AquaGlassRawBinding.bindRaw(runtime, "uNormals", normals)) return@runCatching null
-            runtime.setFloatUniform("uViewportPx", w.toFloat(), h.toFloat())
-            runtime.setFloatUniform("uDensity", density)
-            runtime.setFloatUniform("uTime", timeSeconds)
-            runtime.setIntUniform("uStage", stage)
-            val paint = Paint().apply {
-                isAntiAlias = false
-                shader = runtime
-            }
-            val result = HardwareShaderRasterizer.render(w, h, paint, "DiagLayer_$stage")
-            if (result.bitmap == null) {
-                VisualDiagnostics.event(
-                    DiagnosticChannels.SHADER_COMPILE,
-                    "DIAG_LAYER_RENDER_FAILED",
-                    DiagnosticStatus.FAIL,
-                    "stage=$stage ${result.error}",
-                )
-            }
-            result.bitmap
-        }.onFailure {
-            VisualDiagnostics.event(
-                DiagnosticChannels.SHADER_COMPILE,
-                "DIAG_LAYER_RENDER_FAILED",
-                DiagnosticStatus.FAIL,
-                "stage=$stage ${it.message}",
-            )
-        }.getOrNull()
+        return AquaDiagnosticShader33.renderLayer(
+            source = source,
+            field = field,
+            sun = sun,
+            flow = flow,
+            normals = normals,
+            width = w,
+            height = h,
+            density = density,
+            timeSeconds = timeSeconds,
+            stage = stage,
+        )
     }
 }
 

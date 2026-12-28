@@ -71,6 +71,8 @@ import com.yujian.ai.ui.home.CaptureNavigationTransition
 import com.yujian.ai.ui.home.HomeCameraButton
 import com.yujian.ai.ui.home.HomeMotionState
 import com.yujian.ai.ui.home.captureHomeExit
+import com.yujian.ai.ui.home.r3ShutterLens
+import com.yujian.ai.ui.home.r3WaterOwner
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -304,10 +306,12 @@ internal fun R212DawnEmptyHome(
             Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         }
         val useDynamic = assets != null && !motionState.reduceMotion
+        val navOwner = r3WaterOwner()
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = lakePlateAlpha }
+                .r3ShutterLens(owner = navOwner, cameraPage = false)
                 .clearAndSetSemantics { },
         ) {
             val loaded = assets ?: return@Canvas

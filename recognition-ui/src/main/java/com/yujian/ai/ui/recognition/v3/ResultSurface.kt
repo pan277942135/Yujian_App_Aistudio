@@ -88,12 +88,37 @@ class ResultFaceState {
     var displayPlan: PhotoDisplayPlan? = null
     var busy by mutableStateOf(false)
         private set
+    var targetBack by mutableStateOf(false)
+        private set
+    private var animationToken = 0L
+
+    /** Target face for a tap/toggle: reverses the active target mid-flight instead of ignoring input. */
+    fun toggleTarget(): Boolean = if (busy) !targetBack else turn.value < 0.5f
+
+    companion object {
+        const val FLIP_DURATION_MS = 890
+
+        fun reverseDurationMs(currentTurn: Float, back: Boolean): Int {
+            val target = if (back) 1f else 0f
+            return (FLIP_DURATION_MS * kotlin.math.abs(target - currentTurn.coerceIn(0f, 1f)))
+                .roundToInt()
+                .coerceAtLeast(1)
+        }
+    }
+
     suspend fun show(back: Boolean) {
-        if (busy || (turn.value == 1f) == back) return
+        val target = if (back) 1f else 0f
+        if (busy && targetBack == back) return
+        if (!busy && kotlin.math.abs(turn.value - target) < 1e-4f) return
+        val token = ++animationToken
+        targetBack = back
         busy = true
+        val durationMs = reverseDurationMs(turn.value, back)
         try {
-            turn.animateTo(if (back) 1f else 0f, tween(890, easing = androidx.compose.animation.core.LinearEasing))
-        } finally { busy = false }
+            turn.animateTo(target, tween(durationMs, easing = androidx.compose.animation.core.LinearEasing))
+        } finally {
+            if (animationToken == token) busy = false
+        }
     }
 }
 

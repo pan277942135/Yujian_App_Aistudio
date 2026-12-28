@@ -9,24 +9,24 @@
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION",
+  "stage": "MAIN_UI_INTEGRATION_REVIEW",
   "status": "VALIDATING",
-  "source_sha": "fd2611affbc79135f68445dc97b3094b6ad70eab",
-  "checkpoint_updated_at": "2026-12-27T00:56:57Z",
-  "next_action": "Finish only the third sweep, observe Main CI and hand remaining issues to the owner for joint diagnosis. Never start round four or release.",
+  "source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
+  "checkpoint_updated_at": "2026-12-28T00:46:14Z",
+  "next_action": "Check the history-preserving V10.1 integration against this Main. Keep the previous 157-case runs closed. No product fixes or release.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
-    "Third API36 sweep in progress. Huawei, older Android, independent review and N009 pending.",
-    "Matching Main CI pending."
+    "Previous 157-case work stopped. Results do not carry over. Preserve its remaining issues and budgets.",
+    "Current Main admission recheck and integration pending. API 36, Huawei and visual checks not run."
   ],
   "current_work": {
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "fd2611affbc79135f68445dc97b3094b6ad70eab",
+    "exact_head": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
     "status": "VALIDATING",
-    "stage": "MAIN_GLOW_HOME_R2_DEVICE_VALIDATION"
+    "stage": "MAIN_UI_INTEGRATION_REVIEW"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -3128,6 +3128,21 @@
     }
   ],
   "evidence": {
+    "main_ui_preintegration_20261228": {
+      "source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
+      "previous_source_sha": "fd2611affbc79135f68445dc97b3094b6ad70eab",
+      "observed_at_utc": "2026-12-28T00:46:14Z",
+      "android_build_run": 52184862483,
+      "android_build": "PASS",
+      "previous_admission_run": 52184862526,
+      "previous_admission": "FAIL_STALE_SOURCE_POINTER",
+      "admission": "PENDING",
+      "upstream_checkpoint": "f28920fe11731cf1093887dd7793fd1f5c328b6f",
+      "api36": "NOT_RUN",
+      "huawei": "DEVICE_PENDING",
+      "visual": "NOT_RUN",
+      "release": "NOT_AUTHORIZED"
+    },
     "fish_flow_pr13_main": {
       "source_sha": "65f01892bce062a68c1497f80648930c75be6fb2",
       "base_sha": "2fde534e5590f5b74962e0c78df244c02fa3331d",
