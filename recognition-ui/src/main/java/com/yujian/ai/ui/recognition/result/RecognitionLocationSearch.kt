@@ -106,9 +106,20 @@ fun Address.toRecognitionPlace(): RecognitionPlace? {
     return RecognitionPlace(name, secondary)
 }
 
+// Keep platform geocoding separate from permission checks and provider selection.
+val LocalAddressLookup = androidx.compose.runtime.staticCompositionLocalOf<(Context, android.location.Location) -> Address?> {
+    { context, fix ->
+        if (!Geocoder.isPresent()) null else {
+            @Suppress("DEPRECATION")
+            Geocoder(context.applicationContext, Locale.getDefault())
+                .getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()
+        }
+    }
+}
+
 /** Uses a fresh provider fix after explicit user action, falling back to a recent cached fix. */
 @SuppressLint("MissingPermission")
-suspend fun resolveCurrentRecognitionPlace(context: Context): RecognitionPlace? = withContext(Dispatchers.IO) {
+suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, android.location.Location) -> Address?): RecognitionPlace? = withContext(Dispatchers.IO) {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
     val hasLocationPermission =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -127,11 +138,7 @@ suspend fun resolveCurrentRecognitionPlace(context: Context): RecognitionPlace? 
             }
         }
         val fix = selectedLocation ?: return@withContext null
-        if (!Geocoder.isPresent()) return@withContext null
-        @Suppress("DEPRECATION")
-        Geocoder(context.applicationContext, Locale.getDefault())
-            .getFromLocation(fix.latitude, fix.longitude, 1)
-            ?.firstOrNull()?.toRecognitionPlace()
+        lookup(context, fix)?.toRecognitionPlace()
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {

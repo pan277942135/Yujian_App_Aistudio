@@ -30,6 +30,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -113,6 +115,14 @@ fun FishScanRevealScene(
     var drawFrameSeq by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf(-1L) }
     var targetCropRect by remember(selected?.imageId) { mutableStateOf<Rect?>(null) }
     var resolvedProtectedSubject by remember(selected?.imageId) { mutableStateOf(ProtectedSubjectGeometry()) }
+    var titleSlot by remember(selected?.imageId, recognitionAttemptId) { mutableStateOf<Rect?>(null) }
+    val askForPlace = remember(selected?.imageId, recognitionAttemptId) {
+        com.yujian.ai.privacy.OwnerLocationPreferences(appContext).getAutoFillMode() ==
+            com.yujian.ai.privacy.LocationAutoFillMode.UNASKED
+    }
+    val measuredTitleWidth = titleSlot?.let { slot ->
+        resultInkWidth(inkAsset?.aspect ?: 2f, slot.width, slot.height).takeIf { it > 0f }
+    }
     var resultHeroPlan by remember(selected?.imageId) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val scanKey = remember(selected,recognitionSessionId,recognitionAttemptId) {
@@ -962,10 +972,10 @@ fun FishScanRevealScene(
                 wave = wave,
                 celebrationTier = celebrationTier,
                 resultHeroRect = activeTargetPlan?.heroRect ?: heroPlacement.heroRectPx,
-                resultTitleCenter = activeTargetPlan?.let {
-                    Offset(heroPlacement.titleCenterPx.x, it.heroRect.bottom + 30f * (vpW / 420f))
+                resultTitleCenter = titleSlot?.let { slot ->
+                    Offset(slot.left + (measuredTitleWidth ?: heroPlacement.titleWidthPx) * 0.5f, slot.center.y)
                 } ?: heroPlacement.titleCenterPx,
-                resultTitleWidthPx = heroPlacement.titleWidthPx,
+                resultTitleWidthPx = measuredTitleWidth ?: heroPlacement.titleWidthPx,
                 targetCropRect = activeTargetPlan?.sourceCropRect ?: targetCropRect,
                 targetPhotoPlan = activeTargetPlan,
                 drawReceiptCollector = drawReceiptCollector,
@@ -1038,6 +1048,13 @@ fun FishScanRevealScene(
                         actions = null,
                         h = handoff,
                         onHeroPlanResolved = { resultHeroPlan = it },
+                        // Measure only. The reveal overlay paints the sole visible inscription.
+                        name = { slot ->
+                            androidx.compose.foundation.layout.Box(slot.fillMaxSize().onGloballyPositioned {
+                                titleSlot = it.boundsInRoot()
+                            })
+                        },
+                        locationPrompt = if (askForPlace) ({ ResultPlaceConsent(false, {}, {}) }) else null,
                     )
                 }
             }

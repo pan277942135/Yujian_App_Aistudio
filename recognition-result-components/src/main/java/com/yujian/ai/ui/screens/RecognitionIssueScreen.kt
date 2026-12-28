@@ -51,14 +51,35 @@ fun RecognitionIssueScreen(
     result: ProductionRecognitionResult?,
     technicalFailure: Boolean = false,
     diagnostics: String = "NOT_AVAILABLE",
+    diagnosticsEnabled: Boolean = false,
     onCopyDiagnostics: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
     onBack: () -> Unit,
     onChooseAnother: () -> Unit,
     onChooseGallery: () -> Unit,
 ) {
-    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
-    val state = result?.let(::resolveRecognitionUiState)
+    RecognitionIssueContent(
+        state = result?.let(::resolveRecognitionUiState), image = image, technicalFailure = technicalFailure,
+        diagnostics = diagnostics, diagnosticsEnabled = diagnosticsEnabled, onCopyDiagnostics = onCopyDiagnostics,
+        onExportDiagnostics = onExportDiagnostics, onBack = onBack, onChooseAnother = onChooseAnother,
+        onChooseGallery = onChooseGallery,
+    )
+}
+
+@Composable
+fun RecognitionIssueContent(
+    state: RecognitionUiState?,
+    image: SelectedImage?,
+    technicalFailure: Boolean = false,
+    diagnostics: String = "NOT_AVAILABLE",
+    diagnosticsEnabled: Boolean = false,
+    onCopyDiagnostics: () -> Unit = {},
+    onExportDiagnostics: () -> Unit = {},
+    onBack: () -> Unit,
+    onChooseAnother: () -> Unit,
+    onChooseGallery: () -> Unit,
+) {
+    var showDiagnostics by rememberSaveable(state) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val safeInsets = rememberSafeDrawingInsets()
     val adaptiveProfile = rememberAdaptiveLayoutProfile(
@@ -130,10 +151,10 @@ fun RecognitionIssueScreen(
                             fontSize = 16.sp,
                             lineHeight = 23.sp,
                         )
-                        TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
+                        if (diagnosticsEnabled) TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
                             Text(if (showDiagnostics) "收起诊断" else "查看诊断")
                         }
-                        androidx.compose.animation.AnimatedVisibility(visible = showDiagnostics) {
+                        androidx.compose.animation.AnimatedVisibility(visible = diagnosticsEnabled && showDiagnostics) {
                             Column {
                             Text("识别诊断", color = DeepInk, fontWeight = FontWeight.SemiBold)
                             Text(

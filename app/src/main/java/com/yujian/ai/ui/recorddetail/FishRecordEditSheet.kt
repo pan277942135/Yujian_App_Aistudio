@@ -40,7 +40,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.yujian.ai.ui.designsystem.components.WaterSheet
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -108,6 +110,8 @@ private val SaveDisabledBackground = Color(0x59748897) // rgba(116,136,151,0.35)
 private val CancelBorder = Color(0x240B2D4B) // rgba(11,45,75,0.14)
 private val StoryBoxBorder = Color(0x80748897) // rgba(116,136,151,0.5)
 
+enum class CatchEditTarget { ALL, LENGTH, WEIGHT, LOCATION, TIME }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FishRecordEditSheet(
@@ -116,6 +120,8 @@ fun FishRecordEditSheet(
     onDismiss: () -> Unit,
     onSave: (CatchRecordEditDraft) -> Boolean,
     resolveCoverUrl: (String?) -> String? = { it },
+    initialTarget: CatchEditTarget = CatchEditTarget.ALL,
+    dismissRequests: Int = 0,
 ) {
     var speciesId by remember(record.id) { mutableStateOf(record.speciesId.ifBlank { ManualSpeciesId }) }
     var speciesName by remember(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
@@ -135,7 +141,7 @@ fun FishRecordEditSheet(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val locationFocusRequester = remember { FocusRequester() }
-    val scrollState = rememberScrollState()
+    val requestedFocus = remember(record.id) { FocusRequester() }
     val speciesOptions = remember(record.id, record.speciesId, record.speciesName, speciesCatalog) {
         buildList {
             if (record.speciesId.isNotBlank() && record.speciesName.isNotBlank()) {
@@ -203,38 +209,24 @@ fun FishRecordEditSheet(
         ).show()
     }
 
-    // The sheet lives in its own window; hide it while the picker is up so the
-    // draft state (remember keyed on record.id) survives the round trip.
-    if (!speciesSelectorVisible) {
-    WaterSheet(onDismissRequest = requestDismiss, busy = saving) {
-        // WaterSheet owns IME and system insets. Measure actions before the scroll body.
-        Column(
-            modifier = Modifier.fillMaxWidth().background(EditSheetBackground, EditSheetShape),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
-            ) {
-                Text(
-                    "编辑鱼获信息",
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
-                    style = YuJianTypography.sectionTitle.copy(
-                        fontSize = 21.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    ),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-                IconButton(onClick = requestDismiss, modifier = Modifier.align(Alignment.CenterEnd).size(48.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = YuJianColors.LakeBlue, modifier = Modifier.size(20.dp))
-                }
-            }
-
+    BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog && !saving) {
+        requestDismiss()
+    }
+    LaunchedEffect(dismissRequests) {
+        if (dismissRequests > 0 && !saving) requestDismiss()
+    }
+    LaunchedEffect(record.id, initialTarget) {
+        androidx.compose.runtime.withFrameNanos { }
+        when (initialTarget) {
+            CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> requestedFocus.requestFocus()
+            CatchEditTarget.TIME -> openTimePicker()
+            CatchEditTarget.LOCATION -> locationDialog = true
+            CatchEditTarget.ALL -> Unit
+        }
+    }
+    Column(Modifier.fillMaxWidth().testTag("detail_inline_editor")) {
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.fillMaxWidth()) {
@@ -253,6 +245,7 @@ fun FishRecordEditSheet(
                         unit = "cm",
                         icon = Icons.Rounded.Straighten,
                         invalid = lengthInvalid,
+                        initialFocus = requestedFocus.takeIf { initialTarget == CatchEditTarget.LENGTH },
                         modifier = Modifier.weight(1f),
                         onValueChange = { length = it.filter { char -> char.isDigit() || char == '.' }.take(8) },
                     )
@@ -262,6 +255,7 @@ fun FishRecordEditSheet(
                         unit = "kg",
                         icon = Icons.Rounded.Scale,
                         invalid = weightInvalid,
+                        initialFocus = requestedFocus.takeIf { initialTarget == CatchEditTarget.WEIGHT },
                         modifier = Modifier.weight(1f),
                         onValueChange = { weight = it.filter { char -> char.isDigit() || char == '.' }.take(8) },
                     )
@@ -354,11 +348,13 @@ fun FishRecordEditSheet(
                     },
                 )
             }
-        }
-    }
     }
 
     if (speciesSelectorVisible) {
+        Dialog(
+            onDismissRequest = { speciesSelectorVisible = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
         RecognitionSpeciesSelectorScreen(
             species = selectorSpecies,
             resolveCoverUrl = resolveCoverUrl,
@@ -372,6 +368,7 @@ fun FishRecordEditSheet(
             },
             onUnconfirmed = { speciesSelectorVisible = false },
         )
+        }
     }
 
     if (locationDialog) {
@@ -534,6 +531,7 @@ private fun MeasurementEditor(
     unit: String,
     icon: ImageVector,
     invalid: Boolean,
+    initialFocus: FocusRequester?,
     modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit,
 ) {
@@ -572,6 +570,7 @@ private fun MeasurementEditor(
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier.weight(1f)
+                    .then(if (initialFocus != null) Modifier.focusRequester(initialFocus) else Modifier)
                     .bringIntoViewRequester(bringIntoViewRequester)
                     .onFocusChanged { focus ->
                         if (focus.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }

@@ -48,6 +48,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -196,6 +200,7 @@ fun ResultSurface(
     hero: (@Composable (Modifier) -> Unit)? = null,
     name: (@Composable (Modifier) -> Unit)? = null,
     onHeroPlanResolved: ((PhotoDisplayPlan) -> Unit)? = null,
+    locationPrompt: (@Composable () -> Unit)? = null,
 ) {
     val ink = Color(0xFF064950)
     val labelInk = Color(0xFF375D61)
@@ -230,6 +235,7 @@ fun ResultSurface(
             density.fontScale,
             fields.alias.isNotBlank(),
             fields.fromGallery,
+            locationPrompt != null,
             navBottomPx,
         ) { mutableStateOf<Float?>(null) }
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
@@ -494,6 +500,9 @@ fun ResultSurface(
                         }
 
                         Box(Modifier.fillMaxWidth().height(1.dp).track(t.location).background(line))
+                        if (locationPrompt != null) Box(Modifier.fillMaxWidth().track(t.location)) {
+                            locationPrompt()
+                        }
 
                         // Story note section.
                         Row(
@@ -717,3 +726,70 @@ fun ResultSurface(
 }
 
 
+
+/** A single fit for the reveal endpoint and the drawing that replaces it. Keep bitmap padding. */
+fun resultInkWidth(aspect: Float, slotWidth: Float, slotHeight: Float): Float =
+    if (aspect.isFinite() && aspect > 0f && slotWidth > 0 && slotHeight > 0)
+        minOf(slotWidth, slotHeight * aspect) else 0f
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawResultRule(
+    centerX: Float, centerY: Float, width: Float, height: Float,
+) {
+    if (width <= 0f || height <= 0f) return
+    val left = centerX - width * 0.5f
+    val bottom = centerY + height * .47f
+    drawLine(
+        Brush.horizontalGradient(listOf(Color(0xFFC4821D), Color(0xFFFFD168), Color(0xFFD78F1E)), left, left + width),
+        Offset(left, bottom), Offset(left + width, bottom - height * .035f),
+        strokeWidth = (height * .038f).coerceAtLeast(1f), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+    )
+}
+
+@Composable
+fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
+    val bitmap = remember(ink) { ink?.let { runCatching { it.asAndroidBitmap() }.getOrNull() } }
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        if (bitmap != null && !bitmap.isRecycled) {
+            val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize().semantics { contentDescription = text }) {
+                val aspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+                val width = resultInkWidth(aspect, size.width, size.height)
+                val height = width / aspect
+                val top = (size.height - height) / 2f
+                if (!bitmap.isRecycled) {
+                    drawContext.canvas.nativeCanvas.drawBitmap(
+                        bitmap, null, android.graphics.RectF(0f, top, width, top + height), paint,
+                    )
+                    drawResultRule(width / 2f, size.height / 2f, width, height)
+                }
+            }
+        } else {
+            InkSpeciesTitle(
+                text = text, height = 40.dp, maxWidthDp = maxWidth.value,
+                modifier = Modifier.drawBehind {
+                    drawResultRule(size.width / 2f, size.height / 2f, size.width, size.height)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun ResultPlaceConsent(enabled: Boolean, onSkip: () -> Unit, onEnable: () -> Unit) {
+    val ink = Color(0xFF064950)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+        .background(Color(0xCEFFFFFF), RoundedCornerShape(20.dp))
+        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("result-location-prompt")) {
+        Text("自动填写钓获地点？", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("同意后，每次新增鱼获都会填入当前位置，可能与拍摄地不同。可随时关闭。", color = Color(0xFF375D61), fontSize = 13.sp, lineHeight = 18.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = onSkip, enabled = enabled, modifier = Modifier.weight(1f)) {
+                Text("暂不开启", color = ink)
+            }
+            androidx.compose.material3.TextButton(onClick = onEnable, enabled = enabled, modifier = Modifier.weight(1.4f),
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                    containerColor = Color(0xFF007871), disabledContainerColor = Color(0xFF007871),
+                )) { Text("同意并开启", color = Color.White) }
+        }
+    }
+}

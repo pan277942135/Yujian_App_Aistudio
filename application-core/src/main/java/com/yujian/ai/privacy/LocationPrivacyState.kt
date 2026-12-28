@@ -333,3 +333,31 @@ object LocationPermissionInspector {
         }
     }
 }
+
+/**
+ * Main-thread ticket for one draft. Manual edits cancel the ticket even when the provider
+ * cannot be interrupted. Re-read preference and grant on delivery, including for cached fixes.
+ */
+class DraftLocationRequests(private val owner: String, private val draft: String?) {
+    private var generation = 0L
+    data class Ticket internal constructor(internal val generation: Long, internal val automatic: Boolean)
+
+    fun cancel() { generation++ }
+
+    fun begin(automatic: Boolean, mode: LocationAutoFillMode, permission: LocationPermissionSnapshot): Ticket? {
+        cancel()
+        if (!permission.hasAnyGrant || !permission.servicesEnabled) return null
+        if (automatic && mode != LocationAutoFillMode.ENABLED) return null
+        return Ticket(generation, automatic)
+    }
+
+    fun accept(
+        request: Ticket, activeOwner: String, activeDraft: String?, mode: LocationAutoFillMode,
+        permission: LocationPermissionSnapshot, existing: String,
+    ): Boolean {
+        if (generation != request.generation || owner != activeOwner || activeDraft != draft) return false
+        cancel()
+        if (!permission.hasAnyGrant || !permission.servicesEnabled) return false
+        return !request.automatic || (mode == LocationAutoFillMode.ENABLED && existing.isBlank())
+    }
+}

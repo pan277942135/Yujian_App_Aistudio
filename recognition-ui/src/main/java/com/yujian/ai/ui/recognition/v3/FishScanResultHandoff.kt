@@ -54,12 +54,16 @@ object FishScanResultHandoff {
     private var frame: Frame? = null
 
     private val framesByAttempt = LinkedHashMap<String, Frame>()
+    // A precomposed result may have attempted to claim its frame before the reveal published it.
+    private val publication = androidx.compose.runtime.mutableStateOf(0L)
+    val publicationEpoch: Long get() = publication.value
 
     fun publish(frame: Frame) {
         this.frame = frame
         frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
             synchronized(framesByAttempt) {
                 framesByAttempt[id] = frame
+                publication.value = publication.value + 1L
                 while (framesByAttempt.size > MAX_ATTEMPT_FRAMES) {
                     val first = framesByAttempt.keys.firstOrNull() ?: break
                     framesByAttempt.remove(first)

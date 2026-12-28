@@ -73,7 +73,7 @@ class AccountR2LocalRuntimeTest {
                 )
             }
         }
-        rule.onNodeWithText("我的").assertIsDisplayed()
+        rule.onNodeWithText("我的设置").assertIsDisplayed()
         rule.onNodeWithText(profile.nickname).assertIsDisplayed()
         rule.onNodeWithText(profile.username).assertIsDisplayed()
         val avatar = SemanticsMatcher("avatar edit action") { node ->

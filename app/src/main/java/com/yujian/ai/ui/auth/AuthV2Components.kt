@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.R
 import com.yujian.ai.ui.components.RemoteImage
+import androidx.compose.ui.graphics.asImageBitmap
 import com.yujian.ai.ui.p1.P1Colors
 import com.yujian.ai.ui.p1.P1Motion
 import com.yujian.ai.ui.p1.R3Brushes
@@ -234,7 +235,13 @@ internal fun AuthV2Scaffold(
                                 .padding(3.dp)
                                 .testTag("auth_shoulder_photo"),
                         ) {
-                            RemoteImage(
+                            val prepared = LocalGuestPreview.current?.takeIf { it.first == previewPhotoRef }
+                            if (prepared != null) Image(
+                                bitmap = prepared.second.asImageBitmap(),
+                                contentDescription = "待同步的本机鱼获照片",
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp)),
+                                contentScale = ContentScale.Crop,
+                            ) else RemoteImage(
                                 url = previewPhotoRef,
                                 authToken = "",
                                 contentDescription = "待同步的本机鱼获照片",
@@ -555,3 +562,26 @@ internal fun AuthV2ErrorMessage(
         )
     }
 }
+
+// Only the active guest's local archive entry may supply the auth shoulder.
+internal val LocalGuestPreview = androidx.compose.runtime.compositionLocalOf<Pair<String, android.graphics.Bitmap>?> { null }
+
+@Composable
+internal fun rememberGuestPreview(owner: String, ref: String?): Pair<String, android.graphics.Bitmap>? =
+    androidx.compose.runtime.key(owner, ref) {
+        androidx.compose.runtime.produceState<Pair<String, android.graphics.Bitmap>?>(null, owner, ref) {
+            if (ref != null && ref.startsWith("file://")) {
+                val path = android.net.Uri.parse(ref).path ?: return@produceState
+                val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(path, opts)
+                    opts.inJustDecodeBounds = false
+                    while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 640) {
+                        opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+                    }
+                    android.graphics.BitmapFactory.decodeFile(path, opts)
+                }
+                if (bitmap != null) value = ref to bitmap
+            }
+        }.value
+    }

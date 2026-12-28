@@ -121,6 +121,8 @@ internal fun AquaGlassHomeContent(
     firstSavePromptVisible: Boolean = false,
     onFirstSaveRegister: (() -> Unit)? = null,
     onFirstSaveDismiss: (() -> Unit)? = null,
+    onFirstSaveDisplayed: (() -> Unit)? = null,
+    reserveFirstSavePrompt: Boolean = firstSavePromptVisible,
     syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
     onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
@@ -242,7 +244,7 @@ internal fun AquaGlassHomeContent(
                 viewportWidthDp = viewportWidthDp,
             )
         }
-        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, textMetrics) {
+        val layout = remember(viewportWidthDp, viewportHeightDp, verticalInsets, density.fontScale, textMetrics, reserveFirstSavePrompt) {
             solveAquaGlassLayout(
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
@@ -257,7 +259,9 @@ internal fun AquaGlassHomeContent(
                 inheritedHeroWidthDp = null,
                 inheritedScrollRequired = false,
                 textMetrics = textMetrics,
-            ).homeComposition(density.fontScale)
+            ).homeComposition(density.fontScale).let { baseline ->
+                if (reserveFirstSavePrompt) baseline.withFirstSaveSpace(density.fontScale) else baseline
+            }
         }
         LaunchedEffect(layout.geometryEvidence?.geometryVersion) {
             layout.geometryEvidence?.let { evidence ->
@@ -307,6 +311,8 @@ internal fun AquaGlassHomeContent(
                     firstSavePromptVisible = firstSavePromptVisible,
                     onFirstSaveRegister = onFirstSaveRegister,
                     onFirstSaveDismiss = onFirstSaveDismiss,
+                onFirstSaveDisplayed = onFirstSaveDisplayed,
+                reserveFirstSavePrompt = reserveFirstSavePrompt,
                     syncSummary = syncSummary,
                     onRetryUnconfirmed = onRetryUnconfirmed,
                 )
@@ -368,6 +374,8 @@ private fun AquaGlassAnchoredContent(
     firstSavePromptVisible: Boolean = false,
     onFirstSaveRegister: (() -> Unit)? = null,
     onFirstSaveDismiss: (() -> Unit)? = null,
+    onFirstSaveDisplayed: (() -> Unit)? = null,
+    reserveFirstSavePrompt: Boolean = firstSavePromptVisible,
     syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
     onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
@@ -591,9 +599,8 @@ private fun AquaGlassAnchoredContent(
     }
 
     // ---- P1 First-Save R2 inline prompt / sync retry slot --------------------
-    if (firstSavePromptVisible || syncSummary != null) {
-        val bannerTopDp = (layout.heroTopDp + layout.heroHeightDp + 18f)
-            .coerceAtMost((layout.ctaArt.top - 96f).coerceAtLeast(layout.heroTopDp))
+    if (onFirstSaveRegister != null || syncSummary != null) {
+        val bannerTopDp = layout.heroTopDp + layout.heroHeightDp + 12f
         Column(
             modifier = Modifier
                 .offset(16.dp, bannerTopDp.dp)
@@ -601,9 +608,10 @@ private fun AquaGlassAnchoredContent(
                 .zIndex(8f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (firstSavePromptVisible && onFirstSaveRegister != null && onFirstSaveDismiss != null) {
+            if (onFirstSaveRegister != null && onFirstSaveDismiss != null) {
                 com.yujian.ai.ui.home.FirstSavePromptBanner(
-                    visible = true,
+                    visible = firstSavePromptVisible,
+                    onDisplayed = onFirstSaveDisplayed,
                     reduceMotion = motionState.reduceMotion,
                     onRegisterClick = onFirstSaveRegister,
                     onDismiss = onFirstSaveDismiss,
@@ -1413,3 +1421,20 @@ internal fun AquaGlassBackdrop(
 
 internal fun Bitmap.toImageBitmapOrNull(): androidx.compose.ui.graphics.ImageBitmap? =
     runCatching { this.asImageBitmap() }.getOrNull()
+
+/** A06 needs its own vertical space. Never lay the dismiss target over the photo or shutter. */
+internal fun AquaGlassLayout.withFirstSaveSpace(fontScale: Float): AquaGlassLayout {
+    val gap = 12f + maxOf(79f, 52f * fontScale + 22f) + 12f
+    val available = ctaArt.top - heroTopDp - gap
+    val cardHeight = available.coerceIn(minOf(240f, heroHeightDp), heroHeightDp)
+    val shift = (cardHeight - available).coerceAtLeast(0f)
+    return copy(
+        heroHeightDp = cardHeight,
+        panelOffsetYDp = (cardHeight - panelHeightDp).coerceAtLeast(0f),
+        pagerCenterYDp = pagerCenterYDp - (heroHeightDp - cardHeight),
+        ctaArt = ctaArt.copy(top = ctaArt.top + shift, bottom = ctaArt.bottom + shift),
+        ctaLabelBaselineYDp = ctaLabelBaselineYDp + shift,
+        policy = if (shift > 0f) AquaGlassScrollPolicy.SCROLL else policy,
+        contentHeightDp = contentHeightDp + shift,
+    )
+}

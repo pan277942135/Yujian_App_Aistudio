@@ -70,16 +70,16 @@ class AccountPrivacyRuntimeTest {
         fun save() = form.performScrollToNode(hasTestTag("edit_profile_save")).let {
             primaryButton("保存修改").assertIsDisplayed()
         }
-        composeRule.onNodeWithText("编辑资料").assertIsDisplayed()
+        composeRule.onNodeWithText("编辑个人资料").assertIsDisplayed()
         saveScreenshot("account_profile_idle.png")
         composeRule.onNodeWithText("账号").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("angler_2025").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("不可修改").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("账号无法修改").performScrollTo().assertIsDisplayed()
         save().assertIsNotEnabled()
 
         composeRule.onNodeWithTag("edit_profile_nickname").performTextClearance()
         composeRule.onNodeWithTag("edit_profile_nickname").performTextInput("🙂".repeat(21))
-        composeRule.onNodeWithText("21/20").assertExists()
+        composeRule.onNodeWithText("21 / 20").assertExists()
         composeRule.onNodeWithText("昵称不能超过 20 个字符").assertExists()
         save().assertIsNotEnabled()
         saveScreenshot("account_profile_invalid_nickname.png")

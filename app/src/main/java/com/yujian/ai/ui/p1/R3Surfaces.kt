@@ -264,7 +264,9 @@ internal fun R3PrimaryButton(
             .background(R3Brushes.moss)
             .border(1.dp, Color.White.copy(alpha = 0.90f), shape)
             .clickable(
-                enabled = !loading,
+                // Authentication CTAs deliberately accept taps to explain missing input.
+                // Disabled edit/save actions must also be disabled in accessibility.
+                enabled = !loading && (enabled || !dimWhenDisabled),
                 role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(color = Color.White.copy(alpha = 0.28f)),

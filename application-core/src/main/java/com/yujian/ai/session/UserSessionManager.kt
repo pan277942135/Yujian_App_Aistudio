@@ -74,7 +74,7 @@ class UserSessionManager(context: Context) {
         val existing = preferences.getString(KEY_GUEST_ID, null)?.takeIf(String::isNotBlank)
         if (existing != null) return existing
         val generated = "guest_${java.util.UUID.randomUUID()}"
-        preferences.edit().putString(KEY_GUEST_ID, generated).apply()
+        check(preferences.edit().putString(KEY_GUEST_ID, generated).commit())
         return generated
     }
 

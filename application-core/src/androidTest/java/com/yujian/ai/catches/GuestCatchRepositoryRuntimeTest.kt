@@ -16,7 +16,9 @@ class GuestCatchRepositoryRuntimeTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val clientRecordId = UUID.randomUUID().toString()
         val source = File(context.cacheDir, "guest-idempotency-$clientRecordId.jpg").apply {
-            writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xd9.toByte()))
+            val image = android.graphics.Bitmap.createBitmap(16,16,android.graphics.Bitmap.Config.ARGB_8888)
+            outputStream().use { check(image.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,it)) }
+            image.recycle()
         }
         val draft = CatchSaveDraft(
             speciesId = "grass_carp",

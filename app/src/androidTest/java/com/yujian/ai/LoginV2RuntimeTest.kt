@@ -167,15 +167,16 @@ class LoginV2RuntimeTest {
             )
         }
         composeRule.onNodeWithText("欢迎回来").assertExists()
-        composeRule.onNodeWithText("继续记录你的每一次渔获").assertExists()
+        composeRule.onNodeWithText("登录后，随时查看你的鱼获").assertExists()
         composeRule.onNodeWithTag("login_username").assertExists()
         composeRule.onNodeWithTag("login_password").assertExists()
         composeRule.onNodeWithText("忘记密码？").assertExists()
-        composeRule.onNodeWithText("创建账号").assertExists()
-        primaryButton("登录").assertIsNotEnabled()
-        primaryButton("登录").performTouchInput { down(center); up() }
-        composeRule.runOnIdle { assertEquals(0, loginCalls) }
+        composeRule.onNodeWithText("去注册").assertExists()
         saveScreenshot("login_v2_idle.png")
+        // R3 accepts an empty tap to explain validation without invoking the service.
+        primaryButton("登录").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("请输入 3–32 位字母、数字、_ 或 - 组成的账号").assertExists()
+        composeRule.runOnIdle { assertEquals(0, loginCalls) }
     }
 
     @Test
@@ -505,11 +506,12 @@ class LoginV2RuntimeTest {
 
     @Test
     fun register_idle_matchesFrozenStructure() {
+        var registerCalls = 0
         composeRule.setContent {
             RegisterV2Screen(
                 loading = false,
                 error = null,
-                onRegister = { _, _, _ -> },
+                onRegister = { _, _, _ -> registerCalls++ },
                 onBackToLogin = {},
             )
         }
@@ -522,8 +524,11 @@ class LoginV2RuntimeTest {
         composeRule.onNodeWithTag("register_nickname").assertExists()
         composeRule.onNodeWithText("注册并登录").assertExists()
         composeRule.onNodeWithText("去登录").assertExists()
-        primaryButton("注册并登录").assertIsNotEnabled()
         saveScreenshot("register_v2_idle.png")
+        primaryButton("注册并登录").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("请输入 3–32 位字母、数字、_ 或 - 组成的账号").assertExists()
+        composeRule.onNodeWithText("请先阅读并勾选用户协议与隐私政策").assertExists()
+        composeRule.runOnIdle { assertEquals(0, registerCalls) }
     }
 
     @Test

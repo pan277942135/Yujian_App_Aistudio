@@ -229,20 +229,81 @@ class JournalRuntimeTest {
         tap("r3_peak_envelope",2300)
         node("journal")
         shot("06_peak")
-        val w = device.displayWidth
         val h = device.displayHeight
-        repeat(2) {
-            check(device.swipe(w/2,h*4/5,w/2,h/3,28))
-            Thread.sleep(1100)
+        if (!sample) {
+            node("journal_day_2026-12-19")
+            node("journal_summary_8")
+        }
+        val safeBottom = h - 35 * instrumentation.targetContext.resources.displayMetrics.density
+        val viewport = node("journal_entries").visibleBounds
+        val tag = "journal_Photo_7"
+        fun currentBounds(): android.graphics.Rect? {
+            // A recycled lazy item can be absent from the accessibility snapshot.
+            // Read the tag and clipped bounds from the live Compose tree on the UI thread.
+            var box: android.graphics.Rect? = null
+            instrumentation.runOnMainSync {
+                fun inspect(node: SemanticsNode) {
+                    val name = node.config.getOrNull(SemanticsProperties.TestTag)
+                    if (name == "journal_entries") {
+                        val range = node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+                        Log.i("JournalTest", "scroll=${range?.value?.invoke()} max=${range?.maxValue?.invoke()}")
+                    }
+                    if (name == tag) {
+                        val bounds = node.boundsInWindow
+                        val rect = android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(),
+                            kotlin.math.ceil(bounds.right).toInt(), kotlin.math.ceil(bounds.bottom).toInt())
+                        if (rect.intersect(viewport)) box = rect
+                    }
+                    node.children.forEach { inspect(it) }
+                }
+                fun visit(view: android.view.View) {
+                    if (view is androidx.compose.ui.node.RootForTest) {
+                        inspect(view.semanticsOwner.unmergedRootSemanticsNode)
+                    } else if (view is android.view.ViewGroup) {
+                        for (index in 0 until view.childCount) visit(view.getChildAt(index))
+                    }
+                }
+                visit(decor)
+            }
+            return box
+        }
+        fun stableRow(): android.graphics.Rect {
+            var last: android.graphics.Rect? = null
+            var stable: android.graphics.Rect? = null
+            device.waitForIdle()
+            val deadline = SystemClock.uptimeMillis() + 18000
+            while (SystemClock.uptimeMillis() < deadline) {
+                val now = currentBounds()
+                if (now != null && now == last && now.bottom < safeBottom) {
+                    stable = now
+                    break
+                }
+                last = now
+                SystemClock.sleep(80)
+            }
+            return checkNotNull(stable)
+        }
+        Log.i("JournalTest", "viewport=$viewport initial=${currentBounds()}")
+        for (attempt in 0 until 8) {
+            val bounds = currentBounds()
+            if (bounds != null && bounds.bottom < safeBottom) break
+            val x = viewport.left + viewport.width() / 4
+            check(device.swipe(x, viewport.bottom - viewport.height()/8, x,
+                viewport.top + viewport.height()/8, 32))
+            device.waitForIdle()
         }
         shot("07_bottom")
-        val before = node("journal_Photo_7").visibleBounds
+        val before = stableRow()
         check(before.bottom < h - 35 * instrumentation.targetContext.resources.displayMetrics.density)
-        tap("journal_Photo_7",2500)
+        Log.i("JournalTest", "live $tag=$before exported=${device.hasObject(By.res(tag))}")
+        val motionCount = stopped
+        check(device.click(before.centerX(),before.centerY()))
+        afterInput(2500,motionCount)
         node("detail_note_edit_button")
         shot("08_detail")
         back()
-        val after = node("journal_Photo_7").visibleBounds
+        node("journal")
+        val after = stableRow()
         Log.i("JournalTest","row7 $before $after")
         assertTrue(kotlin.math.abs(before.top-after.top) <= 2*instrumentation.targetContext.resources.displayMetrics.density)
         shot("09_return")

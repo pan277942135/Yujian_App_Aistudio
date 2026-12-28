@@ -66,6 +66,7 @@ fun RegisterV2Screen(
     onBackToLogin: () -> Unit,
     onFieldEdited: () -> Unit = {},
     entryContext: AuthEntryContext = AuthEntryContext(initialMode = AuthMode.REGISTER),
+    onExit: () -> Unit = onBackToLogin,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -121,7 +122,7 @@ fun RegisterV2Screen(
             keyboardController?.hide()
             focusManager.clearFocus()
         } else {
-            leaveToLogin()
+            onExit()
         }
     }
 
@@ -129,7 +130,7 @@ fun RegisterV2Screen(
         title = entryContext.title(AuthMode.REGISTER),
         subtitle = entryContext.subtitle(AuthMode.REGISTER),
         previewPhotoRef = if (entryContext.hasLocalCatches) entryContext.previewPhotoRef else null,
-        onBack = leaveToLogin,
+        onBack = onExit,
     ) {
         AuthV2Field(
             label = "账号",

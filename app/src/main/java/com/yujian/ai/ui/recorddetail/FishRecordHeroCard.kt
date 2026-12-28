@@ -159,6 +159,7 @@ fun FishRecordHeroCard(
     exifOrientation: Int = androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL,
     onOpenOriginal: (() -> Unit)? = null,
     separateMetadata: Boolean = false,
+    onQuickEdit: (CatchEditTarget) -> Unit = { onEdit() },
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
@@ -366,7 +367,7 @@ fun FishRecordHeroCard(
                         .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }) {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }
-                        .then(if (PageMatte.enabled && canFlip && onOpenOriginal != null) {
+                        .then(if (canFlip && onOpenOriginal != null) {
                             Modifier.realmGestures(!heroFlipRunning && !suppressPhoto, showBside, onFlip, onOpenOriginal)
                         } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
@@ -863,38 +864,16 @@ fun FishRecordHeroCard(
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (canFlip && !PageMatte.enabled) {
-                    HeroFlipPill(
-                        label = if (showBLabel) "看原图" else "看鱼境",
-                        contentDescription = if (showBLabel) "切回鱼获照片" else "查看水下鱼境",
-                        onClick = onFlip,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 10.dp, top = 90.dp)
-                            .alpha(effectiveBtnAlpha),
-                    )
-                }
-                if (!PageMatte.enabled && !showBside && !heroFlipRunning && !suppressPhoto && onOpenOriginal != null &&
-                    (original != null || !imageUrl.isNullOrBlank())
-                ) {
-                    HeroOriginalPhotoPill(
-                        onClick = onOpenOriginal,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 10.dp, bottom = 10.dp)
-                            .alpha(effectiveMetaAlpha),
-                    )
-                }
-            }
         }
 
-        if (!separateMetadata) FishRecordMetadata(record, heroWidthDp, effectiveMetaAlpha, onEdit)
+        if (!separateMetadata) FishRecordMetadata(record, heroWidthDp, effectiveMetaAlpha, onEdit, onQuickEdit)
     }
 }
 
 @Composable
-internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effectiveMetaAlpha: Float, onEdit: () -> Unit) {
+internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effectiveMetaAlpha: Float, onEdit: () -> Unit,
+    onQuickEdit: (CatchEditTarget) -> Unit = { onEdit() },
+) {
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
     Column(Modifier.fillMaxWidth().alpha(effectiveMetaAlpha).padding(horizontal=24.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -907,12 +886,12 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
             }
             HeroEditPill(onClick=onEdit,onMedia=false)
         }
-        @Composable fun metricCell(value: String?, title: String, m: Modifier) {
+        @Composable fun metricCell(value: String?, title: String, m: Modifier, target: CatchEditTarget) {
             Column(
                 m.minimumInteractiveComponentSize()
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
+                    .clickable(role = Role.Button, onClickLabel = "编辑$title") { onQuickEdit(target) }
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -927,12 +906,12 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                 Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
             }
         }
-        @Composable fun labelTopCell(value: String?, title: String, m: Modifier, testTag: String, maxLines: Int = 2) {
+        @Composable fun labelTopCell(value: String?, title: String, m: Modifier, target: CatchEditTarget, testTag: String, maxLines: Int = 2) {
             Column(
                 m.minimumInteractiveComponentSize()
                     .heightIn(min = 56.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = "编辑$title", onClick = onEdit)
+                    .clickable(role = Role.Button, onClickLabel = "编辑$title") { onQuickEdit(target) }
                     .padding(vertical = 10.dp)
                     .testTag(testTag),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -960,12 +939,14 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                 number(record.lengthCm, "cm"),
                 com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LENGTH,
                 Modifier.weight(1f).padding(end = 12.dp),
+                CatchEditTarget.LENGTH,
             )
             Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
             metricCell(
                 number(record.weightKg, "kg"),
                 com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_WEIGHT,
                 Modifier.weight(1f).padding(start = 12.dp),
+                CatchEditTarget.WEIGHT,
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
@@ -977,6 +958,7 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                 metadata.location,
                 com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LOCATION,
                 Modifier.weight(1f).padding(end = 12.dp),
+                CatchEditTarget.LOCATION,
                 testTag = "detail_location_cell",
                 maxLines = 2,
             )
@@ -985,6 +967,7 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                 FishRecordDetailPresentation.capturedAt(record),
                 com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_TIME,
                 Modifier.weight(1f).padding(start = 12.dp),
+                CatchEditTarget.TIME,
                 testTag = "detail_time_cell",
                 maxLines = 1,
             )

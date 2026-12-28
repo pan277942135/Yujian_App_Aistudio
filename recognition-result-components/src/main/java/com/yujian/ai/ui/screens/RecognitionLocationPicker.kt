@@ -51,7 +51,16 @@ import androidx.compose.ui.unit.sp
 import com.yujian.ai.ui.designsystem.components.YuJianTextAction
 import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
 import com.yujian.ai.ui.recognition.result.RecognitionPlace
-import com.yujian.ai.ui.recognition.result.RecognitionPlaceRecentStore
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.Switch
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.yujian.ai.privacy.OwnerLocationPreferences
 import com.yujian.ai.ui.recognition.result.RecognitionResultInputValidation
 import com.yujian.ai.ui.recognition.result.searchRecognitionPlaces
 import com.yujian.ai.ui.theme.DeepInk
@@ -70,19 +79,21 @@ fun ResultLocationPickerSheet(
     onSelectPlace: (RecognitionPlace) -> Unit,
     onClearLocation: () -> Unit,
     onClearCurrentLocationError: () -> Unit,
+    automatic: Boolean,
+    onAutomaticChange: (Boolean) -> Unit,
+    ownerKey: String,
 ) {
     val context = LocalContext.current
-    val store = remember(context) { RecognitionPlaceRecentStore(context) }
-    var recent by remember(context) { mutableStateOf(store.read()) }
+    val store = remember(context) { OwnerLocationPreferences(context) }
+    var recent by remember(ownerKey, value) {
+        mutableStateOf(store.visibleRecents(currentPlaceName = value, ownerKey = ownerKey)
+            .map { RecognitionPlace(it.name, it.secondaryAddress) })
+    }
     var query by remember { mutableStateOf("") }
     var settledQuery by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<RecognitionPlace>()) }
     var searching by remember { mutableStateOf(false) }
     var providerError by remember { mutableStateOf(false) }
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val sheetHeight = (screenHeightDp * if (query.isBlank()) 0.40f else 0.56f)
-        .coerceIn(if (query.isBlank()) 280f else 320f, if (query.isBlank()) 420f else 520f).dp
-
     LaunchedEffect(query) {
         if (query.isBlank()) {
             settledQuery = ""
@@ -101,12 +112,33 @@ fun ResultLocationPickerSheet(
         }
     }
 
-    WaterSheet(onDismissRequest = onDismiss) {
+    // A separate Dialog window may report zero navigation inset. Retain the host bounds too.
+    val hostInsets = WindowInsets.safeDrawing
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // Floating windows can still fit the parent frame to the status bar even
+        // when the content is measured at full screen height. Apply bars only once.
+        val dialog = androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
+        androidx.compose.runtime.DisposableEffect(dialog) {
+            if (android.os.Build.VERSION.SDK_INT >= 30 && dialog != null) {
+                val window = dialog.window
+                window.attributes = window.attributes.apply { setFitInsetsTypes(0) }
+                window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            }
+            onDispose { }
+        }
         Column(
-            Modifier.fillMaxWidth().height(sheetHeight).padding(horizontal = 20.dp).padding(top = 2.dp, bottom = 12.dp),
+            Modifier.fillMaxSize().background(Color(0xFFF0F8F7))
+                .windowInsetsPadding(hostInsets.union(WindowInsets.safeDrawing)).imePadding().padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("recognition-location-page"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("鱼获地点", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("鱼获地点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+                YuJianTextAction(text = "取消", onClick = onDismiss, role = YuJianTextActionRole.MUTED)
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = {
@@ -135,11 +167,25 @@ fun ResultLocationPickerSheet(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (query.isNotBlank()) {
+                    val entry = RecognitionPlace(query.trim())
+                    PlaceRow(entry.copy(secondaryAddress = "使用手动输入的地点"), "recognition-location-manual") {
+                        onSelectPlace(entry)
+                    }
+                }
                 if (query.isBlank()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("以后自动填写", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
+                        Switch(checked = automatic, onCheckedChange = onAutomaticChange, modifier = Modifier.testTag("recognition-location-auto"))
+                    }
+                    Text("使用设备当前位置，可能与照片拍摄地不同。可在数据与隐私中更改。", color = MutedInk, fontSize = 13.sp)
+                    if (value.isNotBlank()) {
+                        Text("当前地点 · " + value, color = DeepInk, fontSize = 15.sp)
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("最近使用", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                         if (recent.isNotEmpty()) {
-                            YuJianTextAction(text = "清除", onClick = { store.clear(); recent = emptyList() }, role = YuJianTextActionRole.MUTED)
+                            YuJianTextAction(text = "清除", onClick = { store.clearRecents(ownerKey); recent = emptyList() }, role = YuJianTextActionRole.MUTED)
                         }
                     }
                     if (recent.isEmpty()) {
@@ -147,7 +193,6 @@ fun ResultLocationPickerSheet(
                     } else {
                         recent.forEachIndexed { index, place ->
                             PlaceRow(place, testTag = "recognition-location-recent-$index") {
-                                recent = store.commit(place)
                                 onSelectPlace(place)
                             }
                         }
@@ -163,7 +208,6 @@ fun ResultLocationPickerSheet(
                 } else {
                     results.forEachIndexed { index, place ->
                         PlaceRow(place, testTag = "recognition-location-result-$index") {
-                            recent = store.commit(place)
                             onSelectPlace(place)
                         }
                     }
@@ -177,11 +221,11 @@ fun ResultLocationPickerSheet(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                     .background(Color(0xCFFFFFFF)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
                     .clickable(enabled = !resolving, role = Role.Button, onClick = onUseCurrentLocation)
-                    .semantics { contentDescription = if (resolving) "正在获取位置" else "使用当前位置" }
+                    .semantics { contentDescription = if (resolving) "正在获取位置" else "仅本次使用当前位置" }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(if (resolving) "正在获取位置…" else "使用当前位置", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 15.sp, lineHeight = 22.sp)
+                Text(if (resolving) "正在获取位置…" else "仅本次使用当前位置", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 15.sp, lineHeight = 22.sp)
                 if (resolving) CircularProgressIndicator(color = WaterTeal, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             }
             if (value.isNotBlank()) {

@@ -121,7 +121,7 @@ data class AuthEntryContext(
         autoLoginFailedUsername != null && mode == AuthMode.LOGIN ->
             "账号已创建，自动登录未完成，请使用刚才设置的密码登录"
         !hasLocalCatches && mode == AuthMode.LOGIN -> "登录后，随时查看你的鱼获"
-        !hasLocalCatches && mode == AuthMode.REGISTER -> "注册后，留住你的钓鱼轨迹"
+        !hasLocalCatches && mode == AuthMode.REGISTER -> "用一个账号，留住你的钓鱼轨迹"
         localCatchCount == 1 && mode == AuthMode.LOGIN -> "将这条鱼获同步到已有账号"
         localCatchCount == 1 && mode == AuthMode.REGISTER -> "将这条鱼获同步到新账号"
         mode == AuthMode.LOGIN -> "将本机 $localCatchCount 条鱼获同步到已有账号"

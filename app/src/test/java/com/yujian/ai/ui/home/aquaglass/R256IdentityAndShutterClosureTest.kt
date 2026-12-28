@@ -71,7 +71,13 @@ class R256IdentityAndShutterClosureTest {
         assertTrue("Detail A tap must open original photo viewer instead of flipping", detailHero.contains("if (!showBside && !heroFlipRunning && onOpenOriginal != null)"))
 
         val detailScreen = readRepoFile("app/src/main/java/com/yujian/ai/ui/recorddetail/FishRecordDetailScreen.kt")
-        assertTrue("Detail viewer must prefer full archived resolvedSourceUrl", detailScreen.contains("val hasArchivedOriginal = !resolvedSourceUrl.isNullOrBlank()"))
+        val archive = com.yujian.ai.ui.recorddetail.detailMedia(
+            back = false, hasMaster = true, bsideUrl = "realm",
+            resolvedSourceUrl = "full-archive", hasLivePreview = true,
+        )
+        assertEquals(com.yujian.ai.ui.recorddetail.DetailMedia.Url("full-archive"), archive)
+        assertTrue(detailScreen.contains("resolvedSourceUrl = resolvedSourceUrl,"))
+        assertTrue(detailScreen.contains("url = media.value,"))
 
         val aquaWater = readRepoFile("recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/AquaWater.kt")
         assertFalse("Discrete overlapping band() slices must be removed from AquaWater.draw()", aquaWater.contains("bottom*h+.5f"))

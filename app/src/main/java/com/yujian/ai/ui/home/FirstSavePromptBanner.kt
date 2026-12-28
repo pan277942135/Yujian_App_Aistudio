@@ -68,6 +68,7 @@ fun FirstSavePromptBanner(
     title: String = "第一条鱼获已存到本机",
     subtitle: String = "同步后，换手机也能查看",
     actionLabel: String = "去注册",
+    onDisplayed: (() -> Unit)? = null,
 ) {
     val enter = if (reduceMotion) {
         fadeIn(tween(120))
@@ -90,6 +91,10 @@ fun FirstSavePromptBanner(
         exit = exit,
         modifier = modifier,
     ) {
+        if (visible) androidx.compose.runtime.LaunchedEffect(Unit) {
+            androidx.compose.runtime.withFrameNanos { }
+            onDisplayed?.invoke()
+        }
         val shape = RoundedCornerShape(24.dp)
         Row(
             modifier = Modifier

@@ -80,10 +80,16 @@ internal fun sameTimestamp(remote: String, local: String): Boolean =
 class GuestCatchRepository internal constructor(
     private val preferences: android.content.SharedPreferences,
     private val imageDirectory: File,
+    private val photos: GuestPhotoStore,
+    private val owner: String,
+    private val metadataFile: File? = null,
 ) {
     constructor(context: Context) : this(
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE),
         File(context.filesDir, "guest_catches").apply { mkdirs() },
+        GuestPhotoStore(),
+        com.yujian.ai.session.UserSessionManager(context).guestId(),
+        File(context.dataDir, "shared_prefs/$PREFERENCES.xml"),
     )
 
     suspend fun listCatches(): List<RemoteCatch> = withContext(Dispatchers.IO) {
@@ -123,36 +129,86 @@ class GuestCatchRepository internal constructor(
             compositionHint = CatchCompositionHintParser.fromDetectorResult(draft.detectorResult),
         )
         synchronized(preferences) {
-            fun verified(existing: RemoteCatch): RemoteCatch {
-                requireSameSaveIntent(existing, draft, record)
-                val photo = File(existing.imageUrl)
-                if (photo != destination || !photo.isFile || photo.length() != source.length())
-                    throw IOException("游客鱼获照片回读失败")
-                if (existing.createdAt.isBlank()) throw IOException("游客鱼获建档时间缺失")
-                return existing
-            }
-            val existing = readCatches().firstOrNull { it.clientRecordId == clientRecordId }
-            if (existing != null) {
-                return@synchronized verified(existing)
-            }
-            try {
-                source.copyTo(destination, overwrite = true)
-            } catch (error: Exception) {
-                destination.delete()
-                throw error
-            }
+            require(extension.matches(Regex("[a-z0-9]{1,12}")) && owner.isNotBlank())
+            require(source.canonicalFile.parentFile != imageDirectory.canonicalFile)
             val previous = preferences.getString(KEY_RECORDS, "[]") ?: "[]"
             val records = JSONArray(previous)
-            records.put(record.toJson())
-            if (!preferences.edit().putString(KEY_RECORDS, records.toString()).commit()) {
-                // Android updates the in-memory snapshot even when flushing the disk fails.
-                preferences.edit().putString(KEY_RECORDS, previous).commit()
-                destination.delete()
+            val expected = photos.identity(source)
+            photos.recover(imageDirectory)
+            val matches = (0 until records.length()).map { records.getJSONObject(it) }
+                .filter { it.optString("client_record_id") == clientRecordId || it.optString("id") == id }
+            if (matches.isNotEmpty()) {
+                val item = matches.single()
+                val existing = item.toCatch()
+                require(existing.clientRecordId == clientRecordId && existing.createdAt.isNotBlank())
+                requireSameSaveIntent(existing, draft, record)
+                check(File(existing.imageUrl) == destination)
+                checkPhoto(item, existing)
+                photos.verify(destination, expected)
+                verifyMetadata(previous)
+                return@synchronized existing
+            }
+            // Never replace an orphan. Only a retry with matching bytes and owner can adopt it.
+            val claim = "pending_$id"
+            val intent = record.toJson().apply {
+                remove("created_at")
+                if (draft.capturedAt == null) remove("captured_at")
+            }
+            val marker = "$owner:${expected.hash}:$intent"
+            val pending = preferences.getString(claim, null)
+            require(pending == null || pending == marker)
+            if (destination.exists()) require(pending == marker)
+            if (pending == null) {
+                check(preferences.edit().putString(claim, marker).commit())
+            }
+            verifyMetadata(marker, claim)
+            photos.syncDirectory(requireNotNull(imageDirectory.parentFile))
+            if (!destination.exists()) photos.stage(source, destination, expected)
+            photos.verify(destination, expected)
+            photos.syncDirectory(imageDirectory)
+            records.put(record.toJson().put("archive_owner", owner)
+                .put("photo_sha256", expected.hash).put("photo_bytes", expected.bytes))
+            val serialized = records.toString()
+            if (!preferences.edit().putString(KEY_RECORDS, serialized).remove(claim).commit()) {
+                preferences.edit().putString(KEY_RECORDS, previous).putString(claim, marker).commit()
                 throw IOException("游客鱼获没有持久化成功")
             }
-            val reread = readCatches().singleOrNull { it.clientRecordId == clientRecordId }
-                ?: throw IOException("游客鱼获回读失败")
-            verified(reread)
+            verifyMetadata(serialized)
+            val item = JSONArray(preferences.getString(KEY_RECORDS, "[]")).getJSONObject(records.length()-1)
+            val reread = item.toCatch()
+            requireSameSaveIntent(reread, draft, record)
+            checkPhoto(item, reread)
+            reread
+        }
+    }
+
+    private fun verifyMetadata(expected: String, key: String = KEY_RECORDS) {
+        val file = metadataFile ?: return
+        java.io.RandomAccessFile(file, "rw").use { it.fd.sync() }
+        photos.syncDirectory(requireNotNull(file.parentFile))
+        check(!File(file.path + ".bak").exists())
+        file.inputStream().use { input ->
+            val parser = android.util.Xml.newPullParser()
+            parser.setInput(input, "UTF-8")
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG &&
+                    parser.name == "string" && parser.getAttributeValue(null, "name") == key) {
+                    check(parser.nextText() == expected)
+                    return
+                }
+            }
+        }
+        throw IOException("游客档案回读失败")
+    }
+
+    private fun checkPhoto(item: JSONObject, record: RemoteCatch) {
+        val file = File(record.imageUrl)
+        require(file.absoluteFile.parentFile == imageDirectory.absoluteFile && file.nameWithoutExtension == record.id)
+        if (item.has("archive_owner") || item.has("photo_sha256")) {
+            require(item.getString("archive_owner") == owner)
+            photos.verify(file, PhotoIdentity(item.getLong("photo_bytes"), item.getString("photo_sha256")))
+        } else {
+            photos.verify(file, photos.identity(file))
         }
     }
 
@@ -180,7 +236,11 @@ class GuestCatchRepository internal constructor(
         remote.requireMetadataMigrationSupport(token)
         val records = readCatches()
         val migratedIds = linkedMapOf<String, String>()
+        val stored = JSONArray(preferences.getString(KEY_RECORDS, "[]"))
         records.forEach { record ->
+            val item = (0 until stored.length()).map { stored.getJSONObject(it) }
+                .single { it.getString("id") == record.id }
+            checkPhoto(item, record)
             val effective = overlays.apply(record)
             val previousCatchId = readMigrationMappings().optString(record.id).takeIf(String::isNotBlank)
             var saved = previousCatchId?.let { id ->
@@ -245,7 +305,9 @@ class GuestCatchRepository internal constructor(
         val records = runCatching { JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]") }
             .getOrDefault(JSONArray())
         return (0 until records.length()).mapNotNull { index ->
-            runCatching { records.getJSONObject(index).toCatch() }.getOrNull()
+            runCatching { records.getJSONObject(index).takeIf {
+                !it.has("archive_owner") || it.optString("archive_owner") == owner
+            }?.toCatch() }.getOrNull()
         }
     }
 

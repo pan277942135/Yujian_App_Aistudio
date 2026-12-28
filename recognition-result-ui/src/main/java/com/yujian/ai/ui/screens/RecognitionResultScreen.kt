@@ -151,7 +151,10 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealMotionPolicy
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPolicy
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealWindowRect
 import com.yujian.ai.ui.recognition.reveal.resolveRecognitionScientificName
-import com.yujian.ai.ui.recognition.result.RecognitionPlaceRecentStore
+import androidx.compose.foundation.layout.Row
+import com.yujian.ai.privacy.LocationPermissionInspector
+import com.yujian.ai.privacy.LocationAutoFillMode
+import com.yujian.ai.privacy.OwnerLocationPreferences
 import com.yujian.ai.ui.recognition.result.RecognitionResultGeometryResolver
 import com.yujian.ai.ui.recognition.result.RecognitionResultInputValidation
 import com.yujian.ai.ui.recognition.result.RecognitionResultVisualState
@@ -329,7 +332,8 @@ fun RecognitionResultScreen(
     LaunchedEffect(attempt, face) {
         if (face.turn.value != 0f) face.turn.snapTo(0f)
     }
-    val owned = remember(attempt, image?.photoSha256) {
+    val owned = remember(attempt, image?.imageId, image?.photoSha256, image?.photoIdentity?.photoContentVersion,
+        FishScanResultHandoff.publicationEpoch) {
         if (image != null && attempt != null) FishScanResultHandoff.claim(attempt.recognitionSessionId,
             attempt.recognitionAttemptId, image.imageId, image.photoSha256, image.photoIdentity?.photoContentVersion ?: 0L)?.also {
                 Log.i("FishScan", "V91_CLAIM attempt=${attempt.recognitionAttemptId} uptime=${SystemClock.uptimeMillis()}")
@@ -353,7 +357,7 @@ fun RecognitionResultScreen(
         uiState == RecognitionUiState.RESULT_LOW && selectedKey.isBlank() -> SpeciesSelectorEntryContext.LOW_MANUAL
         else -> SpeciesSelectorEntryContext.EDIT_CONFIRMED
     }
-    var editField by remember(prediction) { mutableStateOf<ResultEditableField?>(null) }
+    var editField by remember(draftKey, prediction) { mutableStateOf<ResultEditableField?>(null) }
     var lengthText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
     var weightText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
     var locationText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
@@ -368,56 +372,123 @@ fun RecognitionResultScreen(
     var pendingSaveDestination by remember(prediction) { mutableStateOf<RecognitionSaveDestination?>(null) }
     var discardConfirmationVisible by remember(prediction) { mutableStateOf(false) }
     var pendingExitAction by remember(prediction) { mutableStateOf<PendingExitAction?>(null) }
-    var purposeVisible by remember(prediction) { mutableStateOf(false) }
-    var resolvingLocation by remember(prediction) { mutableStateOf(false) }
-    var locationError by remember(prediction) { mutableStateOf<String?>(null) }
+    var purposeVisible by remember(draftKey, prediction) { mutableStateOf(false) }
+    var resolvingLocation by remember(draftKey, prediction) { mutableStateOf(false) }
+    var locationError by remember(draftKey, prediction) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val addressLookup = com.yujian.ai.ui.recognition.result.LocalAddressLookup.current
     val resultView = LocalView.current
     val scope = rememberCoroutineScope()
     var evidenceExportStatus by remember(revealHandoff?.key) { mutableStateOf("READY") }
     var evidenceExportError by remember(revealHandoff?.key) { mutableStateOf<String?>(null) }
-    val placeRecentStore = remember(context) { RecognitionPlaceRecentStore(context) }
-    var locationJob by remember(draftKey) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun closeLocation() {
+    val preferences = remember(context) { OwnerLocationPreferences(context) }
+    val placeOwner = remember(draftKey) { preferences.currentOwnerKey() }
+    var placeMode by remember(placeOwner, draftKey) { mutableStateOf(preferences.getAutoFillMode(placeOwner)) }
+    var attemptedAuto by rememberSaveable(draftKey, placeOwner) { mutableStateOf(false) }
+    var inlinePermission by remember(draftKey, placeOwner) { mutableStateOf(false) }
+    var pendingAutomatic by remember(draftKey, placeOwner) { mutableStateOf<Boolean?>(null) }
+    val requests = remember(draftKey, placeOwner) { com.yujian.ai.privacy.DraftLocationRequests(placeOwner, draftKey) }
+    val activeDraftKey by androidx.compose.runtime.rememberUpdatedState(draftKey)
+    var locationJob by remember(draftKey, placeOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun setMode(mode: LocationAutoFillMode) {
+        if (preferences.currentOwnerKey() != placeOwner) return
+        preferences.setAutoFillMode(mode, placeOwner)
+        placeMode = mode
+    }
+    fun skipIfUnasked() {
+        if (preferences.getAutoFillMode(placeOwner) == LocationAutoFillMode.UNASKED) {
+            setMode(LocationAutoFillMode.DISABLED)
+        }
+    }
+    fun cancelLocation() {
+        requests.cancel()
         locationJob?.cancel()
         locationJob = null
+        pendingAutomatic = null
+        inlinePermission = false
+        purposeVisible = false
         resolvingLocation = false
         locationError = null
+    }
+    fun closeLocation() {
+        cancelLocation()
         editField = null
     }
-    DisposableEffect(draftKey) { onDispose { locationJob?.cancel() } }
-    fun resolveCurrentLocation() {
-        if (resolvingLocation || editField != ResultEditableField.LOCATION) return
+    fun openLocation() {
+        attemptedAuto = true
+        cancelLocation()
+        placeMode = preferences.getAutoFillMode(placeOwner)
+        editField = ResultEditableField.LOCATION
+    }
+    DisposableEffect(draftKey, placeOwner) { onDispose { requests.cancel(); locationJob?.cancel() } }
+    fun resolveCurrentLocation(automatic: Boolean) {
+        if (resolvingLocation || preferences.currentOwnerKey() != placeOwner) return
+        if (!automatic && editField != ResultEditableField.LOCATION) return
+        val permission = LocationPermissionInspector.resolve(context)
+        val ticket = requests.begin(automatic, preferences.getAutoFillMode(placeOwner), permission)
+        if (ticket == null) {
+            locationError = "无法使用当前位置，仍可手动填写"
+            return
+        }
         resolvingLocation = true
         locationError = null
         locationJob = scope.launch {
-            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context) }
-            if (editField != ResultEditableField.LOCATION) return@launch
+            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context, addressLookup) }
+            if (!isActive) return@launch
             resolvingLocation = false
+            if (!automatic && editField != ResultEditableField.LOCATION) return@launch
+            if (!requests.accept(
+                    ticket, preferences.currentOwnerKey(), activeDraftKey,
+                    preferences.getAutoFillMode(placeOwner), LocationPermissionInspector.resolve(context), locationText,
+                )) return@launch
             if (place == null) {
-                locationError = "无法获取当前位置，请重试或搜索地点"
+                locationError = "无法获取当前位置，请重试或手动填写"
             } else {
                 locationText = place.name.takeUnicodeCodePoints(40)
-                placeRecentStore.commit(place)
-                editField = null
+                skipIfUnasked()
+                if (!automatic) editField = null
             }
+        }
+    }
+    fun onPermission(enable: Boolean) {
+        val fromPrompt = inlinePermission
+        inlinePermission = false
+        if ((!fromPrompt && editField != ResultEditableField.LOCATION) || preferences.currentOwnerKey() != placeOwner) return
+        pendingAutomatic = null
+        if (!LocationPermissionInspector.resolve(context).hasAnyGrant) {
+            skipIfUnasked()
+            locationError = "未获得位置权限，仍可手动填写"
+        } else if (enable) {
+            setMode(LocationAutoFillMode.ENABLED)
+            locationError = null
+            if (fromPrompt && locationText.isBlank()) resolveCurrentLocation(automatic = true)
+        } else {
+            resolveCurrentLocation(automatic = false)
         }
     }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { grants ->
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
-            resolveCurrentLocation()
-        } else {
-            locationError = "未获得位置权限，仍可搜索地点"
+    ) { pendingAutomatic?.let(::onPermission) }
+    fun enableFromPrompt() {
+        if (preferences.currentOwnerKey() != placeOwner) return
+        cancelLocation()
+        inlinePermission = true
+        if (LocationPermissionInspector.resolve(context).hasAnyGrant) onPermission(true)
+        else {
+            pendingAutomatic = true
+            preferences.markPermissionAsked(placeOwner)
+            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
         }
     }
-    fun requestCurrentLocation() {
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (fine || coarse) resolveCurrentLocation() else purposeVisible = true
+    fun requestCurrentLocation(enable: Boolean) {
+        if (preferences.currentOwnerKey() != placeOwner) return
+        cancelLocation()
+        if (LocationPermissionInspector.resolve(context).hasAnyGrant) onPermission(enable)
+        else {
+            pendingAutomatic = enable
+            purposeVisible = true
+        }
     }
     val fromGallery = image?.source == "gallery"
     val originalTime = rememberSaveable(draftKey) {
@@ -577,6 +648,8 @@ fun RecognitionResultScreen(
             return
         }
         metadataValidationError = null
+        cancelLocation()
+        skipIfUnasked()
         saveRequested = true
         requestedSaveDestination = destination
         lastSaveDestination = destination
@@ -914,6 +987,13 @@ fun RecognitionResultScreen(
     ) {
         if (directStaticResult && uiState == RecognitionUiState.RESULT_HIGH && heroImageBitmap != null && resultSnapshot != null) {
             val active = directResultReady && resultInteractionsEnabled && !saveBusy && !face.busy
+            LaunchedEffect(active, draftKey, placeOwner) {
+                if (active && !attemptedAuto && locationText.isBlank() && editField == null) {
+                    attemptedAuto = true
+                    placeMode = preferences.getAutoFillMode(placeOwner)
+                    if (placeMode == LocationAutoFillMode.ENABLED) resolveCurrentLocation(automatic = true)
+                }
+            }
             val submitted = remember(draftKey) { AtomicBoolean(false) }
             val arrival = com.yujian.ai.ui.recognition.v3.AquaWater.arrival(owned?.handedOffAtMs?.toString())
             val platesVersion by com.yujian.ai.ui.recognition.v3.AquaWater.platesVersionFlow.collectAsState()
@@ -992,7 +1072,7 @@ fun RecognitionResultScreen(
                 }
                 ResultSurface(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
-                        locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage,
+                        locationText,storyText,selectedScientificName.orEmpty(),metadataValidationError ?: safeInlineErrorMessage ?: locationError,
                         activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
                         fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
                         protectedBoundsNorm=resultMaskBounds,
@@ -1004,10 +1084,15 @@ fun RecognitionResultScreen(
                         exifOrientation=image?.sourceExifOrientation ?: android.media.ExifInterface.ORIENTATION_NORMAL,
                         protectedSubject=resultProtectedSubject),
                     actions=if (!active) null else ResultEdits(
-                        { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,{ editField=ResultEditableField.LOCATION },
+                        { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,::openLocation,
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
                         { storyText=it.takeUnicodeCodePoints(300) },::dictate,
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
+                    locationPrompt = if (placeMode != LocationAutoFillMode.UNASKED) null else ({
+                        com.yujian.ai.ui.recognition.v3.ResultPlaceConsent(
+                            enabled = active, onSkip = ::skipIfUnasked, onEnable = ::enableFromPrompt,
+                        )
+                    }),
                     h=440f,
                     hero={ modifier ->
                         ResultHeroABFace(
@@ -1055,15 +1140,7 @@ fun RecognitionResultScreen(
                             revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
                         }
                         val ink=owned?.ink?.takeIf { selectedName==owned.speciesName }
-                        if(ink!=null) ResultInkSpeciesName(
-                            ink = ink,
-                            contentDescription = selectedName,
-                            modifier = slot,
-                        )
-                        else Box(slot,contentAlignment=androidx.compose.ui.Alignment.Center) {
-                            androidx.compose.material3.Text(selectedName,fontSize=if(selectedName.length>4) 16.sp else 23.sp,
-                                fontWeight=FontWeight.Bold,color=androidx.compose.ui.graphics.Color(0xFF064950))
-                        }
+                        com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, slot)
                     })
                 if (com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
                     owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
@@ -1217,7 +1294,7 @@ fun RecognitionResultScreen(
                         selectedName = candidate.speciesName
                     },
                     onStoryTextChange = { storyText = it.takeUnicodeCodePoints(300) },
-                    onFieldChange = { editField = it },
+                    onFieldChange = { if (it == ResultEditableField.LOCATION) openLocation() else editField = it },
                     onInfoLayoutReady = { resultInfoLayoutReady = it },
                     onInfoRenderReceipt = { resultInfoRenderReceipt = it },
                     onDirectResultFormDrawn = onDirectResultFormDrawn,
@@ -1319,13 +1396,23 @@ fun RecognitionResultScreen(
                 resolving = resolvingLocation,
                 currentLocationError = locationError,
                 onDismiss = ::closeLocation,
-                onUseCurrentLocation = { requestCurrentLocation() },
+                ownerKey = placeOwner,
+                automatic = placeMode == LocationAutoFillMode.ENABLED && LocationPermissionInspector.resolve(context).hasAnyGrant,
+                onAutomaticChange = { enabled ->
+                    if (enabled) requestCurrentLocation(true)
+                    else {
+                        cancelLocation()
+                        setMode(LocationAutoFillMode.DISABLED)
+                    }
+                },
+                onUseCurrentLocation = { requestCurrentLocation(false) },
                 onSelectPlace = { place ->
                     locationText = place.name.takeUnicodeCodePoints(40)
+                    skipIfUnasked()
                     closeLocation()
                 },
-                onClearLocation = { locationText = ""; closeLocation() },
-                onClearCurrentLocationError = { locationError = null },
+                onClearLocation = { locationText = ""; skipIfUnasked(); closeLocation() },
+                onClearCurrentLocationError = ::cancelLocation,
             )
         }
     }
@@ -1333,10 +1420,11 @@ fun RecognitionResultScreen(
         AlertDialog(
             onDismissRequest = { purposeVisible = false },
             title = { Text("使用当前位置") },
-            text = { Text("只有当你主动选择“使用当前位置”时，渔见才会获取你的位置，用于为当前鱼获添加地点。拒绝不会影响识鱼和保存鱼获。") },
+            text = { Text("仅本次使用只填写本条鱼获。开启以后自动填写，会在之后识鱼时使用设备当前位置，可能与拍摄地不同。拒绝不影响手动填写和保存。") },
             confirmButton = {
                 TextButton(onClick = {
                     purposeVisible = false
+                    preferences.markPermissionAsked(placeOwner)
                     locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
                 }) { Text("继续", color = WaterTeal) }
             },
@@ -1378,83 +1466,4 @@ fun RecognitionResultScreen(
     }
 
 
-}
-
-/**
- * R25.2-02: fits the real ink bitmap (using its real alpha bounds, not a nominal 48dp box)
- * proportionally inside the available title area, constraining width, height and bottom edge.
- */
-@Composable
-private fun ResultInkSpeciesName(
-    ink: androidx.compose.ui.graphics.ImageBitmap,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    val bmp = remember(ink) {
-        runCatching { ink.asAndroidBitmap() }.getOrNull()
-    }
-    val contentBounds = remember(ink, bmp) {
-        val source = bmp ?: return@remember android.graphics.Rect(0, 0, ink.width, ink.height)
-        if (source.isRecycled || source.width <= 0 || source.height <= 0) {
-            return@remember android.graphics.Rect(0, 0, ink.width, ink.height)
-        }
-        runCatching {
-            val pixels = IntArray(source.width * source.height)
-            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-            var left = source.width
-            var top = source.height
-            var right = -1
-            var bottom = -1
-            for (y in 0 until source.height) {
-                val row = y * source.width
-                for (x in 0 until source.width) {
-                    if ((pixels[row + x] ushr 24) and 0xFF > 8) {
-                        if (x < left) left = x
-                        if (x > right) right = x
-                        if (y < top) top = y
-                        if (y > bottom) bottom = y
-                    }
-                }
-            }
-            if (right >= left && bottom >= top) {
-                android.graphics.Rect(left, top, right + 1, bottom + 1)
-            } else {
-                android.graphics.Rect(0, 0, source.width, source.height)
-            }
-        }.getOrElse {
-            android.graphics.Rect(0, 0, ink.width, ink.height)
-        }
-    }
-    androidx.compose.ui.layout.Layout(
-        modifier = modifier.semantics { this.contentDescription = contentDescription },
-        content = {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val sw = contentBounds.width().coerceAtLeast(1).toFloat()
-                val sh = contentBounds.height().coerceAtLeast(1).toFloat()
-                val fit = minOf(size.width.coerceAtLeast(1f) / sw, size.height.coerceAtLeast(1f) / sh)
-                val dw = (sw * fit).roundToInt().coerceAtLeast(1)
-                val dh = (sh * fit).roundToInt().coerceAtLeast(1)
-                drawImage(
-                    image = ink,
-                    srcOffset = androidx.compose.ui.unit.IntOffset(contentBounds.left, contentBounds.top),
-                    srcSize = androidx.compose.ui.unit.IntSize(contentBounds.width(), contentBounds.height()),
-                    dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-                    dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                )
-            }
-        },
-    ) { measurables, constraints ->
-        val maxW = constraints.maxWidth.coerceAtLeast(1)
-        val maxH = constraints.maxHeight.coerceAtLeast(1)
-        val sw = contentBounds.width().coerceAtLeast(1).toFloat()
-        val sh = contentBounds.height().coerceAtLeast(1).toFloat()
-        val fit = minOf(maxW / sw, maxH / sh)
-        val dw = (sw * fit).roundToInt().coerceIn(1, maxW)
-        val dh = (sh * fit).roundToInt().coerceIn(1, maxH)
-        val placeable = measurables.first().measure(
-            androidx.compose.ui.unit.Constraints.fixed(dw, dh),
-        )
-        layout(dw, dh) { placeable.place(0, 0) }
-    }
 }

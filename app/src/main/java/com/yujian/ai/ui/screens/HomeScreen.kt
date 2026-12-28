@@ -58,6 +58,8 @@ internal fun HomeScreen(
     firstSavePromptVisible: Boolean = false,
     onFirstSaveRegister: (() -> Unit)? = null,
     onFirstSaveDismiss: (() -> Unit)? = null,
+    onFirstSaveDisplayed: (() -> Unit)? = null,
+    reserveFirstSavePrompt: Boolean = firstSavePromptVisible,
     syncSummary: com.yujian.ai.ui.p1.CatchSyncSummary? = null,
     onRetryUnconfirmed: (() -> Unit)? = null,
 ) {
@@ -168,6 +170,8 @@ internal fun HomeScreen(
                 firstSavePromptVisible = firstSavePromptVisible,
                 onFirstSaveRegister = onFirstSaveRegister,
                 onFirstSaveDismiss = onFirstSaveDismiss,
+                onFirstSaveDisplayed = onFirstSaveDisplayed,
+                reserveFirstSavePrompt = reserveFirstSavePrompt,
                 syncSummary = syncSummary,
                 onRetryUnconfirmed = onRetryUnconfirmed,
             )

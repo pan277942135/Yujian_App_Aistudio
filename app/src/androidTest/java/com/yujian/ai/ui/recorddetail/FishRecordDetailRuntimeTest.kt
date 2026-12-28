@@ -76,10 +76,12 @@ class FishRecordDetailRuntimeTest {
         assertTrue(memoryTitles.fetchSemanticsNodes().isNotEmpty())
         memoryTitles[0].assertIsDisplayed()
         composeRule.onNodeWithText("还没有留下影像").assertIsDisplayed()
-        composeRule.onNodeWithText("鱼鉴").assertIsDisplayed()
-        composeRule.onNodeWithText("分享").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("鱼鉴").performClick()
-        composeRule.onNodeWithContentDescription("分享").performClick()
+        listOf("鱼鉴", "分享").forEach { action ->
+            composeRule.onNodeWithTag("detail_more_button").assertIsDisplayed()
+                .assertIsEnabled().assertHasClickAction().performClick()
+            composeRule.onNodeWithText(action).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+        }
         composeRule.runOnIdle { assertEquals(listOf("guide", "share"), navigationCalls) }
         assertTrue(composeRule.onAllNodesWithContentDescription("切换鱼获记忆").fetchSemanticsNodes().isEmpty())
         // Only the section header is guaranteed above the fold. Exercise physical taps

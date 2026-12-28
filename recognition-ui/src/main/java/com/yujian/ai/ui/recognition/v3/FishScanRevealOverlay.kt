@@ -639,6 +639,7 @@ internal fun FishScanRevealOverlay(
                     },
                 )
                 if (issued && frame.rScaledMs >= 360f) {
+                    drawResultRule(pose.centerX, pose.centerY, inkDrawW, inkDrawH)
                     completeInk = true
                     onInkDrawn(Offset(pose.centerX, pose.centerY))
                     if (frame.transition >= 1f) onFinalDrawn()

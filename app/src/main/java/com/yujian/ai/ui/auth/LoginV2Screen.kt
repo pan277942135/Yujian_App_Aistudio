@@ -199,7 +199,7 @@ fun LoginV2Screen(
                 fontSize = 13.8.sp,
             )
             Text(
-                text = "创建账号",
+                text = "去注册",
                 color = P1Colors.ActionTeal,
                 fontSize = 13.8.sp,
                 fontWeight = FontWeight.SemiBold,

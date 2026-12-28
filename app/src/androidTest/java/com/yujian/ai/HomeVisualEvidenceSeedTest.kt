@@ -67,7 +67,8 @@ class HomeVisualEvidenceSeedTest {
             CatchFixture("nh01-catch-003", "species-common-carp", "鲤鱼", 35.0, 1.12, "江苏 · 太湖", 25),
         )
         val source = File(context.cacheDir, "nh01-v4-guest-fixture.jpg")
-        context.assets.open("home_normal/fish_record/sample_recent_catch.jpg").use { input ->
+        // Use the instrumentation APK fixture. Production no longer ships sample catches.
+        InstrumentationRegistry.getInstrumentation().context.assets.open("detector_case_b_night_flash.jpg").use { input ->
             source.outputStream().use { output -> input.copyTo(output) }
         }
         // R3-13 V06: the three shared 3:4 photos can never exercise the low-coverage branch (cov is
@@ -195,8 +196,8 @@ class HomeVisualEvidenceSeedTest {
         File(context.filesDir, "guest_catches").deleteRecursively()
 
         val source = File(context.cacheDir, "visual-seed.jpg")
-        context.assets
-            .open("home_normal/fish_record/sample_recent_catch.jpg").use { input ->
+        InstrumentationRegistry.getInstrumentation().context.assets
+            .open("detector_case_b_night_flash.jpg").use { input ->
             source.outputStream().use { output -> input.copyTo(output) }
         }
         val repository = GuestCatchRepository(context)

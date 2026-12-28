@@ -101,6 +101,7 @@ fun FullScreenOriginalPhotoViewer(
     contentDescription: String = "原照全屏查看",
     bitmap: ImageBitmap? = null,
     realm: RealmMaster? = null,
+    renderRealm: Boolean = PageMatte.enabled,
     customContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Dialog(
@@ -202,7 +203,7 @@ fun FullScreenOriginalPhotoViewer(
                     translationX = offset.x
                     translationY = offset.y + pull
                 }
-            if (realm != null && PageMatte.enabled) {
+            if (realm != null && renderRealm) {
                 Canvas(mediaModifier.testTag("fullscreen_realm")) {
                     realm.card(drawContext.canvas.nativeCanvas, size.width, size.height, 0f)
                 }
