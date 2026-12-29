@@ -75,7 +75,8 @@ class FishRecordDetailRuntimeTest {
         val memoryTitles = composeRule.onAllNodesWithText("鱼获记忆", substring = false)
         assertTrue(memoryTitles.fetchSemanticsNodes().isNotEmpty())
         memoryTitles[0].assertIsDisplayed()
-        composeRule.onNodeWithText("还没有留下影像").assertIsDisplayed()
+        // The AC1 empty state is the action row. Verify the visible label and its target.
+        composeRule.onNodeWithText("添加影像").performScrollTo().assertIsDisplayed().assertHasClickAction()
         listOf("鱼鉴", "分享").forEach { action ->
             composeRule.onNodeWithTag("detail_more_button").assertIsDisplayed()
                 .assertIsEnabled().assertHasClickAction().performClick()
@@ -91,7 +92,7 @@ class FishRecordDetailRuntimeTest {
                 .assertTextEquals(text).assertIsEnabled().assertHasClickAction()
                 .performTouchInput { click(center) }
         }
-        tapAction("detail_add_media_button", "添加照片/视频")
+        tapAction("detail_add_media_button", "添加影像")
         tapAction("detail_continue_photo_button", "继续拍照")
         tapAction("detail_record_video_button", "录制视频")
         composeRule.onNodeWithText("为这次相遇生成一份鱼获记忆").assertDoesNotExist()
@@ -153,7 +154,7 @@ class FishRecordDetailRuntimeTest {
             checkNotNull(archive.resolve(owner, id, id, original.path))
         }
         val preferences = context.getSharedPreferences("fish_record_detail_v1", 0)
-        preferences.edit().remove("first_b_reveal_done:$id").commit()
+        preferences.edit().remove("first_b_reveal_done:$owner:$id").commit()
         val laterEntry = mutableStateOf(false)
         val reopenedPhotoDrawn = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -188,7 +189,7 @@ class FishRecordDetailRuntimeTest {
         }
 
         composeRule.waitUntil(15_000) {
-            preferences.getBoolean("first_b_reveal_done:$id", false)
+            preferences.getBoolean("first_b_reveal_done:$owner:$id", false)
         }
         composeRule.onNodeWithContentDescription("草鱼 鱼获记忆").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("切回鱼获照片").assertIsDisplayed()
@@ -208,7 +209,7 @@ class FishRecordDetailRuntimeTest {
         composeRule.onNodeWithContentDescription("草鱼 鱼获照片").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("草鱼 鱼获记忆").assertDoesNotExist()
         RealmMaster.archive(context).remove(owner, id, id)
-        preferences.edit().remove("first_b_reveal_done:$id").commit()
+        preferences.edit().remove("first_b_reveal_done:$owner:$id").commit()
         memory.delete()
         original.delete()
     }

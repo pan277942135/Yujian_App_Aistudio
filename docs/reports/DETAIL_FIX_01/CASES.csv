@@ -1,0 +1,85 @@
+﻿ID,轮次,配置,实际动作,实际结果,状态,问题ID,原因,证据
+DETAIL-01,1,S1浏览 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-02,1,S1列表第8条滚动后 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-03,1,S1与专用目录 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-04,1,S1单点手记笔标 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-05,1,S3真实有效鱼境 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-06,1,S3首页及非首页 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-07,1,S1 S3 S4 S5 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-08,1,S3详情及全屏 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-09,1,S1 S2 S6 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+DETAIL-10,1,S1长页 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+VIS-01,1,S1 393×872 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+VIS-02,1,S1 S4亮暗及大字 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+EDIT-01,1,S1上下两处位置 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+EDIT-02,1,S1浏览 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+PAD-01,1,S2 347×768 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+PAD-02,1,S2 S6 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+IME-01,1,S2窄屏 S1标准屏 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+IME-02,1,S2 360×740 字体1.2 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+NOTE-01,1,S6 · DF,首绘与组件拦截检查,组件299/300/301及删除已跑，主路径光标遮挡未证,BLOCKED,,组件299/300/301及删除已跑，主路径光标遮挡未证,r1/instrument.txt + edge*.txt
+NOTE-02,1,隔离设备可控输入 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+TIME-01,1,S2 S6 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+SAVE-01,1,S2 · DF,首绘与组件拦截检查,只有修改未保存,FAIL,DF-SAVE,仅取 rfTitle(41)，未附重试说明，导致两项 UI 断言失败。,r1/instrument.txt + instrument.mp4 #197
+SAVE-02,1,S1真实本地游客记录 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+SAVE-03,1,专用数据与受控回调 · DF,首绘与组件拦截检查,组件换图后旧保存被拒，普通入口无法复核归属切换,BLOCKED,,组件换图后旧保存被拒，普通入口无法复核归属切换,r1/instrument.txt + prep/classes.csv
+MEM-01,1,S2无媒体 S3有媒体 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+SAFE-01,1,S5无有效鱼境及图片迟到 · DF,首绘与组件拦截检查,原照首绘崩溃阻断普通详情，无法确认后续交互,BLOCKED,,原照首绘崩溃阻断普通详情，无法确认后续交互,"r1/normal.log, instrument.txt, edge*.txt"
+REG-01,1,S1 S3 · DF,首绘与组件拦截检查,主进程栈溢出返回桌面,FAIL,DF-CRASH,GraphicsLayer.record 继承当前可变绘制上下文，在离屏层中换算 dp 触发 CanvasDrawScope.getDensity 递归。组件直接加载照片亦复现。,"r1/normal.mp4 #579, normal.log, instrument.txt"
+MOTION-01,1,本轮全部对应视频 · DF,首绘与组件拦截检查,主进程栈溢出返回桌面,FAIL,DF-CRASH,GraphicsLayer.record 继承当前可变绘制上下文，在离屏层中换算 dp 触发 CanvasDrawScope.getDensity 递归。组件直接加载照片亦复现。,"r1/normal.mp4 #579, normal.log, instrument.txt"
+DETAIL-01,2,S1浏览 · DF,直接点长度再点重量再回长度,一次触发即选中且键盘只展开一次、切换无空帧无收弹且不改原值,PASS,,,r2/s1.mp4 s1L s1W s1L2
+DETAIL-02,2,S1列表第8条滚动后 · DF,A内改长重及手记再取消并确认,键盘关闭后未捕获确认框稳定帧，回读未写入,BLOCKED,,键盘关闭后未捕获确认框稳定帧，回读未写入,r2/eight.mp4 eMod eRestored eReturn epre/epost
+DETAIL-03,2,S1与专用目录 · DF,连续改时间地点鱼种再保存并重开,保存一次且三项新值及图像身份真实读回,PASS,,,r2/data.mp4 jColdRead sb.readback.json
+DETAIL-04,2,S1单点手记笔标 · DF,只点一次等系统输入法打开再输入并收起,无需补点且光标输入区和保存持续可见可点,PASS,,,r2/s1.mp4 s1story s1typed s1hide
+DETAIL-05,2,S3真实有效鱼境 · DF,在B面进入A整页和C快改分别保存或取消,面别和滚动状态不丢且无重播首次展示,PASS,,,r2/faces.mp4 bCancel bSavedA bSavedC bCancelC
+DETAIL-06,2,S3首页及非首页 · DF,原照到鱼境再回原照并测途中反向,15秒超时,FAIL,DF-AUTO,非首页未完整证实,r2/faces.mp4 instrument.txt
+DETAIL-07,2,S1 S3 S4 S5 · DF,浏览编辑数字输入并换用横竖照片,两侧出现放大的主体轮廓,FAIL,DF-BG,固定模糊半径不足以消除大倍率背景形状,r2/S4.mp4 S4B S5B new.mp4
+DETAIL-08,2,S3详情及全屏 · DF,测试相同位置单击双击和点菜单外关闭,255ms临界分辨率不足,BLOCKED,,255ms临界分辨率不足,r2/gestures.mp4 gestures.sync
+DETAIL-09,2,S1 S2 S6 · DF,查看非空和缺失并进退编辑,长重基线一致单位随值空值待补充不冒零且非活动精度保持,PASS,,,r2/s1a s2a S6B limits.mp4
+DETAIL-10,2,S1长页 · DF,上下滚动并双击全屏再返回,同一水面连续且返回相同记录和原位置,PASS,,,r2/mem.mp4 anchor viewerReturn
+VIS-01,2,S1 393×872 · DF,浏览到A到长度到收起到取消,两侧出现放大的主体轮廓,FAIL,DF-BG,固定模糊半径不足以消除大倍率背景形状,r2/compare/ s1.mp4
+VIS-02,2,S1 S4亮暗及大字 · DF,查看顶栏编辑保存与更多菜单后关闭,翻面胶囊压标题且状态图标暗,FAIL,DF-TITLE,胶囊与两按钮总宽大于预留空间,r2/new.mp4 S4bB largeA
+EDIT-01,2,S1上下两处位置 · DF,右上编辑及菜单编辑各进入一次,hero 从 -177px 回到0,FAIL,DF-ANCHOR,捕获时编辑列表已重排,r2/mem.mp4 memReturn
+EDIT-02,2,S1浏览 · DF,分别点鱼种长度重量时间地点手记并连改,直接进入相应字段、A与C标题正确、无第二草稿或旧表单,PASS,,,r2/journal.mp4 data.mp4 acref.mp4
+PAD-01,2,S2 347×768 · DF,12和1.3依次输入25和1.7并点照片再按返回,首键替换、键盘在底、无双键盘或误翻、返回按层处理,PASS,,,r2/narrow.mp4 s225 s217 s2discard
+PAD-02,2,S2 S6 · DF,测试小数点退格选区清除零越界及历史值,空值为null、格式非法不可写、值不意外截断、未改不变脏,PASS,,,r2/limits.mp4 instrument.txt
+IME-01,2,S2窄屏 S1标准屏 · DF,先数字后手记再回数字并系统返回,遮挡只算一次且保存可达、无多余大空洞、内容可滚至光标,PASS,,,r2/narrow.mp4 acref.mp4 s1.mp4
+IME-02,2,S2 360×740 字体1.2 · DF,手记聚焦后切横竖或分屏及明暗再切回,手记顶部781px越出720px视窗,FAIL,DF-LAND,布局随宽放大且未重定位焦点,r2/large.mp4 landscape
+NOTE-01,2,S6 · DF,输入多行及含emoji的299到300到301码点后删除,组件计数已测，长文本末行光标未证实,BLOCKED,,组件计数已测，长文本末行光标未证实,r2/instrument.mp4 instrument.txt S6.mp4
+NOTE-02,2,隔离设备可控输入 · DF,点击语音后拒绝取消再测授权或可控结果,仅启动与取消；未获可控语音回传和拒绝样本,BLOCKED,,仅启动与取消；未获可控语音回传和拒绝样本,r2/voicemedia.mp4
+TIME-01,2,S2 S6 · DF,保留原时间保存其他字段再编辑时间地点并取消或确认,系统选择器未显示时区,FAIL,DF-ZONE,系统主题不呈现 setTitle,r2/data.mp4 day hour2
+SAVE-01,2,S2 · DF,连点保存并在受控边界注入一次失败再人工重试,单次点击一份草稿、失败仍在编辑、重试成功只新增一次提交,PASS,,,r2/instrument.txt boundedNoteAndFailedSubmission
+SAVE-02,2,S1真实本地游客记录 · DF,保存后从首页列表手账重进和进程冷启动,同一owner记录与原照且修改均存在、邻接记录未变,PASS,,,r2/journal.mp4 sb.readback.json
+SAVE-03,2,专用数据与受控回调 · DF,模拟记录切换图片版本改变或归属失效后收到迟到结果,旧回调安全失效且不会误写新记录或跨账号串用草稿,PASS,,,r2/instrument.txt selectionValidationAndIsolation + grad
+MEM-01,2,S2无媒体 S3有媒体 · DF,三入口打开取消、授权样本添加预览移除再撤回并进退编辑,hero 从 -177px 回到0、提示在首屏外断言失败,FAIL,DF-ANCHOR DF-EMPTY,捕获时编辑列表已重排、滚动列表只保证标题在首屏,r2/mem.mp4 voicemedia.mp4 instrument.txt
+SAFE-01,2,S5无有效鱼境及图片迟到 · DF,重进详情及错误重试并开启减动,无效鱼境与减动已跑，缺迟到恢复完整序列,BLOCKED,,无效鱼境与减动已跑，缺迟到恢复完整序列,r2/S5.mp4
+REG-01,2,S1 S3 · DF,从已有记录至少两入口和一次正常新保存后进入详情,保存落位、原图交接、返回列表位置正常且不改R27识鱼及结果共享构图,PASS,,,r2/new.mp4 claim journal.mp4
+MOTION-01,2,本轮全部对应视频 · DF,逐帧检查motion.csv全部轨道,顶栏与字段错帧、动态采样稀疏,FAIL,DF-MOTION,编辑条件切换未跟随进度，录屏与渲染均需复核,r2/ac.mp4 *.frames.csv
+DETAIL-01,3,S1浏览 · DF,直接点长度再点重量再回长度,一次触发即选中且键盘只展开一次、切换无空帧无收弹且不改原值,PASS,,,r3/s1.mp4 s1L s1W s1L2
+DETAIL-02,3,S1列表第8条滚动后 · DF,A内改长重及手记再取消并确认,数值手记及原滚动位置均恢复且无写入,PASS,,,r3/eight.mp4 eightBottom eHide ePrompt eRestored eReturn epre/epost
+DETAIL-03,3,S1与专用目录 · DF,连续改时间地点鱼种再保存并重开,保存一次且三项新值及图像身份真实读回,PASS,,,r3/data.mp4 jColdRead sb.readback.json
+DETAIL-04,3,S1单点手记笔标 · DF,只点一次等系统输入法打开再输入并收起,无需补点且光标输入区和保存持续可见可点,PASS,,,r3/s1.mp4 s1story s1typed s1hide
+DETAIL-05,3,S3真实有效鱼境 · DF,在B面进入A整页和C快改分别保存或取消,面别和滚动状态不丢且无重播首次展示,PASS,,,r3/faces.mp4 bCancel bSavedA bSavedC bCancelC
+DETAIL-06,3,S3首页及非首页 · DF,原照到鱼境再回原照并测途中反向,仅主图翻转且字段不跳不消失、自动翻面策略保留,PASS,,,r3/new.mp4 + faces.mp4 nonhome.mp4 instrument.txt 6/6；主图往返实测字段稳定，时长另列 M06
+DETAIL-07,3,S1 S3 S4 S5 · DF,浏览编辑数字输入并换用横竖照片,重复主体减轻，贴边竖图仍见清晰内框与背景的竖向分界，不能签收无缝,FAIL,DF-BG,重复主体减轻，贴边竖图仍见清晰内框与背景的竖向分界，不能签收无缝,r3/S4B S4L S4.mp4 newdetail
+DETAIL-08,3,S3详情及全屏 · DF,测试相同位置单击双击和点菜单外关闭,255ms仲裁互斥、全屏退出不串手势、更多不穿透,PASS,,,r3/gestures.mp4 pair1 pair2 quick.mp4 PondR2Test PhotoPullTest
+DETAIL-09,3,S1 S2 S6 · DF,查看非空和缺失并进退编辑,长重基线一致单位随值空值待补充不冒零且非活动精度保持,PASS,,,r3/s1a s2a S6B limits.mp4
+DETAIL-10,3,S1长页 · DF,上下滚动并双击全屏再返回,同一水面连续且返回相同记录和原位置,PASS,,,r3/mem.mp4 anchor viewerReturn
+VIS-01,3,S1 393×872 · DF,浏览到A到长度到收起到取消,同图主图高度符合安全区公式，S4 仍显竖向分界；S1 主体尺度小于 AC1,FAIL,DF-BG,同图主图高度符合安全区公式，S4 仍显竖向分界；S1 主体尺度小于 AC1,r3/compare/ S4B S4L s1a s1L
+VIS-02,3,S1 S4亮暗及大字 · DF,查看顶栏编辑保存与更多菜单后关闭,标题居中保存浅金可触达、三点完整、菜单宽圆角及操作可用,PASS,,,r3/newdetail more outside S4B S4bB largeEdit
+EDIT-01,3,S1上下两处位置 · DF,右上编辑及菜单编辑各进入一次,编辑首帧仍显示浏览顶栏，返回锚点终态恢复但过程不连续,FAIL,DF-MOTION,编辑首帧仍显示浏览顶栏，返回锚点终态恢复但过程不连续,r3/ac.mp4 quick.mp4 mem.mp4 mem.layout.csv
+EDIT-02,3,S1浏览 · DF,分别点鱼种长度重量时间地点手记并连改,直接进入相应字段、A与C标题正确、无第二草稿或旧表单,PASS,,,r3/journal.mp4 data.mp4 acref.mp4
+PAD-01,3,S2 347×768 · DF,12和1.3依次输入25和1.7并点照片再按返回,首键替换、键盘在底、无双键盘或误翻、返回按层处理,PASS,,,r3/narrow.mp4 s225 s217 s2discard
+PAD-02,3,S2 S6 · DF,测试小数点退格选区清除零越界及历史值,空值为null、格式非法不可写、值不意外截断、未改不变脏,PASS,,,r3/limits.mp4 instrument.txt
+IME-01,3,S2窄屏 S1标准屏 · DF,先数字后手记再回数字并系统返回,遮挡只算一次且保存可达、无多余大空洞、内容可滚至光标,PASS,,,r3/narrow.mp4 acref.mp4 s1.mp4
+IME-02,3,S2 360×740 字体1.2 · DF,手记聚焦后切横竖或分屏及明暗再切回,横屏虽缩小主图，但输入法关闭且手记滑出，竖屏回来草稿仍在,FAIL,DF-LAND,横屏虽缩小主图，但输入法关闭且手记滑出，竖屏回来草稿仍在,r3/large.mp4 landscape portrait dark resume light
+NOTE-01,3,S6 · DF,输入多行及含emoji的299到300到301码点后删除,已核对299→300→拒绝301→删除299及光标。多次滚动和方向键操作未证实50行文本末行标记完整可见,BLOCKED,,已核对299→300→拒绝301→删除299及光标。多次滚动和方向键操作未证实50行文本末行标记完整可见,r3/codepoints.mp4 lastline.mp4 cursor.mp4 instrument.txt
+NOTE-02,3,隔离设备可控输入 · DF,点击语音后拒绝取消再测授权或可控结果,仅启动与取消；未获可控语音回传和拒绝样本,BLOCKED,,仅启动与取消；未获可控语音回传和拒绝样本,r3/voicemedia.mp4
+TIME-01,3,S2 S6 · DF,保留原时间保存其他字段再编辑时间地点并取消或确认,原始ISO偏移保留且未改逐字一致、未来非法值受限、地点取消无覆盖,PASS,,,r3/data.mp4 day hour2 S6A instrument.txt FishRecordEditTimeTest
+SAVE-01,3,S2 · DF,连点保存并在受控边界注入一次失败再人工重试,单次点击一份草稿、失败仍在编辑、重试成功只新增一次提交,PASS,,,r3/instrument.txt boundedNoteAndFailedSubmission
+SAVE-02,3,S1真实本地游客记录 · DF,保存后从首页列表手账重进和进程冷启动,同一owner记录与原照且修改均存在、邻接记录未变,PASS,,,r3/journal.mp4 sb.readback.json
+SAVE-03,3,专用数据与受控回调 · DF,模拟记录切换图片版本改变或归属失效后收到迟到结果,旧回调安全失效且不会误写新记录或跨账号串用草稿,PASS,,,r3/instrument.txt selectionValidationAndIsolation + grad
+MEM-01,3,S2无媒体 S3有媒体 · DF,三入口打开取消、授权样本添加预览移除再撤回并进退编辑,空态三个入口和已有关联媒体完整、撤回与数量正确、编辑隐藏退出恢复,PASS,,,r3/voicemedia.mp4 videoExit.mp4 mem.mp4 media/memAfter instrument.txt
+SAFE-01,3,S5无有效鱼境及图片迟到 · DF,重进详情及错误重试并开启减动,减动可退出，无假鱼境；原图缺失仍需离开页面重进,FAIL,DF-RETRY,减动可退出，无假鱼境；原图缺失仍需离开页面重进,r3/S5.mp4 late.mp4 lateReady lateRead
+REG-01,3,S1 S3 · DF,从已有记录至少两入口和一次正常新保存后进入详情,保存落位、原图交接、返回列表位置正常且不改R27识鱼及结果共享构图,PASS,,,r3/new.mp4 claim journal.mp4
+MOTION-01,3,本轮全部对应视频 · DF,逐帧检查motion.csv全部轨道,编辑首帧与顶栏未同步；横屏丢失焦点；高负载下有效中间帧不足,FAIL,DF-MOTION DF-LAND,编辑首帧与顶栏未同步；横屏丢失焦点；高负载下有效中间帧不足,r3/ac.mp4 #1 1568.456 ms + review/ large.mp4

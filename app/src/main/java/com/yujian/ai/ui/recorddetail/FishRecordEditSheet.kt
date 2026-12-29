@@ -19,8 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
@@ -70,11 +75,23 @@ private const val ManualSpeciesId = "manual_unknown"
 private const val ManualSpeciesName = "手动记录"
 internal object DeltaEdit {
     private val number = Regex("""[0-9]{0,4}(\.[0-9]{0,2})?""")
-    fun digit(old: String, key: String): String {
-        if (key == "⌫") return old.dropLast(1)
-        val next = if (old.isEmpty() && key == ".") "0." else old + key
-        return if (number.matches(next)) next else old
+    fun digit(old: String, key: String) = replace(TextFieldValue(old, TextRange(old.length)), key).text
+
+    fun replace(old: TextFieldValue, key: String): TextFieldValue {
+        val erase = key == "⌫"
+        val start = if (erase && old.selection.collapsed) (old.selection.start - 1).coerceAtLeast(0)
+            else old.selection.min
+        val insert = if (erase) "" else key
+        val raw = old.text.replaceRange(start, old.selection.max, insert)
+        val prefix = if (raw.startsWith('.')) "0" else ""
+        val next = prefix + raw
+        if (!number.matches(next) && !(erase && next.length < old.text.length)) return old
+        return TextFieldValue(next, TextRange(start + prefix.length + insert.length))
     }
+
+    fun invalid(value: String, original: Float?) = value.isNotEmpty() && value != original?.toString() &&
+        (value.toDoubleOrNull()?.let { it > 0 && it <= 1000 } != true)
+
     fun story(old: String, next: String): String {
         val count = next.codePointCount(0, next.length)
         if (count <= 300 || count < old.codePointCount(0, old.length)) return next
@@ -96,9 +113,14 @@ class RecordEditor internal constructor(
     val save: () -> Unit,
     val enabled: Boolean,
     val choose: (CatchEditTarget) -> Unit,
+    val whole: Boolean,
+    val active: CatchEditTarget?,
+    val selection: TextRange,
+    val select: (TextRange) -> Unit,
+    val noteActive: Boolean,
     val padOpen: Boolean,
     val hideInput: () -> Unit,
-    val pad: @Composable () -> Unit,
+    val press: (String) -> Unit,
     val note: @Composable () -> Unit,
     val length: String,
     val weight: String,
@@ -114,6 +136,8 @@ fun rememberRecordEditor(
     resolveCoverUrl: (String?) -> String? = { it },
     initialTarget: CatchEditTarget = CatchEditTarget.ALL,
 ): RecordEditor {
+    val session = remember(record.id, record.clientRecordId, record.imageUrl) { EditLifetime() }
+    DisposableEffect(session) { onDispose { session.dispose() } }
     var speciesId by remember(record.id) { mutableStateOf(record.speciesId.ifBlank { ManualSpeciesId }) }
     var speciesName by remember(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
     var length by remember(record.id) { mutableStateOf(record.lengthCm?.toString().orEmpty()) }
@@ -124,6 +148,10 @@ fun rememberRecordEditor(
     var speciesSelectorVisible by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
     var pad by remember(record.id) { mutableStateOf<CatchEditTarget?>(null) }
+    val requester = remember { FocusRequester() }
+    var focusStory by remember { mutableStateOf(initialTarget == CatchEditTarget.STORY) }
+    var storyFocused by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(TextRange.Zero) }
     var discardConfirm by remember { mutableStateOf(false) }
     var voiceHint by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -137,14 +165,17 @@ fun rememberRecordEditor(
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (listening && places.currentOwnerKey() == placeOwner && result.resultCode == android.app.Activity.RESULT_OK) {
+        if (session.live && listening && places.currentOwnerKey() == placeOwner && result.resultCode == android.app.Activity.RESULT_OK) {
             val words = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (words != null) story = DeltaEdit.dictate(story, words.trim())
         }
         listening = false
     }
     fun selectPad(target: CatchEditTarget) {
+        if (pad == target) return
+        focusStory = false
         if (pad == null) { focus.clearFocus(); keyboard?.hide() }
+        selection = TextRange(0, if (target == CatchEditTarget.LENGTH) length.length else weight.length)
         pad = target
     }
     val speciesOptions = remember(record.id, record.speciesId, record.speciesName, speciesCatalog) {
@@ -171,19 +202,28 @@ fun rememberRecordEditor(
     val placeOverflow = location != record.location.orEmpty() && location.codePointCount(0,location.length) > 512
     val lengthOverflow = length != record.lengthCm?.toString().orEmpty() && (length.toDoubleOrNull() ?: 0.0) > 1000
     val weightOverflow = weight != record.weightKg?.toString().orEmpty() && (weight.toDoubleOrNull() ?: 0.0) > 1000
-    val lengthInvalid = lengthOverflow || length.isNotBlank() && (length.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
-    val weightInvalid = weightOverflow || weight.isNotBlank() && (weight.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true)
+    val lengthInvalid = DeltaEdit.invalid(length, record.lengthCm)
+    val weightInvalid = DeltaEdit.invalid(weight, record.weightKg)
     val speciesInvalid = speciesName.isBlank() ||
         (speciesId != ManualSpeciesId && speciesOptions.none { it.id == speciesId })
     val saveEnabled = !saving && !placeOverflow && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
     val imeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val hide: () -> Unit = {
+        pad = null
+        focusStory = false
+        focus.clearFocus()
+        keyboard?.hide()
+    }
+    var hadIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, storyFocused) {
+        if (storyFocused && imeVisible) hadIme = true
+        if (!storyFocused) hadIme = false
+        if (storyFocused && !imeVisible && hadIme) focus.clearFocus()
+    }
     val requestDismiss: () -> Unit = {
-        when {
-            saving -> Unit
-            pad != null -> pad = null
-            imeVisible -> { focus.clearFocus(); keyboard?.hide() }
-            dirty -> discardConfirm = true
-            else -> onDismiss()
+        if (!saving) {
+            hide()
+            if (dirty) discardConfirm = true else onDismiss()
         }
     }
 
@@ -191,10 +231,11 @@ fun rememberRecordEditor(
         pad = null
         keyboard?.hide()
         val initialTime = FishRecordEditTime.calendar(capturedAt)
-        DatePickerDialog(
+        val zone = FishRecordEditTime.presentation(capturedAt)?.timeZoneLabel.orEmpty()
+        session.dialog = DatePickerDialog(
             context,
             { _, year, month, day ->
-                TimePickerDialog(
+                session.dialog = TimePickerDialog(
                     context,
                     { _, hour, minute ->
                         FishRecordEditTime.withDateAndTime(
@@ -204,26 +245,25 @@ fun rememberRecordEditor(
                             dayOfMonth = day,
                             hourOfDay = hour,
                             minute = minute,
-                        )?.let { capturedAt = it }
+                        )?.let { if (session.live) capturedAt = it }
                     },
                     initialTime.get(Calendar.HOUR_OF_DAY),
                     initialTime.get(Calendar.MINUTE),
                     true,
-                ).show()
+                ).apply { show(); if (zone.isNotBlank()) getButton(android.content.DialogInterface.BUTTON_POSITIVE).text = "确定 · $zone" }
             },
             initialTime.get(Calendar.YEAR),
             initialTime.get(Calendar.MONTH),
             initialTime.get(Calendar.DAY_OF_MONTH),
-        ).show()
+        ).apply { show(); if (zone.isNotBlank()) getButton(android.content.DialogInterface.BUTTON_POSITIVE).text = "确定 · $zone" }
     }
 
     BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog) {
-        requestDismiss()
+        if (pad != null || storyFocused || imeVisible || focusStory) hide() else requestDismiss()
     }
-    val requester = remember { FocusRequester() }
-    var focusStory by remember { mutableStateOf(initialTarget == CatchEditTarget.STORY) }
     val choose: (CatchEditTarget) -> Unit = { target ->
-        if (target != CatchEditTarget.LENGTH && target != CatchEditTarget.WEIGHT) pad = null
+        if (target == CatchEditTarget.STORY) pad = null
+        else if (target != CatchEditTarget.LENGTH && target != CatchEditTarget.WEIGHT) hide()
         when (target) {
             CatchEditTarget.LENGTH, CatchEditTarget.WEIGHT -> selectPad(target)
             CatchEditTarget.TIME -> openTimePicker()
@@ -233,7 +273,9 @@ fun rememberRecordEditor(
             CatchEditTarget.ALL -> Unit
         }
     }
-    LaunchedEffect(record.id, initialTarget) { choose(initialTarget) }
+    LaunchedEffect(record.id, initialTarget) {
+        if (initialTarget != CatchEditTarget.STORY && initialTarget != CatchEditTarget.ALL) choose(initialTarget)
+    }
     if (speciesSelectorVisible) {
         Dialog(
             onDismissRequest = { speciesSelectorVisible = false },
@@ -280,7 +322,7 @@ fun rememberRecordEditor(
         preview = preview,
         close = requestDismiss,
         save = {
-            if (!saving && saveEnabled && places.currentOwnerKey() == placeOwner) {
+            if (!saving && saveEnabled && places.currentOwnerKey() == placeOwner && session.begin()) {
                 saving = true
                 saveError = null
                 val id = if (speciesId == record.speciesId && speciesName == record.speciesName) record.speciesId
@@ -288,73 +330,57 @@ fun rememberRecordEditor(
                 val draft = CatchRecordEditDraft(
                     id, speciesName.trim(), capturedAt, length.toFloatOrNull(), weight.toFloatOrNull(), location, story,
                 )
-                if (runCatching { onSave(draft) }.getOrDefault(false) && places.currentOwnerKey() == placeOwner) {
+                if (runCatching { onSave(draft) }.getOrDefault(false) && session.live && places.currentOwnerKey() == placeOwner) {
                     keyboard?.hide()
                     onDismiss()
                 } else {
                     saving = false
-                    saveError = context.rfTitle(41)
+                    saveError = "保存失败，修改仍保留在这里，请重试。"
                 }
             }
         },
         enabled = saveEnabled, choose = choose,
+        whole = initialTarget == CatchEditTarget.ALL,
+        active = pad, selection = selection, select = { selection = it },
+        noteActive = focusStory || storyFocused,
         padOpen = pad != null,
-        hideInput = { pad = null; focus.clearFocus(); keyboard?.hide() },
+        hideInput = hide,
         length = length, weight = weight,
         error = saveError ?: when {
+            lengthOverflow || weightOverflow -> rfTitle(47)
+            lengthInvalid || weightInvalid -> rfTitle(42) + " · " + rfBody(42)
+            voiceHint -> "语音输入不可用，请手动填写"
             dateError -> context.rfTitle(43)
             placeOverflow -> context.rfTitle(45)
             else -> null
         },
-        pad = {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = pad != null,
-                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(291)),
-                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(291)),
-            ) {
-                val bring = remember { BringIntoViewRequester() }
-                LaunchedEffect(pad) {
-                    kotlinx.coroutines.delay(291)
-                    bring.bringIntoView()
-                }
-                Column(Modifier.bringIntoViewRequester(bring)) {
-                    TextButton(onClick = { pad = null }) {
-                        Text(if (pad == CatchEditTarget.LENGTH) "长度 · 完成" else "重量 · 完成")
-                    }
-                    listOf("123", "456", "789", ".0⌫").forEach { row ->
-                        Row {
-                            row.forEach { digit ->
-                                TextButton(modifier = Modifier.weight(1f), onClick = {
-                                    when (pad) {
-                                        CatchEditTarget.LENGTH -> length = DeltaEdit.digit(length, digit.toString())
-                                        CatchEditTarget.WEIGHT -> weight = DeltaEdit.digit(weight, digit.toString())
-                                        else -> Unit
-                                    }
-                                }) { Text(digit.toString()) }
-                            }
-                        }
-                    }
-                }
+        press = { key ->
+            pad?.let { target ->
+                val isLength = target == CatchEditTarget.LENGTH
+                val next = DeltaEdit.replace(TextFieldValue(if (isLength) length else weight, selection), key)
+                if (isLength) length = next.text else weight = next.text
+                selection = next.selection
+                saveError = null
             }
-            if (lengthInvalid || weightInvalid) {
-                    Text(
-                        if (lengthOverflow || weightOverflow) rfTitle(47) else rfTitle(42) + " · " + rfBody(42),
-                        // Negative padding is illegal in Compose; offset achieves the same visual lift.
-                        modifier = Modifier.padding(start = 2.dp).offset(y = (-4).dp),
-                        style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                        color = FieldErrorColor,
-                    )
-                }
-
         },
         note = {
-            LaunchedEffect(focusStory) {
-                if (focusStory) { requester.requestFocus(); focusStory = false }
+            val window = LocalWindowInfo.current
+            val compact = pad != null
+            if (!compact) {
+                LaunchedEffect(focusStory, window) {
+                    if (focusStory) {
+                        snapshotFlow { window.isWindowFocused }.first { it }
+                        requester.requestFocus()
+                        keyboard?.show()
+                        focusStory = false
+                    }
+                }
             }
             StoryEditor(
-                requester = requester, value = story, voiceHint = voiceHint,
+                requester = requester, value = story, compact = compact, focused = storyFocused,
+                onFocus = { storyFocused = it }, expand = { choose(CatchEditTarget.STORY) },
                 onShowVoiceHint = {
-                    pad = null
+                    hide()
                     if (!listening) {
                         listening = true
                         voiceHint = false
@@ -366,93 +392,72 @@ fun rememberRecordEditor(
                 },
                 onValueChange = { pad = null; story = DeltaEdit.story(story, it) },
             )
-            if (story.codePointCount(0, story.length) >= 300) RfBar(rfTitle(46))
         },
     )
 }
 
+/** Invalidates retained callbacks, even when the next record has the same display name. */
+internal class EditLifetime {
+    var live = true
+        private set
+    var dialog: android.app.Dialog? = null
+    private var submitted: Long? = null
+    fun begin(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        if (!live || submitted?.let { now - it < 250 } == true) return false
+        submitted = now
+        return true
+    }
+    fun dispose() {
+        live = false
+        dialog?.dismiss()
+        dialog = null
+    }
+}
+
 @Composable
 private fun StoryEditor(
-    requester: FocusRequester,
-    value: String,
-    voiceHint: Boolean,
-    onShowVoiceHint: () -> Unit,
+    requester: FocusRequester, value: String, compact: Boolean, focused: Boolean,
+    onFocus: (Boolean) -> Unit, expand: () -> Unit, onShowVoiceHint: () -> Unit,
     onValueChange: (String) -> Unit,
 ) {
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "鱼获手记",
-                modifier = Modifier.weight(1f),
-                style = YuJianTypography.body.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                ),
-                color = YuJianColors.DeepLakeBlue,
-            )
-            Row(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClick = onShowVoiceHint)
-                    .padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Rounded.Mic, contentDescription = "语音录入", tint = VoiceActionColor, modifier = Modifier.size(14.dp))
-                Text(
-                    "语音录入",
-                    style = YuJianTypography.caption.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-                    color = VoiceActionColor,
-                )
+    val scale = LocalDetailLayout.current.scale
+    val hint = "记录这一刻的感受…"
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(((if (compact) 50 else if (focused) 45 else 55) * scale).dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("鱼获手记", Modifier.clickable(onClick = expand), color = VoiceActionColor,
+                fontWeight = if (compact) FontWeight.Normal else FontWeight.Bold,
+                fontSize = if (compact) 14.sp else 18.sp)
+            if (compact) Text(value.ifBlank { hint }, Modifier.weight(1f).clickable(onClick = expand)
+                .padding(horizontal = 12.dp, vertical = 8.dp).testTag("detail_note_compact"),
+                color = VoiceActionColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            else Spacer(Modifier.weight(1f))
+            Row(Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button, onClick = onShowVoiceHint),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Mic, "语音录入", tint = VoiceActionColor, modifier = Modifier.size(18.dp))
+                if (!compact) Text("语音录入", fontSize = 14.sp, color = VoiceActionColor)
             }
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .focusRequester(requester)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0x80FFFFFF))
-                .bringIntoViewRequester(bringIntoViewRequester)
-                .onFocusChanged { focus ->
-                    if (focus.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }
-                }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("fish_record_story_input"),
-            textStyle = YuJianTypography.body.copy(fontSize = 13.5.sp, lineHeight = 22.sp, color = YuJianColors.DeepLakeBlue),
-            cursorBrush = SolidColor(YuJianColors.DeepLakeBlue),
-            keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Default),
-            minLines = 2,
-            decorationBox = { innerTextField ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    if (value.isEmpty()) {
-                        Text(
-                            "记录这一刻的感受…",
-                            style = YuJianTypography.body.copy(fontSize = 13.5.sp, lineHeight = 22.sp),
-                            color = YuJianColors.MistBlueGray,
-                        )
-                    }
-                    innerTextField()
-                }
-            },
-        )
-        if (voiceHint) {
-            Text(
-                "语音输入不可用，请手动填写",
-                style = YuJianTypography.caption.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                color = YuJianColors.MistBlueGray,
-            )
+        if (!compact) {
+            val shape = RoundedCornerShape(17.dp)
+            Box(Modifier.fillMaxWidth().height(maxOf(92f, (if (focused) 100 else 116) * scale).dp)
+                .detailBounds("story").clip(shape).background(Color.White.copy(alpha = if (focused) .85f else .42f))
+                .border(1.dp, if (focused) VoiceActionColor else Color.White, shape)) {
+                BasicTextField(
+                    value = value, onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxSize().focusRequester(requester)
+                        .onFocusChanged { onFocus(it.isFocused) }.testTag("fish_record_story_input")
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 30.dp),
+                    textStyle = YuJianTypography.body.copy(fontSize = 16.sp, lineHeight = 23.sp, color = VoiceActionColor),
+                    cursorBrush = SolidColor(VoiceActionColor),
+                    decorationBox = { field ->
+                        Box { if (value.isEmpty()) Text(hint, color = YuJianColors.MistBlueGray, fontSize = 16.sp); field() }
+                    },
+                )
+                Text("${value.codePointCount(0, value.length)} / 300",
+                    Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 6.dp).testTag("detail_count"),
+                    color = VoiceActionColor, fontSize = 12.sp, lineHeight = 16.sp)
+            }
         }
     }
 }

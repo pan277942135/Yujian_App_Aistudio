@@ -1,0 +1,465 @@
+{
+  "plan_sha256": "5979a12efa39ff4e77253b9f3c858773ccbf7af4055fad2323576cde88c17d0d",
+  "max_rounds": 3,
+  "runs": [
+    {
+      "round": 1,
+      "source_sha": "9dd0169969f6e241b91d06e1b032386e5bb7339e",
+      "dirty": true,
+      "tree": "5bc410251fd642bf68af93febef2ea18762a3411",
+      "patch_sha256": "5071945e661bdd2aabd66f16b3610637e53de6153236479926b9eb5930ec78aa",
+      "debug_sha256": "848769f049a9b2c8f9502946a6d2292f96b4fc57f9490c0ef68d2e0bc9421556",
+      "test_sha256": "1c45b74af73cb907e395148139ec293643449d70d173f99b44f1258049407edc",
+      "ledger_sha256": "39a6dd239f2c2647d851f3bb4479c4303852def06389bf1e40b44036f5fc0b15",
+      "decision": "BATCH_FIX_RETEST_ALL",
+      "tests": [
+        1666,
+        0,
+        0,
+        0
+      ],
+      "lint": "0 errors, 102 warnings",
+      "changes": "按AC1拆分外框和构图、顶栏、面板、草稿、选区和手记",
+      "history": {
+        "round": 1,
+        "counts": {
+          "PASS": 0,
+          "FAIL": 3,
+          "BLOCKED": 25,
+          "NOT_RUN": 0
+        },
+        "executed": 3,
+        "total": 28,
+        "open_ids": [
+          "DF-CRASH",
+          "DF-SAVE"
+        ],
+        "open_count": 2,
+        "by_priority": {
+          "P0": 1,
+          "P1": 1
+        },
+        "delta": null,
+        "new": [
+          "DF-CRASH",
+          "DF-SAVE"
+        ],
+        "closed": [],
+        "reopened": [],
+        "persistent": [],
+        "stagnant_comparisons": 0
+      },
+      "videos": [
+        {
+          "clip": "edge347_768_10",
+          "sha256": "7418cdee11467bbdc7d1c497111dbe7359be33338596ac04bee1f4f6024cbff8",
+          "frames": 200
+        },
+        {
+          "clip": "edge360_740_10",
+          "sha256": "75d57fc3ff5d5db15c193290735b1e8c03e01b5c0c23b651c9a7d776ddc3de71",
+          "frames": 221
+        },
+        {
+          "clip": "edge360_740_12",
+          "sha256": "93d80dd9a5290cd34acc73b8e373c111d0f69a4b79a096504104b0efde7354eb",
+          "frames": 230
+        },
+        {
+          "clip": "instrument",
+          "sha256": "30daed56cf5da8a75a091b3197198a89bfe6d82dff8b9ab1747fd81889db4651",
+          "frames": 241
+        },
+        {
+          "clip": "normal",
+          "sha256": "ba0dfa8bf73c4a12be27012f559f8bc9c3a8874ca4aea344bb61a5cfdd3ad371",
+          "frames": 601
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "source_sha": "9dd0169969f6e241b91d06e1b032386e5bb7339e",
+      "dirty": true,
+      "tree": "79f993a4920dd47ebfca629711cfa6019b4bf0ab",
+      "patch_sha256": "f18f6065da88b3b0262a75d7c35be26de3205916ee588f07e1705e1cab483036",
+      "debug_sha256": "d575c40a1a2b5fc9ec3100455e154df5f82d8e02a19d0baa31c46a7d4d8908b5",
+      "test_sha256": "1c45b74af73cb907e395148139ec293643449d70d173f99b44f1258049407edc",
+      "ledger_sha256": "c1f11837b127849c7c303ae157c0b3e292c58d45511ca216eaf3d1284792d0ca",
+      "decision": "BATCH_FIX_RETEST_ALL",
+      "tests": [
+        1666,
+        0,
+        0,
+        0
+      ],
+      "lint": "0 errors, 102 warnings",
+      "changes": "离屏层冻结密度及尺寸，补全失败重试文案，原入口复验",
+      "history": {
+        "round": 2,
+        "counts": {
+          "PASS": 14,
+          "FAIL": 9,
+          "BLOCKED": 5,
+          "NOT_RUN": 0
+        },
+        "executed": 23,
+        "total": 28,
+        "open_ids": [
+          "DF-ANCHOR",
+          "DF-AUTO",
+          "DF-BG",
+          "DF-EMPTY",
+          "DF-LAND",
+          "DF-MOTION",
+          "DF-TITLE",
+          "DF-ZONE"
+        ],
+        "open_count": 8,
+        "by_priority": {
+          "P1": 8
+        },
+        "delta": 6,
+        "new": [
+          "DF-ANCHOR",
+          "DF-AUTO",
+          "DF-BG",
+          "DF-EMPTY",
+          "DF-LAND",
+          "DF-MOTION",
+          "DF-TITLE",
+          "DF-ZONE"
+        ],
+        "closed": [
+          "DF-CRASH",
+          "DF-SAVE"
+        ],
+        "reopened": [],
+        "persistent": [],
+        "stagnant_comparisons": 1
+      },
+      "videos": [
+        {
+          "clip": "S4",
+          "sha256": "74da3741a9f1a447691d6b7621a28ed4e1beff38a548c86bc7d0199f2b5c991d",
+          "frames": 73
+        },
+        {
+          "clip": "S4b",
+          "sha256": "186ef8c8adcc9093b5e472bd9e8613b2cd140b8e54a079f4414c9bde4faaea16",
+          "frames": 90
+        },
+        {
+          "clip": "S5",
+          "sha256": "a1da4fd42ccc6fd7da5b27b9378ef5547d13c86c475351a58572220c910ac0a0",
+          "frames": 29
+        },
+        {
+          "clip": "S6",
+          "sha256": "d675523cf7d68ab7e2fd61cb39eafef96d586e450d468a2eca079ee0e205e2e6",
+          "frames": 89
+        },
+        {
+          "clip": "ac",
+          "sha256": "b01554d99b45b96f0a0673b835b1302416f3020753db48be2ac9c5e44f57470d",
+          "frames": 106
+        },
+        {
+          "clip": "acref",
+          "sha256": "93b01ffc793ae4500efed3b8dbb3d7b882830dcb57538f1c2aca26fc85c70443",
+          "frames": 219
+        },
+        {
+          "clip": "data",
+          "sha256": "e4267498c16e4a25c397157ab208d01912bba5172c10ba728f9413a34b890ea3",
+          "frames": 372
+        },
+        {
+          "clip": "eight",
+          "sha256": "743117a78717a62f5772e44d9028011be8195c9f03844b48f160302ef4ecd020",
+          "frames": 187
+        },
+        {
+          "clip": "enter",
+          "sha256": "2c311b37ffff2d17168bff5ec4ae76116e2865e2072b9986e6e3cc613007268b",
+          "frames": 21
+        },
+        {
+          "clip": "faces",
+          "sha256": "b3c71e444509a72098859c8c530c8f3249ba43f4f54b40ae37c219c21480d40b",
+          "frames": 216
+        },
+        {
+          "clip": "gestures",
+          "sha256": "b7a50363796b2ea8542e78c338d07f80bd63116b492872a26276410c23296b74",
+          "frames": 73
+        },
+        {
+          "clip": "home",
+          "sha256": "faf21e9151a6be5bca7bb35510190a936f5b43793bc22c851fa49844ef550944",
+          "frames": 2
+        },
+        {
+          "clip": "instrument",
+          "sha256": "f6267de1b447ef1fe60e7c21ac4bb6909b9421e8b8826039fa418f0a807541f0",
+          "frames": 413
+        },
+        {
+          "clip": "journal",
+          "sha256": "aa4624890ab0dab72ec64e11afbe70ad550b85c0913cf766a01f1b0faa78c5a0",
+          "frames": 246
+        },
+        {
+          "clip": "large",
+          "sha256": "c5d594ef30c541126f31217f4ab0dc4af4597873896acd71a68a735fbbe8c4dd",
+          "frames": 125
+        },
+        {
+          "clip": "limits",
+          "sha256": "78605ef9b5e81c8ae8dbef13624cef7925a3a1ffb7bdb195df89cc899fa88f75",
+          "frames": 193
+        },
+        {
+          "clip": "mem",
+          "sha256": "ca255c7dd87c9a4287b12039085b7ab6f74e4e501c5fb5dbe858b35537f78413",
+          "frames": 198
+        },
+        {
+          "clip": "narrow",
+          "sha256": "ca3afff43b31cc858f1eee0670f20bc06c4cc0fe2d00d7ec137c4e92ed0dd29d",
+          "frames": 255
+        },
+        {
+          "clip": "new",
+          "sha256": "4dd7e751da74c0d59cdc3b1a0131d3ae6c9cf154b702044bdf975e1d8496e8eb",
+          "frames": 650
+        },
+        {
+          "clip": "quick",
+          "sha256": "cd6e5d986099987f22428b3378b439c7fffa00e90f8213687612f70be0c65b7b",
+          "frames": 143
+        },
+        {
+          "clip": "s1",
+          "sha256": "3b2811bca1e92136c9af84315f84bc85bf71ae07a31b95fa4c226f5a9cf8dbdd",
+          "frames": 134
+        },
+        {
+          "clip": "short",
+          "sha256": "e9620b12ab839fdaa173f544b92e16d16d5f215e0ac6fb3324aa979e70983ad0",
+          "frames": 181
+        },
+        {
+          "clip": "small",
+          "sha256": "0cbc5696eeab0bae20c3fc0af682c319180c6038337968facec858025a6680d1",
+          "frames": 138
+        },
+        {
+          "clip": "voicemedia",
+          "sha256": "f592e769dad482bc80077fd2a59dd3dc3f3201499ec896bca6c95da6458a94e3",
+          "frames": 354
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "source_sha": "9dd0169969f6e241b91d06e1b032386e5bb7339e",
+      "dirty": true,
+      "tree": "5fc9f5e97a43041c8415bcb93e0a3a7dad1d5ea6",
+      "patch_sha256": "375687f53a821543515d6b2e66e936a6bb8eddb75e72b1f7391ccce26fdb92bb",
+      "debug_sha256": "26c94549bbe86416b3137e1edda9364e857b6745f6db038d79175f4747703dfe",
+      "test_sha256": "46d8d0cbb81382925b71194c42c9aa9893e4b423a100dc5f8d8c7522977fb0f6",
+      "ledger_sha256": "4f240cb233597572f50547049b691ec44178ca261bab05361d6050775a43a68f",
+      "decision": "JOINT_DIAGNOSIS",
+      "tests": [
+        1666,
+        0,
+        0,
+        0
+      ],
+      "lint": "0 errors, 104 warnings",
+      "changes": "进入编辑前捕获锚点；窄栏翻面入口与图标对比；低分辨率同源虚化；横屏与进度重排；时区确认键；组件归属和新版空态断言",
+      "history": {
+        "round": 3,
+        "counts": {
+          "PASS": 20,
+          "FAIL": 6,
+          "BLOCKED": 2,
+          "NOT_RUN": 0
+        },
+        "executed": 26,
+        "total": 28,
+        "open_ids": [
+          "DF-BG",
+          "DF-LAND",
+          "DF-MOTION",
+          "DF-RETRY"
+        ],
+        "open_count": 4,
+        "by_priority": {
+          "P1": 4
+        },
+        "delta": -4,
+        "new": [
+          "DF-RETRY"
+        ],
+        "closed": [
+          "DF-ANCHOR",
+          "DF-AUTO",
+          "DF-EMPTY",
+          "DF-TITLE",
+          "DF-ZONE"
+        ],
+        "reopened": [],
+        "persistent": [
+          "DF-BG",
+          "DF-LAND",
+          "DF-MOTION"
+        ],
+        "stagnant_comparisons": 2
+      },
+      "videos": [
+        {
+          "clip": "S4",
+          "sha256": "5ead93df67e3c2446e55d7d6dfcfcf0f1e913dab4392e01a9f79551906db409a",
+          "frames": 84
+        },
+        {
+          "clip": "S4b",
+          "sha256": "9f9971830f84f479e6b0d89fc9131591a3815162349e11111bf277af752adf7b",
+          "frames": 101
+        },
+        {
+          "clip": "S5",
+          "sha256": "18aa36b658332d74ed7e8e2e0f43be1453a2e17a5425691a2739b759ed50fde7",
+          "frames": 29
+        },
+        {
+          "clip": "S6",
+          "sha256": "a28973edacf7c2d60b95ecc95dab55eaad18efabc929c46eb21b8ecee489250e",
+          "frames": 77
+        },
+        {
+          "clip": "ac",
+          "sha256": "5486bf9b192e4e6b67d02db363f68961d01682b235a5aa6536ae9167755c729b",
+          "frames": 99
+        },
+        {
+          "clip": "acref",
+          "sha256": "a8559c22d96ad97dec52cee1a84ba5861e4596da6b27d3e43c802592bac6f691",
+          "frames": 126
+        },
+        {
+          "clip": "cancelVideo",
+          "sha256": "68bc24e617055a5cc163e48c9022607e4670aef788edf79c3037c6f62cba9817",
+          "frames": 149
+        },
+        {
+          "clip": "codepoints",
+          "sha256": "ed9da53b08de9d0e02db21a6e6f980f31477038b4d5c7aca10136ab7b8805b30",
+          "frames": 122
+        },
+        {
+          "clip": "cursor",
+          "sha256": "74d4a9320ea53145c1bb317ae26b8bce44ec12476b65ef5d7a2c327be0a38b2d",
+          "frames": 100
+        },
+        {
+          "clip": "data",
+          "sha256": "5a7802465a9cf675c8ec3381a5ba282d6b31f3e44111f394b80e4caf976b0d3f",
+          "frames": 328
+        },
+        {
+          "clip": "eight",
+          "sha256": "68f318d2743e6c01d9e241afcdd6a015b216cc679b8252e56c782e00d1e3bd8f",
+          "frames": 196
+        },
+        {
+          "clip": "faces",
+          "sha256": "730287a482261baa891a42480de4f67e35fdd32394900e7b41ee0f5c0a9c8bbe",
+          "frames": 245
+        },
+        {
+          "clip": "gestures",
+          "sha256": "004f2d6f5c08f8e70c00d8625a5072c0a4476fbe62a2f05c0e6c1eaecbb4938c",
+          "frames": 66
+        },
+        {
+          "clip": "instrument",
+          "sha256": "272dff4484668d9acdd8a6645df6b4ad4567a1d4334b1f3c25ba0272980c4294",
+          "frames": 462
+        },
+        {
+          "clip": "journal",
+          "sha256": "3345ff39b95c79da1ed74a6e266dea8f71cc24dbc4132af2cd0a7c12e1f349d9",
+          "frames": 266
+        },
+        {
+          "clip": "large",
+          "sha256": "7752aeae18685179348cb8fbf272745d3cf301ff64938c5ed614412634722080",
+          "frames": 140
+        },
+        {
+          "clip": "lastline",
+          "sha256": "f1666b2e57731f4fb6912ad0a31058ada3baecd151dfdefc5f865d0222e85be9",
+          "frames": 189
+        },
+        {
+          "clip": "late",
+          "sha256": "2cb69fe125ff8d465d91f05f67c860f0b814c205a1d470d5d329db8fd32f7799",
+          "frames": 81
+        },
+        {
+          "clip": "limits",
+          "sha256": "caeffee8e3d49d458d97ce11c33f443a11c6a8c83b43efc0e4684da94dad0298",
+          "frames": 203
+        },
+        {
+          "clip": "mem",
+          "sha256": "0a60b6bab316a59a40588e90238e57a5fbadf569a15384f06ce263d2fecaea85",
+          "frames": 187
+        },
+        {
+          "clip": "narrow",
+          "sha256": "6e6fc9b765dee367ea81fa477ac2b53f902bca4f7bd147e55016996bd9e3dd1d",
+          "frames": 272
+        },
+        {
+          "clip": "new",
+          "sha256": "e5e8858ade070e0dce62e673222c388aa8567b3b68ef944645a899426aca4a2a",
+          "frames": 562
+        },
+        {
+          "clip": "nonhome",
+          "sha256": "8a8f5a9000f22f79e7103d433e5b7f42688a564be96533a2ed8e10b36568d859",
+          "frames": 107
+        },
+        {
+          "clip": "quick",
+          "sha256": "e67e92d8acbd27b1ddec03d3ddde1ee9d725232d5b60b8ae03a374f4426f9208",
+          "frames": 144
+        },
+        {
+          "clip": "s1",
+          "sha256": "a0084e9ab58dd370dc20b6595c98752a4eacef11810b20627f15838d2f6ca2cd",
+          "frames": 145
+        },
+        {
+          "clip": "small",
+          "sha256": "3d6c46f0cbe4cf0a156987fc63e1cefc45cb66ec188399b9cb555a3cc7470e77",
+          "frames": 159
+        },
+        {
+          "clip": "videoExit",
+          "sha256": "b9bfa8ca7d8d0eb566f6792f5598c7afcb54339c7c89ffcb2c2b5be783b9ec7a",
+          "frames": 144
+        },
+        {
+          "clip": "voicemedia",
+          "sha256": "143c6a4058dcad42f038260912da338c5bac00dc904dd889f838a2802aa980bf",
+          "frames": 311
+        }
+      ]
+    }
+  ]
+}

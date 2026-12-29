@@ -8,7 +8,14 @@ import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.TextButton
@@ -54,6 +61,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -245,7 +253,14 @@ fun FishRecordDetailScreen(
         } else null
     }
 
+    DetailWindow()
+    val navPx = WindowInsets.navigationBars.getBottom(density)
+    val statusPx = WindowInsets.statusBars.getTop(density)
     val detailImeBottomPx = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(detailImeBottomPx, statusPx, navPx) {
+        if (com.yujian.ai.BuildConfig.DEBUG)
+            android.util.Log.d("DetailLayout", "insets $statusPx $navPx $detailImeBottomPx")
+    }
     var lockedDetailSeamYPx by remember { mutableStateOf<Float?>(null) }
     val liveDetailSeamYPx = when {
         detailWaterFrame == null -> null
@@ -297,7 +312,7 @@ fun FishRecordDetailScreen(
             }
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
-                val acceptedComposition = remember(ownerScope, record.id, record.imageUrl) {
+                val acceptedComposition = remember(ownerScope, record.id, record.clientRecordId, record.imageUrl) {
                     ResultPhotoCompositionStore.load(
                         context = context,
                         recordId = record.id,
@@ -323,35 +338,47 @@ fun FishRecordDetailScreen(
                 val bsideUrl = if (master == null) bsideUrlFor(record) else null
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
                 val bsideReady = master != null || localBsideReady || (record.bsideStatus == BsideStatus.READY && !bsideUrl.isNullOrBlank())
-                val listState = androidx.compose.runtime.key(ownerScope, record.id) { rememberLazyListState() }
+                val listState = androidx.compose.runtime.key(ownerScope, record.id, record.clientRecordId, record.imageUrl) { rememberLazyListState() }
                 val editor = androidx.compose.runtime.key(ownerScope, record.id, record.clientRecordId, record.imageUrl) {
                     recordEditor?.invoke()
                 }
-                val anchor = remember(ownerScope, record.id, record.imageUrl) { FlowR2VisualAnchor() }
-                val padScale by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (editor?.padOpen == true) .68f else 1f,
-                    animationSpec = tween(if (reduceMotion) 0 else 291), label = "detail pad",
+                val anchor = remember(ownerScope, record.id, record.clientRecordId, record.imageUrl) { FlowR2VisualAnchor() }
+                // Capture before hiding memory. Re-measuring the shorter edit list can clamp its offset.
+                fun captureBrowse() = anchor.capture(listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset, listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key)
+                fun startWhole() {
+                    captureBrowse()
+                    onEditRecord(record)
+                }
+                fun startQuick(target: CatchEditTarget) {
+                    captureBrowse()
+                    onQuickEdit(record, target)
+                }
+                val padProgress by androidx.compose.animation.core.animateFloatAsState(
+                    if (editor?.padOpen == true) 1f else 0f,
+                    tween(if (reduceMotion || editor?.noteActive == true) 0 else 291, easing = DetailCurve),
+                    label = "detail keypad",
                 )
-                // Android already animates IME insets. Do not start a second tween on each inset.
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                val keyboardScale = FlowR2VisualAnchor.imeScale(detailImeBottomPx,
-                    WindowInsets.imeAnimationSource.getBottom(density),
-                    WindowInsets.imeAnimationTarget.getBottom(density))
-                val photoScale = minOf(padScale, keyboardScale)
                 val editProgress by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (editor == null) 0f else 1f,
-                    animationSpec = tween(if (reduceMotion) 0 else 365), label = "detail edit",
+                    if (editor == null) 0f else 1f,
+                    tween(if (reduceMotion) 0 else 365, easing = DetailCurve), label = "detail edit",
                 )
+                val memoryAnchor = "memory:" + record.id
                 LaunchedEffect(anchor, editor != null) {
                     if (editor != null) {
-                        anchor.capture(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                        captureBrowse()
+                        listState.scrollToItem(0)
                     } else if (anchor.active) {
-                        snapshotFlow { editProgress == 0f && listState.layoutInfo.totalItemsCount > 0 }
-                            .first { it }
-                        anchor.take(listState.layoutInfo.totalItemsCount)?.let { (item, offset) ->
+                        snapshotFlow { editProgress == 0f && listState.layoutInfo.totalItemsCount >= 3 }.first { it }
+                        anchor.take(3, listOf("hero", "story", memoryAnchor))?.let { (item, offset) ->
                             listState.scrollToItem(item, offset)
                         }
                     }
+                }
+                LaunchedEffect(editor?.padOpen, editor?.noteActive, detailRootRect?.size) {
+                    if (editor?.noteActive == true && (detailRootRect?.let { it.width > it.height } == true)) {
+                        listState.scrollToItem(1, -statusPx - with(density) { 64.dp.roundToPx() })
+                    } else if (editor?.padOpen == true || editor?.noteActive == true) listState.scrollToItem(0)
                 }
                 var seekMemory by androidx.compose.runtime.saveable.rememberSaveable(ownerScope, record.id) {
         mutableStateOf(initialSection == "memory")
@@ -728,30 +755,14 @@ fun FishRecordDetailScreen(
                     val rootH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                     val safeStartPx = with(density) { safeInsets.start.toPx() }
                     val safeEndPx = with(density) { safeInsets.end.toPx() }
-                    val safeBottomPx = with(density) { safeInsets.bottom.toPx() }
-                    val maxContentPx = with(density) { FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp.toPx() }
+                    val maxContentPx = if (rootW > rootH && rootH < density.density * 500) rootW else with(density) { FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp.toPx() }
                     val columnWidthPx = (rootW - safeStartPx - safeEndPx).coerceIn(1f, maxContentPx)
-                    val budgetConstraints = Constraints(
-                        minWidth = 0,
-                        maxWidth = columnWidthPx.roundToInt().coerceAtLeast(1),
-                        minHeight = 0,
-                        maxHeight = constraints.maxHeight,
-                    )
-                    val budgetPlaceables = subcompose("detail_budget") {
-                        DetailFirstScreenBudgetMeasurer(
-                            record = record,
-                            sectionGapDp = geometry.sectionGapDp,
-                            horizontalMarginDp = geometry.horizontalMarginDp,
-                        )
-                    }.map { it.measure(budgetConstraints) }
-                    val reservedBelowHeroPx = (budgetPlaceables.maxOfOrNull { it.height } ?: 0).toFloat() +
-                        safeBottomPx + with(density) { 8.dp.toPx() }
-                    val maxHeroPx = ResultFormBudgetSpec.resolveDetailMaxHeroHeightPx(
-                        viewportHeightPx = rootH,
-                        reservedBelowHeroPx = reservedBelowHeroPx,
-                        density = density.density,
-                    )
-                    val minHeroPx = ResultFormBudgetSpec.MIN_DETAIL_HERO_HEIGHT_DP * density.density
+                    val dp = density.density
+                    val viewport = DetailLayout(columnWidthPx / dp, rootH / dp, navPx / dp)
+                    val ime = detailImeBottomPx / dp
+                    val bottom = maxOf(viewport.nav, ime, viewport.keypad * padProgress)
+                    val maxHeroPx = (viewport.hero(editProgress, padProgress, ime, editor?.noteActive == true) * dp)
+                        .roundToInt().coerceAtLeast(1).toFloat()
                     val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
                     val dims = uprightDims ?: (fallbackPx to fallbackPx)
                     val request = PhotoDisplayRequest(
@@ -760,20 +771,19 @@ fun FishRecordDetailScreen(
                         uprightHeightPx = dims.second,
                         exifOrientation = localDims?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
                         stage = PhotoDisplayStage.DETAIL_A,
-                        availableWidthPx = columnWidthPx * photoScale,
+                        availableWidthPx = columnWidthPx,
                         maxAvailableHeightPx = maxHeroPx,
-                        minHeroHeightPx = minHeroPx,
+                        minHeroHeightPx = maxHeroPx,
                         protectedSubject = detailProtectedSubject,
                     )
-                    // R25.2-01: the saved Result A composition is authoritative. Detail only
-                    // proportionally maps that normalized crop to its own width; it never
-                    // re-selects a crop window from the Detail hero budget.
-                    val detailDisplayPlan =
-                        acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request, it) }
-                            ?: PhotoDisplayPlanner.solve(request)
-                    val heroHeightDp = with(density) { detailDisplayPlan.heroRect.height.toDp() }
+                    val sourcePlan = acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request, it) }
+                        ?: PhotoDisplayPlanner.solve(request)
+                    val detailDisplayPlan = sourcePlan.forDetail(maxHeroPx, statusPx + 45 * dp,
+                        dp, acceptedComposition != null)
+                    val heroHeightDp = with(density) { maxHeroPx.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
-                        Box(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(LocalDetailLayout provides viewport, LocalKeyProgress provides padProgress, LocalEditProgress provides editProgress) {
+                        Box(Modifier.fillMaxSize().detailBounds("root")) {
                             val toggleFace: () -> Unit = {
                                 if (editor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
@@ -786,7 +796,7 @@ fun FishRecordDetailScreen(
                                         record = record,
                                         separateMetadata = true,
                                         onDismissInput = editor?.hideInput,
-                                        onQuickEdit = { if (!flipMoving) onQuickEdit(record, it) },
+                                        onQuickEdit = { if (!flipMoving) startQuick(it) },
                                         imageUrl = resolvedSourceUrl,
                                         bsideUrl = bsideUrl,
                                         showBside = showingBside && !bsideUnavailable,
@@ -810,7 +820,7 @@ fun FishRecordDetailScreen(
                                         cleanRealmCrop = filmVerification?.record?.sceneCrop,
                                         cutoutBitmap = master?.raw?.asImageBitmap() ?: cutoutBitmap,
                                         fallbackFadeAlpha = fallbackFadeAlpha,
-                                        onEdit = { if (!flipMoving) onEditRecord(record) },
+                                        onEdit = { if (!flipMoving) startWhole() },
                                         owner = ownerScope,
                                         original = original,
                                         pond = pond,
@@ -884,32 +894,27 @@ fun FishRecordDetailScreen(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .widthIn(max = FishRecordDetailGeometryResolver.MAX_CONTENT_WIDTH_DP.dp)
+                                    .widthIn(max = (maxContentPx / dp).dp)
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .imePadding()
+                                    .padding(bottom = bottom.dp)
                                     .padding(start = safeInsets.start, end = safeInsets.end),
                                 state = listState,
                                 contentPadding = PaddingValues(
                                     top = 0.dp,
-                                    bottom = geometry.bottomContentPaddingDp.dp + safeInsets.bottom,
+                                    bottom = (if (editor == null) geometry.bottomContentPaddingDp else 0).dp,
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(geometry.sectionGapDp.dp),
+
                             ) {
                                 item(key = "hero") {
-                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                                        Box(Modifier.fillMaxWidth(photoScale)) { heroMedia() }
-                                    }
-                                    Column(
-                                        Modifier.fillMaxWidth().background(Color.White.copy(alpha = .18f * editProgress))
-                                            .animateContentSize(tween(if (reduceMotion) 0 else 365)),
-                                    ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        heroMedia()
                                         FishRecordMetadata(
-                                            editor?.preview ?: record, fullWidth, metaAlpha, { onEditRecord(record) },
+                                            editor?.preview ?: record, fullWidth, metaAlpha, { startWhole() },
                                             editor = editor,
                                             onQuickEdit = { target ->
                                                 if (!flipMoving && !activeTransition) {
-                                                    if (editor == null) onQuickEdit(record, target) else editor.choose(target)
+                                                    if (editor == null) startQuick(target) else editor.choose(target)
                                                 }
                                             },
                                         )
@@ -917,16 +922,16 @@ fun FishRecordDetailScreen(
                                 }
                                 item(key = "story") {
                                     Box(
-                                        Modifier.padding(horizontal = geometry.horizontalMarginDp.dp)
+                                        Modifier.padding(horizontal = ((if (editor != null) 20 else 28) * viewport.scale).dp)
                                             .graphicsLayer {
                                                 alpha = noteAlpha
                                                 translationY = (1f - noteAlpha) * noteRisePx
-                                            }.animateContentSize(tween(if (reduceMotion) 0 else 365)),
+                                            },
                                     ) {
                                         if (editor != null) Column { editor.note() }
                                         else AboutCatchSection(
                                             story = FishRecordDetailPresentation.story(record),
-                                            onEdit = { if (!flipMoving) onQuickEdit(record, CatchEditTarget.STORY) },
+                                            onEdit = { if (!flipMoving) startQuick(CatchEditTarget.STORY) },
                                         )
                                     }
                                 }
@@ -959,6 +964,9 @@ fun FishRecordDetailScreen(
                                     }
                                 }
                             }
+                            Box(Modifier.align(Alignment.BottomCenter).padding(start = safeInsets.start, end = safeInsets.end)) {
+                                DetailKeypad(editor, if (ime > viewport.nav) 0f else padProgress)
+                            }
                             PondLayer(pond,showingBside && pondAtBack && !flipMoving,
                                 !showingBside && !flipMoving && !pondAtBack,
                                 editor==null && !showOriginalViewer && pageResumed && !activeTransition &&
@@ -975,7 +983,7 @@ fun FishRecordDetailScreen(
                 FishRecordDetailTopBar(
                                     onBack = editor?.close ?: handleBack,
                                     editor = editor,
-                                    onEdit = { if (!flipMoving && !activeTransition) onEditRecord(record) },
+                                    onEdit = { if (!flipMoving && !activeTransition) startWhole() },
                                     onOpenFishGuide = { onOpenFishGuide(record) },
                                     onShare = { onShare(record) },
                                     recordId = record.id,
@@ -985,6 +993,7 @@ fun FishRecordDetailScreen(
                                     onFull = openViewer,
                                 )
                             }
+                        }
                         }
                     }.map { it.measure(constraints) }
                     layout(constraints.maxWidth, constraints.maxHeight) {
@@ -1129,49 +1138,58 @@ internal fun FishRecordDetailTopBar(
     onEdit: () -> Unit,
 ) {
     var menu by remember(recordId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(Color(0x78052D38)).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color(0xCD092A30), Color(0x99092A30), Color.Transparent))).statusBarsPadding()
+        .padding(top = 5.dp, bottom = 14.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp)) {
+            val whole = editor?.whole == true
+            val tight = maxWidth < 448.dp || LocalDensity.current.fontScale > 1.05f
+            val side = if (editor != null) 75.dp else if (onToggle != null) {
+                if (tight) 144.dp else 177.dp
+            } else 96.dp
+            val showInlineToggle = onToggle != null && maxWidth >= 340.dp && maxWidth >= (288 + 52 * LocalDensity.current.fontScale).dp
+            val room = if (onToggle != null && !showInlineToggle && editor == null) 96.dp else side
+            Text(if (whole) "编辑鱼获" else "鱼获详情", color = Color.White,
+                fontWeight = FontWeight.Bold, fontSize = (if (tight && editor == null) 16 else 19).sp,
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = room).detailBounds("title"))
             if (editor != null) {
-                TextButton(onClick = onBack, modifier = Modifier.testTag("fish_record_cancel_button")) {
-                    Text("取消", color = Color.White)
+                TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).testTag("fish_record_cancel_button")) {
+                    Text("取消", color = Color.White, fontSize = 17.sp)
+                }
+                Box(Modifier.align(Alignment.CenterEnd).size(75.dp, 48.dp)
+                    .testTag("fish_record_save_button").clickable(enabled = editor.enabled, role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = editor.save), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(69.dp, 36.dp).detailBounds("save").alpha(if (editor.enabled) 1f else .65f)
+                        .background(Color(0xFFFFE9AE), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                        Text("保存", color = Color(0xFF084444), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    }
                 }
             } else {
-                androidx.compose.material3.IconButton(onClick = onBack) {
-                    Text("‹", fontSize = 32.sp, color = Color.White,
-                        modifier = Modifier.semantics { contentDescription = "返回" })
+                androidx.compose.material3.IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
+                    Text("‹", fontSize = 32.sp, color = Color.White, modifier = Modifier.semantics { contentDescription = "返回" })
                 }
-            }
-            Text(if (editor != null) "编辑鱼获" else "鱼获详情",
-                style = YuJianTypography.sectionTitle.copy(color = Color.White),
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (editor != null) {
-                TextButton(onClick = editor.save, enabled = editor.enabled,
-                    modifier = Modifier.testTag("fish_record_save_button")) {
-                    Text("保存", color = Color.White.copy(alpha = if (editor.enabled) 1f else .5f))
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                if (showInlineToggle && onToggle != null) {
+                    if (tight) androidx.compose.material3.IconButton(onClick = onToggle, modifier = Modifier.testTag("detail_flip_button")) {
+                        Icon(Icons.Rounded.Flip, if (backFace) "切回鱼获照片" else "查看水下鱼境", tint = Color.White)
+                    } else HeroFlipPill(if (backFace) "原照" else "鱼境",
+                        if (backFace) "切回鱼获照片" else "查看水下鱼境", onToggle)
                 }
-            } else {
-                if (onToggle != null) HeroFlipPill(
-                    label = if (backFace) "原照" else "鱼境",
-                    contentDescription = if (backFace) "切回鱼获照片" else "查看水下鱼境",
-                    onClick = onToggle,
-                )
                 androidx.compose.material3.IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_button")) {
                     Icon(Icons.Rounded.Edit, contentDescription = "编辑鱼获信息", tint = Color.White)
                 }
                 Box {
                     androidx.compose.material3.IconButton(onClick = { menu = true },
-                        modifier = Modifier.testTag("detail_more_button")) {
-                        Box(Modifier.size(32.dp).background(androidx.compose.ui.graphics.Color(0x74051E2C),
-                            androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                            Text("•••", color = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.semantics { contentDescription = "更多" })
+                        modifier = Modifier.testTag("detail_more_button").semantics { contentDescription = "更多" }) {
+                        Canvas(Modifier.size(34.dp).background(Color(0x74051E2C), androidx.compose.foundation.shape.CircleShape)) {
+                            for (i in -1..1) drawCircle(Color.White, 2.dp.toPx(), center + Offset(i * 7.dp.toPx(), 0f))
                         }
                     }
                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
-                        modifier = Modifier.width(136.dp).clip(RoundedCornerShape(15.dp))) {
+                        shape = RoundedCornerShape(15.dp), modifier = Modifier.width(136.dp).detailBounds("menu")) {
+                        if (!showInlineToggle && onToggle != null) androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (backFace) "原照" else "鱼境") }, onClick = { menu = false; onToggle() })
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("编辑") }, onClick = { menu = false; onEdit() })
                         if (onFull != null) androidx.compose.material3.DropdownMenuItem(
@@ -1186,7 +1204,9 @@ internal fun FishRecordDetailTopBar(
                 }
             }
         }
-        editor?.error?.let { Text(it, color = Color.White, modifier = Modifier.padding(12.dp)) }
+        }
+        editor?.error?.let { Text(it, color = Color.White,
+            modifier = Modifier.background(Color(0xDC084444)).padding(10.dp)) }
     }
 }
 
@@ -1228,49 +1248,6 @@ private fun isSystemReduceMotionEnabled(context: Context): Boolean = runCatching
     )
     scale <= 0.01f
 }.getOrDefault(false)
-
-/**
- * Measure the detail fields before laying out the photo. Include the first row of memory actions.
- */
-@Composable
-private fun DetailFirstScreenBudgetMeasurer(
-    record: RemoteCatch,
-    sectionGapDp: Int,
-    horizontalMarginDp: Int,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-        verticalArrangement = Arrangement.spacedBy(sectionGapDp.dp),
-    ) {
-        // Measure the actual browsing components, including wrapped dates, notes and large type.
-        FishRecordMetadata(record, LocalConfiguration.current.screenWidthDp, 1f, {})
-        Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
-            AboutCatchSection(FishRecordDetailPresentation.story(record), {})
-        }
-        // Reserve the first row of the actual memory controls along with the heading.
-        Box(Modifier.padding(horizontal = horizontalMarginDp.dp)) {
-            YuJianGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                level = YuJianGlassLevel.Medium,
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(16.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(text = FishMemoryEmptyStateCopy.title, style = YuJianTypography.sectionTitle)
-                    Spacer(Modifier.height(8.dp))
-                    val innerWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp -
-                        2 * horizontalMarginDp - 32
-                    val stacked = FishMemoryActionLayout.resolve(innerWidth.toFloat(),
-                        androidx.compose.ui.platform.LocalDensity.current.fontScale) ==
-                        FishMemoryActionsArrangement.STACKED
-                    val rows = if (record.memoryMedia.isEmpty() && stacked) 3 else 1
-                    Spacer(Modifier.height((48 * rows + 6 * (rows - 1)).dp))
-                }
-            }
-        }
-    }
-}
-
 
 internal fun shouldReturnFromDetail(distanceDp: Float, velocityDpPerSecond: Float): Boolean =
     distanceDp > 120f || distanceDp > 36f && velocityDpPerSecond > 870f

@@ -3,16 +3,20 @@ package com.yujian.ai.ui.recorddetail
 /** One per owner/record/photo. Switching numeric fields must not replace the browsing anchor. */
 internal class FlowR2VisualAnchor {
     private var saved: Pair<Int, Int>? = null
+    private var key: Any? = null
     val active get() = saved != null
 
-    fun capture(index: Int, offset: Int) {
-        if (!active) saved = index to offset
+    fun capture(index: Int, offset: Int, itemKey: Any? = null) {
+        if (!active) { saved = index to offset; key = itemKey }
     }
 
-    fun take(count: Int): Pair<Int, Int>? {
+    fun take(count: Int, keys: List<Any> = emptyList()): Pair<Int, Int>? {
         val (index, offset) = saved ?: return null
         if (count <= 0) return null
         saved = null
+        val stable = keys.indexOf(key)
+        key = null
+        if (stable in 0 until count) return stable to offset
         return if (index in 0 until count) index to offset else count - 1 to 0
     }
 

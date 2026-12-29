@@ -9,7 +9,6 @@ import com.yujian.ai.ui.recognition.v3.RealmMaster
 import com.yujian.ai.ui.home.aquaglass.waterEdge
 import com.yujian.ai.ui.home.aquaglass.LocalLanding
 import com.yujian.ai.ui.home.aquaglass.PhotoEndpoint
-import com.yujian.ai.ui.home.aquaglass.drawSharedSource
 import com.yujian.ai.ui.home.aquaglass.FishContourMaskBuilder
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -341,7 +340,7 @@ fun FishRecordHeroCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(heroHeight)
+                        .height(heroHeight).detailBounds("hero")
                         .then(com.yujian.ai.ui.screens.LocalArchivePhotoModifier.current(record))
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInRoot()
@@ -495,7 +494,7 @@ fun FishRecordHeroCard(
                             },
                     ) {
                         if (original != null) {
-                            Canvas(Modifier.fillMaxSize()) {
+                            Canvas(Modifier.fillMaxSize().detailPhoto(displayPlan)) {
                                 val activeDisplay = displayPlan?.takeIf {
                                     abs(it.heroRect.width - size.width) < 1.5f &&
                                         abs(it.heroRect.height - size.height) < 1.5f
@@ -524,10 +523,10 @@ fun FishRecordHeroCard(
                                         band = blendBand,
                                         protection = protection,
                                     ) {
-                                        painted = drawSharedSource(original, targetPose)
+                                        painted = drawDetailPhoto(original, targetPose.image)
                                     }
                                 } else {
-                                    painted = drawSharedSource(original, targetPose)
+                                    painted = drawDetailPhoto(original, targetPose.image)
                                 }
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
@@ -536,6 +535,7 @@ fun FishRecordHeroCard(
                             authToken = accessToken,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .detailPhoto(displayPlan)
                                 .heroBottomEdgeBlend(
                                     enabled = !PageMatte.enabled && !enableForegroundWaterMembrane && pose.localT <= 2f && !showBside,
                                 ) { w, h ->
@@ -711,7 +711,7 @@ fun FishRecordHeroCard(
                         },
                 ) {
                     if (!renderSimpleBside && original != null) {
-                        Canvas(Modifier.fillMaxSize()) {
+                        Canvas(Modifier.fillMaxSize().detailPhoto(displayPlan)) {
                             val activeDisplay = displayPlan?.takeIf {
                                 abs(it.heroRect.width - size.width) < 1.5f &&
                                     abs(it.heroRect.height - size.height) < 1.5f
@@ -740,10 +740,10 @@ fun FishRecordHeroCard(
                                     band = blendBand,
                                     protection = protection,
                                 ) {
-                                    painted = drawSharedSource(original, targetPose)
+                                    painted = drawDetailPhoto(original, targetPose.image)
                                 }
                             } else {
-                                painted = drawSharedSource(original, targetPose)
+                                painted = drawDetailPhoto(original, targetPose.image)
                             }
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
@@ -752,6 +752,7 @@ fun FishRecordHeroCard(
                         authToken = accessToken,
                         modifier = Modifier
                             .fillMaxSize()
+                            .detailPhoto(if (renderSimpleBside) null else displayPlan)
                             .heroBottomEdgeBlend(
                                 enabled = !PageMatte.enabled && !enableForegroundWaterMembrane && !renderSimpleBside && !heroFlipRunning && !showBside,
                             ) { w, h ->
@@ -877,128 +878,6 @@ fun FishRecordHeroCard(
 }
 
 @Composable
-internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effectiveMetaAlpha: Float, onEdit: () -> Unit,
-    editor: RecordEditor? = null,
-    onQuickEdit: (CatchEditTarget) -> Unit = { onEdit() },
-) {
-    val metadata = FishRecordDetailPresentation.heroMetadata(record)
-    Column(Modifier.fillMaxWidth().alpha(effectiveMetaAlpha).padding(horizontal=24.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                InkSpeciesTitle(
-                    text=metadata.speciesName,
-                    height=42.dp,
-                    maxWidthDp=(heroWidthDp-140).coerceAtLeast(100).toFloat(),
-                )
-            }
-            HeroEditPill(onClick={ onQuickEdit(CatchEditTarget.SPECIES) },onMedia=false)
-        }
-        @Composable fun metricCell(value: String?, title: String, m: Modifier, target: CatchEditTarget) {
-            Column(
-                m.minimumInteractiveComponentSize()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = "编辑$title") { onQuickEdit(target) }
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                val display = when {
-                editor == null -> value
-                target == CatchEditTarget.LENGTH -> editor.length.takeIf { it.isNotBlank() }?.plus(" cm")
-                else -> editor.weight.takeIf { it.isNotBlank() }?.plus(" kg")
-            }
-            // Keep the unit in the same measured run as the numeric value, including live edits.
-            val text = display ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val base = androidx.compose.material3.LocalTextStyle.current.copy(
-                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (display != null) 24.sp else 16.sp,
-            )
-            val width = measurer.measure(text, style = base, softWrap = false).size.width
-            val room = with(androidx.compose.ui.platform.LocalDensity.current) {
-                (((heroWidthDp - 49f) / 2f - 12f).dp.toPx())
-            }
-            val fit = com.yujian.ai.ui.recognition.v3.FlowR2VisualClearance.fit(room, width.toFloat())
-            Text(text, style = base.copy(fontSize = base.fontSize * fit),
-                color = if (display == null) Color(0xFF54787C) else Color(0xFF064950),
-                maxLines = 1, softWrap = false)
-                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
-            }
-        }
-        @Composable fun labelTopCell(value: String?, title: String, m: Modifier, target: CatchEditTarget, testTag: String, maxLines: Int = 2) {
-            Column(
-                m.minimumInteractiveComponentSize()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClickLabel = "编辑$title") { onQuickEdit(target) }
-                    .padding(vertical = 10.dp)
-                    .testTag(testTag),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
-                Text(
-                    value?.takeIf(String::isNotBlank)
-                        ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                    color = if (value.isNullOrBlank()) Color(0xFF54787C) else Color(0xFF064950),
-                    fontSize = 14.sp,
-                    fontWeight = if (value.isNullOrBlank()) FontWeight.Medium else FontWeight.SemiBold,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        fun number(x: Float?, unit: String): String? = x?.takeIf { it.isFinite() && it > 0f }?.let {
-            "%.3f".format(java.util.Locale.US, it).trimEnd('0').trimEnd('.') + " " + unit
-        }
-        Row(
-            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            metricCell(
-                number(record.lengthCm, "cm"),
-                "鱼体长度",
-                Modifier.weight(1f).padding(end = 12.dp),
-                CatchEditTarget.LENGTH,
-            )
-            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
-            metricCell(
-                number(record.weightKg, "kg"),
-                "鱼体重量",
-                Modifier.weight(1f).padding(start = 12.dp),
-                CatchEditTarget.WEIGHT,
-            )
-        }
-        editor?.pad?.invoke()
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x24227877)))
-        Row(
-            Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-            verticalAlignment = Alignment.Top,
-        ) {
-            labelTopCell(
-                metadata.location,
-                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_LOCATION,
-                Modifier.weight(1f).padding(end = 12.dp),
-                CatchEditTarget.LOCATION,
-                testTag = "detail_location_cell",
-                maxLines = 2,
-            )
-            Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(Color(0x24227877)))
-            labelTopCell(
-                FishRecordEditTime.presentation(record.capturedAt)?.let {
-                    if (editor == null) it.dateTime else it.dateTime + "\n" + it.timeZoneLabel
-                } ?: FishRecordDetailPresentation.capturedAt(record),
-                com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.LABEL_TIME,
-                Modifier.weight(1f).padding(start = 12.dp),
-                CatchEditTarget.TIME,
-                testTag = "detail_time_cell",
-                maxLines = 3,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun HeroFlipPill(
     label: String,
     contentDescription: String,
@@ -1044,58 +923,6 @@ internal fun HeroFlipPill(
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(15.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroEditPill(
-    onClick: () -> Unit,
-    onMedia: Boolean,
-) {
-    val pillShape = RoundedCornerShape(999.dp)
-    val bgColor = if (onMedia) Color(0x6B081B24) else YuJianColors.DeepLakeBlue.copy(alpha = 0.10f)
-    val borderColor = if (onMedia) Color.White.copy(alpha = 0.42f) else YuJianColors.DeepLakeBlue.copy(alpha = 0.25f)
-    val fgColor = if (onMedia) Color.White else YuJianColors.DeepLakeBlue
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .heightIn(min = 48.dp)
-            .clip(pillShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = fgColor),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = "修改鱼种" }
-            .testTag("detail_species_button"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .background(bgColor, pillShape)
-                .border(1.dp, borderColor, pillShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "修改鱼种",
-                style = YuJianTypography.caption.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = fgColor,
-                ),
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(2.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(16.dp),
             )
         }
     }
