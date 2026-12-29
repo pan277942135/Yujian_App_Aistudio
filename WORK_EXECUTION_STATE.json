@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
+  "control_plane_revision": "eba716195e96347739fd1f949a5c3e60289e2bcb",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "NIGHT_1229_M5_ENTRY",
+  "stage": "NIGHT_1229_M5",
   "status": "VALIDATING",
-  "source_sha": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
-  "checkpoint_updated_at": "2026-12-29T15:56:56Z",
-  "next_action": "Verify isolation of fishing line and wrist, independent motion, and first photo framing before T1. No release.",
+  "source_sha": "eba716195e96347739fd1f949a5c3e60289e2bcb",
+  "checkpoint_updated_at": "2026-12-29T16:09:12Z",
+  "next_action": "Run T1 on the frozen candidate. Check actual screen motion and camera freeze. Prior defects remain open until verified.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
+    "exact_head": "eba716195e96347739fd1f949a5c3e60289e2bcb",
     "status": "VALIDATING",
-    "stage": "NIGHT_1229_M5_ENTRY"
+    "stage": "NIGHT_1229_M5"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5264,6 +5264,42 @@
       ],
       "upstream": "pan277942135/Yujian_Visual_QA@cc67c805daece10049f8763b7e015466593435c9",
       "runtime": "NOT_RUN"
+    },
+    "NIGHT_1229_M5": {
+      "source_sha": "eba716195e96347739fd1f949a5c3e60289e2bcb",
+      "release": false,
+      "test": {
+        "tests": 1718,
+        "errors": 0,
+        "skipped": 0,
+        "failures": 0
+      },
+      "lint": {
+        "Warning": 104
+      },
+      "packages": {
+        "app-debug.apk": {
+          "bytes": 287867781,
+          "sha256": "e4ac270305a28213c6df37e58e3de8ce25300741eadb4be6eb9cf6e0daa756da"
+        },
+        "app-debug-androidTest.apk": {
+          "bytes": 8402981,
+          "sha256": "e00b71c431513becd5923ef01f105eed797862689a86d15bd67c1257b1adc841"
+        },
+        "recognition-ui-debug-androidTest.apk": {
+          "bytes": 258598013,
+          "sha256": "923a3c77f9d36b45c49781f1d7c1f281084ee8039611e9e2ebce56bfd613670d"
+        }
+      },
+      "host": "Same-source isolation controls and archived working mask replay. A43/A45 use annotated same-photo controls.",
+      "runtime": "NOT_RUN",
+      "plan": "69eb5b06afe39df0f5902fce2fde2630e4e923e3f0af341d8726fc4469e8b324",
+      "remaining": [
+        3,
+        3,
+        3,
+        5
+      ]
     }
   },
   "round_01_compile_fix_02": {
