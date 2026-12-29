@@ -955,7 +955,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var pendingRecognitionLoginReturn by remember { mutableStateOf(false) }
     var navigatingFromResult by remember { mutableStateOf(false) }
     var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
-    var pendingSavedRecordId by remember { mutableStateOf<String?>(null) }
     var flight by remember { mutableStateOf<SavedPhotoFlight?>(null) }
     var collectionNotice by remember { mutableStateOf<String?>(null) }
     var collectionNoticeIsFirst by remember { mutableStateOf(false) }
@@ -1796,7 +1795,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val attempt = pendingSavedAttemptId ?: return@LaunchedEffect
         if (flight == null && currentRoute != null && currentRoute != "result") {
             Log.w("YujianR4Event","PHOTO_SOURCE_UNAVAILABLE token=$attempt")
-            pendingSavedRecordId = null
             pendingSavedAttemptId = null
             if (activeRecognitionAttemptId == attempt) clearRecognitionSession(completionReason = "SAVED")
         }
@@ -1842,7 +1840,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             trip.observe("afterLand", "ok=$handedOff ms=${SystemClock.uptimeMillis() - landingStart}")
             if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
             if (handedOff && key.home && flight === trip) {
-                catchDetailTransition.focusSaved(key.record)
                 if (trip.announce) {
                     collectionNotice = key.token
                     collectionNoticeIsFirst = trip.isFirstCatch
@@ -1854,7 +1851,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
         if (flight === trip) {
             flight = null
-            pendingSavedRecordId = null
             if (pendingSavedAttemptId != null && activeRecognitionAttemptId == pendingSavedAttemptId) {
                 clearRecognitionSession(completionReason = "SAVED")
             }
@@ -2234,7 +2230,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onProfileClick = ::openProfile,
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
                         transitionController = catchDetailTransition,
-                        initialSelectedCatchId = pendingSavedRecordId,
+                        initialSelectedCatchId = null,
                         ownerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId",
                         onCatchOpen = { source ->
                             catchDetailTransition.beginOpen(
@@ -2324,7 +2320,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
                             flight = back
-                            pendingSavedRecordId = catchId
                             scope.launch {
                                 withTimeoutOrNull(600) { back.sourceReady.await() }
                                 if (flight === back) {
@@ -3441,7 +3436,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 if (!stillCurrent() || flight !== trip) return@launch
                                                 trip.departing = true
                                             }
-                                            pendingSavedRecordId = createdRecord.id
+                                            catchDetailTransition.homeAnchor.save(saveAttemptId, createdRecord.id)
                                             pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
                                                 nav.navigate(savedDetailRoute(Uri.encode(createdRecord.id))) {
@@ -3450,7 +3445,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 }
                                             } else {
                                                 if (trip == null && !isReduceMotion) {
-                                                    catchDetailTransition.focusSaved(createdRecord.id)
                                                     catchDetailTransition.landing = Landing(
                                                         com.yujian.ai.ui.home.aquaglass.SaveDestinationKey(
                                                             token = saveAttemptId,

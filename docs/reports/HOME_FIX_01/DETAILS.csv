@@ -1,0 +1,104 @@
+source,id,detail,mapped,group_worst_not_individual_signoff,evidence
+history,B01,从普通入口保存一条真实鱼获，按原速观察首屏和停留后的变化,I01,BLOCKED,CASES.csv
+history,B02,第二张不同照片保存，比较两张的首页与详情,I02,PASS,CASES.csv
+history,B03,不看专项清单，左右浏览，选一条查看再回来,I09,BLOCKED,CASES.csv
+history,B04,再存一张，查看统计、邻卡及分页,I03,PASS,CASES.csv
+history,B05,自由探索慢操作、连用与中途改变主意,I05 R08,BLOCKED,CASES.csv
+history,B06,尝试可见入口，按日常习惯返回,I07,PASS,CASES.csv
+history,B07,后台再回、停止本测试 App 后重新打开,I15 R07,PASS,CASES.csv
+history,B08,换照片或方向，复查最可疑的一次；无异常则换一条未覆盖路径,R08,BLOCKED,CASES.csv
+history,H01,同种同日两张不同照片，再加同日不同种；有条件再跨日,I03 I04,PASS,CASES.csv
+history,H02,首存与后续双击保存回首页、提示手动关闭或自动消退和中断,I01 I03 I06,BLOCKED,CASES.csv
+history,H03,不同色调、横竖方向、暗光、持鱼贴边、非居中小鱼、镜像输入,I16,BLOCKED,CASES.csv
+history,H04,1、2、3、8、9条，至少两条同鱼种同日，第8/9条从列表寻找,I13,PASS,CASES.csv
+history,H05,无长重、仅长、仅重、双项和长名混排，字号1.0及1.3,R06,BLOCKED,CASES.csv
+history,H06,与R3静止图相同比例窗口对照，静置至少一轮，后台三次,R05,PASS,CASES.csv
+history,H07,同场两张异色照片静止及拖动，截图并对照两侧角落,C03 C04 C05 C06,FAIL,CASES.csv
+history,H08,短拖回弹、长按、慢过半、0.38/0.39、反向、手未抬、快速横甩,I11 I14,BLOCKED,CASES.csv
+history,H09,头像、统计三项、全部、左右邻卡、中央卡、详情编辑返回和系统返回,I08 I09 R04,BLOCKED,CASES.csv
+history,H10,静止、动效中、快速双按、拒绝授权和返回，检查相册分支,R01,BLOCKED,CASES.csv
+history,H11,第三张新增，切后台、强停后重开、低内存、同一记录换图,I10,BLOCKED,CASES.csv
+history,H12,窄屏大字、三键、沉浸区、减动、不同渲染路径，测试账号有条件才做,R06,BLOCKED,CASES.csv
+history,H13,同包同鱼同序列，录屏开/关，各30次，反序复测,P01 P02,FAIL,CASES.csv
+history,H14,历史失效、缺几何、普通合格、快速重复各分母,I04 R04 R07,BLOCKED,CASES.csv
+history,D01,普通包有记录首页左右滑动青鱼与鳜鱼同类样本,G01,BLOCKED,CASES.csv
+history,D02,按住、同卡回弹、系统取消、连续滑动及反向真换页,G02,BLOCKED,CASES.csv
+history,D03,2× 观察鱼尾、鳃盖、鱼鳍和边缘，横竖斜方小图分别测,G04,BLOCKED,CASES.csv
+history,D04,从保存飞行进入首页，流金中进详情、看鱼境、返回、更新同 ID 照片,I05 I10 G05 R03,BLOCKED,CASES.csv
+history,D05,空首、有鱼获首页和拍照页点快门，含动效中点击、退出和相册路径,R01,BLOCKED,CASES.csv
+history,D06,陈旧记录、缺路径、弱网、游客登录/退出、系统减弱动效、后台恢复,G05,BLOCKED,CASES.csv
+history,D07,低 API 兼容路径、API36 与目标真机，连续翻 30 次并截取帧耗时和内存,P01 P03,FAIL,CASES.csv
+history,D08,对齐原型和实机 S、+181、+278、+418、+558、+646、+770,G01 G03,BLOCKED,CASES.csv
+R3,P01,主干基线和两端引用,,software,REPORT.md
+R3,P02,隔离范围,,software,REPORT.md
+R3,P03,冷启动与热进入,I15,PASS,CASES.csv
+R3,W01,V6 形态,R05,PASS,CASES.csv
+R3,W02,右上主光,R05,PASS,CASES.csv
+R3,W03,底部焦散,R05,PASS,CASES.csv
+R3,W04,水层切线,R05,PASS,CASES.csv
+R3,W05,水面复用,R05,PASS,CASES.csv
+R3,B01,只显水体,R05,PASS,CASES.csv
+R3,B02,成串浮升,R05,PASS,CASES.csv
+R3,B03,球壳材质,R05,PASS,CASES.csv
+R3,B04,上下边界,R05,PASS,CASES.csv
+R3,B05,暂停与恢复,R05,PASS,CASES.csv
+R3,B06,冷启动与回退,R05,PASS,CASES.csv
+R3,C01,静止无测量项,C04,FAIL,CASES.csv
+R3,C02,真实长重,C04 R06,FAIL,CASES.csv
+R3,C03,玻璃边,C03,FAIL,CASES.csv
+R3,C04,信息区透色,C04,FAIL,CASES.csv
+R3,C05,双影,C05,BLOCKED,CASES.csv
+R3,C06,滑动左与右,C06,BLOCKED,CASES.csv
+R3,C07,过半和落稳,G02 I14,BLOCKED,CASES.csv
+R3,C08,单条与多条,I13 C08,FAIL,CASES.csv
+R3,C09,横照与竖照,I16,BLOCKED,CASES.csv
+R3,C10,低内存回收,P03,BLOCKED,CASES.csv
+R3,S01,首页首按,R01 R02,BLOCKED,CASES.csv
+R3,S02,轨迹和焦点,R01 R02,BLOCKED,CASES.csv
+R3,S03,传入相机,R01 R02,BLOCKED,CASES.csv
+R3,S04,实际可见折射,R01 R02,BLOCKED,CASES.csv
+R3,S05,转场中返回,R01 R02,BLOCKED,CASES.csv
+R3,S06,正常返回,R01 R02,BLOCKED,CASES.csv
+R3,S07,快速连点,R01 R02,BLOCKED,CASES.csv
+R3,S08,授权路径,R01 R02,BLOCKED,CASES.csv
+R3,S09,空首页,R01 R02,BLOCKED,CASES.csv
+R3,S10,独立相机按下回归,R01 R02,BLOCKED,CASES.csv
+R3,S11,相册与等待,R01 R02,BLOCKED,CASES.csv
+R3,S12,相机内 R1 适配 B,R01 R02,BLOCKED,CASES.csv
+R3,F01,无动画与降级,G05 C08,FAIL,CASES.csv
+R3,F02,转场边界,R02,BLOCKED,CASES.csv
+R3,F03,响应式,R06,BLOCKED,CASES.csv
+R3,R01,拍摄全程,R01,BLOCKED,CASES.csv
+R3,R02,相册全程,R03,BLOCKED,CASES.csv
+R3,R03,静态水体保护,R05,PASS,CASES.csv
+R3,R04,受限资源,C08,FAIL,CASES.csv
+R3,Q01,软件,,software,REPORT.md
+R3,Q02,设备,R06,BLOCKED,CASES.csv
+R3,Q03,性能,P01 P02,FAIL,CASES.csv
+R3,Q04,交付,,software,REPORT.md
+R2.2,T01,逐毫秒输入 0..770 并导出四通道,,software,HomeGoldTest.allMilliseconds 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T02,模拟 60/90/120Hz 与跨段大步长,,software,HomeGoldTest.frameBoundaries 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T03,拖至 0.38、0.39、0.88、1.0 页按住再释放,,software,HomeGoldTest.onlySuccessful 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T04,模拟取消、事件被消费、未越阈值、快速反向回原页,,software,HomeInteractionTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T05,A→B→A→B 每次停稳后结束，另测 A→B 停 80ms →C,,software,HomeGoldTest.onlySuccessful + interruption 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T06,零条、单条、两条边界、三条跨循环及同 ID 副本,,software,HomeCardSequenceTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T07,初载、重组、列表重排、详情返回、保存接图刷新,,software,HomeInteractionTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T08,预取先到、停稳后 60ms 到、探出窗口之后才到、旧卡晚到,,software,HomeGoldTest.verification 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T09,相同 ID 更换图或 generation，切 owner，过期 IO 回调,,software,HomeGoldTest.verification 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T10,HOME_ONLY、HOME_AND_FLIP、OFF、坏路径、缺 pass、来源不符、无可信归属,,software,FishFilmV22Test 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T11,输入横竖、镜像、90/180/270°、降采样、偏移、满幅与补边,,software,AquaGlassRenderPlanExecutorTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T12,等待回执、拒绝绘制、过期 plan、回收位图、空路径,,software,PhotoDisplayFlightParityTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T13,固定样本头尾截面输入 120/156/242/278/558/734/770,,software,HomeGoldTest.localAxis 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T14,反向斜鱼、方向不可信、多个无法绑定的目标,,software,HomeGoldTest.localAxis 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T15,同图同相位重复、gain=0、不同相位、低纹理,,software,HomeGoldTest.light 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T16,按下、滑动、详情、快门、后台、减弱动效分别打断各活动段,,software,HomeGoldTest.interruption 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T17,侧卡点击、中央卡点击、重复点击、防误触及飞行抢占,,software,HomeInteractionTest 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,T18,回归已有序列、裁剪、生命周期、玻璃、详情翻面、快门曲线及拒绝测试,,software,AquaGlassR3LifecycleTest + 全套 相关单测映射，仅限实际生产断言，不代表全部组合设备通过
+R2.2,D01,普通包有记录首页左右滑动青鱼与鳜鱼同类样本,G01,BLOCKED,CASES.csv
+R2.2,D02,按住、同卡回弹、系统取消、连续滑动及反向真换页,G02,BLOCKED,CASES.csv
+R2.2,D03,2× 观察鱼尾、鳃盖、鱼鳍和边缘，横竖斜方小图分别测,G04,BLOCKED,CASES.csv
+R2.2,D04,从保存飞行进入首页，流金中进详情、看鱼境、返回、更新同 ID 照片,I06 G05,BLOCKED,CASES.csv
+R2.2,D05,空首、有鱼获首页和拍照页点快门，含动效中点击、退出和相册路径,R01,BLOCKED,CASES.csv
+R2.2,D06,陈旧记录、缺路径、弱网、游客登录/退出、系统减弱动效、后台恢复,G06,BLOCKED,CASES.csv
+R2.2,D07,低 API 兼容路径、API36 与目标真机，连续翻 30 次并截取帧耗时和内存,P01,FAIL,CASES.csv
+R2.2,D08,对齐原型和实机 S、+181、+278、+418、+558、+646、+770,P02 P03,FAIL,CASES.csv

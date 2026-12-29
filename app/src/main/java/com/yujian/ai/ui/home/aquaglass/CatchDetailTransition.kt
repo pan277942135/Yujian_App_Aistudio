@@ -164,8 +164,7 @@ class CatchDetailTransitionController {
     var fallbackFadeAlpha by mutableFloatStateOf(1f)
         private set
 
-    var lastOpenedRecordId by mutableStateOf<String?>(null)
-        private set
+    internal val homeAnchor = HomeAnchor()
 
     var returningFromDetail by mutableStateOf(false)
         private set
@@ -204,7 +203,6 @@ class CatchDetailTransitionController {
     internal var landing by mutableStateOf<Landing?>(null)
     private var returnDraw = kotlinx.coroutines.CompletableDeferred<CardStamp>()
 
-    fun focusSaved(id: String) { lastOpenedRecordId = id }
 
     internal fun receivedHome(token:String?,owner:String,id:String,version:String,stamp:CardStamp) {
         val active=session ?: return
@@ -273,7 +271,6 @@ class CatchDetailTransitionController {
         detailFirstDrawn = false
         lastOverlayPhase = null
         sourcePaint = CompletableDeferred()
-        lastOpenedRecordId = source.recordId
         homeOriginRecordId = source.recordId
         returningFromDetail = false
 

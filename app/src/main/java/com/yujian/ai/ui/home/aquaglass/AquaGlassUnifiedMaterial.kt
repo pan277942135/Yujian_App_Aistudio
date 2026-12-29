@@ -17,6 +17,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +92,7 @@ internal fun AquaGlassUnifiedMaterial(
             )
         }
     }
-    val fallback = remember(geometry) { AquaGlassCanvasFallback(geometry) }
+    val fallback = remember(geometry, home?.tint) { AquaGlassCanvasFallback(geometry, home?.tint) }
     val shaderPaint = program?.paint
     val hardwareReported = remember(c0, geometry) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val fallbackReported = remember(c0, geometry) { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -99,7 +101,11 @@ internal fun AquaGlassUnifiedMaterial(
             "compile=${program != null} bind=$prepared c0=${c0 != null} " +
             "geometry=${geometry.width}x${geometry.height}@${geometry.panelTop}")
     }
-    ComposeCanvas(Modifier.fillMaxSize().testTag("aqua-home-unified-material")) {
+    // Keep just the transparent optical overlay in its own render layer. Stationary
+    // cards can reuse it while the water, photograph or fish underneath is animated.
+    ComposeCanvas(Modifier.fillMaxSize().graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+    }.testTag("aqua-home-unified-material")) {
         drawIntoCanvas { composeCanvas ->
             val native = composeCanvas.nativeCanvas
             // A hardware RuntimeShader is never sent to a software bitmap canvas.
@@ -135,7 +141,7 @@ internal fun AquaGlassUnifiedMaterial(
                     return@drawIntoCanvas
                 }
             }
-            fallback.draw(native, activeImages?.lowFrequency, activeImages?.fullResolution)
+            fallback.draw(native, activeImages?.lowFrequency, activeImages?.fullResolution, light)
             if (fallbackReported.compareAndSet(false, true)) {
                 val reason = when {
                     Build.VERSION.SDK_INT < 33 -> "API_LT_33"
@@ -158,18 +164,29 @@ private fun prepareMaterialImages(source: Bitmap, geometry: AquaGlassCardGeometr
     val blurInput = if (Build.VERSION.SDK_INT >= 26 && full.config == Bitmap.Config.HARDWARE) {
         runCatching { full.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
     } else full
-    val targetMaxEdge = maxOf(geometry.width, geometry.height).coerceAtMost(64)
+    val targetMaxEdge = maxOf(geometry.width, geometry.height).coerceAtMost(96)
     val scale = targetMaxEdge.toFloat() / maxOf(source.width, source.height)
     val lowFrequency = blurInput?.let { input ->
         val width = (input.width * scale).toInt().coerceAtLeast(1)
         val height = (input.height * scale).toInt().coerceAtLeast(1)
-        runCatching { Bitmap.createScaledBitmap(input, width, height, true) }.getOrNull()
+        runCatching { // Cascaded reductions integrate a 2-D footprint instead of sampling isolated stripes.
+            val targetWidth = maxOf(2, width / 8)
+            val targetHeight = maxOf(2, height / 8)
+            var sample = input
+            while (sample.width > targetWidth || sample.height > targetHeight) {
+                sample = Bitmap.createScaledBitmap(
+                    sample, maxOf(targetWidth, sample.width / 2),
+                    maxOf(targetHeight, sample.height / 2), true,
+                )
+            }
+            Bitmap.createScaledBitmap(sample, width, height, true)
+        }.getOrNull()
     }
     blurInput?.takeIf { it !== full && it !== source && it !== lowFrequency && !it.isRecycled }?.recycle()
     return PreparedMaterialImages(source, full, lowFrequency)
 }
 
-private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
+private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx, tint: FloatArray?) {
     private val s = g.width / AquaGlassReference.HERO_W_PX
     private val card = Path().apply {
         addRoundRect(0f, 0f, g.width.toFloat(), g.height.toFloat(), g.radius, g.radius, Path.Direction.CW)
@@ -197,17 +214,21 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
     private val crestBright = wavePath(0f)
     private val crestInner = wavePath(4f * s)
     private val photoRect = android.graphics.Rect(0, 0, g.width, g.height)
-    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 128 }
+    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 239 }
     private val bottomStrip = android.graphics.Rect()
+    private val crestBand = RectF(0f, g.panelTop - s, g.width.toFloat(), g.panelTop + 35f * s)
+    private val water = tint?.let {
+        android.graphics.Color.argb(192, (85 + 92 * it[0]).toInt(), (100 + 106 * it[1]).toInt(), (103 + 103 * it[2]).toInt())
+    } ?: 0xC095C1C0.toInt()
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
             0f, g.panelTop, 0f, g.height.toFloat(),
             intArrayOf(
-                0xE1D6F2EE.toInt(),
-                0xD2C0E1DE.toInt(),
-                0xD8B8DEDB.toInt(),
-                0xDBC3EAE5.toInt(),
-                0xE3D9EFEB.toInt(),
+                0xC395B9B6.toInt(),
+                water,
+                0xC294B6B5.toInt(),
+                0xC5B9CFCA.toInt(),
+                0xD1D5E8E4.toInt(),
             ),
             floatArrayOf(0f, 0.15f, 0.57f, 0.94f, 1f),
             Shader.TileMode.CLAMP,
@@ -215,15 +236,15 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
     }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
-            0f, 0f, g.width.toFloat(), 0f,
+            g.width * .14f, g.panelTop, g.width * .57f, g.height.toFloat() + g.panelHeight * .53f,
             intArrayOf(
-                0xB5FFFFFF.toInt(),
-                0x30FFFFFF,
-                0x05FFFFFF,
-                0x20FFFFFF,
-                0xAAFFFFFF.toInt(),
+                0x20175362,
+                0x06175362,
+                0x58FFF7D7,
+                0x0BFFFFEF,
+                0x38FFFFEF,
             ),
-            floatArrayOf(0f, 0.05f, 0.55f, 0.92f, 1f),
+            floatArrayOf(0f, 0.29f, 0.53f, 0.77f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
@@ -245,25 +266,25 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
     private val edgeBand = Path().apply {
         fillType = Path.FillType.EVEN_ODD
         addRoundRect(0f, 0f, g.width.toFloat(), g.height.toFloat(), g.radius, g.radius, Path.Direction.CW)
-        val inset = (g.edge * 1.15f).coerceAtMost(minOf(g.width, g.height) / 3f)
+        val inset = (g.edge * 1.55f).coerceAtMost(minOf(g.width, g.height) / 3f)
         val innerRadius = (g.radius - inset).coerceAtLeast(0f)
         addRoundRect(inset, inset, g.width - inset, g.height - inset,
             innerRadius, innerRadius, Path.Direction.CW)
     }
     private val edgeTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f, g.height.toFloat(), g.width.toFloat(), 0f,
-            intArrayOf(0x9E155562.toInt(), 0x72DCF9F9, 0xCAFFFFFF.toInt()),
+            intArrayOf(0xBA11454C.toInt(), 0x82CDF0EE.toInt(), 0xCCFFF4DC.toInt()),
             floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
     }
     private val innerGroovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = (2f * s).coerceAtLeast(0.8f)
-        color = 0x403C868B
+        color = 0x940D4448.toInt()
     }
     private val innerCatchlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = (1.6f * s).coerceAtLeast(0.7f)
-        color = 0xB0FFFFFF.toInt()
+        color = 0xADE1FFFF.toInt()
     }
     private val refractionPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         alpha = 0x6E
@@ -283,14 +304,29 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
 
     private fun topOfPanel() = (g.minWaveY() - 8f * s).toInt()
 
-    fun draw(canvas: Canvas, lowFrequency: Bitmap?, source: Bitmap?) {
+    private val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = maxOf(1f, 4.5f * s)
+        shader = android.graphics.RadialGradient(0f, 0f, g.width * .105f,
+            0xFFFFF8DD.toInt(), 0x00FFF8DD, Shader.TileMode.CLAMP)
+    }
+    private val local = android.graphics.Matrix()
+
+    fun draw(canvas: Canvas, lowFrequency: Bitmap?, source: Bitmap?, light: HomeR3Motion.Light) {
         canvas.save()
         if (g.panelVisible) {
             canvas.clipPath(card)
+            // The curved crest dips below the rectangular photo slot. Continue the
+            // same diffuse sample through that narrow gap before clipping the panel.
+            if (lowFrequency != null && !lowFrequency.isRecycled) {
+                val h = lowFrequency.height
+                bottomStrip.set(0, (h * .89f).toInt(), lowFrequency.width, h)
+                canvas.drawBitmap(lowFrequency, bottomStrip, crestBand, backdropPaint)
+            }
             canvas.clipPath(panel)
             if (lowFrequency != null && !lowFrequency.isRecycled) {
                 val h = lowFrequency.height
-                bottomStrip.set(0, (h * .84f).toInt(), lowFrequency.width, h)
+                bottomStrip.set(0, (h * .71f).toInt(), lowFrequency.width, (h * .97f).toInt())
                 photoRect.top = topOfPanel()
                 canvas.drawBitmap(lowFrequency, bottomStrip, photoRect, backdropPaint)
                 photoRect.top = 0
@@ -329,12 +365,20 @@ private class AquaGlassCanvasFallback(private val g: AquaGlassCardGeometryPx) {
             (g.radius - groovePad).coerceAtLeast(0f), (g.radius - groovePad).coerceAtLeast(0f),
             innerGroovePaint,
         )
-        val lightPad = 6f * s
+        val lightPad = 7f * s
         canvas.drawRoundRect(
             lightPad, lightPad, g.width - lightPad, g.height - lightPad,
             (g.radius - lightPad).coerceAtLeast(0f), (g.radius - lightPad).coerceAtLeast(0f),
             innerCatchlightPaint,
         )
+        local.setTranslate(g.width * light.x, 0f)
+        glint.shader.setLocalMatrix(local)
+        glint.alpha = (255 * light.power).toInt()
+        canvas.drawRoundRect(2*s, 2*s, g.width-2*s, g.height-2*s, g.radius-2*s, g.radius-2*s, glint)
+        local.setTranslate(g.width.toFloat(), g.height * light.y)
+        glint.shader.setLocalMatrix(local)
+        glint.alpha = (185 * light.power).toInt()
+        canvas.drawRoundRect(2*s, 2*s, g.width-2*s, g.height-2*s, g.radius-2*s, g.radius-2*s, glint)
     }
 }
 

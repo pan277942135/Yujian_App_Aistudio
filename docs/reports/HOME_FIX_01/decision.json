@@ -1,0 +1,87 @@
+{
+  "task": "HOME_FIX_01",
+  "plan_sha256": "8ee63352757c0d2f94b16bfd076b312d5ff77a75c6e01e7a8ee5a9e1f451cc40",
+  "max_rounds": 3,
+  "history": [
+    {
+      "round": 1,
+      "counts": {
+        "PASS": 6,
+        "FAIL": 12,
+        "BLOCKED": 20,
+        "NOT_RUN": 0
+      },
+      "executed": 18,
+      "total": 38,
+      "open_ids": [
+        "COLD",
+        "EDGE",
+        "FLIGHT",
+        "PANE",
+        "SHADOW",
+        "STALL"
+      ],
+      "open_count": 6,
+      "by_priority": {
+        "P0": 4,
+        "P1": 2
+      },
+      "delta": null,
+      "new": [
+        "COLD",
+        "EDGE",
+        "FLIGHT",
+        "PANE",
+        "SHADOW",
+        "STALL"
+      ],
+      "closed": [],
+      "reopened": [],
+      "persistent": [],
+      "stagnant_comparisons": 0
+    },
+    {
+      "round": 2,
+      "counts": {
+        "PASS": 10,
+        "FAIL": 5,
+        "BLOCKED": 23,
+        "NOT_RUN": 0
+      },
+      "executed": 15,
+      "total": 38,
+      "open_ids": [
+        "EDGE",
+        "FLIGHT",
+        "PANE",
+        "SHADOW",
+        "STALL"
+      ],
+      "open_count": 5,
+      "by_priority": {
+        "P0": 4,
+        "P1": 1
+      },
+      "delta": -1,
+      "new": [],
+      "closed": [
+        "COLD"
+      ],
+      "reopened": [],
+      "persistent": [
+        "EDGE",
+        "FLIGHT",
+        "PANE",
+        "SHADOW",
+        "STALL"
+      ],
+      "stagnant_comparisons": 1
+    }
+  ],
+  "decision": "JOINT_DIAGNOSIS",
+  "human_required": true,
+  "remaining": 1,
+  "reasons": [
+    "STALL 连续两轮同负载无实证改善。36 关录屏翻卡 HWUI P95 从 515/521ms 变为 561/566ms，开录屏从 530/543ms 变为 570/564ms。按 Delivery §B6 提前停止新增候选，保留余量不自动再开，联合诊断。"
+  ]
+}

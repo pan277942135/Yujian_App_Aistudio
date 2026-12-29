@@ -46,6 +46,18 @@ class HomeCardSequenceTest {
 
     private fun ids(n: Int) = (1..n).map { "c$it" }
 
+    @Test fun coldEntryUsesSortedNewestEvenWhenTheRepositoryFeedsOldestFirst() {
+        val anchor = HomeAnchor()
+        val rows = ids(9).map { catch(it) }
+        for (order in listOf(rows, rows.reversed(), rows.drop(2) + rows.take(2))) {
+            val focus = anchor.resolve(order.map { it.id }, complete = true)
+            val cards = buildHomeCardSelection(order, AchievementCoverage.FULL_VERIFIED,
+                limit = 8, focusRecordId = focus, timestampOf = { it.capturedAt.toLong() })
+            assertEquals(ids(9).reversed().take(8), cards.selection.items.map { it.recordId })
+            assertEquals("c9", focus ?: cards.selection.items.first().recordId)
+        }
+    }
+
     @Test fun oldRecordInLongArchiveGetsItsActualOrderedWindow() {
         val rows = ids(136).map { catch(it,photo="same",time=it.drop(1).toLong()/2) }
         fun select(id:String) = buildHomeCardSelection(rows.reversed(),AchievementCoverage.FULL_VERIFIED,

@@ -1,0 +1,540 @@
+{
+  "plan": {
+    "task": "HOME_FIX_01",
+    "scope": "HOME_FIX_01_R3_HG22_MAIN",
+    "max_rounds": 3,
+    "override_ref": "OWNER_20261229_HOME_FIX_01_MAX_3_INCLUDING_FIRST",
+    "cases": {
+      "I01": "HF01 ｜ 双 ｜ 空数据首存并停手至提示消失再等待2秒 ｜ 真实写入一条且居中同图同文同统计首次飞行仅一次和4秒提示 ｜ 保存事件链与原速帧 ｜ B01 H02",
+      "I02": "HF01 ｜ 双 ｜ 先存A再B或C再D保留第一张至追加并停手5秒 ｜ 两机新增均一直稳定可见且页点一致点开就是刚保存的记录 ｜ 两机首帧到点开逐帧对照 ｜ HD02 B02",
+      "I03": "HF01 ｜ 36 ｜ 第3至第9次按指定序列保存且E至I双击 ｜ 每次恰加一条第8和9次不跳G只保留最近8卡全部仍有9条 ｜ 逐笔写入窗口位置与飞行时间 ｜ H01 H02 B04",
+      "I04": "HF01 ｜ 双 ｜ 相同鱼种日期与同图异记录分别保存和查看 ｜ 记录ID照片版本字段与计数一致无按图去重错误 ｜ 稳定匿名ID表和首绘回执 ｜ H01 H14",
+      "I05": "HF01 ｜ 双 ｜ 分别在等目标与飞行中后台重入或改变窗口再执行有效手势 ｜ 无双提交旧回调抢焦点或回到旧图减动直达 ｜ 过渡代次与关键帧 ｜ B05 D04",
+      "I06": "HF01 ｜ 双 ｜ 测保存至记忆与保存回首页两路及手动关闭首存提示 ｜ 两出口按原约定导航一次提示不遮住有效操作无二次飞行 ｜ 路由与计数和提示起止 ｜ H02",
+      "I07": "HF02 ｜ 36 ｜ 四条时D到全部系统返回及A到全部页内返回 ｜ 逐次恢复D和A而非C并保留正确页点 ｜ 离开与返回首帧及稳定帧 ｜ HD01 B06",
+      "I08": "HF02 ｜ 36 ｜ 四条时B到全部到D详情连退两次再与D直进详情对照 ｜ 前者恢复B后者恢复D列表位置不覆盖主页 ｜ 逐层导航锚点与录像 ｜ HD01 H09",
+      "I09": "HF02 ｜ 双 ｜ 旧卡从累计列表日历和详情返回并取消系统返回手势 ｜ 入口正确原卡稳定没有预览期误改导航或自动重播 ｜ 归属及出发返回ID与截帧 ｜ H09 B03",
+      "I10": "HF02 ｜ 双 ｜ 详情改字段后返回并在隔离记录上触发重排及有效移除 ｜ 仍存在按ID恢复已删取邻卡到空态无僵死 ｜ 记录前后与回退原因及生产逻辑断言 ｜ H11 D04",
+      "I11": "HF03 ｜ 双 ｜ 单卡两向各3次含历史左425左438右417px及350到535ms等比动作 ｜ 所有越阈滑动误开数为零单击仍仅进一次 ｜ 真实坐标和取消依据及导航计数 ｜ HD03 H08",
+      "I12": "HF03 ｜ 双 ｜ 单卡做斜拖竖拖长按反向归位轻微抖动并覆盖合并UP多指与取消 ｜ 仅合法轻点导航一次保留纵向及无障碍操作 ｜ 手势分支记录和生产函数测试 ｜ T04 T17",
+      "I13": "HF03 ｜ 双 ｜ 两卡越界侧卡与中卡点击再在三卡以上跨首尾反拖 ｜ 两条不循环侧卡只居中三条循环侧滑无错点 ｜ 物理页到记录映射和帧 ｜ H04 C08",
+      "I14": "HF03 ｜ 双 ｜ 慢拖及快甩覆盖当前速度距离两侧和等号边界 ｜ 生产断言验证严格比较实机记实际分数不猜门限 ｜ 函数边界测试与轨迹 ｜ H08 T03",
+      "I15": "HF05 ｜ 双 ｜ 强停本测试App冷开再热回前台及相机返回 ｜ 有效照片不中断无上一记录或空首页闪现首个可用像素有计时 ｜ 冷暖三轨与预览正式交接 ｜ OBS2 B07",
+      "I16": "HF04 ｜ 双 ｜ 横照B及C对照竖照A并核对X与方向变换 ｜ 既有80%策略和焦点及可见范围不改变动效无新增裁切 ｜ 前后src与dst及遮罩差异 ｜ H03 C09 T11",
+      "C03": "HF08 ｜ 双 ｜ 静止D及A和C看上下左右及四角再缓慢翻卡 ｜ 边缘宽度随尺度且有明暗层次右上暖左下冷中心原色 ｜ 横截面与两倍四倍局部图 ｜ H07 C03",
+      "C04": "HF09 ｜ 双 ｜ 按暗亮实景切换A与C及D并来回查看日期长重 ｜ 底栏二维渐变有透色无柱纹重影或过曝文字清晰 ｜ 分层底图及网格和文字对比 ｜ H07 C04",
+      "C05": "HF10 ｜ 双 ｜ 静止左右轻拖半页邻卡重叠及落稳并比较两种投影贡献 ｜ 接触影和环境影可辨无裁切矩形与青雾 ｜ 底边及左侧剖面和分层图 ｜ H07 C05",
+      "C06": "HF11 ｜ 双 ｜ 两向慢拖四分之一过半前后四分之三及中途反拖 ｜ 高光随局部角度变化不跳边影同帧响应 ｜ 同一实体卡角点高光轨迹与并排帧 ｜ H07 C06 C07",
+      "C08": "HF08 HF09 HF10 HF11 ｜ 双 ｜ 首次材质就绪切换及真实兼容路径和失败回退 ｜ 实际路径可证降级仍有厚度渐变双影和定向高光 ｜ 路径证据及每设备四项裁决 ｜ R3 F01",
+      "G01": "HF07 ｜ 双 ｜ 合法新页两方向每机各3次且至少两种可播样本 ｜ 稳定S可定位次次合格只播一次先抬再亮再复原 ｜ 逐事件资格分母和时钟轨迹 ｜ D01 D08",
+      "G02": "HF07 ｜ 双 ｜ 按住同卡回弹过半反向快速连翻及A到B到A到B ｜ 手势期无鱼光短停80ms离开B不补播最终稳定才计入 ｜ 逐页令牌与相邻帧 ｜ D02 T05",
+      "G03": "HF07 ｜ 双 ｜ 按S对齐规定关键点并核对首个金光和最后归位 ｜ 0至120静止278无金558熄灭770回原片无残影 ｜ 真实PTS与逻辑时间及遮罩局部 ｜ D08 T01 T02",
+      "G04": "HF07 ｜ 双 ｜ 横竖斜近边和小目标观察头尾位移与星点 ｜ 鳞光贴体不扫背景眼睛补边无矩形或双鱼不追加截尾 ｜ 局部轮廓与帧位移对照 ｜ D03 G4 G5 G6",
+      "G05": "HF07 ｜ 双 ｜ 在探出流金回落分别按下滑动进详情快门后台及减动 ｜ 下一实绘帧清层不追播无重入 ｜ 逐次中断输入和清除帧 ｜ D04 D06 T16",
+      "G06": "HF07 ｜ 双 ｜ 检查不合格方向不可信与迟到含HOME_ONLY和身份失配 ｜ 可信能力按原规则播放其余有可解释降级无错鱼 ｜ 真实可达样本和生产状态机负向断言 ｜ T08 T09 T10 T12",
+      "P01": "HF06 ｜ 双 ｜ 同进程静置预热后按固定节奏连续翻30次 ｜ 逐次核对成功换卡无ANR崩溃和回收异常定位所有明显长帧 ｜ 帧耗时呈现间隔和内存 ｜ D07 H13",
+      "P02": "HF06 ｜ 36 ｜ 四条时固定C和D对照录屏关开及开关各30次 ｜ 分开同场景开关负载与采集缺口不混算性能实测 ｜ 四组样本和基线及最差帧因果链 ｜ H13 Q03",
+      "P03": "HF06 ｜ 双 ｜ 多次前后台返回和低内存后重建再翻页 ｜ 无错误图无持续无界增长缓存回收后可恢复 ｜ 解码读回计数与内存曲线及错误日志 ｜ C10 D07",
+      "R01": "保护 ｜ 双 ｜ 首页空有数据与相机内三处快门拍摄相册等待返回 ｜ 实际可见圆形折射双波唯一无重复快门无二次导航 ｜ 三处原速录像和曲线记录 ｜ D05 H10",
+      "R02": "保护 ｜ 双 ｜ 权限拒绝重试连点及转场80约210约400ms中断 ｜ 回退自然不中断后续操作记录真实命中时间 ｜ 取消前后相邻帧和导航统计 ｜ S05 S07 S08",
+      "R03": "保护 ｜ 双 ｜ 选择照片到识别结果保存详情及A＋C编辑保存和取消返回 ｜ 保留R27构图及详情交付效果鱼境翻面与原图连续 ｜ 同一记录跨页图及交接日志 ｜ D04 R3 R02",
+      "R04": "保护 ｜ 双 ｜ 检查游客头像统计鱼鉴日历断网重试和有数据到空数据 ｜ 入口计数语义正确离线可浏览不跨归属 ｜ 入口与错误态和恢复截图 ｜ H09 H14",
+      "R05": "保护 ｜ 双 ｜ 复核背景主光底部焦散与气泡和三段水色 ｜ 不改V6母版无贴片硬切双水带或全局漂色 ｜ 三区数值及整屏背景截图 ｜ H06 R3 W01",
+      "R06": "保护 ｜ 矩阵 ｜ 窄屏大字横屏与大屏及手势三键导航和减动 ｜ 无裁字重叠手势侵入或误触减动不自动流金 ｜ 布局坐标安全区截图与无障碍轨迹 ｜ H05 H12 F03",
+      "R07": "保护 ｜ 双 ｜ 逐条打开本批记录重启后再检主图详情归属和顺序 ｜ 本批9加2均可回读新旧互不覆盖完整计数先于删除试验 ｜ 脱敏清单和前后读回摘要 ｜ H14 B07",
+      "R08": "保护 ｜ 双 ｜ 不同照片或方向独立探索复查最差样本和新发现 ｜ 自由体验发现独立留档失败即入账不以其他项通过抵消 ｜ 体验记录及问题到证据双向索引 ｜ B05 B08"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "plan_sha256": "8ee63352757c0d2f94b16bfd076b312d5ff77a75c6e01e7a8ee5a9e1f451cc40",
+      "source_sha": "aa6846639b579649f6df993ec08ff2c23a6b8a53",
+      "apk_sha256": "b318adfa019585d25d9e874a7aa2d8d1a4554d9c3cd2dca8f1b3cf4a12aa6a6f",
+      "emulator": "API36 lavapipe + API30 swangle / KVM x86_64 720x1600 280dpi 1x",
+      "run_ref": "r1/ dirty=true tree=025c432a455ce2e0cf40e577bc4bf4beccafa80f patch=f3c15c0811ebceb45ce2f22afffab87d175feb1df8b9ee33e256fbc7ff5e7a70 tests=46d8d0cbb81382925b71194c42c9aa9893e4b423a100dc5f8d8c7522977fb0f6 grad + display + *.cfg + actions",
+      "results": {
+        "I01": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 intro · 各新增一条且飞行一次，精确提示起止受首存掉帧影响",
+          "reason": "各新增一条且飞行一次，精确提示起止受首存掉帧影响"
+        },
+        "I02": {
+          "status": "FAIL",
+          "evidence": "r1/双 saveB saveD pair · B 和 D 均居中且点开正确，低版 D 在 144ms 取消",
+          "issues": [
+            "FLIGHT"
+          ]
+        },
+        "I03": {
+          "status": "FAIL",
+          "evidence": "r1/36 saveD saveC saveE saveF saveG saveH saveI · 第七笔 G 在 174ms 中止飞行，九笔均只增一条，第八九笔 H 和 I 对，窗口 IHGFECDB",
+          "issues": [
+            "FLIGHT"
+          ]
+        },
+        "I04": {
+          "status": "PASS",
+          "evidence": "r1/双 archive.csv flight.csv list9 list2 · 跨样本同日同种、复用照片仍各有独立记录，原图摘要与条数核对"
+        },
+        "I05": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 window.16 window.88 · 后台打断后检查条数与手势，未精确命中全部等待和减动相位",
+          "reason": "后台打断后检查条数与手势，未精确命中全部等待和减动相位"
+        },
+        "I06": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 intro memoryFlow · 首页和记忆出口分开，提示自然消失与手动关闭不可在同一次首存同时取证",
+          "reason": "首页和记忆出口分开，提示自然消失与手动关闭不可在同一次首存同时取证"
+        },
+        "I07": {
+          "status": "PASS",
+          "evidence": "r1/36 routes · D 系统返回 D，A 页内返回 A，页点与记录对应"
+        },
+        "I08": {
+          "status": "PASS",
+          "evidence": "r1/36 routes · B 经列表进入 D 连退回 B，直进 D 返回 D"
+        },
+        "I09": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 routes entries · 统计和日历返回已走，预测返回取消阶段缺系统回调确证",
+          "reason": "统计和日历返回已走，预测返回取消阶段缺系统回调确证"
+        },
+        "I10": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 memoryEntry · 编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机",
+          "reason": "编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机"
+        },
+        "I11": {
+          "status": "PASS",
+          "evidence": "r1/双 one · 每机左右各三次横拖零误入，轻抖一次进入并返回"
+        },
+        "I12": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 one · 斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹",
+          "reason": "斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹"
+        },
+        "I13": {
+          "status": "PASS",
+          "evidence": "r1/双 pair routes motion · 双卡边界保持，侧卡居中，中卡打开，主机多卡越界循环"
+        },
+        "I14": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion fast · 生产边界两向有测试，实际手势未穷尽等号附近速度分箱",
+          "reason": "生产边界两向有测试，实际手势未穷尽等号附近速度分箱"
+        },
+        "I15": {
+          "status": "FAIL",
+          "evidence": "r1/双 restart · 强停后读入最旧记录，主机窗口从 I 回到 A",
+          "issues": [
+            "COLD"
+          ]
+        },
+        "I16": {
+          "status": "FAIL",
+          "evidence": "r1/双 saveG saveD saveX · 横照保留 80% 原规则，但未核验计划被后续轮廓替换，且 X 无鱼未进入首页",
+          "issues": [
+            "FLIGHT"
+          ]
+        },
+        "C03": {
+          "status": "FAIL",
+          "evidence": "r1/双 homeD-glass · 侧边及下角偏细，缺折射体积",
+          "issues": [
+            "EDGE"
+          ]
+        },
+        "C04": {
+          "status": "FAIL",
+          "evidence": "r1/双 homeD-glass · 主机暗照低频透色仍有重复痕迹，日期邻域未达 4.5",
+          "issues": [
+            "PANE"
+          ]
+        },
+        "C05": {
+          "status": "FAIL",
+          "evidence": "r1/双 homeD-glass · 两层衰减过浅，下沿不够悬浮",
+          "issues": [
+            "SHADOW"
+          ]
+        },
+        "C06": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion-optical · 有局部角度及峰值，浅角和反向连续光心不全",
+          "reason": "有局部角度及峰值，浅角和反向连续光心不全"
+        },
+        "C08": {
+          "status": "FAIL",
+          "evidence": "r1/双 homeD-glass motion · 实际 AGSL 和低版 Canvas 均见薄边和投影不足",
+          "issues": [
+            "EDGE",
+            "SHADOW"
+          ]
+        },
+        "G01": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion · 左右各三次切换，提交链可查，同一次完整相位缺呈现证据",
+          "reason": "左右各三次切换，提交链可查，同一次完整相位缺呈现证据"
+        },
+        "G02": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion fast · 反拖与连续手势已跑，80ms 段显示不足",
+          "reason": "反拖与连续手势已跑，80ms 段显示不足"
+        },
+        "G03": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion.csv · 771 点函数误差在界内，实屏跨帧无法证明全部阶段",
+          "reason": "771 点函数误差在界内，实屏跨帧无法证明全部阶段"
+        },
+        "G04": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion saveL · 横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据",
+          "reason": "横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据"
+        },
+        "G05": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 fast reduced · 撤销和减动已走，下一显示帧与所有相位未逐项确证",
+          "reason": "撤销和减动已走，下一显示帧与所有相位未逐项确证"
+        },
+        "G06": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 motion · 单测与日志可查，普通入口不能构造全部错误归属和迟到组合",
+          "reason": "单测与日志可查，普通入口不能构造全部错误归属和迟到组合"
+        },
+        "P01": {
+          "status": "FAIL",
+          "evidence": "r1/双 pf · 连续换卡有可见停顿和长呈现间隔",
+          "issues": [
+            "STALL"
+          ]
+        },
+        "P02": {
+          "status": "FAIL",
+          "evidence": "r1/36 pf · 四组 C/D 各 30 次，开关录屏均有长帧",
+          "issues": [
+            "STALL"
+          ]
+        },
+        "P03": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 interrupts pf · 热回和内存通知可继续，未证实真实缓存驱逐与长期上限",
+          "reason": "热回和内存通知可继续，未证实真实缓存驱逐与长期上限"
+        },
+        "R01": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 intro camera · 空态有数据和相机入口可见，双波相位稀疏",
+          "reason": "空态有数据和相机入口可见，双波相位稀疏"
+        },
+        "R02": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 interrupts intro · 权限拒绝和重试，三次中断命令偏移不等于命中实帧",
+          "reason": "权限拒绝和重试，三次中断命令偏移不等于命中实帧"
+        },
+        "R03": {
+          "status": "FAIL",
+          "evidence": "r1/双 memoryFlow memoryEntry saveG saveD · 识别与编辑保存取消已走，保存飞行中途截断",
+          "issues": [
+            "FLIGHT"
+          ]
+        },
+        "R04": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 entries · 离线入口可检查，游客有效删除至空不可达",
+          "reason": "离线入口可检查，游客有效删除至空不可达"
+        },
+        "R05": {
+          "status": "PASS",
+          "evidence": "r1/双 intro motion · 主光、气泡及水色保留，未见背景拼接突变"
+        },
+        "R06": {
+          "status": "BLOCKED",
+          "evidence": "r1/矩阵 matrix horiz reduced · 变更尺寸及减动，无法证明各档所有热区安全和交互",
+          "reason": "变更尺寸及减动，无法证明各档所有热区安全和交互"
+        },
+        "R07": {
+          "status": "FAIL",
+          "evidence": "r1/双 archive.csv restart list9 list2 · 原记录未损，但冷启窗口不符合新至旧顺序",
+          "issues": [
+            "COLD"
+          ]
+        },
+        "R08": {
+          "status": "BLOCKED",
+          "evidence": "r1/双 saveL saveX · 额外 X 无鱼未能复核首页极端方向；主机 L 成功",
+          "reason": "额外 X 无鱼未能复核首页极端方向；主机 L 成功"
+        }
+      },
+      "changes": "记录锚点、手势、照片复用、C0、玻璃与逐帧工具"
+    },
+    {
+      "round": 2,
+      "plan_sha256": "8ee63352757c0d2f94b16bfd076b312d5ff77a75c6e01e7a8ee5a9e1f451cc40",
+      "source_sha": "aa6846639b579649f6df993ec08ff2c23a6b8a53",
+      "apk_sha256": "c8dde21c4d1d3dac0b44cf56840b45c5830e8dc298f604365c9a357f7fd38a3f",
+      "emulator": "API36 lavapipe + API30 swangle / KVM x86_64 720x1600 280dpi 1x",
+      "run_ref": "r2/ dirty=true tree=a33fb613b9b70407a28b4a857514997ee562918e patch=6d8a9948d000d81891d60ac2fd49a5e19330aceee1bde40b581ba7e8d2f6fcad tests=46d8d0cbb81382925b71194c42c9aa9893e4b423a100dc5f8d8c7522977fb0f6 grad + display + *.cfg + actions",
+      "results": {
+        "I01": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 intro · 两机均居中且完成首飞，主机本轮手动关闭，未取得精确四秒自然消失边界",
+          "reason": "两机均居中且完成首飞，主机本轮手动关闭，未取得精确四秒自然消失边界"
+        },
+        "I02": {
+          "status": "PASS",
+          "evidence": "r2/双 saveB saveD pair · 两机追加后中心记录及照片匹配，真实交接未取消，轻点进入刚保存的详情"
+        },
+        "I03": {
+          "status": "PASS",
+          "evidence": "r2/36 saveD saveC saveE saveF saveG saveH saveI · 第 3 至 9 笔均完成交接，连点未重复，H 和 I 居中，全部 9 笔，窗口 IHGFECDB"
+        },
+        "I04": {
+          "status": "PASS",
+          "evidence": "r2/双 archive.csv flight.csv list9 list2 · 跨样本同日同种、复用照片仍各有独立记录，原图摘要与条数核对"
+        },
+        "I05": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 window.16 window.88 · 后台打断后检查条数与手势，未精确命中全部等待和减动相位",
+          "reason": "后台打断后检查条数与手势，未精确命中全部等待和减动相位"
+        },
+        "I06": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 intro memoryFlow · 主机手动关闭提示后仍在 A，低版自然消失，低版手动关闭和生命周期计时证据不全",
+          "reason": "主机手动关闭提示后仍在 A，低版自然消失，低版手动关闭和生命周期计时证据不全"
+        },
+        "I07": {
+          "status": "PASS",
+          "evidence": "r2/36 routes · D 系统返回 D，A 页内返回 A，页点与记录对应"
+        },
+        "I08": {
+          "status": "PASS",
+          "evidence": "r2/36 routes · B 经列表进入 D 连退回 B，直进 D 返回 D"
+        },
+        "I09": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 routes entries · 统计和日历返回已走，预测返回取消阶段缺系统回调确证",
+          "reason": "统计和日历返回已走，预测返回取消阶段缺系统回调确证"
+        },
+        "I10": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 memoryEntry · 编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机",
+          "reason": "编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机"
+        },
+        "I11": {
+          "status": "PASS",
+          "evidence": "r2/双 one · 每机左右各三次横拖零误入，轻抖一次进入并返回"
+        },
+        "I12": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 one · 斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹",
+          "reason": "斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹"
+        },
+        "I13": {
+          "status": "PASS",
+          "evidence": "r2/双 pair routes motion · 双卡边界保持，侧卡居中，中卡打开，主机多卡越界循环"
+        },
+        "I14": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion fast · 生产边界两向有测试，实际手势未穷尽等号附近速度分箱",
+          "reason": "生产边界两向有测试，实际手势未穷尽等号附近速度分箱"
+        },
+        "I15": {
+          "status": "PASS",
+          "evidence": "r2/双 restart interrupts · 36 与 30 在 restart #65 和 #28 首次可见 I 和 D，提示后未退空。相机与前后台仍在原卡"
+        },
+        "I16": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 saveG saveD saveX · 临时计划取消已排除，横照裁切规则未动，X 无鱼，未取得该卡像素级复验",
+          "reason": "临时计划取消已排除，横照裁切规则未动，X 无鱼，未取得该卡像素级复验"
+        },
+        "C03": {
+          "status": "FAIL",
+          "evidence": "r2/双 homeD-glass · 下沿有暗槽，但右上暖峰与冷色折射层仍偏窄，亮底仍见细硬线",
+          "issues": [
+            "EDGE"
+          ]
+        },
+        "C04": {
+          "status": "FAIL",
+          "evidence": "r2/双 homeD-glass · D 的亮度与文字改善，暗 A 仍有局部黄纹，名称邻域最差 4.465",
+          "issues": [
+            "PANE"
+          ]
+        },
+        "C05": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 homeD-glass · 左和下方近远差大幅接近参考，缺同相位单独关层对照，保留首败",
+          "reason": "左和下方近远差大幅接近参考，缺同相位单独关层对照，保留首败"
+        },
+        "C06": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion-optical · 有局部角度及峰值，浅角和反向连续光心不全",
+          "reason": "有局部角度及峰值，浅角和反向连续光心不全"
+        },
+        "C08": {
+          "status": "FAIL",
+          "evidence": "r2/双 homeD-glass motion · AGSL 与兼容 Canvas 成图均有边光和投影，暖光厚边与参考不符",
+          "issues": [
+            "EDGE"
+          ]
+        },
+        "G01": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion · 左右各三次切换，提交链可查，同一次完整相位缺呈现证据",
+          "reason": "左右各三次切换，提交链可查，同一次完整相位缺呈现证据"
+        },
+        "G02": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion fast · 反拖与连续手势已跑，80ms 段显示不足",
+          "reason": "反拖与连续手势已跑，80ms 段显示不足"
+        },
+        "G03": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion.csv · 771 点函数误差在界内，实屏跨帧无法证明全部阶段",
+          "reason": "771 点函数误差在界内，实屏跨帧无法证明全部阶段"
+        },
+        "G04": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion saveL · 横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据",
+          "reason": "横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据"
+        },
+        "G05": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 fast reduced · 撤销和减动已走，下一显示帧与所有相位未逐项确证",
+          "reason": "撤销和减动已走，下一显示帧与所有相位未逐项确证"
+        },
+        "G06": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 motion · 单测与日志可查，普通入口不能构造全部错误归属和迟到组合",
+          "reason": "单测与日志可查，普通入口不能构造全部错误归属和迟到组合"
+        },
+        "P01": {
+          "status": "FAIL",
+          "evidence": "r2/双 pf · 每机至少 30 次均正常换页，主机无录屏 P95 561 至 566ms，低版 P95 292ms，仍有明显停顿",
+          "issues": [
+            "STALL"
+          ]
+        },
+        "P02": {
+          "status": "FAIL",
+          "evidence": "r2/36 pf · 四组 C/D 各 30 次，关录屏 P95 561/566ms，开录屏 570/564ms，停顿持续",
+          "issues": [
+            "STALL"
+          ]
+        },
+        "P03": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 interrupts pf · 热回和内存通知可继续，未证实真实缓存驱逐与长期上限",
+          "reason": "热回和内存通知可继续，未证实真实缓存驱逐与长期上限"
+        },
+        "R01": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 intro camera · 空态有数据和相机入口可见，双波相位稀疏",
+          "reason": "空态有数据和相机入口可见，双波相位稀疏"
+        },
+        "R02": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 interrupts intro · 权限拒绝和重试，三次中断命令偏移不等于命中实帧",
+          "reason": "权限拒绝和重试，三次中断命令偏移不等于命中实帧"
+        },
+        "R03": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 memoryFlow memoryEntry saveG saveD · 主机鱼境翻面和编辑保存取消有实录，低版 C 未取得同一条鱼境翻面证据，不能覆盖详情原未决项",
+          "reason": "主机鱼境翻面和编辑保存取消有实录，低版 C 未取得同一条鱼境翻面证据，不能覆盖详情原未决项"
+        },
+        "R04": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 entries · 离线入口可检查，游客有效删除至空不可达",
+          "reason": "离线入口可检查，游客有效删除至空不可达"
+        },
+        "R05": {
+          "status": "PASS",
+          "evidence": "r2/双 intro motion · 主光、气泡及水色保留，未见背景拼接突变"
+        },
+        "R06": {
+          "status": "BLOCKED",
+          "evidence": "r2/矩阵 matrix horiz reduced · 变更尺寸及减动，无法证明各档所有热区安全和交互",
+          "reason": "变更尺寸及减动，无法证明各档所有热区安全和交互"
+        },
+        "R07": {
+          "status": "PASS",
+          "evidence": "r2/双 archive.csv restart list9 list2 · 主机 9 条及兼容机 2 条逐一打开，强停后窗口 IHGFECDB 对应 I、DC 对应 D，照片摘要与原记录相符"
+        },
+        "R08": {
+          "status": "BLOCKED",
+          "evidence": "r2/双 saveL saveX · 额外 X 无鱼未能复核首页极端方向；主机 L 成功",
+          "reason": "额外 X 无鱼未能复核首页极端方向；主机 L 成功"
+        }
+      },
+      "changes": "验证后再发布飞行端点，冷启动按时间倒序，低频积分、光学层缓存、加深双影与字色",
+      "stop_reason": "STALL 连续两轮同负载无实证改善。36 关录屏翻卡 HWUI P95 从 515/521ms 变为 561/566ms，开录屏从 530/543ms 变为 570/564ms。按 Delivery §B6 提前停止新增候选，保留余量不自动再开，联合诊断。"
+    }
+  ],
+  "issues": {
+    "FLIGHT": {
+      "priority": "P0",
+      "symptom": "B 和 D 均居中且点开正确，低版 D 在 144ms 取消",
+      "steps": "先存A再B或C再D保留第一张至追加并停手5秒",
+      "expected": "两机新增均一直稳定可见且页点一致点开就是刚保存的记录",
+      "actual": "B 和 D 均居中且点开正确，低版 D 在 144ms 取消",
+      "location": "AquaGlassHeroCard / SavedPhotoFlight.measured",
+      "cause": "CONFIRMED",
+      "first_evidence": "r1/双 saveB saveD pair · B 和 D 均居中且点开正确，低版 D 在 144ms 取消",
+      "analysis": "临时构图参与第一次测量，迟到的轮廓改变了照片端点，飞行开始后目标不等被取消"
+    },
+    "COLD": {
+      "priority": "P1",
+      "symptom": "强停后读入最旧记录，主机窗口从 I 回到 A",
+      "steps": "强停本测试App冷开再热回前台及相机返回",
+      "expected": "有效照片不中断无上一记录或空首页闪现首个可用像素有计时",
+      "actual": "强停后读入最旧记录，主机窗口从 I 回到 A",
+      "location": "HomeInteraction.HomeAnchor.resolve",
+      "cause": "CONFIRMED",
+      "first_evidence": "r1/双 restart · 强停后读入最旧记录，主机窗口从 I 回到 A",
+      "analysis": "初始无锚点选中尚未排序的首个 ID，覆盖时间倒序窗口"
+    },
+    "EDGE": {
+      "priority": "P0",
+      "symptom": "侧边及下角偏细，缺折射体积",
+      "steps": "静止D及A和C看上下左右及四角再缓慢翻卡",
+      "expected": "边缘宽度随尺度且有明暗层次右上暖左下冷中心原色",
+      "actual": "侧边及下角偏细，缺折射体积",
+      "location": "HomeR3Glass.agsl / AquaGlassCanvasFallback",
+      "cause": "PARTIAL",
+      "first_evidence": "r1/双 homeD-glass · 侧边及下角偏细，缺折射体积",
+      "analysis": "上沿方向光太窄，亮底四角及回光辨识不足"
+    },
+    "PANE": {
+      "priority": "P0",
+      "symptom": "主机暗照低频透色仍有重复痕迹，日期邻域未达 4.5",
+      "steps": "按暗亮实景切换A与C及D并来回查看日期长重",
+      "expected": "底栏二维渐变有透色无柱纹重影或过曝文字清晰",
+      "actual": "主机暗照低频透色仍有重复痕迹，日期邻域未达 4.5",
+      "location": "AquaGlassUnifiedMaterial / HomeR3Glass",
+      "cause": "PARTIAL",
+      "first_evidence": "r1/双 homeD-glass · 主机暗照低频透色仍有重复痕迹，日期邻域未达 4.5",
+      "analysis": "底片重复取样和色阶影响暗图纹理，日期邻域反差不足"
+    },
+    "SHADOW": {
+      "priority": "P0",
+      "symptom": "两层衰减过浅，下沿不够悬浮",
+      "steps": "静止左右轻拖半页邻卡重叠及落稳并比较两种投影贡献",
+      "expected": "接触影和环境影可辨无裁切矩形与青雾",
+      "actual": "两层衰减过浅，下沿不够悬浮",
+      "location": "AquaGlassHeroCard.silhouette",
+      "cause": "PARTIAL",
+      "first_evidence": "r1/双 homeD-glass · 两层衰减过浅，下沿不够悬浮",
+      "analysis": "左侧与底部衰减幅度偏小，接触与环境层不易分辨"
+    },
+    "STALL": {
+      "priority": "P1",
+      "symptom": "连续换卡有可见停顿和长呈现间隔",
+      "steps": "同进程静置预热后按固定节奏连续翻30次",
+      "expected": "逐次核对成功换卡无ANR崩溃和回收异常定位所有明显长帧",
+      "actual": "连续换卡有可见停顿和长呈现间隔",
+      "location": "AquaGlassUnifiedMaterial / HWUI",
+      "cause": "PARTIAL",
+      "first_evidence": "r1/双 pf · 连续换卡有可见停顿和长呈现间隔",
+      "analysis": "长帧集中在错过同步、渲染排队与后端完成，持续绘制和软件 GPU 共同影响，无法单独量化"
+    }
+  }
+}
