@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "05d7e0dbfab7b3918b5fd9712b0af9de59651ea9",
+  "control_plane_revision": "132ac5a755180acc5853518e816b218390ef6a13",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "UIUX_1229_BASIC_PUSH",
+  "stage": "NIGHT_1229_M4",
   "status": "VALIDATING",
-  "source_sha": "05d7e0dbfab7b3918b5fd9712b0af9de59651ea9",
-  "checkpoint_updated_at": "2026-12-29T13:54:35Z",
-  "next_action": "UIUX_1229 BASIC_PUSH ends at confirmation of Android CI creation. Device and visual verification explicitly deferred by user. Preserve prior joint diagnosis, budgets and recognition authorization.",
+  "source_sha": "132ac5a755180acc5853518e816b218390ef6a13",
+  "checkpoint_updated_at": "2026-12-29T15:56:35Z",
+  "next_action": "Register scoped recovery on Main and verify motion and framing before device regression. Preserve all prior stops.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "05d7e0dbfab7b3918b5fd9712b0af9de59651ea9",
+    "exact_head": "132ac5a755180acc5853518e816b218390ef6a13",
     "status": "VALIDATING",
-    "stage": "UIUX_1229_BASIC_PUSH"
+    "stage": "NIGHT_1229_M4"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5213,6 +5213,23 @@
       "runtime": "NOT_RUN_USER_DEFERRED",
       "reason": "Visual, motion and device testing deferred by explicit user instruction. No new rounds.",
       "release": false
+    },
+    "NIGHT_1229_M4": {
+      "source_sha": "132ac5a755180acc5853518e816b218390ef6a13",
+      "release": false,
+      "approved_head": "43d28a9e320acb90d2cc957b9a9094f4f43bcb94",
+      "approval": "https://github.com/pan277942135/Yujian_App_Aistudio/pull/15#issuecomment-8190787400",
+      "ci": [
+        "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/52553386895",
+        "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/52553386846",
+        "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/52553334893",
+        "https://github.com/pan277942135/Yujian_App_Aistudio/actions/runs/52553334876"
+      ],
+      "tests": 1710,
+      "failed": 0,
+      "tree": "230416969206a2b8326bd94bb96088aff60eef11",
+      "runtime": "NOT_RUN",
+      "known_issues_retained": true
     }
   },
   "round_01_compile_fix_02": {
