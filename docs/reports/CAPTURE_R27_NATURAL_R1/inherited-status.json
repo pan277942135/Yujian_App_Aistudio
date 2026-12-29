@@ -1,0 +1,147 @@
+{
+  "archive": "JOINT_DIAGNOSIS / 3",
+  "new_used": 3,
+  "in_progress": false,
+  "nominal_remaining": 2,
+  "available_to_start": 0,
+  "native": "JOINT_DIAGNOSIS",
+  "reasons": [
+    "NO_DECREASE",
+    "FAILURE_BUDGET"
+  ],
+  "continuity": {
+    "archive_rounds": 3,
+    "archive_attempts": {
+      "TURN": 1,
+      "FRAME": 1,
+      "BODY": 3,
+      "FLIGHT": 1,
+      "PROFILE": 3,
+      "EMPTY": 1,
+      "PACE": 1
+    },
+    "r2_attempts": {
+      "PACE": 3,
+      "INK_R27": 2
+    },
+    "open_by_case": {
+      "08": [
+        "BODY"
+      ],
+      "T05": [
+        "BODY"
+      ],
+      "11": [
+        "FLIGHT"
+      ],
+      "T07": [
+        "FLIGHT"
+      ],
+      "13": [
+        "BODY"
+      ],
+      "T01": [
+        "BODY"
+      ],
+      "T02": [
+        "BODY"
+      ],
+      "T03": [
+        "BODY"
+      ],
+      "15": [
+        "BODY"
+      ],
+      "21": [
+        "EMPTY"
+      ],
+      "23": [
+        "PROFILE"
+      ],
+      "D04": [
+        "BODY"
+      ],
+      "D07": [
+        "PACE"
+      ],
+      "Q01": [
+        "BODY"
+      ],
+      "Q02": [
+        "TURN"
+      ],
+      "Q03": [
+        "TURN"
+      ],
+      "Q04": [
+        "TURN"
+      ],
+      "Q05": [
+        "BODY"
+      ],
+      "Q06": [
+        "PACE"
+      ],
+      "CHAIN": [
+        "BODY",
+        "PACE"
+      ],
+      "14": [
+        "INK_R27"
+      ],
+      "T09": [
+        "INK_R27"
+      ]
+    },
+    "comparisons": [
+      {
+        "r2": 1,
+        "remaining_open": [
+          "BODY",
+          "EMPTY",
+          "FLIGHT",
+          "INK_R27",
+          "PACE",
+          "PROFILE",
+          "TURN"
+        ],
+        "closed_since_last": [],
+        "new_or_returned": [
+          "INK_R27"
+        ],
+        "net_pct": -16.7
+      },
+      {
+        "r2": 2,
+        "remaining_open": [
+          "BODY",
+          "EMPTY",
+          "FLIGHT",
+          "INK_R27",
+          "PACE",
+          "PROFILE",
+          "TURN"
+        ],
+        "closed_since_last": [],
+        "new_or_returned": [],
+        "net_pct": 0.0
+      },
+      {
+        "r2": 3,
+        "remaining_open": [
+          "BODY",
+          "EMPTY",
+          "FLIGHT",
+          "INK_R27",
+          "PACE",
+          "PROFILE",
+          "TURN"
+        ],
+        "closed_since_last": [],
+        "new_or_returned": [],
+        "net_pct": 0.0
+      }
+    ]
+  },
+  "plan_sha256": "faf1f838835bcb3551c496d18a0c9ceb07aef7a6f82b47a0753b6fe2d2e838db"
+}

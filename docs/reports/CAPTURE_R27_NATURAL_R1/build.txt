@@ -1,0 +1,34 @@
+openjdk version "21.0.13.1" 2026-11-17
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip
+recognition-ui debug
+DEBUG = Boolean.parseBoolean("true");
+R14_REALM = true;
+R161_REVEAL = true;
+R22 = false;
+R22_GLINT = false;
+R22_OBSERVE = false;
+R22_RIM = false;
+R22_TEXTURE = false;
+R262 = false;
+R262_SCENES = false;
+SOURCE_REVISION = "LOCAL_UNVERIFIED";
+V101_QA = false;
+WAIT_GLOW = true;
+recognition-ui release
+DEBUG = false;
+R14_REALM = true;
+R161_REVEAL = true;
+R22 = false;
+R22_GLINT = false;
+R22_OBSERVE = false;
+R22_RIM = false;
+R22_TEXTURE = false;
+R262 = false;
+R262_SCENES = false;
+SOURCE_REVISION = "LOCAL_UNVERIFIED";
+V101_QA = false;
+WAIT_GLOW = true;
+    id("com.android.application") version "9.1.1" apply false
+    id("org.jetbrains.kotlin.android") version "2.2.10" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.2.10" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10" apply false

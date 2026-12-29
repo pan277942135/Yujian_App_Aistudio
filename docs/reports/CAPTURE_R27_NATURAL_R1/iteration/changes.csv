@@ -1,0 +1,34 @@
+file,plus,minus,summary,sha256
+app/src/main/java/com/yujian/ai/YujianApp.kt,6,1,通过当次识鱼结束回调单独消费无轮廓回执，保持旧重试闸门,3092c19f815a96f00f007dbaf39efbdcf20f4cf736ee087e52ea332cc6f67e35
+recognition-result-ui/src/main/java/com/yujian/ai/ui/screens/RecognitionResultScreen.kt,2,1,宽高同时一致才沿用旧水缘,1303e8b5bf11c34dca4ccc1cf658b4f9d97e427dec78557ddee6035968caa0fe
+recognition-ui/build.gradle.kts,2,2,Release 打开 R14 与 R161 生产绘制,9113cffed8dab0ba16d688673e7a9fefea1889bb9bdf8c05f8a2c4a3546cb194
+recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/v3/FlowR2MainMatrixTest.kt,33,12,保留原 160 点，增加实际铺满和混合光源独立套件,def749622bde3fd0ff50dea2d773d4c47498e81a0db0ddedfc48b916aeabfa28
+recognition-ui/src/androidTest/java/com/yujian/ai/ui/recognition/v3/NaturalCadenceTest.kt,109,0,真实 VSYNC 注入丢回调和未提交，记录恢复增量,ec6e6114ef9b1eb7796d6c6d353cd00ad39c282ba154f762739c42fddcd31d22
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/realm/FishRealmRuntime.kt,6,2,五境生产选择和缺失背面的前景保留,2cbe844008ae2b4ad47abda8925bc8eb7ddad30f9cc8e80cbc32c627622c0b00
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/realm/RealmPairs.kt,1,1,正式呈现不依赖调试面板,0b0979c570926e9a8041d97d47458b12ace8b095a6eb5cf69e9d776b67b5ce71
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/PhotoRevealReceipt.kt,28,0,无轮廓终态、照片、字图和末帧的类型化凭据,67eada29a0168edc7244e869f31919dfb5c34968c54685012ec068e3d7d4c57d
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/reveal/RecognitionRevealSessionStore.kt,26,4,拒绝错图、错版本、错会话、冲突回执及不可信分类,50a87e93ae1b1dc590c6c9302d8b45753c96865b555fe30c8189ca741142746b
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/BodyRepair.kt,17,5,展示层预算与同鱼供体搜索,aff5c7fe62ee78e8b82169c2fe8687e093ed3484fc7f098c83833921b9317917
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/EdgeReview.kt,5,3,四边连续触点和收束复核,29774d7be527f92a5db17a67dd2b35e7b7eb13ded791fd9a33f3338d9aa3c653
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanRenderAssets.kt,1,1,正式构建启用边界复审,f39106b7bc17d61c940d03f89531cb874a0796ca6a485341fa2ef224411dcd11
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanResultHandoff.kt,1,0,交接携带视口高度,477c8556eaa99c99d399275065e4ed8e90e68fcde84b1a5a1e5fca4b3e60783f
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanRevealOverlay.kt,25,11,同步原照与框光，回位时两层使用同一几何，缓存静态照片,5d1ee85f15f91ee802f73e2e70f5a7d87c935f7f9b577217d3408065bcf51f3f
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FishScanRevealScene.kt,158,33,统一主鱼选择、迟到分割、资源准备、构图、实绘与 H 交接,a6395cd7def722d0ed2814427a9a16ff2170c31b1126525ae909b21e6a70c2f4
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FlowClock.kt,31,3,限制异常帧积压，按实测节拍扣除停靠余量，准备共用预算,c8cbca3e9d3ea1cc29ba93108ed70333a3d077fb28fa9d4e3d24eb9f2e8ae35e
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FlowR2MainLight.kt,9,1,拒绝不完整投影，短暂丢点不立刻切换,270af8a642db62af21c245c0d9a840dcd7c21e442c2a8721aab474c16b322900
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/FlowTransfer.kt,10,1,保护期绑定首次发布，拒绝超时确认,52cd177c99e74695190b59835e203e8cd566056b132b854a7554f27fa746ffc9
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/LiveCrystal.kt,1,1,正式构建启用原照预准备,0cc7fea1274c014bc4b0fbc06d07bf3c78865d69495d279b4ef7b0ced001f0b7
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/NaturalCapture.kt,28,0,重复框与独立重叠判断，截止和接管保护,ae91158d108d23ba643fb43ca921c3fd6f9a56529a1e95097437b9d0ddc6909a
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/NaturalFraming.kt,72,0,受保护区域可行区搜索，回位共用单一矩阵,7ed58b00421cf99aeaebe5622b7299c5d8a0194725f49398128092997c0a4b9d
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/PageMatte.kt,18,1,正式鱼境遮罩按生产能力启用，水缘随原照移动,44be0a8a66ed961854384872016b498ba712159162c762a760892f9289641914
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/RealmMaster.kt,18,14,允许无背腹票的原姿轻摆与短程复核，诊断实际采纳原因,6d3caf8d201db089587a1e113d21378f344b403e6dd7b0963d1cd8e247ebe993
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/RepairReview.kt,6,2,逐块核对预算与供体支持,f3fe01a09f01ecbad173b200c077e76a70f972249af1e86b85e1c937bbc2063a
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/ScanProjection.kt,13,3,保留旧策略作对照，区分真实覆盖、原照适配和安全变换,5dbee08c7b62b7fc4387de2540e084561678fdec8d4379b034b7464844e621e0
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/Swim.kt,9,4,短行程与原姿摆尾，复核边饰余量,7a7449c8cb940085ccc61f64d1b67d2d17e93a6989e76025be6a6289b6397e60
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/SwimEvidence.kt,26,4,保留原强证据，增加多截面独立方向支持,fc31661397a032f8c8fc13f806c76e6ae67f841230f316e8e1128a5de60f18af
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/UnderwaterFinish.kt,7,3,残余、替换和未知区统一复审,50c74eec31c61c8b07ce9061e4f7b2d0d997dcbf604725902a67fb198e173d12
+recognition-ui/src/main/java/com/yujian/ai/ui/recognition/v3/V131.kt,7,2,生产算法与调试采集分离,739b3043483209957b76fe5fdc8f0591063c25c95f94082f34cfaa57ed66dcd8
+recognition-ui/src/main/java/com/yujian/ai/ui/screens/RecognizingScreen.kt,2,0,转发 H 结果凭据,0a6e2efd278a3f4d8d96e1098cd8daa8b1e96cd609591c7ce1d4b167c92b1e68
+recognition-ui/src/test/java/com/yujian/ai/ui/recognition/RecognitionFullFlowOrchestrationIntegrationTest.kt,34,0,验证高置信 H 的会话归属、错图、错分类和重复拒绝,f83a4d2b8729d257bb5d534bcf37bc4d475fa860c513bba9affd1c94f14d77e9
+recognition-ui/src/test/java/com/yujian/ai/ui/recognition/v3/ClockRecoveryTest.kt,47,0,冻结卡顿断言,3323540be7b66cd5a84f5eba5a9a659da277ee5af0c622291895adbfa062b901
+recognition-ui/src/test/java/com/yujian/ai/ui/recognition/v3/NaturalCaptureTest.kt,139,0,构图、重叠、时限、锁点、运动、修补与接管测试,e29329476de0e36e59e1537c8cfe5a02670349c5f834b147aa5ded7a571835c2

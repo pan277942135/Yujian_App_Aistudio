@@ -1,0 +1,28 @@
+caseID,desiredRoute,entry,layout,task,status,observedRoute,blocker,candidate,evidence,fixture,firstReject,reason
+A-CAMERA-AUTO,A,CAMERA,AUTO,GUARD_PASS,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+A-CAMERA_ALBUM-AUTO,A,CAMERA_ALBUM,AUTO,GUARD_PASS,PASS,A,,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,gui,无路线拒绝,仅验证普通入口实际分流与首帧回执，动作全验另列
+A-HOME_ALBUM-AUTO,A,HOME_ALBUM,AUTO,GUARD_PASS,PASS,A,,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,无路线拒绝,仅验证普通入口实际分流与首帧回执，动作全验另列
+B-CAMERA-AUTO,B,CAMERA,AUTO,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+B-CAMERA_ALBUM-AUTO,B,CAMERA_ALBUM,AUTO,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,样本未达到对应资格,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",样本未达到对应资格,样本未达到对应资格
+B-HOME_ALBUM-AUTO,B,HOME_ALBUM,AUTO,UNBLOCK,BLOCKED,A,首页仅复用 GUI，缺该路线的独立样本,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,首页仅复用 GUI，缺该路线的独立样本,首页仅复用 GUI，缺该路线的独立样本
+C-CAMERA-AUTO,C,CAMERA,AUTO,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+C-CAMERA_ALBUM-AUTO,C,CAMERA_ALBUM,AUTO,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,样本未达到对应资格,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",样本未达到对应资格,样本未达到对应资格
+C-HOME_ALBUM-AUTO,C,HOME_ALBUM,AUTO,UNBLOCK,BLOCKED,A,首页仅复用 GUI，缺该路线的独立样本,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,首页仅复用 GUI，缺该路线的独立样本,首页仅复用 GUI，缺该路线的独立样本
+D-CAMERA-AUTO,D,CAMERA,AUTO,GUARD_PASS,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+D-CAMERA_ALBUM-AUTO,D,CAMERA_ALBUM,AUTO,GUARD_PASS,PASS,D,,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"rod,held,wide,palm,flat,front,spot",无路线拒绝,仅验证普通入口实际分流与首帧回执，动作全验另列
+D-HOME_ALBUM-AUTO,D,HOME_ALBUM,AUTO,GUARD_PASS,BLOCKED,A,首页仅复用 GUI，缺该路线的独立样本,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,首页仅复用 GUI，缺该路线的独立样本,首页仅复用 GUI，缺该路线的独立样本
+E-CAMERA-AUTO,E,CAMERA,AUTO,GUARD_PASS,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+E-CAMERA_ALBUM-AUTO,E,CAMERA_ALBUM,AUTO,GUARD_PASS,PASS,E,,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,yellow,无路线拒绝,仅验证普通入口实际分流与首帧回执，动作全验另列
+E-HOME_ALBUM-AUTO,E,HOME_ALBUM,AUTO,GUARD_PASS,BLOCKED,A,首页仅复用 GUI，缺该路线的独立样本,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,首页仅复用 GUI，缺该路线的独立样本,首页仅复用 GUI，缺该路线的独立样本
+F-CAMERA-AUTO,F,CAMERA,AUTO,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+F-CAMERA_ALBUM-AUTO,F,CAMERA_ALBUM,AUTO,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,只观察到 F_LOCAL，缺安全独立静鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",只观察到 F_LOCAL，缺安全独立静鱼,只观察到 F_LOCAL，缺安全独立静鱼
+F-HOME_ALBUM-AUTO,F,HOME_ALBUM,AUTO,UNBLOCK,BLOCKED,A,首页仅复用 GUI，缺该路线的独立样本,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,首页仅复用 GUI，缺该路线的独立样本,首页仅复用 GUI，缺该路线的独立样本
+G-CAMERA-AUTO,G,CAMERA,AUTO,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+G-CAMERA_ALBUM-AUTO,G,CAMERA_ALBUM,AUTO,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,未发生锁后真实失跟，注入另记,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",未发生锁后真实失跟，注入另记,未发生锁后真实失跟，注入另记
+G-HOME_ALBUM-AUTO,G,HOME_ALBUM,AUTO,UNBLOCK,BLOCKED,A,未发生锁后真实失跟，注入另记,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,未发生锁后真实失跟，注入另记,未发生锁后真实失跟，注入另记
+H-CAMERA-FRAME,H,CAMERA,FRAME,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+H-CAMERA-FILL,H,CAMERA,FILL,UNBLOCK,BLOCKED,NO_FISH,虚拟相机预览场景没有可识别鱼,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,camera,虚拟相机预览场景没有可识别鱼,虚拟相机预览场景没有可识别鱼
+H-CAMERA_ALBUM-FRAME,H,CAMERA_ALBUM,FRAME,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,缺业务高置信且明确无可信轮廓的原照,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",缺业务高置信且明确无可信轮廓的原照,缺业务高置信且明确无可信轮廓的原照
+H-CAMERA_ALBUM-FILL,H,CAMERA_ALBUM,FILL,UNBLOCK,BLOCKED,A/D/E/F_LOCAL/RESULT_LOW,缺业务高置信且明确无可信轮廓的原照,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,"gui,yellow,rod,held,wide,edge,palm,tight,low,flat,front,spot,tall",缺业务高置信且明确无可信轮廓的原照,缺业务高置信且明确无可信轮廓的原照
+H-HOME_ALBUM-FRAME,H,HOME_ALBUM,FRAME,UNBLOCK,BLOCKED,A,缺业务高置信且明确无可信轮廓的原照,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,缺业务高置信且明确无可信轮廓的原照,缺业务高置信且明确无可信轮廓的原照
+H-HOME_ALBUM-FILL,H,HOME_ALBUM,FILL,UNBLOCK,BLOCKED,A,缺业务高置信且明确无可信轮廓的原照,dfcf0ea06f21d251bf37f0cba45097fac3fdee05,measurements.csv,home,缺业务高置信且明确无可信轮廓的原照,缺业务高置信且明确无可信轮廓的原照

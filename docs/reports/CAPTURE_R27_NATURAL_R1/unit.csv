@@ -1,0 +1,10 @@
+module,task,status,tests,failures,errors,skips
+app,testDebugUnitTest,UP-TO-DATE,570,0,0,0
+application-core,testDebugUnitTest,UP-TO-DATE,124,0,0,0
+magictouch-runtime,testDebugUnitTest,UP-TO-DATE,4,0,0,0
+recognition-domain,test,UP-TO-DATE,10,0,0,0
+recognition-result-components,testDebugUnitTest,NO-SOURCE,0,0,0,0
+recognition-result-ui,testDebugUnitTest,UP-TO-DATE,23,0,0,0
+recognition-runtime,test,UP-TO-DATE,162,0,0,0
+recognition-ui,testDebugUnitTest,UP-TO-DATE,762,0,0,0
+waterlight-renderer,testDebugUnitTest,UP-TO-DATE,5,0,0,0

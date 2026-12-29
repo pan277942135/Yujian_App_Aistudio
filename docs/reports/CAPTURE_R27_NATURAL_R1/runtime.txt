@@ -1,0 +1,14 @@
+profile=isolated; renderer=lavapipe; camera=virtualscene; acceleration=KVM
+ro.build.version.sdk=36
+ro.product.cpu.abi=x86_64
+ro.build.version.release=16
+Physical size: 720x1600
+Physical density: 280
+window_animation_scale=1.0
+animator_duration_scale=1.0
+transition_animation_scale=1.0
+font_scale=1.0
+    mActiveModeId=1
+    mActiveRenderFrameRate=60.000004
+emulator
+Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)

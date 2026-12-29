@@ -1,0 +1,72 @@
+{
+  "cohort": {
+    "before": {
+      "routes": {
+        "A": 1,
+        "E": 1,
+        "D": 7,
+        "RESULT_LOW": 1,
+        "F_LOCAL": 3
+      },
+      "layouts": {
+        "FRAME": 11,
+        "FILL": 1
+      },
+      "slowestRecordedFrameGapMs": 1045.3,
+      "medianClipFPS": 10.71,
+      "maxPublishToAckMs": 586,
+      "janky": 6410,
+      "rendered": 6426,
+      "ack": 12
+    },
+    "after": {
+      "routes": {
+        "A": 1,
+        "E": 1,
+        "D": 7,
+        "RESULT_LOW": 1,
+        "F_LOCAL": 3
+      },
+      "layouts": {
+        "FRAME": 7,
+        "FILL": 5
+      },
+      "slowestRecordedFrameGapMs": 507.7,
+      "medianClipFPS": 14.63,
+      "maxPublishToAckMs": 443,
+      "janky": 7167,
+      "rendered": 7200,
+      "ack": 12
+    }
+  },
+  "time": {
+    "base": {
+      "count": 12,
+      "p50Ms": 38290,
+      "p95Ms": 53218
+    },
+    "candidate": {
+      "count": 12,
+      "p50Ms": 31647,
+      "p95Ms": 35074
+    }
+  },
+  "ordinary": {
+    "BLOCKED": 27
+  },
+  "routeOnly": {
+    "BLOCKED": 23,
+    "PASS": 4
+  },
+  "decisions": {
+    "BLOCKED": 47,
+    "PASS": 15
+  },
+  "components": {
+    "PASS": 45
+  },
+  "software": {
+    "PASS": 28,
+    "BLOCKED": 1
+  }
+}

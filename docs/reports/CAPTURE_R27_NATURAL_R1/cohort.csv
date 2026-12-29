@@ -1,0 +1,14 @@
+case,entry,setting,fillEligible,movementEligible
+gui,CAMERA_ALBUM,api36_lvp_1x,N,FULL
+yellow,CAMERA_ALBUM,api36_lvp_1x,Y,FULL
+rod,CAMERA_ALBUM,api36_lvp_1x,Y,PHOTO
+held,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO
+wide,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO
+edge,CAMERA_ALBUM,api36_lvp_1x,Y,PHOTO
+palm,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO
+tight,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO
+low,CAMERA_ALBUM,api36_lvp_1x,UNKNOWN,PHOTO
+flat,CAMERA_ALBUM,api36_lvp_1x,N,UNKNOWN
+front,CAMERA_ALBUM,api36_lvp_1x,Y,PHOTO
+spot,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO
+tall,CAMERA_ALBUM,api36_lvp_1x,N,PHOTO

@@ -1,0 +1,16 @@
+id,entry,fixedCohort,baseRoute,candidateRoute,baseCondition,candidateCondition,baseLayout,candidateLayout,baseAck,candidateAck,baseMs,candidateMs,deltaMs,baseFPS,candidateFPS,baseMesh,candidateMesh,baseTailRange,candidateTailRange,routeCheck,actionCheck,limit
+gui,CAMERA_ALBUM,1,A,A,未发现路线拒绝,未发现路线拒绝,FRAME,FRAME,1,1,53218,38537,-14681,7.68,12.68,82,85,40.459045,63.964066,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+yellow,CAMERA_ALBUM,1,E,E,未发现路线拒绝,未发现路线拒绝,FRAME,FILL,1,1,44763,31670,-13093,9.41,13.69,82,85,28.326744,42.122086,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+rod,CAMERA_ALBUM,1,D,D,BODY_UNSAFE,BODY_UNSAFE,FRAME,FRAME,1,1,42407,54061,11654,10.06,8.21,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+held,CAMERA_ALBUM,1,D,D,BODY_UNSAFE,BODY_UNSAFE,FILL,FILL,1,1,31463,48725,17262,11.99,8.12,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+wide,CAMERA_ALBUM,1,D,D,BODY_UNSAFE,BODY_UNSAFE,FRAME,FRAME,1,1,39411,47486,8075,10.7,9.01,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+edge,CAMERA_ALBUM,1,RESULT_LOW,RESULT_LOW,分类未达高置信，走确认,分类未达高置信，走确认,,,0,0,,,,8.98,8.89,,,,,PASS,NOT_RUN,业务负例，不适用完整揭晓
+palm,CAMERA_ALBUM,1,D,D,BODY_PARTIAL,BODY_PARTIAL,FRAME,FRAME,1,1,30839,38004,7165,14.55,11.48,,,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+tight,CAMERA_ALBUM,1,F_LOCAL,F_LOCAL,CONTACT_REMAINS,CONTACT_REMAINS,FRAME,FRAME,1,1,40547,32881,-7666,10.73,14.63,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+low,CAMERA_ALBUM,1,F_LOCAL,F_LOCAL,BODY_CLIPPED,BODY_CLIPPED,FRAME,FILL,1,1,31067,29273,-1794,14.16,14.53,,,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+flat,CAMERA_ALBUM,1,D,D,BODY_UNSAFE,BODY_UNSAFE,FRAME,FRAME,1,1,32021,32055,34,14.81,14.71,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+front,CAMERA_ALBUM,1,D,D,BODY_CLIPPED,BODY_CLIPPED,FRAME,FILL,1,1,30706,29140,-1566,13.67,14.61,,,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+spot,CAMERA_ALBUM,1,D,D,BODY_PARTIAL,BODY_PARTIAL,FRAME,FRAME,1,1,38290,31298,-6992,10.4,14.86,,,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+tall,CAMERA_ALBUM,1,F_LOCAL,F_LOCAL,BODY_UNSAFE,BODY_UNSAFE,FRAME,FILL,1,1,45069,31983,-13086,9.9,15.0,0,0,,,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+home,HOME_ALBUM,0,A,A,未发现路线拒绝,未发现路线拒绝,FRAME,FRAME,1,1,63906,34703,-29203,5.9,15.21,82,87,40.459045,60.548515,PASS,BLOCKED,稀疏录像不足以逐段认证所有动作、角速度、字号、水缘与遮挡
+camera,CAMERA,0,NO_FISH,NO_FISH,虚拟相机无鱼，保留重新拍摄和相册,虚拟相机无鱼，保留重新拍摄和相册,,,0,0,,,,7.39,13.71,,,,,PASS,NOT_RUN,业务负例，不适用完整揭晓

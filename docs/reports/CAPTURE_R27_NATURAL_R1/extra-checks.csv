@@ -1,0 +1,10 @@
+test,apk,status,observation,frames,duration,uniqueAttempt,uniqueImage,starts,primary,classifier,published,ack,fatal,clipSHA256,logSHA256
+background0,iteration,BLOCKED,Home 后未离开前台，录屏仍可见完整演出。未作为暂停通过。,785,55.229056,1,1,1,1,1,1,1,0,0436536da83a761fea05bbd8982ce6799b5a507bde625d146246dd8e39cd9ce4,a7802e18b24cc880dd0ac69eb82855154cad4e9fa4b1b466f8e6d7df8f652854
+background,iteration,PASS,设置窗口已取得焦点，离开和恢复命令相隔 25.233 秒。重回后进度 1964→1970。,607,65.398011,1,1,1,1,1,1,1,0,e606ccb36c450db9aaa3d284bbe0837a6c997d94a4b8ba239e2c731a95226f80,0dc9faf8d72bcc7687f19e1d11f84252c462c249c8c82bac5024692a1fd6d4fe
+resultRealm,iteration,PASS,结果背面可见真实主鱼转正，前后画面对比只验这张图。,232,20.375778,,,,,,,,,7d7ba728fa5f7266db595ee7714e62bd7377dfca52e3a06a4217d51a1528faaa,
+guest,iteration,PASS,改体长体重并本地保存，首页、详情、强停重开、详情背面和档案回读。,1060,94.727811,,,,,,,,,d64490cf14d1bb76c4180c54e7cb61aaf68c3731d6aca866cde18fec8c66e566,
+night0,iteration,FAIL,同一尝试重复推理。取消后仍为一条游客档案。,200,15.639578,1,1,2,2,2,0,0,0,3293e05e383e64df0cdd27eb7712884aa22b2610d042746b00ed49ba52a58a27,2deb006b6b0139338ff587e25e6495d8271b8e38b93acbc4b7a0b1d55190f543
+night,host,PASS,同一尝试一次分类，返回拍照页，未写新记录。,144,21.206956,1,1,1,1,1,0,0,0,06d7dc05aee83b62ca5a25bc00cc394196396760cbcea779aff61cb873db8c53,5010015c96f257ebc4c6ff7413b804ba355f02044c369af22912d30feffcbb28
+viewport,host,PASS,同图识别切深色、转横屏、转竖屏并切回浅色。一次推理及一次结果实绘。仅验准备期。,502,53.123811,1,1,1,1,1,1,1,0,4db2cb1352f5a5bd1c7c13a6ce94dd54a68952c00998c8451d1972ca80d528c5,60fa5e5b415f9ef31b137e642e910ae18f301721ec5d83b6a087eb5741ba549f
+guestFinal,host,PASS,新访客首存，首页、详情、强停重开、再次进入详情及原图回读。,693,66.265911,,,,,,,,,9a789940832acc2ae0ba348a341d0f6ffcd269bfd9ec7607da231cd1a7cda082,
+realmFinal,host,PASS,首页相册识别后翻至芦苇鱼境。,219,18.774689,,,,,,,,,474c09f56b09813987b6f040602602e3b1ed68dcaa14944fc820de1e0b30b5e9,

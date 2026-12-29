@@ -1,0 +1,20 @@
+{
+  "evidence": "iteration saveLocal + host readback",
+  "ownersTested": 1,
+  "recordCount": 1,
+  "sameAnonymousRow": true,
+  "locationSet": false,
+  "species": "鳜鱼",
+  "bodyLengthCM": 32,
+  "weightKG": 1.5,
+  "encodedBytes": 69628,
+  "photoAndMetadataHashesEqual": true,
+  "identicalAtRestartAndAfterUpdate": true,
+  "decodeWidth": 640,
+  "decodeHeight": 778,
+  "bsideStatus": "NONE",
+  "visibleRealm": "moon",
+  "remote": "NOT_RUN",
+  "comparisonWithPreImportEncodedSource": "NOT_RUN",
+  "receiptSHA256": "fb57e278ca6d23983188fd1ee73600ab1e93d8e56cbae278f5c8c74777f440b2"
+}

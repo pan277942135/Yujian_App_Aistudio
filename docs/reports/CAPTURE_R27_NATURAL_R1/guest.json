@@ -1,0 +1,20 @@
+{
+  "evidence": "host / final local guest, first save then detail and process restart",
+  "ownersTested": 1,
+  "recordCount": 1,
+  "sameAnonymousRow": true,
+  "locationSet": false,
+  "species": "鳜鱼",
+  "bodyLengthCM": 32,
+  "weightKG": 1.5,
+  "encodedBytes": 69628,
+  "photoAndMetadataHashesEqual": true,
+  "decodeWidth": 640,
+  "decodeHeight": 778,
+  "bsideStatus": "NONE",
+  "visibleRealm": "reeds",
+  "remote": "NOT_RUN",
+  "comparisonWithPreImportEncodedSource": "NOT_RUN",
+  "receiptSHA256": "d3965fae1c1bc98ff8b03f917d494cf095df57afecea2b3bd8bf7e4e32db2cc7",
+  "identicalAtRestart": true
+}

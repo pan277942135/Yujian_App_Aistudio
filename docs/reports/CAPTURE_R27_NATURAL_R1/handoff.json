@@ -1,0 +1,144 @@
+{
+  "task": "CAPTURE_R27_NATURAL_R1",
+  "instructions": "d14e1413cc4ea663150f5219ad90a2eb31843ab4",
+  "base": "f177361236e1d5aef5ee0c42e2dcb2b6483ba168",
+  "sourceTree": "dfcf0ea06f21d251bf37f0cba45097fac3fdee05",
+  "patchSHA256": "025bdbc39f9f0bba7d69b33dc86e707ae6deb3df6587d2cde6e68786e129dbbc",
+  "files": 34,
+  "untrackedIncluded": 6,
+  "debugAPK": "7727a77514274a1239a76843124b5097b52ebfb072f576d679f457130505ccaf",
+  "status": "JOINT_DIAGNOSIS",
+  "stopReasons": [
+    "NO_DECREASE",
+    "FAILURE_BUDGET"
+  ],
+  "roundsUsed": 3,
+  "nominalRemaining": 2,
+  "availableToStart": 0,
+  "newFormalRounds": 0,
+  "planSHA256": "faf1f838835bcb3551c496d18a0c9ceb07aef7a6f82b47a0753b6fe2d2e838db",
+  "formalInherited": {
+    "PASS": 6,
+    "FAIL": 2,
+    "BLOCKED": 51
+  },
+  "open": [
+    "BODY",
+    "EMPTY",
+    "FLIGHT",
+    "INK_R27",
+    "PACE",
+    "PROFILE",
+    "TURN"
+  ],
+  "repositoryAdmission": "PASS",
+  "JVM": {
+    "total": 1660,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 102
+  },
+  "observations": {
+    "cohort": {
+      "before": {
+        "routes": {
+          "A": 1,
+          "E": 1,
+          "D": 7,
+          "RESULT_LOW": 1,
+          "F_LOCAL": 3
+        },
+        "layouts": {
+          "FRAME": 11,
+          "FILL": 1
+        },
+        "slowestRecordedFrameGapMs": 1045.3,
+        "medianClipFPS": 10.71,
+        "maxPublishToAckMs": 586,
+        "janky": 6410,
+        "rendered": 6426,
+        "ack": 12
+      },
+      "after": {
+        "routes": {
+          "A": 1,
+          "E": 1,
+          "D": 7,
+          "RESULT_LOW": 1,
+          "F_LOCAL": 3
+        },
+        "layouts": {
+          "FRAME": 7,
+          "FILL": 5
+        },
+        "slowestRecordedFrameGapMs": 507.7,
+        "medianClipFPS": 14.63,
+        "maxPublishToAckMs": 443,
+        "janky": 7167,
+        "rendered": 7200,
+        "ack": 12
+      }
+    },
+    "time": {
+      "base": {
+        "count": 12,
+        "p50Ms": 38290,
+        "p95Ms": 53218
+      },
+      "candidate": {
+        "count": 12,
+        "p50Ms": 31647,
+        "p95Ms": 35074
+      }
+    },
+    "ordinary": {
+      "BLOCKED": 27
+    },
+    "routeOnly": {
+      "BLOCKED": 23,
+      "PASS": 4
+    },
+    "decisions": {
+      "BLOCKED": 47,
+      "PASS": 15
+    },
+    "components": {
+      "PASS": 45
+    },
+    "software": {
+      "PASS": 28,
+      "BLOCKED": 1
+    }
+  },
+  "implementation": "CANDIDATE",
+  "functionalAcceptance": "BLOCKED",
+  "independentQA": "NOT_RUN",
+  "Huawei": "NOT_RUN",
+  "readyForRelease": false,
+  "limitations": "RETEST.md",
+  "sources": [
+    "BUILD.md",
+    "REPORT.md",
+    "MEASUREMENTS.md",
+    "ordinary.csv",
+    "decisions.csv",
+    "ledger.sha256"
+  ],
+  "atEndOfTargetedTests": {
+    "mainPushed": false,
+    "ci": "NOT_RUN"
+  },
+  "integration": {
+    "authorization": "将关键交付件和代码合入main",
+    "sourceCommit": "8c7f8905c484b0029f13d5c702f8bfda66330c13",
+    "sourceLink": "https://github.com/pan277942135/Yujian_App_Aistudio/commit/8c7f8905c484b0029f13d5c702f8bfda66330c13",
+    "ref": "refs/heads/main",
+    "scope": "Main candidate only. No formal restart or release.",
+    "ciWorkflow": ".github/workflows/android.yml",
+    "deliveryDirectory": "docs/reports/CAPTURE_R27_NATURAL_R1"
+  }
+}

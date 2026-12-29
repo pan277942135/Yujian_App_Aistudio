@@ -1,0 +1,61 @@
+[
+  {
+    "name": "app-debug.apk",
+    "build": "before",
+    "size": 285584602,
+    "sha256": "4abb762028eceaa44d463c41bcb1b3805bde4bb0357112f430677d0b8a29b6cb",
+    "signer": "9457003a9f786cdaca6a9b956a1c1f8351566502fdcbcc0be6fed5093c200615",
+    "package": "package: name='com.yujian.ai.uiv2' versionCode='6' versionName='2.3.3-orb-wake-v1.1-20261103' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodena",
+    "assetCount": 124,
+    "assetsSha": "af2a289e916ffdf7bb58035a573a50942a6662bd45a9d4130e3e56aa13a14d93",
+    "modelContract": "a73c480b9bb81e365d7dc3284a0eb3726f4f1c7afbaf7eddef247f67a6c91542",
+    "runtimeABI": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "applicationId": "com.yujian.ai.uiv2",
+    "targetPackage": "com.yujian.ai.uiv2"
+  },
+  {
+    "name": "app-debug-androidTest.apk",
+    "build": "candidate",
+    "size": 8189886,
+    "sha256": "8a1c751d36cccc0ba0d4dd55013628856b2bb0a64f1b8b281c581e6081f79a69",
+    "signer": "9457003a9f786cdaca6a9b956a1c1f8351566502fdcbcc0be6fed5093c200615",
+    "package": "package: name='com.yujian.ai.uiv2.test' versionCode='' versionName='' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+    "applicationId": "com.yujian.ai.uiv2.test",
+    "targetPackage": "com.yujian.ai.uiv2"
+  },
+  {
+    "name": "app-debug.apk",
+    "build": "candidate",
+    "size": 285624917,
+    "sha256": "7727a77514274a1239a76843124b5097b52ebfb072f576d679f457130505ccaf",
+    "signer": "9457003a9f786cdaca6a9b956a1c1f8351566502fdcbcc0be6fed5093c200615",
+    "package": "package: name='com.yujian.ai.uiv2' versionCode='6' versionName='2.3.3-orb-wake-v1.1-20261103' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodena",
+    "assetCount": 124,
+    "assetsSha": "af2a289e916ffdf7bb58035a573a50942a6662bd45a9d4130e3e56aa13a14d93",
+    "modelContract": "a73c480b9bb81e365d7dc3284a0eb3726f4f1c7afbaf7eddef247f67a6c91542",
+    "runtimeABI": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "differentAssetsCount": 0,
+    "applicationId": "com.yujian.ai.uiv2",
+    "targetPackage": "com.yujian.ai.uiv2"
+  },
+  {
+    "name": "recognition-ui-debug-androidTest.apk",
+    "build": "candidate",
+    "size": 258865104,
+    "sha256": "156bf66b2180291b7b4f7e97772bf2356c920417015582a59d1305efdf8db888",
+    "signer": "7178479aab5ef2c89144c3833e3d19639f21710bc132018be416c8af7cb2310e",
+    "package": "package: name='com.yujian.ai.recognition.ui.test' versionCode='' versionName='' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'",
+    "applicationId": "com.yujian.ai.recognition.ui.test",
+    "targetPackage": "com.yujian.ai.recognition.ui.test"
+  }
+]
