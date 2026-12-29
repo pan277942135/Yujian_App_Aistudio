@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "9ebb441e8a5cceb600fb78fa76c321fcd6b4377e",
+  "control_plane_revision": "a4b5fd491810ea2bc4771a3590077ba7e83eb63c",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "NIGHT_1229_T4_R1",
+  "stage": "NIGHT_1229_T4_R2",
   "status": "VALIDATING",
-  "source_sha": "9ebb441e8a5cceb600fb78fa76c321fcd6b4377e",
-  "checkpoint_updated_at": "2026-12-29T23:10:04Z",
-  "next_action": "Validate T4 R01 on the local QA candidate, preserve T1 hard stops and pause after the consolidated first-pass report.",
+  "source_sha": "a4b5fd491810ea2bc4771a3590077ba7e83eb63c",
+  "checkpoint_updated_at": "2026-12-29T23:56:47Z",
+  "next_action": "Validate T4 R02 on the local QA candidate, preserve T1 hard stops and preserve cumulative caps, stop after R03 or earlier mandatory stop.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "9ebb441e8a5cceb600fb78fa76c321fcd6b4377e",
+    "exact_head": "a4b5fd491810ea2bc4771a3590077ba7e83eb63c",
     "status": "VALIDATING",
-    "stage": "NIGHT_1229_T4_R1"
+    "stage": "NIGHT_1229_T4_R2"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5429,6 +5429,77 @@
         "stagnant_comparisons": 0
       },
       "previous_report": "a811c55f94d3eb2cb372cc51ed68a501eeafc079"
+    },
+    "NIGHT_1229_T4_R2": {
+      "source_sha": "a4b5fd491810ea2bc4771a3590077ba7e83eb63c",
+      "release": false,
+      "test": {
+        "tests": 1730,
+        "errors": 0,
+        "skipped": 0,
+        "failures": 0
+      },
+      "lint": {
+        "Warning": 104
+      },
+      "packages": {
+        "app-debug.apk": {
+          "bytes": 289225140,
+          "sha256": "817ab22c086d17cbda05c565827c275ab9d0aff742106ef6298e293952d4d042"
+        },
+        "app-debug-androidTest.apk": {
+          "bytes": 8404062,
+          "sha256": "23e6a94881f00079a2b1ae29660faf33330e8482ea0e3cb1aa0cca9592778316"
+        },
+        "recognition-ui-debug-androidTest.apk": {
+          "bytes": 259955372,
+          "sha256": "d6a427aaac98dfd64a70a1fec3d156ef85844f56ff31533e21f65f86ef0e0050"
+        }
+      },
+      "host": "Local Gradle and carousel regression tests, APK and source manifest.",
+      "runtime": "NOT_RUN",
+      "plan": "b7c3b7912f8f5bfaff1cb3189a54aec3a4540259c0becefa2e108b2af0c3cc79",
+      "remaining": [
+        1,
+        2,
+        2,
+        4
+      ],
+      "previous_round": {
+        "round": 1,
+        "counts": {
+          "PASS": 15,
+          "FAIL": 8,
+          "BLOCKED": 2161,
+          "NOT_RUN": 330
+        },
+        "executed": 23,
+        "total": 2514,
+        "open_ids": [
+          "DIALOG_FOCUS",
+          "SHUTTER_TIMEOUT",
+          "STALL",
+          "TEST_COPY"
+        ],
+        "open_count": 4,
+        "by_priority": {
+          "P1": 2,
+          "P2": 1,
+          "P0": 1
+        },
+        "delta": null,
+        "new": [
+          "DIALOG_FOCUS",
+          "SHUTTER_TIMEOUT",
+          "STALL",
+          "TEST_COPY"
+        ],
+        "closed": [],
+        "reopened": [],
+        "persistent": [],
+        "stagnant_comparisons": 0
+      },
+      "previous_report": "f609edea1ccaac09d21bbe416b6803cb9ee6fb04"
     }
   },
   "round_01_compile_fix_02": {
