@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "d80e2e1228d651faa54aad36db851bdf452fff00",
+  "control_plane_revision": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "FLOW_R2_VISUAL_V01_CI_CANDIDATE",
+  "stage": "CAPTURE_R27_MAIN_CANDIDATE",
   "status": "VALIDATING",
-  "source_sha": "d80e2e1228d651faa54aad36db851bdf452fff00",
-  "checkpoint_updated_at": "2026-12-29T01:31:38Z",
-  "next_action": "Confirm Android CI trigger only per user. NOT_READY. Main integration, 59-case device verification and service readbacks outstanding. Retain DEV5 history and all earlier pending QA.",
+  "source_sha": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
+  "checkpoint_updated_at": "2026-12-29T04:09:28Z",
+  "next_action": "Confirm main and Android CI trigger. FLOW_R2 remains in JOINT_DIAGNOSIS. No fourth round or release. Preserve prior blockers, service readbacks, independent QA and Huawei verification.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "d80e2e1228d651faa54aad36db851bdf452fff00",
+    "exact_head": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
     "status": "VALIDATING",
-    "stage": "FLOW_R2_VISUAL_V01_CI_CANDIDATE"
+    "stage": "CAPTURE_R27_MAIN_CANDIDATE"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4930,6 +4930,69 @@
       "acceptance": "NOT_READY",
       "release": false,
       "pending": "DEV5 JOINT_DIAGNOSIS 5 P0 and 1 P1 not cleared. No new rounds consumed. Service, device, independent QA and Huawei verification pending."
+    },
+    "CAPTURE_R27_MAIN_CANDIDATE": {
+      "authority": "User decision after disclosure of R2.03 stop and pending acceptance: 合入. Main integration of this tested candidate only.",
+      "reference": "pan277942135/Yujian_Visual_QA@17a691b1a630e352391d12d1c229639fe46eefe5 CAPTURE_R27/START.md",
+      "base": "3550a8741aec86a067c2a61f9a8d71fbfdd72f36",
+      "previous_source": "d80e2e1228d651faa54aad36db851bdf452fff00",
+      "source_sha": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
+      "tree": "5fac45b5841bf8a67fe9c18fe091fc011e687675",
+      "patch_sha256": "b808c5c1d19cd0cbd6a76e1c4ace1c9c008358f7943e59d7679fa032971ed2e1",
+      "scope": "27 Kotlin files including 6 new files. R27 A-H, BBox and tail lock, exterior flow and handoff.",
+      "tests": {
+        "tests": 1648,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lintDebug": {
+        "errors": 0,
+        "warnings": 102
+      },
+      "checks": [
+        "Module, production model, Debug and Release Kotlin, assembleDebug, assembleDebugAndroidTest passed",
+        "160 controlled samples and 40 H edge measurements. Ordinary entry coverage incomplete."
+      ],
+      "local_debug_sha256": "4abb762028eceaa44d463c41bcb1b3805bde4bb0357112f430677d0b8a29b6cb",
+      "local_androidTest_sha256": "8a1c751d36cccc0ba0d4dd55013628856b2bb0a64f1b8b281c581e6081f79a69",
+      "functional": {
+        "round": 3,
+        "PASS": 6,
+        "FAIL": 2,
+        "BLOCKED": 51,
+        "NOT_RUN": 0,
+        "total": 59,
+        "feedback23_PASS": 2,
+        "P0of8_PASS": 1,
+        "blocked_to_pass": 3,
+        "failed_to_blocked": 2,
+        "open_ids": [
+          "BODY",
+          "EMPTY",
+          "FLIGHT",
+          "INK_R27",
+          "PACE",
+          "PROFILE",
+          "TURN"
+        ],
+        "net_pct": 0.0,
+        "decision": "JOINT_DIAGNOSIS",
+        "reasons": [
+          "NO_DECREASE",
+          "FAILURE_BUDGET"
+        ]
+      },
+      "failed_cases": [
+        "D07",
+        "Q06"
+      ],
+      "plan_sha256": "faf1f838835bcb3551c496d18a0c9ceb07aef7a6f82b47a0753b6fe2d2e838db",
+      "ledger_sha256": "9f71e11585f5efa1ab16dce8cdd80dfb5da7e5692281f5cf09bc1e26e1ac0aec",
+      "available_to_start": 0,
+      "acceptance": "NOT_READY",
+      "release": false,
+      "pending": "DEV5 3 rounds preserved. FLOW_R2 3/5 used. Service, independent QA and Huawei verification pending."
     }
   },
   "round_01_compile_fix_02": {
