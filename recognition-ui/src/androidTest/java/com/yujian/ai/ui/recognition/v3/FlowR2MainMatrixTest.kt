@@ -43,8 +43,14 @@ class FlowR2MainMatrixTest {
         val center=view.shutter
         val radius=view.diameter/2
         val inputs=BitmapFactory.decodeFile(File(context.filesDir,"photo.webp").path)
-        val stage=ScanProjection.flow(ScanOwner("matrix","local","photo","private",1),view,inputs.width,inputs.height)
         val args=InstrumentationRegistry.getArguments()
+        // Keep the original 160 measurements independent of the extra component sets.
+        val suite=args.getString("natural") ?: "matrix"
+        val fill=suite=="fill"
+        val mixed=suite=="mixed"
+        val frame=if (!fill) view else view.copy(promptHalfHeight=view.promptY-w.toFloat()*inputs.height/inputs.width)
+        val stage=ScanProjection.flow(ScanOwner("matrix","local","photo","private",1),frame,inputs.width,inputs.height)
+        check((stage.radius==0f)==fill)
         val origin=Offset(requireNotNull(args.getString("cropX")).toFloat(),requireNotNull(args.getString("cropY")).toFloat())
         val box=Rect(stage.sourceToWindow.map(origin),
             stage.sourceToWindow.map(origin+Offset(image.width.toFloat(),image.height.toFloat())))
@@ -70,18 +76,23 @@ class FlowR2MainMatrixTest {
         }
         val stars=TailStars(w,h,1f,1f,d,nx,ny,1f)
         val result=JSONArray()
-        val folder=File(context.filesDir,"matrix").apply { mkdirs() }
+        val folder=File(context.filesDir,suite).apply { mkdirs() }
         fun pair(p:Offset?)=if(p==null) JSONObject.NULL else JSONArray().put(p.x.toDouble()).put(p.y.toDouble())
         val packaged=context.createPackageContext("com.yujian.ai.uiv2",0)
         val plate=ScanPlate.prepare(stage,inputs)
-        val edge=WaitGlowRenderer(plate) { GlowStrips.cached }
+        val edge=if (fill) null else WaitGlowRenderer(plate) { GlowStrips.cached }
         for((index,water) in RealmPairs.current.withIndex()) {
             val bg=packaged.assets.open("fish_realm/r24/"+water.id.removePrefix("r262_")+".png").use { BitmapFactory.decodeStream(it) }
-            for(c in 'A'..'H') {
+            for(c in (if (mixed) "CFG" else "ABCDEFGH")) {
+                val label=if(!mixed) c.toString() else when(c) {
+                    'C' -> "C_BBOX"
+                    'F' -> "F_LOCAL"
+                    else -> "G_BBOX"
+                }
                 val path=when(c) { 'A','E','G'->cruise; 'C'->drift; else->null }
                 val light=FlowR2MainLight(if(c=='H') FloatArray(0) else raw.outline,
-                    tip.takeUnless { c in "EFH" },axis.takeIf { path!=null })
-                val mode=light.motion(c !in "DH",path?.route)
+                    tip.takeUnless { mixed || c in "EFH" },axis.takeIf { path!=null })
+                val mode=light.motion(c !in "DH" && label!="F_LOCAL",path?.route)
                 val optics=TailLight()
                 val mesh=path?.Grid(0f,0f)
                 val vertices=FloatArray(49*49*2)
@@ -105,7 +116,7 @@ class FlowR2MainMatrixTest {
                     canvasBitmap.getPixels(base,0,w,0,0,w,h)
                     var pulse:Offset?=null
                     if(light.source==LightSource.NONE) {
-                        edge.drawOutside(canvas,FlowR2MainLight.edgeClock(s),FlowR2MainLight.edgeAlpha(s))
+                        edge?.drawOutside(canvas,FlowR2MainLight.edgeClock(s),FlowR2MainLight.edgeAlpha(s))
                     } else {
                         if(s<=5110f) pulse=stars.draw(canvas,box,s,1100f,index==4,w.toFloat(),h.toFloat(),
                             source,light.heading,null,::point)
@@ -116,17 +127,27 @@ class FlowR2MainMatrixTest {
                     }
                     canvasBitmap.getPixels(pixels,0,w,0,0,w,h)
                     val changed=pixels.indices.count { pixels[it]!=base[it] }
-                    val visible=if(c=='H' && s>=5450f) pixels.contentEquals(base) && pixels.any { it<0 }
+                    val visible=if(c=='H' && (fill || s>=5450f)) pixels.contentEquals(base) && pixels.any { it<0 }
                         else changed>0
-                    val name="$c-$index-$time.png"
+                    check(visible) { "$label $suite $index $time" }
+                    if (mixed) {
+                        check(light.source==LightSource.BBOX)
+                        check(mode==when(c) {
+                            'C' -> CaptureMotion.DRIFT
+                            'F' -> CaptureMotion.PHOTO
+                            else -> CaptureMotion.SWIM
+                        })
+                        if (s>=5048) check(light.locks==1 && optics.launches==1)
+                    }
+                    val name="$label-$index-$time.png"
                     File(folder,name).outputStream().use { canvasBitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
-                    val r=JSONObject().put("case",c.toString()).put("water",index).put("s",time)
-                        .put("motion",mode.name).put("source",if(c=='G') "LOCKED_TAIL" else light.source.name)
+                    val r=JSONObject().put("case",label).put("water",index).put("s",time)
+                        .put("motion",mode.name).put("source",if(label=="G") "LOCKED_TAIL" else light.source.name)
                         .put("visible",visible).put("changed",changed).put("artifact",name)
                         .put("lost",lost).put("starTip",pair(pulse)).put("origin",pair(optics.lastRay?.origin))
                         .put("beam",pair(optics.lastHead)).put("end",pair(optics.lastRay?.goal))
                         .put("lockCount",light.locks).put("launchCount",optics.launches)
-                    if(c in "EF" && time<=5048) {
+                    if((mixed || c in "EF") && time<=5048) {
                         val outline=JSONArray()
                         for(i in raw.outline.indices step 2) outline.put(pair(point(Offset(raw.outline[i],raw.outline[i+1]))))
                         r.put("outline",outline)

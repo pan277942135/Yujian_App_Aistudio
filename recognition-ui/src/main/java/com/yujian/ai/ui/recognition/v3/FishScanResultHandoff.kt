@@ -48,6 +48,7 @@ object FishScanResultHandoff {
         val protectedSubject: ProtectedSubjectGeometry? = null,
         val visual:FlowR2VisualFrame?=null,
         val water:com.yujian.ai.ui.screens.FlowR2VisualWater?=null,
+        val viewportHeightPx:Float=0f,
     )
 
     private const val MAX_ATTEMPT_FRAMES = 2

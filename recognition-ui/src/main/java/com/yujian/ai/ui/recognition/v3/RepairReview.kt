@@ -11,7 +11,7 @@ internal object RepairReview {
     }
 
     fun check(p: BodyProfile, raw: IntArray, photo: IntArray, out: IntArray,
-              changes: BodyRepair.Changes, debug: Boolean = false): Report {
+              changes: BodyRepair.Changes, debug: Boolean = false, review:Boolean=false): Report {
         require(out !== raw && out !== photo && out.size == p.width*p.height)
         val seen = if (changes.regions.isEmpty()) null else BooleanArray(out.size)
         val trace = if (debug) IntArray(out.size) else null
@@ -116,7 +116,11 @@ internal object RepairReview {
             }
         }
         m1+=source
-        if (texture+replaced>0 && !BodyRepair.withinBudget(m1,unknown+replaced,texture+replaced)) {
+        val strong=review && unresolved==0 && changes.support!=null &&
+            changes.regions.filter { it.donorShift!=0 }.all { it.supported>=2 && it.gap.left>0 && it.gap.right<p.length-1 }
+        val within=if (review) BodyRepair.displayBudget(m1,unknown+replaced,texture+replaced,strong)
+            else BodyRepair.withinBudget(m1,unknown+replaced,texture+replaced)
+        if (texture+replaced>0 && !within) {
             raw.copyInto(out)
             return Report(blocks.map { it.copy(reason="GLOBAL_CAP",reverted=it.kept+it.reverted,kept=0) },
                 0,0,1,p.area,unknown,null)

@@ -2,6 +2,7 @@ package com.yujian.ai.ui.recognition.v3
 
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.*
+import androidx.compose.ui.geometry.isSpecified
 
 /** M0 only. The capture mode never grants permission to publish a back face. */
 internal enum class LightSource { TAIL, BBOX, NONE }
@@ -12,6 +13,7 @@ internal class FlowR2MainLight(
 ) {
     private var lostAt = Float.NaN
     private var lastTail: Offset? = null
+    private var missingSince = Float.NaN
     private var locked: Offset? = null
     var locks=0
         private set
@@ -31,6 +33,7 @@ internal class FlowR2MainLight(
 
     /** Project *each* edge sample first. Never substitute the texture or detector rectangle. */
     fun center(project:(Offset)->Offset): Offset? {
+        if(outline.size<6 || outline.size%2!=0) return null
         var l=Float.POSITIVE_INFINITY
         var t=l
         var r=-l
@@ -38,7 +41,7 @@ internal class FlowR2MainLight(
         var valid=0
         for (i in outline.indices step 2) {
             val p=project(Offset(outline[i],outline[i+1]))
-            if (!p.x.isFinite() || !p.y.isFinite()) continue
+            if (!p.isSpecified || !p.x.isFinite() || !p.y.isFinite()) return null
             l=min(l,p.x); t=min(t,p.y); r=max(r,p.x); b=max(b,p.y)
             valid++
         }
@@ -53,9 +56,14 @@ internal class FlowR2MainLight(
         fun visible(p:Offset) = p.x in 0f..width && p.y in 0f..height
         val tail=visibleTip?.takeIf { source==LightSource.TAIL && visible(it) }
         val point=if (tail!=null) {
+            missingSince=Float.NaN
             lastTail=tail
             tail
         } else {
+            if (source==LightSource.TAIL && lastTail!=null && s<lock-48f) {
+                if(missingSince.isNaN()) missingSince=s
+                if(s-missingSince<32f) return lastTail
+            }
             val box=center(project)?.takeIf(::visible) ?: return null
             if (source==LightSource.TAIL) lostAt=s
             source=LightSource.BBOX

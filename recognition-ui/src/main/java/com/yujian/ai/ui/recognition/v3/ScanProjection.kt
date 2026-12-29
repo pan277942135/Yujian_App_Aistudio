@@ -23,7 +23,8 @@ data class ScanViewport(
 }
 
 /** Only an already verified same-frame union of all important regions can opt into cropping. */
-data class ScanProtection(val owner: ScanOwner, val viewport: ScanViewport, val union: Rect, val fullWidthTop: Float)
+data class ScanProtection(val owner: ScanOwner, val viewport: ScanViewport, val union: Rect, val fullWidthTop: Float,
+                          val protectMotion: Boolean = false)
 
 data class PhotoMatrix(val scale: Float, val offset: Offset) {
     fun map(px: Offset) = px * scale + offset
@@ -67,6 +68,12 @@ class ScanProjection private constructor(
     fun mapRoi(roi: Rect, point: Offset) = map(roi.topLeft + Offset(point.x*roi.width, point.y*roi.height))
     fun accepts(key: ScanOwner, view: ScanViewport) = key == owner && view == viewport
     fun opacity(y: Float) = plane.opacity(y)
+    internal fun framed(photo: Rect, protection: ScanProtection, radius: Float): ScanProjection {
+        require(accepts(protection.owner,protection.viewport))
+        val bottom=viewport.protection.bottom
+        return ScanProjection(owner,viewport,sourceWidth,sourceHeight,photo,bottom,bottom+viewport.unit*24f,protection,radius)
+    }
+
     fun bounce(bounds: Rect, centroid: Offset): BounceLimit {
         val area = viewport.protection
         val box = map(bounds).translate(-area.topLeft)
@@ -77,11 +84,14 @@ class ScanProjection private constructor(
         /** R26.2 operates on upright dimensions, independent of physical display density.
          * Without an exposure proof retain the whole frame inside the full bleed field. */
         fun flow(owner: ScanOwner, viewport: ScanViewport, width: Int, height: Int,
-                 subjectSafe: Boolean = true): ScanProjection {
+                 subjectSafe: Boolean? = null): ScanProjection {
             require(width > 0 && height > 0)
             val ratio = width.toDouble() * 704 / (height * 420.0)
-            val fill = subjectSafe && minOf(ratio,1/ratio) >= .925 && width >= 420 && height >= 704
             val area = viewport.protection
+            // Explicit policy retained for comparison only. No inferred cropping before M0.
+            val fill = if (subjectSafe == null)
+                kotlin.math.abs(area.width * height / width - area.height) < .01f
+            else subjectSafe && minOf(ratio,1/ratio) >= .925 && width >= 420 && height >= 704
             val scale = minOf(viewport.width/694f,viewport.height/1536f)
             val y = (viewport.height-1536*scale)/2 + 610*scale
             val maxHeight = maxOf(1f,area.height)

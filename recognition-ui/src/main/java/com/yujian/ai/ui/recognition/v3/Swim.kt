@@ -98,7 +98,7 @@ internal class Swim private constructor(
         val stride=(columns+1)*2
         for (j in 0..rows) for(i in 0..columns) {
             val k=j*stride+i*2
-            if (v[k] !in width*.025f..width*.975f || v[k+1] !in width*.08f..top-width*.04f) return false
+            if (v[k] !in width*.01f..width*.99f || v[k+1] !in width*.08f..top-width*.04f) return false
             if (i<columns && j<rows) {
                 fun cross(a:Int,b:Int,c:Int)=(v[b]-v[a])*(v[c+1]-v[a+1])-(v[c]-v[a])*(v[b+1]-v[a+1])
                 if (cross(k,k+2,k+stride)<=0f || cross(k+stride+2,k+stride,k+2)<=0f) return false
@@ -191,9 +191,14 @@ internal class Swim private constructor(
 
         fun forward(d:Offset, heading:Offset) = d.x*heading.x+d.y*heading.y > 0f
 
+        fun originalPose(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float): Pair<Swim?,String> {
+            val path = drift(source,width,top,handoff,axis,margin) ?: drift(source,width,top,handoff,axis,0f)
+            return path to if(path==null) "STATIC_BOUNDS" else "DRIFT"
+        }
+
         fun drift(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float):Swim? {
             if(!source.isFinite || source.isEmpty || abs(axis.getDistance()-1f)>.001f) return null
-            val room=minOf(source.left,source.top,width-source.right,top-source.bottom)-margin
+            val room=minOf(source.left-width*.01f,source.top-width*.08f,width*.99f-source.right,top-width*.04f-source.bottom)-margin
             val length=abs(axis.x)*source.width+abs(axis.y)*source.height
             val amplitude=minOf(14*width/694f,.04f*length,room*.9f)
             if(!amplitude.isFinite() || amplitude<1) return null
@@ -218,8 +223,8 @@ internal class Swim private constructor(
             if(abs(sin(heading))>.01f) return null to "DORSAL_CONFLICT"
             val sign=cos(heading).sign
             val lane=when(route) { "left" -> -1f; "center" -> 0f; "right" -> 1f; else -> return null to "ROUTE_UNKNOWN" }
-            for (factor in floatArrayOf(1f,.8f,.6f,.48f)) {
-                val scale=min(.92f,width*.37f/max(source.width,source.height))*factor
+            for (factor in floatArrayOf(1f,.8f,.6f,.48f,.35f,.25f)) {
+                val scale=min(.92f,width*.37f/max(source.width,source.height))*max(.48f,factor)
                 val travel=(sign*(width*.5f-source.center.x)+width*.09f).coerceIn(width*.055f,width*.22f)*factor
                 val cruise=Cruise(turn,if(factor<.5f) 0f else lane,travel,sign,factor)
                 val plan=Swim(source,axis,scale,route,handoff,emptyArray(),cruise)

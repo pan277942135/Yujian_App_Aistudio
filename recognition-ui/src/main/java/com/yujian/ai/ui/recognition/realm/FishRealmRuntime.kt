@@ -154,7 +154,7 @@ object FishRealmRuntime {
         }
         val option = if (com.yujian.ai.recognition.ui.BuildConfig.V101_QA)
             com.yujian.ai.ui.recognition.v3.V101Receipt.option(attemptId)?.selected
-        else forcedSceneId(context) ?: if (com.yujian.ai.ui.recognition.v3.V131.available) "auto" else null
+        else forcedSceneId(context) ?: if (com.yujian.ai.ui.recognition.v3.V131.presentation) "auto" else null
         val options = option.orEmpty().split(':')
         val request = if (RealmPairs.active) option?.substringBefore(':') else option
         val paired = RealmPairs.active && request !in setOf("shallows", "deep")
@@ -185,7 +185,11 @@ object FishRealmRuntime {
             when (val asset = activeLoader.load(candidate)) {
                 is FishRealmAssetResult.Ready -> {
                     if (paired) {
-                        val second = RealmPairs.back(candidate) ?: continue
+                        val second = RealmPairs.back(candidate)
+                        if (second==null) {
+                            if (modern) { ready=asset; break }
+                            continue
+                        }
                         back = if (modern) asset.copy(scene = second)
                         else FishRealmAssetLoader(context).load(second) as? FishRealmAssetResult.Ready
                         if (back == null) {

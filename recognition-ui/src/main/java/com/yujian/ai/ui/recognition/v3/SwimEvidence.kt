@@ -13,9 +13,11 @@ internal object SwimEvidence {
         return (if (p.vertical) v.y else v.x).sign.toInt()
     }
 
-    fun inspect(p: BodyProfile, pixels: IntArray): Decision {
+    fun inspect(p: BodyProfile, pixels: IntArray, review: Boolean = false): Decision {
+        val strict = if (review) inspect(p,pixels) else null
+        if (strict?.axis!=null || strict?.reason in setOf("BODY_DISCONTINUOUS","BODY_NARROW_OR_BROKEN","TAIL_CONFLICT","POSE_CURVED")) return requireNotNull(strict)
         fun reject(reason: String, detail: String = "") = Decision(null, reason, detail)
-        if (p.area < 140 * 16 || p.length < 100) return reject("POSE_TOO_SMALL")
+        if (if(review) p.area<96*10 || p.length<68 else p.area < 140 * 16 || p.length < 100) return reject("POSE_TOO_SMALL")
         var xx = 0.0
         var yy = 0.0
         var xy = 0.0
@@ -59,7 +61,7 @@ internal object SwimEvidence {
         xx -= sx*sx/p.area
         yy -= sy*sy/p.area
         xy -= sx*sy/p.area
-        if (hypot(xx-yy, 2*xy) < .55*(xx+yy)) return reject("POSE_ISOTROPIC")
+        if (hypot(xx-yy, 2*xy) < (if(review) .40 else .55)*(xx+yy)) return reject("POSE_ISOTROPIC")
         val a = .5*atan2(2*xy,xx-yy)
         val c = cos(a).toFloat()
         val s = sin(a).toFloat()
@@ -95,7 +97,8 @@ internal object SwimEvidence {
         fun width(i: Int) = max(0,hi[i]-lo[i]+1)
         val thick = IntArray(length) { width(it+first) }.sortedArray()[length*2/3]
         val report = "axis=$c,$s length=$length thickness=$thick"
-        if (length < 140 || thick < 32 || length !in 2*thick..6*thick)
+        if (if(review) length<96 || thick<20 || length<1.5f*thick || length>9*thick
+            else length < 140 || thick < 32 || length !in 2*thick..6*thick)
             return reject("POSE_ASPECT",report)
         // Back-project each pixel centre. Counting splats from a rotated
         // raster would confuse diagonal bin collisions with missing tissue.
@@ -217,6 +220,19 @@ internal object SwimEvidence {
                 val u = if (sign>0) last-length*percent/100 else first+length*percent/100
                 return IntArray(5) { width(u+it-2) }.sortedArray()[2]
             }
+            if (review) {
+                fun median(range:IntRange)=range.map(::station).sorted()[range.count()/2]
+                val head=median(8..22)
+                val neck=median(79..87)
+                val fan=median(91..96)
+                val eye=eye(sign)
+                // Independent forward mass and a distal rise after the waist. Do not count
+                // a single spurious end pixel or two ratios of the same section as two votes.
+                val headMass=head>=thick*.55f && head>=neck*1.25f && median(18..29)>median(68..79)
+                val fin=neck>=3 && neck<=thick*(if(eye) .65f else .60f) &&
+                    fan>=neck*(if(eye) 1.10f else 1.20f) && median(88..92)>neck
+                return End(head,neck,fan,eye,headMass && fin)
+            }
             val head = station(12)
             val neck = (79..87).minOf { station(it) }
             val fan = (91..96).maxOf { station(it) }
@@ -230,6 +246,12 @@ internal object SwimEvidence {
         val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus scores=${score(plus)}/${score(minus)} mouth=NOT_RUN gill=NOT_RUN"
         if (plus.shape==minus.shape) return reject("TAIL_AMBIGUOUS",detail)
         if (narrowEnd!=0 && (narrowEnd>0)!=plus.shape) return reject("TAIL_CONFLICT",detail)
+        if (review && !plus.eye && !minus.eye && p.width.toLong()*p.height<=FishWorkGrid.PIXELS) {
+            val v=Offset(c,s)*(if(plus.shape) 1f else -1f)
+            val tip=FlowR2MainLight.from(pixels,p.width,p.height).tip
+            if(tip!=null && (tip.x-.5f)*v.x+(tip.y-.5f)*v.y < -.25f)
+                return Decision(v,"MASS_AND_M0_FAN",detail)
+        }
         if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT_OR_MISSING",detail)
         return Decision(Offset(c,s)*(if (plus.eye) 1f else -1f),"NONE",detail)
     }

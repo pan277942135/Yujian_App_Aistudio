@@ -4,7 +4,7 @@ import com.yujian.ai.recognition.ui.BuildConfig
 
 /** Immutable R26.2 pairs. Never repoint an archived key at newer artwork. */
 internal object RealmPairs {
-    val active get() = com.yujian.ai.ui.recognition.v3.V131.available || BuildConfig.DEBUG && BuildConfig.R262 && BuildConfig.R262_SCENES && BuildConfig.R14_REALM
+    val active get() = com.yujian.ai.ui.recognition.v3.V131.presentation || BuildConfig.DEBUG && BuildConfig.R262 && BuildConfig.R262_SCENES && BuildConfig.R14_REALM
     val scenes = listOf(
         FishRealmScene("r262_valley", 1, "溪谷天光", "v10/Yujian_Valley_Reveal.png",
             "b5b15f7e49335d199dbf7c71b65865348e61d8ecf97ce10033fc8ccd739bee92", 1024, 1536, 1,

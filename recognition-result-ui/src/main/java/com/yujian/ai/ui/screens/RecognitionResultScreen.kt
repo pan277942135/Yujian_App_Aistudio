@@ -1103,7 +1103,8 @@ fun RecognitionResultScreen(
                 lockedResultSeamYPx = liveResultSeamYPx
             }
             // R255-06: Unified static r205_raised backdrop anchored at IME-locked Hero seam (wavePhase=0f).
-            val sharedWater=owned?.water?.takeIf { owned.displayPlan?.viewportWidthPx==rootViewportRect?.width }
+            val sharedWater=owned?.water?.takeIf { owned.displayPlan?.viewportWidthPx==rootViewportRect?.width &&
+                owned.viewportHeightPx==rootViewportRect?.height }
             androidx.compose.runtime.CompositionLocalProvider(LocalFlowR2VisualWater provides sharedWater) {
                 BgContentSurface(seamYPx = lockedResultSeamYPx)
             }

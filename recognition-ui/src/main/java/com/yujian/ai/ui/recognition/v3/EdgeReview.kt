@@ -38,11 +38,13 @@ internal data class EdgeReview(val separated: Boolean, val evidence: String) {
                         if (d>=gap) curve[d-gap]++
                     }
                 }
-                // Require actual negative space and a supported taper; even a one-pixel
-                // line reaching the photograph remains ambiguous.
+                // A contact needs a narrow tip and a supported taper towards the edge.
                 val taper=curve.first()*4<extent && curve.last()>=max(3,curve.first()) &&
                     curve.all { it>0 } && curve.last()*2>=curve.max()
-                val clear=gap>=2 && strict==0 && taper && bandMass*100L <= f.count*2L
+                val touch=100L*strict/extent.coerceAtLeast(1)
+                val taperedTip=gap==0 && strict in 1..2 && touch<10 && curve.last()>=curve.first()*3
+                report+="side=$side gap=$gap run=$strict/$extent"
+                val clear=(gap>=1 && strict==0 || taperedTip) && taper && bandMass*100L <= f.count*2L
                 ok=ok && clear
                 report += "${"LTRB"[side]} gap=$gap run=$strict band=$bandMass/${f.count} cross=${curve.joinToString()} clear=$clear"
             }

@@ -8,6 +8,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
+import com.yujian.ai.ui.recognition.reveal.PhotoRevealReceipt
+import com.yujian.ai.ui.recognition.reveal.RecognitionRevealKey
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
@@ -84,6 +86,7 @@ fun FishScanRevealScene(
     onFinished: (ProductionRecognitionResult) -> Unit,
     onFailure: (Throwable) -> Unit = {},
     onSubjectGeometry: (FishSubjectResult) -> Unit = {},
+    onPhotoReveal: (com.yujian.ai.ui.recognition.reveal.PhotoRevealReceipt) -> Boolean = { false },
     onV3RevealEvidence: (RecognitionV3RevealEvidence) -> Boolean = { false },
     onCancelScan: () -> Unit = {},
     onRetryScan: () -> Unit = {},
@@ -129,6 +132,7 @@ fun FishScanRevealScene(
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
     val renderHost = androidx.compose.ui.platform.LocalView.current
     var original by remember(scanKey) { mutableStateOf(timeline.staged?.takeIf { it.stage.owner == scanKey }) }
+    val reframe = remember(scanKey) { mutableStateOf<Rect?>(null) }
     val captureTime = remember(selected?.imageId, recognitionAttemptId) {
         selected?.takeIf { it.source.contains("camera",true) }?.captureTimestampEpochMs ?: System.currentTimeMillis()
     }
@@ -293,7 +297,13 @@ fun FishScanRevealScene(
                 timeline.projection(cached.stage)
                 return@LaunchedEffect
             }
-            val rebuilt = withContext(Dispatchers.Default) { selected.preparePlate(scanKey,view) }
+            val rebuilt = withContext(Dispatchers.Default) {
+                val prior = cached?.stage?.protection
+                if (prior == null || prior.owner != scanKey) selected.preparePlate(scanKey,view)
+                else ScanPlate.prepare(NaturalFraming.select(
+                    ScanProjection.flow(scanKey,view,selected.bitmap.width,selected.bitmap.height),
+                    prior.union,prior.protectMotion),selected.bitmap)
+            }
             val prepared = assets
             val locked = sceneLocked
             if (prepared != null && locked != null && wave != null) {
@@ -355,6 +365,18 @@ fun FishScanRevealScene(
         FishScanResultHandoff.clearAttempt(attemptKey)
 
         // T0: the next frame is the first frame where the selected photo is actually submitted.
+        var fallback: ProductionRecognitionResult? = null
+        var photoRetry = false
+        while (!photoDraw.isCompleted) {
+            if (withTimeoutOrNull(3000L) { photoDraw.await() } != null) break
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
+            if (photoRetry) {
+                onFailure(PresentationUnavailable("PHOTO_TIMEOUT"))
+                return@LaunchedEffect
+            }
+            photoRetry=true
+            renderHost.postInvalidateOnAnimation()
+        }
         val t0 = photoDraw.await()
         timeline.reportTiming("photo")
         controller.start(t0)
@@ -456,11 +478,12 @@ fun FishScanRevealScene(
         var earlyInk: kotlinx.coroutines.Deferred<Pair<InkRankAsset?, List<ShutterParticleSample>>>? = null
         suspend fun prepareText(name:String):Pair<InkRankAsset?,List<ShutterParticleSample>> {
             val ink=glyph(name)
-            shutterJob.join()
             return ink to withContext(Dispatchers.Default) { SharedShutterAsset.samples(ink,264) }
         }
         try {
-            val outcome = withTimeoutOrNull(deadline?.remainingMs(SystemClock.uptimeMillis()) ?: 60_000L) {
+            val limit = deadline ?: com.yujian.ai.ai.RecognitionAttemptDeadline(t0)
+            var timely: ProductionRecognitionResult? = null
+            val combined = withTimeoutOrNull(limit.remainingMs(SystemClock.uptimeMillis())) {
                 resolveRevealRecognitionAndMask(
                 selected = selected,
                 recognize = recognize,
@@ -469,12 +492,14 @@ fun FishScanRevealScene(
                 prepareSubject = prepareSubject,
                 t0 = t0,
                 onMaskProduced = { ready ->
-                    if (ready?.status == SubjectStatus.READY && V131.enabled(attemptKey)) {
+                    if (ready?.status == SubjectStatus.READY && V131.enabled(attemptKey) &&
+                        NaturalCapture.onTime(limit,SystemClock.uptimeMillis())) {
                         V131.mark(attemptKey,"M0_READY")
                         maskAssets = preparation.async { prepareAssets(ready) }
                     }
                 },
                 onClassified = { classified ->
+                    if (NaturalCapture.onTime(limit, SystemClock.uptimeMillis())) timely = classified
                     classified.prediction?.takeIf { V131.enabled(attemptKey) &&
                         resolveRecognitionResultState(it) == RecognitionUiState.RESULT_HIGH }?.let { prediction ->
                         earlyInk = preparation.async { prepareText(prediction.top1.speciesName) }
@@ -489,10 +514,29 @@ fun FishScanRevealScene(
             }
             ensureActive()
             if (cancelled) return@LaunchedEffect
-            if (outcome == null || deadline?.isExpired(SystemClock.uptimeMillis()) == true) {
-                throw java.util.concurrent.TimeoutException("Recognition attempt deadline")
+            val accepted = timely ?: throw java.util.concurrent.TimeoutException("Recognition attempt deadline")
+            val outcome = if (combined != null && (combined.maskCompletedAtMs < 0 ||
+                NaturalCapture.onTime(limit, combined.maskCompletedAtMs))) combined else {
+                maskAssets?.cancel()
+                Log.w(V3_TAG, "V3_MASK_LATE_KEEP_CLASSIFICATION")
+                RevealPipelineOutcome(accepted, null, -1L, -1L)
             }
             val result = outcome.result
+            fallback=result
+            val launch = FlowLaunch(visibleClock.time(SystemClock.uptimeMillis()))
+            var refreshed=false
+            var playing=false
+            suspend fun nextFrame() {
+                while (withTimeoutOrNull(3000L) { withFrameMillis { true } } == null) {
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
+                    if (refreshed) throw PresentationUnavailable("FRAME_TIMEOUT")
+                    refreshed=true
+                    drawFrameSeq++
+                    renderHost.postInvalidateOnAnimation()
+                }
+                if (!playing && launch.remaining(visibleClock.time(SystemClock.uptimeMillis()))==0L)
+                    throw PresentationUnavailable("PREP_TIMEOUT")
+            }
             val subject = outcome.subject
             maskStartedAt = outcome.maskStartedAtMs
             maskCompletedAt = outcome.maskCompletedAtMs
@@ -532,7 +576,18 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
 
-            val count = result.detectorRun.detections.count { it.confidence >= .5f }
+            val primary = result.assessment.primary
+            if (!result.ready || primary == null) {
+                maskAssets?.cancel()
+                finishWait("PRIMARY_UNAVAILABLE")
+                onFinished(result)
+                return@LaunchedEffect
+            }
+            val detections = result.detectorRun.detections
+            val overlap = NaturalCapture.overlap(primary, detections)
+            if (BuildConfig.DEBUG) Log.d("Natural27", "primary=${primary.confidence} boxes=${detections.size} " +
+                "legacyCount=${detections.count { it.confidence>=.5f }} overlap=$overlap mask=${subject?.status} " +
+                "terminal=${subject?.errorCode?.takeIf(PhotoRevealReceipt::noContour) ?: "OTHER"}")
             val trusted = subject?.trustedContourGeometry?.takeIf { it.isComplete() }
                 ?.takeIf { subject.status==SubjectStatus.READY }
             val queuedAssets=maskAssets
@@ -541,11 +596,20 @@ fun FishScanRevealScene(
             } else null
             if(prepared==null) {
                 maskAssets?.cancel()
-                if(reduceMotion || count!=1) {
-                    finishWait(if(reduceMotion) "REDUCED" else "DETECTION_COUNT")
+                val terminal = subject?.status == SubjectStatus.FAILED &&
+                    subject.trustedContourGeometry == null && PhotoRevealReceipt.noContour(subject.errorCode)
+                if(reduceMotion || !terminal) {
+                    val failure = when {
+                        reduceMotion -> "REDUCED"
+                        trusted != null -> "MASK_ASSET_FAILURE"
+                        else -> "MASK_UNAVAILABLE"
+                    }
+                    if (BuildConfig.DEBUG) Log.w("Natural27", "fallback=$failure")
+                    finishWait(failure)
                     onFinished(result)
                     return@LaunchedEffect
                 }
+                onSubjectGeometry(requireNotNull(subject))
                 noContour=true
                 resolvedProtectedSubject=PhotoDisplayPlanner.protectedSubjectFromDetections(
                     result.detectorRun.detections,result.assessment.primary)
@@ -579,19 +643,22 @@ fun FishScanRevealScene(
             val reason = when {
                 prepared==null || integrity==null -> "NO_CONTOUR"
                 !(BuildConfig.R22 || V131.enabled(attemptKey)) || (BuildConfig.V101_QA && V101Receipt.option(attemptKey)?.off != false) -> "V9_DISABLED"
-                count != 1 -> "DETECTION_COUNT"
+                overlap -> "OVERLAPPING_SUBJECTS"
                 !integrity.allowsStandaloneBFace || prepared.edgeCut -> "BODY_${integrity.status}"
                 integrity.status != com.yujian.ai.ui.recognition.realm.FishBodyIntegrityStatus.FULL &&
-                    !(integrity.reason.startsWith("EDGE_TOUCH_") && prepared.separated &&
-                      prepared.roi==Rect(0f,0f,1f,1f)) -> "BODY_${integrity.status}"
+                    !(prepared.roi==Rect(0f,0f,1f,1f) &&
+                      (prepared.separated || integrity.reason.startsWith("THIN_BODY") &&
+                        prepared.fishBounds.let { it.left>.012f && it.top>.012f && it.right<.988f && it.bottom<.988f })) -> "BODY_${integrity.status}"
                 else -> "PREPARING"
             }
             if(prepared!=null && subject!=null && integrity!=null) {
+                if(BuildConfig.DEBUG) Log.d("Natural27","input=${selected.bitmap.width}x${selected.bitmap.height} " +
+                    "boxes=${detections.size} overlap=$overlap integrity=${integrity.reason} ${prepared.edgeEvidence}")
                 V131.note(attemptKey,"runtimeGeneration" to subject.runtimeGeneration,
                     "viewport" to "${view.width}x${view.height}","geometry" to "VERIFIED")
                 V101Receipt.note(attemptKey,"M0" to prepared.edgeEvidence,"原始" to integrity.status,
                     "复核" to reason,"边界裁切" to prepared.edgeCut,"蒙版摘要" to subject.geometry?.maskSha256?.take(12),
-                    "原因" to integrity.reason,"可信检测" to count,"置信" to result.assessment.primary?.confidence)
+                    "原因" to integrity.reason,"候选框" to detections.size,"置信" to result.assessment.primary?.confidence)
             }
             val generation = selected.bitmap.generationId
             suspend fun prepareLayer(master: RealmMaster, plate: ScanPlate): Boolean {
@@ -602,12 +669,12 @@ fun FishScanRevealScene(
                 fun stale() = epoch != interruptions.get() || original !== plate || plate.stage.viewport != currentView ||
                     selected.bitmap.isRecycled || selected.bitmap.generationId != generation ||
                     !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                val outcome = withTimeoutOrNull(30000L) {
+                val outcome = withTimeoutOrNull(launch.remaining(visibleClock.time(SystemClock.uptimeMillis()))) {
                     withContext(Dispatchers.Default) {
                         val request = coroutineContext[Job]
                         master.enhance(selected.bitmap,begin) { request?.isActive != true || stale() }
                     }
-                } ?: error("FLOW_PREP_TIMEOUT")
+                } ?: throw PresentationUnavailable("PREP_TIMEOUT")
                 ensureActive()
                 check(!selected.bitmap.isRecycled && selected.bitmap.generationId==generation)
                 if (BuildConfig.DEBUG) Log.d("FlowR1","attempt=$glowId prep=$outcome ms="+
@@ -620,7 +687,6 @@ fun FishScanRevealScene(
             inkAsset = r4Ink
             shardSamples = pairedSamples
             val primaryDet = result.assessment.primary
-                ?: result.detectorRun.detections.maxByOrNull { it.confidence }
             val framingDecision = FishResultFramingPlanner.planSubjectSafeCrop(
                 photoWidthPx = selected.bitmap.width,
                 photoHeightPx = selected.bitmap.height,
@@ -651,7 +717,7 @@ fun FishScanRevealScene(
                 var p = 0L
                 var prev = began
                 while(p<1880L) {
-                    withFrameMillis { }
+                    nextFrame()
                     val now = SystemClock.uptimeMillis()
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                         original?.stage?.viewport==currentView && (p==0L || draws.prelude==p)) {
@@ -663,7 +729,7 @@ fun FishScanRevealScene(
                     } else if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         stalled+=minOf(now-prev,100L)
                     }
-                    if(stalled>3000L) error("FLOW_PRELUDE_TIMEOUT")
+                    if(stalled>3000L) throw PresentationUnavailable("PRELUDE_TIMEOUT")
                     prev=now
                 }
             }
@@ -678,7 +744,7 @@ fun FishScanRevealScene(
                     visibleClock.start(at)
                     frame=controller.frame(at)
                     while(clock.position<2420) {
-                        withFrameMillis { }
+                        nextFrame()
                         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
                         val foreground=visibleClock.time(SystemClock.uptimeMillis())
                         if(draws.submitted==clock.position) lastCanvas=foreground
@@ -693,11 +759,10 @@ fun FishScanRevealScene(
                 onFinished(result)
             }
             if (reduceMotion || sceneLocked == null || r4Ink == null ||
-                r4Ink.strokes.isEmpty() || shutterImage == null || count != 1) {
+                r4Ink.strokes.isEmpty() || shutterImage == null) {
                 if(prepared==null) { finishWait("RESOURCE_UNAVAILABLE"); onFinished(result); return@LaunchedEffect }
                 scanOnly(when {
                     reduceMotion -> "REDUCED"
-                    count!=1 -> "DETECTION_COUNT"
                     sceneLocked==null -> "SCENE_UNAVAILABLE"
                     r4Ink==null || r4Ink.strokes.isEmpty() -> "INK_UNAVAILABLE"
                     else -> "SHUTTER_UNAVAILABLE"
@@ -709,13 +774,48 @@ fun FishScanRevealScene(
             if(prepared!=null && subject!=null) while (true) {
                 val plate = original
                 if (plate == null || plate.stage.viewport != currentView) {
-                    withFrameMillis { }
+                    nextFrame()
                     continue
                 }
                 val stage = plate.stage
+                if (stage.protection == null && prepared.roi == Rect(0f,0f,1f,1f) && V131.enabled(attemptKey)) {
+                    // The union protects the entire verified mask and other plausible fish.
+                    val enclosure = detections.fold(prepared.fishBounds) { box, det ->
+                        if (det.confidence < .35f) box else det.box.normalized().let { b ->
+                            Rect(minOf(box.left,b.x1),minOf(box.top,b.y1),maxOf(box.right,b.x2),maxOf(box.bottom,b.y2))
+                        }
+                    }
+                    val framed = NaturalFraming.select(stage,enclosure,protectMotion=reason=="PREPARING")
+                    if (framed !== stage) {
+                        val next = withContext(Dispatchers.Default) { ScanPlate.prepare(framed,selected.bitmap) }
+                        if (currentView != stage.viewport || original !== plate) continue
+                        if (BuildConfig.DEBUG) Log.d("Natural27","projection=${if(framed.radius==0f) "FILL" else "FRAME"} " +
+                            "src=${stage.sourceWidth}x${stage.sourceHeight} before=${stage.photo} after=${framed.photo} fish=${framed.map(prepared.fishBounds)}")
+                        val startBox = stage.photo
+                        val endBox = framed.photo
+                        if (startBox != endBox && !reduceMotion) {
+                            val zoom = FlowClock(0,7800)
+                            val began = visibleClock.time(SystemClock.uptimeMillis())
+                            try {
+                                while (zoom.position < 360L && original===plate && currentView==stage.viewport) {
+                                    nextFrame()
+                                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
+                                    val elapsed=visibleClock.time(SystemClock.uptimeMillis())-began
+                                    val u=R13.ease(0f,360f,zoom.advance(elapsed,true).toFloat())
+                                    reframe.value=androidx.compose.ui.geometry.lerp(startBox,endBox,u)
+                                }
+                            } finally { reframe.value=null }
+                        }
+                        if (currentView != stage.viewport || original !== plate) continue
+                        original=next
+                        timeline.retain(next)
+                        timeline.projection(framed)
+                        continue
+                    }
+                }
                 realm = realm.forViewport(stage.viewport)
                 if(!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    withFrameMillis { }
+                    nextFrame()
                     continue
                 }
                 val candidate = withContext(Dispatchers.Default) {
@@ -764,16 +864,15 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             while (SystemClock.uptimeMillis() - t0 < 120L || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                withFrameMillis { }
+                nextFrame()
             }
-            withFrameMillis { }
+            nextFrame()
             ensureActive()
             finishWait("REVEAL")
             if(prepared!=null) prelude() else {
                 // Continue the current outer-edge phase. H never enters the convergence prelude.
                 edgeMs.longValue=waitMs.longValue-FlowR2MainLight.edgeClock(0f)
             }
-            val launch = FlowLaunch(visibleClock.time(SystemClock.uptimeMillis()))
             while (true) {
                 val target = resultHeroPlan
                 val pending = launch.missing(
@@ -794,10 +893,11 @@ fun FishScanRevealScene(
                     onFinished(result)
                     return@LaunchedEffect
                 }
-                withFrameMillis { }
+                nextFrame()
             }
+            playing=true
             val start = SystemClock.uptimeMillis()
-            if (PageMatte.enabled && realm.back != null) {
+            if (PageMatte.enabled && (realm.back != null || V131.enabled(attemptKey))) {
                 controller.lockComparisonClock(realm.duration)
                 wave?.master?.lockPresentation(realm.duration)
             }
@@ -844,19 +944,25 @@ fun FishScanRevealScene(
             var handoffLogged = false
             var loopFrameSeq = 0L
             while (true) {
-                withFrameMillis { }
+                nextFrame()
                 loopFrameSeq += 1L
                 drawFrameSeq = loopFrameSeq
                 if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
                 val visibleNow = visibleClock.time(SystemClock.uptimeMillis())
                 val delivered = draws.submitted==displayClock.position && currentView==original?.stage?.viewport
                 if (delivered) lastIssued=visibleNow
-                if (visibleNow-lastIssued>3000L) {
+                if (visibleNow-lastIssued>3000L && !refreshed) {
+                    refreshed=true
+                    lastIssued=visibleNow
+                    drawFrameSeq++
+                    renderHost.postInvalidateOnAnimation()
+                } else if (visibleNow-lastIssued>3000L) {
                     activeCollector?.cancel("CANVAS_UNAVAILABLE")
                     Log.w("FlowR1","attempt=$glowId CANVAS_UNAVAILABLE")
                     onFinished(result)
                     return@LaunchedEffect
                 }
+                if (BuildConfig.DEBUG && delivered) Log.d("Natural27","submitted=${displayClock.position} active=${visibleNow-start}")
                 val now=start+displayClock.advance(visibleNow,delivered)
                 val current = controller.frame(now)
                 frame = current
@@ -985,7 +1091,17 @@ fun FishScanRevealScene(
                 "描边" to (sealedReceipt?.let { "SEALED ${it.pass1.frameCount}/${it.pass2.frameCount}" }
                     ?: activeCollector?.lastRejectReason ?: "NO_COLLECTOR"),
                 "证据" to "Canvas，屏幕未证实")
-            if (committed == null || nameSeenAt < 0L || (!noContour && (sealedReceipt == null || evidence==null || !onV3RevealEvidence(evidence)))) {
+            val photoReceipt = if (noContour && receipts != null && nameSeenAt >= 0) {
+                PhotoRevealReceipt(
+                    RecognitionRevealKey(recognitionSessionId.orEmpty(), recognitionAttemptId.orEmpty()),
+                    selected.imageId, selected.photoSha256, selected.photoIdentity?.photoContentVersion ?: 0L,
+                    prediction.top1.speciesKey, prediction.top1.speciesName, subject?.errorCode.orEmpty(),
+                    t0, nameSeenAt, receipts.first, receipts.second
+                )
+            } else null
+            if (committed == null || nameSeenAt < 0L ||
+                (noContour && (photoReceipt == null || !onPhotoReveal(photoReceipt))) ||
+                (!noContour && (sealedReceipt == null || evidence==null || !onV3RevealEvidence(evidence)))) {
                 V131.note(attemptKey,"exit" to "HANDOFF_REJECTED")
                 V101Receipt.complete(attemptKey,"HANDOFF_REJECTED")
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=$attemptKey")
@@ -1019,6 +1135,7 @@ fun FishScanRevealScene(
                 FishScanResultHandoff.publish(
                     FishScanResultHandoff.Frame(
                         session = recognitionSessionId,
+                        viewportHeightPx = currentView.height,
                         photoSha = selected.photoSha256,
                         version = selected.photoIdentity?.photoContentVersion ?: 0L,
                         ink = r4Ink.inkImage,
@@ -1095,6 +1212,11 @@ fun FishScanRevealScene(
             V101Receipt.complete(attemptKey,"取消")
             drawReceiptCollector?.cancel("CANCELLED")
             throw cancelled
+        } catch (failure: PresentationUnavailable) {
+            finishWait("PRESENTATION_UNAVAILABLE")
+            drawReceiptCollector?.cancel(failure.message.orEmpty())
+            Log.w("FlowR27","presentation incomplete: ${failure.message}")
+            if (!cancelled) fallback?.let { onFinished(it) } ?: onFailure(failure)
         } catch (error: Throwable) {
             drawReceiptCollector?.cancel("FAILED")
             Log.e(V3_TAG, "V3_FAILED image=${selected.imageId}", error)
@@ -1135,7 +1257,7 @@ fun FishScanRevealScene(
                 drawReceiptKey = drawReceiptKey,
                 drawFrameSeq = if (directDraw) -1L else drawFrameSeq,
                 timeline = timeline,
-                original = visible,
+                original = visible, reframe = reframe,
                 waitElapsedMs = waitMs, draws=draws, preludeMs=preludeMs, edgeMs=edgeMs,
                 waitActive = waiting && !cancelled,
                 reduceMotion = reduceMotion,
@@ -1260,6 +1382,7 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
     }
     if (master != null) ready?.invoke(master)
     val edges = FishContourDistanceField.build(prepared, view.width, view.height, stage.normalizedPhoto, 640)
+        ?: FishContourDistanceField.build(prepared,view.width,view.height,stage.normalizedPhoto,384)
         ?: return null
     val bitmap=prepared.fishCutout.asAndroidBitmap()
     val grid=FishWorkGrid.choose(bitmap.width,bitmap.height,0f) ?: return null
@@ -1271,6 +1394,8 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
             stage.sourceToWindow.map(prepared.cutoutSrcPx.bottomRight)),master==null,
         TailWater.lockAt(realm.duration-520f))
 }
+
+private class PresentationUnavailable(reason:String) : IllegalStateException(reason)
 
 internal data class RevealPipelineOutcome(
     val result: ProductionRecognitionResult,
@@ -1342,7 +1467,7 @@ internal suspend fun resolveRevealRecognitionAndMask(
             val finished = recognition.await()
             onClassifierReady(uptimeMs())
             onClassified(finished)
-            primaryRef.complete(finished.assessment.primary ?: finished.detectorRun.detections.maxByOrNull { it.confidence })
+            primaryRef.complete(finished.assessment.primary)
             finished to maskProducer.await()
         } finally {
             warmup?.cancel()

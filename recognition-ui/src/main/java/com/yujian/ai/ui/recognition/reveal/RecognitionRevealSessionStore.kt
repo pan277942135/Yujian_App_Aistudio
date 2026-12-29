@@ -75,6 +75,7 @@ data class RecognitionRevealSessionSnapshot(
     val highConfidenceResult: Boolean = false,
     val revealDecision: RecognitionRevealDecisionState = RecognitionRevealDecisionState.WAITING_BOTH,
     /** V3 real-mask/real-classifier receipt; replaces the legacy P* path join for V3. */
+    val photoReveal: PhotoRevealReceipt? = null,
     val v3RevealEvidence: RecognitionV3RevealEvidence? = null,
     val resultHandoffState: RecognitionResultHandoffState = RecognitionResultHandoffState(),
     val committedResultSnapshot: FrozenRecognitionResultSnapshot? = null,
@@ -342,7 +343,7 @@ class RecognitionRevealSessionStore : ViewModel() {
         geometry: RecognitionSubjectGeometrySnapshot?,
     ) {
         val current = snapshot ?: return
-        if (!current.matches(key)) return
+        if (!current.matches(key) || current.photoReveal != null) return
         if ((current.handoff != null || current.committedResultSnapshot != null) &&
             (current.subjectGeometry != geometry || current.subjectResult != result)
         ) return
@@ -850,7 +851,7 @@ class RecognitionRevealSessionStore : ViewModel() {
         val image = current.image ?: return null
         if (!current.matches(key) || image.imageId.isBlank() || image.photoSha256.isBlank()) return null
         if (!classifierReceiptIdentityMatches(key, image, result)) return null
-        if (current.handoff != null) {
+        if (current.handoff != null || current.photoReveal != null) {
             if (current.prediction?.top1?.speciesKey != result.prediction?.top1?.speciesKey ||
                 current.highConfidenceResult != highConfidenceResult ||
                 !sameClassifierReceiptPair(current.prediction, result.prediction)
@@ -963,6 +964,26 @@ class RecognitionRevealSessionStore : ViewModel() {
      * the animated reveal already happened inside the V3 scene, and no P* path or Glyph is
      * fabricated to satisfy the legacy FULL_REVEAL join.
      */
+    fun recordPhotoReveal(receipt: PhotoRevealReceipt): Boolean {
+        val current = snapshot?.takeIf { it.matches(receipt.key) } ?: return false
+        val image = current.image ?: return false
+        val prediction = current.prediction ?: return false
+        val subject = current.subjectResult
+        if (!receipt.valid() || !current.highConfidenceResult || current.productionResult?.ready != true ||
+            current.v3RevealEvidence != null || current.photoReveal != null ||
+            current.handoff != null || current.committedResultSnapshot != null ||
+            subject.status != com.yujian.ai.ai.subject.SubjectStatus.FAILED ||
+            subject.errorCode != receipt.terminal || subject.trustedContourGeometry != null ||
+            image.imageId != receipt.image || image.photoSha256 != receipt.photoSha ||
+            (image.photoIdentity?.photoContentVersion ?: 0L) != receipt.version ||
+            com.yujian.ai.ui.identify.resolveRecognitionResultState(prediction) !=
+                com.yujian.ai.ui.identify.RecognitionUiState.RESULT_HIGH ||
+            prediction.top1.speciesKey != receipt.species || prediction.top1.speciesName != receipt.name
+        ) return false
+        snapshot = current.copy(revealDecision = RecognitionRevealDecisionState.STATIC_RESULT, photoReveal = receipt)
+        return true
+    }
+
     fun recordV3RevealEvidence(
         key: RecognitionRevealKey,
         evidence: RecognitionV3RevealEvidence,
@@ -970,7 +991,7 @@ class RecognitionRevealSessionStore : ViewModel() {
         val current = snapshot?.takeIf { it.matches(key) } ?: return false
         val image = current.image ?: return false
         val prediction = current.prediction ?: return false
-        if (!evidence.isValid()) return false
+        if (current.photoReveal != null || !evidence.isValid()) return false
         if (evidence.sessionId != key.recognitionSessionId ||
             evidence.attemptId != key.recognitionAttemptId || evidence.imageId != image.imageId
         ) return false
@@ -992,7 +1013,7 @@ class RecognitionRevealSessionStore : ViewModel() {
     ): RecognitionRevealHandoff? {
         var current = snapshot ?: return null
         if (!current.matches(key)) return null
-        if (highConfidenceResult && !current.pStarPathTerminalUnavailable && current.fishPathSnapshot == null &&
+        if (highConfidenceResult && current.photoReveal == null && !current.pStarPathTerminalUnavailable && current.fishPathSnapshot == null &&
             handoffTimestampUptimeMs - current.attemptStartedUptimeMs >= RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS
         ) {
             expirePendingPathBinding(key, handoffTimestampUptimeMs)
@@ -2015,6 +2036,7 @@ class RecognitionRevealSessionStore : ViewModel() {
     private fun decisionFor(
         current: RecognitionRevealSessionSnapshot,
     ): RecognitionRevealDecisionState {
+        if (current.photoReveal != null) return RecognitionRevealDecisionState.STATIC_RESULT
         val result = current.productionResult
         val image = current.image
         val classifier = when {

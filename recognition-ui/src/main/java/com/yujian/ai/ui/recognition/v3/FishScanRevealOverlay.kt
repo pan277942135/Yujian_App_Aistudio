@@ -102,6 +102,7 @@ internal fun FishScanRevealOverlay(
     onInkDrawn: (Offset) -> Unit = {},
     timeline: CrystalTimeline? = null,
     original: ScanPlate,
+    reframe: androidx.compose.runtime.State<Rect?>? = null,
     onFinalDrawn: () -> Unit = {},
     waitElapsedMs: androidx.compose.runtime.LongState? = null,
     waitActive: Boolean = false,
@@ -139,7 +140,7 @@ internal fun FishScanRevealOverlay(
         val view=original.stage.viewport
         val w=view.width.toInt()
         val h=view.height.toInt()
-        if (!com.yujian.ai.recognition.ui.BuildConfig.V101_QA || !RealmMaster.enhancementEnabled || w<=0 || h<=0 || w.toLong()*h>1_200_000L ||
+        if (!RealmMaster.enhancementEnabled || w<=0 || h<=0 || w.toLong()*h>1_200_000L ||
             view.width!=w.toFloat() || view.height!=h.toFloat()) return@LaunchedEffect
         val source=photo.asAndroidBitmap()
         if (android.os.Build.VERSION.SDK_INT>=26 && source.config==android.graphics.Bitmap.Config.HARDWARE)
@@ -192,17 +193,14 @@ internal fun FishScanRevealOverlay(
         // Single shared optical center C (shutter, shatter, ink tight-bounds, celebration).
         // B02: prefer the actual measured Home/Camera optical anchor and visible diameter.
         val stage = original.stage
-        val waitBox = glow?.box(restore) ?: stage.photo
+        val moving = reframe?.value
+        val waitBox = moving ?: glow?.box(restore) ?: stage.photo
         val opticalCenter = stage.viewport.shutter
         val measuredDiam = stage.viewport.diameter
         val shutterRadius = measuredDiam * .5f
         val shutterTopY = opticalCenter.y - shutterRadius
         val unit = stage.unit
         val stageCard = targetPhotoPlan?.heroRect ?: resultHeroRect ?: Rect(w * .064f, h * .1f, w * .936f, h * .395f)
-        val fitW = stage.photo.width
-        val fitH = stage.photo.height
-        val fitLeft = stage.photo.left
-        val fitTop = stage.photo.top
 
         val cardW: Float
         val cardH: Float
@@ -250,10 +248,14 @@ internal fun FishScanRevealOverlay(
         val clipBottom = lerp(h, stageCard.bottom, cardEase)
         val clipH = (clipBottom - clipTop).coerceAtLeast(1f)
 
-        val dstW = lerp(fitW, cardW, cardEase)
-        val dstH = lerp(fitH, cardH, cardEase)
-        val dstLeft = lerp(fitLeft, cardLeft, cardEase)
-        val dstTop = lerp(fitTop, cardTop, cardEase)
+        // Both plates must use the same transform through the 248..365ms overlap.
+        // A stationary outgoing photograph produces a second fish at the old scale.
+        val destination = NaturalFraming.returnBox(stage.photo,Rect(cardLeft,cardTop,
+            cardLeft+cardW,cardTop+cardH),realH)
+        val dstW = destination.width
+        val dstH = destination.height
+        val dstLeft = destination.left
+        val dstTop = destination.top
 
         fun mapX(nx: Float) = dstLeft + nx * dstW
         fun mapY(ny: Float) = dstTop + ny * dstH
@@ -308,12 +310,17 @@ internal fun FishScanRevealOverlay(
                     0f,0f,w,h,(255*(1-returnAlphaForPhoto(realH))).roundToInt()) else -1
                 val ready=stationary.value
                 when {
+                    photoOnly && realH>0f -> original.draw(canvas.nativeCanvas,bitmap,destination)
+                    moving!=null -> original.draw(canvas.nativeCanvas, bitmap, moving)
                     glow!=null -> glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
                     ready!=null && ready.width.toFloat()==w && ready.height.toFloat()==h ->
                         canvas.nativeCanvas.drawBitmap(ready,null,android.graphics.RectF(0f,0f,w,h),null)
                     else -> original.draw(canvas.nativeCanvas, bitmap)
                 }
-                if(fadeLayer>=0) canvas.nativeCanvas.restoreToCount(fadeLayer)
+                if(fadeLayer>=0) {
+                    transfer?.softenExit(canvas.nativeCanvas,w,h,min(destination.bottom,clipBottom),cardEase)
+                    canvas.nativeCanvas.restoreToCount(fadeLayer)
+                }
             }
             onPhotoDrawn()
             draws?.record(0, sEl.toLong())
@@ -330,7 +337,14 @@ internal fun FishScanRevealOverlay(
                 val canvas=drawContext.canvas.nativeCanvas
                 val alpha=1f-R13.ease(1410f,1940f,opticalMs.toFloat())
                 if (alpha > .005f) {
+                    val checkpoint = canvas.save()
+                    if (moving!=null) {
+                        val k = moving.width/stage.photo.width
+                        canvas.translate(moving.left-stage.photo.left*k,moving.top-stage.photo.top*k)
+                        canvas.scale(k,k)
+                    }
                     glow.drawOutside(canvas,if(lead<0) waitElapsedMs?.longValue ?: 0 else edgeMs?.longValue ?: 1470,alpha)
+                    canvas.restoreToCount(checkpoint)
                     draws?.record(1,if(lead<0) -(waitElapsedMs?.longValue ?: 0) else opticalMs)
                 }
             }

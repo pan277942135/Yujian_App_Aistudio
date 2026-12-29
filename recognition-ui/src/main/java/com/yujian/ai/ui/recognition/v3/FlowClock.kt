@@ -10,17 +10,44 @@ internal class FlowClock(start:Long, private val duration:Int, turnMs:Int=640) {
         .distinct().sorted()
     private var last=start
     private var debt=0.0
+    // Estimate actual foreground cadence. A single late callback cannot shift the estimate.
+    private var period=16.6667
+    private var intervals=0
+    private var slow=0
+    private var pending=false
     private var stop=0
     var position=0L
         private set
     fun advance(now:Long, submitted:Boolean):Long {
-        debt+=(now-last).coerceAtLeast(0)
+        val dt=(now-last).coerceAtLeast(0).toDouble()
         last=maxOf(now,last)
-        if(!submitted || position>=duration) return position
+        if(position>=duration) return position
+        if(!submitted) {
+            // A repeated wait must not accumulate elapsed time. A submit recorded at the
+            // same timestamp still represents one frame, including on software renderers.
+            pending=true
+            debt=0.0
+            if(dt>100) slow++
+            return position
+        }
+        if(dt>0) {
+            if(dt>maxOf(100.0,period*3)) slow++ else {
+                slow=0
+                period=if(intervals++==0) dt.coerceIn(4.0,48.0)
+                    else (period*.875+dt.coerceIn(4.0,48.0)*.125)
+            }
+        }
+        val step=when {
+            slow>=3 -> 48.0
+            dt>maxOf(100.0,period*3) || pending && dt==0.0 -> period
+            else -> minOf(dt,48.0)
+        }
+        pending=false
+        debt+=step
         val ratio=if(position in 4080L until 4720L) stretch else 1.0
         val advance=minOf((debt/ratio).toLong(),48L,stops[stop]-position)
         position+=advance
-        debt-=advance*ratio
+        debt=(debt-advance*ratio).coerceIn(0.0,period)
         if(position==stops[stop].toLong()) stop++
         return position
     }
@@ -58,5 +85,6 @@ internal class FlowLaunch(private val began: Long) {
         !form -> Wait.FORM
         else -> null
     }
+    fun remaining(now:Long)=(30_000L-(now-began)).coerceIn(0L,30_000L)
     fun stalled(now: Long, reason: Wait) = reason != Wait.PAUSED && now - began >= 30_000L
 }

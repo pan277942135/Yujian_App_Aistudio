@@ -119,7 +119,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 "cleaned=${changes.cleaned} unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
                 "decisions=${changes.regions.map { listOf(it.action,it.crossing,it.donorShift,it.donorInset) }}")
             if (expired()) return null
-            val initial = RepairReview.check(repairShape,cleaned,source,pixels,changes,V101Receipt.overlay)
+            val initial = RepairReview.check(repairShape,cleaned,source,pixels,changes,V101Receipt.overlay,review=config!=null)
             val checkedAt=android.os.SystemClock.elapsedRealtimeNanos()
             if (expired()) return if (config!=null) null else rejected("REVIEW_BUDGET")
             val gaps=changes.regions.map { it.gap }
@@ -130,7 +130,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     (it.reason=="PROTECTED" || it.reason=="STRUCTURE") && it.reverted==0 && it.kept==0
                 } && changes.regions.all { it.action==BodyRepair.Action.PROTECT })
                 FinEvidence.inspect(shape,before,source,gaps) else null
-            val originalDirection=fins?.takeIf { it.axis!=null } ?: SwimEvidence.inspect(shape,before)
+            val originalDirection=fins?.takeIf { it.axis!=null } ?: SwimEvidence.inspect(shape,before,review=config!=null)
             val trunk=if (config!=null && initial.unknown==0 && decontaminated==0 &&
                 initial.blocks.all { it.kept==0 && it.reverted==0 } && before.contentEquals(pixels))
                 TrunkEvidence.inspect(shape,before,originalDirection) else null
@@ -179,7 +179,11 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 if (overlap) return rejected("DONOR_OVERLAP")
                 if (config.inspect) V131.review(key,shape,before,pixels,changes,vote)
                 if (restored!=decontaminated || added<0) return rejected("CONTACT_INCOMPLETE")
-                if (added+replaced>0 && !BodyRepair.withinBudget(reviewed.m1,reviewed.unknown,added+replaced))
+                val strong=reviewed.safe && !overlap && residual==0 && changes.support!=null &&
+                    changes.regions.filter { it.donorShift!=0 }.all { it.supported>=2 }
+                val total=reviewed.m1.toLong()+reviewed.unknown
+                if (decontaminated*100L>total*(if(strong) 15 else 12)) return rejected("CONTACT_BUDGET")
+                if (added+replaced>0 && !BodyRepair.displayBudget(reviewed.m1,reviewed.unknown,added+replaced,strong))
                     return rejected("GLOBAL_CAP")
                 if (contact?.promptHit==true && restored==0 && reviewed.texture==0) return rejected("PROMPT_CONTACT")
                 if (residual>0) return rejected("CONTACT_REMAINS")

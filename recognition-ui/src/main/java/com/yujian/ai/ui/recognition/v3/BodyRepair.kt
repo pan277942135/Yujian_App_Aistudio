@@ -106,6 +106,15 @@ internal object BodyRepair {
         return unknown*100L <= total*15 && repaired*100L <= total*8
     }
 
+    // T counts original and unknown pixels once. The expanded tier is only a search
+    // ceiling. A real donor, both anchors and independent seam review must still pass.
+    internal fun displayBudget(visible:Int, unknown:Int, texture:Int, strong:Boolean):Boolean {
+        if (visible<=0 || texture<=0 || texture>unknown) return false
+        val t=visible.toLong()+unknown
+        return unknown*100L<=t*(if(strong) 25 else 20) &&
+            texture*100L<=t*(if(strong) 15 else 12)
+    }
+
     data class Changes(val source: Int, val removed: Int, val unknown: Int, val texture: Int,
                        val regions: List<Region>, val donors: List<Pair<Int,Int>>, val cleaned: Int = 0, val support:BooleanArray? = null)
 
@@ -242,6 +251,8 @@ internal object BodyRepair {
                 }) region.copy(action=Action.UNCERTAIN) else region
         }
         val original=if(contact!=null) display.clone() else display
+        fun searchable(visible:Int, unknown:Int, texture:Int) =
+            if (contact==null) withinBudget(visible,unknown,texture) else displayBudget(visible,unknown,texture,true)
         val donorPixels=if(contact!=null) BooleanArray(display.size) else null
         val unknown = regions.filter { it.action == Action.OCCLUSION }.sumOf { it.pixels }
         val donors = ArrayList<Pair<Int, Int>>()
@@ -281,7 +292,7 @@ internal object BodyRepair {
         }
         for ((g, pixels, action) in regions) {
             if (expired()) break
-            if (action != Action.SOURCE || (restored+pixels)*100L > p.area*3L) continue
+            if (action != Action.SOURCE || (restored+pixels)*100L > p.area*(if(contact!=null) 8L else 3L)) continue
             for (x in g.left+1 until g.right) {
                 val start = p.edge(g.side,x)
                 val reference = photo[p.index(x,start-g.side*3)]
@@ -298,7 +309,7 @@ internal object BodyRepair {
             val (g,pixels,action) = region
             if (unknown*100L <= p.area+unknown && (region.crossing<50 || g.depth*10<p.thickness)) continue
             if (action != Action.OCCLUSION ||
-                !withinBudget(p.area+restored-removed,unknown+cleaned,filled+pixels+cleaned)) continue
+                !searchable(p.area+restored-removed,unknown+cleaned,filled+pixels+cleaned)) continue
             val s = g.side
             var best = Int.MAX_VALUE
             var dx = 0
@@ -349,10 +360,11 @@ internal object BodyRepair {
                 seenDepth[key]=needed
                 return true
             }
-            for (sign in intArrayOf(-1,1)) for (step in 0..31) for (layer in 0..3) {
+            for (sign in intArrayOf(-1,1)) for (step in 0..(if(contact!=null) 59 else 31)) for (layer in 0..3) {
                 val extra = layer*stepIn
                 val shift = sign*(span+3+(step/2)*max(2,p.thickness/10)+(step%2)*max(1,p.thickness/20))
-                if (abs(shift)>p.thickness*2 || g.left+shift<1 || g.right+shift>=p.length-1) continue
+                if (abs(shift)>p.thickness*(if(contact!=null) 3 else 2) ||
+                    abs(shift)>p.thickness*2 && (dx!=0 || g.left+shift<p.length/6 || g.right+shift>p.length*5/6) || g.left+shift<1 || g.right+shift>=p.length-1) continue
                 searches++
                 if (forbidden[g.right+shift]!=forbidden[g.left+1+shift]) continue
                 val mid=g.left+span/2
@@ -532,7 +544,7 @@ internal object BodyRepair {
                                 val t = x - g.left
                                 val n = if (t+1 < span && strip[t-1] > 0 && strip[t+1] > 0)
                                     minOf(strip[t], max(strip[t-1],strip[t+1])+1) else 0
-                                if (n > 0 && withinBudget(p.area+restored-removed, unknown+cleaned+n, filled+pixels+cleaned+n)) {
+                                if (n > 0 && searchable(p.area+restored-removed, unknown+cleaned+n, filled+pixels+cleaned+n)) {
                                     for (k in 0 until n) display[p.index(x,start-s*k)] =
                                         mix(base, sampled, (n-k)*.78f/n)
                                     cleaned += n

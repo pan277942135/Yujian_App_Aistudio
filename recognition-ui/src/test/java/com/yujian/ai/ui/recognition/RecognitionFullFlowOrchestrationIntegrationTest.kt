@@ -1047,6 +1047,40 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     }
 
     @Test
+    fun noContourStillNeedsThisPhotoAndHighConfidenceBeforeNavigation() {
+        for (high in listOf(false,true)) {
+            val h = TestHarness()
+            h.startSessionAndCommitPhotoFirstFrame()
+            val result = h.productionResult(confidence = if (high) .94f else .68f)
+            h.store.recordClassifierResult(h.key,result,inferenceAsset=null,highConfidenceResult=high)
+            val code="MAGICTOUCH_MASK_EMPTY_AFTER_THRESHOLD"
+            val receipt=com.yujian.ai.ui.recognition.reveal.PhotoRevealReceipt(
+                h.key,h.photoId,h.photoSha,requireNotNull(h.image.photoIdentity).photoContentVersion,
+                "grass_carp","草鱼",code,h.nowMs,h.nowMs+10,h.nowMs+30,h.nowMs+20)
+            assertFalse(h.store.recordPhotoReveal(receipt))
+            h.store.updateSubject(h.key,FishSubjectResult(SubjectStatus.FAILED,errorCode=code),null)
+            assertFalse(h.store.recordPhotoReveal(receipt.copy(key=h.key.copy(recognitionAttemptId="old"))))
+            assertFalse(h.store.recordPhotoReveal(receipt.copy(version=receipt.version+1)))
+            assertFalse(h.store.recordPhotoReveal(receipt.copy(photoSha="c".repeat(64))))
+            assertFalse(h.store.recordPhotoReveal(receipt.copy(terminal="MASK_UNTRUSTED")))
+            assertFalse(h.store.recordPhotoReveal(receipt.copy(species="other")))
+            assertEquals(high,h.store.recordPhotoReveal(receipt))
+            assertFalse(h.store.recordPhotoReveal(receipt))
+            if (!high) continue
+            h.store.updateSubject(h.key,FishSubjectResult(SubjectStatus.PROCESSING),null)
+            assertEquals(code,h.store.snapshot?.subjectResult?.errorCode)
+            assertNull(h.store.recordClassifierResult(h.key,result,null,highConfidenceResult=false))
+            assertEquals(RecognitionRevealDecisionState.STATIC_RESULT,h.store.revealDecisionFor(h.key))
+            val handoff=requireNotNull(h.store.completeAttempt(h.key,result,highConfidenceResult=true,
+                inferenceAsset=null,handoffTimestampUptimeMs=h.nowMs+100))
+            assertNull(handoff.fishPathSnapshot)
+            assertEquals("grass_carp",handoff.resultIdentity)
+            assertTrue(h.store.requestResultNavigation(h.key,h.nowMs+110))
+            assertTrue(h.store.navigationAccepted(h.key))
+        }
+    }
+
+    @Test
     fun untrustedMagicTouchSkipsFishPathButStillDeliversTheSpeciesResult() {
         val h = TestHarness(attemptId = "attempt-mask-untrusted-result")
         h.startSessionAndCommitPhotoFirstFrame()

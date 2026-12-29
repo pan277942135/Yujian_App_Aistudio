@@ -47,6 +47,7 @@ fun RecognizingScreen(
     recognitionAttemptId: String? = null,
     generateSubjectWithConfidence: (suspend (SelectedImage, NormalizedFishBox, Float) -> FishSubjectResult)? = null,
     prepareSubject: (suspend (SelectedImage) -> Unit)? = null,
+    onPhotoReveal: (com.yujian.ai.ui.recognition.reveal.PhotoRevealReceipt) -> Boolean = { false },
     onV3RevealEvidence: (com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence) -> Boolean = { false },
 ) {
     androidx.compose.runtime.key(recognitionSessionId, recognitionAttemptId, image?.imageId, image?.photoSha256, image?.bitmap) {
@@ -65,6 +66,7 @@ fun RecognizingScreen(
         onFinished = { result -> onFinished(result) },
         onFailure = onFailure,
         onSubjectGeometry = { resolved -> onSubjectGeometry(resolved, null) },
+        onPhotoReveal = onPhotoReveal,
         onV3RevealEvidence = onV3RevealEvidence,
     )
     }

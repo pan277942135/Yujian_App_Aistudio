@@ -2760,7 +2760,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             if (activeAttempt != null) {
                                 val key = RecognitionRevealKey(recognitionSessionId.orEmpty(), activeAttempt)
                                 val state = revealSessionStore.snapshot?.takeIf { it.matches(key) }
-                                if (result.ready && state != null && state.v3RevealEvidence == null) {
+                                if (result.ready && state != null && state.v3RevealEvidence == null && state.photoReveal == null) {
                                     // Fish Scan has returned after awaiting its own mask job.
                                     // Preserve the real classifier result when the visual receipt is unavailable.
                                     deliverVisualGateStaticFallback(result, activeAttempt, "FISH_SCAN_RECEIPT_UNAVAILABLE", fishScanFinished = true)
@@ -2768,6 +2768,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                     deliverRecognitionAttempt(result, activeAttempt)
                                 }
                             }
+                        },
+                        onPhotoReveal = { receipt ->
+                            receipt.key.recognitionSessionId == recognitionSessionId &&
+                                receipt.key.recognitionAttemptId == attemptId &&
+                                activeRecognitionAttemptId == attemptId && revealSessionStore.recordPhotoReveal(receipt)
                         },
                         onV3RevealEvidence = evidence@{ evidence ->
                             val sessionId = recognitionSessionId

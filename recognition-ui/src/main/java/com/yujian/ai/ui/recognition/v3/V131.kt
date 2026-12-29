@@ -63,6 +63,9 @@ object V131 {
         debug && !legacy && realm && reveal
     val available get() = allowed(BuildConfig.DEBUG, BuildConfig.V101_QA || BuildConfig.R22 || BuildConfig.R262,
         BuildConfig.R14_REALM, BuildConfig.R161_REVEAL)
+    internal val production get() = !BuildConfig.DEBUG && BuildConfig.R14_REALM && BuildConfig.R161_REVEAL
+    internal val presentation get() = production || available
+    private val normalOptions = V131Options()
     @Volatile var next = V131Options()
     private class Run(val key:String, val config:V131Options, val start:Long) {
         val facts = linkedMapOf<String,String>()
@@ -81,10 +84,10 @@ object V131 {
         pending=source to SystemClock.uptimeMillis()
     }
     @Synchronized internal fun begin(key:String, photo:Bitmap, exif:Int?, source:String) {
-        if (!available) return
+        if (!presentation) return
         val event=pending?.takeIf { it.first==source }
         pending=null
-        val r=Run(key,next,event?.second ?: SystemClock.uptimeMillis())
+        val r=Run(key,if (production) normalOptions else next,event?.second ?: SystemClock.uptimeMillis())
         run=r
         if (r.config.inspect) r.images[0]=photo
         note(key,"version" to r.config.token,"entry" to (event?.first ?: "retry"),
@@ -106,6 +109,7 @@ object V131 {
     }.orEmpty()
     @Synchronized internal fun note(key:String,vararg entries:Pair<String,Any?>) {
         val r=run?.takeIf { it.key==key && !it.cancelled } ?: return
+        if (production) return
         for ((k,v) in entries) if (v!=null) {
             if (k=="firstReject") r.facts.putIfAbsent(k,v.toString().take(600))
             else r.facts[k]=v.toString().take(600)
@@ -113,6 +117,7 @@ object V131 {
     }
     @Synchronized fun mark(key:String,label:String,at:Long=SystemClock.uptimeMillis()) {
         val r=run?.takeIf { it.key==key && !it.cancelled } ?: return
+        if (production) return
         r.facts.putIfAbsent(label+"Ms",(at-r.start).toString())
     }
     @Synchronized internal fun cancel(key:String) {

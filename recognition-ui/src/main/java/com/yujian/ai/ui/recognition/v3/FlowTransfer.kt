@@ -16,6 +16,7 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
     private var frame by mutableStateOf<FishScanResultHandoff.Frame?>(null)
     private var window = IntSize.Zero
     private var inkFrame:FishScanResultHandoff.Frame?=null
+    private var armedAt=0L
     private var armed=0
     private var claimed=0
     private var painted=0
@@ -50,6 +51,7 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
         val next=FishScanResultHandoff.lookup(key.session,key.attempt,key.image,key.sha,key.version)
         if(key!=captured || next==null || next===frame) { stale++; trace("REJECTED"); return }
         armed++
+        armedAt=android.os.SystemClock.uptimeMillis()
         fields.clear()
         lastClaim=null
         inkFrame=null
@@ -59,6 +61,10 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
 
     fun resultDrawn(received:FishScanResultHandoff.Frame,width:Int,height:Int) {
         if(frame!==received || lastClaim!==received || inkFrame!==received) return
+        if (NaturalCapture.transferRemaining(armedAt,android.os.SystemClock.uptimeMillis())==0L) {
+            stale++
+            return
+        }
         if(window.width!=width || window.height!=height) { stale++; return }
         if(received.visual!=null && fields["title"]?.epoch!=received.visual.epoch) return
         confirmed++
@@ -74,7 +80,10 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
         val held=frame
         LaunchedEffect(result,held,attempt) {
             if (held!=null) {
-                if (held.attemptId==attempt) delay(1500)
+                if (held.attemptId==attempt) {
+                    // Recomposition and a route change cannot buy another 1500ms.
+                    delay(NaturalCapture.transferRemaining(armedAt,android.os.SystemClock.uptimeMillis()))
+                }
                 if (held===frame) {
                     trace("NOT_CONFIRMED")
                     captured=null

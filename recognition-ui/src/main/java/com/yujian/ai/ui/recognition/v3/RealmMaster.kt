@@ -208,14 +208,19 @@ class RealmMaster private constructor(
         V101Receipt.note(spec.owner.attempt,"鱼框" to spec.fish,"路线顶界" to ceiling,
             "路线边距" to pad*workScale,"头向分量" to "${heading.x},${heading.y}")
         if(options!=null) {
-            val turn=layer.turn ?: return null to "DORSAL_CONFLICT"
+            // A dorsal vote authorizes rotation only. A verified forward axis also
+            // supports a local bend without changing the original orientation.
+            val turn=layer.turn
             val margin=max(pad*workScale, max((shadowBox.width-spec.fish.width)/2+7*spec.unit,
                 (shadowBox.height-spec.fish.height)/2+9*spec.unit))
+            if (turn==null) return Swim.originalPose(spec.fish,spec.width,ceiling,handoffMs,heading,margin)
             val routePlan=Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,margin,turn) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
             }
             if(routePlan.first==null && routePlan.second=="ROUTE_BOUNDS_OR_TURN") {
-                Swim.drift(spec.fish,spec.width,ceiling,handoffMs,heading,margin)?.let { return it to "DRIFT" }
+                val compact=Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,0f,turn)
+                if (compact.first!=null) return compact
+                return Swim.originalPose(spec.fish,spec.width,ceiling,handoffMs,heading,margin)
             }
             return routePlan
         }
@@ -225,6 +230,9 @@ class RealmMaster private constructor(
     internal fun reportDraw() {
         val layer = finish
         if (options!=null) {
+            if (BuildConfig.DEBUG) Log.d("Natural27", "layer=${layer?.complete} refusal=$refusal " +
+                "orientation=${layer?.direction?.reason} turn=${layer?.turn} " +
+                "m1=${layer?.review?.m1} unknown=${layer?.review?.unknown} restored=${layer?.review?.source} texture=${layer?.review?.texture}")
             if (BuildConfig.DEBUG) Log.d("FlowDev", "mesh=$samples displacement=$displacement tail="+
                 (tailHi-tailLo).takeIf { samples>0 }+" follow="+follow.summary()+" gather="+gather.summary()+" lead="+lead.summary())
             V131.note(spec.owner.attempt,"meshFrames" to samples,"reason" to refusal,
@@ -263,6 +271,7 @@ class RealmMaster private constructor(
         val pose=if(options!=null && register==0f) lastSafePose else null
         grid.write(pose ?: path.frame(base,time,register),vertices)
         // Draw behind the real body, with the very same unpadded vertices.
+        if (pad>0f && register==0f && !path.safeMesh(vertices,spec.width,ceiling)) return
         if (plan!=null) stars?.glints(c,plan,time)
         c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen(alpha))
     }
@@ -326,16 +335,11 @@ class RealmMaster private constructor(
                 // Validate all three real meshes before issuing the first canvas command.
                 val body=bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
                 body.write(pose,vertices)
-                var valid=path.safeMesh(vertices,spec.width,ceiling)
-                trim?.let {
-                    val pad=it.pad.toFloat()
-                    val edge=trimGrid ?: path.Grid(pad/workRaw.width,pad/workRaw.height).also { trimGrid=it }
-                    edge.write(pose,vertices)
-                    valid=valid && path.safeMesh(vertices,spec.width,ceiling)
-                }
-                shadowVertices(pose)
-                if(valid && path.safeMesh(vertices,spec.width,ceiling)) lastSafePose=pose
-                else {
+                if (path.safeMesh(vertices,spec.width,ceiling)) {
+                    lastSafePose=pose
+                    shadowVertices(pose)
+                    if(!path.safeMesh(vertices,spec.width,ceiling)) return
+                } else {
                     refusal="FRAME_BOUNDS"
                     V131.note(spec.owner.attempt,"firstReject" to refusal,"frameBoundsMs" to time)
                     val prior=lastSafePose
@@ -756,7 +760,7 @@ class RealmMaster private constructor(
 
     companion object {
         val enabled get() = BuildConfig.R14_REALM
-        val enhancementEnabled get() = BuildConfig.R22 || V131.available
+        val enhancementEnabled get() = BuildConfig.R22 || V131.presentation
         fun archive(context:Context)=RealmArchive(File(context.noBackupFilesDir,"realms/r14"))
 
         suspend fun restore(context:Context,account:String,id:String,client:String?,image:String): RealmMaster? {
@@ -781,7 +785,7 @@ class RealmMaster private constructor(
             if (s.cardHash.isNotEmpty() && s.cardHash != second?.scene?.sha256) return null
             val master=prepare(s,ready.image.asAndroidBitmap(),raw,true,second)
             if (master.options!=null) {
-                if (!V131.available || second==null) return null
+                if (!V131.presentation || second==null) return null
                 val payload=archive(context).layer(entry,RealmArchive.DISPLAY_VERSION) ?: return null
                 val image=BitmapFactory.decodeByteArray(payload,0,payload.size) ?: return null
                 if (image.width!=raw.width || image.height!=raw.height) return null

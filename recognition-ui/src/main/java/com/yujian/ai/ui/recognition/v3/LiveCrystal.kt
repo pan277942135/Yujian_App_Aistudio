@@ -161,7 +161,7 @@ object GalleryLight {
         private var job: Deferred<GalleryBorder?>? = null
         fun start(bitmap: Bitmap) = start(bitmap) {}
         internal fun start(bitmap: Bitmap, show: (GalleryBorder) -> Unit) {
-            if (!V131.available || view.width <= 0 || view.height <= 0) return
+            if (!V131.presentation || view.width <= 0 || view.height <= 0) return
             check(job == null)
             job = scope.async(Dispatchers.Default) {
                 val border = try {

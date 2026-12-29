@@ -80,8 +80,8 @@ android {
             }
         }
         getByName("release") {
-            buildConfigField("boolean", "R14_REALM", "false")
-            buildConfigField("boolean", "R161_REVEAL", "false")
+            buildConfigField("boolean", "R14_REALM", "true")
+            buildConfigField("boolean", "R161_REVEAL", "true")
         }
     }
 

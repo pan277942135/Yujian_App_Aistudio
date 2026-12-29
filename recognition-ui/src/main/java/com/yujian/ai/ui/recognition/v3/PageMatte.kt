@@ -8,7 +8,7 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import kotlin.math.roundToInt
 
 object PageMatte {
-    val enabled get() = V131.available || (BuildConfig.DEBUG && BuildConfig.R262)
+    val enabled get() = V131.presentation || (BuildConfig.DEBUG && BuildConfig.R262)
     internal fun retention(progress: Float): Float {
         val f = progress.coerceIn(0f, 1f)
         val a = f * f * (3f - 2f * f)
@@ -37,6 +37,23 @@ class PageTransfer(private val w:Float, private val h:Float, viewportWidth:Float
             0x4c000000,0),floatArrayOf(0f,.21f,.73f,1f),Shader.TileMode.CLAMP)
     }
     private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    private val outgoing = Paint(fade).apply { xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    // The caller owns a separate offscreen layer for the outgoing photo. Anchor the
+    // same gradient to its moving bottom, not the original camera viewport.
+    internal fun softenExit(canvas:Canvas,width:Float,height:Float,bottom:Float,progress:Float) {
+        if (progress<=0f || width<=0f || height<=0f) return
+        val scale=progress.coerceIn(.025f,1f)
+        val offset=bottom-end*scale
+        val saved=canvas.save()
+        try {
+            canvas.translate(0f,offset)
+            canvas.scale(1f,scale)
+            canvas.drawRect(0f,-offset/scale,width,(height-offset)/scale,outgoing)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
     private val subject = Paint(Paint.FILTER_BITMAP_FLAG)
     fun draw(c: Canvas, master: RealmMaster?, front: () -> PhotoDisplayPlan?,
              localTime: () -> Float, hold:Boolean=false, drawContent: () -> Unit) {
