@@ -1572,7 +1572,7 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
     val bitmap=prepared.fishCutout.asAndroidBitmap()
     val input=motionInput?.takeIf { it.matches(stage.owner,bitmap,maskSha) }
     val master = if(photoOnly || realm==null || V131.enabled(stage.owner.attempt) && input==null) null else try {
-        RealmMaster.build(stage, prepared, realm, maskSha).also { it.motionInput=input }
+        RealmMaster.build(stage, prepared, realm, maskSha)?.also { it.motionInput=input }
     } catch (cancel: kotlinx.coroutines.CancellationException) {
         throw cancel
     } catch (error: Exception) {
