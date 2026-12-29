@@ -76,10 +76,10 @@ class FishFlowTest(unittest.TestCase):
 
     def test_joint_development_preserves_release_boundary(self):
         policy = AUTH["stage_policy"]
-        self.assertEqual(policy["development_stages"], ["V9.1", "V10_R26.2"])
+        self.assertEqual(policy["development_stages"], ["V9.1", "V10_R26.2", "CAPTURE_R27_FIX_01"])
         self.assertIs(policy["joint_qa"], True)
         self.assertIs(policy["development_requires_release_signoff"], False)
-        self.assertEqual(policy["development_verdicts"], ["V9_DEV_READY", "V10_DEV_READY"])
+        self.assertEqual(policy["development_verdicts"], ["V9_DEV_READY", "V10_DEV_READY", "R27_FIX_01_DEV_READY"])
         self.assertEqual(policy["release_verdicts"], ["V9_RELEASE_READY", "V10_RELEASE_READY"])
         self.assertIs(policy["v10_release_requires_verified_v9_handoff"], True)
         self.assertEqual(policy["human_release_gate"], "N009")
@@ -88,6 +88,17 @@ class FishFlowTest(unittest.TestCase):
         self.assertIs(AUTH["authorization"]["force_push"], False)
         self.assertIs(AUTH["authorization"]["automatic_merge_to_main"], False)
         self.assertIs(AUTH["authorization"]["manual_review_before_product_merge"], True)
+
+    def test_r27_maintenance_does_not_extend_product_or_release_permissions(self):
+        binding = AUTH["contract"]
+        content = (ROOT / binding["path"]).read_text(encoding="utf-8")
+        for token in ("CAPTURE_R27_FIX_01", "aab7e3c4b0fa45de4a41539f47272777e25dd73c",
+                      "23e22905ea5d531f01e817ad64ca74d52de3cf233458f521115c431789e9ee0b"):
+            self.assertIn(token, content)
+        self.assertEqual(AUTH["admission"]["development_policy"], "fish_flow_v1")
+        admission = json.dumps(AUTH["admission"], sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(hashlib.sha256(admission).hexdigest(),
+                         "415b6d00b9602a6e47869481a217472934aa56a9d02dbba92162afd9c0c17f3e")
 
     def test_fish_contract_is_bound_to_main(self):
         binding = AUTH["contract"]

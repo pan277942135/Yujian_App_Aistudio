@@ -6,8 +6,8 @@
   "source_main_sha": "6f90f11e21645ff79133f7bb90c8bbdea842e08e",
   "contract": {
     "path": "harness/task_contracts/YUJIAN_FISH_RECOGNITION_FLOW.md",
-    "sha256": "a487227e26f0c7fd960938d01c4ee9f59d9f3c4bcc3fef13edcc7cf3aa34e8b6",
-    "bytes": 6559
+    "sha256": "df40d582e51592ad8d2d050b1cbad8be9a4b31534421560000edd0cc3b88e0e2",
+    "bytes": 9592
   },
   "authorization": {
     "branch_product_development": true,
@@ -79,13 +79,15 @@
   "stage_policy": {
     "development_stages": [
       "V9.1",
-      "V10_R26.2"
+      "V10_R26.2",
+      "CAPTURE_R27_FIX_01"
     ],
     "joint_qa": true,
     "development_requires_release_signoff": false,
     "development_verdicts": [
       "V9_DEV_READY",
-      "V10_DEV_READY"
+      "V10_DEV_READY",
+      "R27_FIX_01_DEV_READY"
     ],
     "release_verdicts": [
       "V9_RELEASE_READY",

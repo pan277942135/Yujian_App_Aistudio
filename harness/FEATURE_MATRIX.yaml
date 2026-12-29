@@ -385,6 +385,8 @@ features:
       control_geometry: RIGHT_VERTICAL_RAIL
       binary_import_status: PENDING
     known_gaps:
+    - CAPTURE_R27_FIX_01 under YUJIAN_FISH_RECOGNITION_FLOW requires independent primary-fish motion evidence
+      and a stable first-photo projection. Device acceptance remains pending.
     - Exact-head API28 runtime not yet accepted (B001/B002).
     - Approved DET_FISH v0.3 production binary, metadata and validation evidence are missing; WP1-B may proceed
       with independent implementation, but v0.3 detector and production end-to-end acceptance remain blocked (B009).
