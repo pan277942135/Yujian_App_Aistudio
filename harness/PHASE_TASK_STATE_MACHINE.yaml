@@ -523,6 +523,14 @@ tasks:
     completion: Allow V9.1 and V10 R26.2 joint development and scoped CAPTURE_R27_FIX_01 maintenance and QA after branch admission. Verify each stage separately. Keep explicit integration review, full release evidence and N009.
     human_required: false
   YUJIAN_V24_R8:
+    scoped_regression:
+      reference: harness/task_contracts/YUJIAN_NIGHT_1229.md
+      branch: main
+      scope: MAIN_POST_PR15_MOTION_QA_UIUX_CLEANUP
+      prior_plan_sha256: 455be0e07c10d5ee78a841ec237e284faf93a1de56964d194369c6be457dbed6
+      recovery: RETAIN_PRIOR_STOP_AND_FAILURE_COUNTS
+      evidence: [same_source_offline_controls, full_candidate_regression, physical_device_separate]
+      limits: {T1: 3, T2: 3, T3: 3, T4: 5}
     phase: P6
     priority: P0
     owner: Work

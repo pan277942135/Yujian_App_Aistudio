@@ -118,6 +118,7 @@ shared_contracts:
     status: ACTIVE_CLOSURE
     refs:
     - harness/task_contracts/YUJIAN_V24_R8.md
+    - harness/task_contracts/YUJIAN_NIGHT_1229.md
     - docs/design/Yujian_V24_Demo_R1_R16_Acceptance_Contract.md
     - scripts/yujian_v24_selftest.py
   YUJIAN-26KF-SYSTEM-LEVEL-RECOVERY-V2-4-R1:
